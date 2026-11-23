@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -38,7 +39,7 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 	}
 	models := modelrouter.New(cfg)
 	router := newSemanticIntentRouter(catalog.Revision(), graph)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 	defer cancel()
 	if _, err := router.initializeEmbeddingIndex(ctx, models); err != nil {
 		t.Fatal(err)
@@ -52,6 +53,8 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 		query     string
 		expected  string
 		confusion string
+		// resources are current-turn uploads presented to the Tree channel.
+		resources []app.MessagePart
 	}
 	tests := []calibrationSample{
 		{query: "一分钟后跟我说该吃饭了", expected: "schedule.manage#create"},
@@ -85,6 +88,13 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 		}
 		tests = append(tests, calibrationSample{query: sample.Prompt, expected: sample.ExpectedCandidate, confusion: confusion})
 	}
+	for _, sample := range loadImageRoutingCorpus(t).Cases {
+		confusion := "conversation.answer#answer"
+		if sample.ExpectedCandidate != "document.read#read" {
+			confusion = "document.read#read"
+		}
+		tests = append(tests, calibrationSample{query: sample.Prompt, expected: sample.ExpectedCandidate, confusion: confusion, resources: imageRoutingResources(sample)})
+	}
 
 	type channelScores struct {
 		embedding embeddingChannelResult
@@ -105,17 +115,29 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 				embeddingCh <- runtime.scoreEmbeddingChannel(ctx, "", fmt.Sprintf("calibration_%d", index), test.query, eligible)
 			}()
 			go func() {
-				treeCh <- runtime.scoreTreeChannel(ctx, "", fmt.Sprintf("calibration_%d", index), test.query, treeRoutingPromptContext{}, app.MessageSourceWeb, eligible)
+				promptContext := newTreeRoutingPromptContext(test.resources, agentContextSnapshot{}, documentContextResolution{References: documentReferencesFromMessageParts(test.resources)})
+				treeCh <- runtime.scoreTreeChannel(ctx, "", fmt.Sprintf("calibration_%d", index), test.query, promptContext, app.MessageSourceWeb, eligible)
 			}()
 			results[index] = channelScores{embedding: <-embeddingCh, tree: <-treeCh}
 		}()
 	}
 	wait.Wait()
+	type registeredOutcome struct {
+		Query      string  `json:"query"`
+		Attachment bool    `json:"attachment"`
+		Expected   string  `json:"expected"`
+		Top1       string  `json:"top1"`
+		Top2       string  `json:"top2"`
+		Score      float64 `json:"score"`
+		Margin     float64 `json:"margin"`
+		Verdict    string  `json:"verdict"`
+		Correct    bool    `json:"correct"`
+	}
+	outcomes := make([]registeredOutcome, 0, len(tests))
 	for index, test := range tests {
 		result := results[index]
-		ranked, err := semanticrouting.RankFusion(eligible, result.embedding.evidence, result.tree.evidence, map[string]semanticrouting.ChannelState{
-			"embedding": result.embedding.state, "tree": result.tree.state,
-		}, registeredCalibration)
+		channels := map[string]semanticrouting.ChannelState{"embedding": result.embedding.state, "tree": result.tree.state}
+		ranked, err := semanticrouting.RankFusion(eligible, result.embedding.evidence, result.tree.evidence, channels, registeredCalibration)
 		if err != nil || len(ranked) == 0 {
 			t.Fatalf("registered calibration %q: %v", test.query, err)
 		}
@@ -125,7 +147,36 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 				aboveFloor++
 			}
 		}
-		t.Logf("registered_threshold query=%q expected=%s top1=%s score=%.4f above_clarify_floor=%d", test.query, test.expected, ranked[0].Candidate.ID, ranked[0].FusionScore, aboveFloor)
+		decision, err := semanticrouting.Decide(append([]semanticrouting.CandidateScore(nil), ranked...), channels, registeredCalibration)
+		if err != nil {
+			t.Fatalf("decide %q: %v", test.query, err)
+		}
+		outcome := registeredOutcome{Query: test.query, Attachment: len(test.resources) > 0, Expected: test.expected, Top1: ranked[0].Candidate.ID,
+			Score: ranked[0].FusionScore, Margin: decision.Margin, Verdict: string(decision.Verdict)}
+		if len(ranked) > 1 {
+			outcome.Top2 = ranked[1].Candidate.ID
+		}
+		outcome.Correct = outcome.Top1 == test.expected && decision.Verdict == semanticrouting.VerdictClear
+		outcomes = append(outcomes, outcome)
+		t.Logf("registered_threshold query=%q attachment=%t expected=%s top1=%s score=%.4f margin=%.4f verdict=%s above_clarify_floor=%d", test.query, outcome.Attachment, test.expected, ranked[0].Candidate.ID, ranked[0].FusionScore, decision.Margin, decision.Verdict, aboveFloor)
+	}
+	clear := 0
+	for _, outcome := range outcomes {
+		if outcome.Correct {
+			clear++
+		}
+	}
+	t.Logf("registered_calibration expected_and_clear=%d/%d", clear, len(outcomes))
+	// SPARKCLAW_INTENT_CALIBRATION_OUT keeps the per-query outcomes so two
+	// revisions of the routing semantics can be compared query by query.
+	if out := os.Getenv("SPARKCLAW_INTENT_CALIBRATION_OUT"); out != "" {
+		raw, err := json.MarshalIndent(map[string]any{"graph": graph.Revision(), "catalog": catalog.Revision(), "outcomes": outcomes}, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(out, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	bestAlpha, bestCorrect := 0.0, -1

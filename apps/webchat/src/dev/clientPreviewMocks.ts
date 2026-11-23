@@ -172,6 +172,19 @@ const longHistory: Array<[string, string]> = [
 
 const longID = addThread("季度经营分析报告：收入结构、成本拆分、回款周期与下季度预算建议（管理层版）", 3 * minute,
   longHistory.flatMap(([question, answer]) => [["user", question], ["assistant", answer]] as Array<[LocalMessage["role"], string]>));
+// A sent message with a picture and files, for the attachment presentation.
+const attachmentSVG = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ec5fc"/><stop offset="1" stop-color="#e0c3fc"/></linearGradient></defs><rect width="960" height="640" fill="url(#g)"/><circle cx="720" cy="170" r="70" fill="#fff8"/><path d="M0 520 L260 300 L470 470 L640 340 L960 560 L960 640 L0 640Z" fill="#5b7fb5"/></svg>`);
+const attachmentFiles: LocalFile[] = [
+  { id: "6f1c2b9e-3d4a-4c5b-8e7f-1a2b3c4d5e01", name: "白板照片.svg", size: attachmentSVG.byteLength, sha256: "0".repeat(64), created_at: ago(70_000), content_type: "image/svg+xml" },
+  { id: "6f1c2b9e-3d4a-4c5b-8e7f-1a2b3c4d5e02", name: "2026 第三季度经营分析报告-终稿.pdf", size: 2_481_133, sha256: "0".repeat(64), created_at: ago(70_000), content_type: "application/pdf" },
+  { id: "6f1c2b9e-3d4a-4c5b-8e7f-1a2b3c4d5e03", name: "收入明细.xlsx", size: 48_120, sha256: "0".repeat(64), created_at: ago(70_000), content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+];
+fileBytes.set("6f1c2b9e-3d4a-4c5b-8e7f-1a2b3c4d5e01", attachmentSVG);
+const attachmentID = addThread("附件呈现示例", minute, [
+  ["user", "帮我对照白板上的结构，检查这份报告和收入明细有没有对不上的地方。"],
+  ["assistant", "我对照了白板上的六个部分：报告的“经营效率”一节缺少库存周转，收入明细里团队版第三季度的合计比报告里少 1.2 万元，其余部分一致。"],
+], { files: attachmentFiles });
+threads.get(attachmentID)!.content.messages[0].attachments = attachmentFiles.map(file => ({ artifact_id: file.id, rel_path: `local:${file.id}/${file.name}`, name: file.name, bytes: file.size, content_type: file.content_type }));
 addThread("帮我整理周五产品评审会的会议纪要", 25 * minute, [
   ["user", "这是周五产品评审会的录音整理稿，帮我整理成会议纪要，重点是结论和待办。"],
   ["assistant", "## 会议纪要：产品评审会\n\n**结论**\n- 新版搜索功能按计划在 11 月 15 日灰度上线\n- 移动端首页改版推迟一个迭代，等待用户研究结果\n\n**待办**\n- 王磊：11 月 8 日前完成搜索灰度方案\n- 刘晓雨：整理用户访谈结论，下周三同步\n- 张伟：确认埋点需求并提交数据组"],

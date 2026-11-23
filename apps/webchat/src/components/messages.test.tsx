@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dictionaries } from "../i18n";
-import { MessageAttachments, MessageBubble, streamStatusFromEvent, TaskProgressMessage } from "./messages";
+import { attachmentKind, MessageAttachments, MessageBubble, streamStatusFromEvent, TaskProgressMessage } from "./messages";
 
 describe("completed assistant messages", () => {
   it.each(["en", "zh"] as const)("keeps the answer and activity without feedback controls in %s", language => {
@@ -78,6 +78,40 @@ describe("MessageAttachments", () => {
     expect(markup).toContain("杭州天气卡片");
     expect(markup).not.toContain('class="messageAttachments"');
     expect(markup).not.toContain('class="messageDocumentResult"');
+  });
+});
+
+describe("sent attachments", () => {
+  const picture = { artifact_id: "p", name: "board.png", rel_path: "local:11111111-1111-4111-8111-111111111111/board.png", content_type: "image/png" };
+  const report = { artifact_id: "r", name: "report.pdf", rel_path: "local:22222222-2222-4222-8222-222222222222/report.pdf", content_type: "application/pdf" };
+
+  it("puts a user's pictures and file cards above the bubble", () => {
+    const markup = renderToStaticMarkup(
+      <MessageBubble message={{ id: "m1", session_id: "s", role: "user", content: "Check these", created_at: "", attachments: [picture, report] }}
+        streamStatuses={[]} text={dictionaries.zh} language="zh" />
+    );
+    expect(markup.indexOf('class="messageAttachments sent"')).toBeLessThan(markup.indexOf("<article"));
+    expect(markup).toContain('data-scroll-anchor="m1"');
+    expect(markup).toContain('class="messageAttachment image"');
+    expect(markup).toContain('data-kind="pdf"');
+    expect(markup).toContain("<small>PDF</small>");
+    expect(markup.split("<article")[1]).not.toContain("messageAttachment");
+  });
+
+  it("shows attachments alone when the message has no text", () => {
+    const markup = renderToStaticMarkup(
+      <MessageBubble message={{ id: "m2", session_id: "s", role: "user", content: "", created_at: "", attachments: [report] }}
+        streamStatuses={[]} text={dictionaries.zh} language="zh" />
+    );
+    expect(markup).not.toContain("<article");
+    expect(markup).toContain("<small>PDF</small>");
+  });
+
+  it.each([
+    ["sheet.xlsx", "", "spreadsheet"], ["notes.docx", "", "document"], ["deck.pptx", "", "presentation"],
+    ["a.zip", "", "archive"], ["main.go", "", "code"], ["readme.md", "", "text"], ["blob", "application/octet-stream", "file"]
+  ] as const)("names %s a %s", (name, type, kind) => {
+    expect(attachmentKind(name, type)).toBe(kind);
   });
 });
 

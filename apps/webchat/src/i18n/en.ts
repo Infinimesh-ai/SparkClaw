@@ -346,6 +346,7 @@ export const en = {
       usedTimes: "times",
       uploading: "Uploading document.",
       openAttachment: "Open attachment",
+      attachmentKinds: { pdf: "PDF", document: "Document", spreadsheet: "Spreadsheet", presentation: "Presentation", archive: "Archive", code: "Code", text: "Text", audio: "Audio", video: "Video", file: "File" },
       openFile: "Open file",
       modifiedFile: "Modified file",
       removeAttachment: "Remove attachment",

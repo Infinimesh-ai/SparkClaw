@@ -2,7 +2,8 @@
 // workspace images/screenshots, and stream status lines.
 import { Component, createRef, Fragment, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Download, FileQuestion, FileSearch, LoaderCircle } from "lucide-react";
+import { Download, File as PlainFile, FileArchive, FileSearch, FileAudio, FileCode, FileQuestion, FileSpreadsheet, FileText, FileVideo, LoaderCircle, Presentation } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { fetchAuthedBlob, fetchDocumentFile, openDocumentFile, workspaceScreenshotURL } from "../api/client";
 import { cssToken, formatTime } from "../lib/format";
 import { MESSAGE_STREAM_STARTED_EVENT } from "../lib/messageStream";
@@ -35,13 +36,21 @@ export function MessageBubble({
   sessionSource?: string;
   scrollAnchorId?: string;
 }) {
-  return (
-    <article className={`message ${message.role}`} data-message-id={message.id} data-scroll-anchor={scrollAnchorId ?? message.id}>
+  const anchor = scrollAnchorId ?? message.id;
+  // A user's pictures and files sit above the bubble on the right, as ChatGPT shows them.
+  const sent = message.role === "user" && Boolean(message.attachments?.length);
+  const sentAttachments = sent && (
+    <MessageAttachments attachments={message.attachments!} sessionId={message.session_id} text={text} sent
+      messageId={message.id} scrollAnchorId={anchor} />
+  );
+  if (sent && !message.content.trim() && sessionSource !== "mcp" && !message.requested_media?.length) return sentAttachments;
+  const bubble = (
+    <article className={`message ${message.role}`} data-message-id={message.id} data-scroll-anchor={anchor}>
       {(message.role !== "user" || sessionSource === "mcp") && <div className="messageMeta">
         {message.role === "user" && <span>{text.chat.requirement}</span>}
         {message.role !== "user" && message.created_at && <time>{formatTime(message.created_at, language)}</time>}
       </div>}
-      {message.attachments && message.attachments.length > 0 && (
+      {!sent && message.attachments && message.attachments.length > 0 && (
         <MessageAttachments attachments={message.attachments} sessionId={message.session_id} text={text} inlineOutputs={message.role === "assistant"} />
       )}
       {inProgress && !message.content.trim() && <div className="taskProgress" role="status"><LoaderCircle size={15} aria-hidden="true" /><span>{text.chat.waiting}</span></div>}
@@ -52,6 +61,7 @@ export function MessageBubble({
       )}
     </article>
   );
+  return sent ? <>{sentAttachments}{bubble}</> : bubble;
 }
 
 export function TaskProgressMessage({ id, sessionId, createdAt, text, language, content = "", scrollAnchorId, direct = false }: {
@@ -86,16 +96,26 @@ export function MessageAttachments({
   attachments,
   sessionId,
   text,
-  inlineOutputs = false
+  inlineOutputs = false,
+  sent = false,
+  messageId,
+  scrollAnchorId
 }: {
   attachments: MessageAttachment[];
   sessionId: string;
   text: Copy;
   inlineOutputs?: boolean;
+  /** Attachments of a user's message, shown above its bubble. */
+  sent?: boolean;
+  messageId?: string;
+  scrollAnchorId?: string;
 }) {
   const inlineImages = inlineOutputs ? attachments.filter(isImageAttachment) : [];
   const outputFiles = inlineOutputs ? attachments.filter((attachment) => !isImageAttachment(attachment)) : [];
   const ordinaryAttachments = inlineOutputs ? [] : attachments;
+  const pictures = ordinaryAttachments.filter(isImageAttachment);
+  const files = ordinaryAttachments.filter((attachment) => !isImageAttachment(attachment));
+  const open = (attachment: MessageAttachment) => void openDocumentFile(attachment.rel_path, sessionId).catch(() => undefined);
   return (
     <>
       {inlineImages.map((attachment) => (
@@ -116,36 +136,73 @@ export function MessageAttachments({
         />
       ))}
       {ordinaryAttachments.length > 0 && (
-        <div className="messageAttachments">
-          {ordinaryAttachments.map((attachment) => (
-            isImageAttachment(attachment) ? (
+        <div className={`messageAttachments${sent ? " sent" : ""}`} {...(sent ? { "data-message-id": `${messageId}:attachments`, "data-scroll-anchor": scrollAnchorId } : {})}>
+          {pictures.length > 0 && (
+            <div className={`messageAttachmentPictures${pictures.length > 1 ? " several" : ""}`}>
+              {pictures.map((attachment) => {
+                const name = attachment.name || attachment.rel_path;
+                return (
+                  <button
+                    key={`${attachment.artifact_id ?? attachment.rel_path}-${attachment.rel_path}`}
+                    className="messageAttachment image"
+                    type="button"
+                    title={`${text.chat.openAttachment}: ${name}`}
+                    aria-label={`${text.chat.openAttachment}: ${name}`}
+                    onClick={() => open(attachment)}
+                  >
+                    <WorkspaceFileImage path={attachment.rel_path} sessionId={sessionId} alt={name} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {files.map((attachment) => {
+            const name = attachment.name || attachment.rel_path;
+            const kind = attachmentKind(name, attachment.content_type);
+            const Icon = ATTACHMENT_ICONS[kind];
+            return (
               <button
                 key={`${attachment.artifact_id ?? attachment.rel_path}-${attachment.rel_path}`}
-                className="messageAttachment image"
+                className="messageAttachment file"
                 type="button"
-                title={text.chat.openAttachment}
-                onClick={() => void openDocumentFile(attachment.rel_path, sessionId).catch(() => undefined)}
+                title={`${text.chat.openAttachment}: ${name}`}
+                onClick={() => open(attachment)}
               >
-                <WorkspaceFileImage path={attachment.rel_path} sessionId={sessionId} alt={attachment.name || attachment.rel_path} />
-                <span>{attachment.name || attachment.rel_path}</span>
+                <span className="messageAttachmentIcon" data-kind={kind} aria-hidden="true"><Icon size={20} /></span>
+                <span className="messageAttachmentText">
+                  <strong>{name}</strong>
+                  <small>{text.chat.attachmentKinds[kind]}</small>
+                </span>
               </button>
-            ) : (
-              <button
-                key={`${attachment.artifact_id ?? attachment.rel_path}-${attachment.rel_path}`}
-                className="messageAttachment"
-                type="button"
-                title={text.chat.openAttachment}
-                onClick={() => void openDocumentFile(attachment.rel_path, sessionId).catch(() => undefined)}
-              >
-                <FileSearch size={15} />
-                <span>{attachment.name || attachment.rel_path}</span>
-              </button>
-            )
-          ))}
+            );
+          })}
         </div>
       )}
     </>
   );
+}
+
+type AttachmentKind = keyof Copy["chat"]["attachmentKinds"];
+
+const ATTACHMENT_ICONS: Record<AttachmentKind, LucideIcon> = {
+  pdf: FileText, document: FileText, spreadsheet: FileSpreadsheet, presentation: Presentation, archive: FileArchive,
+  code: FileCode, text: FileText, audio: FileAudio, video: FileVideo, file: PlainFile
+};
+
+/** The kind a file card names, from its content type or extension. */
+export function attachmentKind(name: string, contentType = ""): AttachmentKind {
+  const type = contentType.toLowerCase();
+  const ext = (name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1]) ?? "";
+  if (type === "application/pdf" || ext === "pdf") return "pdf";
+  if (["xls", "xlsx", "csv", "tsv", "ods", "numbers"].includes(ext) || type.includes("spreadsheet") || type === "text/csv") return "spreadsheet";
+  if (["ppt", "pptx", "odp", "key"].includes(ext) || type.includes("presentation")) return "presentation";
+  if (["doc", "docx", "rtf", "odt", "pages"].includes(ext) || type.includes("wordprocessing") || type === "application/msword") return "document";
+  if (["zip", "rar", "7z", "gz", "tgz", "tar", "bz2", "xz"].includes(ext) || /zip|compressed|x-tar/.test(type)) return "archive";
+  if (["js", "ts", "tsx", "jsx", "py", "go", "java", "kt", "swift", "c", "cc", "cpp", "h", "rs", "rb", "php", "sh", "json", "yaml", "yml", "xml", "html", "css", "sql"].includes(ext)) return "code";
+  if (["txt", "md", "markdown", "log"].includes(ext) || type.startsWith("text/")) return "text";
+  if (type.startsWith("audio/")) return "audio";
+  if (type.startsWith("video/")) return "video";
+  return "file";
 }
 
 export function isImageContentType(contentType?: string) {

@@ -348,6 +348,7 @@ export const zh = {
       usedTimes: "次",
       uploading: "正在上传文档。",
       openAttachment: "打开附件",
+      attachmentKinds: { pdf: "PDF", document: "文档", spreadsheet: "电子表格", presentation: "演示文稿", archive: "压缩包", code: "代码", text: "文本", audio: "音频", video: "视频", file: "文件" },
       openFile: "打开文件",
       modifiedFile: "修改好的文件",
       removeAttachment: "移除附件",

@@ -40,7 +40,7 @@ html[data-resolved-theme="dark"] .glassWorkbench { --chat-user-surface: color-mi
 .glassWorkbench .chatColumn:not(.homeChat) .attachmentOpen > svg { width: 18px; height: 18px; color: var(--ui-blue); stroke-width: 1.75; }
 .glassWorkbench .chatColumn:not(.homeChat) .attachmentChip .attachmentRemove { width: 36px; height: 36px; color: var(--ui-muted); }
 .glassWorkbench .chatColumn:not(.homeChat) .attachmentChip :is(.attachmentOpen, .attachmentRemove):hover:not(:disabled) { color: var(--ui-ink); background: var(--ui-glass); }
-.glassWorkbench :is(.messageAttachment, .messageDocumentResult) {
+.glassWorkbench .messageDocumentResult {
   min-height: 40px;
   padding: 9px 12px;
   border: 1px solid var(--ui-glass-edge);
@@ -49,9 +49,13 @@ html[data-resolved-theme="dark"] .glassWorkbench { --chat-user-surface: color-mi
   background: var(--ui-glass);
   box-shadow: inset 0 1px 0 var(--ui-glass-highlight);
 }
-.glassWorkbench :is(.messageAttachment, .messageDocumentResult):hover { border-color: var(--ui-input-edge); color: var(--ui-ink); background: var(--ui-glass-strong); }
-.glassWorkbench :is(.messageAttachment, .messageDocumentResult) > svg { color: var(--ui-blue); stroke-width: 1.75; }
-.glassWorkbench .messageAttachment.image { padding: 6px; }
+.glassWorkbench .messageDocumentResult:hover { border-color: var(--ui-input-edge); color: var(--ui-ink); background: var(--ui-glass-strong); }
+.glassWorkbench .messageDocumentResult > svg { color: var(--ui-blue); stroke-width: 1.75; }
+.glassWorkbench .messageAttachments { --attachment-edge: color-mix(in srgb, var(--ui-ink) 12%, transparent); --attachment-surface: transparent; }
+.glassWorkbench .messageAttachment { color: var(--ui-ink); }
+.glassWorkbench .messageAttachment:hover { border-color: color-mix(in srgb, var(--ui-ink) 20%, transparent); }
+.glassWorkbench .messageAttachment.file:hover { background: color-mix(in srgb, var(--ui-ink) 4%, transparent); }
+.glassWorkbench .messageAttachmentText small { color: var(--ui-muted); }
 .glassWorkbench .messageDocumentResult small { color: var(--ui-muted); }
 
 .glassWorkbench .streamStatus {

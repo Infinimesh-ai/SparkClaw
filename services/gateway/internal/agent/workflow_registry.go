@@ -266,6 +266,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 7},
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 8},
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 9},
+		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 10},
 		documentReadProfile{},
 		legacyWorkflowProfile{workflowProfile: documentEditProfile{}, revision: 6},
 		documentEditProfile{},

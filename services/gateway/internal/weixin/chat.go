@@ -77,15 +77,16 @@ func (d *Dispatcher) WithCredentialVault(vault credential.CredentialVault) *Disp
 }
 
 type InboundMessage struct {
-	Binding        app.NotificationBinding
-	FromUserID     string
-	ContextToken   string
-	Text           string
-	Attachments    []app.MessageAttachment
-	ExternalID     string
-	ProviderCursor string
-	CreatedAt      time.Time
-	ReceiveRecord  app.MessageReceiveRecord
+	Binding         app.NotificationBinding
+	FromUserID      string
+	ContextToken    string
+	Text            string
+	Attachments     []app.MessageAttachment
+	AttachmentError string // Controlled import failure; never model input or partial-source success.
+	ExternalID      string
+	ProviderCursor  string
+	CreatedAt       time.Time
+	ReceiveRecord   app.MessageReceiveRecord
 }
 
 func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntime, cfg config.NotificationChannelConfig) *Dispatcher {
@@ -103,7 +104,7 @@ func NewDispatcherWithConfig(st DispatcherRepository, runtime connectorruntime.A
 
 func (d *Dispatcher) HandleInbound(ctx context.Context, inbound InboundMessage) error {
 	text := strings.TrimSpace(inbound.Text)
-	if text == "" && len(inbound.Attachments) == 0 {
+	if text == "" && len(inbound.Attachments) == 0 && inbound.AttachmentError == "" {
 		return nil
 	}
 	chatSession, err := d.ensureChatSession(ctx, inbound)
@@ -162,7 +163,7 @@ func (d *Dispatcher) HandleInbound(ctx context.Context, inbound InboundMessage) 
 	if err != nil {
 		return fmt.Errorf("weixin receive state unavailable: %w", err)
 	}
-	if text != "" && len(inbound.Attachments) == 0 {
+	if text != "" && len(inbound.Attachments) == 0 && inbound.AttachmentError == "" {
 		if handled, err := d.handleControlText(ctx, inbound, chatSession, externalID, retryID, text, receivedAt); handled {
 			status := "processed"
 			if err != nil {
@@ -174,7 +175,7 @@ func (d *Dispatcher) HandleInbound(ctx context.Context, inbound InboundMessage) 
 			return err
 		}
 	}
-	if text == "" && len(inbound.Attachments) > 0 {
+	if inbound.AttachmentError != "" || text == "" && len(inbound.Attachments) > 0 {
 		inboundMsg, err := d.handleAttachmentOnlyInbound(ctx, inbound, chatSession, externalID, retryID, receivedAt)
 		if _, persistErr := receives.Advance(ctx, receive, inboundMsg.Status, inboundMsg.ID, ""); persistErr != nil {
 			return fmt.Errorf("weixin receive state unavailable: %w", persistErr)
@@ -371,10 +372,15 @@ func (d *Dispatcher) handleControlText(ctx context.Context, inbound InboundMessa
 	return handled || err != nil, err
 }
 
-// handleAttachmentOnlyInbound records an attachment-only message as pending
-// context and asks the user what to do with it instead of invoking the agent.
+// handleAttachmentOnlyInbound asks for an instruction or a complete source
+// instead of invoking the agent with missing attachment content.
 func (d *Dispatcher) handleAttachmentOnlyInbound(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, externalID, retryID string, receivedAt time.Time) (app.ExternalChatMessage, error) {
 	inboundContent := pendingAttachmentContext(inbound.Attachments)
+	answer := attachmentClarificationPrompt(inbound.Attachments)
+	if inbound.AttachmentError != "" {
+		inboundContent = firstNonEmpty(inbound.Text, "附件未能完整读取")
+		answer = inbound.AttachmentError
+	}
 	inboundMsg, err := d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
 		ID:                retryID,
 		ChatSessionID:     chatSession.ID,
@@ -391,15 +397,15 @@ func (d *Dispatcher) handleAttachmentOnlyInbound(ctx context.Context, inbound In
 		return app.ExternalChatMessage{}, fmt.Errorf("persist weixin attachment message: %w", err)
 	}
 	if _, err := d.store.AddMessage(ctx, app.Message{
-		SessionID:   chatSession.LinkedSessionID,
-		Role:        "user",
-		Content:     inboundContent,
-		Attachments: inbound.Attachments,
-		CreatedAt:   receivedAt,
+		SessionID:        chatSession.LinkedSessionID,
+		Role:             "user",
+		Content:          inboundContent,
+		Attachments:      inbound.Attachments,
+		FilesUnavailable: inbound.AttachmentError != "",
+		CreatedAt:        receivedAt,
 	}); err != nil {
 		return inboundMsg, fmt.Errorf("persist attachment-only conversation message: %w", err)
 	}
-	answer := attachmentClarificationPrompt(inbound.Attachments)
 	return d.finishControlReply(ctx, inbound, chatSession, inboundMsg, answer, "", "needs_user_instruction")
 }
 

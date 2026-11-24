@@ -20,6 +20,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/weixinproto"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
 )
 
 const (
@@ -403,8 +404,15 @@ func (s *Syncer) processBatch(ctx context.Context, scope connectorruntime.Runtim
 			return
 		}
 		inbound.Text = extractInboundText(msg.Items)
-		inbound.Attachments = s.downloadInboundAttachments(ctx, binding, msg.Items, chatSession.LinkedSessionID, msg.ExternalID)
-		if inbound.Text == "" && len(inbound.Attachments) == 0 {
+		var attachmentErr error
+		inbound.Attachments, attachmentErr = s.downloadInboundAttachments(ctx, binding, msg.Items, chatSession.LinkedSessionID, msg.ExternalID)
+		if attachmentErr != nil {
+			inbound.AttachmentError = "有附件未能读取，请重新发送附件后再提问。"
+			if errors.Is(attachmentErr, workspacefiles.ErrUploadFilenameTooLong) {
+				inbound.AttachmentError = "附件文件名过长，请缩短文件名后重新发送。"
+			}
+		}
+		if inbound.Text == "" && len(inbound.Attachments) == 0 && inbound.AttachmentError == "" {
 			continue
 		}
 		if err := s.dispatcher.HandleInbound(ctx, inbound); err != nil {
@@ -486,11 +494,12 @@ func (s *Syncer) recordDispatchAttempt(ctx context.Context, chatSessionID, bindi
 	return record.DispatchAttempts, nil
 }
 
-func (s *Syncer) downloadInboundAttachments(ctx context.Context, binding app.NotificationBinding, items []updateItem, sessionID, nameSeed string) []app.MessageAttachment {
+func (s *Syncer) downloadInboundAttachments(ctx context.Context, binding app.NotificationBinding, items []updateItem, sessionID, nameSeed string) ([]app.MessageAttachment, error) {
 	if s.media == nil {
-		return nil
+		return nil, nil
 	}
 	attachments := []app.MessageAttachment{}
+	var failures error
 	for idx, item := range items {
 		seed := nameSeed
 		if seed == "" {
@@ -513,6 +522,7 @@ func (s *Syncer) downloadInboundAttachments(ctx context.Context, binding app.Not
 		}
 		if err != nil {
 			slog.Warn("weixin inbound attachment download failed", "binding_id", binding.ID, "item_type", item.Type, "error", err)
+			failures = errors.Join(failures, err)
 			continue
 		}
 		attachments = append(attachments, attachment)
@@ -520,7 +530,7 @@ func (s *Syncer) downloadInboundAttachments(ctx context.Context, binding app.Not
 			break
 		}
 	}
-	return attachments
+	return attachments, failures
 }
 
 func extractInboundText(items []updateItem) string {

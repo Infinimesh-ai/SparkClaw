@@ -96,7 +96,8 @@ func TestUploadDocumentSavesSingleFileArtifact(t *testing.T) {
 	if err := writer.WriteField("session_id", "session_upload"); err != nil {
 		t.Fatal(err)
 	}
-	part, err := writer.CreateFormFile("file", "example.md")
+	const filename = "2023级 第二课堂学分情况（未在表格中的同学无第二课堂学分，含竞赛实践和志愿服务补充说明）.md"
+	part, err := writer.CreateFormFile("file", filename)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestUploadDocumentSavesSingleFileArtifact(t *testing.T) {
 	if decoded.Artifact.Kind != "document_upload" || decoded.Artifact.SessionID != "session_upload" {
 		t.Fatalf("unexpected artifact: %#v", decoded.Artifact)
 	}
-	if filepath.ToSlash(decoded.RelPath) != "uploads/example.md" {
+	if filepath.ToSlash(decoded.RelPath) != "uploads/"+filename {
 		t.Fatalf("uploaded filename = %q, want original attachment name", decoded.RelPath)
 	}
 	raw, err := os.ReadFile(decoded.Path)

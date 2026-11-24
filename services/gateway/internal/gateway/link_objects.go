@@ -111,8 +111,11 @@ func (s *Server) linkUploadBegin(ctx context.Context, req *link.Request) (any, e
 	if err != nil {
 		return nil, err
 	}
-	name := cleanUploadFilename(p.Name)
-	if strings.TrimSpace(p.UploadKey) == "" || name == "" || p.Size <= 0 {
+	name, err := workspacefiles.CleanUploadFilename(p.Name)
+	if err != nil {
+		return nil, link.Errorf(contract.CodeInvalidRequest, "%s", err)
+	}
+	if strings.TrimSpace(p.UploadKey) == "" || p.Size <= 0 {
 		return nil, link.Errorf(contract.CodeInvalidRequest, "upload_key, name and size are required")
 	}
 	if p.Size > linkMaxFileBytes {
@@ -134,7 +137,7 @@ func (s *Server) linkUploadBegin(ctx context.Context, req *link.Request) (any, e
 	defer o.mu.Unlock()
 	id := uploadID(req.Principal.DeviceID, p.UploadKey)
 	if u, ok := o.uploads[id]; ok {
-		if u.SHA256 != strings.ToLower(p.SHA256) || u.Size != p.Size || u.Purpose != p.Purpose {
+		if u.SHA256 != strings.ToLower(p.SHA256) || u.Size != p.Size || u.Purpose != p.Purpose || u.Name != name {
 			return nil, link.Errorf(contract.CodeConflict, "upload key reused with different content")
 		}
 		return contract.ObjectUploadState{UploadID: u.ID, Received: u.Received, ChunkSize: contract.MaxChunkBytes, ObjectID: u.ObjectID}, nil
@@ -276,6 +279,9 @@ func (s *Server) storeLinkUpload(ctx context.Context, principal requestPrincipal
 		contentType = detected
 	}
 	name := ensureUploadFilenameExtension(u.Name, contentType, detected)
+	if name, err = workspacefiles.CleanUploadFilename(name); err != nil {
+		return app.ArtifactObject{}, link.Errorf(contract.CodeInvalidRequest, "%s", err)
+	}
 	isImage := isImageContentType(contentType)
 	rootName, kind := "uploads", "document_upload"
 	if isImage {

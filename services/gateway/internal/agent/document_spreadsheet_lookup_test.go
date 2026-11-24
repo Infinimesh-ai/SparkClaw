@@ -53,7 +53,7 @@ func runSpreadsheetLookup(t *testing.T, endpoint string) {
 	}
 	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, customize)
 	defer closeRuntime()
-	const name = "2023级第二课堂学分汇总.xlsx"
+	const name = "2023级 第二课堂学分情况（未在表格中的同学无第二课堂学分，含竞赛实践和志愿服务补充说明）.xlsx"
 	const person = "林晓测试"
 	script := `const ExcelJS=require('exceljs');(async()=>{
 const w=new ExcelJS.Workbook(),s=w.addWorksheet('sheet1');
@@ -111,15 +111,16 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 	if endpoint == "" {
 		endpoint = server.URL
 	}
-	goal := "读取 " + name + "，告诉我" + person + "的二课学分是多少"
-	message, err := st.AddMessage(ctx, app.Message{ID: app.NewID("message"), SessionID: session.ID, Role: "user", Content: goal, CreatedAt: time.Now().UTC()})
+	goal := "告诉我" + person + "的二课学分是多少"
+	message, err := st.AddMessage(ctx, app.Message{ID: app.NewID("message"), SessionID: session.ID, Role: "user", Content: goal, Attachments: []app.MessageAttachment{{Name: name, RelPath: name}}, CreatedAt: time.Now().UTC()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := runtime.routeIntentForTest(session.ID, message.ID, goal, agentContextSnapshot{})
+	routing, err := runtime.routeIntentWithRequest(ctx, session.ID, message.ID, goal, []app.MessagePart{{Kind: app.MessagePartFile, Name: name, Resource: &app.ResourceRef{Kind: "workspace_file", Ref: name}}}, nil, app.MessageSourceWeb)
 	if err != nil {
 		t.Fatal(err)
 	}
+	route := routing.Route
 	profile := documentReadProfile{}
 	intent, plan, err := profile.Resolve(route, message.ID)
 	if err != nil {

@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
@@ -429,18 +431,12 @@ func cleanUploadFilename(name string) string {
 	name = filepath.Base(strings.TrimSpace(name))
 	name = strings.ReplaceAll(name, string(os.PathSeparator), "_")
 	name = strings.Map(func(r rune) rune {
-		switch {
-		case r >= 'a' && r <= 'z':
-			return r
-		case r >= 'A' && r <= 'Z':
-			return r
-		case r >= '0' && r <= '9':
-			return r
-		case r == '.', r == '-', r == '_':
-			return r
-		default:
+		// A source title is also model context. Keep readable Unicode while
+		// excluding path separators, controls and nonportable filename bytes.
+		if !unicode.IsPrint(r) || r == utf8.RuneError || strings.ContainsRune(`/\:*?"<>|`, r) {
 			return '_'
 		}
+		return r
 	}, name)
 	name = strings.Trim(name, "._-")
 	if len(name) > 120 {
@@ -451,6 +447,9 @@ func cleanUploadFilename(name string) string {
 		}
 		if len(base) > 100 {
 			base = base[:100]
+			for !utf8.ValidString(base) {
+				base = base[:len(base)-1]
+			}
 		}
 		name = base + ext
 	}

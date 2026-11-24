@@ -89,7 +89,7 @@ func TestRevision10TaskSelectionUsesAliasesAndLocators(t *testing.T) {
 
 func TestDocumentReadRevision9RemainsResolvable(t *testing.T) {
 	registry := defaultWorkflowProfileRegistry()
-	for _, revision := range []int{9, 10} {
+	for _, revision := range []int{9, 10, 11} {
 		profile, err := registry.Get(app.WorkflowDocumentRead, revision)
 		if err != nil || profile.Revision() != revision {
 			t.Fatalf("document.read revision %d unavailable: %v", revision, err)
@@ -110,5 +110,25 @@ func TestDocumentReadRevision9RemainsResolvable(t *testing.T) {
 				t.Fatalf("revision %d %s model_view=%v", revision, capability, bound["model_view"])
 			}
 		}
+	}
+}
+
+func TestRevision11FinalEvidenceRetainsFilenameWithinBudget(t *testing.T) {
+	output := modelViewReadOutput()
+	state := modelViewState(11)
+	state.Route.Slots.TargetRef = "uploads/第二课堂学分汇总.xlsx"
+	got, truncated := documentFinalEvidence(state, output, "", 10000)
+	if truncated || !strings.Contains(got, "第二课堂学分汇总.xlsx") || !strings.Contains(got, "我能解释 Playwright") {
+		t.Fatalf("source title and content were separated: %q", got)
+	}
+	state.Plan.ProfileRevision = 10
+	legacy, _ := documentFinalEvidence(state, output, "", 10000)
+	if strings.Contains(legacy, "第二课堂学分汇总") {
+		t.Fatal("revision 10 projection changed")
+	}
+	state.Plan.ProfileRevision = 11
+	bounded, truncated := documentFinalEvidence(state, output, "", 100)
+	if !truncated || len(bounded) > 100 {
+		t.Fatal("source metadata escaped the final evidence budget")
 	}
 }

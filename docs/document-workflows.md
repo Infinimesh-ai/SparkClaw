@@ -17,12 +17,12 @@ existing file: `report.pdf`, `report-2.pdf`, `report-3.pdf`, and so on.
 
 ## Workflow Boundary
 
-`document.read` revision 9 reads or summarizes one exact governed workspace
+`document.read` revision 11 reads or summarizes one exact governed workspace
 file. PDF, DOCX, PPTX, XLSX, text and Markdown first expose structure regardless
 of size. Fast selects the semantic task scope; runtime binds source versions
 and continues that same scope until complete or explicitly partial. A short
 whole-source task may fit one bounded range read. Images retain their visual
-reader; persisted revisions 4/5/6/7/8 retain their original execution contracts.
+reader; persisted revisions 4–10 retain their original execution contracts.
 Revision 7 expands selected section/sheet containers, separates canonical
 acquisition from model evidence budgets and supports bounded selection of original
 source fragments for large extraction tasks (at most 16 fragments per batch,
@@ -37,6 +37,18 @@ not acquisition. The runtime records expansion paths and budget degradation,
 using `runtime.document_structure_share_percent` (default 25) of the Fast
 stage evidence budget. Shared headers and merge anchors remain required read
 dependencies. Revisions 4–8 retain their original parser generations and cursors.
+
+Revision 11 keeps the frozen source filename alongside acquired evidence in the
+final model budget. HTTP and Link uploads preserve printable Unicode titles while
+removing path separators and unsafe filename characters; truncation preserves
+UTF-8 boundaries. Historical sanitized filenames cannot be reconstructed.
+Tree search hits expose `parent_node_id` for reading related cells or paragraphs.
+For a table lookup, the model must select the record's enclosing row/group and
+the relevant headers, rather than only the matching identifier cell. The title
+may clarify a generic column label, but remains untrusted context, not proof of a
+value or unit. Parent handles are navigation only; selection remains model-owned
+and source-bound. Complete acquisition of a selected range does not certify
+semantic task sufficiency. Revision 10 retains its prior final projection.
 
 Revision 8 adds summary contract 4: original heading titles, native paragraph
 blocks, and parent blocks bypass section/merge compression and reach the final

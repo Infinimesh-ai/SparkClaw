@@ -42,14 +42,15 @@ type SearchRequest struct {
 }
 
 type SearchHit struct {
-	NodeID    string   `json:"node_id,omitempty"`
-	ByteStart int      `json:"byte_start,omitempty"`
-	ByteEnd   int      `json:"byte_end,omitempty"`
-	ChunkID   string   `json:"chunk_id"`
-	Score     float64  `json:"score"`
-	Anchor    Anchor   `json:"anchor"`
-	Matched   []string `json:"matched_terms"`
-	Snippet   string   `json:"snippet"`
+	NodeID       string   `json:"node_id,omitempty"`
+	ParentNodeID string   `json:"parent_node_id,omitempty"`
+	ByteStart    int      `json:"byte_start,omitempty"`
+	ByteEnd      int      `json:"byte_end,omitempty"`
+	ChunkID      string   `json:"chunk_id"`
+	Score        float64  `json:"score"`
+	Anchor       Anchor   `json:"anchor"`
+	Matched      []string `json:"matched_terms"`
+	Snippet      string   `json:"snippet"`
 }
 
 // SectionHit is an outline node whose title matches the query, so a
@@ -96,6 +97,10 @@ func (index *Index) Search(request SearchRequest) (SearchResult, error) {
 	result.Coverage.Scope = "indexed_scope"
 	result.Coverage.TaskCoverage = "not_assessed"
 	used := 0
+	var nodes map[string]int
+	if index.isTree() {
+		nodes = index.nodeMap()
+	}
 	for _, hit := range index.keywords.search(terms, start, end, limit) {
 		chunk := index.Chunks[hit.Chunk]
 		// The snippet centres on the rarest matched term, the one that
@@ -105,7 +110,15 @@ func (index *Index) Search(request SearchRequest) (SearchResult, error) {
 			return len(index.keywords.Postings[rarest[i]]) < len(index.keywords.Postings[rarest[j]])
 		})
 		item := SearchHit{NodeID: chunk.NodeID, ByteStart: chunk.ByteStart, ByteEnd: chunk.ByteEnd, ChunkID: chunk.ID, Score: roundScore(hit.Score), Anchor: chunk.Anchor, Matched: hit.Matched, Snippet: snippet(chunk.Text, rarest)}
-		cost := len(item.Snippet) + len(strings.Join(chunk.Anchor.HeadingPath, " ")) + 96
+		// A matching leaf locates the record, but related values may live in
+		// sibling cells or paragraphs. Expose its source-bound container as a
+		// navigation handle; this does not acquire or count that body as read.
+		if index.isTree() {
+			if position, ok := nodes[chunk.NodeID]; ok {
+				item.ParentNodeID = index.Nodes[position].ParentID
+			}
+		}
+		cost := len(item.Snippet) + len(item.ParentNodeID) + len(strings.Join(chunk.Anchor.HeadingPath, " ")) + 96
 		if request.MaxBytes > 0 && used+cost > request.MaxBytes {
 			result.Truncated = true
 			break

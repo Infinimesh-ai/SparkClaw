@@ -546,6 +546,7 @@ func TestWeixinApprovalPromptUsesChineseUserFacingDetails(t *testing.T) {
 }
 
 func TestMediaAdapterDownloadsInboundFileAsUploadAttachment(t *testing.T) {
+	const filename = "2023级 第二课堂学分情况（未在表格中的同学无第二课堂学分，含竞赛实践和志愿服务补充说明）.txt"
 	content := []byte("hello from weixin document")
 	key := []byte("0123456789abcdef")
 	encrypted, err := weixinproto.EncryptAESECBPKCS7(content, key)
@@ -580,7 +581,7 @@ func TestMediaAdapterDownloadsInboundFileAsUploadAttachment(t *testing.T) {
 			FullURL: ts.URL,
 			AESKey:  base64.StdEncoding.EncodeToString(key),
 		},
-		FileName: "测试文档.txt",
+		FileName: filename,
 		Len:      "26",
 	}, "session_1", "provider-msg-1")
 	if err != nil {
@@ -591,6 +592,9 @@ func TestMediaAdapterDownloadsInboundFileAsUploadAttachment(t *testing.T) {
 	}
 	if !strings.HasPrefix(attachment.RelPath, "uploads/") {
 		t.Fatalf("file attachment should be saved under uploads: %#v", attachment)
+	}
+	if attachment.Name != filename || filepath.Base(attachment.RelPath) != filename {
+		t.Fatalf("source title lost in attachment or storage: %#v", attachment)
 	}
 	if !strings.HasSuffix(attachment.RelPath, ".txt") {
 		t.Fatalf("file attachment should preserve extension: %#v", attachment)

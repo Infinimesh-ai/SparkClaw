@@ -23,6 +23,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/weixinproto"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
 )
 
 const (
@@ -318,15 +319,21 @@ func (a *MediaAdapter) writeWorkspaceUpload(ctx context.Context, content []byte,
 		return "", "", errors.New("workspace root is not configured")
 	}
 	sum := sha256.Sum256(content)
-	safeName := cleanUploadFileName(originalName)
-	if safeName == "" {
+	safeName, err := workspacefiles.CleanUploadFilename(originalName)
+	if errors.Is(err, workspacefiles.ErrUploadFilenameEmpty) {
 		seed := cleanMediaName(nameSeed)
 		if seed == "" {
 			seed = hex.EncodeToString(sum[:])[:12]
 		}
 		safeName = seed + extensionForUpload(contentType, originalName)
+		safeName, err = workspacefiles.CleanUploadFilename(safeName)
 	}
-	relPath := filepath.Join("uploads", time.Now().UTC().Format("20060102"), app.NewID("wxfile")+"-"+safeName)
+	if err != nil {
+		return "", "", err
+	}
+	// Keep the collision-resistant ID in its own directory so it neither
+	// changes the displayed source title nor consumes the filename byte budget.
+	relPath := filepath.Join("uploads", time.Now().UTC().Format("20060102"), app.NewID("wxfile"), safeName)
 	absPath := filepath.Join(root, relPath)
 	if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
 		return "", "", err
@@ -467,39 +474,6 @@ func cleanMediaName(value string) string {
 		}
 	}
 	return b.String()
-}
-
-func cleanUploadFileName(value string) string {
-	value = strings.TrimSpace(value)
-	value = filepath.Base(value)
-	if value == "." || value == string(filepath.Separator) {
-		return ""
-	}
-	ext := filepath.Ext(value)
-	base := strings.TrimSuffix(value, ext)
-	var b strings.Builder
-	for _, r := range base {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		case r == '-', r == '_', r == '.':
-			b.WriteRune(r)
-		case r > 127:
-			b.WriteRune(r)
-		}
-		if b.Len() >= 64 {
-			break
-		}
-	}
-	name := strings.Trim(b.String(), ".-_ ")
-	if name == "" {
-		return ""
-	}
-	ext = strings.ToLower(ext)
-	if len(ext) > 16 {
-		ext = ""
-	}
-	return name + ext
 }
 
 func isHex32(value string) bool {

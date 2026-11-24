@@ -243,7 +243,11 @@ test("local files are atomic, hash verified, owner scoped, and never expose arbi
   const store = new ClientStore(root);
   const conversation = store.create(scope, "file");
   const bytes = Buffer.from("local file");
-  const file = store.saveFile(scope, conversation.id, "本地.txt", bytes);
+  const filename = "2023级 第二课堂学分情况（未在表格中的同学无第二课堂学分，含竞赛实践和志愿服务补充说明）.txt";
+  const file = store.saveFile(scope, conversation.id, filename, bytes);
+  assert.equal(file.name, filename);
+  const task = store.enqueue(scope, conversation.id, "查找对应学分", [file.id]);
+  assert.equal(store.context(scope, task.request_id).input_files[0].name, filename);
   assert.equal(file.sha256, digest(bytes));
   assert.deepEqual(store.file(scope, file.id).content, bytes);
   assert.throws(() => store.saveFile(scope, conversation.id, "../private", bytes), /name/);

@@ -16,8 +16,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
@@ -40,9 +38,9 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("only one file may be uploaded per request"))
 		return
 	}
-	name := cleanUploadFilename(header.Filename)
-	if name == "" {
-		writeError(w, http.StatusBadRequest, errors.New("uploaded filename is required"))
+	name, err := workspacefiles.CleanUploadFilename(header.Filename)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	contentType := strings.TrimSpace(header.Header.Get("Content-Type"))
@@ -59,6 +57,10 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 		contentType = "application/octet-stream"
 	}
 	name = ensureUploadFilenameExtension(name, contentType, detectedContentType)
+	if name, err = workspacefiles.CleanUploadFilename(name); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	sessionID := strings.TrimSpace(r.FormValue("session_id"))
 	workspaceRoot, visible, err := s.workspaceRootForRequest(r.Context(), r, sessionID)
 	if err != nil {
@@ -425,35 +427,6 @@ func pathWithinRoot(root, path string) bool {
 		return false
 	}
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
-}
-
-func cleanUploadFilename(name string) string {
-	name = filepath.Base(strings.TrimSpace(name))
-	name = strings.ReplaceAll(name, string(os.PathSeparator), "_")
-	name = strings.Map(func(r rune) rune {
-		// A source title is also model context. Keep readable Unicode while
-		// excluding path separators, controls and nonportable filename bytes.
-		if !unicode.IsPrint(r) || r == utf8.RuneError || strings.ContainsRune(`/\:*?"<>|`, r) {
-			return '_'
-		}
-		return r
-	}, name)
-	name = strings.Trim(name, "._-")
-	if len(name) > 120 {
-		ext := filepath.Ext(name)
-		base := strings.TrimSuffix(name, ext)
-		if len(ext) > 20 {
-			ext = ""
-		}
-		if len(base) > 100 {
-			base = base[:100]
-			for !utf8.ValidString(base) {
-				base = base[:len(base)-1]
-			}
-		}
-		name = base + ext
-	}
-	return name
 }
 
 func ensureUploadFilenameExtension(name, contentType, detectedContentType string) string {

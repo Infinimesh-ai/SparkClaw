@@ -14,6 +14,8 @@ Owner acceptance and deployment remain separate.
 Gateway uploads keep the attachment filename directly under `uploads/` or
 `media/`. A duplicate uses the same numeric family without overwriting the
 existing file: `report.pdf`, `report-2.pdf`, `report-3.pdf`, and so on.
+WeChat uploads put the unique upload ID in a directory under `uploads/YYYYMMDD/`,
+keeping the actual filename separate from that ID. Existing paths remain readable.
 
 ## Workflow Boundary
 
@@ -39,9 +41,15 @@ stage evidence budget. Shared headers and merge anchors remain required read
 dependencies. Revisions 4–8 retain their original parser generations and cursors.
 
 Revision 11 keeps the frozen source filename alongside acquired evidence in the
-final model budget. HTTP and Link uploads preserve printable Unicode titles while
-removing path separators and unsafe filename characters; truncation preserves
-UTF-8 boundaries. Historical sanitized filenames cannot be reconstructed.
+final model budget. HTTP, Link and WeChat uploads share one filename policy:
+preserve printable Unicode, spaces and title qualifiers while excluding path
+separators and unsafe filename characters. Names up to 240 UTF-8 bytes are kept
+in full; longer names are rejected with a rename/retry message rather than
+silently truncated. Inferred extensions must fit the same bound. Desktop and
+Android attachment import use that byte bound without shortening accepted names.
+WeChat import failures request a complete source instead of running the model
+with missing attachments; delivery retries retain the original instruction and
+already imported files. Historical sanitized filenames cannot be reconstructed.
 Tree search hits expose `parent_node_id` for reading related cells or paragraphs.
 For a table lookup, the model must select the record's enclosing row/group and
 the relevant headers, rather than only the matching identifier cell. The title

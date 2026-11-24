@@ -161,10 +161,20 @@ func TestLinkEndToEndOverLAN(t *testing.T) {
 
 	// Upload an attachment in chunks and read it back.
 	content := bytes.Repeat([]byte("SparkClaw link attachment\n"), 30000)
+	const filename = "2023级 第二课堂学分情况（未在表格中的同学无第二课堂学分，含竞赛实践和志愿服务补充说明）.txt"
 	sum := sha256.Sum256(content)
 	var up contract.ObjectUploadState
-	if err := phone.Request(ctx, contract.OpObjectUploadBegin, contract.ObjectUploadBeginParams{UploadKey: "u1", Name: "2023级第二课堂学分（名单）.txt", Size: int64(len(content)), ContentType: "text/plain", SHA256: hex.EncodeToString(sum[:]), SessionID: header.ID}, &up); err != nil {
+	if err := phone.Request(ctx, contract.OpObjectUploadBegin, contract.ObjectUploadBeginParams{UploadKey: "u1", Name: filename, Size: int64(len(content)), ContentType: "text/plain", SHA256: hex.EncodeToString(sum[:]), SessionID: header.ID}, &up); err != nil {
 		t.Fatal(err)
+	}
+	for _, invalid := range []struct{ key, name, code string }{
+		{"too-long", strings.Repeat("成绩", 40) + ".txt", contract.CodeInvalidRequest},
+		{"u1", "different subject.txt", contract.CodeConflict},
+	} {
+		err := phone.Request(ctx, contract.OpObjectUploadBegin, contract.ObjectUploadBeginParams{UploadKey: invalid.key, Name: invalid.name, Size: int64(len(content)), ContentType: "text/plain", SHA256: hex.EncodeToString(sum[:]), SessionID: header.ID}, nil)
+		if err == nil || contract.AsError(err).Code != invalid.code {
+			t.Fatalf("changed or oversized title accepted: %v", err)
+		}
 	}
 	for off := up.Received; off < int64(len(content)); {
 		end := off + int64(up.ChunkSize)
@@ -204,7 +214,7 @@ func TestLinkEndToEndOverLAN(t *testing.T) {
 	if err := phone.Request(ctx, contract.OpMessageSend, contract.MessageSendParams{SessionID: header.ID, ClientMessageID: "msg-1", Content: "你好，链接层", Attachments: []contract.AttachmentRef{{ObjectID: up.ObjectID}}}, &sent); err != nil {
 		t.Fatal(err)
 	}
-	if sent.RunID == "" || sent.Message.Role != "user" || len(sent.Message.Attachments) != 1 || sent.Message.Attachments[0].Name != "2023级第二课堂学分（名单）.txt" {
+	if sent.RunID == "" || sent.Message.Role != "user" || len(sent.Message.Attachments) != 1 || sent.Message.Attachments[0].Name != filename {
 		t.Fatalf("send %+v", sent)
 	}
 	var final *contract.RunStatus

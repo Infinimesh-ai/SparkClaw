@@ -163,7 +163,7 @@ func TestLinkEndToEndOverLAN(t *testing.T) {
 	content := bytes.Repeat([]byte("SparkClaw link attachment\n"), 30000)
 	sum := sha256.Sum256(content)
 	var up contract.ObjectUploadState
-	if err := phone.Request(ctx, contract.OpObjectUploadBegin, contract.ObjectUploadBeginParams{UploadKey: "u1", Name: "notes.txt", Size: int64(len(content)), ContentType: "text/plain", SHA256: hex.EncodeToString(sum[:]), SessionID: header.ID}, &up); err != nil {
+	if err := phone.Request(ctx, contract.OpObjectUploadBegin, contract.ObjectUploadBeginParams{UploadKey: "u1", Name: "2023级第二课堂学分（名单）.txt", Size: int64(len(content)), ContentType: "text/plain", SHA256: hex.EncodeToString(sum[:]), SessionID: header.ID}, &up); err != nil {
 		t.Fatal(err)
 	}
 	for off := up.Received; off < int64(len(content)); {
@@ -204,7 +204,7 @@ func TestLinkEndToEndOverLAN(t *testing.T) {
 	if err := phone.Request(ctx, contract.OpMessageSend, contract.MessageSendParams{SessionID: header.ID, ClientMessageID: "msg-1", Content: "你好，链接层", Attachments: []contract.AttachmentRef{{ObjectID: up.ObjectID}}}, &sent); err != nil {
 		t.Fatal(err)
 	}
-	if sent.RunID == "" || sent.Message.Role != "user" || len(sent.Message.Attachments) != 1 {
+	if sent.RunID == "" || sent.Message.Role != "user" || len(sent.Message.Attachments) != 1 || sent.Message.Attachments[0].Name != "2023级第二课堂学分（名单）.txt" {
 		t.Fatalf("send %+v", sent)
 	}
 	var final *contract.RunStatus

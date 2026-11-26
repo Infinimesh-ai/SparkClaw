@@ -142,7 +142,32 @@ type ConversationSyncRepository interface {
 	ListMessagePage(ctx context.Context, sessionID string, beforeSeq, afterSeq int64, limit int) ([]app.Message, bool, error)
 	SetSessionArchived(ctx context.Context, id string, archived bool) (app.Session, error)
 	FindMessageByClientID(ctx context.Context, sessionID, clientMessageID string) (app.Message, bool, error)
+	// SearchConversations finds the owner's visible conversations created
+	// by deviceID (AllDevices: every origin) whose title or message content
+	// contains query, case-insensitively. It returns at most limit
+	// title-only hits (title matches, no message does) and at most limit
+	// message hits, each newest first.
+	SearchConversations(ctx context.Context, ownerID, deviceID, query string, limit int) (ConversationSearch, error)
 }
+
+// ConversationSearch is the bounded result of SearchConversations.
+type ConversationSearch struct {
+	// Titles are the sessions whose title matched while none of their
+	// messages did, most recently updated first.
+	Titles []app.Session
+	// Messages are the matching messages with their sessions, newest
+	// first.
+	Messages []ConversationMessageHit
+}
+
+// ConversationMessageHit is one matching message and its session.
+type ConversationMessageHit struct {
+	Session app.Session
+	Message app.Message
+}
+
+// ConversationSearchMaxLimit bounds each list of a ConversationSearch.
+const ConversationSearchMaxLimit = 200
 
 type ConversationRepository interface {
 	AddMessage(context.Context, app.Message) (app.Message, error)

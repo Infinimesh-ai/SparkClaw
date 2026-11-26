@@ -448,7 +448,9 @@ func (s *Server) linkRunStream(sessionID, runID string, event agent.StreamEvent)
 
 func (s *Server) linkRunFinish(ctx context.Context, sessionID, runID string, result agent.Result, err error) {
 	if s.link != nil {
-		s.link.runs.finish(sessionID, s.linkRunStatusFromResult(context.WithoutCancel(ctx), sessionID, runID, result, err))
+		status := s.linkRunStatusFromResult(context.WithoutCancel(ctx), sessionID, runID, result, err)
+		s.link.runs.finish(sessionID, status)
+		s.linkPushRunFinished(sessionID, status)
 	}
 }
 

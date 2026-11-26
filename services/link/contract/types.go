@@ -105,6 +105,78 @@ type SessionMessagesResult struct {
 	More bool `json:"more,omitempty"`
 }
 
+// SessionSearchParams searches the calling device's own conversations.
+// Query is matched case-insensitively as a substring of message content
+// and conversation titles; it is trimmed and holds 1 to
+// SessionSearchQueryMaxRunes runes. Limit defaults to
+// SessionSearchDefaultLimit and is at most SessionSearchMaxLimit.
+type SessionSearchParams struct {
+	Query string `json:"query"`
+	Limit int    `json:"limit,omitempty"`
+}
+
+// Search bounds.
+const (
+	SessionSearchQueryMaxRunes = 200
+	SessionSearchDefaultLimit  = 20
+	SessionSearchMaxLimit      = 50
+	// SessionSearchSnippetRunes is the approximate length of a snippet.
+	SessionSearchSnippetRunes = 80
+)
+
+// SessionSearchHit is one match: a message, or the conversation title
+// alone (Message omitted). Snippet is the text around the first match,
+// with "…" where it was cut.
+type SessionSearchHit struct {
+	Session SessionHeader `json:"session"`
+	Message *Message      `json:"message,omitempty"`
+	Snippet string        `json:"snippet"`
+}
+
+// SessionSearchResult lists matches, newest first, at most one per
+// matching message.
+type SessionSearchResult struct {
+	Results []SessionSearchHit `json:"results"`
+}
+
+// DevicePushRegisterParams registers (or, with an empty Token, removes)
+// the calling device's APNs token. Token is hex; Environment is
+// PushEnvironmentSandbox or PushEnvironmentProduction; Topic is the app's
+// bundle id. Titles allows the conversation title in a notification;
+// otherwise notifications carry only localization keys.
+type DevicePushRegisterParams struct {
+	Token       string `json:"token"`
+	Environment string `json:"environment,omitempty"`
+	Topic       string `json:"topic,omitempty"`
+	Titles      bool   `json:"titles,omitempty"`
+}
+
+// DevicePushActivityParams registers (or, with an empty Token, removes)
+// an ActivityKit push token for one conversation of the calling device.
+// StartedAt is the activity's start in seconds since 2001-01-01 (Swift's
+// default Date encoding); the backend echoes it as content-state
+// startedAt.
+type DevicePushActivityParams struct {
+	SessionID string  `json:"session_id"`
+	Token     string  `json:"token"`
+	StartedAt float64 `json:"started_at"`
+}
+
+// DevicePushResult answers both push registrations. Delivery tells the
+// device whether the backend can deliver pushes at all.
+type DevicePushResult struct {
+	Registered bool   `json:"registered"`
+	Delivery   string `json:"delivery"`
+}
+
+// Push environments and delivery states.
+const (
+	PushEnvironmentSandbox    = "sandbox"
+	PushEnvironmentProduction = "production"
+	PushDeliveryAPNs          = "apns"
+	PushDeliveryUnconfigured  = "unconfigured"
+)
+
 // MessageSendParams sends a user message. The same ClientMessageID returns
 // the original result (design 4.2).
 type MessageSendParams struct {

@@ -87,6 +87,9 @@
 | `run.cancel` | `{session_id, run_id?}` → RunStatus | |
 | `approval.list` | `{session_id?, pending?}` → `{approvals[]}` | 只返回本设备会话里产生的审批；`approval.resolve` 也只接受这些审批 |
 | `approval.resolve` | `{approval_id, decision: approve\|reject, inputs?, idempotency_key}` → `{approval}` | |
+| `session.search` | `{query, limit?}` → `{results[]}` | 在本设备会话的标题和消息内容中做不区分大小写的子串匹配。`query` 去掉首尾空白后为 1–200 个字符，否则返回 `invalid_request`；`limit` 默认 20，最大 50。每条结果为 `{session, message?, snippet}`，按时间从新到旧：每条匹配的消息一条；标题匹配而消息都不匹配的会话另有一条只含标题的结果（不带 `message`）。`snippet` 为首个匹配处前后约 80 个字符，截断处带 `…`。手表收到裁剪后的消息投影 |
+| `device.push.register` | `{token, environment: sandbox\|production, topic, titles}` → `{registered, delivery}` | 登记本设备的 APNs token（64–200 个十六进制字符）；`token: ""` 取消登记。`topic` 为应用的 bundle id。`titles` 允许通知带会话标题。`delivery` 为 `apns`；后端未配置 APNs 密钥、推送不会送达时为 `unconfigured`。登记在重启后保留，设备被撤销时删除 |
+| `device.push.activity` | `{session_id, token, started_at}` → `{registered, delivery}` | 为本设备的一个会话登记 ActivityKit 推送 token（`token: ""` 删除）。`started_at` 为实时活动的开始时间，单位为自 2001-01-01 起的秒数，原样回填到 content-state 的 `startedAt`。需要先调用过 `device.push.register`（空 token 也可），以确定 topic 和环境 |
 
 ### 对象（需要设备条件 `attachments`）
 
@@ -148,6 +151,26 @@
 - 列表预览：最多 120 字；
 - 附件：只给文件名；
 - 历史页：每页最多 20 条。
+
+### 推送通知
+
+会话中的运行以 `completed`、`failed`、`blocked` 或 `approval_pending` 结束时，若该会话所属设备已用 `device.push.register` 登记且仍受信任，后端向它推送。未配置 `SPARKCLAW_APNS_KEY_FILE`、`SPARKCLAW_APNS_KEY_ID` 和 `SPARKCLAW_APNS_TEAM_ID`（APNs 令牌认证）时不发送。推送异步进行，不拖慢运行。
+
+提醒通知（`apns-push-type: alert`，登记的 topic，优先级 10，collapse id 为会话 id）不含消息文本、工具参数或账户数据：
+
+```json
+{"aps": {"alert": {"title-loc-key": "jingsi.push.title", "loc-key": "jingsi.push.completed"}, "sound": "default", "thread-id": "jingsi.run"}, "jingsi_session": "<会话 id>"}
+```
+
+`loc-key` 为 `jingsi.push.completed`、`jingsi.push.failed`（`blocked` 也用它）或 `jingsi.push.approval`。`titles: true` 时提醒以 `title`（会话标题）代替 `title-loc-key`。
+
+设备若为该会话登记了实时活动，后端还会结束它（`apns-push-type: liveactivity`，topic 为 `<topic>.push-type.liveactivity`），随后删除该活动 token：
+
+```json
+{"aps": {"timestamp": 1800000000, "event": "end", "dismissal-date": 1800000900, "content-state": {"status": "completed", "title": null, "startedAt": 785000000.5}}}
+```
+
+`status` 为 `completed`、`failed` 或 `approval`；`titles: true` 时 `title` 为会话标题，否则为 `null`；`startedAt` 原样回填 `started_at`。审批没有 `dismissal-date`。APNs 以 410、`BadDeviceToken` 或 `Unregistered` 拒绝的 token 会被删除。
 
 ## 5. 事件
 

@@ -663,6 +663,7 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 		OperationConversationSyncArchive:     {ID: OperationConversationSyncArchive, Repository: "ConversationSyncRepository", Method: "SetSessionArchived", Mode: operationWrite, Timeout: timeoutTransaction},
 		OperationConversationSyncFindClient:  {ID: OperationConversationSyncFindClient, Repository: "ConversationSyncRepository", Method: "FindMessageByClientID", Mode: operationRead, Timeout: timeoutRead},
 		OperationConversationSyncCreate:      {ID: OperationConversationSyncCreate, Repository: "ConversationSyncRepository", Method: "CreateDeviceSession", Mode: operationWrite, Timeout: timeoutTransaction},
+		OperationConversationSyncSearch:      {ID: OperationConversationSyncSearch, Repository: "ConversationSyncRepository", Method: "SearchConversations", Mode: operationRead, Timeout: timeoutRead},
 	}
 	if len(operationSpecs) != len(want) {
 		t.Fatalf("operation spec count = %d, want %d", len(operationSpecs), len(want))

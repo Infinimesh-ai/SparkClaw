@@ -32,7 +32,7 @@ var migratedFileAdmissions = map[string]string{
 	"ListSessions": "admitMigrated", "GetSession": "admitMigrated",
 	"UpdateSessionTitle": "admitMigrated", "DeleteSession": "admitMigrated",
 	"SessionChanges": "admitMigrated", "SessionHeader": "admitMigrated", "ListMessagePage": "admitMigrated",
-	"SetSessionArchived": "admitMigrated", "FindMessageByClientID": "admitMigrated",
+	"SetSessionArchived": "admitMigrated", "FindMessageByClientID": "admitMigrated", "SearchConversations": "admitMigrated",
 	"DeleteMCPInvocationSession": "admitMigrated",
 	"AddMessage":                 "admitMigrated", "ListMessages": "admitMigrated", "ListRecentMessages": "admitMigrated", "CountVisibleMessages": "admitMigrated",
 	"MessageEventHead": "admitMigrated", "MessageEventsAfter": "admitMigrated",

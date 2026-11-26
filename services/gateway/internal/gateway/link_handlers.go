@@ -31,6 +31,9 @@ func (s *Server) registerLinkHandlers(svc *link.Service) {
 	svc.Handle(contract.OpRunCancel, s.linkRunCancel)
 	svc.Handle(contract.OpApprovalList, s.linkApprovalList)
 	svc.Handle(contract.OpApprovalResolve, s.linkApprovalResolve)
+	svc.Handle(contract.OpSessionSearch, s.linkSessionSearch)
+	svc.Handle(contract.OpDevicePushRegister, s.linkDevicePushRegister)
+	svc.Handle(contract.OpDevicePushActivity, s.linkDevicePushActivity)
 	svc.Handle(contract.OpObjectUploadBegin, s.linkUploadBegin)
 	svc.Handle(contract.OpObjectUploadChunk, s.linkUploadChunk)
 	svc.Handle(contract.OpObjectUploadCommit, s.linkUploadCommit)
@@ -249,6 +252,9 @@ func (s *Server) linkSessionDelete(ctx context.Context, req *link.Request) (any,
 	for _, path := range objects {
 		_ = removeFileQuiet(path)
 	}
+	if s.link.push != nil {
+		s.link.push.forgetSession(sess.ID)
+	}
 	return map[string]any{"session_id": sess.ID, "deleted": true}, nil
 }
 
@@ -367,7 +373,11 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 		}
 		if decided.SessionID != "" && decided.RunID != "" {
 			if result, found, err := s.runtime.LookupRunResult(ctx, decided.SessionID, decided.RunID); err == nil && found {
-				s.link.runs.finish(decided.SessionID, s.linkRunStatusFromResult(ctx, decided.SessionID, decided.RunID, result, nil))
+				status := s.linkRunStatusFromResult(ctx, decided.SessionID, decided.RunID, result, nil)
+				s.link.runs.finish(decided.SessionID, status)
+				// A run that a phone's approval let finish is pushed like any other; the
+				// collapse id (the conversation) keeps a repeat from showing twice.
+				s.linkPushRunFinished(decided.SessionID, status)
 			}
 		}
 		return contract.ApprovalResolveResult{Approval: linkApproval(decided)}, nil

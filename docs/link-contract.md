@@ -85,6 +85,9 @@ Every conversation operation acts only on the calling device's own conversations
 | `run.cancel` | `{session_id, run_id?}` → RunStatus | |
 | `approval.list` | `{session_id?, pending?}` → `{approvals[]}` | Only approvals raised in this device's conversations; `approval.resolve` accepts only those |
 | `approval.resolve` | `{approval_id, decision: approve\|reject, inputs?, idempotency_key}` → `{approval}` | |
+| `session.search` | `{query, limit?}` → `{results[]}` | Case-insensitive substring match on this device's conversation titles and message content. `query` is trimmed, 1–200 characters, else `invalid_request`; `limit` defaults to 20, at most 50. Each result is `{session, message?, snippet}`, newest first: one per matching message, plus a title-only result (no `message`) for a conversation whose title matches and none of whose messages do. `snippet` is about 80 characters around the first match, with `…` where cut. A watch gets the trimmed message projection |
+| `device.push.register` | `{token, environment: sandbox\|production, topic, titles}` → `{registered, delivery}` | Registers this device's APNs token (64–200 hex characters); `token: ""` unregisters. `topic` is the app's bundle id. `titles` lets notifications carry the conversation title. `delivery` is `apns`, or `unconfigured` when the backend has no APNs key and pushes will not arrive. Registrations survive restarts and are dropped when the device is revoked |
+| `device.push.activity` | `{session_id, token, started_at}` → `{registered, delivery}` | Registers an ActivityKit push token for one of this device's conversations (`token: ""` removes it). `started_at` is the activity start in seconds since 2001-01-01 and is echoed as content-state `startedAt`. Needs an earlier `device.push.register` (an empty token is enough) for the topic and environment |
 
 ### Objects (device condition `attachments`)
 
@@ -144,6 +147,26 @@ For a watch the backend trims the data it returns:
 - list previews, at most 120 characters;
 - attachments, file names only;
 - history pages, at most 20 messages.
+
+### Push notifications
+
+When a run in a conversation finishes as `completed`, `failed`, `blocked` or `approval_pending`, the backend pushes to the device that owns the conversation, if it registered with `device.push.register` and is still trusted. Nothing is sent without `SPARKCLAW_APNS_KEY_FILE`, `SPARKCLAW_APNS_KEY_ID` and `SPARKCLAW_APNS_TEAM_ID` (token-based APNs authentication). Delivery is asynchronous and never delays the run.
+
+The alert (`apns-push-type: alert`, the registered topic, priority 10, collapse id the session id) carries no message text, tool arguments or account data:
+
+```json
+{"aps": {"alert": {"title-loc-key": "jingsi.push.title", "loc-key": "jingsi.push.completed"}, "sound": "default", "thread-id": "jingsi.run"}, "jingsi_session": "<session id>"}
+```
+
+`loc-key` is `jingsi.push.completed`, `jingsi.push.failed` (also for `blocked`) or `jingsi.push.approval`. With `titles: true` the alert has `title` (the conversation title) instead of `title-loc-key`.
+
+If the device registered a Live Activity for the conversation, the backend also ends it (`apns-push-type: liveactivity`, topic `<topic>.push-type.liveactivity`) and then forgets the activity token:
+
+```json
+{"aps": {"timestamp": 1800000000, "event": "end", "dismissal-date": 1800000900, "content-state": {"status": "completed", "title": null, "startedAt": 785000000.5}}}
+```
+
+`status` is `completed`, `failed` or `approval`; `title` is the conversation title with `titles: true`, else `null`; `startedAt` echoes `started_at`. An approval has no `dismissal-date`. A token APNs answers with 410, `BadDeviceToken` or `Unregistered` is forgotten.
 
 ## 5. Events
 

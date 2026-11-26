@@ -23,6 +23,11 @@ const (
 	OpDeviceDescribe  = "device.describe"
 	OpPing            = "ping"
 
+	// Conversation search and push delivery to the device.
+	OpSessionSearch      = "session.search"
+	OpDevicePushRegister = "device.push.register"
+	OpDevicePushActivity = "device.push.activity"
+
 	// Large objects (design 3.10).
 	OpObjectUploadBegin  = "object.upload.begin"
 	OpObjectUploadChunk  = "object.upload.chunk"
@@ -118,6 +123,10 @@ var operations = map[string]Operation{
 	OpRunCancel:       {Name: OpRunCancel, Group: "core", Mutation: true},
 	OpApprovalList:    {Name: OpApprovalList, Group: "core"},
 	OpApprovalResolve: {Name: OpApprovalResolve, Group: "core", Mutation: true},
+
+	OpSessionSearch:      {Name: OpSessionSearch, Group: "core"},
+	OpDevicePushRegister: {Name: OpDevicePushRegister, Group: "core", Mutation: true},
+	OpDevicePushActivity: {Name: OpDevicePushActivity, Group: "core", Mutation: true},
 
 	OpObjectUploadBegin:  {Name: OpObjectUploadBegin, Group: "object", Mutation: true, Requires: Requirement{Attachments: true}},
 	OpObjectUploadChunk:  {Name: OpObjectUploadChunk, Group: "object", Mutation: true, Requires: Requirement{Attachments: true}},

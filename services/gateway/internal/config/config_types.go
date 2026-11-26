@@ -117,6 +117,12 @@ type GatewayConfig struct {
 	LinkLANAddr  string `json:"-"`
 	LinkLANHosts string `json:"-"` // comma-separated
 	LinkOwnerID  string `json:"-"`
+	// APNs token authentication for link device pushes. All three are
+	// needed; without them pushes are off and devices are told so.
+	// Never projected.
+	APNSKeyFile string `json:"-"`
+	APNSKeyID   string `json:"-"`
+	APNSTeamID  string `json:"-"`
 }
 
 type RateLimitConfig struct {

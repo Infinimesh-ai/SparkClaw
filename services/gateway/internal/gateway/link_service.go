@@ -43,10 +43,15 @@ type linkRuntime struct {
 	objects   *linkObjects
 	domainObj *linkDomainObjects
 	speech    *linkSpeech
-	stop      chan struct{}
-	stopOnce  sync.Once
-	clientsMu sync.Mutex
-	clients   map[string]bool
+	// push holds device push registrations; pushSender is nil when APNs
+	// is not configured.
+	push       *linkPushRegistry
+	pushSender linkPushSender
+	pushWG     sync.WaitGroup
+	stop       chan struct{}
+	stopOnce   sync.Once
+	clientsMu  sync.Mutex
+	clients    map[string]bool
 }
 
 // LinkService exposes the link service (tests and wiring).
@@ -90,6 +95,10 @@ func (s *Server) StartLink(opts LinkOptions) error {
 	if rt.speech, err = newLinkSpeech(filepath.Join(opts.StateDir, "speech")); err != nil {
 		return err
 	}
+	if rt.push, err = openLinkPushRegistry(filepath.Join(opts.StateDir, linkPushFile)); err != nil {
+		return err
+	}
+	rt.pushSender = s.linkAPNSSender()
 	s.link = rt
 	s.registerLinkHandlers(rt.service)
 	// Desktops with a built-in browser serve the controller and McDonald's
@@ -203,6 +212,10 @@ func (s *Server) revokeLinkDevice(deviceID string) {
 	}
 	clientID := linkClientID(deviceID)
 	rt.service.Revoke(deviceID)
+	// A revoked device hears nothing more.
+	if rt.push != nil {
+		rt.push.forgetDevice(deviceID)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if existing, found, err := s.store.GetClient(ctx, clientID); err == nil && found && existing.RevokedAt == nil {

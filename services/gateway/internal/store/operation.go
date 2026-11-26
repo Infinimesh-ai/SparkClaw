@@ -114,6 +114,7 @@ const (
 	OperationConversationSyncArchive     StoreOperation = "conversation_sync.set_archived"
 	OperationConversationSyncFindClient  StoreOperation = "conversation_sync.find_client_message"
 	OperationConversationSyncCreate      StoreOperation = "conversation_sync.create_device_session"
+	OperationConversationSyncSearch      StoreOperation = "conversation_sync.search"
 	OperationRunFeedbackSave             StoreOperation = "run_feedback.save"
 	OperationRunFeedbackList             StoreOperation = "run_feedback.list"
 	OperationRunSave                     StoreOperation = "run.save"
@@ -479,6 +480,10 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationConversationSyncCreate: {
 		ID: OperationConversationSyncCreate, Repository: "ConversationSyncRepository",
 		Method: "CreateDeviceSession", Mode: operationWrite, Timeout: timeoutTransaction,
+	},
+	OperationConversationSyncSearch: {
+		ID: OperationConversationSyncSearch, Repository: "ConversationSyncRepository",
+		Method: "SearchConversations", Mode: operationRead, Timeout: timeoutRead,
 	},
 	OperationConversationCountVisible: {
 		ID: OperationConversationCountVisible, Repository: "ConversationRepository",

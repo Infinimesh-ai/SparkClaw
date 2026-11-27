@@ -95,7 +95,7 @@ func TestFileStorePublicMethodsHaveOneAdmission(t *testing.T) {
 		t.Fatalf("accepted FileStore method count = %d, want %d", len(accepted), len(operationSpecs))
 	}
 	for _, spec := range operationSpecs {
-		if spec.Repository == "EmailRepository" || spec.Repository == "EmailPresentationRepository" {
+		if spec.Repository == "EmailRepository" || spec.Repository == "EmailPresentationRepository" || spec.Repository == "EmailSendLedgerRepository" {
 			migratedFileAdmissions[spec.Method] = "admitMigrated"
 		}
 	}

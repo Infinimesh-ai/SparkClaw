@@ -10,19 +10,22 @@ import (
 type StoreErrorCode string
 
 const (
-	OperationListEmailDraftPage StoreOperation = "email_management.ListEmailDraftPage"
-	OperationChangeEmailDraft   StoreOperation = "email_management.ChangeEmailDraft"
-	OperationListEmailDrafts    StoreOperation = "email_management.ListEmailDrafts"
-	StoreErrorNotFound          StoreErrorCode = "not_found"
-	StoreErrorConflict          StoreErrorCode = "conflict"
-	StoreErrorInvalid           StoreErrorCode = "invalid"
-	StoreErrorCanceled          StoreErrorCode = "canceled"
-	StoreErrorTimeout           StoreErrorCode = "timeout"
-	StoreErrorUnavailable       StoreErrorCode = "unavailable"
-	StoreErrorDurability        StoreErrorCode = "durability_failed"
-	StoreErrorUnknownOutcome    StoreErrorCode = "unknown_outcome"
-	StoreErrorCorrupt           StoreErrorCode = "corrupt"
-	StoreErrorInternal          StoreErrorCode = "internal"
+	OperationListEmailDraftPage       StoreOperation = "email_management.ListEmailDraftPage"
+	OperationChangeEmailDraft         StoreOperation = "email_management.ChangeEmailDraft"
+	OperationListEmailDrafts          StoreOperation = "email_management.ListEmailDrafts"
+	OperationChangeEmailSendOperation StoreOperation = "email_management.ChangeEmailSendOperation"
+	OperationListEmailSendOperations  StoreOperation = "email_management.ListEmailSendOperations"
+	OperationGetEmailSendOperation    StoreOperation = "email_management.GetEmailSendOperation"
+	StoreErrorNotFound                StoreErrorCode = "not_found"
+	StoreErrorConflict                StoreErrorCode = "conflict"
+	StoreErrorInvalid                 StoreErrorCode = "invalid"
+	StoreErrorCanceled                StoreErrorCode = "canceled"
+	StoreErrorTimeout                 StoreErrorCode = "timeout"
+	StoreErrorUnavailable             StoreErrorCode = "unavailable"
+	StoreErrorDurability              StoreErrorCode = "durability_failed"
+	StoreErrorUnknownOutcome          StoreErrorCode = "unknown_outcome"
+	StoreErrorCorrupt                 StoreErrorCode = "corrupt"
+	StoreErrorInternal                StoreErrorCode = "internal"
 )
 
 type StoreOperation string
@@ -338,6 +341,9 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationChangeEmailDraft:            {ID: OperationChangeEmailDraft, Repository: "EmailRepository", Method: "ChangeEmailDraft", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationListEmailDraftPage:          {ID: OperationListEmailDraftPage, Repository: "EmailRepository", Method: "ListEmailDraftPage", Mode: operationRead, Timeout: timeoutRead},
 	OperationListEmailDrafts:             {ID: OperationListEmailDrafts, Repository: "EmailRepository", Method: "ListEmailDrafts", Mode: operationRead, Timeout: timeoutRead},
+	OperationChangeEmailSendOperation:    {ID: OperationChangeEmailSendOperation, Repository: "EmailSendLedgerRepository", Method: "ChangeEmailSendOperation", Mode: operationWrite, Timeout: timeoutTransaction},
+	OperationListEmailSendOperations:     {ID: OperationListEmailSendOperations, Repository: "EmailSendLedgerRepository", Method: "ListEmailSendOperations", Mode: operationRead, Timeout: timeoutRead},
+	OperationGetEmailSendOperation:       {ID: OperationGetEmailSendOperation, Repository: "EmailSendLedgerRepository", Method: "GetEmailSendOperation", Mode: operationRead, Timeout: timeoutRead},
 	OperationGetEmailThread:              {ID: OperationGetEmailThread, Repository: "EmailRepository", Method: "GetEmailThread", Mode: operationRead, Timeout: timeoutRead},
 	OperationGetEmailProviderVersions:    {ID: OperationGetEmailProviderVersions, Repository: "EmailRepository", Method: "GetEmailProviderVersions", Mode: operationRead, Timeout: timeoutRead},
 	OperationResolveEmailIntake:          {ID: OperationResolveEmailIntake, Repository: "EmailRepository", Method: "ResolveEmailIntake", Mode: operationWrite, Timeout: timeoutTransaction},

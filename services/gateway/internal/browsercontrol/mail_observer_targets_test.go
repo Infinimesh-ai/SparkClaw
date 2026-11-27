@@ -10,7 +10,7 @@ import (
 func TestMailObserverTargetsAreBoundedEvidenceOnArrivalHints(t *testing.T) {
 	received := time.Now().UTC()
 	valid := []MailObserverTarget{{ProviderMessageID: "ZC0001-abc"}, {ProviderItemID: "AQMk/item+=", ReceivedAt: &received}}
-	if !validMailObserverTargets("mailbox_changed", valid) || !validMailObserverTargets("watch_state", nil) {
+	if !ValidMailObserverTargets("mailbox_changed", valid) || !ValidMailObserverTargets("watch_state", nil) {
 		t.Fatal("valid candidates rejected")
 	}
 	many := make([]MailObserverTarget, maxMailObserverTargets+1)
@@ -25,11 +25,11 @@ func TestMailObserverTargetsAreBoundedEvidenceOnArrivalHints(t *testing.T) {
 		"zero time":      {{ProviderItemID: "x", ReceivedAt: &zero}},
 		"too many":       many,
 	} {
-		if validMailObserverTargets("mailbox_changed", targets) {
+		if ValidMailObserverTargets("mailbox_changed", targets) {
 			t.Fatalf("%s accepted", name)
 		}
 	}
-	if validMailObserverTargets("watch_state", valid) {
+	if ValidMailObserverTargets("watch_state", valid) {
 		t.Fatal("candidates are only meaningful on arrival hints")
 	}
 }
@@ -50,7 +50,7 @@ func TestControllerFeedEventWithTargetsStrictlyDecodes(t *testing.T) {
 	if len(event.Targets) != 2 || event.Targets[0].ProviderMessageID != "ZC0001" || event.Targets[1].ReceivedAt == nil || event.Targets[1].ReceivedAt.Nanosecond() != 123456789 {
 		t.Fatalf("decoded targets: %+v", event.Targets)
 	}
-	if !validMailObserverTargets(event.Kind, event.Targets) {
+	if !ValidMailObserverTargets(event.Kind, event.Targets) {
 		t.Fatal("controller-shaped candidates rejected")
 	}
 }

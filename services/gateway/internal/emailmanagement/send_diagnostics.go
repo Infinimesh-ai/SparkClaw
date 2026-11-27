@@ -6,12 +6,12 @@ import (
 	"log/slog"
 	"regexp"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
-var legacySendDiagnosticID = regexp.MustCompile(`^email_send_(?:[0-9a-f]{16}|fallback)$`)
+// Generated Store identities, and op3 identities App-CLI issued before its retirement.
+var sendDiagnosticID = regexp.MustCompile(`^(?:email_send_(?:[0-9a-f]{16}|fallback)|op3\.(0|[1-9][0-9]{0,14})\.(0|[1-9][0-9]{0,14})\.[0-9a-f]{32})$`)
 
 // Caller-supplied draft IDs may be descriptive. Hash them with their owner;
 // operation IDs are emitted only in the product's generated identity formats.
@@ -20,7 +20,7 @@ func recordSendDiagnostic(owner string, d store.EmailDraft, stage, mode, outcome
 	invocation := ""
 	if d.Snapshot != nil {
 		id := d.Snapshot.InvocationID
-		if _, _, ok := app.OperationEpoch(id); ok || legacySendDiagnosticID.MatchString(id) {
+		if sendDiagnosticID.MatchString(id) {
 			invocation = id
 		}
 	}

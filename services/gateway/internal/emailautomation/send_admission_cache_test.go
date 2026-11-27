@@ -2,13 +2,11 @@ package emailautomation
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -26,16 +24,19 @@ func (s *signalStore) ListEmailMailboxes(context.Context, string) ([]app.EmailMa
 
 type sendAdmissionHarness struct {
 	controller *Controller
-	browser    *fakePlaywrightController
+	browser    *mailFixture
 	store      *signalStore
 	now        *time.Time
 	sends      int
+	// lost makes the next send's result unrecoverable after dispatch.
+	lost bool
 }
 
 func sendAdmissionFixture(t *testing.T, window time.Duration) *sendAdmissionHarness {
 	t.Helper()
 	now := time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)
-	st := &signalStore{MemoryStore: store.NewMemoryStore(), boxes: []app.EmailMailbox{{ID: "mailbox-1", Provider: "gmail", Active: true,
+	// mailbox-1 is the verified mailbox a single-recipient send binds to.
+	st := &signalStore{MemoryStore: store.NewMemoryStore(), boxes: []app.EmailMailbox{{ID: "mailbox-1", OwnerID: "owner", Provider: "gmail", Address: "owner@example.test", Active: true,
 		BindingGeneration: 3, ObserverEpoch: "epoch-1", ObserverCredentialGeneration: 7, WatchEpoch: "watch-1", WatchState: "watching",
 		LastNotificationReason: "gmail_topic_invalidation", LastNotificationAt: now.Add(-time.Minute)},
 		{ID: "mailbox-other", Provider: "outlook", Active: true, WatchState: "watching"}}}
@@ -43,23 +44,22 @@ func sendAdmissionFixture(t *testing.T, window time.Duration) *sendAdmissionHarn
 	if _, err := st.UpdateEmailProviderSetting(t.Context(), app.EmailProviderSetting{OwnerID: "owner", Provider: "gmail", Account: "default", Enabled: true, State: app.EmailStateReady, LastCheckedAt: &checkedAt}, 0); err != nil {
 		t.Fatal(err)
 	}
-	browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}}
-	runner := NewPlaywrightRunner(browser)
-	runner.now = func() time.Time { return now }
-	controller := NewController(st, DefaultRegistry(), runner, runner).WithSendAdmissionReuse(window)
-	controller.now = func() time.Time { return now }
-	return &sendAdmissionHarness{controller: controller, browser: browser, store: st, now: &now}
+	h := &sendAdmissionHarness{store: st, now: &now}
+	h.browser = newMailFixture(t, app.EmailProviderGmail, &now)
+	h.browser.result = func(handler string, params map[string]any) any {
+		if handler == "send" && h.lost {
+			h.lost = false
+			h.browser.lose[params["invocation_id"].(string)] = true
+			return nil
+		}
+		return defaultMailResult(handler, params)
+	}
+	h.controller = NewController(st, DefaultRegistry(), &fakeLoginBrowser{}, h.browser.runner).WithSendAdmissionReuse(window)
+	h.controller.now = func() time.Time { return now }
+	return h
 }
 
-func (h *sendAdmissionHarness) probes() int {
-	count := 0
-	for _, request := range h.browser.requests {
-		if request.Operation == "probe" {
-			count++
-		}
-	}
-	return count
-}
+func (h *sendAdmissionHarness) probes() int { return h.browser.count("probe") }
 
 func (h *sendAdmissionHarness) admit(t *testing.T) AdmissionResult {
 	t.Helper()
@@ -96,6 +96,9 @@ func TestSendAdmissionReusesOneLoginCheckAcrossConsecutiveSends(t *testing.T) {
 	if got := h.probes(); got != 1 {
 		t.Fatalf("five sends within the window ran %d login checks, want 1", got)
 	}
+	if got := h.browser.count("send"); got != 5 {
+		t.Fatalf("sends dispatched = %d, want 5", got)
+	}
 	if !first.ValidatedAt.Equal(h.now.Add(-100 * time.Second)) {
 		t.Fatalf("reuse must report the original check time, got %s", first.ValidatedAt)
 	}
@@ -130,7 +133,7 @@ func TestSendAdmissionDisabledWindowAlwaysChecks(t *testing.T) {
 	}
 	// NewController without the option keeps the original behavior.
 	h := sendAdmissionFixture(t, 0)
-	h.controller = NewController(h.store, DefaultRegistry(), nil, NewPlaywrightRunner(h.browser))
+	h.controller = NewController(h.store, DefaultRegistry(), nil, h.browser.runner)
 	h.admit(t)
 	h.admit(t)
 	if h.probes() != 2 {
@@ -175,27 +178,34 @@ func TestSendAdmissionInvalidationSignalsForceAFullCheck(t *testing.T) {
 		{"mailbox state unreadable", func(_ *testing.T, h *sendAdmissionHarness) { h.store.err = errors.New("store unavailable") }},
 		{"send outcome unknown", func(t *testing.T, h *sendAdmissionHarness) {
 			binding := h.admit(t) // reused
-			h.browser.err = &browsercontrol.Error{Code: browsercontrol.CodeControllerUnavailable, Retryable: true}
+			h.lost = true
 			if _, err := h.send(binding); ErrorCode(err) != app.ToolErrorEmailSendOutcomeUnknown {
 				t.Fatalf("unexpected send result: %v", err)
 			}
-			h.browser.err = nil
 		}},
 		{"send not dispatched", func(t *testing.T, h *sendAdmissionHarness) {
 			binding := h.admit(t)
-			h.browser.result = browsercontrol.ScriptExecutionResult{State: "failed", CredentialGeneration: 7,
-				Result: json.RawMessage(`{"schema_version":1,"status":"error","provider":"gmail","code":"send_not_dispatched"}`)}
+			h.browser.result = func(handler string, params map[string]any) any {
+				if handler == "send" {
+					return map[string]any{"schema_version": 1, "status": "error", "provider": "gmail", "code": "send_not_dispatched"}
+				}
+				return defaultMailResult(handler, params)
+			}
 			if _, err := h.send(binding); err == nil {
 				t.Fatal("not-dispatched send reported success")
 			}
-			h.browser.result = browsercontrol.ScriptExecutionResult{}
+			h.browser.result = nil
 		}},
 		{"intake login check failed", func(t *testing.T, h *sendAdmissionHarness) {
-			h.browser.err = &browsercontrol.Error{Code: browsercontrol.CodeScriptTimeout}
+			h.browser.mu.Lock()
+			h.browser.refuse["script_call"] = true
+			h.browser.mu.Unlock()
 			if _, err := h.controller.AdmitIntake(t.Context(), "owner", "gmail"); err == nil {
 				t.Fatal("intake probe failure was not reported")
 			}
-			h.browser.err = nil
+			h.browser.mu.Lock()
+			h.browser.refuse["script_call"] = false
+			h.browser.mu.Unlock()
 		}},
 	}
 	for _, tc := range cases {
@@ -239,12 +249,13 @@ func TestSendAdmissionNeverReusesWhileTheObserverReportsLoginRequired(t *testing
 
 func TestSendAdmissionFailedCheckIsNeverCachedAndCheckSeedsReuse(t *testing.T) {
 	h := sendAdmissionFixture(t, DefaultSendAdmissionReuse)
-	h.browser.result = browsercontrol.ScriptExecutionResult{State: "failed", CredentialGeneration: 7,
-		Result: json.RawMessage(`{"schema_version":1,"status":"error","provider":"gmail","code":"email_login_required"}`)}
+	h.browser.result = func(string, map[string]any) any {
+		return map[string]any{"schema_version": 1, "status": "error", "provider": "gmail", "code": "email_login_required"}
+	}
 	if _, err := h.controller.Admit(t.Context(), "owner", "gmail"); ErrorCode(err) != app.ToolErrorEmailLoginRequired {
 		t.Fatalf("login failure not reported: %v", err)
 	}
-	h.browser.result = browsercontrol.ScriptExecutionResult{}
+	h.browser.result = nil
 	if _, err := h.controller.Check(t.Context(), "owner", "owner", "gmail"); err != nil {
 		t.Fatal(err)
 	}

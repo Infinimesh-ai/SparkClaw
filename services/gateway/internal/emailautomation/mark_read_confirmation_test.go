@@ -1,12 +1,12 @@
 package emailautomation
 
 import (
-	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 )
 
 func TestMarkReadConfirmationPreservesReceiptTimeAndTarget(t *testing.T) {
@@ -15,6 +15,10 @@ func TestMarkReadConfirmationPreservesReceiptTimeAndTarget(t *testing.T) {
 	target := app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "mail",
 		ProviderSelectionID: "selection", ProviderThreadID: "thread", ProviderNativeID: "native",
 		Folder: "inbox", ReceivedAt: &received}
+	identity, err := accountIdentity(provider.ID, target.AccountAddress, target.ProviderMessageID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*app.EmailCaptureTarget)
@@ -33,19 +37,25 @@ func TestMarkReadConfirmationPreservesReceiptTimeAndTarget(t *testing.T) {
 		{"unexpected recovery", func(v *app.EmailCaptureTarget) { v.RecoveryCapture = &app.EmailCaptureVersion{} }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			binding := validReadRequest()
-			binding.Provider, binding.ScriptRevision, binding.Target = provider.ID, provider.MarkRead.Revision, &target
-			output := app.EmailMarkReadResult{SchemaVersion: 1, Provider: provider.ID, Target: target, ReadState: "read", ObservedAt: received.Add(time.Minute)}
-			tc.change(&output.Target)
-			raw, err := json.Marshal(output)
-			if err != nil {
+			now := time.Now().UTC()
+			browser := newMailFixture(t, provider.ID, &now)
+			// The committed capture the mark binds to; the runner keeps its
+			// read state beside the manifest.
+			if err := os.MkdirAll(filepath.Join(browser.root, "email", "committed"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7},
-				result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: raw}}
-			_, err = NewPlaywrightRunner(browser).MarkRead(t.Context(), provider, app.EmailMarkReadRequest{Binding: binding})
+			binding := validReadRequest()
+			binding.Provider, binding.ScriptRevision, binding.ProbeRevision, binding.Target = provider.ID, provider.MarkRead.Revision, provider.Probe.Revision, &target
+			request := app.EmailMarkReadRequest{Binding: binding, CommittedCapture: app.EmailCaptureReceipt{ManifestPath: "email/committed/capture.json", MailID: identity.MailID, MailboxID: identity.MailboxID}}
+			output := app.EmailMarkReadResult{SchemaVersion: 1, Provider: provider.ID, Target: target, ReadState: "read", ObservedAt: received.Add(time.Minute)}
+			tc.change(&output.Target)
+			browser.result = func(string, map[string]any) any { return output }
+			_, err := browser.runner.MarkRead(t.Context(), provider, request)
 			if tc.valid && err != nil || !tc.valid && ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
 				t.Fatalf("valid=%t: %v", tc.valid, err)
+			}
+			if browser.count("mark_read") != 1 {
+				t.Fatalf("handlers = %v", browser.handlers())
 			}
 		})
 	}

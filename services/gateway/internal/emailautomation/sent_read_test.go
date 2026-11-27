@@ -2,14 +2,14 @@ package emailautomation
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -27,12 +27,13 @@ type sentReadRunner struct {
 	during func()
 }
 
-type revokedSentBrowser struct{ fakePlaywrightController }
-
-func (s *revokedSentBrowser) RunScript(ctx context.Context, request browsercontrol.RunScriptRequest) (browsercontrol.ScriptExecutionResult, error) {
-	result, err := s.fakePlaywrightController.RunScript(ctx, request)
-	s.status.CredentialGeneration++
-	return result, err
+// sentPageResult is the read handler's answer for the Sent message that
+// matches sentMatchFixture, with its original saved by the extension.
+func sentPageResult(save func(int, []byte) pageOriginal) pageReadResult {
+	received := "2026-10-23T13:30:00.000Z"
+	original := save(0, []byte(sentOriginalFixture()))
+	return pageReadResult{SchemaVersion: 1, Status: "collected", Provider: app.EmailProviderGmail, Original: &original,
+		Message: &pageMessage{AccountAddress: "owner@example.test", ProviderMessageID: "sent-1", ProviderSelectionID: "sent-1", Folder: "sent", ReceivedAt: &received, ReadState: "read"}}
 }
 
 func TestSentReadRejectsCredentialRevocationDuringItsSingleTask(t *testing.T) {
@@ -40,9 +41,15 @@ func TestSentReadRejectsCredentialRevocationDuringItsSingleTask(t *testing.T) {
 	request := validReadRequest()
 	request.SentMatch = sentMatchFixture()
 	request.AccountAddress = "owner@example.test"
-	browser := &revokedSentBrowser{fakePlaywrightController: fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: json.RawMessage(validReadOutput())}}}
-	if _, err := NewPlaywrightRunner(browser).Read(t.Context(), provider, request); ErrorCode(err) != app.ToolErrorEmailAdmissionStale || len(browser.requests) != 1 {
-		t.Fatal("revoked task returned a successful receipt or repeated its read")
+	now := time.Now().UTC()
+	browser := newMailFixture(t, provider.ID, &now)
+	browser.handle = func(handler string, _ map[string]any, save func(int, []byte) pageOriginal) any {
+		// The browser credential is replaced while the page reads.
+		browser.status.CredentialGeneration++
+		return sentPageResult(save)
+	}
+	if _, err := browser.runner.Read(t.Context(), provider, request); ErrorCode(err) != app.ToolErrorEmailAdmissionStale || browser.count("read") != 1 {
+		t.Fatalf("revoked task returned a successful receipt or repeated its read: %v", err)
 	}
 }
 
@@ -154,7 +161,16 @@ func TestSentReadRunnerOneReadAndClosedSelectorBinding(t *testing.T) {
 			request := validReadRequest()
 			request.SentMatch = sentMatchFixture()
 			request.AccountAddress = "owner@example.test"
-			browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: json.RawMessage(validReadOutput())}}
+			now := time.Now().UTC()
+			browser := newMailFixture(t, provider.ID, &now)
+			var input map[string]any
+			browser.handle = func(handler string, params map[string]any, save func(int, []byte) pageOriginal) any {
+				input = params
+				if mode == "empty" {
+					return map[string]any{"schema_version": 1, "provider": "gmail", "status": "empty"}
+				}
+				return sentPageResult(save)
+			}
 			p := provider
 			switch mode {
 			case "unsupported":
@@ -170,27 +186,31 @@ func TestSentReadRunnerOneReadAndClosedSelectorBinding(t *testing.T) {
 				request.SentMatch.Folder = "inbox"
 			case "revoked":
 				browser.status.CredentialGeneration = 8
-			case "empty":
-				browser.result.Result = json.RawMessage(`{"schema_version":1,"provider":"gmail","status":"empty","capture":null}`)
 			}
-			_, err := NewPlaywrightRunner(browser).Read(t.Context(), p, request)
+			result, err := browser.runner.Read(t.Context(), p, request)
 			if (err == nil) != (mode == "valid") {
-				t.Fatalf("accepted=%v", err == nil)
+				t.Fatalf("accepted=%v: %v", err == nil, err)
 			}
 			if mode != "valid" && mode != "empty" {
-				if len(browser.requests) != 0 {
+				if len(browser.handlers()) != 0 {
 					t.Fatal("invalid input reached browser")
 				}
 				return
 			}
-			if len(browser.requests) != 1 || browser.requests[0].Operation != "read" || browser.requests[0].TaskID != request.InvocationID {
-				t.Fatal("not one original read task")
+			if browser.count("read") != 1 || len(browser.handlers()) != 1 || input["invocation_id"] != request.InvocationID {
+				t.Fatalf("not one original read task: %v", browser.handlers())
 			}
-			raw, _ := json.Marshal(browser.requests[0].Input)
-			var input map[string]any
-			_ = json.Unmarshal(raw, &input)
-			if len(input) != 8 || input["account_address"] != request.AccountAddress || input["sent_match"].(map[string]any)["subject"] != request.SentMatch.Subject {
-				t.Fatal("private payload changed")
+			keys := make([]string, 0, len(input))
+			for key := range input {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			want := "account,account_address,invocation_id,operation,operation_id,owner_scope,provider,save_directory,schema_version,sent_match"
+			if strings.Join(keys, ",") != want || input["account_address"] != request.AccountAddress || input["sent_match"].(map[string]any)["subject"] != request.SentMatch.Subject {
+				t.Fatalf("private payload changed: %v", input)
+			}
+			if mode == "valid" && (result.Status != "collected" || result.Capture == nil) {
+				t.Fatalf("result = %+v", result)
 			}
 		})
 	}

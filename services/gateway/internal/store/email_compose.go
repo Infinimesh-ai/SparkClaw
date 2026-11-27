@@ -113,12 +113,10 @@ func changeEmailDraft(e *emailEngine, c EmailDraftCommand) (EmailDraftResult, er
 		if d.Version != c.ExpectedVersion || (d.State != "draft" && d.State != "failed") {
 			return EmailDraftResult{}, errEmailConflict
 		}
+		// The Store issues the identity the Gateway send ledger records.
 		invocation := app.NewID("email_send")
 		if c.InvocationID != "" {
-			if _, _, valid := app.OperationEpoch(c.InvocationID); !valid {
-				return EmailDraftResult{}, errEmailInvalid
-			}
-			invocation = c.InvocationID
+			return EmailDraftResult{}, errEmailInvalid
 		}
 		snapshot := EmailDraftSnapshot{Attachments: d.Attachments, State: "sending", UpdatedAt: e.now, InvocationID: invocation, Version: d.Version, MailboxID: d.MailboxID, To: d.To, CC: d.CC, Subject: d.Subject, Body: d.Body, Mode: d.Mode, ReplyMailID: d.ReplyMailID, ReplyTarget: d.ReplyTarget}
 		emailPut(e, "send_snapshot", emailID(d.ID, c.SendKey), d.ID, "", "", "", e.now.String(), snapshot)

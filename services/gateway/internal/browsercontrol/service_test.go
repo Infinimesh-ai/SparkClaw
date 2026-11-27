@@ -129,66 +129,6 @@ func TestServiceRejectsMalformedTokenBeforeControllerCall(t *testing.T) {
 	}
 }
 
-func TestServiceRunsScriptsOnlyForTheCurrentCredentialGeneration(t *testing.T) {
-	repository := store.NewMemoryStore()
-	key := strings.Repeat("s", 32)
-	vault := credential.New(repository, credential.Options{Key: key})
-	controller := &fakeControllerClient{result: validationResult(10, 1, 1)}
-	service := New(vault, controller, "default")
-	service.Initialize(t.Context())
-	saved, err := service.SaveToken(t.Context(), []byte("configured-extension-token"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	controller.scriptResult = ScriptExecutionResult{
-		SchemaVersion: 1, State: "completed", ProfileID: "default", Lane: "cli",
-		Provider: "gmail", Operation: "probe", ScriptID: "gmail.login_probe", Revision: 1,
-		SourceChecksum: `sha256:` + strings.Repeat("a", 64), CredentialGeneration: saved.CredentialGeneration,
-		ControllerGeneration: 20, SessionGeneration: 3,
-		Result: json.RawMessage(`{"schema_version":1,"status":"ready","provider":"gmail"}`),
-	}
-	result, err := service.RunScript(t.Context(), RunScriptRequest{
-		TaskID: "email-probe", CredentialGeneration: saved.CredentialGeneration, Provider: "gmail", Operation: "probe",
-		ScriptID: "gmail.login_probe", Revision: 1, Input: map[string]any{"schema_version": 1},
-	})
-	if err != nil || result.State != "completed" || controller.scriptCalls != 1 ||
-		controller.lastScript.ProfileID != "default" || string(controller.scriptToken) != "configured-extension-token" {
-		t.Fatalf("script result=%#v err=%v controller=%#v", result, err, controller)
-	}
-	zero(controller.scriptToken)
-	controller.scriptToken = nil
-
-	_, err = service.RunScript(t.Context(), RunScriptRequest{
-		TaskID: "email-probe", CredentialGeneration: saved.CredentialGeneration + 1, Provider: "gmail", Operation: "probe",
-		ScriptID: "gmail.login_probe", Revision: 1, Input: map[string]any{"schema_version": 1},
-	})
-	if ErrorCode(err) != CodeCredentialStale || controller.scriptCalls != 1 {
-		t.Fatalf("stale script err=%v code=%q calls=%d", err, ErrorCode(err), controller.scriptCalls)
-	}
-
-	restartedVault := credential.New(repository, credential.Options{Key: key})
-	restartedController := &fakeControllerClient{result: validationResult(11, 2, 1)}
-	restartedService := New(restartedVault, restartedController, "default")
-	restartedService.Initialize(t.Context())
-	if restartedService.Status(t.Context()).CredentialGeneration != saved.CredentialGeneration {
-		t.Fatalf("credential generation changed across restart: old=%d new=%d", saved.CredentialGeneration, restartedService.Status(t.Context()).CredentialGeneration)
-	}
-	replaced, err := restartedService.SaveToken(t.Context(), []byte("replacement-extension-token"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if replaced.CredentialGeneration == saved.CredentialGeneration {
-		t.Fatalf("credential generation did not change after replacement: %d", replaced.CredentialGeneration)
-	}
-	_, err = service.RunScript(t.Context(), RunScriptRequest{
-		TaskID: "email-probe", CredentialGeneration: saved.CredentialGeneration, Provider: "gmail", Operation: "probe",
-		ScriptID: "gmail.login_probe", Revision: 1, Input: map[string]any{"schema_version": 1},
-	})
-	if ErrorCode(err) != CodeCredentialStale || controller.scriptCalls != 1 {
-		t.Fatalf("persisted stale script err=%v code=%q calls=%d", err, ErrorCode(err), controller.scriptCalls)
-	}
-}
-
 func TestServiceOpensOnlyRegisteredProviderLoginRequests(t *testing.T) {
 	controller := &fakeControllerClient{loginResult: OpenProviderLoginResult{
 		SchemaVersion: 1, State: "opened", ProfileID: "default", Provider: "outlook",
@@ -230,11 +170,6 @@ type fakeControllerClient struct {
 	lastAcquire    AcquireRequest
 	lastExecute    ExecuteRequest
 	lease          SessionLease
-	scriptResult   ScriptExecutionResult
-	scriptErr      error
-	scriptCalls    int
-	lastScript     RunScriptRequest
-	scriptToken    []byte
 	loginResult    OpenProviderLoginResult
 	loginErr       error
 	loginCalls     int
@@ -306,13 +241,6 @@ func (f *fakeControllerClient) Release(_ context.Context, input ReleaseRequest) 
 		SchemaVersion: 1, State: "released", ProfileID: input.ProfileID,
 		ControllerGeneration: input.ControllerGeneration, SessionGeneration: input.SessionGeneration,
 	}, nil
-}
-
-func (f *fakeControllerClient) RunScript(_ context.Context, input RunScriptRequest, token []byte) (ScriptExecutionResult, error) {
-	f.scriptCalls++
-	f.lastScript = input
-	f.scriptToken = append([]byte(nil), token...)
-	return f.scriptResult, f.scriptErr
 }
 
 func (f *fakeControllerClient) OpenProviderLogin(_ context.Context, input OpenProviderLoginRequest) (OpenProviderLoginResult, error) {

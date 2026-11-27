@@ -16,14 +16,13 @@ type emailScriptRunner interface {
 	emailautomation.LoginBrowser
 }
 
-// newEmailRunner keeps the App-CLI runner unless configuration selects the
-// Automation Script MCP runner for an operation. Switching back is a
-// configuration change until App-CLI is removed.
+// newEmailRunner assembles the Automation Script MCP runner. Without a token
+// file mail browser automation is unavailable and reports so per request.
 func newEmailRunner(cfg config.Config, st backend, browserControl *browsercontrol.Service) (emailScriptRunner, browsercontrol.MailObserverTransport, *emailautomation.MCPRunner, error) {
-	appCLI := emailautomation.NewPlaywrightRunner(browserControl)
 	scripts := cfg.Adapters.BrowserAutomation.MailScripts
-	if !scripts.UsesMCP() {
-		return appCLI, browserControl, nil, nil
+	if !scripts.Configured() {
+		slog.Info("email browser automation is not configured; set adapters.browserAutomation.mailScripts.tokenFile")
+		return nil, nil, nil, nil
 	}
 	contract, err := emailautomation.LoadMailScriptContract()
 	if err != nil {
@@ -40,10 +39,6 @@ func newEmailRunner(cfg config.Config, st backend, browserControl *browsercontro
 	}
 	mcp := emailautomation.NewMCPRunner(emailautomation.MCPRunnerOptions{Host: host, Browser: browserControl,
 		WorkspaceRoot: cfg.Workspaces.DefaultRoot, Ledger: st.EmailSendLedgerRepository, Attachments: attachments})
-	selecting, err := emailautomation.NewSelectingRunner(appCLI, mcp, scripts.MailScriptRunner)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	if err := recoverSendLedger(context.Background(), st, mcp); err != nil {
 		return nil, nil, nil, fmt.Errorf("recover email send ledger: %w", err)
 	}
@@ -54,13 +49,8 @@ func newEmailRunner(cfg config.Config, st backend, browserControl *browsercontro
 			slog.Warn("mail save directory sweep skipped", "error", err)
 		}
 	}()
-	var observer browsercontrol.MailObserverTransport = browserControl
-	if scripts.MailScriptRunner("observe") == emailautomation.RunnerMCP {
-		observer = emailautomation.NewMCPObserverTransport(mcp)
-	}
-	slog.Info("email runners selected", "send", scripts.MailScriptRunner("send"), "read", scripts.MailScriptRunner("read"),
-		"collect_page", scripts.MailScriptRunner("collect_page"), "observe", scripts.MailScriptRunner("observe"))
-	return selecting, observer, mcp, nil
+	slog.Info("email browser automation runs over Automation Script MCP")
+	return mcp, emailautomation.NewMCPObserverTransport(mcp), mcp, nil
 }
 
 // recoverSendLedger applies the restart rule before any send can start:

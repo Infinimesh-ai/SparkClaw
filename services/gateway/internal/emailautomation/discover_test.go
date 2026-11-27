@@ -3,7 +3,6 @@ package emailautomation
 import (
 	"encoding/json"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"strings"
 	"testing"
@@ -41,6 +40,12 @@ func TestDiscoveryAdmissionAndSpecifiedCaptureRequireOwnerBinding(t *testing.T) 
 	}
 }
 
+// fixedMailResult answers every handler with raw, as a page script that
+// returned exactly that operation result.
+func fixedMailResult(raw string) func(string, map[string]any) any {
+	return func(string, map[string]any) any { return json.RawMessage(raw) }
+}
+
 func TestDiscoveryRejectsMisleadingCoverageAndCrossAccountTargets(t *testing.T) {
 	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
 	valid := `{"schema_version":1,"provider":"gmail","status":"listed","account_address":"owner@example.test","candidates":[{"account_address":"owner@example.test","provider_message_id":"a","provider_selection_id":"a"}],"coverage":{"scope":"inbound_received","lane":"recent_inbound","scan_complete":false,"scanned_rows":1,"unsupported_rows":0,"limited":true},"observed_at":"2026-09-08T00:00:00Z"}`
@@ -49,13 +54,15 @@ func TestDiscoveryRejectsMisleadingCoverageAndCrossAccountTargets(t *testing.T) 
 	request.Discovery = &app.EmailDiscoveryOptions{Lane: "recent_inbound", AccountAddress: "owner@example.test", IntervalStart: start, IntervalEnd: start.Add(time.Hour), Limit: 50}
 	for name, raw := range map[string]string{"valid": valid, "false empty": strings.Replace(valid, `"listed"`, `"empty"`, 1), "false complete": strings.Replace(valid, `"scan_complete":false`, `"scan_complete":true`, 1), "cross account": strings.Replace(valid, `"account_address":"owner@example.test"`, `"account_address":"other@example.test"`, 1), "missing candidates": strings.Replace(valid, `"candidates":[{"account_address":"owner@example.test","provider_message_id":"a","provider_selection_id":"a"}],`, ``, 1)} {
 		t.Run(name, func(t *testing.T) {
-			controller := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: json.RawMessage(raw)}}
-			_, err := NewPlaywrightRunner(controller).Discover(t.Context(), provider, request)
+			now := time.Now().UTC()
+			browser := newMailFixture(t, provider.ID, &now)
+			browser.result = fixedMailResult(raw)
+			_, err := browser.runner.Discover(t.Context(), provider, request)
 			if name == "valid" {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if controller.requests[0].Operation != "discover" {
+				if browser.count("discover") != 1 {
 					t.Fatal("wrong script")
 				}
 			} else if ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
@@ -67,18 +74,22 @@ func TestDiscoveryRejectsMisleadingCoverageAndCrossAccountTargets(t *testing.T) 
 
 func TestSpecifiedCaptureUsesCaptureContractAndCannotReturnEmpty(t *testing.T) {
 	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
-	controller := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: json.RawMessage(`{"schema_version":1,"provider":"gmail","status":"empty","capture":null}`)}}
-	request := validReadRequest()
-	request.Target = &app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "a", ProviderSelectionID: "a"}
-	_, err := NewPlaywrightRunner(controller).Read(t.Context(), provider, request)
-	if ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput || len(controller.requests) != 1 || controller.requests[0].Operation != "capture" {
-		t.Fatalf("err=%v", err)
-	}
-	request.Target.ProviderMessageID = `a"]`
-	controller.requests = nil
-	_, err = NewPlaywrightRunner(controller).Read(t.Context(), provider, request)
-	if ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(controller.requests) != 0 {
-		t.Fatalf("invalid target reached browser: %v", err)
+	// The userscript's empty answer, and an App-CLI-shaped empty receipt.
+	for _, raw := range []string{`{"schema_version":1,"provider":"gmail","status":"empty"}`, `{"schema_version":1,"provider":"gmail","status":"empty","capture":null}`} {
+		now := time.Now().UTC()
+		browser := newMailFixture(t, provider.ID, &now)
+		browser.result = fixedMailResult(raw)
+		request := validReadRequest()
+		request.Target = &app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "a", ProviderSelectionID: "a"}
+		_, err := browser.runner.Read(t.Context(), provider, request)
+		if ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput || len(browser.handlers()) != 1 || browser.count("capture") != 1 {
+			t.Fatalf("%s: err=%v handlers=%v", raw, err, browser.handlers())
+		}
+		request.Target.ProviderMessageID = `a"]`
+		_, err = browser.runner.Read(t.Context(), provider, request)
+		if ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(browser.handlers()) != 1 {
+			t.Fatalf("invalid target reached browser: %v", err)
+		}
 	}
 }
 
@@ -118,29 +129,29 @@ func TestProductionDiscoveryRunnerRequiresRecentIntervalAndRejectsUnreadLane(t *
 			start := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
 			request.Discovery = &app.EmailDiscoveryOptions{Lane: "recent_inbound", AccountAddress: "owner@example.test", IntervalStart: start, IntervalEnd: start.Add(time.Hour), Limit: 50}
 			value := app.EmailDiscoveryResult{SchemaVersion: 1, Provider: providerID, Status: "partial", AccountAddress: "owner@example.test", Candidates: []app.EmailCaptureTarget{{AccountAddress: "owner@example.test", ProviderMessageID: "mail", ProviderSelectionID: "mail", Folder: "inbox"}}, Coverage: app.EmailDiscoveryCoverage{Scope: "inbound_received", Lane: "recent_inbound", ScannedRows: 1, Limited: true, Reason: "network_page_continues"}, ObservedAt: time.Now().UTC()}
-			raw, err := json.Marshal(value)
-			if err != nil {
-				t.Fatal(err)
+			now := time.Now().UTC()
+			browser := newMailFixture(t, providerID, &now)
+			var input map[string]any
+			browser.handle = func(_ string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+				input = params
+				return value
 			}
-			browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: raw}}
-			runner := NewPlaywrightRunner(browser)
-			result, err := runner.Discover(t.Context(), provider, request)
-			if err != nil || len(result.Candidates) != 1 || len(browser.requests) != 1 {
+			result, err := browser.runner.Discover(t.Context(), provider, request)
+			if err != nil || len(result.Candidates) != 1 || browser.count("discover") != 1 {
 				t.Fatalf("recent interval request rejected before script: %v", err)
 			}
-			input, ok := browser.requests[0].Input.(map[string]any)["discovery"].(*app.EmailDiscoveryOptions)
-			if !ok || input.Lane != "recent_inbound" || input.IntervalStart.IsZero() || input.IntervalEnd.IsZero() {
-				t.Fatal("recent script request lost its time interval")
+			discovery, ok := input["discovery"].(map[string]any)
+			if !ok || discovery["lane"] != "recent_inbound" || discovery["interval_start"] != start.Format(time.RFC3339) || discovery["interval_end"] != start.Add(time.Hour).Format(time.RFC3339) {
+				t.Fatalf("recent script request lost its time interval: %v", input["discovery"])
 			}
-			browser.requests = nil
 			request.Discovery.IntervalStart = time.Time{}
-			if _, err := runner.Discover(t.Context(), provider, request); ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(browser.requests) != 0 {
+			if _, err := browser.runner.Discover(t.Context(), provider, request); ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(browser.handlers()) != 1 {
 				t.Fatalf("recent request without interval reached script: %v", err)
 			}
 			request.Discovery.IntervalStart = start
 			request.Discovery.Lane = "unread"
 			request.Discovery.AccountAddress = ""
-			if _, err := runner.Discover(t.Context(), provider, request); ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(browser.requests) != 0 {
+			if _, err := browser.runner.Discover(t.Context(), provider, request); ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(browser.handlers()) != 1 {
 				t.Fatalf("unread request reached script: %v", err)
 			}
 		})

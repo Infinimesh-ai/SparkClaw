@@ -115,8 +115,9 @@ func decodeStrictJSONLimit(raw []byte, output any, maxBytes int) error {
 // scriptErrorCodes maps every provider-specific failure code the fixed email
 // scripts emit onto the bounded email vocabulary. Canonical app.ToolErrorEmail*
 // codes pass through unchanged; anything unmapped is reported as a provider
-// outage. TestScriptErrorCodesCoverEveryEmittedCode keeps this table and the
-// scripts in the pinned App-CLI application release in step.
+// outage. Entries for codes only App-CLI emitted are kept so receipts and
+// diagnostics recorded before its retirement still classify; the test
+// TestScriptErrorCodesCoverEveryEmittedCode keeps the userscripts covered.
 var scriptErrorCodes = map[string]app.ToolErrorCode{
 	"email_send_journal_unavailable":      app.ToolErrorEmailNotConfigured,
 	"email_send_configuration_error":      app.ToolErrorEmailNotConfigured,
@@ -202,6 +203,8 @@ var scriptErrorCodes = map[string]app.ToolErrorCode{
 	"email_download_limit":         app.ToolErrorEmailScriptInvalidOutput,
 	"email_capture_invalid":        app.ToolErrorEmailScriptInvalidOutput,
 	"email_capture_limit":          app.ToolErrorEmailScriptInvalidOutput,
+	// An original above the extension's 16 MB saveFile limit.
+	"source_too_large": app.ToolErrorEmailScriptInvalidOutput,
 	// Batch failures retain their raw code and local_operational scope. These
 	// mappings apply only if an exceptional error escapes the whole script.
 	"email_local_io":                app.ToolErrorEmailScriptInvalidOutput,
@@ -210,9 +213,7 @@ var scriptErrorCodes = map[string]app.ToolErrorCode{
 	"email_source_recovery_pending": app.ToolErrorEmailScriptInvalidOutput,
 }
 
-// hostRejectionCodes are App-CLI task reasons raised by the SparkClaw browser
-// host before any provider script or page runs; the mail client reports them
-// in lower case in place of a script error code.
+// hostRejectionCodes are reasons raised before any provider page runs.
 var hostRejectionCodes = map[string]app.ToolErrorCode{
 	"browser_cleanup_pending": app.ToolErrorEmailBrowserCleanupPending,
 }

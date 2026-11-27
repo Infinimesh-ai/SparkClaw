@@ -3,7 +3,6 @@ package emailautomation
 import (
 	"encoding/json"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"testing"
 	"time"
@@ -65,11 +64,15 @@ func TestThreadInventoryRejectsDraftOmissionAndCrossThreadOrAccountMembers(t *te
 			case "other thread":
 				mail["provider_thread_id"] = "other"
 			}
-			bytes, _ := json.Marshal(value)
-			browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: bytes}}
-			_, err := NewPlaywrightRunner(browser).EnumerateThread(t.Context(), provider, request)
+			now := time.Now().UTC()
+			browser := newMailFixture(t, provider.ID, &now)
+			browser.result = func(string, map[string]any) any { return value }
+			_, err := browser.runner.EnumerateThread(t.Context(), provider, request)
 			if mutate == "valid" && err != nil || mutate != "valid" && ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
 				t.Fatal(err)
+			}
+			if browser.count("enumerate_thread") != 1 {
+				t.Fatalf("handlers = %v", browser.handlers())
 			}
 		})
 	}
@@ -83,6 +86,8 @@ func TestRecentDiscoveryRejectsUnqualifiedCompletedBoundary(t *testing.T) {
 	raw := `{"schema_version":1,"provider":"gmail","status":"partial","account_address":"owner@example.test","candidates":[],"coverage":{"scope":"inbound_received","lane":"recent_inbound","scan_complete":false,"scanned_rows":10,"unsupported_rows":10,"limited":true,"reason":"receipt_order_unqualified"},"observed_at":"2026-09-08T01:00:00Z"}`
 	var output map[string]any
 	_ = json.Unmarshal([]byte(raw), &output)
+	now := time.Now().UTC()
+	browser := newMailFixture(t, provider.ID, &now)
 	for _, complete := range []bool{false, true} {
 		coverage := output["coverage"].(map[string]any)
 		coverage["scan_complete"] = complete
@@ -92,10 +97,13 @@ func TestRecentDiscoveryRejectsUnqualifiedCompletedBoundary(t *testing.T) {
 			coverage["unsupported_rows"] = 0
 		}
 		bytes, _ := json.Marshal(output)
-		browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: bytes}}
-		_, err := NewPlaywrightRunner(browser).Discover(t.Context(), provider, request)
+		browser.result = fixedMailResult(string(bytes))
+		_, err := browser.runner.Discover(t.Context(), provider, request)
 		if !complete && err != nil || complete && ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
 			t.Fatal(err)
 		}
+	}
+	if browser.count("discover") != 2 {
+		t.Fatalf("handlers = %v", browser.handlers())
 	}
 }

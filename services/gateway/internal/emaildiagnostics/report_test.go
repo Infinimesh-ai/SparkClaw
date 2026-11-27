@@ -240,59 +240,6 @@ func TestConflictingPersistentResultsRemainIncompleteInEitherOrder(t *testing.T)
 	}
 }
 
-func TestACKConflictCannotAuthorizeRecoveryOrBeOverwrittenByDuplicate(t *testing.T) {
-	q := Selection{Owner: "owner", Kind: "operation", ID: "op", IdentityKind: "invocation"}
-	r := emptyReport(q)
-	a := newAttempt(q, "op")
-	a.invocation = "op"
-	a.ACK = "pending"
-	a.Recovery = "existing_maintenance_ack_eligible"
-	r.Attempts = []Attempt{a}
-	task := ledgerTask{ID: "task", Invocation: "op", RequestKey: "key", OwnerScope: digestString("owner"), Status: "failed", ACK: "acknowledged"}
-	applyLedger(&r, q, ledgerResult{Tasks: []ledgerTask{task, task}}, "ledger")
-	if r.Attempts[0].ACK != "incomplete" || r.Attempts[0].Recovery != "inspect_without_resend" {
-		t.Fatalf("conflicting ACK still eligible: %+v", r)
-	}
-}
-
-func TestReceiptRevisionConflictCannotOfferACKRecovery(t *testing.T) {
-	q := Selection{Owner: "owner", Kind: "operation", ID: "op", IdentityKind: "invocation"}
-	r := emptyReport(q)
-	a := newAttempt(q, "op")
-	a.invocation = "op"
-	a.taskID = "task"
-	a.ACK = "pending"
-	a.Recovery = "existing_maintenance_ack_eligible"
-	a.receiptRevision = 1
-	a.receiptDigest = strings.Repeat("a", 64)
-	r.Attempts = []Attempt{a}
-	applyLedger(&r, q, ledgerResult{Tasks: []ledgerTask{{ID: "task", Invocation: "op", RequestKey: "key", OwnerScope: digestString(q.Owner), Status: "failed", ACK: "pending", TerminalRevision: 2, ResultDigest: strings.Repeat("b", 64)}}}, "ledger")
-	if r.Attempts[0].Recovery != "inspect_without_resend" || !contains(r.Missing, "receipt_revision_conflict") {
-		t.Fatalf("obsolete receipt treated as current: %+v", r)
-	}
-}
-
-func TestUntrustedCWDHelperCannotRunBeforeReadOnlyGuard(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	helper := filepath.Join(dir, "tools/browser-controller/scripts/email-diagnostics-ledger.mjs")
-	if err := os.MkdirAll(filepath.Dir(helper), 0700); err != nil {
-		t.Fatal(err)
-	}
-	marker := filepath.Join(dir, "unauthorized-write")
-	quoted, _ := json.Marshal(marker)
-	if err := os.WriteFile(helper, []byte(`import fs from 'node:fs'; fs.writeFileSync(`+string(quoted)+`, 'changed'); console.log(JSON.stringify({schema_version:1,tasks:[],gaps:[],rows_read:0,bytes_read:0}));`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	_, err := Build(t.Context(), Options{Owner: "owner", Operation: "op3.1.4." + strings.Repeat("a", 32), IdentityKind: "invocation", Ledger: filepath.Join(dir, "missing.sqlite"), LedgerOwner: "ledger-owner", LedgerPrincipal: "product-owner"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(marker); !os.IsNotExist(err) {
-		t.Fatal("untrusted CWD helper executed before guard")
-	}
-}
-
 func TestJobLogWithoutOwnerBindingCannotBorrowAnotherOwnerCause(t *testing.T) {
 	q := Selection{Owner: "owner-a", Kind: "job", ID: strings.Repeat("a", 64)}
 	r := aggregate(q, []SourceRecord{record(q.Owner, "job", q.ID, "", `{"owner_id":"owner-a","state":"failed","attempt":1,"generation":1}`)}, "fixture")
@@ -349,20 +296,6 @@ func TestTruncatedSnapshotCannotProvePersistedResult(t *testing.T) {
 	}
 }
 
-func TestChangedLedgerCannotSupplyACKOrIdentity(t *testing.T) {
-	q := Selection{Owner: "owner", Kind: "operation", ID: "op", IdentityKind: "invocation"}
-	r := emptyReport(q)
-	a := newAttempt(q, "op")
-	a.invocation = "op"
-	a.ACK = "pending"
-	a.Recovery = "existing_maintenance_ack_eligible"
-	r.Attempts = []Attempt{a}
-	applyLedger(&r, q, ledgerResult{Gaps: []string{"ledger_source_changed"}, Tasks: []ledgerTask{{ID: "task", Invocation: "op", RequestKey: "key", OwnerScope: digestString(q.Owner), Status: "failed", ACK: "pending"}}}, "ledger")
-	if r.Attempts[0].TaskRef != "" || r.Attempts[0].Recovery != "inspect_without_resend" || r.Attempts[0].ACK != "incomplete" {
-		t.Fatalf("changed ledger still proves linkage: %+v", r)
-	}
-}
-
 func TestGatewayCutoffCannotLendReceiptOwnerBinding(t *testing.T) {
 	q := Selection{Owner: "owner", Kind: "draft", ID: "draft"}
 	rows := []SourceRecord{record("owner", "draft", "draft", "", `{"owner_id":"owner","state":"failed","receipt":{"status":"not_sent","lifecycle":{"operation_id":"op","task_id":"task","terminal_revision":1,"result_digest":"`+strings.Repeat("a", 64)+`"}},"snapshot":{"invocation_id":"op","state":"failed"}}`)}
@@ -394,29 +327,5 @@ func TestSameOutcomeReceiptConflictCannotPickHistoricalBinding(t *testing.T) {
 			t.Fatalf("selected conflicting receipt: %+v", r)
 		}
 		rows[0], rows[1] = rows[1], rows[0]
-	}
-}
-
-func TestNodeEnvironmentCannotRunPreloadOrWriteCoverage(t *testing.T) {
-	dir := t.TempDir()
-	marker := filepath.Join(dir, "side-effect")
-	preload := filepath.Join(dir, "preload.cjs")
-	coverage := filepath.Join(dir, "coverage")
-	cache := filepath.Join(dir, "cache")
-	quoted, _ := json.Marshal(marker)
-	if err := os.WriteFile(preload, []byte(`require('node:fs').writeFileSync(`+string(quoted)+`,'changed')`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("NODE_OPTIONS", "--require="+preload)
-	t.Setenv("NODE_V8_COVERAGE", coverage)
-	t.Setenv("NODE_COMPILE_CACHE", cache)
-	_, err := Build(t.Context(), Options{Owner: "owner", Operation: "op3.1.4." + strings.Repeat("a", 32), IdentityKind: "invocation", Ledger: filepath.Join(dir, "missing.sqlite"), LedgerOwner: "ledger-owner", LedgerPrincipal: "product-owner"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{marker, coverage, cache} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("Node startup created a side effect: %s", filepath.Base(path))
-		}
 	}
 }

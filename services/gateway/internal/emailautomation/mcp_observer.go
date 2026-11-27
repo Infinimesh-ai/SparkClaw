@@ -217,10 +217,9 @@ func (t *MCPObserverTransport) drain(ctx context.Context, watch *mcpWatch, gener
 		t.emit(watch, generation, "resync_required", "observer_degraded", "degraded", nil)
 		return nil
 	}
-	if page.Dropped > watch.dropped {
-		watch.dropped = page.Dropped
-		t.emit(watch, generation, "resync_required", "buffer_overflow", "watching", nil)
-	}
+	// dropped counts every entry the extension evicted from this tab,
+	// including settled calls; a lost observation shows up as a sequence gap.
+	watch.dropped = page.Dropped
 	if page.NextSeq > watch.afterSeq {
 		watch.afterSeq = page.NextSeq
 	}
@@ -251,11 +250,15 @@ func (t *MCPObserverTransport) drain(ctx context.Context, watch *mcpWatch, gener
 		}
 		switch value.Kind {
 		case "degraded":
-			t.emit(watch, generation, "resync_required", "observer_degraded", "watching", nil)
+			reason := "observer_degraded"
+			if value.Reason == "buffer_overflow" {
+				reason = "buffer_overflow"
+			}
+			t.emit(watch, generation, "resync_required", reason, "watching", nil)
 		case "mailbox_changed":
 			if slices.Contains(mcpObserverChangeReasons, value.Reason) {
 				targets := value.Targets
-				if !validObserverTargets(targets) {
+				if !browsercontrol.ValidMailObserverTargets("mailbox_changed", targets) {
 					targets = nil
 				}
 				t.emit(watch, generation, "mailbox_changed", value.Reason, "watching", targets)
@@ -263,24 +266,6 @@ func (t *MCPObserverTransport) drain(ctx context.Context, watch *mcpWatch, gener
 		}
 	}
 	return nil
-}
-
-func validObserverTargets(targets []browsercontrol.MailObserverTarget) bool {
-	if len(targets) > 16 {
-		return false
-	}
-	for _, target := range targets {
-		if target.ProviderMessageID == "" && target.ProviderItemID == "" || len(target.ProviderMessageID) > 512 || len(target.ProviderItemID) > 512 {
-			return false
-		}
-		if target.ProviderMessageID != "" && !mailLocatorPattern.MatchString(target.ProviderMessageID) || target.ProviderItemID != "" && !mailLocatorPattern.MatchString(target.ProviderItemID) {
-			return false
-		}
-		if target.ReceivedAt != nil && target.ReceivedAt.IsZero() {
-			return false
-		}
-	}
-	return true
 }
 
 // AckMailObservers drops events up to sequence.

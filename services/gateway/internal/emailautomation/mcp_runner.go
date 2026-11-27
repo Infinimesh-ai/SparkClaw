@@ -19,7 +19,7 @@ import (
 
 // MCPRunner runs the provider operations as Automation Script userscript
 // handlers (docs/mail-userscripts-contract.md). It implements ScriptRunner
-// with the same results as the App-CLI runner; captures are written by the
+// with the results the existing decoders validate; captures are written by the
 // Gateway capture store and sends are recorded in the Gateway send ledger.
 type MCPRunner struct {
 	host          *MailScriptHost
@@ -191,7 +191,7 @@ func (r *MCPRunner) read(ctx context.Context, provider Provider, script Script, 
 	case err != nil:
 		return nil, target, mapMCPReadError(err)
 	case isErrorResult(result):
-		return nil, target, playwrightScriptFailure(provider, result)
+		return nil, target, scriptFailure(provider, result)
 	}
 	return result, target, nil
 }
@@ -223,11 +223,11 @@ func (r *MCPRunner) OpenLogin(ctx context.Context, provider Provider) error {
 	defer cancel()
 	session, err := r.browser.AcquireSession(ctx, app.NewID("email_login"), 5*time.Second, time.Minute)
 	if err != nil {
-		return mapPlaywrightError(err, false)
+		return mapBrowserError(err, false)
 	}
 	defer session.Release(context.WithoutCancel(ctx))
 	if _, err := session.Execute(ctx, "tabs.new", map[string]any{"url": spec.LoginURL}); err != nil {
-		return mapPlaywrightError(err, false)
+		return mapBrowserError(err, false)
 	}
 	return nil
 }

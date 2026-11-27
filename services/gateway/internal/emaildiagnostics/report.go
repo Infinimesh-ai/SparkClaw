@@ -24,11 +24,11 @@ type Limits struct {
 	OutputBytes   int   `json:"output_bytes"`
 }
 type Options struct {
-	Owner, Draft, Operation, Job, IdentityKind                                  string
-	Snapshot, PostgresDSN, Ledger, LedgerPrincipal, LedgerOwner, IndexDirectory string
-	Node, ReleaseManifest                                                       string
-	Logs                                                                        []string
-	Limits                                                                      Limits
+	Owner, Draft, Operation, Job, IdentityKind string
+	Snapshot, PostgresDSN, IndexDirectory      string
+	Node, ReleaseManifest                      string
+	Logs                                       []string
+	Limits                                     Limits
 }
 type Source struct {
 	Ref        string   `json:"ref"`
@@ -316,7 +316,11 @@ func aggregate(q Selection, records []SourceRecord, ref string) Report {
 				r.gap("receipt_identity_invalid")
 			}
 			proof := receipt.NotSent
-			if a.Business.State == "failed" && receipt.Status == "not_sent" && proof.ValidFor(a.invocation, a.provider) && receipt.Provider == a.provider && lifecycle != nil && lifecycle.OperationID == a.invocation && lifecycle.TaskID == proof.TaskID {
+			// Gateway-ledger proofs bind the operation itself as the task;
+			// receipts recorded by App-CLI bind its lifecycle task instead.
+			boundTask := lifecycle == nil && proof != nil && proof.TaskID == a.invocation ||
+				lifecycle != nil && lifecycle.OperationID == a.invocation && proof != nil && lifecycle.TaskID == proof.TaskID
+			if a.Business.State == "failed" && receipt.Status == "not_sent" && proof.ValidFor(a.invocation, a.provider) && receipt.Provider == a.provider && boundTask {
 				a.Effect = "not_sent"
 				a.LastProvedStage = "business_result"
 				if a.ACK == "pending" && proof.RejectionErrorCode(a.provider) != "" {

@@ -176,7 +176,7 @@ func Default() Config {
 					// Matches emailautomation.DefaultSendAdmissionReuse.
 					MailSendLoginReuseSeconds: 120,
 				},
-				MailScripts: MailScriptsConfig{Runner: "app_cli", Endpoint: "http://127.0.0.1:5678/mcp", PollIntervalMS: 750},
+				MailScripts: MailScriptsConfig{Endpoint: "http://127.0.0.1:5678/mcp", PollIntervalMS: 750},
 			},
 			DocumentOCR: DocumentOCRAdapterConfig{
 				Enabled:        false,

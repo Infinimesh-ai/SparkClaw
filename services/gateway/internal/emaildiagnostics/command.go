@@ -54,10 +54,7 @@ func selection(o Options) (Selection, error) {
 	if q.Kind != "operation" && o.IdentityKind != "" {
 		return q, ErrInvalidQuery
 	}
-	if o.Snapshot != "" && o.PostgresDSN != "" || o.Snapshot == "" && o.PostgresDSN == "" && (q.Kind != "operation" || o.Ledger == "") {
-		return q, ErrInvalidQuery
-	}
-	if o.Ledger != "" && (o.LedgerOwner == "" || o.LedgerPrincipal == "") {
+	if o.Snapshot != "" && o.PostgresDSN != "" || o.Snapshot == "" && o.PostgresDSN == "" {
 		return q, ErrInvalidQuery
 	}
 	if len(o.Logs) > 32 {
@@ -127,7 +124,6 @@ func Build(parent context.Context, o Options) (Report, error) {
 		r.Attempts = append(r.Attempts, a)
 	}
 	logs := readLogs(ctx, &r, o.Logs)
-	readLedger(ctx, &r, q, o)
 	applyEvents(&r, q, logs)
 	readExpectedVersion(ctx, &r, o.ReleaseManifest)
 	if ctx.Err() != nil {

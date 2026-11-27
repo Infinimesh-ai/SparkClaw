@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
 )
 
 // repositoryPath resolves a path relative to the repository root.

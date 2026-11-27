@@ -1,12 +1,12 @@
 package emailautomation
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 )
 
 func warmIntakeRequest(binding AdmissionResult) ReadRequest {
@@ -19,16 +19,13 @@ func warmIntakeRequest(binding AdmissionResult) ReadRequest {
 	return request
 }
 
+// warmIntakeWire is the collect_page handler result of a complete, empty
+// timeline read observed at observed.
 func warmIntakeWire(t *testing.T, request ReadRequest, observed time.Time) map[string]any {
 	t.Helper()
-	wire := pageWire(t)
-	wire["status"], wire["captures"] = "empty", []any{}
-	wire["discovery_options"], wire["observed_at"] = request.Discovery, observed
-	discovery := wire["discovery"].(app.EmailDiscoveryResult)
-	discovery.Status, discovery.Candidates, discovery.ObservedAt = "empty", []app.EmailCaptureTarget{}, observed
-	discovery.Coverage = app.EmailDiscoveryCoverage{Scope: "inbound_received", Lane: "recent_inbound", ScanComplete: true, BoundaryQualified: true}
-	wire["discovery"] = discovery
-	return wire
+	discovery := app.EmailDiscoveryResult{SchemaVersion: 1, Provider: request.Provider, Status: "empty", AccountAddress: request.Discovery.AccountAddress, Candidates: []app.EmailCaptureTarget{}, ObservedAt: observed,
+		Coverage: app.EmailDiscoveryCoverage{Scope: "inbound_received", Lane: "recent_inbound", ScanComplete: true, BoundaryQualified: true}}
+	return map[string]any{"schema_version": 1, "provider": request.Provider, "account_address": request.Discovery.AccountAddress, "discovery": discovery, "captures": []any{}, "failures": []any{}}
 }
 
 func TestIntakeCompleteTimelineRenewsAcrossTwentyMinutePolls(t *testing.T) {
@@ -45,18 +42,15 @@ func TestIntakeCompleteTimelineRenewsAcrossTwentyMinutePolls(t *testing.T) {
 			t.Fatalf("warm admission changed actual probe timestamp: %v", err)
 		}
 		request := warmIntakeRequest(binding)
-		browser.result = browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: pageWireBytes(t, warmIntakeWire(t, request, *now))}
+		// Each polling round is its own timeline batch.
+		request.InvocationID = fmt.Sprintf("email_page_job_%d_recent_inbound", round)
+		wire := warmIntakeWire(t, request, *now)
+		browser.result = func(string, map[string]any) any { return wire }
 		if _, err := controller.CollectPageForOwner(t.Context(), "owner", request); err != nil {
 			t.Fatal(err)
 		}
 	}
-	probes := 0
-	for _, request := range browser.requests {
-		if request.Operation == "probe" {
-			probes++
-		}
-	}
-	if probes != 1 {
+	if probes := browser.count("probe"); probes != 1 {
 		t.Fatalf("normal twenty-minute rounds launched %d probes", probes)
 	}
 	after, _, _ := st.GetEmailProviderSetting(t.Context(), "owner", "gmail")
@@ -64,8 +58,8 @@ func TestIntakeCompleteTimelineRenewsAcrossTwentyMinutePolls(t *testing.T) {
 		t.Fatal("read health modified human send approval or settings")
 	}
 	*now = now.Add(intakeProbeTTL)
-	browser.result = browsercontrol.ScriptExecutionResult{}
-	if _, err := controller.AdmitIntake(t.Context(), "owner", "gmail"); err != nil || browser.requests[len(browser.requests)-1].Operation != "probe" {
+	browser.result = nil
+	if _, err := controller.AdmitIntake(t.Context(), "owner", "gmail"); err != nil || browser.last() != "probe" {
 		t.Fatalf("idle expiry did not re-probe: %v", err)
 	}
 }
@@ -93,24 +87,29 @@ func TestIntakeTimelineUnhealthyOrReplayedResultsDoNotRenew(t *testing.T) {
 			case "failure":
 				target := app.EmailCaptureTarget{AccountAddress: request.Discovery.AccountAddress, ProviderMessageID: "mail", ProviderSelectionID: "mail", Folder: "inbox"}
 				d.Status, d.Candidates, d.Coverage.ScannedRows = "listed", []app.EmailCaptureTarget{target}, 1
-				wire["status"], wire["failures"] = "partial", []app.EmailPageFailure{{Target: target, ErrorCode: "email_script_timeout", Scope: app.EmailSyncFailureProviderOperational}}
+				wire["failures"] = []any{map[string]any{"target": target, "error_code": "email_script_timeout", "failure_scope": app.EmailSyncFailureProviderOperational}}
 			case "account_mismatch":
 				d.AccountAddress = "other@example.test"
 			case "invalid":
-				delete(wire, "page_id")
+				delete(wire, "captures")
 			}
 			wire["discovery"] = d
-			browser.result = browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: pageWireBytes(t, wire)}
-			if mode == "script_error" {
-				browser.result.State = "failed"
+			browser.result = func(string, map[string]any) any {
+				if mode == "script_error" {
+					return map[string]any{"schema_version": 1, "status": "error", "provider": "gmail", "code": "email_script_timeout"}
+				}
+				return wire
 			}
 			_, err = controller.CollectPageForOwner(t.Context(), "owner", request)
 			if (mode == "replay" || mode == "future" || mode == "partial" || mode == "failure") && err != nil {
 				t.Fatalf("valid non-renewable output rejected: %v", err)
 			}
+			if (mode == "account_mismatch" || mode == "invalid" || mode == "script_error") && err == nil {
+				t.Fatal("invalid output accepted")
+			}
 			*now = now.Add(10 * time.Minute)
-			browser.result = browsercontrol.ScriptExecutionResult{}
-			if _, err := controller.AdmitIntake(t.Context(), "owner", "gmail"); err != nil || browser.requests[len(browser.requests)-1].Operation != "probe" {
+			browser.result = nil
+			if _, err := controller.AdmitIntake(t.Context(), "owner", "gmail"); err != nil || browser.last() != "probe" {
 				t.Fatalf("non-fresh result renewed proof: %v", err)
 			}
 		})

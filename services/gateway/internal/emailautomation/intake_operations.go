@@ -7,10 +7,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 )
 
 // AdmitIntake reuses a recent intake-only login proof while its setting and
@@ -126,47 +124,6 @@ func (c *Controller) MarkReadForOwner(ctx context.Context, ownerID string, reque
 	return c.runner.MarkRead(ctx, provider, request)
 }
 
-func (r *PlaywrightRunner) runIntakeScript(ctx context.Context, provider Provider, binding ReadRequest, script Script, operation string, input map[string]any) (json.RawMessage, error) {
-	if binding.Provider != provider.ID || binding.Account != app.EmailAccountDefault || binding.BrowserCredentialGeneration == 0 || binding.ProbeRevision != provider.Probe.Revision || binding.ScriptRevision != script.Revision ||
-		!scopeDigestPattern.MatchString(binding.OwnerScope) || !invocationIDPattern.MatchString(binding.InvocationID) {
-		return nil, codedError(app.ToolErrorEmailInvalidInput, "Invalid email intake binding")
-	}
-	generation, err := r.credentialGeneration(ctx, binding.BrowserCredentialGeneration)
-	if err != nil {
-		return nil, err
-	}
-	input["schema_version"] = 1
-	input["operation"] = operation
-	input["invocation_id"] = binding.InvocationID
-	input["provider"] = provider.ID
-	input["account"] = binding.Account
-	input["owner_scope"] = binding.OwnerScope
-	ctx, cancel := scriptContext(ctx, script)
-	defer cancel()
-	result, err := r.runScript(ctx, browsercontrol.RunScriptRequest{TaskID: binding.InvocationID, CredentialGeneration: generation, Provider: provider.ID, Operation: operation, ScriptID: script.ID, Revision: script.Revision, Input: input})
-	if err != nil {
-		return nil, mapPlaywrightError(err, false)
-	}
-	if result.State == "failed" {
-		return nil, playwrightScriptFailure(provider, result.Result)
-	}
-	if result.State != "completed" || result.CredentialGeneration != generation || !utf8.Valid(result.Result) {
-		return nil, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email intake result")
-	}
-	return result.Result, nil
-}
-
-func (r *PlaywrightRunner) EnumerateThread(ctx context.Context, provider Provider, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	if !validThreadRequest(request) {
-		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email thread request")
-	}
-	raw, err := r.runIntakeScript(ctx, provider, request.Binding, provider.EnumerateThread, "enumerate_thread", map[string]any{"thread": request.Thread, "continuation": request.Continuation, "limit": request.Limit})
-	if err != nil {
-		return app.EmailThreadResult{}, err
-	}
-	return decodeThreadResult(raw, provider, request)
-}
-
 func validThreadRequest(request app.EmailThreadRequest) bool {
 	return validThreadTarget(request.Thread) && request.Binding.Target == nil && request.Binding.Discovery == nil && validIntakeLimit(request.Limit) && validContinuation(request.Continuation)
 }
@@ -213,17 +170,6 @@ func hasRequiredJSONFields(fields map[string]json.RawMessage, keys ...string) bo
 		}
 	}
 	return true
-}
-
-func (r *PlaywrightRunner) MarkRead(ctx context.Context, provider Provider, request app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {
-	if request.Binding.Target == nil || !validMailTarget(*request.Binding.Target) || request.Binding.Discovery != nil {
-		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email read target")
-	}
-	raw, err := r.runIntakeScript(ctx, provider, request.Binding, provider.MarkRead, "mark_read", map[string]any{"target": request.Binding.Target, "committed_capture": request.CommittedCapture})
-	if err != nil {
-		return app.EmailMarkReadResult{}, err
-	}
-	return decodeMarkReadResult(raw, provider, request)
 }
 
 func decodeMarkReadResult(raw []byte, provider Provider, request app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {

@@ -426,9 +426,20 @@ type legacyLifecycleRunner interface {
 func (c *Controller) ResolveSendForOwner(ctx context.Context, owner, provider, invocationID, resolution string) (string, error) {
 	if runner, ok := c.runner.(sendLedgerRunner); ok && runner.MCP() != nil && runner.MCP().Ledger() != nil {
 		ledger := runner.MCP().Ledger()
-		if _, found, err := ledger.Get(ctx, owner, invocationID); err != nil {
+		_, found, err := ledger.Get(ctx, owner, invocationID)
+		if err != nil {
 			return "", err
-		} else if found {
+		}
+		if !found && runner.UsesSendLedger() {
+			// App-CLI is retired once sends use the ledger: an identity it
+			// issued is adopted as unknown so the owner's conclusion is kept
+			// by the only remaining owner of send state.
+			if _, _, err := ledger.Adopt(ctx, owner, invocationID, provider); err != nil {
+				return "", err
+			}
+			found = true
+		}
+		if found {
 			if _, err := ledger.Resolve(ctx, owner, invocationID, resolution); err != nil {
 				return "", err
 			}

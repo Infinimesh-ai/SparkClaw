@@ -558,3 +558,20 @@ func TestAttachmentServerOverUnixSocket(t *testing.T) {
 		t.Fatalf("status=%d body=%q", response.StatusCode, body)
 	}
 }
+
+func TestResolveAdoptsAnAppCLISendOnceSendsUseTheLedger(t *testing.T) {
+	_, runner, st, _ := newTestMCPRunner(t, app.EmailProviderQQMail)
+	selecting, err := NewSelectingRunner(NewPlaywrightRunner(nil), runner, func(string) string { return RunnerMCP })
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller := NewController(st, DefaultRegistry(), selecting, selecting)
+	status, err := controller.ResolveSendForOwner(t.Context(), "owner", app.EmailProviderQQMail, "op3.1.38.31a8d4290e2055638a14376dd61a3fc8", "accept_unknown")
+	if err != nil || status != "resolved" {
+		t.Fatalf("status=%s err=%v", status, err)
+	}
+	row, found, _ := st.GetEmailSendOperation(t.Context(), "owner", "op3.1.38.31a8d4290e2055638a14376dd61a3fc8")
+	if !found || row.State != store.EmailSendUnknown || row.Resolution != "accept_unknown" || row.Reason != "adopted_from_app_cli" {
+		t.Fatalf("row = %+v", row)
+	}
+}

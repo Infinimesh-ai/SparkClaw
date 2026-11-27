@@ -215,10 +215,17 @@ def stage(target):
     # Retire only the product-owned identity through Tampermonkey's native
     # database/cache APIs. Never match by name or remove ordinary user scripts.
     retire_old = 'const{version:p,scripts:h,settings:f}=u;if("1"===p){if(h)'
+    # The script database and resource cache have release-specific minified
+    # names (5.5.0: sa/Lc, 5.5.1: oa/Nc); each method is unique to its owner.
+    database = set(re.findall(r'([\w$]+)\.removeByUid\(', source))
+    resources = set(re.findall(r'([\w$]+)\.dropAll\(', source))
+    if len(database) != 1 or len(resources) != 1:
+        raise ValueError('Tampermonkey managed retirement patch no longer matches')
+    db, cache = database.pop(), resources.pop()
     retire_new = ('const{version:p,scripts:h,settings:f}=u;if("1"===p){'
                   'i.push(async()=>{for(const id of ' + json.dumps(RETIRED_MANAGED_UUIDS) + '){'
-                  'const record=sa.getByUid(id);if(record?.script?.system===true){'
-                  'await sa.removeByUid(id);await sa.setStorageByUid(id,void 0);await Lc.dropAll(id);}}});if(h)')
+                  'const record=' + db + '.getByUid(id);if(record?.script?.system===true){'
+                  'await ' + db + '.removeByUid(id);await ' + db + '.setStorageByUid(id,void 0);await ' + cache + '.dropAll(id);}}});if(h)')
     if source.count(retire_old) != 1:
         raise ValueError('Tampermonkey managed retirement patch no longer matches')
     source = source.replace(retire_old, retire_new)

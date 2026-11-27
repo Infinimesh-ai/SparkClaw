@@ -37,6 +37,7 @@ if(e.defaultscript)return y.Breach();if(e.noreinstall)return y.Breach()
 const{version:p,scripts:h,settings:f}=u;if("1"===p){if(h)
 t.script&&t.cond&&t.script.evilness!=Uc.SEVERITY_FOISTED_SCRIPT&&(
 ,Do=function(e,t){var n=Go.md.sha256.create();return n.digest().toHex()}
+sa.removeByUid(e);Lc.dropAll(e)
 */
 '''
 # Runs the staged worker's managed read: storage returns {} until `arrive_ms`,

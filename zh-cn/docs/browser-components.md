@@ -38,8 +38,10 @@ npm run start:remote -- --check
 
 start／预检验证已安装版本，deploy 安装并同步。升级必须同步清单、已审阅兼容补丁与源码，再执行组件测试、全新 profile 实机安装、重复安装与真实就绪检查。不要绕过脚本回执不匹配；旧 `browser-extensions.json` 个性化方案不再属于产品契约。
 
-## 受管邮件读取脚本
+## 邮件用户脚本与 Automation Script
 
-QQ Mail、Gmail 和 Outlook Network Reader 的源码/构建位于 App-CLI 维护 fork 的 `runtimes/browser/applications/mail/userscripts`。SparkClaw 从 `vendor/app-cli` 经摘要校验的归档消费固定资产，运行 `node scripts/sync-app-cli-projections.mjs` 和 `node scripts/build-desktop-managed-preload.mjs` 更新投影，两者支持 `--check`。修改须在 App-CLI 源端完成并重建整组发行；详见[应用发行手册](app-cli-implementation-validation.md)。
+邮件不再经由 Tampermonkey 或 App-CLI 运行。QQ 邮箱、Gmail 和 Outlook 的 Network Reader 及其操作处理器在 `tools/mail-userscripts` 中生成，安装到 Automation Script 扩展（SparkClaw 维护的 Violentmonkey 分支，带受管 MCP 模式）。Gateway 通过扩展的 MCP 服务调用这些处理器；见[处理器契约](mail-userscripts-contract.md)和[迁移记录](app-cli-retirement-automation-script-migration.md)。
 
-会话请求头、邮箱分页游标和已学习的原件下载地址仅保留在受控页面内存。Gateway 持久化绑定账号的收件时间区间与原件回执。由于 Outlook 可能在油猴异步注入完成前绑定传输对象，Controller 在页面创建时安装小型 Worker 观察桥，由已安装 Reader 消费观察结果并执行合格读取。脚本缺失或接口证据不足时，以类型化网络能力错误 fail-closed。安装就绪不等于所有文件夹覆盖或原件采集通过，详见[邮件链路设计中的实现状态](email-pipeline-optimization-design.md)。
+`configs/browser-components.json` 固定该分支的扩展与 MCP 服务构件（`automationScript`，由 `scripts/build-automation-script-artifacts.sh` 构建，按 SHA-256 校验）。`scripts/mail_mcp.py` 以 root 所有的方式把扩展安装到 `/opt/sparkclaw/automation-script`（按路径派生的 ID 为 `nkbkcnihlnceikdcjefecgbkcaojjped`），并写入 `sparkclaw-managed.json`，其中给出本机 MCP 服务、令牌和邮件源。扩展随后无需批准即可连接，在邮件文档的 MCP 通道建立前完成授权，并为每个邮件提供商保持一个标签页。该脚本同时把 MCP 服务安装到 `/opt/sparkclaw/automation-script-mcp`，安装用户单元 `sparkclaw-mail-mcp.service` 和 `sparkclaw-mail-bridge.service`（后者在容器内的 Gateway 与宿主机回环地址之间转发），并在配置文件中为该扩展启用用户脚本。`scripts/install-mail-userscripts.mjs` 通过 MCP 写入并校验 6 个生成的脚本。
+
+Tampermonkey 只继续管理 AI 对话导出器。其固定版本为 5.5.1，三个 App-CLI Reader 的 UUID 已从受管集合中退役。

@@ -1,6 +1,8 @@
 # 复用 App-CLI 架构的应用控制扩展设计
 
 > 语言：简体中文 | [English](../../docs/app-cli-email-extraction-design.md)
+>
+> **已于 2026-11-27 退役。** App-CLI 已删除；邮件改为经 MCP 调用的 Automation Script 用户脚本。见 [App-CLI 退役](app-cli-retirement-automation-script-migration.md)。本文作为历史记录保留。
 
 2026-10-26 的源码核对和本阶段后续步骤见[当前阶段稳定化方案](application-runtime-stabilization-plan.md)。
 该方案同时列出待出现第二个模块时再处理的生产模块接入缺口；下文带日期的抽离及验收记录继续作为历史证据。

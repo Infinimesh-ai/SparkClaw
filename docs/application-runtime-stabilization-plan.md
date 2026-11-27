@@ -1,6 +1,8 @@
 # Application runtime: current-stage stabilization plan
 
 > Language: English | [简体中文](../zh-cn/docs/application-runtime-stabilization-plan.md)
+>
+> **Retired 2026-11-27.** App-CLI is removed; mail runs as Automation Script userscripts called over MCP. See [Retiring App-CLI](app-cli-retirement-automation-script-migration.md). This document is kept as history.
 
 ## 1. Decision and scope
 
@@ -84,7 +86,7 @@ generalization stays cheap.
 
 | Trigger | What to design then | Starting point (known facts) |
 |---|---|---|
-| A second real application module is required | Production assembly, installation and projections driven by a reviewed module list; a shared application entry; mail routes become an adapter | Known coupling: `A:runtimes/browser/src/assembly.mjs` imports `mailHandlers()` directly; [app-cli-client.mjs](../tools/browser-controller/src/app-cli-client.mjs) always constructs MailboxClient; [controller.mjs](../tools/browser-controller/src/controller.mjs) creates MailObserverFeed; [main.mjs](../tools/browser-controller/src/main.mjs) mixes mail options into Host startup; [install-app-cli.py](../scripts/install-app-cli.py) looks up `bindings/mail-*.json`; [sync-app-cli-projections.mjs](../scripts/sync-app-cli-projections.mjs) fixes the mail asset list. |
+| A second real application module is required | Production assembly, installation and projections driven by a reviewed module list; a shared application entry; mail routes become an adapter | Known coupling: `A:runtimes/browser/src/assembly.mjs` imports `mailHandlers()` directly; `app-cli-client.mjs` always constructs MailboxClient; [controller.mjs](../tools/browser-controller/src/controller.mjs) creates MailObserverFeed; [main.mjs](../tools/browser-controller/src/main.mjs) mixes mail options into Host startup; `install-app-cli.py` looks up `bindings/mail-*.json`; `sync-app-cli-projections.mjs` fixes the mail asset list. |
 | User-visible latency or a measured bottleneck | Simplified control/page communication and waiting | Persistent machine session, direct socket, page helper and read batching exist in source and tests but are not qualified on an installed version. A request that may have been dispatched must never fall back and resend. |
 | Independent module release or upgrade replacement | Module version replacement and compatible reconciliation of old pending/uncertain tasks | Existing recovery classes `pure_read`, `replay_safe_local`, `external_write`, `subscription` already express execution semantics. |
 | Remote or API diagnostics | Authorization, owner isolation and contract review | Start from the S4 read-only report fields. |

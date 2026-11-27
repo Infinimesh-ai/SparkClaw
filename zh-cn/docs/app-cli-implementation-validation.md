@@ -2,7 +2,9 @@
 
 [English](../../docs/app-cli-implementation-validation.md) · [设计](app-cli-email-extraction-design.md)
 
-实现日期：2026-09-29。SparkClaw 分支为 `codex/extract-email-app-cli`，维护 fork 分支为 [`codex/sparkclaw-email`](https://github.com/ZZZZJJJ0928/App-CLI/tree/codex/sparkclaw-email)。源 commit 与完整产物摘要记录在 [configs/app-cli-release.json](../../configs/app-cli-release.json)。
+> **已于 2026-11-27 退役。** App-CLI 已删除；邮件改为经 MCP 调用的 Automation Script 用户脚本。见 [App-CLI 退役](app-cli-retirement-automation-script-migration.md)。本文作为历史记录保留。
+
+实现日期：2026-09-29。SparkClaw 分支为 `codex/extract-email-app-cli`，维护 fork 分支为 [`codex/sparkclaw-email`](https://github.com/ZZZZJJJ0928/App-CLI/tree/codex/sparkclaw-email)。源 commit 与完整产物摘要记录在 `configs/app-cli-release.json`。
 
 ## 已交付行为
 

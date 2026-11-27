@@ -1,6 +1,8 @@
 # App-CLI Request, Authorization and Storage Lifecycle Design
 
 > Language: English | [简体中文](../zh-cn/docs/app-cli-storage-lifecycle-design.md)
+>
+> **Retired 2026-11-27.** App-CLI is removed; mail runs as Automation Script userscripts called over MCP. See [Retiring App-CLI](app-cli-retirement-automation-script-migration.md). This document is kept as history.
 
 - Status: design proposal, associated with InfiniCenter ProjectGroup-2 decision **0035 proposed**. Implemented as paired release `0.3.0-sparkclaw.24` (App-CLI branch `codex/lifecycle-v3`, lifecycle 3.0, ledger 2) with the SparkClaw product outbox, ACK, user resolution and the standalone `progress-anchor` service; not yet deployed.
 - Date: 2026-10-15; revised 2026-10-16 (the progress anchor is limited to dispatch release and rollback detection, epochs are sealed after product drain, reserved and released dispatch are separated, users can resolve unknown sends, and parameters are derived from measurement).
@@ -13,7 +15,7 @@ This design places long-term duplicate-execution protection in a small set of mo
 
 ## 1. Current Gaps and Design Goals
 
-The implementation covered by the current [paired release configuration](../configs/app-cli-release.json) and [acceptance record](app-cli-implementation-validation.md) has these growth paths:
+The implementation covered by the current paired release configuration and [acceptance record](app-cli-implementation-validation.md) has these growth paths:
 
 | Object | Current behavior | Target |
 | --- | --- | --- |

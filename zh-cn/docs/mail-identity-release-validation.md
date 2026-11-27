@@ -19,7 +19,7 @@
 | Runtime / Host / 账本协议 | `3.0` / `1.0` / `2`，保持不变 |
 | Mac `.31` 安装包 | `14d1c8ac` 构建的 ARM64 DMG/ZIP；277 项一致性通过；UTC 10:37:04.921526 已安装 |
 
-产物文件名与完整摘要固定在[发布清单](../../configs/app-cli-release.json)中。Reader 源码摘要与稳定 UUID 固定在[组件清单](../../configs/browser-components.json)中。仅比较 Reader 版本字符串不能证明实际安装字节已经更新。
+产物文件名与完整摘要固定在发布清单中。Reader 源码摘要与稳定 UUID 固定在[组件清单](../../configs/browser-components.json)中。仅比较 Reader 版本字符串不能证明实际安装字节已经更新。
 
 ## 设计边界修复
 

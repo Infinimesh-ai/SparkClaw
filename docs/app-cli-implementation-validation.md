@@ -2,11 +2,13 @@
 
 [简体中文](../zh-cn/docs/app-cli-implementation-validation.md) · [Design](app-cli-email-extraction-design.md)
 
+> **Retired 2026-11-27.** App-CLI is removed; mail runs as Automation Script userscripts called over MCP. See [Retiring App-CLI](app-cli-retirement-automation-script-migration.md). This document is kept as history.
+
 Implementation date: 2026-09-29. SparkClaw branch:
 `codex/extract-email-app-cli`; maintenance fork branch:
 [`codex/sparkclaw-email`](https://github.com/ZZZZJJJ0928/App-CLI/tree/codex/sparkclaw-email).
 The pinned source commit and artifact digests are in
-[configs/app-cli-release.json](../configs/app-cli-release.json).
+`configs/app-cli-release.json`.
 
 ## Delivered behavior
 

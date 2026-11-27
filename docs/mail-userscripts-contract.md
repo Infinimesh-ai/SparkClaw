@@ -2,9 +2,10 @@
 
 > Language: English | [简体中文](../zh-cn/docs/mail-userscripts-contract.md)
 >
-> Status (2026-11-27): implemented on both sides for the App-CLI retirement migration
-> ([design](app-cli-retirement-automation-script-migration.md)), covered by fixture tests only. Not
-> yet run against live mailboxes; the App-CLI runner stays the default. This document is the
+> Status (2026-11-27): in production on work2 since the App-CLI retirement
+> ([migration record](app-cli-retirement-automation-script-migration.md)); the MCP runner is the only
+> mail runner. QQ `probe`, `discover`, `capture` and timeline rounds ran against the live mailbox;
+> sends and the Gmail/Outlook paths are covered by fixture tests only. This document is the
 > contract between `tools/mail-userscripts` and Gateway `internal/emailautomation` (MCP runner).
 > Change both sides and the revision together.
 
@@ -255,7 +256,6 @@ row evidence. Outlook attachments are not supported yet (§5).
 | `read`, `capture`, `collect_page` and their journals | `emailautomation/mcp_capture.go` |
 | Capture layout, manifests, pointers, recovery (ported `read-capture.mjs`) | `emailautomation/capture_store.go` |
 | `send` and reconcile | `emailautomation/mcp_send.go` |
-| Runner selection per operation | `emailautomation/runner_select.go` |
 | Observer transport over reports | `emailautomation/mcp_observer.go` |
 | Send ledger | `store/email_send_operation.go` (record kind `send_operation`, Postgres migration `0025`), `emailautomation/send_ledger.go` |
 | Attachment endpoint | `emailautomation/attachment_server.go` |
@@ -279,16 +279,19 @@ Gateway behaviour that the scripts rely on:
 
 ## 9. Configuration
 
-`adapters.browserAutomation.mailScripts` in the Gateway configuration:
+`adapters.browserAutomation.mailScripts` in the Gateway configuration. Mail browser automation is
+available once `tokenFile` is set; without it mail operations report `email_not_configured`.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `runner` | `app_cli` | Runner for every operation: `app_cli` or `mcp` |
-| `operations` | — | Per-operation override for `probe`, `send`, `read`, `discover`, `collect_page`, `enumerate_thread`, `mark_read`, `observe`, `login` |
 | `endpoint` | `http://127.0.0.1:5678/mcp` | Automation Script MCP server in `--http` mode; loopback only |
-| `tokenFile` | — | Absolute path of the bearer token file, mode `0600`; required once any operation uses `mcp` |
+| `tokenFile` | — | Absolute path of the bearer token file, mode `0600` |
+| `socketPath` | — | Unix socket that carries the endpoint (host forwarder for a containerized Gateway) |
+| `attachmentSocket`, `attachmentURL` | — | Unix socket the attachment endpoint listens on, and the loopback origin the browser reaches it at |
+| `downloadDirectory` | — | Browser download root as Gateway sees it, used until the extension confirms one |
 | `pollIntervalMs` | `750` | Upper bound of the `script_results` polling interval |
 
-Environment overrides: `SPARKCLAW_MAIL_SCRIPTS_RUNNER`, `SPARKCLAW_MAIL_SCRIPTS_ENDPOINT`,
-`SPARKCLAW_MAIL_SCRIPTS_TOKEN_FILE`. Switching back to App-CLI is a configuration change until
-App-CLI is removed (design §10, M6).
+Environment overrides: `SPARKCLAW_MAIL_SCRIPTS_ENDPOINT`, `SPARKCLAW_MAIL_SCRIPTS_TOKEN_FILE`,
+`SPARKCLAW_MAIL_SCRIPTS_SOCKET`, `SPARKCLAW_MAIL_SCRIPTS_ATTACHMENT_SOCKET`,
+`SPARKCLAW_MAIL_SCRIPTS_ATTACHMENT_URL`, `SPARKCLAW_MAIL_SCRIPTS_DOWNLOAD_DIRECTORY`. Host
+installation is `scripts/mail_mcp.py` (see [browser components](browser-components.md)).

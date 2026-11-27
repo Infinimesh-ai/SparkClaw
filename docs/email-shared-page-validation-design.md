@@ -53,8 +53,8 @@ that does not traverse retained rows; active-query coexistence still needs live 
 
 Source starting points:
 
-- [Observer manager](../tools/browser-controller/src/app-cli-client.mjs), [feed](../tools/browser-controller/src/mail-observer-feed.mjs) and [page hooks](https://github.com/ZZZZJJJ0928/App-CLI/blob/codex/sparkclaw-email/runtimes/browser/applications/mail/runtime/mail-observer-page.mjs).
-- [Read pool](../tools/browser-controller/src/host-driver.mjs), [CLI factory](../tools/browser-controller/src/app-cli-client.mjs) and [round lifecycle](../tools/browser-controller/src/host-page.mjs).
+- Observer manager, feed and [page hooks](https://github.com/ZZZZJJJ0928/App-CLI/blob/codex/sparkclaw-email/runtimes/browser/applications/mail/runtime/mail-observer-page.mjs).
+- Read pool, CLI factory and round lifecycle.
 - [Reader core](https://github.com/ZZZZJJJ0928/App-CLI/blob/codex/sparkclaw-email/runtimes/browser/applications/mail/userscripts/lib/reader-core.mjs), [Outlook transport](https://github.com/ZZZZJJJ0928/App-CLI/blob/codex/sparkclaw-email/runtimes/browser/applications/mail/userscripts/lib/outlook-transport.mjs) and [Controller reservations](../tools/browser-controller/src/controller.mjs).
 - [Resident observer evidence](email-resident-observer.md) and [cross-round reuse](email-cross-round-reuse.md).
 

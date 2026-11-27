@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""The product browser always loads the pinned Bridge and managed Tampermonkey."""
+"""The product browser loads the pinned Bridge, managed Tampermonkey and, once
+installed, the managed Automation Script extension that runs mail userscripts."""
 import json
 from pathlib import Path
 import sys
+
+AUTOMATION_SCRIPT = Path('/opt/sparkclaw/automation-script')
 
 
 def extension_paths(config_path: Path, bridge: str) -> str:
@@ -12,7 +15,12 @@ def extension_paths(config_path: Path, bridge: str) -> str:
         raise ValueError('managed Tampermonkey installation is missing or unsafe')
     if not (extension / 'manifest.json').is_file():
         raise ValueError('managed Tampermonkey manifest is missing')
-    return f'{bridge},{extension}'
+    paths = [bridge, str(extension)]
+    if AUTOMATION_SCRIPT.exists():
+        if AUTOMATION_SCRIPT.is_symlink() or AUTOMATION_SCRIPT.stat().st_uid != 0 or not (AUTOMATION_SCRIPT / 'manifest.json').is_file():
+            raise ValueError('managed Automation Script installation is unsafe')
+        paths.append(str(AUTOMATION_SCRIPT))
+    return ','.join(paths)
 
 
 if __name__ == '__main__':

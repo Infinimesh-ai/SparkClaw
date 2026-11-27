@@ -5,8 +5,8 @@
     "url": "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=148.0.7778.0&acceptformat=crx3&x=id%3Ddhdgffkkebhmkfjojejmpbldmpobfkfo%26uc",
     "sha256": "bcaec082c439e11c4df683f43d07e9ac3d4439251d72b91c5b452f977dac15d5",
     "path": "/opt/sparkclaw/tampermonkey",
-    "productVersion": "5.5.0.21",
-    "patchRevision": 21
+    "productVersion": "5.5.0.22",
+    "patchRevision": 22
   },
   "scripts": [
     {
@@ -17,33 +17,20 @@
       "requires": [],
       "uuid": "80700eb2-0fe8-46ea-902f-f4463134057d",
       "upstream_url": "https://raw.githubusercontent.com/revivalstack/ai-chat-exporter/4ce218d1290956703489870aafa2adfdf4448f38/ai-chat-exporter.user.js"
-    },
-    {
-      "file": "qq-mail-reader.user.js",
-      "version": "0.2.0",
-      "sha256": "48d39266507ad7d83a1da285ca0ddaa5699207991a6abfb6ba1369434d09b999",
-      "requires": [],
-      "uuid": "5b4323dc-326f-4fbb-a1a0-4ac8c00631c0",
-      "source": "app-cli",
-      "url": "https://github.com/ZZZZJJJ0928/App-CLI/blob/bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3/runtimes/browser/assets/mail/qq-mail-reader.user.js"
-    },
-    {
-      "file": "gmail-mail-reader.user.js",
-      "version": "0.2.0",
-      "sha256": "5c380bd89b77944d6a18d68bdcc576bb7bd4a8ba8647ae72fc27f4699edb552b",
-      "requires": [],
-      "uuid": "1b57e83c-a914-48c1-a490-77d4bca191d5",
-      "source": "app-cli",
-      "url": "https://github.com/ZZZZJJJ0928/App-CLI/blob/bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3/runtimes/browser/assets/mail/gmail-mail-reader.user.js"
-    },
-    {
-      "file": "outlook-mail-reader.user.js",
-      "version": "0.2.0",
-      "sha256": "512e70a33197ce868f11eb18a1649e4f0e3fa2fd7767ba31bc9d3c29f02569f3",
-      "requires": [],
-      "uuid": "c2b90f5c-629d-41bd-8fc8-179729ad70b4",
-      "source": "app-cli",
-      "url": "https://github.com/ZZZZJJJ0928/App-CLI/blob/bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3/runtimes/browser/assets/mail/outlook-mail-reader.user.js"
     }
-  ]
+  ],
+  "automationScript": {
+    "source_repository": "https://github.com/ZZZZJJJ0928/automation-script",
+    "source_commit": "1c47a25fe20fedab9f81945014a9c9adf7c9dda9",
+    "extension": {
+      "file": "automation-script-extension-1c47a25fe20f.tar.gz",
+      "sha256": "6a90da78a4aafc47479205ed265e5dc7b09012b1b749e4756c39bc71d4cec5ea",
+      "path": "/opt/sparkclaw/automation-script"
+    },
+    "mcp": {
+      "file": "automation-script-mcp-1c47a25fe20f.tar.gz",
+      "sha256": "f075cec2000f5fddd81ee49f32235dea7085531726a7e8f135c618f1765db5a6",
+      "path": "/opt/sparkclaw/automation-script-mcp"
+    }
+  }
 }

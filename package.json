@@ -68,6 +68,8 @@
     "build:webchat": "npm --workspace @sparkclaw/webchat run build",
     "test:webchat": "npm --workspace @sparkclaw/webchat run test",
     "test:email-scripts": "node --test tools/browser-controller/test/provider-script-contract.test.mjs",
+    "check:mail-userscripts": "node tools/mail-userscripts/build.mjs --check",
+    "test:mail-userscripts": "node --test --test-concurrency=2 tools/mail-userscripts/test/*.test.mjs",
     "setup:browser": "bash scripts/setup-browser.sh",
     "setup:browser-controller": "bash scripts/setup-browser-controller.sh",
     "check:browser-controller": "bash scripts/setup-browser-controller.sh --check",

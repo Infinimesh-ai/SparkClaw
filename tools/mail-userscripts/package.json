@@ -1,0 +1,12 @@
+{
+  "name": "sparkclaw-mail-userscripts",
+  "private": true,
+  "type": "module",
+  "description": "SparkClaw mail userscripts for the Automation Script extension (GM.mcp handlers).",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "test": "node --test --test-concurrency=2 test/*.test.mjs"
+  }
+}

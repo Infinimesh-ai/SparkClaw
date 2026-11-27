@@ -1,0 +1,4 @@
+src/reader/ is the mail Network Reader copied unchanged from App-CLI release
+0.3.0-sparkclaw.41 (commit bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3,
+runtimes/browser/applications/mail). Those modules originate from SparkClaw and
+are licensed under Apache-2.0 like the rest of this repository.

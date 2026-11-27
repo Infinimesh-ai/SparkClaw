@@ -43,6 +43,7 @@ type repositorySet struct {
 	externalChat        ExternalChatRepository
 	mcp                 MCPRepository
 	conversationSync    ConversationSyncRepository
+	emailSendLedger     EmailSendLedgerRepository
 }
 
 type Runtime struct {
@@ -84,6 +85,7 @@ func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 		memory := NewMemoryStoreWithOptions(timeouts)
 		runtime.repositories = newRepositorySet(memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory)
 		runtime.repositories.conversationSync = memory
+		runtime.repositories.emailSendLedger = memory
 		runtime.probe = func(context.Context) error { return probeMemoryStore(memory) }
 		runtime.closeBackend = func() error { return nil }
 	case BackendFile:
@@ -99,6 +101,7 @@ func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 		file.inner.operationTimeouts.supervisor = supervisor
 		runtime.repositories = newRepositorySet(file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file)
 		runtime.repositories.conversationSync = file
+		runtime.repositories.emailSendLedger = file
 		runtime.probe = func(ctx context.Context) error { return probeFileStore(ctx, file) }
 		runtime.closeBackend = func() error { return nil }
 	case BackendPostgres:
@@ -108,6 +111,7 @@ func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 		}
 		runtime.repositories = newRepositorySet(postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres)
 		runtime.repositories.conversationSync = postgres
+		runtime.repositories.emailSendLedger = postgres
 		runtime.probe = func(ctx context.Context) error { return probePostgresStore(ctx, postgres) }
 		runtime.closeBackend = func() error {
 			postgres.Close()
@@ -300,6 +304,10 @@ func boundedContext(parent context.Context, timeout time.Duration) (context.Cont
 }
 
 func (r *Runtime) EmailRepository() EmailRepository { return r.repositories.email }
+
+func (r *Runtime) EmailSendLedgerRepository() EmailSendLedgerRepository {
+	return r.repositories.emailSendLedger
+}
 
 func (r *Runtime) EmailPresentationRepository() EmailPresentationRepository {
 	return r.repositories.emailPresentation

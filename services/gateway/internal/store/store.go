@@ -431,6 +431,14 @@ var _ PassiveNotificationRepository = (*MemoryStore)(nil)
 var _ PassiveNotificationRepository = (*FileStore)(nil)
 var _ PassiveNotificationRepository = (*PostgresStore)(nil)
 
+// EmailSendLedgerRepository holds the Gateway-owned email send ledger
+// (docs/app-cli-retirement-automation-script-migration.md §7).
+type EmailSendLedgerRepository interface {
+	ChangeEmailSendOperation(context.Context, EmailSendOperationCommand) (EmailSendOperationResult, error)
+	ListEmailSendOperations(context.Context, string, []string) ([]EmailSendOperation, error)
+	GetEmailSendOperation(context.Context, string, string) (EmailSendOperation, bool, error)
+}
+
 // EmailRepository is the durable email-management aggregate, independent of
 // Agent conversations and provider send settings.
 type EmailRepository interface {

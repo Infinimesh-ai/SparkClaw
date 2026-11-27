@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tampermonkey": {
-    "version": "5.5.0",
+    "version": "5.5.1",
     "url": "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=148.0.7778.0&acceptformat=crx3&x=id%3Ddhdgffkkebhmkfjojejmpbldmpobfkfo%26uc",
-    "sha256": "bcaec082c439e11c4df683f43d07e9ac3d4439251d72b91c5b452f977dac15d5",
+    "sha256": "b5167937817e636adeba462ed9bf9b32ff01c2888f78a9afc6aa4f8e655fe872",
     "path": "/opt/sparkclaw/tampermonkey",
-    "productVersion": "5.5.0.22",
+    "productVersion": "5.5.1.22",
     "patchRevision": 22
   },
   "scripts": [

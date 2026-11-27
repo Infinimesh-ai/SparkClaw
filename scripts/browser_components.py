@@ -6,6 +6,7 @@ import decimal
 import hashlib
 import io
 import json
+import re
 import math
 import os
 from pathlib import Path
@@ -225,11 +226,17 @@ def stage(target):
     # labels even policy-provisioned scripts as foisted. Recognize only the
     # exact pinned system bytes; keep native inspection for every other script.
     known = {entry['uuid']: entry['sha256'] for entry in m['scripts']}
-    unfamiliar_old = 't.script&&t.cond&&t.script.evilness!=Uc.SEVERITY_FOISTED_SCRIPT&&('
+    # Minified names differ between Tampermonkey releases (5.5.0: Uc/Do,
+    # 5.5.1: Zc/Lo); recognize the exact constructs instead of the names.
+    severity = re.findall(r't\.script&&t\.cond&&t\.script\.evilness!=([\w$]+)\.SEVERITY_FOISTED_SCRIPT&&\(', source)
+    sha256 = re.findall(r'[,;{ ]([\w$]+)=function\(e,t\)\{var n=[\w$]+\.md\.sha256\.create\(\)', source)
+    if len(severity) != 1 or len(set(sha256)) != 1:
+        raise ValueError('Tampermonkey pinned managed origin patch no longer matches')
+    unfamiliar_old = 't.script&&t.cond&&t.script.evilness!=' + severity[0] + '.SEVERITY_FOISTED_SCRIPT&&('
     unfamiliar_new = ('t.script&&t.cond&&!(t.script.system===true&&'
                       + json.dumps(known, separators=(',', ':'))
-                      + '[e]===Do(t.script.textContent,"UTF-8"))&&'
-                      't.script.evilness!=Uc.SEVERITY_FOISTED_SCRIPT&&(')
+                      + '[e]===' + sha256[0] + '(t.script.textContent,"UTF-8"))&&'
+                      't.script.evilness!=' + severity[0] + '.SEVERITY_FOISTED_SCRIPT&&(')
     if source.count(unfamiliar_old) != 1:
         raise ValueError('Tampermonkey pinned managed origin patch no longer matches')
     source = source.replace(unfamiliar_old, unfamiliar_new)

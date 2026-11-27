@@ -18,10 +18,6 @@ const patches = [
     'void this._extensionConnectionPromise.catch(logUnhandledError);\n        this._wsServer = new WSServer({\n          allowSynchronousEvents: false, // SparkClaw MCP reply/event ordering',
   ],
   [
-    'try {\n          await tab2.waitForCompletion(async () => {\n            context.__fn__ = import_vm.default.runInContext',
-    'try {\n          await require("../../../src/awaited-mail-read.cjs").waitForMailRead(tab2, params2, async () => {\n            context.__fn__ = import_vm.default.runInContext',
-  ],
-  [
     'this._handler.onExtensionDisconnect(reason);',
     'this._sparkclawDownloads.close();\n          this._handler.onExtensionDisconnect(reason);',
   ],
@@ -43,32 +39,32 @@ const patches = [
   ],
 ];
 
-const applicationWaitBefore = 'try {\n          await require("../../../src/awaited-mail-read.cjs").waitForMailRead(tab2, params2, async () => {\n            context.__fn__ = import_vm.default.runInContext';
-const applicationWaitAfter = 'try {\n          await require("../../../src/application-hook.cjs").waitForCompletion(tab2, params2, async () => {\n            context.__fn__ = import_vm.default.runInContext';
+// Earlier releases replaced browser_run_code's completion wait with mail read
+// hooks. Restore the upstream wait so an existing install converges.
+const upstreamCompletion = 'try {\n          await tab2.waitForCompletion(async () => {\n            context.__fn__ = import_vm.default.runInContext';
+const retiredCompletionHooks = [
+  'try {\n          await require("../../../src/awaited-mail-read.cjs").waitForMailRead(tab2, params2, async () => {\n            context.__fn__ = import_vm.default.runInContext',
+  'try {\n          await require("../../../src/application-hook.cjs").waitForCompletion(tab2, params2, async () => {\n            context.__fn__ = import_vm.default.runInContext',
+];
 
-export function patchedBundle(source, { genericOnly = false } = {}) {
-  // Accept the previous pinned hook while replacing it as one matched release.
-  let result = source.replace(applicationWaitAfter, applicationWaitBefore);
+export function patchedBundle(source) {
+  let result = source;
+  for (const hook of retiredCompletionHooks) result = result.replace(hook, upstreamCompletion);
   for (const [before, after] of patches) {
-    if (genericOnly && after.includes("awaited-mail-read.cjs")) {
-      result = result.replace(after, before);
-      if (result.split(before).length !== 2) throw new Error('Pinned Playwright generic completion hook changed');
-      continue;
-    }
     if (result.split(after).length === 2) continue;
     if (result.split(before).length !== 2) throw new Error('Pinned Playwright download hook changed');
     result = result.replace(before, after);
   }
-  return genericOnly ? result : result.replace(applicationWaitBefore, applicationWaitAfter);
+  return result;
 }
 
-export async function installDownloads({ check = false, packageDirectory = packageRoot, genericOnly = false } = {}) {
+export async function installDownloads({ check = false, packageDirectory = packageRoot } = {}) {
   const coreRoot = path.join(packageDirectory, "node_modules/playwright-core");
   const metadata = JSON.parse(await fs.readFile(path.join(coreRoot, 'package.json'), 'utf8'));
   if (metadata.version !== expectedVersion) throw new Error('Unsupported Playwright download hook version');
   const bundle = path.join(coreRoot, 'lib/coreBundle.js');
   const source = await fs.readFile(bundle, 'utf8');
-  const result = patchedBundle(source, { genericOnly });
+  const result = patchedBundle(source);
   if (check && source !== result) throw new Error('Playwright download hooks are not installed');
   if (source !== result) await fs.writeFile(bundle, result);
 }

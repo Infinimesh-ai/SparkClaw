@@ -4,7 +4,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { classifyProcessExit } from "../src/cli-runtime.mjs";
 import {
   NO_OPEN_TABS_TEXT,
   collectSnapshotRefs,
@@ -137,39 +136,6 @@ test("recorded tool errors use the isError envelope", () => {
   assert.deepEqual(JSON.parse(golden.cli.close_not_open_json.stdout), { session: "sparkclaw-golden", status: "not-open" });
   const opened = JSON.parse(golden.cli.open_json.stdout);
   assert.deepEqual(Object.keys(opened).sort(), ["pid", "result", "session"]);
-});
-
-test("CLI exit classification matches recorded and pinned Playwright messages", () => {
-  const classify = (run) => classifyProcessExit(run.stdout, run.stderr).reason;
-  assert.equal(classify(golden.cli.tab_list_not_open_raw), "process_exit_page_closed");
-  assert.equal(classify(golden.cli.tab_list_not_open_json), "process_exit_page_closed");
-  assert.equal(classify(golden.cli.unknown_option_raw), "process_exit_invalid_arguments");
-  assert.equal(classify(golden.cli.too_many_arguments_raw), "process_exit_invalid_arguments");
-  assert.equal(classify(golden.cli.tab_close_missing_raw), "process_exit");
-  assert.equal(classify(golden.cli.click_unknown_ref_json), "process_exit_target_missing");
-
-  // Messages that cannot be provoked deterministically are pinned to the
-  // playwright-core bundle that ships them.
-  const bundle = fs.readFileSync(path.join(packageRoot, "node_modules", "playwright-core", "lib", "coreBundle.js"), "utf8");
-  for (const [literal, sample, reason] of [
-    ["does not match any elements", 'Error: "[data-owned]" does not match any elements.', "process_exit_target_missing"],
-    ["strict mode violation", 'Error: strict mode violation: locator("[data-owned]") resolved to 2 elements', "process_exit_target_ambiguous"],
-    [
-      "Target page, context or browser has been closed",
-      "Error: Target page, context or browser has been closed",
-      "process_exit_page_closed",
-    ],
-    [
-      "Execution context was destroyed",
-      "Error: Execution context was destroyed, most likely because of a navigation",
-      "process_exit_context_destroyed",
-    ],
-    ["ms exceeded.", "TimeoutError: Timeout 10000ms exceeded.", "process_exit_action_timeout"],
-    ["waiting for event", 'page.waitForEvent: Timeout 25000ms exceeded while waiting for event "download"', "process_exit_download_timeout"],
-  ]) {
-    assert.equal(bundle.includes(literal), true, literal);
-    assert.equal(classifyProcessExit("", sample).reason, reason, literal);
-  }
 });
 
 test("child-frame refs retain their namespace and sort deterministically", () => {

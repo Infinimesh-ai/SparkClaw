@@ -2,7 +2,7 @@
 
 import path from "node:path";
 
-import { AppCLIClientFactory } from "./app-cli-client.mjs";
+import { BrowserLoginLauncher } from "./browser-login-launcher.mjs";
 import { BrowserController } from "./controller.mjs";
 import { electronAdapterConfig } from "./electron-adapter-client.mjs";
 import { startUnixServer } from "./http-server.mjs";
@@ -23,25 +23,13 @@ const clientFactory = new PlaywrightMCPClientFactory({
   actionTimeoutMS: boundedEnv("SPARKCLAW_BROWSER_ACTION_TIMEOUT_MS", 10_000, 500, 120_000),
   navigationTimeoutMS: boundedEnv("SPARKCLAW_BROWSER_NAVIGATION_TIMEOUT_MS", 30_000, 1_000, 120_000),
 });
-const scriptFactory = new AppCLIClientFactory({
-  browserChannel: process.env.SPARKCLAW_BROWSER_CHANNEL?.trim() || "chromium",
+const loginLauncher = new BrowserLoginLauncher({
   executablePath: process.env.SPARKCLAW_BROWSER_EXECUTABLE?.trim() || "",
   userDataDir: process.env.SPARKCLAW_BROWSER_USER_DATA_DIR?.trim() || "",
-  runtimeRoot: process.env.SPARKCLAW_BROWSER_CLI_RUNTIME_DIR?.trim() || path.join(runtimeDirectory, "cli-runtime"),
-  emailWorkspaceRoot: process.env.SPARKCLAW_BROWSER_EMAIL_WORKSPACE_ROOT?.trim() || "",
   electronAdapter,
-  connectTimeoutMS: boundedEnv("SPARKCLAW_BROWSER_CONNECT_TIMEOUT_MS", 15_000, 1_000, 120_000),
-  actionTimeoutMS: boundedEnv("SPARKCLAW_BROWSER_ACTION_TIMEOUT_MS", 10_000, 500, 120_000),
-  navigationTimeoutMS: boundedEnv("SPARKCLAW_BROWSER_NAVIGATION_TIMEOUT_MS", 30_000, 1_000, 120_000),
-  diagnostic: (event) => process.stderr.write(`${JSON.stringify(event)}\n`),
-  capturePhaseEvidence: process.env.SPARKCLAW_MAIL_CAPTURE_PHASE_EVIDENCE === '1',
-  captureTimingDiagnostic: process.env.SPARKCLAW_MAIL_CAPTURE_PHASE_EVIDENCE === '1'
-    ? (record) => process.stderr.write(`${JSON.stringify({event:'mail_capture_phase_evidence',...record})}\n`)
-    : undefined,
 });
-await Promise.all([clientFactory.prepare(), scriptFactory.prepare()]);
-const controller = new BrowserController({ profileID, clientFactory, scriptFactory });
-scriptFactory.bindController(controller);
+await clientFactory.prepare();
+const controller = new BrowserController({ profileID, clientFactory, loginLauncher });
 const runtime = await startUnixServer({ socketPath, controller });
 
 process.stdout.write(`${JSON.stringify({

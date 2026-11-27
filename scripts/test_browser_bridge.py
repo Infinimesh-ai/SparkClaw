@@ -150,54 +150,42 @@ class BrowserBridgeArtifactTest(unittest.TestCase):
         self.assertIn("systemctl --user restart sparkclaw-browser.service", script)
         self.assertIn("TimeoutStopSec=60", script)
         controller_unit = script.split('cat >"$unit_path" <<EOF', 1)[1].split("\nEOF", 1)[0]
-        executor_unit = script.split('cat >"$executor_unit" <<EOF', 1)[1].split("\nEOF", 1)[0]
         self.assertIn("KillMode=mixed\nSendSIGKILL=yes", controller_unit)
-        self.assertIn("KillMode=control-group", executor_unit)
         self.assertIn("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1", script)
         self.assertIn('npm --prefix "$PACKAGE_DIR" ls --depth=0 --omit=dev', script)
 
-    def test_browser_update_drains_application_services_before_restart(self) -> None:
+    def test_browser_update_stops_the_controller_before_restart(self) -> None:
         script = BROWSER_SETUP.read_text(encoding="utf-8")
-        executor_stop = script.index("systemctl --user stop sparkclaw-app-cli-executor.service")
         controller_stop = script.index("systemctl --user stop sparkclaw-browser-controller.service")
         browser_install = script.index('bash "$ROOT/scripts/install-browser.sh"')
         controller_install = script.index('bash "$ROOT/scripts/setup-browser-controller.sh"')
 
-        self.assertLess(executor_stop, controller_stop)
         self.assertLess(controller_stop, browser_install)
         self.assertLess(browser_install, controller_install)
         drain_block = script.split('if [[ ${#mode[@]} -eq 0 ]]; then', 1)[1].split("\nfi", 1)[0]
-        self.assertIn("sparkclaw-app-cli-executor.service", drain_block)
         self.assertIn("sparkclaw-browser-controller.service", drain_block)
 
     def test_controller_first_install_and_existing_service_cleanup(self) -> None:
-        script = CONTROLLER_SETUP.read_text(encoding="utf-8")
-        drain = script.split("# Stop admission and await owned-resource cleanup before swapping any component.\n", 1)[1]
-        drain = drain.split('python3 "$ROOT/scripts/install-app-cli.py"', 1)[0]
-        executor = "sparkclaw-app-cli-executor.service"
+        drain = self.controller_drain()
         controller = "sparkclaw-browser-controller.service"
-        for installed in ((), (executor,), (controller,), (executor, controller)):
+        for installed in ((), (controller,)):
             with self.subTest(installed=installed):
                 result = self.run_controller_drain(drain, installed)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                expected = [f"stop {unit}" for unit in (executor, controller) if unit in installed]
+                expected = [f"stop {controller}"] if installed else []
                 self.assertEqual(result.stdout.splitlines(), [*expected, "activate"])
 
-    def test_controller_activation_stops_on_any_existing_service_cleanup_failure(self) -> None:
+    def test_controller_activation_stops_on_service_cleanup_failure(self) -> None:
+        controller = "sparkclaw-browser-controller.service"
+        result = self.run_controller_drain(self.controller_drain(), (controller,), controller)
+        self.assertEqual(result.returncode, 19)
+        self.assertEqual(result.stdout.splitlines(), [f"stop {controller}"])
+
+    @staticmethod
+    def controller_drain() -> str:
         script = CONTROLLER_SETUP.read_text(encoding="utf-8")
         drain = script.split("# Stop admission and await owned-resource cleanup before swapping any component.\n", 1)[1]
-        drain = drain.split('python3 "$ROOT/scripts/install-app-cli.py"', 1)[0]
-        executor = "sparkclaw-app-cli-executor.service"
-        controller = "sparkclaw-browser-controller.service"
-        for failing in (executor, controller):
-            with self.subTest(failing=failing):
-                result = self.run_controller_drain(drain, (executor, controller), failing)
-                self.assertEqual(result.returncode, 19)
-                self.assertNotIn("activate", result.stdout.splitlines())
-                expected = [f"stop {executor}"]
-                if failing == controller:
-                    expected.append(f"stop {controller}")
-                self.assertEqual(result.stdout.splitlines(), expected)
+        return drain.split('log "installing pinned Playwright controller dependencies', 1)[0]
 
     @staticmethod
     def run_controller_drain(drain: str, installed: tuple[str, ...], failing: str = "") -> subprocess.CompletedProcess:

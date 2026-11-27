@@ -13,6 +13,21 @@ trap 'rm -rf -- "$work"' EXIT
 git -C "$source_dir" archive "$commit" | tar -x -C "$work"
 (cd "$work" && pnpm install --frozen-lockfile >/dev/null && pnpm run build:mv3 >/dev/null)
 (cd "$work/mcp" && npm ci --omit=dev --ignore-scripts >/dev/null)
+# Chrome keeps the registered service worker script of an unpacked extension
+# across version changes; a per-commit script name forces a new registration.
+python3 - "$work/dist-mv3" "${commit:0:12}" <<'PY'
+import json, os, sys
+root, rev = sys.argv[1], sys.argv[2]
+manifest = os.path.join(root, 'manifest.json')
+value = json.load(open(manifest))
+if value['background'].get('service_worker') != 'sw.js':
+    raise SystemExit('unexpected service worker in the extension manifest')
+os.rename(os.path.join(root, 'sw.js'), os.path.join(root, f'sw-{rev}.js'))
+value['background']['service_worker'] = f'sw-{rev}.js'
+with open(manifest, 'w') as out:
+    json.dump(value, out, indent=2)
+    out.write('\n')
+PY
 mkdir -p "$out"
 pack() { # <dir> <archive>
   python3 - "$1" "$2" <<'PY'

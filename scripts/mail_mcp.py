@@ -119,6 +119,14 @@ def install_system(extension_archive, mcp_archive, token_file, owner):
     if manifest.get('manifest_version') != 3 or 'downloads' not in manifest.get('permissions', []):
         raise ValueError('extension artifact is not the managed MV3 build')
     files = {str(p.relative_to(extension)): digest(p.read_bytes()) for p in extension.rglob('*') if p.is_file()}
+    # Chrome keeps running the cached service worker of an unpacked extension
+    # whose version did not change, so a rebuild must carry a new version.
+    installed = EXTENSION / 'manifest.json'
+    if installed.exists() and json.loads(installed.read_text()).get('version') == manifest.get('version'):
+        if digest((EXTENSION / 'sw.js').read_bytes()) != files.get('sw.js'):
+            shutil.rmtree(extension)
+            raise ValueError('extension artifact changes sw.js under the installed version ' + manifest.get('version', '') +
+                             '; bump the fork version')
     # The token is readable by the browser owner only.
     managed = extension / MANAGED
     managed.write_text(json.dumps(managed_file(token), indent=2) + '\n')

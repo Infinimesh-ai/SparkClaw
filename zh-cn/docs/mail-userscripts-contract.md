@@ -2,9 +2,10 @@
 
 > 语言：简体中文 | [English](../../docs/mail-userscripts-contract.md)
 >
-> 状态（2026-11-27）：为 App-CLI 退役迁移（[设计](app-cli-retirement-automation-script-migration.md)）
-> 在两侧均已实现，仅有夹具测试覆盖。尚未在真实邮箱上运行；默认执行器仍是 App-CLI。本文是
-> `tools/mail-userscripts` 与 Gateway `internal/emailautomation`（MCP 执行器）之间的契约。
+> 状态（2026-11-27）：App-CLI 退役后已在 work2 生产环境运行（[迁移记录](app-cli-retirement-automation-script-migration.md)），
+> MCP 执行器是唯一的邮件执行器。QQ 的 `probe`、`discover`、`capture` 与时间线轮次已在真实邮箱上运行；
+> 发信以及 Gmail/Outlook 路径仅有夹具测试覆盖。本文是 `tools/mail-userscripts` 与 Gateway
+> `internal/emailautomation`（MCP 执行器）之间的契约。
 > 修改时须同时改两侧并更新修订号。
 
 ## 1. 脚本
@@ -242,7 +243,6 @@ Gateway 从回环监听器为每个暂存附件提供一次下载：
 | `read`、`capture`、`collect_page` 及其日志 | `emailautomation/mcp_capture.go` |
 | 采集布局、清单、指针、恢复（移植自 `read-capture.mjs`） | `emailautomation/capture_store.go` |
 | `send` 与对账 | `emailautomation/mcp_send.go` |
-| 按操作选择执行器 | `emailautomation/runner_select.go` |
 | 基于报告的观察器传输 | `emailautomation/mcp_observer.go` |
 | 发信台账 | `store/email_send_operation.go`（记录类型 `send_operation`，Postgres 迁移 `0025`）、`emailautomation/send_ledger.go` |
 | 附件端点 | `emailautomation/attachment_server.go` |
@@ -263,16 +263,19 @@ Gateway 从回环监听器为每个暂存附件提供一次下载：
 
 ## 9. 配置
 
-Gateway 配置中的 `adapters.browserAutomation.mailScripts`：
+Gateway 配置中的 `adapters.browserAutomation.mailScripts`。设置 `tokenFile` 后邮件浏览器自动化才可用；
+未设置时邮件操作返回 `email_not_configured`。
 
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |
-| `runner` | `app_cli` | 所有操作使用的执行器：`app_cli` 或 `mcp` |
-| `operations` | — | 按操作覆盖 `probe`、`send`、`read`、`discover`、`collect_page`、`enumerate_thread`、`mark_read`、`observe`、`login` 的执行器 |
 | `endpoint` | `http://127.0.0.1:5678/mcp` | 以 `--http` 模式运行的 Automation Script MCP 服务；仅限回环地址 |
-| `tokenFile` | — | Bearer 令牌文件的绝对路径，权限 `0600`；任一操作使用 `mcp` 时必填 |
+| `tokenFile` | — | Bearer 令牌文件的绝对路径，权限 `0600` |
+| `socketPath` | — | 承载该端点的 Unix 套接字（供容器内 Gateway 使用的宿主机转发） |
+| `attachmentSocket`、`attachmentURL` | — | 附件端点监听的 Unix 套接字，以及浏览器访问它的回环地址 |
+| `downloadDirectory` | — | Gateway 视角下的浏览器下载根目录，在扩展确认之前使用 |
 | `pollIntervalMs` | `750` | `script_results` 轮询间隔的上限 |
 
-环境变量覆盖：`SPARKCLAW_MAIL_SCRIPTS_RUNNER`、`SPARKCLAW_MAIL_SCRIPTS_ENDPOINT`、
-`SPARKCLAW_MAIL_SCRIPTS_TOKEN_FILE`。在 App-CLI 被移除之前（设计 §10，M6），切换回 App-CLI 只需
-修改配置。
+环境变量覆盖：`SPARKCLAW_MAIL_SCRIPTS_ENDPOINT`、`SPARKCLAW_MAIL_SCRIPTS_TOKEN_FILE`、
+`SPARKCLAW_MAIL_SCRIPTS_SOCKET`、`SPARKCLAW_MAIL_SCRIPTS_ATTACHMENT_SOCKET`、
+`SPARKCLAW_MAIL_SCRIPTS_ATTACHMENT_URL`、`SPARKCLAW_MAIL_SCRIPTS_DOWNLOAD_DIRECTORY`。宿主机安装见
+`scripts/mail_mcp.py`（参见[浏览器组件](browser-components.md)）。

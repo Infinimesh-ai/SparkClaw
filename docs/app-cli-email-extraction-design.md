@@ -1,6 +1,8 @@
 # Application Control Extensions Built on App-CLI
 
 > Language: English | [简体中文](../zh-cn/docs/app-cli-email-extraction-design.md)
+>
+> **Retired 2026-11-27.** App-CLI is removed; mail runs as Automation Script userscripts called over MCP. See [Retiring App-CLI](app-cli-retirement-automation-script-migration.md). This document is kept as history.
 
 For the 2026-10-26 source assessment and this stage's next steps, use the
 [current-stage stabilization plan](application-runtime-stabilization-plan.md).

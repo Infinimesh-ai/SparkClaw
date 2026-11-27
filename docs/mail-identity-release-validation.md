@@ -19,7 +19,7 @@ Updated 2026-10-21. **Stopped at the user’s request. `.31` is installed on Mac
 | Runtime / Host / ledger protocols | `3.0` / `1.0` / `2`, unchanged |
 | Mac `.31` package | ARM64 DMG/ZIP built from `14d1c8ac`; 277-entry parity passed; installed 10:37:04.921526 UTC |
 
-Artifact filenames and full hashes are pinned in [the release manifest](../configs/app-cli-release.json). Managed Reader source hashes and stable UUIDs are pinned in [the component manifest](../configs/browser-components.json). Reader version strings alone do not establish that the installed bytes are current.
+Artifact filenames and full hashes are pinned in the release manifest. Managed Reader source hashes and stable UUIDs are pinned in [the component manifest](../configs/browser-components.json). Reader version strings alone do not establish that the installed bytes are current.
 
 ## Repaired design boundaries
 

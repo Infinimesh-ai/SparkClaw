@@ -2,9 +2,10 @@
 
 > 语言：简体中文 | [English](../../docs/app-cli-retirement-automation-script-migration.md)
 >
-> 日期：2026-11-27。状态：M1–M4 的代码已于 2026-11-27 实现，由配置启用（默认 runner 仍为 App-CLI）；
-> M0 可行性验证、真实邮箱验证、M5 切换和 M6 删除尚未进行。处理器契约及移植中发现的偏差见
-> [邮件用户脚本：处理器契约](mail-userscripts-contract.md)。核对的源码：SparkClaw `main` `89b36214`、
+> 日期：2026-11-27。状态：**已切换，App-CLI 已删除**（2026-11-27）。work2 上所有邮件操作经由
+> Automation Script MCP 运行；App-CLI 代码、发布固定、Controller 宿主与 Gateway runner 均已删除。
+> 处理器契约及移植中发现的偏差见[邮件用户脚本：处理器契约](mail-userscripts-contract.md)；执行记录见 §14。
+> 核对的源码：SparkClaw `main` `89b36214`、
 > App-CLI 发布 `0.3.0-sparkclaw.41`、Automation Script `8d98fa3f` 及本地 `mail-collection` 项目。
 > 所有者决定（2026-11-27）：项目处于开发阶段，接受迁移成本，App-CLI 完全退出架构，发信也一并迁出。
 > 本文为 SparkClaw 本地工作，不涉及项目簇协调。
@@ -288,3 +289,27 @@ M4 中的每次真实发信都需要所有者明确批准。
 | Gmail 通过写信输入框上传附件 | `mail-collection` 中没有可移植的实现；以 App-CLI 的 DOM 流程为参考 |
 | 新发信台账相对 App-CLI 台账未经检验 | 所有者已接受；由 M4 的强制故障检查和页面内标记覆盖 |
 | 我们的扩展分支需要跟随上游 Violentmonkey | 持续维护成本，取代原来的 App-CLI 分支 |
+
+## 14. 执行记录（2026-11-27）
+
+| 阶段 | 结果 |
+| --- | --- |
+| M0 | 分支增加受管模式：root 安装的 `sparkclaw-managed.json` 让扩展无需批准即连接，在邮件文档的 MCP 通道建立前完成授权，重连后重新授权并刷新，并为每个提供商保持一个标签页。在 work2 上扩展已连接，6 个用户脚本经 MCP 安装，QQ 与 Outlook 标签页注册了处理器，QQ 的 `probe`、`discover` 和 `capture`（原件经 `saveFile` 保存，大小与 SHA-256 校验一致）在真实邮箱上成功。 |
+| M1–M4 | 已在 Gateway（`mcp_host`、`mcp_runner`、`mcp_capture`、`capture_store`、`mcp_send`、`send_ledger`、`mcp_observer`、`attachment_server`）和 `tools/mail-userscripts` 中实现，由夹具测试覆盖。 |
+| M5 | work2 上 Gateway `sparkclaw-gateway:mail-mcp-4b16d7ddf500` 替换了 `push-89b36214`（schema 24 → 25，记录无丢失；冷备份位于 `/var/backups/sparkclaw-mail-mcp-4b16d7ddf500`）。App-CLI 执行器与 progress anchor 单元已停止并禁用。QQ 的时间线轮次与观察器经 MCP 运行。 |
+| M6 | 已从 Gateway、Browser Controller（保留 AI 平台登录与通用操作）、脚本、CI、`vendor/app-cli` 和 `configs/app-cli-release.json` 中删除 App-CLI。 |
+
+与设计的偏差：
+
+- work2 上 Gateway 运行在桥接网络的容器中，因此由 `sparkclaw-mail-bridge.service` 把一个 Unix 套接字转发到 MCP 服务，并把一个回环端口转发到 Gateway 的附件套接字；`mailScripts` 新增 `socketPath`、`attachmentSocket`、`attachmentURL` 和 `downloadDirectory`。
+- `dispatched` 在 `script_call` 之前写入，因此接受后崩溃只会留下 `unknown`。
+- 每个提供商有两个用户脚本：Reader 必须在无沙箱环境中运行，才能包装页面自身的 `fetch`、`XMLHttpRequest` 和 `WebSocket`。
+- Tampermonkey（仅用于 AI 对话导出）固定为 5.5.1，因为 5.5.0 已不再提供；其补丁改为按结构识别压缩后的符号名。
+- App-CLI 留下的 unknown 状态 op3 发送，在所有者处置时被收入 Gateway 台账。
+
+撰写时仍未完成：
+
+- work2 无法与 Google、Microsoft 的主机建立 TCP 连接（DNS 正常，连接挂起），因此 Gmail 与 Outlook 的轮次在任何邮件操作之前即失败；需恢复网络后再做真实读取验证。
+- 尚未进行真实发信（新邮件、回复、带附件）：每次都需所有者批准。Outlook 附件被处理器拒绝；Gmail 与 QQ DOM 路径使用合成输入事件，尚未线上验证。
+- App-CLI 留下的一封 op3 草稿仍为 `unknown`，需所有者处置。
+

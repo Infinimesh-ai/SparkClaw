@@ -1,6 +1,8 @@
 # App-CLI 请求授权与存储生命周期设计
 
 > 语言：简体中文 | [English](../../docs/app-cli-storage-lifecycle-design.md)
+>
+> **已于 2026-11-27 退役。** App-CLI 已删除；邮件改为经 MCP 调用的 Automation Script 用户脚本。见 [App-CLI 退役](app-cli-retirement-automation-script-migration.md)。本文作为历史记录保留。
 
 - 状态：设计提案，关联 InfiniCenter ProjectGroup-2 决策 **0035 proposed**。已实现为成套发行 `0.3.0-sparkclaw.24`（App-CLI 分支 `codex/lifecycle-v3`，Lifecycle 3.0、ledger 2），包括 SparkClaw 产品发件箱、ACK、用户结案及独立 `progress-anchor` 服务；尚未部署。
 - 日期：2026-10-15；2026-10-16 修订（进度锚仅用于发送放行与回滚检测；产品排空后封闭代次；区分已预留与已放行发送；用户可结案未知发送；参数由实测推导）。
@@ -13,7 +15,7 @@
 
 ## 1. 当前缺口与设计目标
 
-当前 [成套发行配置](../../configs/app-cli-release.json) 与 [实现验收](app-cli-implementation-validation.md) 对应的实现存在以下增长路径：
+当前 成套发行配置 与 [实现验收](app-cli-implementation-validation.md) 对应的实现存在以下增长路径：
 
 | 对象 | 当前行为 | 目标 |
 | --- | --- | --- |

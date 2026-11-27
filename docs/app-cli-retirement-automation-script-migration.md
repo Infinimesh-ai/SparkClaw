@@ -2,10 +2,11 @@
 
 > Language: English | [简体中文](../zh-cn/docs/app-cli-retirement-automation-script-migration.md)
 >
-> Date: 2026-11-27. Status: code for M1–M4 implemented on 2026-11-27 behind configuration (default
-> runner still App-CLI); M0 feasibility, live qualification, M5 cut-over and M6 removal are open. The
-> handler contract and the deviations found while porting are in
-> [Mail userscripts: handler contract](mail-userscripts-contract.md). Source reviewed: SparkClaw `main`
+> Date: 2026-11-27. Status: **switched and App-CLI removed** (2026-11-27). work2 runs every mail
+> operation over Automation Script MCP; the App-CLI code, release pin, Controller host and Gateway
+> runner are deleted. The handler contract and the deviations found while porting are in
+> [Mail userscripts: handler contract](mail-userscripts-contract.md); the execution record is §14.
+> Source reviewed: SparkClaw `main`
 > at `89b36214` with App-CLI release `0.3.0-sparkclaw.41`, Automation Script `8d98fa3f`, and the
 > local `mail-collection` project. Owner decision (2026-11-27): the project is in development, the
 > migration cost is accepted, and App-CLI leaves the architecture completely, including sending.
@@ -317,3 +318,27 @@ consumer; no visible client behaviour changes.
 | Attachment upload for Gmail through the compose input | No existing implementation to port from `mail-collection`; App-CLI's DOM flow is the reference |
 | New send ledger is unproven compared with the App-CLI ledger | Accepted by the owner; covered by the forced-failure checks in M4 and the in-page marker |
 | Our extension fork tracks upstream Violentmonkey | Ongoing maintenance cost, replacing the App-CLI fork |
+
+## 14. Execution record (2026-11-27)
+
+| Phase | Result |
+| --- | --- |
+| M0 | The fork gained a managed mode: a root-installed `sparkclaw-managed.json` makes the extension connect without approval, grant mail documents before their MCP channel exists, regrant and reload after a reconnect, and keep one tab per provider. On work2 the extension connected, the six userscripts were installed through MCP, handlers registered on the QQ and Outlook tabs, and QQ `probe`, `discover` and `capture` (original saved through `saveFile`, size and SHA-256 verified) succeeded on the live mailbox. |
+| M1–M4 | Implemented in Gateway (`mcp_host`, `mcp_runner`, `mcp_capture`, `capture_store`, `mcp_send`, `send_ledger`, `mcp_observer`, `attachment_server`) and `tools/mail-userscripts`; covered by fixture tests. |
+| M5 | Gateway `sparkclaw-gateway:mail-mcp-4b16d7ddf500` replaced `push-89b36214` on work2 (schema 24 → 25, no records lost; cold dump in `/var/backups/sparkclaw-mail-mcp-4b16d7ddf500`). The App-CLI executor and progress anchor units are stopped and disabled. QQ timeline rounds and the QQ observer run over MCP. |
+| M6 | App-CLI removed from Gateway, the Browser Controller (AI platform login and generic operations kept), scripts, CI, `vendor/app-cli` and `configs/app-cli-release.json`. |
+
+Deviations from the design:
+
+- Gateway runs in a bridge-networked container on work2, so `sparkclaw-mail-bridge.service` forwards a Unix socket to the MCP server and a loopback port to Gateway's attachment socket; `mailScripts` gained `socketPath`, `attachmentSocket`, `attachmentURL` and `downloadDirectory`.
+- `dispatched` is written before `script_call`, so a crash after acceptance can only leave `unknown`.
+- Each provider has two userscripts: the Reader must run without a sandbox to wrap the page's `fetch`, `XMLHttpRequest` and `WebSocket`.
+- Tampermonkey (AI conversation export only) is pinned to 5.5.1, because 5.5.0 is no longer served; its patches now find minified names by construct.
+- An op3 send that App-CLI left unknown is adopted into the Gateway ledger when its owner resolves it.
+
+Open at the time of writing:
+
+- work2 could not open TCP connections to Google or Microsoft hosts (DNS resolved, connections hung), so Gmail and Outlook rounds fail before any mail operation; they need the network restored, then a live read check.
+- Real sends (new, reply, with attachment) were not made: each needs the owner's approval. Outlook attachments are refused by the handler; Gmail and the QQ DOM path use synthetic input events, unverified live.
+- One op3 draft from App-CLI remains `unknown` and needs the owner's resolution.
+

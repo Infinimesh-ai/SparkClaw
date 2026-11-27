@@ -1,6 +1,8 @@
 # 应用执行底座：当前阶段稳定化方案
 
 > 语言：简体中文 | [English](../../docs/application-runtime-stabilization-plan.md)
+>
+> **已于 2026-11-27 退役。** App-CLI 已删除；邮件改为经 MCP 调用的 Automation Script 用户脚本。见 [App-CLI 退役](app-cli-retirement-automation-script-migration.md)。本文作为历史记录保留。
 
 ## 1. 结论与范围
 
@@ -71,7 +73,7 @@ D05（job 完成与业务结果分离）和 D09（分析 attempt 索引）不阻
 
 | 触发条件 | 届时再设计的内容 | 起点（已知事实） |
 |---|---|---|
-| 出现第二个真实应用模块的需求 | 生产装配、安装和投影按受审模块清单驱动；公共应用调用入口；邮件路由转为适配层 | 已知耦合点：`A:runtimes/browser/src/assembly.mjs` 直接 import `mailHandlers()`；[app-cli-client.mjs](../../tools/browser-controller/src/app-cli-client.mjs) 固定构造 MailboxClient；[controller.mjs](../../tools/browser-controller/src/controller.mjs) 创建 MailObserverFeed；[main.mjs](../../tools/browser-controller/src/main.mjs) 混入邮件配置；[install-app-cli.py](../../scripts/install-app-cli.py) 按 `bindings/mail-*.json` 查找；[sync-app-cli-projections.mjs](../../scripts/sync-app-cli-projections.mjs) 固定邮件资产清单。 |
+| 出现第二个真实应用模块的需求 | 生产装配、安装和投影按受审模块清单驱动；公共应用调用入口；邮件路由转为适配层 | 已知耦合点：`A:runtimes/browser/src/assembly.mjs` 直接 import `mailHandlers()`；`app-cli-client.mjs` 固定构造 MailboxClient；[controller.mjs](../../tools/browser-controller/src/controller.mjs) 创建 MailObserverFeed；[main.mjs](../../tools/browser-controller/src/main.mjs) 混入邮件配置；`install-app-cli.py` 按 `bindings/mail-*.json` 查找；`sync-app-cli-projections.mjs` 固定邮件资产清单。 |
 | 用户可感知延迟，或测得明确瓶颈 | 控制/页面通信与等待简化 | 已有常驻 machine session、直连 socket、页面 helper、读批处理的源码和测试，但未在安装版本上合格启用。可能已派发的请求不得 fallback 重发。 |
 | 需要模块独立发布或升级替换 | 模块版本替换、旧 pending/uncertain 任务的兼容对账 | 现有恢复类别 `pure_read`、`replay_safe_local`、`external_write`、`subscription` 已表达执行语义。 |
 | 需要远程或 API 形式的诊断 | 授权、owner 隔离与契约评审 | 以 S4 只读报告的字段为基础。 |

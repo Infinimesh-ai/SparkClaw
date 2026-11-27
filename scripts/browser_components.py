@@ -35,7 +35,9 @@ def policy_location(machine):
 
 
 POLICY, POLICY_DIRECTORY_DEPTH = policy_location(os.uname().machine)
-RETIRED_MANAGED_UUIDS = ('c6378bd8-6136-4f1b-81be-2c0fed94baf3',)
+RETIRED_MANAGED_UUIDS = ('c6378bd8-6136-4f1b-81be-2c0fed94baf3',
+                         # App-CLI mail Readers, now run by the Automation Script extension.
+                         '5b4323dc-326f-4fbb-a1a0-4ac8c00631c0', '1b57e83c-a914-48c1-a490-77d4bca191d5', 'c2b90f5c-629d-41bd-8fc8-179729ad70b4')
 MANAGED_IMPORT_OPTIONS = {'haltOnError': True, 'installAsSystemScripts': True}
 
 

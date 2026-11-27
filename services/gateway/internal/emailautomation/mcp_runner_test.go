@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -38,6 +39,10 @@ type fakeExtension struct {
 	handle func(handler string, params map[string]any, save func(index int, raw []byte) pageOriginal) any
 	refuse map[string]bool
 	lose   map[string]bool
+	// unregistered hides the handlers until a tab_reload.
+	unregistered bool
+	reloads      int
+	noStorage    bool
 }
 
 func newFakeExtension(t *testing.T, provider string) (*fakeExtension, *MailScriptHost) {
@@ -114,13 +119,23 @@ func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 	switch name {
 	case "tabs_list":
 		return map[string]any{"tabs": []any{map[string]any{"tabId": 7, "url": f.origin() + "/mail/u/0/", "title": "mail"}}}, false
+	case "tab_reload":
+		f.reloads++
+		f.unregistered = false
+		return map[string]any{"tabId": 7, "url": f.origin(), "loadId": "load"}, false
 	case "script_handlers":
+		if f.unregistered {
+			return map[string]any{"scripts": []any{}}, false
+		}
 		handlers := []any{}
 		for _, name := range []string{"probe", "discover", "collect_page", "capture", "read", "enumerate_thread", "mark_read", "observe", "send"} {
 			handlers = append(handlers, map[string]any{"name": name})
 		}
 		return map[string]any{"scripts": []any{map[string]any{"scriptId": 2, "frameId": 0, "handlers": handlers}}}, false
 	case "file_storage":
+		if f.noStorage {
+			return map[string]any{"directory": "automation-script", "downloadDirectory": nil}, false
+		}
 		return map[string]any{"directory": "automation-script", "downloadDirectory": f.download}, false
 	case "script_call":
 		callID := args["callId"].(string)
@@ -480,5 +495,66 @@ func TestProbeHeadersKeepsAppCLISemantics(t *testing.T) {
 	day, err := receivedDate(nil, "2026-09-07T23:30:00-02:00", "2026-01-01T00:00:00.000Z")
 	if err != nil || day.DatePath != "2026/09/08" || day.Source != "list_row" || day.ReceivedAt != "2026-09-08T01:30:00.000Z" {
 		t.Fatalf("day = %+v err=%v", day, err)
+	}
+}
+
+func TestMailScriptHostReloadsAGrantedTabWithoutHandlers(t *testing.T) {
+	fake, host := newFakeExtension(t, app.EmailProviderGmail)
+	fake.unregistered = true
+	target, err := host.Resolve(t.Context(), app.EmailProviderGmail)
+	if err != nil || target.ScriptID != 2 || fake.reloads != 1 {
+		t.Fatalf("target=%+v err=%v reloads=%d", target, err, fake.reloads)
+	}
+}
+
+func TestMailScriptHostUsesConfiguredDownloadRootUntilConfirmed(t *testing.T) {
+	fake, host := newFakeExtension(t, app.EmailProviderGmail)
+	fake.noStorage = true
+	if _, err := host.SaveRoot(t.Context()); !errors.Is(err, errMailStorageUnresolved) {
+		t.Fatalf("unconfigured err = %v", err)
+	}
+	host.config.DownloadDirectory = fake.download
+	if root, err := host.SaveRoot(t.Context()); err != nil || root != filepath.Join(fake.download, "automation-script", "mail") {
+		t.Fatalf("root=%s err=%v", root, err)
+	}
+	fake.noStorage = false
+	host.config.DownloadDirectory = "/elsewhere"
+	if _, err := host.SaveRoot(t.Context()); !errors.Is(err, errMailStorageMismatch) {
+		t.Fatalf("mismatch err = %v", err)
+	}
+}
+
+func TestAttachmentServerOverUnixSocket(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "att")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "a.sock")
+	server := NewSocketAttachmentServer(socket, "http://127.0.0.1:5679")
+	t.Cleanup(func() { _ = server.Close() })
+	file := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refs, revoke, err := server.Grant("email_send_y", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: file}}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer revoke()
+	if !strings.HasPrefix(refs[0].URL, "http://127.0.0.1:5679/mail-attachments/email_send_y/0?token=") {
+		t.Fatalf("url = %s", refs[0].URL)
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}}
+	response, err := client.Get(refs[0].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(body) != "abc" {
+		t.Fatalf("status=%d body=%q", response.StatusCode, body)
 	}
 }

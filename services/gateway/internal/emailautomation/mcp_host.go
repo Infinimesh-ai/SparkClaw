@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -75,6 +76,10 @@ type MailScriptHostConfig struct {
 	TokenFile string
 	// PollInterval bounds the script_results polling cadence.
 	PollInterval time.Duration
+	// SocketPath carries the endpoint over a Unix socket (host forwarder).
+	SocketPath string
+	// DownloadDirectory is the browser download root as Gateway sees it.
+	DownloadDirectory string
 }
 
 // MailScriptHost is a dedicated MCP client for the mail userscripts. It is not
@@ -103,7 +108,15 @@ func NewMailScriptHost(config MailScriptHostConfig, contract MailScriptContract)
 		config.PollInterval = 750 * time.Millisecond
 	}
 	config.Endpoint = endpoint.String()
-	return &MailScriptHost{config: config, contract: contract, http: &http.Client{}}, nil
+	client := &http.Client{}
+	if config.SocketPath != "" {
+		socket := config.SocketPath
+		client.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, "unix", socket)
+		}}
+	}
+	return &MailScriptHost{config: config, contract: contract, http: client}, nil
 }
 
 func (h *MailScriptHost) Contract() MailScriptContract { return h.contract }
@@ -123,6 +136,7 @@ var (
 	errMailCallDeadline      = errors.New("mail script call did not finish before its deadline")
 	errMailCallAmbiguous     = errors.New("mail script call may have reached the page")
 	errMailStorageUnresolved = errors.New("browser download root is not confirmed")
+	errMailStorageMismatch   = errors.New("browser download root differs from the configured one")
 )
 
 func (h *MailScriptHost) session(ctx context.Context) (*mcpclient.Client, error) {
@@ -267,6 +281,7 @@ func (h *MailScriptHost) Resolve(ctx context.Context, provider string) (mailScri
 		return mailScriptTarget{}, err
 	}
 	sort.Slice(tabs.Tabs, func(i, j int) bool { return tabs.Tabs[i].TabID < tabs.Tabs[j].TabID })
+	var reloadable []mcpTab
 	for _, tab := range tabs.Tabs {
 		parsed, err := url.Parse(tab.URL)
 		if err != nil {
@@ -276,33 +291,71 @@ func (h *MailScriptHost) Resolve(ctx context.Context, provider string) (mailScri
 		if !slices.Contains(spec.Origins, origin) {
 			continue
 		}
-		var listed struct {
-			Scripts []struct {
-				ScriptID int64 `json:"scriptId"`
-				FrameID  int64 `json:"frameId"`
-				Handlers []struct {
-					Name string `json:"name"`
-				} `json:"handlers"`
-			} `json:"scripts"`
-		}
+		var listed handlerListing
 		if _, err := h.tool(ctx, "script_handlers", map[string]any{"tabId": tab.TabID}, &listed); err != nil {
 			continue
 		}
-		for _, script := range listed.Scripts {
-			names := map[string]bool{}
-			for _, handler := range script.Handlers {
-				names[handler.Name] = true
+		if target, ok := h.completeScript(listed.Scripts, provider, tab.TabID, origin); ok {
+			return target, nil
+		}
+		reloadable = append(reloadable, tab)
+	}
+	// A granted tab whose document predates the grant or the connection has no
+	// channel: reload it once and wait for the handlers to register.
+	for _, tab := range reloadable {
+		var reloaded map[string]any
+		if _, err := h.tool(ctx, "tab_reload", map[string]any{"tabId": tab.TabID}, &reloaded); err != nil {
+			continue
+		}
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			timer := time.NewTimer(500 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return mailScriptTarget{}, ctx.Err()
+			case <-timer.C:
 			}
-			complete := script.FrameID == 0
-			for _, name := range h.contract.Handlers {
-				complete = complete && names[name]
+			var listed handlerListing
+			if _, err := h.tool(ctx, "script_handlers", map[string]any{"tabId": tab.TabID}, &listed); err != nil {
+				continue
 			}
-			if complete {
-				return mailScriptTarget{Provider: provider, TabID: tab.TabID, ScriptID: script.ScriptID, Origin: origin}, nil
+			parsed, _ := url.Parse(tab.URL)
+			if target, ok := h.completeScript(listed.Scripts, provider, tab.TabID, parsed.Scheme+"://"+parsed.Host); ok {
+				return target, nil
 			}
 		}
 	}
 	return mailScriptTarget{}, errMailTabUnavailable
+}
+
+type handlerScript struct {
+	ScriptID int64 `json:"scriptId"`
+	FrameID  int64 `json:"frameId"`
+	Handlers []struct {
+		Name string `json:"name"`
+	} `json:"handlers"`
+}
+
+type handlerListing struct {
+	Scripts []handlerScript `json:"scripts"`
+}
+
+func (h *MailScriptHost) completeScript(scripts []handlerScript, provider string, tabID int64, origin string) (mailScriptTarget, bool) {
+	for _, script := range scripts {
+		names := map[string]bool{}
+		for _, handler := range script.Handlers {
+			names[handler.Name] = true
+		}
+		complete := script.FrameID == 0
+		for _, name := range h.contract.Handlers {
+			complete = complete && names[name]
+		}
+		if complete {
+			return mailScriptTarget{Provider: provider, TabID: tabID, ScriptID: script.ScriptID, Origin: origin}, true
+		}
+	}
+	return mailScriptTarget{}, false
 }
 
 type mcpCallEntry struct {
@@ -463,10 +516,18 @@ func (h *MailScriptHost) SaveRoot(ctx context.Context) (string, error) {
 	if _, err := h.tool(ctx, "file_storage", map[string]any{}, &storage); err != nil {
 		return "", err
 	}
-	if storage.DownloadDirectory == nil || *storage.DownloadDirectory == "" {
+	root := h.config.DownloadDirectory
+	if storage.DownloadDirectory != nil && *storage.DownloadDirectory != "" {
+		// Gateway may see the download root under the same path only.
+		if root != "" && filepath.Clean(*storage.DownloadDirectory) != filepath.Clean(root) {
+			return "", errMailStorageMismatch
+		}
+		root = *storage.DownloadDirectory
+	}
+	if root == "" {
 		return "", errMailStorageUnresolved
 	}
-	return mailSaveRoot(*storage.DownloadDirectory, storage.Directory)
+	return mailSaveRoot(root, storage.Directory)
 }
 
 type mailSavedFile struct {

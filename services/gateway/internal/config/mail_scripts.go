@@ -55,6 +55,26 @@ func normalizeMailScriptsConfig(c *MailScriptsConfig) error {
 	if usesMCP && c.TokenFile == "" {
 		return errors.New("adapters.browserAutomation.mailScripts.tokenFile is required when any mail operation uses mcp")
 	}
+	for name, value := range map[string]*string{"socketPath": &c.SocketPath, "attachmentSocket": &c.AttachmentSocket, "downloadDirectory": &c.DownloadDirectory} {
+		*value = strings.TrimSpace(*value)
+		if *value != "" {
+			if !filepath.IsAbs(*value) {
+				return fmt.Errorf("adapters.browserAutomation.mailScripts.%s must be absolute", name)
+			}
+			*value = filepath.Clean(*value)
+		}
+	}
+	c.AttachmentURL = strings.TrimSpace(c.AttachmentURL)
+	if (c.AttachmentSocket == "") != (c.AttachmentURL == "") {
+		return errors.New("adapters.browserAutomation.mailScripts.attachmentSocket and attachmentURL are set together")
+	}
+	if c.AttachmentURL != "" {
+		base, err := url.Parse(c.AttachmentURL)
+		if err != nil || base.Scheme != "http" || base.User != nil || base.Port() == "" || (base.Path != "" && base.Path != "/") || net.ParseIP(base.Hostname()) == nil || !net.ParseIP(base.Hostname()).IsLoopback() {
+			return errors.New("adapters.browserAutomation.mailScripts.attachmentURL must be a loopback http origin with a port")
+		}
+		c.AttachmentURL = "http://" + base.Host
+	}
 	if c.PollIntervalMS <= 0 {
 		c.PollIntervalMS = 750
 	}

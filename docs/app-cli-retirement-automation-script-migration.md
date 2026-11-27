@@ -1,0 +1,319 @@
+# Retiring App-CLI: mail over Automation Script MCP
+
+> Language: English | [简体中文](../zh-cn/docs/app-cli-retirement-automation-script-migration.md)
+>
+> Date: 2026-11-27. Status: code for M1–M4 implemented on 2026-11-27 behind configuration (default
+> runner still App-CLI); M0 feasibility, live qualification, M5 cut-over and M6 removal are open. The
+> handler contract and the deviations found while porting are in
+> [Mail userscripts: handler contract](mail-userscripts-contract.md). Source reviewed: SparkClaw `main`
+> at `89b36214` with App-CLI release `0.3.0-sparkclaw.41`, Automation Script `8d98fa3f`, and the
+> local `mail-collection` project. Owner decision (2026-11-27): the project is in development, the
+> migration cost is accepted, and App-CLI leaves the architecture completely, including sending.
+> This is SparkClaw-local work, with no project-cluster coordination.
+
+## 1. Decision
+
+Mail browser work moves from App-CLI to userscripts managed by the Automation Script extension.
+Gateway calls those scripts through the extension's MCP server, receives JSON results, and imports
+the files the scripts save. App-CLI, its executor, its ledger, its release pin and every
+App-CLI-only part of the Browser Controller are deleted when the migration ends.
+
+Three rules hold throughout:
+
+1. **Gateway is the only owner of durable state.** Send dispatch records, operation identity and
+   unknown-outcome resolution live in Gateway's database. The extension keeps results in memory
+   for five minutes and is treated as a transport.
+2. **Mail remains browser-network-only.** No IMAP, SMTP, OAuth or provider API is introduced. The
+   scripts use the signed-in web client's own requests, as the Network Readers do today.
+3. **Existing UI is unchanged.** Mail pages, the draft resolve entry, settings and login entries
+   keep their components and behaviour. When a capability is temporarily unavailable during the
+   migration, its entry stays and the operation is disabled.
+
+Not affected: generic browser operations (`page.*`, `tabs.*`), AI chat export, the embedded
+Controller in the desktop client, and the link layer.
+
+## 2. What exists today
+
+One mail operation currently passes through these parts:
+
+```text
+Gateway emailautomation
+  → browsercontrol HTTP client
+  → Browser Controller /v1/run-script
+  → AppCLIClientFactory → MailboxClient → ProductClient
+  → python -m app_cli --machine → executor.sock → executor service
+  → POST /v1/application-host (back into the Controller)
+  → HostPage → Playwright CLI → Browser Bridge → Chromium page
+  → Tampermonkey Network Reader (window.SparkClawMailReader)
+```
+
+App-CLI supplies two things:
+
+| Role | Content | Consumer in Gateway |
+| --- | --- | --- |
+| Page work | Nine operations for each of `qq_mail`, `gmail`, `outlook`: `probe`, `discover`, `collect_page`, `capture`, `read`, `enumerate_thread`, `mark_read`, `observe`, `send` (including reply and read-only `reconcile`) | `emailautomation`, `emailmanagement` |
+| Send safety | `op3` operation IDs, epochs with drain and seal, the dispatch ledger, `ack_result`, `resolve`, lookup outcomes | `emailmanagement/compose.go`, `lifecycle_maintenance.go` |
+
+The desktop client does not bundle the App-CLI runtime. It carries three Reader userscripts
+extracted from the App-CLI package (`apps/desktop/src/preload/managed-scripts.cjs`).
+
+## 3. Target architecture
+
+```text
+Gateway emailautomation (script runner)
+  → internal/mcpclient (Streamable HTTP, bearer token, 127.0.0.1)
+  → Automation Script MCP server (--http)
+  → Automation Script extension
+  → SparkClaw mail userscript in the signed-in mail tab (GM.mcp handlers)
+
+Files:  script → GM.mcp.saveFile → browser download directory → Gateway import
+Events: script → GM.mcp.report → Gateway polls script_results(afterSeq)
+```
+
+| Part | Owner | Change |
+| --- | --- | --- |
+| `emailmanagement` (store, MIME, timeline, drafts, UI APIs) | Gateway | Lifecycle maintenance replaced by the send ledger (§7); the rest unchanged |
+| `emailautomation` | Gateway | Same Go interface upward; the runner below it is rewritten for MCP |
+| `browsercontrol` | Gateway | `script.go`, `lifecycle.go`, `mail_observer.go` deleted; generic session code stays |
+| Browser Controller | `tools/browser-controller` | Mail routes and App-CLI client deleted; generic operations stay |
+| Mail userscripts | `tools/mail-userscripts` (new) | Ported from the App-CLI Readers and send modules |
+| Automation Script extension and MCP server | separate repository, pinned build | Replaces Tampermonkey as the managed script manager |
+| App-CLI | — | Removed |
+
+## 4. The MCP contract Gateway relies on
+
+Verified against `automation-script/mcp/README.md` at `8d98fa3f`.
+
+| Tool | Use |
+| --- | --- |
+| `tabs_list` | Find the authorized mail tab for a provider and account |
+| `script_handlers` | Confirm the expected handlers and script revision are registered |
+| `script_call` | Invoke a handler with `callId`, `params`, `wait:false` |
+| `script_results` | Poll one call by `callId`; poll reports by `afterSeq` |
+| `script_files` | Recover file metadata when a result was lost |
+| `file_storage` | Read the save directory and confirmed download root |
+
+Limits that shape the design:
+
+| Limit | Consequence |
+| --- | --- |
+| `script_call` waits at most 25 s | Every call uses `wait:false`; Gateway polls `script_results` until the operation deadline from the script contract |
+| Results and file metadata live in memory for 5 minutes; lost on extension restart, disconnect or tab close | A lost result on a read operation is retried. A lost result on a send becomes `unknown` and is never retried (§7) |
+| `callId` deduplicates only while the result is retained | Durable idempotency is implemented by Gateway and by the script's own persisted marker |
+| Parameters, results and reports are capped at 256k characters | Bodies, originals and attachments never travel in JSON; only metadata does |
+| `saveFile` accepts 16 MB per file, 4 concurrent saves, into the browser download directory | See §6.3 |
+| A timed-out call keeps running in the page | Gateway never reissues a mutation under a new ID because of a timeout |
+| A page reload cancels pending calls | Treated like a lost result |
+
+An MCP success is not a script success: Gateway always reads `result.status` and the handler's
+own outcome field.
+
+## 5. Mail userscripts
+
+### 5.1 Source
+
+The scripts are written in SparkClaw under `tools/mail-userscripts`, one per provider, built from
+shared modules. Their page logic is ported from App-CLI, which is the logic already qualified on
+work2:
+
+- `assets/mail/*-mail-reader.user.js` and `userscripts/lib/reader-core.mjs` (observed requests,
+  learned native request templates, original download);
+- `applications/mail/*-send.mjs`, `lib/native-send.mjs`, `userscripts/lib/qq-sendmail-v1.mjs`
+  (QQ native send; Gmail and Outlook send);
+- `applications/mail/lib/read-capture.mjs` and `*-login-probe.mjs` (the parts that run in the page).
+
+`mail-collection` is a reference for the Automation Script API usage, Outlook native `CreateItem`
+send and Gmail original download. Its scripts are not adopted as they are: they use the earlier
+`GM_saveFile` / `GM_reportResult` names, the compose scripts poll a local broker instead of
+`script_call`, and none of them uploads attachments.
+
+Logic that App-CLI runs in Node or Python and that needs no page moves to Go: capture manifest
+writing, attachment staging, notification rules, admission caches.
+
+### 5.2 Handlers
+
+Each script declares `@grant GM.mcp`, `@grant GM_getValue`, `@grant GM_setValue`,
+`@grant GM_xmlhttpRequest` and `@connect 127.0.0.1`, and registers one handler per operation with
+`GM.mcp.register`. Handler names equal the existing operation names, so
+`provider_scripts.json` keeps its nine operations per provider and the registry check in
+`emailautomation/provider.go` stays.
+
+| Operation | Handler result | Files |
+| --- | --- | --- |
+| `probe` | Login state, account identity | — |
+| `discover` | Mail references and cursors | — |
+| `collect_page` | Timeline page; progress through `report` | One original per mail |
+| `capture` / `read` | Mail metadata, file receipts | Original source |
+| `enumerate_thread` | Thread members | — |
+| `mark_read` | Outcome with provider evidence | — |
+| `observe` | Starts or confirms the page observer; events through `GM.mcp.report` | — |
+| `send` | Receipt, or `unknown` (§7) | Reads staged attachments (§6.2) |
+| `send` with `mode: reconcile` | Read-only Sent lookup | — |
+
+Every handler validates its own parameters, because the extension does not enforce
+`inputSchema`. Every result carries `script_revision`; Gateway rejects a revision that differs
+from the contract.
+
+The `provider_scripts.json` fields `app` and `command` are replaced by `handler`. `timeout_ms`
+remains the Gateway-side deadline.
+
+## 6. Files
+
+### 6.1 Captures
+
+1. The script downloads the original, computes its SHA-256 in the page, and calls
+   `GM.mcp.saveFile` with a directory of `mail/<operation id>/`.
+2. The handler returns `{fileId, path, size, sha256, mimeType}` for each file.
+3. Gateway accepts a path only when it resolves inside `<downloadDirectory>/<directory>/mail/`
+   as reported by `file_storage`, rejects symlinks, and re-computes size and SHA-256.
+4. Gateway moves the file into the existing layout
+   `email/YYYY/MM/DD/<scope>/<mailbox>/<mail>/source/<capture>/` and writes `capture.json` itself.
+   `capture_verify.go` and everything downstream read the same manifest as today.
+5. The per-operation save directory is removed after import. A startup sweep removes directories
+   left by interrupted operations.
+
+Gateway and the browser run on the same host on work2, so the download directory is directly
+readable. Gateway reads `file_storage` at startup and refuses mail operations when the download
+root is not yet confirmed or not readable.
+
+### 6.2 Attachments for sending
+
+The page cannot receive attachment bytes through MCP parameters. Gateway already stages send
+attachments in `.sparkclaw-mail-send-<hex>/`. It additionally exposes them on a loopback-only
+endpoint, one URL per file, authorized by a single-use token bound to the operation ID and
+expiring with the operation. The `send` parameters carry `{name, size, sha256, url}` for each
+attachment. The script fetches each with `GM_xmlhttpRequest`, verifies size and SHA-256, and
+attaches the bytes through the provider's own upload request (QQ, Outlook) or through a `File`
+set on the compose input (Gmail).
+
+Attachment sending must reach parity with App-CLI before the send cut-over (§10, M4).
+
+### 6.3 Size limit
+
+The 16 MB `saveFile` limit is a constant in our own fork of the extension. M0 measures the
+largest original in the existing store. If originals above 16 MB exist, the limit is raised in the
+fork before M2; otherwise an oversized original fails with `source_too_large` and is shown through
+the existing failure path.
+
+## 7. Send ledger in Gateway
+
+This replaces `op3` IDs, epochs, drain and seal, `ack_result`, authorization heads and the
+App-CLI ledger. Those existed to keep two stateful processes aligned; with one owner they are not
+needed.
+
+**Identity.** One operation ID per send attempt, generated by Gateway and stored on the draft
+before anything is dispatched. It is also the `callId` and is passed in `params`.
+
+**States**, in a new table keyed by operation ID:
+
+| State | Written | Meaning |
+| --- | --- | --- |
+| `reserved` | Before `script_call` | Nothing has reached the page |
+| `dispatched` | After `script_call` returns `pending` | The page may act at any time |
+| `sent` | Handler returned a provider receipt | Terminal |
+| `not_sent` | Handler returned an explicit refusal before submission | Terminal; a new attempt may be created |
+| `unknown` | Result lost, deadline passed, or handler reported an indeterminate submission | Needs reconcile or the owner |
+
+**Rules.**
+
+1. A `dispatched` operation is never dispatched again, under any ID, by automatic code.
+2. If `script_call` itself fails before acceptance (connection refused, 4xx), the state returns to
+   `not_sent`. If the failure is ambiguous (connection lost after the request was written), it
+   becomes `unknown`.
+3. On Gateway start, every `reserved` row becomes `not_sent` and every `dispatched` row becomes
+   `unknown`.
+4. `unknown` is settled only by the read-only `reconcile` handler finding the message in Sent
+   (→ `sent`), or by the owner through the existing resolve entry (`confirmed_sent`,
+   `confirmed_not_sent`, `accept_unknown`). Reconcile not finding the message does not prove
+   `not_sent`.
+
+**Second guard in the page.** Before the irreversible submit, the script writes the operation ID
+with `GM_setValue`. A handler invoked with an operation ID that is already marked returns the
+stored receipt if it has one and `unknown` otherwise; it never submits again. This survives
+extension restarts and covers a Gateway bug that would violate rule 1.
+
+**Cut-over precondition.** All `op3` sends are terminal or resolved by the owner before the send
+path switches. Old rows stay as history and are not converted.
+
+## 8. Observer
+
+`observe` starts the page observer once per tab. New-mail events are sent with `GM.mcp.report`.
+Gateway polls `script_results({tabId, scriptId, afterSeq})` and feeds the existing
+`emailmanagement` observer loop, replacing `/v1/mail-observers/{reconcile,events,ack}`.
+
+Reports are not durable. Whenever `dropped` increases, the sequence restarts, the tab reloads or
+the connection is re-established, Gateway runs the existing reconcile (`discover`) for that
+mailbox. Events are therefore a wake-up signal; correctness comes from reconcile, as today.
+
+## 9. Tabs, login and authorization
+
+- **Tabs.** Mail tabs are opened and navigated with the Controller's generic operations, which
+  already drive the same Chromium. Gateway matches the Controller tab to the MCP `tabId` by
+  origin and account identity from `probe`.
+- **Login URLs.** The three provider login URLs move from the App-CLI binding into
+  `provider_scripts.json`. `openProviderLogin` for mail reads them there; the AI platform branch
+  is unchanged.
+- **Authorization.** The extension requires an approved MCP connection and a per-tab grant
+  followed by a reload. On work2 these must be provisioned without a person at the browser. This
+  is the first thing M0 verifies; the migration does not proceed past M0 without it.
+- **Scheduling.** `drainIdleMailReads` and `reserveApplication` are removed from the generic
+  acquire path. Gateway's provider lock (`provider_lock.go`) remains the only serialization of
+  mail work per mailbox. Whether a mail tab and a generic session can run concurrently in the
+  same browser is measured in M1.
+
+## 10. Phases
+
+Each phase ends with the listed check. App-CLI remains installed and is the fallback until M5.
+
+| Phase | Work | Exit check |
+| --- | --- | --- |
+| **M0 Feasibility** | Load the pinned extension in the work2 Chromium profile; provision connection and tab grants unattended; run the MCP server as a user unit; measure the largest stored original | A `script_call` to a test handler in a signed-in QQ tab succeeds after a browser restart with no manual step; `saveFile` output is readable by Gateway |
+| **M1 Runner** | MCP script runner behind `emailautomation`; file import (§6.1); `probe` for three providers; runner selected by configuration per operation | `probe` matches App-CLI on all three providers; generic browser tests still pass |
+| **M2 Read path** | `discover`, `collect_page`, `capture`, `read`, `enumerate_thread` | Same mailbox synced by both runners yields identical originals by SHA-256 |
+| **M3 Observer and mark-read** | `observe` over reports; `mark_read` | A naturally arriving mail on each provider is ingested without manual action |
+| **M4 Send** | Send ledger (§7); attachment endpoint (§6.2); `send` and `reconcile` for three providers | With owner approval for real sends: new, reply, with attachment, per provider; forced result loss yields `unknown` and no second message; the resolve entry works unchanged |
+| **M5 Cut-over** | Default runner is MCP for all operations on work2; App-CLI units stopped but kept | Agreed soak period with no fallback |
+| **M6 Removal** | Delete everything in §11; update documents | Build, tests and docs checks pass with no App-CLI reference outside history |
+
+Real sends in M4 need explicit owner approval each time.
+
+## 11. Removal inventory
+
+| Area | Removed |
+| --- | --- |
+| Vendor and pin | `vendor/app-cli`, `configs/app-cli-release.json`, the `app-cli` entries in `configs/browser-components.json` |
+| Controller source | `app-cli-client.mjs`, `host-driver.mjs`, `host-page.mjs`, `cli-runtime.mjs`, `cli-read-batch.mjs`, `cli-page-transport.mjs`, `page-transport.mjs`, `cli-page-guards.mjs`, `cli-download.mjs`, `application-hook.cjs`, `mail-observer-feed.mjs`, `provider-script-contract.mjs`; the mail routes in `http-server.mjs`; the App-CLI hook patch in `install-playwright-downloads.mjs`; the runtime dependency in `package.json` |
+| Controller tests | The App-CLI and mail test files and fixtures (about 40 of 52) |
+| Gateway | `browsercontrol/{script,lifecycle,mail_observer}.go`; `emailautomation/{lifecycle,playwright_runner}.go`; `emailmanagement/lifecycle_maintenance.go`; `app/ids.go` `op3` helpers; `emaildiagnostics` ledger reader; `internal/progressanchor` and `cmd/progress-anchor` |
+| Scripts and CI | `install-app-cli.py`, `qualify-app-cli-release.py`, `sync-app-cli-projections.mjs`, `app-cli-artifacts.mjs`, `app-cli-projections.mjs`, the three `build-*-release.py`, `qualify-playwright-email.sh`, `mail-control-gate.mjs`, the App-CLI parts of `setup-browser-controller.sh` and `setup-browser.sh`, the CI steps that qualify the release |
+| Deployment | Executor and maintenance units, `executor.sock`, grants directory, issuer key, ledger files on work2 (archived first) |
+| Browser components | Tampermonkey as the manager for mail; whether the AI chat exporter also moves is decided separately |
+
+The desktop client's three Reader projections come from the App-CLI package. The client is not on
+a mail acquisition path. M6 removes these entries from `managed-scripts.json` after confirming no
+consumer; no visible client behaviour changes.
+
+## 12. Deployment and pinning
+
+- The extension build and the MCP server are pinned by commit and digest in
+  `configs/browser-components.json`, installed by `scripts/browser_components.py`.
+- The MCP server runs as a user unit beside the Controller, in `--http` mode on `127.0.0.1`, with
+  the token supplied from a file readable only by the service user.
+- Gateway configuration gains the endpoint, token file and per-operation runner selection. The
+  mail MCP server is a dedicated client inside `emailautomation`; it is not registered in
+  `mcp_servers` and its tools are never exposed to the model.
+- Userscripts are installed from `tools/mail-userscripts` at a recorded revision; a mismatch
+  between installed and expected revision fails the operation with an explicit error.
+- Rollback until M5 is a configuration change back to the App-CLI runner.
+
+## 13. Risks and open items
+
+| Item | Status |
+| --- | --- |
+| Unattended connection approval and tab grants on work2 | Not verified; M0 gate |
+| Extension service worker restarts during long `collect_page` runs | Mitigated by per-file reports and retry; to be measured in M2 |
+| Originals above 16 MB | To be measured in M0 |
+| Concurrent mail tab and generic session in one browser | To be measured in M1 |
+| Attachment upload for Gmail through the compose input | No existing implementation to port from `mail-collection`; App-CLI's DOM flow is the reference |
+| New send ledger is unproven compared with the App-CLI ledger | Accepted by the owner; covered by the forced-failure checks in M4 and the in-page marker |
+| Our extension fork tracks upstream Violentmonkey | Ongoing maintenance cost, replacing the App-CLI fork |

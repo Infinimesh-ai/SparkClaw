@@ -267,6 +267,44 @@ type mailScriptTarget struct {
 	Origin   string
 }
 
+// managedTabWait covers the extension's one-minute managed-tab repair, which
+// reopens a missing provider page from the managed configuration.
+var managedTabWait = 75 * time.Second
+
+// WaitProviderTab waits until a granted tab on one of the provider's origins
+// exists. The extension opens and grants provider pages itself; Gateway does
+// not open them, because a browser-control session closes its pages on release.
+func (h *MailScriptHost) WaitProviderTab(ctx context.Context, provider string) error {
+	spec, ok := h.contract.Providers[provider]
+	if !ok {
+		return errMailTabUnavailable
+	}
+	deadline := time.Now().Add(managedTabWait)
+	for {
+		var tabs struct {
+			Tabs []mcpTab `json:"tabs"`
+		}
+		if _, err := h.tool(ctx, "tabs_list", map[string]any{}, &tabs); err != nil {
+			return err
+		}
+		for _, tab := range tabs.Tabs {
+			if parsed, err := url.Parse(tab.URL); err == nil && slices.Contains(spec.Origins, parsed.Scheme+"://"+parsed.Host) {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return errMailTabUnavailable
+		}
+		timer := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 // Resolve finds the granted provider tab whose handler script registered the
 // full handler set. The lowest tab ID wins when several qualify.
 func (h *MailScriptHost) Resolve(ctx context.Context, provider string) (mailScriptTarget, error) {

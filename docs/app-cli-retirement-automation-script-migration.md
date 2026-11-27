@@ -248,9 +248,11 @@ mailbox. Events are therefore a wake-up signal; correctness comes from reconcile
 
 ## 9. Tabs, login and authorization
 
-- **Tabs.** Mail tabs are opened and navigated with the Controller's generic operations, which
-  already drive the same Chromium. Gateway matches the Controller tab to the MCP `tabId` by
-  origin and account identity from `probe`.
+- **Tabs.** The extension's managed mode opens and grants one tab per provider login URL. It
+  reopens a closed tab within about a minute, and regrants a tab after a restart or replacement.
+  Gateway finds mail tabs through MCP `tabs_list` by origin and does not open them: a Controller
+  session closes the pages it opened when it is released. Opening the mail login waits for the
+  managed tab.
 - **Login URLs.** The three provider login URLs move from the App-CLI binding into
   `provider_scripts.json`. `openProviderLogin` for mail reads them there; the AI platform branch
   is unchanged.

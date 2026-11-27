@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -248,7 +249,14 @@ func (c *Controller) SendForOwner(ctx context.Context, ownerID string, request S
 	if c.runner == nil {
 		return SendResult{}, codedError(app.ToolErrorEmailProviderUnavailable, "Email provider scripts are unavailable")
 	}
-	result, err := c.runner.Send(ctx, provider, request)
+	legacyAddress := ""
+	if ledger, ok := c.runner.(sendLedgerRunner); ok && ledger.UsesSendLedger() && request.Mode == "" {
+		// The managed handler binds every send to the verified mailbox address.
+		if mailbox, err := c.sentReadMailbox(ctx, ownerID, provider.ID); err == nil {
+			legacyAddress = mailbox.Address
+		}
+	}
+	result, err := c.runner.Send(withMailSend(ctx, ownerID, legacyAddress), provider, request)
 	if err != nil || result.Status != "sent" {
 		// Whatever stopped this send (lost login, page change, unknown
 		// outcome), the next admission checks the login page again.
@@ -399,4 +407,43 @@ func firstNonEmpty(values ...string) string {
 func (c *Controller) ReconcileSendForOwner(ctx context.Context, owner string, request SendRequest) (SendResult, error) {
 	request.Mode = "reconcile"
 	return c.SendForOwner(ctx, owner, request)
+}
+
+// sendLedgerRunner is implemented by runners that record sends in the
+// Gateway send ledger instead of the App-CLI lifecycle.
+type sendLedgerRunner interface {
+	UsesSendLedger() bool
+	MCP() *MCPRunner
+}
+
+type legacyLifecycleRunner interface {
+	LegacyApplicationLifecycle(context.Context, browsercontrol.LifecycleRequest) (browsercontrol.LifecycleResult, error)
+}
+
+// ResolveSendForOwner records the owner's conclusion for an unknown send.
+// Gateway-ledger operations resolve locally; an operation App-CLI issued
+// before the cut-over resolves through App-CLI. Neither dispatches.
+func (c *Controller) ResolveSendForOwner(ctx context.Context, owner, provider, invocationID, resolution string) (string, error) {
+	if runner, ok := c.runner.(sendLedgerRunner); ok && runner.MCP() != nil && runner.MCP().Ledger() != nil {
+		ledger := runner.MCP().Ledger()
+		if _, found, err := ledger.Get(ctx, owner, invocationID); err != nil {
+			return "", err
+		} else if found {
+			if _, err := ledger.Resolve(ctx, owner, invocationID, resolution); err != nil {
+				return "", err
+			}
+			return "resolved", nil
+		}
+	}
+	if legacy, ok := c.runner.(legacyLifecycleRunner); ok {
+		if _, registered := c.registry.Get(provider); !registered {
+			return "", codedError(app.ToolErrorEmailInvalidInput, "Email provider is not registered")
+		}
+		result, err := legacy.LegacyApplicationLifecycle(ctx, browsercontrol.LifecycleRequest{Action: "resolve", Provider: provider, Operation: "send", TaskID: invocationID, Resolution: resolution})
+		if err != nil {
+			return "", err
+		}
+		return result.Task.Status, nil
+	}
+	return c.ResolveSend(ctx, provider, invocationID, resolution)
 }

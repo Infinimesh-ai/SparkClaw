@@ -1,0 +1,484 @@
+package emailautomation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+)
+
+// fakeExtension is a minimal Automation Script MCP server: JSON-RPC over
+// HTTP with the tools the mail runner uses.
+type fakeExtension struct {
+	t        *testing.T
+	download string
+	provider string
+	revision string
+
+	mu      sync.Mutex
+	calls   map[string]mcpCallEntry
+	order   []string
+	seq     int64
+	reports []mailReportEntry
+	handled map[string]int
+	// handle returns the operation result (inside the envelope) or nil to
+	// leave the call pending forever.
+	handle func(handler string, params map[string]any, save func(index int, raw []byte) pageOriginal) any
+	refuse map[string]bool
+	lose   map[string]bool
+}
+
+func newFakeExtension(t *testing.T, provider string) (*fakeExtension, *MailScriptHost) {
+	t.Helper()
+	contract, err := LoadMailScriptContract()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeExtension{t: t, download: t.TempDir(), provider: provider, revision: contract.Revision, calls: map[string]mcpCallEntry{}, handled: map[string]int{}, refuse: map[string]bool{}, lose: map[string]bool{}}
+	server := httptest.NewServer(http.HandlerFunc(fake.serve))
+	t.Cleanup(server.Close)
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	host, err := NewMailScriptHost(MailScriptHostConfig{Endpoint: server.URL + "/mcp", TokenFile: token, PollInterval: 10 * time.Millisecond}, contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fake, host
+}
+
+func (f *fakeExtension) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer secret" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	raw, _ := io.ReadAll(r.Body)
+	var request struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Params struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(raw, &request); err != nil {
+		http.Error(w, "bad", http.StatusBadRequest)
+		return
+	}
+	if len(request.ID) == 0 {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	var result any
+	switch request.Method {
+	case "initialize":
+		w.Header().Set("Mcp-Session-Id", "session")
+		result = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "serverInfo": map[string]any{"name": "violentmonkey", "version": "0.2.0"}}
+	case "tools/call":
+		structured, isError := f.tool(request.Params.Name, request.Params.Arguments)
+		if isError {
+			result = map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": "refused"}}}
+		} else {
+			result = map[string]any{"content": []any{}, "structuredContent": structured}
+		}
+	default:
+		result = map[string]any{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(request.ID), "result": result})
+}
+
+func (f *fakeExtension) origin() string {
+	return map[string]string{app.EmailProviderGmail: "https://mail.google.com", app.EmailProviderQQMail: "https://wx.mail.qq.com", app.EmailProviderOutlook: "https://outlook.live.com"}[f.provider]
+}
+
+func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse[name] {
+		return nil, true
+	}
+	switch name {
+	case "tabs_list":
+		return map[string]any{"tabs": []any{map[string]any{"tabId": 7, "url": f.origin() + "/mail/u/0/", "title": "mail"}}}, false
+	case "script_handlers":
+		handlers := []any{}
+		for _, name := range []string{"probe", "discover", "collect_page", "capture", "read", "enumerate_thread", "mark_read", "observe", "send"} {
+			handlers = append(handlers, map[string]any{"name": name})
+		}
+		return map[string]any{"scripts": []any{map[string]any{"scriptId": 2, "frameId": 0, "handlers": handlers}}}, false
+	case "file_storage":
+		return map[string]any{"directory": "automation-script", "downloadDirectory": f.download}, false
+	case "script_call":
+		callID := args["callId"].(string)
+		handler := args["handler"].(string)
+		if existing, ok := f.calls[callID]; ok {
+			return map[string]any{"result": existing}, false
+		}
+		params, _ := args["params"].(map[string]any)
+		f.handled[handler]++
+		f.seq++
+		entry := mcpCallEntry{Kind: "call", CallID: callID, Handler: handler, ScriptID: 2, DocumentID: "doc", Seq: f.seq, Status: "pending"}
+		save := func(index int, raw []byte) pageOriginal {
+			directory := filepath.Join(f.download, "automation-script", filepath.FromSlash(params["save_directory"].(string)), strings.TrimSpace(string(rune('0'+index))))
+			if err := os.MkdirAll(directory, 0o700); err != nil {
+				f.t.Fatal(err)
+			}
+			path := filepath.Join(directory, "message.eml")
+			if err := os.WriteFile(path, raw, 0o600); err != nil {
+				f.t.Fatal(err)
+			}
+			return pageOriginal{FileID: "file-" + callID, Path: path, Size: int64(len(raw)), SHA256: digestBytes(raw), MimeType: "message/rfc822"}
+		}
+		if value := f.handle(handler, params, save); value != nil {
+			envelope, _ := json.Marshal(map[string]any{"envelope": 1, "script_revision": f.revision, "provider": f.provider, "operation": handler, "result": value})
+			entry.Value, entry.Status = envelope, "completed"
+		}
+		f.calls[callID] = entry
+		f.order = append(f.order, callID)
+		pending := entry
+		pending.Status, pending.Value = "pending", nil
+		return map[string]any{"result": pending}, false
+	case "script_results":
+		if callID, ok := args["callId"].(string); ok {
+			entry, found := f.calls[callID]
+			if !found || f.lose[callID] {
+				return map[string]any{"entries": []any{}, "nextSeq": f.seq, "dropped": 0}, false
+			}
+			return map[string]any{"entries": []any{entry}, "nextSeq": f.seq, "dropped": 0}, false
+		}
+		after := int64(args["afterSeq"].(float64))
+		entries := []any{}
+		for _, report := range f.reports {
+			if report.Seq > after {
+				entries = append(entries, report)
+			}
+		}
+		return map[string]any{"entries": entries, "nextSeq": f.seq, "dropped": 0}, false
+	}
+	return nil, true
+}
+
+func (f *fakeExtension) report(value map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seq++
+	raw, _ := json.Marshal(value)
+	f.reports = append(f.reports, mailReportEntry{Kind: "report", ScriptID: 2, DocumentID: "doc", Seq: f.seq, Value: raw})
+}
+
+func (f *fakeExtension) count(handler string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.handled[handler]
+}
+
+type fakeMailBrowser struct{ generation int64 }
+
+func (b fakeMailBrowser) Status(context.Context) browsercontrol.Status {
+	return browsercontrol.Status{Configured: true, CredentialGeneration: b.generation}
+}
+
+func (b fakeMailBrowser) AcquireSession(context.Context, string, time.Duration, time.Duration) (browsercontrol.Session, error) {
+	return nil, errors.New("no session")
+}
+
+func newTestMCPRunner(t *testing.T, provider string) (*fakeExtension, *MCPRunner, *store.MemoryStore, string) {
+	t.Helper()
+	fake, host := newFakeExtension(t, provider)
+	// The capture root must be its own real path (macOS temp dirs are links).
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.NewMemoryStore()
+	runner := NewMCPRunner(MCPRunnerOptions{Host: host, Browser: fakeMailBrowser{generation: 7}, WorkspaceRoot: root, Ledger: st})
+	t.Cleanup(func() { _ = runner.Close() })
+	return fake, runner, st, root
+}
+
+const testEML = "From: Sender <sender@example.test>\r\nTo: owner@example.test\r\nSubject: Hello\r\nDate: Mon, 07 Sep 2026 10:00:00 +0800\r\nMessage-ID: <m1@example.test>\r\n\r\nbody\r\n"
+
+func TestMCPRunnerCaptureCommitsAppCLILayoutAndReplaysFromJournal(t *testing.T) {
+	fake, runner, _, root := newTestMCPRunner(t, app.EmailProviderGmail)
+	target := app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "message", ProviderSelectionID: "selection", Folder: "inbox"}
+	fake.handle = func(handler string, params map[string]any, save func(int, []byte) pageOriginal) any {
+		if handler != "capture" || params["operation_id"] == nil || params["save_directory"] == nil {
+			t.Fatalf("unexpected call %s %v", handler, params)
+		}
+		received := "2026-09-07T02:00:00.000Z"
+		return pageReadResult{SchemaVersion: 1, Status: "collected", Provider: "gmail",
+			Message:  &pageMessage{AccountAddress: target.AccountAddress, ProviderMessageID: "message", ProviderSelectionID: "selection", Folder: "inbox", ReceivedAt: &received, ReadState: "unread"},
+			Original: func() *pageOriginal { o := save(0, []byte(testEML)); return &o }()}
+	}
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	request := validReadRequest()
+	request.Target = &target
+	result, err := runner.Read(t.Context(), provider, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "collected" || result.Capture == nil || result.Capture.ReadState != "unread" || !strings.HasPrefix(result.Capture.ManifestPath, "email/2026/09/07/") {
+		t.Fatalf("result = %+v", result)
+	}
+	if err := verifyCapture(t.Context(), root, request, result); err != nil {
+		t.Fatalf("Gateway verification failed: %v", err)
+	}
+	manifest, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(result.Capture.ManifestPath)))
+	if !strings.Contains(string(manifest), `"message_id": "<m1@example.test>"`) || !strings.Contains(string(manifest), `"received_source": "eml_date"`) {
+		t.Fatalf("manifest = %s", manifest)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(fake.download, "automation-script", "mail")); len(entries) != 0 {
+		t.Fatalf("save directory left behind: %v", entries)
+	}
+	again, err := runner.Read(t.Context(), provider, request)
+	if err != nil || again.Capture.ManifestSHA256 != result.Capture.ManifestSHA256 || fake.count("capture") != 1 {
+		t.Fatalf("replay = %+v err=%v calls=%d", again, err, fake.count("capture"))
+	}
+}
+
+func TestMCPRunnerRejectsAnotherScriptRevisionAndErrorResults(t *testing.T) {
+	fake, runner, _, _ := newTestMCPRunner(t, app.EmailProviderGmail)
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	fake.handle = func(string, map[string]any, func(int, []byte) pageOriginal) any {
+		return map[string]any{"schema_version": 1, "status": "error", "provider": "gmail", "code": "email_login_required"}
+	}
+	if _, err := runner.Probe(t.Context(), provider, "probe:test", 0); ErrorCode(err) != app.ToolErrorEmailLoginRequired {
+		t.Fatalf("login err = %v", err)
+	}
+	fake.revision = "mail-userscripts.0"
+	fake.handle = func(string, map[string]any, func(int, []byte) pageOriginal) any {
+		return map[string]any{"schema_version": 1, "status": "ready", "provider": "gmail"}
+	}
+	if _, err := runner.Probe(t.Context(), provider, "probe:test2", 0); ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
+		t.Fatalf("revision err = %v", err)
+	}
+}
+
+func TestMCPRunnerCollectPageIsolatesFailuresAndReplaysBatch(t *testing.T) {
+	fake, runner, _, root := newTestMCPRunner(t, app.EmailProviderGmail)
+	request := pageRequest()
+	good := app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "good", ProviderSelectionID: "thread", Folder: "inbox"}
+	bad := app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "bad", ProviderSelectionID: "thread", Folder: "inbox"}
+	discovery := app.EmailDiscoveryResult{SchemaVersion: 1, Provider: "gmail", Status: "listed", AccountAddress: "owner@example.test", Candidates: []app.EmailCaptureTarget{good, bad},
+		Coverage: app.EmailDiscoveryCoverage{Scope: "inbound_received", Lane: "recent_inbound", ScanComplete: true, BoundaryQualified: true, ScannedRows: 2}, ObservedAt: time.Now().UTC()}
+	fake.handle = func(handler string, params map[string]any, save func(int, []byte) pageOriginal) any {
+		return map[string]any{"schema_version": 1, "provider": "gmail", "account_address": "owner@example.test", "discovery": discovery,
+			"captures": []any{map[string]any{"target": good, "message": pageMessage{AccountAddress: good.AccountAddress, ProviderMessageID: "good", ProviderSelectionID: "thread", Folder: "inbox"}, "original": save(0, []byte(testEML))}},
+			"failures": []any{map[string]any{"target": bad, "error_code": "source_too_large", "failure_scope": "provider_operational", "qualified": false}}}
+	}
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	page, err := runner.CollectPage(t.Context(), provider, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Status != "partial" || len(page.Captures) != 1 || len(page.Failures) != 1 || page.Failures[0].ErrorCode != "source_too_large" {
+		t.Fatalf("page = %+v", page)
+	}
+	binding := request
+	binding.Target, binding.Discovery = &page.Captures[0].Target, nil
+	binding.InvocationID = PageCaptureInvocationID(request.InvocationID, provider.ID, page.Captures[0].Target)
+	if err := verifyCapture(t.Context(), root, binding, page.Captures[0].Result); err != nil {
+		t.Fatalf("capture verification: %v", err)
+	}
+	again, err := runner.CollectPage(t.Context(), provider, request)
+	if err != nil || again.PageID != page.PageID || fake.count("collect_page") != 1 {
+		t.Fatalf("replay page=%s want %s err=%v calls=%d", again.PageID, page.PageID, err, fake.count("collect_page"))
+	}
+}
+
+func sendRequest(provider Provider) SendRequest {
+	return SendRequest{Provider: provider.ID, Account: app.EmailAccountDefault, Mode: "compose", AccountAddress: "owner@example.test", To: []string{"friend@example.test"},
+		Subject: "Hello", Body: "Body", InvocationID: "email_send_" + randomHex(8), BrowserCredentialGeneration: 7, ProbeRevision: provider.Probe.Revision, ScriptRevision: provider.Send.Revision}
+}
+
+func TestMCPSendLedgerNeverDispatchesTwice(t *testing.T) {
+	fake, runner, st, _ := newTestMCPRunner(t, app.EmailProviderQQMail)
+	provider, _ := DefaultRegistry().Get(app.EmailProviderQQMail)
+	ctx := withMailSend(t.Context(), "owner", "")
+	digest := managedRecipientDigest([]string{"friend@example.test"}, nil)
+	fake.handle = func(handler string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+		return pageSendResult{SchemaVersion: 1, Status: "sent", Provider: provider.ID, RecipientDigest: digest, ProviderMessageID: "ZC123"}
+	}
+	request := sendRequest(provider)
+	sent, err := runner.Send(ctx, provider, request)
+	if err != nil || sent.Status != "sent" || sent.ProviderMessageID != "ZC123" || sent.Lifecycle != nil {
+		t.Fatalf("send = %+v err=%v", sent, err)
+	}
+	row, found, _ := st.GetEmailSendOperation(t.Context(), "owner", request.InvocationID)
+	if !found || row.State != store.EmailSendSent {
+		t.Fatalf("ledger = %+v", row)
+	}
+	if replay, err := runner.Send(ctx, provider, request); err != nil || replay.Status != "sent" || fake.count("send") != 1 {
+		t.Fatalf("replay = %+v err=%v calls=%d", replay, err, fake.count("send"))
+	}
+
+	// A lost result is unknown, and the same operation is never dispatched again.
+	lost := sendRequest(provider)
+	fake.mu.Lock()
+	fake.lose[lost.InvocationID] = true
+	fake.mu.Unlock()
+	fake.handle = func(string, map[string]any, func(int, []byte) pageOriginal) any { return nil }
+	if _, err := runner.Send(ctx, provider, lost); ErrorCode(err) != app.ToolErrorEmailSendOutcomeUnknown {
+		t.Fatalf("lost err = %v", err)
+	}
+	if _, err := runner.Send(ctx, provider, lost); ErrorCode(err) != app.ToolErrorEmailSendOutcomeUnknown || fake.count("send") != 2 {
+		t.Fatalf("second lost err = %v calls=%d", err, fake.count("send"))
+	}
+	if row, _, _ := st.GetEmailSendOperation(t.Context(), "owner", lost.InvocationID); row.State != store.EmailSendUnknown {
+		t.Fatalf("lost ledger = %+v", row)
+	}
+
+	// A refused call never reached a page: not dispatched.
+	refused := sendRequest(provider)
+	fake.mu.Lock()
+	fake.refuse["script_call"] = true
+	fake.mu.Unlock()
+	if _, err := runner.Send(ctx, provider, refused); ErrorCode(err) != app.ToolErrorEmailSendNotDispatched {
+		t.Fatalf("refused err = %v", err)
+	}
+	if row, _, _ := st.GetEmailSendOperation(t.Context(), "owner", refused.InvocationID); row.State != store.EmailSendNotSent {
+		t.Fatalf("refused ledger = %+v", row)
+	}
+	fake.mu.Lock()
+	fake.refuse["script_call"] = false
+	fake.mu.Unlock()
+
+	// A listed QQ rejection is a Gateway-built not_sent proof.
+	rejected := sendRequest(provider)
+	fake.handle = func(string, map[string]any, func(int, []byte) pageOriginal) any {
+		return map[string]any{"schema_version": 1, "status": "not_sent", "provider": provider.ID, "recipient_digest": digest, "rejection": map[string]any{"reason": "PROVIDER_LOGIN_REJECTED", "provider_code": -5012}}
+	}
+	result, err := runner.Send(ctx, provider, rejected)
+	if err != nil || result.Status != "not_sent" || !result.NotSent.ValidFor(rejected.InvocationID, provider.ID) || result.NotSent.RejectionErrorCode(provider.ID) != app.EmailSendRejectedLoginRequired {
+		t.Fatalf("rejected = %+v err=%v", result, err)
+	}
+}
+
+func TestSendLedgerRecoversAndResolves(t *testing.T) {
+	st := store.NewMemoryStore()
+	ledger := NewSendLedger(st)
+	ctx := t.Context()
+	for _, id := range []string{"reserved", "dispatched"} {
+		if _, _, err := ledger.Reserve(ctx, "owner", store.EmailSendOperation{OperationID: id, Provider: "qq_mail"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, applied, err := ledger.Transition(ctx, "owner", []string{store.EmailSendReserved}, store.EmailSendOperation{OperationID: "dispatched", State: store.EmailSendDispatched}); err != nil || !applied {
+		t.Fatalf("dispatch applied=%v err=%v", applied, err)
+	}
+	if changed, err := ledger.Recover(ctx, "owner"); err != nil || changed != 2 {
+		t.Fatalf("recover changed=%d err=%v", changed, err)
+	}
+	reserved, _, _ := ledger.Get(ctx, "owner", "reserved")
+	dispatched, _, _ := ledger.Get(ctx, "owner", "dispatched")
+	if reserved.State != store.EmailSendNotSent || dispatched.State != store.EmailSendUnknown {
+		t.Fatalf("recovered %s %s", reserved.State, dispatched.State)
+	}
+	if _, err := ledger.Resolve(ctx, "owner", "reserved", "confirmed_sent"); err == nil {
+		t.Fatal("not_sent operation accepted a resolution")
+	}
+	resolved, err := ledger.Resolve(ctx, "owner", "dispatched", "confirmed_not_sent")
+	if err != nil || resolved.State != store.EmailSendNotSent || resolved.Resolution != "confirmed_not_sent" {
+		t.Fatalf("resolved = %+v err=%v", resolved, err)
+	}
+}
+
+func TestMCPObserverTurnsReportsIntoEvents(t *testing.T) {
+	fake, runner, _, _ := newTestMCPRunner(t, app.EmailProviderQQMail)
+	fake.handle = func(handler string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+		return map[string]any{"schema_version": 1, "status": "watching", "provider": "qq_mail", "document": "doc-1", "sequence": 1}
+	}
+	transport := NewMCPObserverTransport(runner)
+	binding := browsercontrol.MailObserverBinding{Provider: "qq_mail", OwnerScope: strings.Repeat("a", 64), MailboxID: "mb_1", AccountAddress: "owner@example.test", BindingGeneration: 1}
+	lease, err := transport.ReconcileMailObservers(t.Context(), []browsercontrol.MailObserverBinding{binding})
+	if err != nil || len(lease.Watches) != 1 || lease.Watches[0].State != "watching" {
+		t.Fatalf("lease = %+v err=%v", lease, err)
+	}
+	observer := transport.watches[watchKey(binding)].observerID
+	fake.report(map[string]any{"observer_id": observer, "document": "doc-1", "sequence": 2, "kind": "liveness", "account_ok": true})
+	fake.report(map[string]any{"observer_id": observer, "document": "doc-1", "sequence": 3, "kind": "mailbox_changed", "account_ok": true, "reason": "qq_inbound_envelope", "targets": []any{map[string]any{"provider_message_id": "ZC1"}}})
+	fake.report(map[string]any{"observer_id": observer, "document": "doc-1", "sequence": 5, "kind": "liveness", "account_ok": true})
+	kinds := []string{}
+	for attempt := 0; attempt < 5 && len(kinds) < 3; attempt++ {
+		batch, err := transport.PollMailObservers(t.Context(), lease)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range batch.Events {
+			kinds = append(kinds, event.Kind+":"+event.Reason)
+			if err := transport.AckMailObservers(t.Context(), lease, event.Sequence); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	want := "resync_required:registration,mailbox_changed:qq_inbound_envelope,resync_required:sequence_gap"
+	if strings.Join(kinds, ",") != want {
+		t.Fatalf("events = %v", kinds)
+	}
+}
+
+func TestAttachmentServerTokensAreSingleUse(t *testing.T) {
+	server := NewAttachmentServer()
+	t.Cleanup(func() { _ = server.Close() })
+	file := filepath.Join(t.TempDir(), "a.txt")
+	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refs, revoke, err := server.Grant("email_send_x", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: file}}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer revoke()
+	if !strings.HasPrefix(refs[0].URL, "http://127.0.0.1:") {
+		t.Fatalf("url = %s", refs[0].URL)
+	}
+	get := func(url string) int {
+		response, err := http.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		_, _ = io.ReadAll(response.Body)
+		return response.StatusCode
+	}
+	if code := get(strings.Replace(refs[0].URL, "token=", "token=0", 1)); code != http.StatusForbidden {
+		t.Fatalf("wrong token = %d", code)
+	}
+	if code := get(refs[0].URL); code != http.StatusOK {
+		t.Fatalf("first = %d", code)
+	}
+	if code := get(refs[0].URL); code != http.StatusForbidden {
+		t.Fatalf("reuse = %d", code)
+	}
+}
+
+func TestProbeHeadersKeepsAppCLISemantics(t *testing.T) {
+	metadata, err := probeHeaders([]byte("Subject: one\r\nFrom: a@example.test\r\nSubject: two\r\n  folded\r\nMessage-ID:\r\n <id@x>\r\n\r\nbody"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Subject != "one folded" || metadata.MessageID == nil || *metadata.MessageID != "<id@x>" || metadata.Date != nil || metadata.HeaderBytes != 80 {
+		t.Fatalf("metadata = %+v %v", metadata, *metadata.MessageID)
+	}
+	if _, err := probeHeaders([]byte("Subject: x\r\n\r\n")); err == nil {
+		t.Fatal("missing From accepted")
+	}
+	day, err := receivedDate(nil, "2026-09-07T23:30:00-02:00", "2026-01-01T00:00:00.000Z")
+	if err != nil || day.DatePath != "2026/09/08" || day.Source != "list_row" || day.ReceivedAt != "2026-09-08T01:30:00.000Z" {
+		t.Fatalf("day = %+v err=%v", day, err)
+	}
+}

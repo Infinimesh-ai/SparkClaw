@@ -157,15 +157,23 @@ func (r *PlaywrightRunner) runIntakeScript(ctx context.Context, provider Provide
 }
 
 func (r *PlaywrightRunner) EnumerateThread(ctx context.Context, provider Provider, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	invalid := func() (app.EmailThreadResult, error) {
-		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email thread inventory")
-	}
-	if !validThreadTarget(request.Thread) || request.Binding.Target != nil || request.Binding.Discovery != nil || !validIntakeLimit(request.Limit) || !validContinuation(request.Continuation) {
+	if !validThreadRequest(request) {
 		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email thread request")
 	}
 	raw, err := r.runIntakeScript(ctx, provider, request.Binding, provider.EnumerateThread, "enumerate_thread", map[string]any{"thread": request.Thread, "continuation": request.Continuation, "limit": request.Limit})
 	if err != nil {
 		return app.EmailThreadResult{}, err
+	}
+	return decodeThreadResult(raw, provider, request)
+}
+
+func validThreadRequest(request app.EmailThreadRequest) bool {
+	return validThreadTarget(request.Thread) && request.Binding.Target == nil && request.Binding.Discovery == nil && validIntakeLimit(request.Limit) && validContinuation(request.Continuation)
+}
+
+func decodeThreadResult(raw []byte, provider Provider, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
+	invalid := func() (app.EmailThreadResult, error) {
+		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email thread inventory")
 	}
 	var output app.EmailThreadResult
 	var fields map[string]json.RawMessage
@@ -215,6 +223,10 @@ func (r *PlaywrightRunner) MarkRead(ctx context.Context, provider Provider, requ
 	if err != nil {
 		return app.EmailMarkReadResult{}, err
 	}
+	return decodeMarkReadResult(raw, provider, request)
+}
+
+func decodeMarkReadResult(raw []byte, provider Provider, request app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {
 	var output app.EmailMarkReadResult
 	if decodeStrictJSON(raw, &output) != nil || output.SchemaVersion != 1 || output.Provider != provider.ID || !sameMarkReadTarget(output.Target, *request.Binding.Target) || output.ObservedAt.IsZero() || !validReadState(output.ReadState) {
 		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email read confirmation")

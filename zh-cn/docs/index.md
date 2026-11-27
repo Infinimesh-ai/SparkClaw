@@ -3,6 +3,7 @@
 > 语言： [English](../../docs/index.md) | 简体中文
 
 - [三端连接层设计](client-link-layer-design.md)和[连接协议](link-contract.md) — 当前设备连接、会话同步与业务操作。
+- [App-CLI 退役：邮件改走 Automation Script MCP](app-cli-retirement-automation-script-migration.md)和[邮件用户脚本处理器契约](mail-userscripts-contract.md) — M1–M4 代码已实现并由配置启用（默认 runner 仍为 App-CLI），尚未在真实邮箱验证：通过 MCP 调用邮件用户脚本，发信台账收回 Gateway。
 - [工作台传输迁移](workbench-retirement-migration.md) — 退役组件与验证状态。
 - [草稿](workbench-drafts.md)、[主机计划](workbench-host-scheduler.md)、[桌面计划](desktop-scheduling.md) — 持久化与到期行为。
 - [工作台实施记录](workbench-convergence-implementation.md)、[配套发布](workbench-release.md)和 [R3 验收](client-r3-implementation.md) — 历次发布及验收记录。

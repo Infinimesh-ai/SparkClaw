@@ -9,7 +9,6 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { PlaywrightMCPClientFactory } from "../../../tools/browser-controller/src/mcp-client.mjs";
-import {qualifyAppCLI} from '../../../tools/browser-controller/test/qualify-app-cli.mjs';
 import {
   electronConnectionEnvironment,
   registerElectronConnection,
@@ -21,7 +20,6 @@ const ELECTRON = path.join(ROOT, "node_modules", "electron", "dist", "electron")
 const LAUNCHER = path.join(ROOT, "apps", "desktop", "bin", "sparkclaw-electron-browser.mjs");
 const CLI = path.join(ROOT, "tools", "browser-controller", "node_modules", "@playwright", "cli", "playwright-cli.js");
 const INPUT_HELPER = path.join(TEST_DIR, "x11-send-input.py");
-const TOKEN = "phase-one-qualification-token-private";
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-electron-phase1-"));
 const stagedDesktop = path.join(temporary, "desktop");
@@ -172,11 +170,6 @@ try {
     navigationTimeoutMS: 20_000,
   });
   await factory.prepare();
-  if (process.env.SPARKCLAW_TEST_APP_CLI_PYTHON) {
-    progress('qualifying_app_cli_browser_host');
-    evidence.app_cli = await qualifyAppCLI({directory: temporary, python: process.env.SPARKCLAW_TEST_APP_CLI_PYTHON,
-      adapter, launcher: LAUNCHER, userDataDir, token: TOKEN, origin: fixture.origin, clientFactory: factory});
-  }
   const mcpTask = await prepareControllerTask();
   mcp = await factory.open({
     ...mcpTask,

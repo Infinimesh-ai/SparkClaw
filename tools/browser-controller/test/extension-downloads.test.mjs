@@ -68,10 +68,14 @@ test('pinned Playwright hooks are installed, idempotent, and reject drift', asyn
   await installDownloads({ check: true });
   const source = await fs.readFile(new URL('../node_modules/playwright-core/lib/coreBundle.js', import.meta.url), 'utf8');
   assert.equal(patchedBundle(source), source);
-  const generic = patchedBundle(source, { genericOnly: true });
-  assert.doesNotMatch(generic, /require\("\.\.\/\.\.\/\.\.\/src\/(?:awaited-mail-read|application-hook)\.cjs"\)/u);
-  assert.equal(patchedBundle(generic, { genericOnly: true }), generic);
-  assert.equal(patchedBundle(generic), source);
+  assert.doesNotMatch(source, /require\("\.\.\/\.\.\/\.\.\/src\/(?:awaited-mail-read|application-hook)\.cjs"\)/u);
+  const run = 'context.__fn__ = import_vm.default.runInContext';
+  const upstream = `try {\n          await tab2.waitForCompletion(async () => {\n            ${run}`;
+  assert.equal(source.split(upstream).length, 2);
+  for (const hook of ['require("../../../src/awaited-mail-read.cjs").waitForMailRead(tab2, params2, async () => {',
+    'require("../../../src/application-hook.cjs").waitForCompletion(tab2, params2, async () => {']) {
+    assert.equal(patchedBundle(source.replace(upstream, `try {\n          await ${hook}\n            ${run}`)), source);
+  }
   assert.throws(() => patchedBundle('upstream changed'), /hook changed/);
 });
 

@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { BrowserController } from "./fixtures/application-controller.mjs";
+import { BrowserController } from "../src/controller.mjs";
 import { createRequestHandler, startUnixServer } from "../src/http-server.mjs";
+import { aiPlatformURL } from "../src/ai-platform-login.mjs";
 
 const token = "http-test-extension-token";
 
@@ -128,69 +129,42 @@ test("Unix socket is owner-only and removed on shutdown", async () => {
   await assert.rejects(fs.stat(socketPath), (error) => error.code === "ENOENT");
 });
 
-test("script routes accept bounded email bodies and return no sensitive values", async (t) => {
-  const scriptFactory = new FakeScriptFactory();
+test("AI platform login opens through the Controller and retired mail routes are gone", async (t) => {
+  const opened = [];
   const controller = new BrowserController({
     profileID: "default",
     clientFactory: new FakeFactory(),
-    scriptFactory,
+    loginLauncher: { loginURL: (provider) => aiPlatformURL(provider), async open(url) { opened.push(url); } },
     controllerGeneration: 505,
   });
   const server = http.createServer(createRequestHandler(controller));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  const address = server.address();
-  const base = `http://127.0.0.1:${address.port}`;
-  const body = "x".repeat(64 << 10);
-  const request = {
-    profile_id: "default",
-    task_id: "email-task",
-    credential_generation: 8,
-    token,
-    provider: "gmail",
-    operation: "send",
-    script_id: "gmail.send",
-    revision: 1,
-    input: {
-      schema_version: 1,
-      operation: "send",
-      invocation_id: "send-1",
-      provider: "gmail",
-      account: "default",
-      message: {
-        recipient: "person@example.test",
-        subject: "subject",
-        body: { format: "text", content: body },
-      },
-    },
-  };
-
-  const response = await fetch(`${base}/v1/run-script`, {
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (route, body) => fetch(`${base}${route}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
+    body: JSON.stringify(body),
   });
-  assert.equal(response.status, 200);
-  const responseText = await response.text();
-  assert.equal(responseText.includes(token), false);
-  assert.equal(responseText.includes(body), false);
-  const result = JSON.parse(responseText);
-  assert.equal(result.state, "completed");
-  assert.equal(result.source_checksum, `sha256:${"b".repeat(64)}`);
-  assert.equal(scriptFactory.bodyBytes, Buffer.byteLength(body));
 
-  const opened = await fetch(`${base}/v1/open-provider-login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      profile_id: "default",
-      task_id: "login-task",
-      provider: "gmail",
-    }),
-  });
-  assert.equal(opened.status, 200);
-  assert.equal((await opened.json()).state, "opened");
-  assert.deepEqual(scriptFactory.loginProviders, ["gmail"]);
+  const login = await post("/v1/open-provider-login", { profile_id: "default", task_id: "login-task", provider: "chatgpt" });
+  assert.equal(login.status, 200);
+  const loginText = await login.text();
+  assert.equal(loginText.includes("chatgpt.com"), false);
+  assert.equal(JSON.parse(loginText).state, "opened");
+  assert.deepEqual(opened, ["https://chatgpt.com/"]);
+
+  const mail = await post("/v1/open-provider-login", { profile_id: "default", task_id: "login-task", provider: "gmail" });
+  assert.equal(mail.status, 400);
+  assert.equal((await mail.json()).code, "invalid_request");
+  assert.deepEqual(opened, ["https://chatgpt.com/"]);
+
+  for (const route of ["/v1/run-script", "/v1/application-host", "/v1/application-lifecycle",
+    "/v1/mail-observers/reconcile", "/v1/mail-observers/events", "/v1/mail-observers/ack"]) {
+    const response = await post(route, {});
+    assert.equal(response.status, 404, route);
+    assert.equal((await response.json()).code, "not_found", route);
+  }
 });
 
 class FakeFactory {
@@ -210,112 +184,8 @@ class FakeFactory {
   }
 }
 
-class FakeScriptFactory {
-  async drainIdleMailReads() {}
-  async close() {}
-  constructor() {
-    this.bodyBytes = 0;
-    this.loginProviders = [];
-  }
-
-  info() {
-    return { cli: "fake" };
-  }
-
-  async runScript({ input }) {
-    this.bodyBytes = Buffer.byteLength(input.message.body.content, "utf8");
-    return {
-      state: "completed",
-      sourceChecksum: `sha256:${"b".repeat(64)}`,
-      result: { schema_version: 1, status: "sent", provider: "gmail" },
-    };
-  }
-
-  async openProviderLogin(provider) {
-    this.loginProviders.push(provider);
-  }
-}
-
 function deferred() {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });
   return { promise, resolve };
-}
-
-test("disconnect cancels only its script, keeps the provider reserved through cleanup and removes queued work", async t => {
-  const calls = [];
-  const scriptFactory = {
-    async drainIdleMailReads() {},
-    async close() {},
-    async openProviderLogin() {},
-    async runScript(options) {
-      const call = { ...options, gate: httpDeferred(), cleanup: httpDeferred() };
-      calls.push(call);
-      options.signal.addEventListener("abort", () => call.gate.resolve(), { once: true });
-      await call.gate.promise;
-      if (options.signal.aborted) await call.cleanup.promise;
-      return { state: "completed", sourceChecksum: `sha256:${"a".repeat(64)}`, result: {} };
-    },
-  };
-  const controller = new BrowserController({ clientFactory: new FakeFactory(), scriptFactory });
-  const server = http.createServer(createRequestHandler(controller));
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  t.after(async () => {
-    for (const call of calls) { call.gate.resolve(); call.cleanup.resolve(); }
-    server.closeAllConnections();
-    await controller.shutdown();
-    await new Promise(resolve => server.close(resolve));
-  });
-  const start = provider => {
-    const request = http.request({ host: "127.0.0.1", port: server.address().port,
-      path: "/v1/run-script", method: "POST", headers: { "content-type": "application/json" } });
-    const result = new Promise(resolve => {
-      request.on("error", () => resolve(null));
-      request.on("response", response => { response.resume(); response.on("end", () => resolve(response.statusCode)); });
-    });
-    request.end(JSON.stringify({ profile_id: "default", task_id: `scan-${provider}`, credential_generation: 1,
-      token, provider, operation: "discover", script_id: `${provider}.discover`, revision: 1,
-      input: { schema_version: 1 }, wait_timeout_ms: 1000 }));
-    return { request, result };
-  };
-  const gmail = start("gmail");
-  const outlook = start("outlook");
-  await httpWaitFor(() => calls.length === 2);
-  const gmailCall = calls.find(call => call.provider === "gmail");
-  const outlookCall = calls.find(call => call.provider === "outlook");
-  const queued = start("gmail");
-  // A round trip ensures the queued request has reached the server.
-  await fetch(`http://127.0.0.1:${server.address().port}/v1/health`);
-  queued.request.destroy();
-  await queued.result;
-  gmail.request.destroy();
-  await gmail.result;
-  await httpWaitFor(() => gmailCall.signal.aborted);
-  assert.equal(outlookCall.signal.aborted, false);
-  const replacement = start("gmail");
-  await fetch(`http://127.0.0.1:${server.address().port}/v1/health`);
-  assert.equal(calls.length, 2, "canceled script must finish cleanup before same-provider admission");
-  outlookCall.gate.resolve();
-  assert.equal(await outlook.result, 200);
-  assert.equal(outlookCall.signal.aborted, false, "normal HTTP completion must not abort the script");
-  gmailCall.cleanup.resolve();
-  await httpWaitFor(() => calls.length === 3);
-  calls[2].gate.resolve();
-  assert.equal(await replacement.result, 200);
-  await httpWaitFor(() => !controller.health().active_session);
-  assert.equal(calls.length, 3, "disconnected queued request must never start");
-});
-
-function httpDeferred() {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
-  return { promise, resolve };
-}
-
-async function httpWaitFor(predicate) {
-  const deadline = Date.now() + 1500;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("condition timed out");
-    await new Promise(resolve => setTimeout(resolve, 5));
-  }
 }

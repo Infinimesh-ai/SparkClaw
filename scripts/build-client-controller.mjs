@@ -30,8 +30,8 @@ if (process.argv.includes("--check")) {
     });
     // We invoke pinned module paths with Electron, never npm's shebang launchers.
     await fs.rm(path.join(staging, "node_modules/.bin"), { recursive: true, force: true });
-    await installDownloads({ packageDirectory: staging, genericOnly: true });
-    await installDownloads({ packageDirectory: staging, genericOnly: true, check: true });
+    await installDownloads({ packageDirectory: staging });
+    await installDownloads({ packageDirectory: staging, check: true });
     const inventory = await controllerBundleFiles(staging);
     const pkg = JSON.parse(await fs.readFile(path.join(staging, "package.json"), "utf8"));
     const manifest = { schema_version: 1, protocol: CONTROLLER_PROTOCOL,

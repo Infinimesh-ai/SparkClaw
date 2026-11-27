@@ -17,12 +17,8 @@ fi
 [[ $# -eq 0 ]] || { printf 'usage: bash scripts/setup-browser.sh [--check]\n' >&2; exit 2; }
 
 if [[ ${#mode[@]} -eq 0 ]]; then
-  # Drain application work while the current browser is still alive. Restarting
-  # the browser first destroys owned pages and forces the Controller to retain a
-  # cleanup fence, which makes the replacement Executor fail closed.
-  if systemctl --user cat sparkclaw-app-cli-executor.service >/dev/null 2>&1; then
-    systemctl --user stop sparkclaw-app-cli-executor.service
-  fi
+  # Stop the Controller while the current browser is still alive so it closes
+  # its task pages before the browser restart destroys them.
   if systemctl --user cat sparkclaw-browser-controller.service >/dev/null 2>&1; then
     systemctl --user stop sparkclaw-browser-controller.service
   fi

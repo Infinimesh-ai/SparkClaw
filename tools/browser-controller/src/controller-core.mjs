@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import operations from "./generic-operations.json" with { type: "json" };
 
-import { ControllerError, invalidRequest } from "./errors.mjs";
+import { ControllerError } from "./errors.mjs";
 import {
   MAX_SESSION_TTL_MS,
   MAX_WAIT_MS,
@@ -10,7 +10,6 @@ import {
   parseID,
   parseOperationArguments,
   parseProfileID,
-  parseScriptInput,
   parseToken,
   requireExactObject,
 } from "./protocol.mjs";
@@ -23,8 +22,7 @@ export class BrowserController {
   constructor({
     profileID = "default",
     clientFactory,
-    scriptFactory = null,
-    mailObserverFactory = null,
+    loginLauncher = null,
     controllerGeneration = randomGeneration(),
     defaultSessionTTLMS = DEFAULT_SESSION_TTL_MS,
   }) {
@@ -32,17 +30,14 @@ export class BrowserController {
       throw new TypeError("clientFactory.open is required");
     }
     if (
-      scriptFactory !== null &&
-      (typeof scriptFactory.runScript !== "function" ||
-        typeof scriptFactory.openProviderLogin !== "function" ||
-        typeof scriptFactory.drainIdleMailReads !== "function" ||
-        typeof scriptFactory.close !== "function")
+      loginLauncher !== null &&
+      (typeof loginLauncher.loginURL !== "function" || typeof loginLauncher.open !== "function")
     ) {
-      throw new TypeError("scriptFactory is invalid");
+      throw new TypeError("loginLauncher is invalid");
     }
     this.profileID = parseID(profileID, "profile_id");
     this.clientFactory = clientFactory;
-    this.scriptFactory = scriptFactory;
+    this.loginLauncher = loginLauncher;
     this.controllerGeneration = parseGeneration(controllerGeneration, "controller_generation");
     this.defaultSessionTTLMS = parseBoundedMilliseconds(
       defaultSessionTTLMS,
@@ -52,20 +47,17 @@ export class BrowserController {
     );
     this.sessionGeneration = 0;
     this.active = null;
-    this.providerReservations = new Map();
-    this.exclusiveWaiters = 0;
     this.changed = deferred();
     this.shuttingDown = false;
-    this.mailObserverFeed = mailObserverFactory?.(this) ?? null;
   }
 
   health() {
     return {
       schema_version: 1,
-      state: this.shuttingDown ? "stopping" : (this.active || this.providerReservations.size) ? "busy" : "ready",
+      state: this.shuttingDown ? "stopping" : this.active ? "busy" : "ready",
       profile_id: this.profileID,
       controller_generation: this.controllerGeneration,
-      active_session: Boolean(this.active || this.providerReservations.size),
+      active_session: Boolean(this.active),
       versions: this.#versions(),
     };
   }
@@ -77,7 +69,6 @@ export class BrowserController {
     const reservation = await this.#reserve(0, "validation", "validation");
     let client;
     try {
-      if (this.scriptFactory) await this.scriptFactory.drainIdleMailReads();
       client = await this.clientFactory.open({
         token,
         sessionID: reservation.sessionID,
@@ -134,7 +125,6 @@ export class BrowserController {
     const reservation = await this.#reserve(waitMS, input.lane, taskID);
     let client;
     try {
-      if (this.scriptFactory) await this.scriptFactory.drainIdleMailReads();
       client = await this.clientFactory.open({
         token,
         sessionID: reservation.sessionID,
@@ -247,102 +237,6 @@ export class BrowserController {
     };
   }
 
-  async runScript(input, { signal } = {}) {
-    try {
-      requireExactObject(
-        input,
-        [
-          "profile_id",
-          "task_id",
-          "credential_generation",
-          "token",
-          "provider",
-          "operation",
-          "script_id",
-          "revision",
-          "input",
-        ],
-        ["wait_timeout_ms"],
-      );
-      parseProfileID(input.profile_id, this.profileID);
-      const taskID = parseID(input.task_id, "task_id");
-      const credentialGeneration = parseGeneration(
-        input.credential_generation,
-        "credential_generation",
-      );
-      const token = parseToken(input.token);
-      const provider = parseID(input.provider, "provider");
-      const operation = parseID(input.operation, "operation");
-      const scriptID = parseID(input.script_id, "script_id");
-      const revision = parseGeneration(input.revision, "revision");
-      const scriptInput = parseScriptInput(input.input);
-      const waitMS = parseBoundedMilliseconds(
-        input.wait_timeout_ms,
-        "wait_timeout_ms",
-        MAX_WAIT_MS,
-        0,
-      );
-      this.#requireScriptFactory();
-
-      try {
-        const result = await this.scriptFactory.runScript({token, taskID, credentialGeneration,
-          provider, operation, scriptID, revision, input: scriptInput, signal, waitMS});
-        return {schema_version: 1, state: result.state, profile_id: this.profileID, lane: 'cli',
-          provider, operation, script_id: scriptID, revision, source_checksum: result.sourceChecksum,
-          credential_generation: credentialGeneration, controller_generation: this.controllerGeneration,
-          session_generation: ++this.sessionGeneration, result: result.result,
-          // Runtime identity and terminal revision the Gateway echoes in ACK.
-          ...(result.lifecycle ? {lifecycle: result.lifecycle} : {})};
-      } catch (error) {throw normalizeClientError(error);}
-
-    } finally {
-      if (input && typeof input === "object" && !Array.isArray(input)) {
-        if (typeof input.token === "string") input.token = "";
-        clearScriptInput(input.input);
-      }
-    }
-  }
-
-  // Lifecycle 3.0 product control: epoch state and drained seal, original
-  // operation lookup, durable result ACK and explicit user resolution.
-  // Owner-only socket access is the trust boundary, as for application-host.
-  async applicationLifecycle(input) {
-    requireExactObject(input, ['profile_id', 'action', 'provider'],
-      ['operation', 'task_id', 'terminal_revision', 'result_digest', 'receipt_id', 'resolution', 'epoch', 'drained_digest']);
-    parseProfileID(input.profile_id, this.profileID);
-    const action = parseID(input.action, 'action'), provider = parseID(input.provider, 'provider');
-    if (!['epoch', 'seal', 'lookup', 'ack', 'resolve'].includes(action)) throw invalidRequest('action is invalid');
-    if (['lookup', 'ack', 'resolve'].includes(action)) parseID(input.task_id, 'task_id');
-    if (action === 'seal') {
-      parseGeneration(input.epoch, 'epoch');
-      if (!/^[0-9a-f]{64}$/u.test(input.drained_digest ?? '')) throw invalidRequest('drained_digest is invalid');
-    }
-    if (action === 'ack' && (!Number.isSafeInteger(input.terminal_revision) || input.terminal_revision < 1 ||
-        !/^[0-9a-f]{64}$/u.test(input.result_digest ?? '') || typeof input.receipt_id !== 'string')) throw invalidRequest('ack is invalid');
-    if (action === 'ack') parseID(input.receipt_id, 'receipt_id');
-    if (action === 'resolve' && !['confirmed_sent', 'confirmed_not_sent', 'accept_unknown'].includes(input.resolution)) {
-      throw invalidRequest('resolution is invalid');
-    }
-    this.#requireScriptFactory();
-    if (typeof this.scriptFactory.lifecycle !== 'function') throw invalidRequest('application lifecycle is unavailable');
-    try {
-      const result = await this.scriptFactory.lifecycle({action, provider, operation: input.operation ?? 'send',
-        taskID: input.task_id, terminal_revision: input.terminal_revision, result_digest: input.result_digest,
-        receipt_id: input.receipt_id, resolution: input.resolution, epoch: input.epoch, drained_digest: input.drained_digest});
-      return {schema_version: 1, profile_id: this.profileID, action, provider, ...result};
-    } catch (error) {throw normalizeClientError(error);}
-  }
-
-  // ApplicationHostPort uses the same scheduler as ordinary browser tasks.
-  // Resource names and sharing policy come from the verified application binding.
-  async reserveApplication({taskID, resource, exclusive, signal, waitMS = 2000}) {
-    return this.#reserve(waitMS, 'app-cli', parseID(taskID, 'task_id'), exclusive ? null : parseID(resource, 'resource'), signal);
-  }
-
-  finishApplication(reservation) {
-    this.#finishReservation(reservation);
-  }
-
   async openProviderLogin(input) {
     requireExactObject(input, ["profile_id", "task_id", "provider"], ["wait_timeout_ms"]);
     parseProfileID(input.profile_id, this.profileID);
@@ -354,12 +248,19 @@ export class BrowserController {
       MAX_WAIT_MS,
       0,
     );
-    this.#requireScriptFactory();
+    if (!this.loginLauncher) {
+      throw new ControllerError("browser_script_unavailable", "browser login launcher is unavailable", {
+        status: 503,
+        retryable: true,
+      });
+    }
+    // Only AI platform providers have a login page; unknown names are rejected
+    // before the profile is reserved.
+    const url = this.loginLauncher.loginURL(provider);
 
     const reservation = await this.#reserve(waitMS, "login", taskID);
     try {
-      await this.scriptFactory.drainIdleMailReads();
-      await this.scriptFactory.openProviderLogin(provider);
+      await this.loginLauncher.open(url);
       return {
         schema_version: 1,
         state: "opened",
@@ -379,60 +280,32 @@ export class BrowserController {
     if (this.shutdownPromise) return this.shutdownPromise;
     this.shuttingDown = true;
     this.#notifyWaiters();
-    const reservations = [this.active, ...this.providerReservations.values()].filter(Boolean);
-    for (const reservation of reservations) reservation.abortController.abort();
+    const reservation = this.active;
     this.shutdownPromise = (async () => {
-      let failure;
-      try {await this.mailObserverFeed?.close();} catch (error) {failure = error;}
-      // Executor cancellation can fail after it has stopped. Local Host cleanup
-      // must still run, including closing its private event listener.
-      const outcomes = await Promise.allSettled([
-        Promise.resolve().then(() => this.scriptFactory?.close()),
-        ...reservations.map(async reservation => {
-          // The factory owns these reservations and drains their Host resources.
-          // Failed cleanup retains its fence, but may never resolve done.
-          if (reservation.lane === 'app-cli' && this.scriptFactory?.managesLifecycle) return;
-          if (reservation.lane === "mcp" && reservation.client) await this.#releaseReservation(reservation);
-          else await reservation.done.promise;
-        }),
-      ]);
-      failure ??= outcomes.find(result => result.status === 'rejected')?.reason;
-      if (failure) throw failure;
+      if (!reservation) return;
+      if (reservation.lane === "mcp" && reservation.client) await this.#releaseReservation(reservation);
+      else await reservation.done.promise;
     })();
     await this.shutdownPromise;
   }
 
-  async #reserve(waitMS, lane, taskID, provider = null, signal) {
+  async #reserve(waitMS, lane, taskID) {
     const assertRunning = () => {
-      if (signal?.aborted) throw normalizeClientError(new Error("request aborted"));
       if (this.shuttingDown) throw new ControllerError("browser_controller_stopping", "browser controller is stopping", {
         status: 503, retryable: true,
       });
     };
     assertRunning();
     const deadline = Date.now() + waitMS;
-    // Once exclusive work is waiting, finish the current provider round before
-    // admitting more scans. Otherwise continuous receiving can starve MCP/send.
-    if (!provider) this.exclusiveWaiters++;
-    try {
-      while (this.active || (provider
-        ? this.providerReservations.has(provider) || this.exclusiveWaiters > 0
-        : this.providerReservations.size > 0)) {
-        assertRunning();
-        const remaining = deadline - Date.now();
-        if (remaining <= 0) throw new ControllerError("browser_busy", "browser profile is busy", {
-          status: 409, retryable: true,
-        });
-        await waitForDone(this.changed, remaining, signal);
-      }
+    while (this.active) {
       assertRunning();
-    } finally {
-      if (!provider) {
-        this.exclusiveWaiters--;
-        this.#notifyWaiters();
-      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new ControllerError("browser_busy", "browser profile is busy", {
+        status: 409, retryable: true,
+      });
+      await waitForDone(this.changed, remaining);
     }
-    const done = deferred();
+    assertRunning();
     const reservation = {
       sessionID: `session_${crypto.randomUUID().replaceAll("-", "")}`,
       sessionGeneration: ++this.sessionGeneration,
@@ -440,32 +313,17 @@ export class BrowserController {
       credentialGeneration: 0,
       lane,
       taskID,
-      provider,
       client: null,
       timer: null,
-      done,
+      done: deferred(),
       cleanupPromise: null,
-      abortController: new AbortController(),
     };
-    if (provider) this.providerReservations.set(provider, reservation);
-    else this.active = reservation;
+    this.active = reservation;
     return reservation;
   }
 
-  #requireScriptFactory() {
-    if (!this.scriptFactory) {
-      throw new ControllerError("browser_script_unavailable", "browser provider script is unavailable", {
-        status: 503,
-        retryable: true,
-      });
-    }
-  }
-
   #versions() {
-    return {
-      ...(this.clientFactory.info?.() ?? {}),
-      ...(this.scriptFactory?.info?.() ?? {}),
-    };
+    return { ...(this.clientFactory.info?.() ?? {}) };
   }
 
   #requireActiveSession(input) {
@@ -515,7 +373,6 @@ export class BrowserController {
   #finishReservation(reservation) {
     if (reservation.timer) clearTimeout(reservation.timer);
     if (this.active === reservation) this.active = null;
-    if (this.providerReservations.get(reservation.provider) === reservation) this.providerReservations.delete(reservation.provider);
     reservation.done.resolve();
     this.#notifyWaiters();
   }
@@ -529,14 +386,6 @@ export class BrowserController {
   async #clientClosed(reservation) {
     if (this.active !== reservation) return;
     await this.#releaseReservation(reservation);
-  }
-}
-
-function clearScriptInput(input) {
-  if (!input || typeof input !== 'object') return;
-  for (const key of Object.keys(input)) {
-    if (typeof input[key] === 'string') input[key] = '';
-    else if (input[key] && typeof input[key] === 'object') clearScriptInput(input[key]);
   }
 }
 
@@ -562,14 +411,8 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function waitForDone(done, timeoutMS, signal) {
+async function waitForDone(done, timeoutMS) {
   let timer;
-  let abort;
-  const canceled = new Promise((_, reject) => {
-    abort = () => reject(normalizeClientError(new Error("request aborted")));
-    if (signal?.aborted) abort();
-    else signal?.addEventListener("abort", abort, { once: true });
-  });
   const timedOut = new Promise((_, reject) => {
     timer = setTimeout(() => {
       reject(new ControllerError("browser_busy", "browser profile is busy", {
@@ -580,9 +423,8 @@ async function waitForDone(done, timeoutMS, signal) {
     timer.unref?.();
   });
   try {
-    await Promise.race([done.promise, timedOut, canceled]);
+    await Promise.race([done.promise, timedOut]);
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
   }
 }

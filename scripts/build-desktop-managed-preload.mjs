@@ -1,4 +1,3 @@
-import {applicationAsset} from './app-cli-artifacts.mjs';
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -19,11 +18,12 @@ if (componentManifest?.version !== 1 || !Array.isArray(componentManifest.scripts
 const scripts = [];
 for (const entry of componentManifest.scripts) {
   if (!entry || typeof entry.file !== "string" || typeof entry.uuid !== "string" ||
-      typeof entry.version !== "string" || !Array.isArray(entry.requires) || entry.requires.length !== 0) {
+      typeof entry.version !== "string" || !Array.isArray(entry.requires) || entry.requires.length !== 0 ||
+      Object.hasOwn(entry, "source") || path.basename(entry.file) !== entry.file) {
     throw new Error("Managed script manifest entry is invalid");
   }
-  const scriptPath = path.join(ROOT, "tools", "browser-userscripts", entry.file);
-  const source = entry.source === "app-cli" ? applicationAsset("assets/mail/" + entry.file) : await fs.readFile(scriptPath, "utf8");
+  // Every managed userscript is a checked-in file under tools/browser-userscripts.
+  const source = await fs.readFile(path.join(ROOT, "tools", "browser-userscripts", entry.file), "utf8");
   const sha256 = crypto.createHash("sha256").update(source).digest("hex");
   if (sha256 !== entry.sha256) throw new Error(`Managed script checksum mismatch: ${entry.file}`);
   const metadata = parseMetadata(source, entry.file);

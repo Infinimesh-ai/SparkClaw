@@ -20,9 +20,9 @@ async function fixture(t) {
   }) };
 }
 
-test("client Controller constructs without optional mail/AI assembly", async () => {
+test("client Controller constructs without the optional AI login launcher", async () => {
   const controller = new BrowserController({ clientFactory: { open() { throw new Error("must not open"); } } });
-  assert.equal(controller.mailObserverFeed, null);
+  assert.equal(controller.loginLauncher, null);
   assert.equal(controller.health().state, "ready");
   await controller.shutdown();
 });

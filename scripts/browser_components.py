@@ -37,7 +37,7 @@ def policy_location(machine):
 
 POLICY, POLICY_DIRECTORY_DEPTH = policy_location(os.uname().machine)
 RETIRED_MANAGED_UUIDS = ('c6378bd8-6136-4f1b-81be-2c0fed94baf3',
-                         # App-CLI mail Readers, now run by the Automation Script extension.
+                         # Former mail Reader userscripts, now run by the Automation Script extension.
                          '5b4323dc-326f-4fbb-a1a0-4ac8c00631c0', '1b57e83c-a914-48c1-a490-77d4bca191d5', 'c2b90f5c-629d-41bd-8fc8-179729ad70b4')
 MANAGED_IMPORT_OPTIONS = {'haltOnError': True, 'installAsSystemScripts': True}
 
@@ -83,18 +83,9 @@ def manifest():
 
 
 def pinned_file(entry):
-    path = ROOT / 'tools/browser-userscripts' / entry['file']
-    if entry.get('source') == 'app-cli':
-        import tarfile
-        release = json.loads((ROOT / 'configs/app-cli-release.json').read_text())
-        artifact = release['artifacts']['runtime']
-        archive = ROOT / 'vendor/app-cli' / artifact['file']
-        if digest(archive.read_bytes()) != artifact['sha256']:
-            raise ValueError('App-CLI artifact digest mismatch')
-        with tarfile.open(archive) as package:
-            data = package.extractfile('package/assets/mail/' + entry['file']).read()
-    else:
-        data = path.read_bytes()
+    if 'source' in entry:
+        raise ValueError('userscript artifact source is unsupported: ' + entry['file'])
+    data = (ROOT / 'tools/browser-userscripts' / entry['file']).read_bytes()
     if digest(data) != entry['sha256']:
         raise ValueError('userscript artifact checksum mismatch: ' + entry['file'])
     return data

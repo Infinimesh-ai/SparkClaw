@@ -5,8 +5,8 @@
     "url": "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=148.0.7778.0&acceptformat=crx3&x=id%3Ddhdgffkkebhmkfjojejmpbldmpobfkfo%26uc",
     "sha256": "b5167937817e636adeba462ed9bf9b32ff01c2888f78a9afc6aa4f8e655fe872",
     "path": "/opt/sparkclaw/tampermonkey",
-    "productVersion": "5.5.1.23",
-    "patchRevision": 23
+    "productVersion": "5.5.1.24",
+    "patchRevision": 24
   },
   "scripts": [
     {

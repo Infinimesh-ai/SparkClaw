@@ -182,8 +182,15 @@ def stage(target):
     # Chromium stopped meanwhile; its normal startup then imports natively.
     background = extension / 'background.js'
     source = background.read_text()
+    # The consumed-hash store and timer alias are minified differently per
+    # release (5.5.0: Rh, 5.5.1: Eh); find them by what they are.
+    consumed = re.findall(r'[,;{ ]([\w$]+)=[\w$]+\("managed","consumed"\)', source)
+    timers = set(re.findall(r'new Promise\(\(e=>([\w$]+)\(\(\(\)=>e\(!1\)\),200\)\)\)', source))
+    if len(consumed) != 1 or len(timers) != 1:
+        raise ValueError('Tampermonkey managed-policy compatibility patch no longer matches')
+    timer = timers.pop()
     old = 'for(let t=5;!e&&t>0;--t)5!==t&&console.warn(`Managed storage is slow or not responding! Retrying (attempt ${5-t})...`)'
-    new = ('for(let t=0,sparkclawStart=Date.now(),sparkclawConsumed=!!(await Rh.get())[' + json.dumps(expected_hash) + '];'
+    new = ('for(let t=0,sparkclawStart=Date.now(),sparkclawConsumed=!!(await ' + consumed[0] + '.get())[' + json.dumps(expected_hash) + '];'
            't<1||!sparkclawConsumed&&(' + pending + ')&&Date.now()-sparkclawStart<' + str(MANAGED_POLICY_WAIT_MS) + ';++t)'
            't%15==1&&console.warn(`provisioning[sparkclaw]: managed policy not yet available after ${Date.now()-sparkclawStart} ms`)')
     if source.count(old) != 1:
@@ -191,7 +198,7 @@ def stage(target):
     source = source.replace(old, new)
     wait_old = 'e=n,t(!0)}))}))]);return e})();return{\n...e}})();if(!e||!e.jsonImport)return;'
     wait_new = ('e=n,t(!0)}))}))]),(' + pending + ')?!sparkclawConsumed&&Date.now()-sparkclawStart<' + str(MANAGED_POLICY_WAIT_MS) +
-                '&&await new Promise(r=>{const w=self.__sparkclawManagedWake,done=()=>{w?.delete(done);r()};w?.add(done);se(done,2000)})'
+                '&&await new Promise(r=>{const w=self.__sparkclawManagedWake,done=()=>{w?.delete(done);r()};w?.add(done);' + timer + '(done,2000)})'
                 ':t&&console.info(`provisioning[sparkclaw]: managed policy available after ${Date.now()-sparkclawStart} ms`);'
                 'return e})();return{\n...e}})();if(!e||!e.jsonImport)return;')
     if source.count(wait_old) != 1:

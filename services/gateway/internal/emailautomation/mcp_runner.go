@@ -47,11 +47,17 @@ type MCPRunnerOptions struct {
 	Browser       mailBrowser
 	WorkspaceRoot string
 	Ledger        store.EmailSendLedgerRepository
+	// Attachments overrides the default loopback TCP attachment endpoint.
+	Attachments *AttachmentServer
 }
 
 func NewMCPRunner(options MCPRunnerOptions) *MCPRunner {
+	attachments := options.Attachments
+	if attachments == nil {
+		attachments = NewAttachmentServer()
+	}
 	return &MCPRunner{host: options.Host, browser: options.Browser, workspaceRoot: strings.TrimSpace(options.WorkspaceRoot),
-		ledger: NewSendLedger(options.Ledger), attachments: NewAttachmentServer(), now: func() time.Time { return time.Now().UTC() },
+		ledger: NewSendLedger(options.Ledger), attachments: attachments, now: func() time.Time { return time.Now().UTC() },
 		pageLocks: map[string]chan struct{}{}}
 }
 
@@ -107,6 +113,8 @@ func mapMCPReadError(err error) error {
 		return err
 	case errors.Is(err, errMailTabUnavailable):
 		return mcpError(app.ToolErrorEmailProviderUnavailable, "Email provider tab is not available", "mail_tab_unavailable", "resolve")
+	case errors.Is(err, errMailStorageMismatch):
+		return mcpError(app.ToolErrorEmailNotConfigured, "Browser download location differs from the configured one", "download_root_mismatch", "file_storage")
 	case errors.Is(err, errMailStorageUnresolved):
 		return mcpError(app.ToolErrorEmailNotConfigured, "Browser download location is not confirmed", "download_root_unconfirmed", "file_storage")
 	case errors.Is(err, errMailCallDeadline):

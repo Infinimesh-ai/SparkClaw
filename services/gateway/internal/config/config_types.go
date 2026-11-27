@@ -403,6 +403,16 @@ type MailScriptsConfig struct {
 	// TokenFile holds its bearer token; it must be private to the service user.
 	TokenFile      string `json:"tokenFile"`
 	PollIntervalMS int    `json:"pollIntervalMs"`
+	// SocketPath, when set, carries the endpoint's HTTP over this Unix socket
+	// (a host forwarder for a containerized Gateway).
+	SocketPath string `json:"socketPath"`
+	// AttachmentSocket makes the send attachment endpoint listen on this Unix
+	// socket; AttachmentURL is the loopback base the browser reaches it at.
+	AttachmentSocket string `json:"attachmentSocket"`
+	AttachmentURL    string `json:"attachmentURL"`
+	// DownloadDirectory is the browser download root as Gateway sees it; it
+	// is used until the extension confirms one and must then agree with it.
+	DownloadDirectory string `json:"downloadDirectory"`
 }
 
 type PlaywrightExtensionConfig struct {

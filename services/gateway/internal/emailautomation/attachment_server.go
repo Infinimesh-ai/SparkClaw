@@ -20,6 +20,11 @@ import (
 // listener (contract §7). Each URL carries a single-use token bound to its
 // operation and index, and expires with the operation.
 type AttachmentServer struct {
+	// socket, when set, is the Unix socket to listen on; baseURL is then the
+	// loopback origin a host forwarder publishes it at.
+	socket  string
+	baseURL string
+
 	mu       sync.Mutex
 	listener net.Listener
 	server   *http.Server
@@ -48,11 +53,28 @@ func NewAttachmentServer() *AttachmentServer {
 	return &AttachmentServer{grants: map[string]*attachmentGrant{}, now: time.Now}
 }
 
+// NewSocketAttachmentServer listens on a Unix socket published at baseURL.
+func NewSocketAttachmentServer(socket, baseURL string) *AttachmentServer {
+	server := NewAttachmentServer()
+	server.socket, server.baseURL = socket, strings.TrimRight(baseURL, "/")
+	return server
+}
+
 func (s *AttachmentServer) start() error {
 	if s.listener != nil {
 		return nil
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	var listener net.Listener
+	var err error
+	if s.socket != "" {
+		_ = os.Remove(s.socket)
+		listener, err = net.Listen("unix", s.socket)
+		if err == nil {
+			err = os.Chmod(s.socket, 0o600)
+		}
+	} else {
+		listener, err = net.Listen("tcp", "127.0.0.1:0")
+	}
 	if err != nil {
 		return err
 	}
@@ -89,7 +111,10 @@ func (s *AttachmentServer) Grant(operationID string, attachments []app.EmailSend
 	if err := s.start(); err != nil {
 		return nil, func() {}, err
 	}
-	port := s.listener.Addr().(*net.TCPAddr).Port
+	base := s.baseURL
+	if base == "" {
+		base = fmt.Sprintf("http://127.0.0.1:%d", s.listener.Addr().(*net.TCPAddr).Port)
+	}
 	refs := make([]attachmentRef, 0, len(attachments))
 	keys := make([]string, 0, len(attachments))
 	for index, attachment := range attachments {
@@ -98,7 +123,7 @@ func (s *AttachmentServer) Grant(operationID string, attachments []app.EmailSend
 		s.grants[key] = grant
 		keys = append(keys, key)
 		refs = append(refs, attachmentRef{Name: attachment.Name, SizeBytes: attachment.SizeBytes, SHA256: attachment.SHA256,
-			URL: fmt.Sprintf("http://127.0.0.1:%d/mail-attachments/%s/%d?token=%s", port, operationID, index, grant.token)})
+			URL: fmt.Sprintf("%s/mail-attachments/%s/%d?token=%s", base, operationID, index, grant.token)})
 	}
 	revoke := func() {
 		s.mu.Lock()

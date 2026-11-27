@@ -272,6 +272,10 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_MAIL_SCRIPTS_RUNNER", doc: "Default mail runner: app_cli or mcp (Automation Script userscripts).", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.Runner })},
 	{name: "SPARKCLAW_MAIL_SCRIPTS_ENDPOINT", doc: "Automation Script MCP endpoint on loopback, for example http://127.0.0.1:5678/mcp.", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.Endpoint })},
 	{name: "SPARKCLAW_MAIL_SCRIPTS_TOKEN_FILE", doc: "Absolute path of the private file holding the Automation Script MCP bearer token.", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.TokenFile })},
+	{name: "SPARKCLAW_MAIL_SCRIPTS_SOCKET", doc: "Unix socket that carries the Automation Script MCP endpoint (host forwarder).", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.SocketPath })},
+	{name: "SPARKCLAW_MAIL_SCRIPTS_ATTACHMENT_SOCKET", doc: "Unix socket the mail send attachment endpoint listens on.", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.AttachmentSocket })},
+	{name: "SPARKCLAW_MAIL_SCRIPTS_ATTACHMENT_URL", doc: "Loopback origin at which the browser reaches the attachment endpoint, for example http://127.0.0.1:5679.", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.AttachmentURL })},
+	{name: "SPARKCLAW_MAIL_SCRIPTS_DOWNLOAD_DIRECTORY", doc: "Browser download root as seen by Gateway, used until the extension confirms one.", apply: envString(func(c *Config) *string { return &c.Adapters.BrowserAutomation.MailScripts.DownloadDirectory })},
 	{name: "SPARKCLAW_MAIL_SEND_LOGIN_REUSE_SECONDS", doc: "Seconds a mail send may reuse a recent full login check (0 always checks).", apply: envInt(func(c *Config) *int {
 		return &c.Adapters.BrowserAutomation.PlaywrightExtension.MailSendLoginReuseSeconds
 	})},

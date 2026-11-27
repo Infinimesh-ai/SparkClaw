@@ -30,12 +30,16 @@ func newEmailRunner(cfg config.Config, st backend, browserControl *browsercontro
 		return nil, nil, nil, fmt.Errorf("load mail userscript contract: %w", err)
 	}
 	host, err := emailautomation.NewMailScriptHost(emailautomation.MailScriptHostConfig{Endpoint: scripts.Endpoint, TokenFile: scripts.TokenFile,
-		PollInterval: time.Duration(scripts.PollIntervalMS) * time.Millisecond}, contract)
+		PollInterval: time.Duration(scripts.PollIntervalMS) * time.Millisecond, SocketPath: scripts.SocketPath, DownloadDirectory: scripts.DownloadDirectory}, contract)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("assemble mail script host: %w", err)
 	}
+	var attachments *emailautomation.AttachmentServer
+	if scripts.AttachmentSocket != "" {
+		attachments = emailautomation.NewSocketAttachmentServer(scripts.AttachmentSocket, scripts.AttachmentURL)
+	}
 	mcp := emailautomation.NewMCPRunner(emailautomation.MCPRunnerOptions{Host: host, Browser: browserControl,
-		WorkspaceRoot: cfg.Workspaces.DefaultRoot, Ledger: st.EmailSendLedgerRepository})
+		WorkspaceRoot: cfg.Workspaces.DefaultRoot, Ledger: st.EmailSendLedgerRepository, Attachments: attachments})
 	selecting, err := emailautomation.NewSelectingRunner(appCLI, mcp, scripts.MailScriptRunner)
 	if err != nil {
 		return nil, nil, nil, err

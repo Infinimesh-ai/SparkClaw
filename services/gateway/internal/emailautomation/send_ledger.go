@@ -65,6 +65,18 @@ func (l *SendLedger) Get(ctx context.Context, owner, operationID string) (store.
 	return l.repository.GetEmailSendOperation(ctx, owner, operationID)
 }
 
+// Adopt records an operation issued before the ledger existed (App-CLI op3)
+// as unknown. It never dispatches.
+func (l *SendLedger) Adopt(ctx context.Context, owner, operationID, provider string) (store.EmailSendOperation, bool, error) {
+	reserved, created, err := l.Reserve(ctx, owner, store.EmailSendOperation{OperationID: operationID, Provider: provider})
+	if err != nil || !created {
+		return reserved, false, err
+	}
+	next := reserved
+	next.State, next.Reason = store.EmailSendUnknown, "adopted_from_app_cli"
+	return l.Transition(ctx, owner, []string{store.EmailSendReserved}, next)
+}
+
 // Recover applies rule 3 for one owner at Gateway start, before any send.
 func (l *SendLedger) Recover(ctx context.Context, owner string) (int, error) {
 	if l == nil {

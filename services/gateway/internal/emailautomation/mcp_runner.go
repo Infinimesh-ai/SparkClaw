@@ -212,22 +212,18 @@ func (r *MCPRunner) credentialGeneration(ctx context.Context, expected uint64) (
 
 func randomCallID(prefix string) string { return prefix + "_" + randomHex(16) }
 
-// OpenLogin opens the provider login URL from the userscript contract in the
-// shared browser through the generic tab operation.
+// OpenLogin makes sure the provider page the owner logs in on is open. The
+// extension's managed mode keeps one granted tab per provider login URL and
+// reopens it within about a minute when it is closed.
 func (r *MCPRunner) OpenLogin(ctx context.Context, provider Provider) error {
-	spec, ok := r.host.Contract().Providers[provider.ID]
-	if r == nil || r.browser == nil || !ok {
+	if r == nil || r.host == nil {
 		return codedError(app.ToolErrorEmailProviderUnavailable, "Email browser automation is unavailable")
 	}
-	ctx, cancel := context.WithTimeout(ctx, scriptWaitGrace)
-	defer cancel()
-	session, err := r.browser.AcquireSession(ctx, app.NewID("email_login"), 5*time.Second, time.Minute)
-	if err != nil {
-		return mapBrowserError(err, false)
+	if _, ok := r.host.Contract().Providers[provider.ID]; !ok {
+		return codedError(app.ToolErrorEmailProviderUnavailable, "Email browser automation is unavailable")
 	}
-	defer session.Release(context.WithoutCancel(ctx))
-	if _, err := session.Execute(ctx, "tabs.new", map[string]any{"url": spec.LoginURL}); err != nil {
-		return mapBrowserError(err, false)
+	if err := r.host.WaitProviderTab(ctx, provider.ID); err != nil {
+		return mapMCPReadError(err)
 	}
 	return nil
 }

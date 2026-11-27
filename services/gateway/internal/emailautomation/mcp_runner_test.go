@@ -638,3 +638,16 @@ func TestAttachmentServerOverUnixSocket(t *testing.T) {
 		t.Fatalf("status=%d body=%q", response.StatusCode, body)
 	}
 }
+
+func TestMCPRunnerOpenLoginWaitsForTheManagedProviderTab(t *testing.T) {
+	_, runner, _, _ := newTestMCPRunner(t, app.EmailProviderGmail)
+	if err := runner.OpenLogin(t.Context(), Provider{ID: app.EmailProviderGmail}); err != nil {
+		t.Fatalf("OpenLogin with an open provider tab: %v", err)
+	}
+	previous := managedTabWait
+	managedTabWait = 0
+	t.Cleanup(func() { managedTabWait = previous })
+	if err := runner.OpenLogin(t.Context(), Provider{ID: app.EmailProviderOutlook}); ErrorCode(err) != app.ToolErrorEmailProviderUnavailable {
+		t.Fatalf("OpenLogin without a provider tab = %v", err)
+	}
+}

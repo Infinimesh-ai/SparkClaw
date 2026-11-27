@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -28,6 +27,79 @@ func validReadOutput() string {
 }
 
 func TestReadRunnerBindsCaptureScriptAndRejectsInvalidReceipts(t *testing.T) {
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	// The runner builds the receipt from the page answer and the committed
+	// files, then passes it through decodeReadReceipt, as every journal
+	// replay does too.
+	message := func() *pageMessage {
+		return &pageMessage{AccountAddress: "owner@example.test", ProviderMessageID: "message", ProviderSelectionID: "message", Folder: "inbox", ReadState: "read"}
+	}
+	for name, page := range map[string]func(save func(int, []byte) pageOriginal) any{
+		"collected": func(save func(int, []byte) pageOriginal) any {
+			original := save(0, []byte(testEML))
+			return pageReadResult{SchemaVersion: 1, Status: "collected", Provider: "gmail", Message: message(), Original: &original}
+		},
+		"empty": func(func(int, []byte) pageOriginal) any {
+			return pageReadResult{SchemaVersion: 1, Status: "empty", Provider: "gmail"}
+		},
+		"partial": func(save func(int, []byte) pageOriginal) any {
+			original := save(0, []byte(testEML))
+			return pageReadResult{SchemaVersion: 1, Status: "partial", Provider: "gmail", Message: message(), Original: &original}
+		},
+		"wrong provider": func(func(int, []byte) pageOriginal) any {
+			return pageReadResult{SchemaVersion: 1, Status: "empty", Provider: "outlook"}
+		},
+		"wrong state": func(save func(int, []byte) pageOriginal) any {
+			original, m := save(0, []byte(testEML)), message()
+			m.ReadState = "sent"
+			return pageReadResult{SchemaVersion: 1, Status: "collected", Provider: "gmail", Message: m, Original: &original}
+		},
+		"content leakage": func(func(int, []byte) pageOriginal) any {
+			return map[string]any{"schema_version": 1, "status": "empty", "provider": "gmail", "body": "private"}
+		},
+		"missing message": func(save func(int, []byte) pageOriginal) any {
+			original := save(0, []byte(testEML))
+			return pageReadResult{SchemaVersion: 1, Status: "collected", Provider: "gmail", Original: &original}
+		},
+		"missing original": func(func(int, []byte) pageOriginal) any {
+			return pageReadResult{SchemaVersion: 1, Status: "collected", Provider: "gmail", Message: message()}
+		},
+		"empty with message": func(func(int, []byte) pageOriginal) any {
+			return pageReadResult{SchemaVersion: 1, Status: "empty", Provider: "gmail", Message: message()}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Now().UTC()
+			browser := newMailFixture(t, provider.ID, &now)
+			var input map[string]any
+			browser.handle = func(_ string, params map[string]any, save func(int, []byte) pageOriginal) any {
+				input = params
+				return page(save)
+			}
+			result, err := browser.runner.Read(t.Context(), provider, validReadRequest())
+			if browser.count("read") != 1 || len(browser.handlers()) != 1 {
+				t.Fatalf("handlers = %v", browser.handlers())
+			}
+			if input["owner_scope"] != strings.Repeat("a", 64) || input["operation"] != "read" || input["query"] != nil {
+				t.Fatalf("input=%v", input)
+			}
+			if name != "collected" && name != "empty" {
+				if ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
+					t.Fatalf("error=%v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Status != name || (name == "collected") != (result.Capture != nil) || result.BrowserCredentialGeneration != 7 || result.ScriptRevision != provider.Read.Revision {
+				t.Fatalf("result = %+v", result)
+			}
+		})
+	}
+}
+
+func TestReadReceiptDecoderRejectsInvalidReceipts(t *testing.T) {
 	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
 	valid := validReadOutput()
 	for name, raw := range map[string]string{
@@ -49,8 +121,7 @@ func TestReadRunnerBindsCaptureScriptAndRejectsInvalidReceipts(t *testing.T) {
 		"trailing":             valid + ` {}`, "oversized": strings.Repeat(" ", 64<<10) + valid,
 	} {
 		t.Run(name, func(t *testing.T) {
-			controller := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: json.RawMessage(raw)}}
-			result, err := NewPlaywrightRunner(controller).Read(t.Context(), provider, validReadRequest())
+			result, err := decodeReadReceipt([]byte(raw), provider, validReadRequest(), 7, provider.Read)
 			if name != "valid" && name != "partial" && name != "empty" {
 				if ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
 					t.Fatalf("error=%v", err)
@@ -63,14 +134,6 @@ func TestReadRunnerBindsCaptureScriptAndRejectsInvalidReceipts(t *testing.T) {
 			if result.Status != "empty" && result.Capture == nil {
 				t.Fatal("missing capture")
 			}
-			request := controller.requests[0]
-			if request.Operation != "read" || request.ScriptID != "gmail.read" || request.CredentialGeneration != 7 {
-				t.Fatalf("request=%#v", request)
-			}
-			encoded, _ := json.Marshal(request.Input)
-			if !strings.Contains(string(encoded), `"owner_scope":"`+strings.Repeat("a", 64)+`"`) || strings.Contains(string(encoded), `"query"`) {
-				t.Fatalf("input=%s", encoded)
-			}
 		})
 	}
 }
@@ -78,11 +141,12 @@ func TestReadRunnerBindsCaptureScriptAndRejectsInvalidReceipts(t *testing.T) {
 func TestReadRunnerRejectsBindingsBeforeBrowser(t *testing.T) {
 	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
 	for _, mutate := range []func(*ReadRequest){func(r *ReadRequest) { r.BrowserCredentialGeneration = 8 }, func(r *ReadRequest) { r.ScriptRevision = 2 }, func(r *ReadRequest) { r.OwnerScope = "../other" }, func(r *ReadRequest) { r.Account = "other" }} {
-		controller := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}}
+		now := time.Now().UTC()
+		browser := newMailFixture(t, provider.ID, &now)
 		request := validReadRequest()
 		mutate(&request)
-		if _, err := NewPlaywrightRunner(controller).Read(t.Context(), provider, request); err == nil || len(controller.requests) != 0 {
-			t.Fatalf("err=%v requests=%v", err, controller.requests)
+		if _, err := browser.runner.Read(t.Context(), provider, request); err == nil || len(browser.handlers()) != 0 {
+			t.Fatalf("err=%v handlers=%v", err, browser.handlers())
 		}
 	}
 }

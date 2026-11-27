@@ -15,10 +15,10 @@ func TestProductionBrowserBackendsArePlaywrightOnly(t *testing.T) {
 	if _, ok := browserautomation.NewPlaywrightExtensionAdapter(cfg, controller).(*browserautomation.PlaywrightExtensionAdapter); !ok {
 		t.Fatal("browser adapter is not Playwright Extension")
 	}
-	login := emailautomation.NewPlaywrightRunner(controller)
+	login := emailautomation.NewMCPRunner(emailautomation.MCPRunnerOptions{Browser: controller})
 	var loginBrowser emailautomation.LoginBrowser = login
 	var scriptRunner emailautomation.ScriptRunner = login
 	if loginBrowser != login || scriptRunner != login {
-		t.Fatal("email automation did not share one Playwright runner")
+		t.Fatal("email automation did not share one MCP runner")
 	}
 }

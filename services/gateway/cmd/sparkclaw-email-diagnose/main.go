@@ -30,9 +30,6 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	fs.StringVar(&o.Job, "job", "", "job reference")
 	fs.StringVar(&o.Snapshot, "snapshot", "", "existing Gateway snapshot")
 	fs.StringVar(&postgresEnv, "postgres-env", "", "environment variable containing an existing database connection string")
-	fs.StringVar(&o.Ledger, "ledger", "", "existing ledger.sqlite")
-	fs.StringVar(&o.LedgerPrincipal, "ledger-principal", "", "exact ledger principal")
-	fs.StringVar(&o.LedgerOwner, "ledger-owner", "", "exact ledger owner")
 	fs.StringVar(&o.IndexDirectory, "index-directory", "", "existing product alias/head directory")
 	fs.StringVar(&o.ReleaseManifest, "release-manifest", "", "expected release manifest; not proof of loaded version")
 	fs.Var(&logs, "log", "retained log input; repeat up to 32 times")
@@ -75,9 +72,6 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	return 0
 }
 func main() {
-	if code, handled := emaildiagnostics.RunLedgerGuard(os.Args[1:]); handled {
-		os.Exit(code)
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if os.Getenv(workerEnvironment) == "1" {

@@ -98,18 +98,6 @@ func (c *Controller) CollectPageForOwner(ctx context.Context, ownerID string, re
 	return output, nil
 }
 
-func (r *PlaywrightRunner) CollectPage(ctx context.Context, provider Provider, request ReadRequest) (app.EmailPageResult, error) {
-	if !validPageRequest(request) {
-		return app.EmailPageResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email page request")
-	}
-	input := map[string]any{"discovery": request.Discovery}
-	raw, err := r.runIntakeScript(ctx, provider, request, provider.CollectPage, "collect_page", input)
-	if err != nil {
-		return app.EmailPageResult{}, err
-	}
-	return decodePageResult(raw, provider, request)
-}
-
 func decodePageResult(raw []byte, provider Provider, request ReadRequest) (app.EmailPageResult, error) {
 	invalid := func() (app.EmailPageResult, error) {
 		return app.EmailPageResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email page result")

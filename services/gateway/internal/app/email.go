@@ -149,7 +149,8 @@ type EmailSendRequest struct {
 	SettingVersion              int64
 }
 
-// EmailRuntimeLifecycle binds a send result to its App-CLI task so the
+// EmailRuntimeLifecycle is kept on receipts recorded before App-CLI was
+// retired. It bound a send result to an App-CLI task so the
 // Gateway can acknowledge durable receipt of that exact terminal revision.
 type EmailRuntimeLifecycle struct {
 	OperationID      string `json:"operation_id"`

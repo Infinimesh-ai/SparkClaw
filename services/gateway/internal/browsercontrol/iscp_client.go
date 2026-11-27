@@ -320,9 +320,6 @@ func safeGeneration(value int64) bool { return value > 0 && value <= maxJSSafeIn
 func (*ISCPControllerClient) ValidateToken(context.Context, string, []byte) (ValidationResult, error) {
 	return ValidationResult{}, newError(CodeOperationUnavailable, false, nil)
 }
-func (*ISCPControllerClient) RunScript(context.Context, RunScriptRequest, []byte) (ScriptExecutionResult, error) {
-	return ScriptExecutionResult{}, newError(CodeOperationUnavailable, false, nil)
-}
 func (*ISCPControllerClient) OpenProviderLogin(context.Context, OpenProviderLoginRequest) (OpenProviderLoginResult, error) {
 	return OpenProviderLoginResult{}, newError(CodeOperationUnavailable, false, nil)
 }

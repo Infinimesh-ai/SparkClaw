@@ -2,11 +2,10 @@ package emaildiagnostics
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
-
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 type Selection struct{ Owner, Kind, ID, IdentityKind string }
@@ -52,6 +51,8 @@ func (r *ReadResult) gap(s string) {
 	}
 }
 
+var op3Identity = regexp.MustCompile(`^op3\.(0|[1-9][0-9]{0,14})\.(0|[1-9][0-9]{0,14})\.[0-9a-f]{32}$`)
+
 func sourceSelection(q Selection) string {
 	if q.Owner == "" || q.ID == "" || len(q.Owner) > 1024 || len(q.ID) > 1024 || strings.ContainsAny(q.Owner+q.ID, "\x00\r\n") {
 		return "source_selection_invalid"
@@ -64,7 +65,8 @@ func sourceSelection(q Selection) string {
 			return ""
 		}
 		if q.IdentityKind == "request-key" {
-			if _, _, ok := app.OperationEpoch(q.ID); ok {
+			// App-CLI request keys were op3 identities; Gateway stores the same ID.
+			if op3Identity.MatchString(q.ID) {
 				return ""
 			}
 			return "gateway_identity_mapping_required"

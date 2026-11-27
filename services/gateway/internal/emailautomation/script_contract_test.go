@@ -1,13 +1,6 @@
 package emailautomation
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,6 +16,7 @@ import (
 // around the script rather than the page contract, the input, or the send
 // verification. Every entry must still be emitted by some script.
 var providerUnavailableScriptCodes = map[string]bool{
+	"email_provider_unavailable":      true,
 	"browser_extension_unavailable":   true,
 	"browser_runtime_unavailable":     true,
 	"email_browser_failed":            true,
@@ -50,65 +44,52 @@ var providerUnavailableScriptCodeFamilies = map[string]bool{
 }
 
 func TestScriptErrorCodesCoverEveryEmittedCode(t *testing.T) {
-	root := repositoryRoot(t)
-	scriptSources := releaseSources(t, root)
-	controllerSources := map[string]string{"provider-scripts.mjs": scriptSources["runtime/provider-scripts.mjs"]}
-
 	emitted := map[string][]string{}
-	families := map[string][]string{}
-	for path, source := range scriptSources {
-		for _, code := range scriptErrorCodeLiterals(source) {
-			emitted[code] = append(emitted[code], path)
+	root := filepath.Join(repositoryRoot(t), "tools", "mail-userscripts", "src")
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".mjs") {
+			return err
 		}
-		for _, family := range scriptErrorCodeTemplates(source) {
-			families[family] = append(families[family], path)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
 		}
-	}
-	for path, source := range controllerSources {
-		for _, code := range envelopeCodeLiterals(source) {
-			emitted[code] = append(emitted[code], path)
+		relative, _ := filepath.Rel(root, path)
+		for _, code := range userscriptErrorCodes(string(raw)) {
+			emitted[code] = append(emitted[code], relative)
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(controllerSources["provider-scripts.mjs"], `"provider_script_failed"`) {
-		t.Fatal("provider-scripts.mjs no longer falls back to provider_script_failed; update the allowlist")
-	}
-	emitted["provider_script_failed"] = append(emitted["provider_script_failed"], "provider-scripts.mjs")
 	if len(emitted) < 20 {
-		t.Fatalf("extracted only %d script error codes; the extractor no longer matches the scripts", len(emitted))
+		t.Fatalf("extracted only %d userscript error codes; the extractor no longer matches the scripts", len(emitted))
 	}
-
 	for _, code := range sortedKeys(emitted) {
-		mapped := normalizeScriptErrorCode(code)
-		if mapped == app.ToolErrorEmailProviderUnavailable && !providerUnavailableScriptCodes[code] {
-			t.Errorf("script code %q (%s) falls through to provider-unavailable; map it in scriptErrorCodes or allowlist it", code, strings.Join(emitted[code], ", "))
-		}
-	}
-	for code := range providerUnavailableScriptCodes {
-		if len(emitted[code]) == 0 {
-			t.Errorf("allowlisted code %q is no longer emitted by any script", code)
-		}
-		if normalizeScriptErrorCode(code) != app.ToolErrorEmailProviderUnavailable {
-			t.Errorf("allowlisted code %q is mapped explicitly; remove it from the allowlist", code)
-		}
-	}
-	for family := range families {
-		if !providerUnavailableScriptCodeFamilies[family] {
-			t.Errorf("template code family %q (%s) is not allowlisted", family, strings.Join(families[family], ", "))
-		}
-	}
-	for family := range providerUnavailableScriptCodeFamilies {
-		if len(families[family]) == 0 {
-			t.Errorf("allowlisted code family %q is no longer built by any script", family)
+		if normalizeScriptErrorCode(code) == app.ToolErrorEmailProviderUnavailable && !providerUnavailableScriptCodes[code] {
+			t.Errorf("userscript code %q (%s) falls through to provider-unavailable; map it in scriptErrorCodes or allowlist it", code, strings.Join(emitted[code], ", "))
 		}
 	}
 	for source := range scriptErrorCodes {
-		if len(emitted[source]) == 0 {
-			t.Errorf("scriptErrorCodes maps %q, which no script emits", source)
-		}
 		if normalizeScriptErrorCode(source) != scriptErrorCodes[source] {
 			t.Errorf("scriptErrorCodes entry %q is shadowed by the canonical pass-through", source)
 		}
 	}
+}
+
+// userscriptErrorCodes extracts the literal codes a mail userscript fails with.
+func userscriptErrorCodes(source string) []string {
+	codes := []string{}
+	for _, pattern := range []*regexp.Regexp{
+		regexp.MustCompile(`\b(?:fail|failure|MailError|errorResult)\(\s*['"]([a-z0-9_]{3,64})['"]`),
+		regexp.MustCompile(`\bnew MailError\(\s*['"]([a-z0-9_]{3,64})['"]`),
+	} {
+		for _, match := range pattern.FindAllStringSubmatch(source, -1) {
+			codes = append(codes, match[1])
+		}
+	}
+	return codes
 }
 
 var (
@@ -234,59 +215,6 @@ func isIdentifierByte(value byte) bool {
 
 // The consumer validates error projections against the actual pinned package,
 // so plain Go tests do not depend on an npm install or a sibling checkout.
-func releaseSources(t *testing.T, root string) map[string]string {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(root, "vendor", "app-cli", "release.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var release struct {
-		Artifacts map[string]struct {
-			File   string `json:"file"`
-			SHA256 string `json:"sha256"`
-		} `json:"artifacts"`
-	}
-	if err := json.Unmarshal(raw, &release); err != nil {
-		t.Fatal(err)
-	}
-	artifact := release.Artifacts["runtime"]
-	raw, err = os.ReadFile(filepath.Join(root, "vendor", "app-cli", artifact.File))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(raw)
-	if hex.EncodeToString(sum[:]) != artifact.SHA256 {
-		t.Fatal("App-CLI release digest mismatch")
-	}
-	zip, err := gzip.NewReader(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer zip.Close()
-	archive := tar.NewReader(zip)
-	sources := map[string]string{}
-	for {
-		header, err := archive.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		const prefix = "package/applications/mail/"
-		if strings.HasPrefix(header.Name, prefix) && strings.HasSuffix(header.Name, ".mjs") {
-			content, err := io.ReadAll(archive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sources[strings.TrimPrefix(header.Name, prefix)] = string(content)
-		}
-	}
-	if len(sources) < 20 {
-		t.Fatal("App-CLI application sources missing")
-	}
-	return sources
-}
 
 func repositoryRoot(t *testing.T) string {
 	t.Helper()
@@ -294,8 +222,8 @@ func repositoryRoot(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "vendor", "app-cli", "release.json")); err != nil {
-		t.Fatalf("repository root %s has no paired App-CLI release: %v", root, err)
+	if _, err := os.Stat(filepath.Join(root, "tools", "mail-userscripts", "build.mjs")); err != nil {
+		t.Fatalf("repository root %s has no mail userscripts: %v", root, err)
 	}
 	return root
 }

@@ -262,7 +262,7 @@ func (r *MCPRunner) Send(ctx context.Context, provider Provider, request SendReq
 		return SendResult{}, sendUnknown("envelope_invalid")
 	}
 	if isErrorResult(raw) {
-		failure := playwrightScriptFailure(provider, raw)
+		failure := scriptFailure(provider, raw)
 		if code := ErrorCode(failure); code == app.ToolErrorEmailSendOutcomeUnknown || code == app.ToolErrorEmailScriptInvalidOutput || code == app.ToolErrorEmailProviderUnavailable {
 			// Only a pre-submission refusal proves not_sent; anything else may
 			// have submitted.

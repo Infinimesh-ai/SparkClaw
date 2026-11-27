@@ -390,14 +390,10 @@ type BrowserAutomationAdapterConfig struct {
 	MailScripts          MailScriptsConfig         `json:"mailScripts"`
 }
 
-// MailScriptsConfig selects, per mail operation, the App-CLI runner or the
-// Automation Script MCP runner (docs/app-cli-retirement-automation-script-migration.md).
+// MailScriptsConfig connects Gateway to the Automation Script MCP server
+// that runs the mail userscripts (docs/mail-userscripts-contract.md). Mail
+// browser automation is available once TokenFile is set.
 type MailScriptsConfig struct {
-	// Runner is the default for every operation: "app_cli" or "mcp".
-	Runner string `json:"runner"`
-	// Operations overrides Runner for probe, send, read, discover,
-	// collect_page, enumerate_thread, mark_read, observe and login.
-	Operations map[string]string `json:"operations"`
 	// Endpoint is the Automation Script MCP server in --http mode on loopback.
 	Endpoint string `json:"endpoint"`
 	// TokenFile holds its bearer token; it must be private to the service user.

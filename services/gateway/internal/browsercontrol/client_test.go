@@ -167,93 +167,6 @@ func TestHTTPControllerClientRunsStrictSessionProtocol(t *testing.T) {
 	}
 }
 
-func TestHTTPControllerClientRunsStrictScriptProtocol(t *testing.T) {
-	socketPath := testSocketPath(t)
-	listener, err := net.Listen("unix", socketPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	const secret = "controller-script-secret-token"
-	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/v1/run-script":
-			var input struct {
-				ProfileID            string         `json:"profile_id"`
-				TaskID               string         `json:"task_id"`
-				CredentialGeneration int64          `json:"credential_generation"`
-				Token                string         `json:"token"`
-				Provider             string         `json:"provider"`
-				Operation            string         `json:"operation"`
-				ScriptID             string         `json:"script_id"`
-				Revision             int            `json:"revision"`
-				Input                map[string]any `json:"input"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-				t.Errorf("decode run script: %v", err)
-			}
-			if input.ProfileID != "default" || input.TaskID != "email-script" ||
-				input.CredentialGeneration != 4 || input.Token != secret || input.Provider != "gmail" ||
-				input.Operation != "probe" || input.ScriptID != "gmail.login_probe" || input.Revision != 1 ||
-				input.Input["operation"] != "probe" {
-				t.Errorf("unexpected script request: %#v", input)
-			}
-			_ = json.NewEncoder(w).Encode(ScriptExecutionResult{
-				SchemaVersion: 1, State: "completed", ProfileID: "default", Lane: "cli",
-				Provider: "gmail", Operation: "probe", ScriptID: "gmail.login_probe", Revision: 1,
-				SourceChecksum: `sha256:` + strings.Repeat("c", 64), CredentialGeneration: 4,
-				ControllerGeneration: 9, SessionGeneration: 5,
-				Result: json.RawMessage(`{"schema_version":1,"status":"ready","provider":"gmail"}`),
-				// The exact App-CLI .26+ mail client lifecycle projection.
-				Lifecycle: &ScriptLifecycle{OperationID: "op", TaskID: "task", Status: "completed", TerminalRevision: 4,
-					ResultDigest: strings.Repeat("d", 64), Effect: new(bool)},
-			})
-		case "/v1/open-provider-login":
-			var input struct {
-				ProfileID string `json:"profile_id"`
-				TaskID    string `json:"task_id"`
-				Provider  string `json:"provider"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-				t.Errorf("decode open login: %v", err)
-			}
-			if input.ProfileID != "default" || input.TaskID != "email-login" || input.Provider != "gmail" {
-				t.Errorf("unexpected login request: %#v", input)
-			}
-			_ = json.NewEncoder(w).Encode(OpenProviderLoginResult{
-				SchemaVersion: 1, State: "opened", ProfileID: "default", Provider: "gmail",
-				ControllerGeneration: 9, SessionGeneration: 6,
-			})
-		default:
-			http.NotFound(w, r)
-		}
-	})}
-	go func() { _ = server.Serve(listener) }()
-	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
-
-	client, err := NewHTTPControllerClient(socketPath, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	result, err := client.RunScript(t.Context(), RunScriptRequest{
-		ProfileID: "default", TaskID: "email-script", CredentialGeneration: 4,
-		Provider: "gmail", Operation: "probe", ScriptID: "gmail.login_probe", Revision: 1,
-		Input: map[string]any{"schema_version": 1, "operation": "probe"},
-	}, []byte(secret))
-	if err != nil || result.State != "completed" || result.SessionGeneration != 5 ||
-		result.Lifecycle == nil || result.Lifecycle.Effect == nil || *result.Lifecycle.Effect {
-		t.Fatalf("script result=%#v err=%v", result, err)
-	}
-	opened, err := client.OpenProviderLogin(t.Context(), OpenProviderLoginRequest{
-		ProfileID: "default", TaskID: "email-login", Provider: "gmail",
-	})
-	if err != nil || opened.State != "opened" || opened.SessionGeneration != 6 {
-		t.Fatalf("login result=%#v err=%v", opened, err)
-	}
-}
-
 func serveControllerResponse(t *testing.T, status int, body string) *HTTPControllerClient {
 	t.Helper()
 	socketPath := testSocketPath(t)
@@ -291,17 +204,4 @@ func testSocketPath(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return filepath.Join(dir, "controller.sock")
-}
-
-func TestPageScriptTransportAllowsBoundedBatchReceiptsOnly(t *testing.T) {
-	for _, operation := range []string{"capture", "collect_page"} {
-		t.Run(operation, func(t *testing.T) {
-			raw, _ := json.Marshal(ScriptExecutionResult{SchemaVersion: 1, State: "completed", ProfileID: "default", Lane: "cli", Provider: "gmail", Operation: operation, ScriptID: "gmail." + operation, Revision: 1, SourceChecksum: "sha256:" + strings.Repeat("a", 64), CredentialGeneration: 1, ControllerGeneration: 1, SessionGeneration: 1, Result: json.RawMessage(`{"receipts":"` + strings.Repeat("x", 100<<10) + `"}`)})
-			client := serveControllerResponse(t, 200, string(raw))
-			_, err := client.RunScript(t.Context(), RunScriptRequest{ProfileID: "default", Provider: "gmail", Operation: operation, ScriptID: "gmail." + operation, Revision: 1, CredentialGeneration: 1, Input: map[string]any{}}, nil)
-			if (err == nil) != (operation == "collect_page") {
-				t.Fatalf("%s transport: %v", operation, err)
-			}
-		})
-	}
 }

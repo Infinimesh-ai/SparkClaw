@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -65,19 +65,34 @@ func pageWireBytes(t *testing.T, wire map[string]any) []byte {
 func TestCollectPageRunnerBindsSingleTimelineScriptWithoutPageAck(t *testing.T) {
 	provider, _ := DefaultRegistry().Get("gmail")
 	request := pageRequest()
-	browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: pageWireBytes(t, pageWire(t))}}
-	output, err := NewPlaywrightRunner(browser).CollectPage(t.Context(), provider, request)
+	now := time.Now().UTC()
+	browser := newMailFixture(t, provider.ID, &now)
+	wire := pageWire(t)
+	var input map[string]any
+	browser.handle = func(_ string, params map[string]any, save func(int, []byte) pageOriginal) any {
+		input = params
+		target := app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "message", ProviderSelectionID: "selection", Folder: "inbox"}
+		message := pageMessage{AccountAddress: target.AccountAddress, ProviderMessageID: target.ProviderMessageID, ProviderSelectionID: target.ProviderSelectionID, Folder: target.Folder}
+		return map[string]any{"schema_version": 1, "provider": "gmail", "account_address": target.AccountAddress, "discovery": wire["discovery"],
+			"captures": []any{map[string]any{"target": target, "message": message, "original": save(0, []byte(testEML))}}, "failures": []any{}}
+	}
+	output, err := browser.runner.CollectPage(t.Context(), provider, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(browser.requests) != 1 || browser.requests[0].Operation != "collect_page" || browser.requests[0].ScriptID != provider.CollectPage.ID || len(output.Captures) != 1 {
-		t.Fatal("page did not use one collect script")
+	if browser.count("collect_page") != 1 || len(browser.handlers()) != 1 || len(output.Captures) != 1 {
+		t.Fatalf("page did not use one collect script: %v", browser.handlers())
 	}
-	if input := browser.requests[0].Input.(map[string]any); input["ack_page_id"] != nil || input["discovery"] != request.Discovery {
-		t.Fatal("timeline gained a page acknowledgement or lost discovery binding")
+	var discovery map[string]any
+	raw, _ := json.Marshal(request.Discovery)
+	if err := json.Unmarshal(raw, &discovery); err != nil {
+		t.Fatal(err)
+	}
+	if _, ack := input["ack_page_id"]; ack || !reflect.DeepEqual(input["discovery"], discovery) {
+		t.Fatalf("timeline gained a page acknowledgement or lost discovery binding: %v", input)
 	}
 	if capture := output.Captures[0].Result; capture.BrowserCredentialGeneration != 7 || capture.ScriptRevision != provider.CollectPage.Revision {
-		t.Fatal("receipt omitted actual script binding")
+		t.Fatalf("receipt omitted actual script binding: %+v", capture)
 	}
 	if provider.CollectPage.Timeout != 30*time.Minute {
 		t.Fatal("page budget differs from Controller contract")
@@ -147,8 +162,9 @@ func TestCollectPageRejectsUnboundRequestsBeforeBrowser(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			request := pageRequest()
 			mutate(&request)
-			browser := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, CredentialGeneration: 7}}
-			if _, err := NewPlaywrightRunner(browser).CollectPage(t.Context(), provider, request); err == nil || len(browser.requests) != 0 {
+			now := time.Now().UTC()
+			browser := newMailFixture(t, provider.ID, &now)
+			if _, err := browser.runner.CollectPage(t.Context(), provider, request); err == nil || len(browser.handlers()) != 0 {
 				t.Fatalf("unbound request reached browser: %v", err)
 			}
 		})

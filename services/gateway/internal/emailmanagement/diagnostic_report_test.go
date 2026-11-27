@@ -13,13 +13,14 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 // This runs the actual standalone command against a reopened product fixture.
 // No diagnostic entry has a Service, Browser, Store constructor or mutation API.
-func TestReadOnlyReportPreservesRejectedACKAndUnknownAfterRestart(t *testing.T) {
+// Gateway-ledger sends carry no App-CLI lifecycle, so neither attempt has an
+// acknowledgement to report.
+func TestReadOnlyReportPreservesRejectedAndUnknownAfterRestart(t *testing.T) {
 	dir := t.TempDir()
 	state := filepath.Join(dir, "state.json")
 	repo, err := store.NewFileStore(state)
@@ -34,14 +35,14 @@ func TestReadOnlyReportPreservesRejectedACKAndUnknownAfterRestart(t *testing.T) 
 		return box
 	}
 	box := bind("owner-a", app.EmailProviderQQMail)
-	browser := &rejectingComposeBrowser{lifecycleComposeBrowser: &lifecycleComposeBrowser{composeFixture: &composeFixture{intakeFixture: &intakeFixture{}}, state: browsercontrol.EpochState{Generation: 1, OpenEpoch: 4}, ackError: errors.New("ACK unavailable")}, code: -21101, reason: "PROVIDER_PARAMETER_REJECTED"}
+	browser := &rejectingComposeBrowser{composeFixture: &composeFixture{intakeFixture: &intakeFixture{}}, code: -21101, reason: "PROVIDER_PARAMETER_REJECTED"}
 	s := &Service{repository: repo, browser: browser}
 	d, err := s.SaveDraft(t.Context(), "owner-a", store.EmailDraft{ID: "same-private-draft", MailboxID: box.ID, To: []string{"recipient@example.test"}, Subject: "private-subject", Body: "private-body"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d, err = s.SendDraft(t.Context(), "owner-a", d.ID, d.Version, "rejected-key")
-	if err != nil || d.State != "failed" || d.Receipt.Lifecycle.Acknowledged {
+	if err != nil || d.State != "failed" || d.Receipt == nil || d.Receipt.NotSent == nil || d.Receipt.Lifecycle != nil {
 		t.Fatalf("rejection fixture: %s %v", d.State, err)
 	}
 	otherBox := bind("owner-b", app.EmailProviderGmail)
@@ -75,7 +76,7 @@ func TestReadOnlyReportPreservesRejectedACKAndUnknownAfterRestart(t *testing.T) 
 		t.Fatalf("read-only report command unavailable: %v\n%s", err, out)
 	}
 	for range 2 {
-		for _, tc := range []struct{ owner, state, ack, recovery string }{{"owner-a", "failed", "pending", "existing_maintenance_ack_eligible"}, {"owner-b", "unknown", "incomplete", "inspect_without_resend"}} {
+		for _, tc := range []struct{ owner, state, ack, recovery string }{{"owner-a", "failed", "incomplete", "inspect_without_resend"}, {"owner-b", "unknown", "incomplete", "inspect_without_resend"}} {
 			cmd := exec.CommandContext(ctx, binary, "--owner", tc.owner, "--draft", d.ID, "--snapshot", state, "--format", "json")
 			out, err := cmd.Output()
 			if err != nil {
@@ -118,7 +119,7 @@ func TestReadOnlyReportPreservesRejectedACKAndUnknownAfterRestart(t *testing.T) 
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("diagnosis created source files: %v %v", entries, err)
 	}
-	if browser.sends != 1 || len(browser.acks) != 0 || unknownBrowser.sends != 1 {
+	if browser.sends != 1 || unknownBrowser.sends != 1 {
 		t.Fatal("diagnosis executed business actions")
 	}
 	other.repository = reopened
@@ -132,7 +133,7 @@ func TestReadOnlyReportPreservesRejectedACKAndUnknownAfterRestart(t *testing.T) 
 		t.Fatal("unknown resent")
 	}
 	rows, err := reopened.ListEmailDrafts(t.Context(), "owner-a", d.ID)
-	if err != nil || len(rows) != 1 || rows[0].Receipt.Lifecycle.Acknowledged || !strings.EqualFold(rows[0].State, "failed") {
-		t.Fatal("diagnosis acknowledged durable rejection")
+	if err != nil || len(rows) != 1 || rows[0].Receipt == nil || rows[0].Receipt.NotSent == nil || !strings.EqualFold(rows[0].State, "failed") {
+		t.Fatal("diagnosis changed durable rejection")
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 )
 
 var mailLocatorPattern = regexp.MustCompile(`^[A-Za-z0-9_+=:./~-]+$`)
@@ -82,43 +81,6 @@ func (c *Controller) DiscoverForOwner(ctx context.Context, ownerID string, reque
 	digest := sha256.Sum256([]byte(ownerID))
 	request.OwnerScope = hex.EncodeToString(digest[:])
 	return c.runner.Discover(ctx, provider, request)
-}
-
-func (r *PlaywrightRunner) Discover(ctx context.Context, provider Provider, request ReadRequest) (app.EmailDiscoveryResult, error) {
-	invalid := func() (app.EmailDiscoveryResult, error) {
-		return app.EmailDiscoveryResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email discovery result")
-	}
-	if request.Provider != provider.ID || request.Account != app.EmailAccountDefault || request.Target != nil || request.SentMatch != nil || request.BrowserCredentialGeneration == 0 ||
-		request.ProbeRevision != provider.Probe.Revision || request.ScriptRevision != provider.Discover.Revision || !scopeDigestPattern.MatchString(request.OwnerScope) || !invocationIDPattern.MatchString(request.InvocationID) {
-		return app.EmailDiscoveryResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid discovery binding")
-	}
-	if d := request.Discovery; d != nil {
-		if d.Lane != "recent_inbound" || !validMailTarget(app.EmailCaptureTarget{AccountAddress: d.AccountAddress, ProviderMessageID: "check", ProviderSelectionID: "check"}) ||
-			d.IntervalStart.IsZero() || !d.IntervalStart.Before(d.IntervalEnd) || !validIntakeLimit(d.Limit) || !validContinuation(d.Continuation) {
-			return app.EmailDiscoveryResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email discovery interval")
-		}
-	}
-	generation, err := r.credentialGeneration(ctx, request.BrowserCredentialGeneration)
-	if err != nil {
-		return app.EmailDiscoveryResult{}, err
-	}
-	ctx, cancel := scriptContext(ctx, provider.Discover)
-	defer cancel()
-	input := map[string]any{"schema_version": 1, "operation": "discover", "invocation_id": request.InvocationID, "provider": provider.ID, "account": request.Account, "owner_scope": request.OwnerScope}
-	if request.Discovery != nil {
-		input["discovery"] = request.Discovery
-	}
-	result, err := r.runScript(ctx, browsercontrol.RunScriptRequest{TaskID: request.InvocationID, CredentialGeneration: generation, Provider: provider.ID, Operation: "discover", ScriptID: provider.Discover.ID, Revision: provider.Discover.Revision, Input: input})
-	if err != nil {
-		return app.EmailDiscoveryResult{}, mapPlaywrightError(err, false)
-	}
-	if result.State == "failed" {
-		return app.EmailDiscoveryResult{}, playwrightScriptFailure(provider, result.Result)
-	}
-	if result.State != "completed" || result.CredentialGeneration != generation {
-		return invalid()
-	}
-	return decodeDiscoveryResult(result.Result, provider, request, maxScriptOutputBytes)
 }
 
 func decodeDiscoveryResult(raw []byte, provider Provider, request ReadRequest, maxBytes int) (app.EmailDiscoveryResult, error) {

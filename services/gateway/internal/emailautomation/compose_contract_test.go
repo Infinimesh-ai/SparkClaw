@@ -1,9 +1,7 @@
 package emailautomation
 
 import (
-	"encoding/json"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"strings"
 	"testing"
 )
@@ -39,19 +37,18 @@ func TestManagedComposeRunnerPreservesNativeReplyWire(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw, _ := json.Marshal(map[string]any{"schema_version": 1, "status": "sent", "provider": provider.ID, "recipient_digest": digest, "provider_message_id": "sent-native"})
-			controller := &fakePlaywrightController{status: browsercontrol.Status{Configured: true, State: app.IntegrationStateReady, CredentialGeneration: 7}, result: browsercontrol.ScriptExecutionResult{State: "completed", CredentialGeneration: 7, Result: raw}}
-			result, err := NewPlaywrightRunner(controller).Send(t.Context(), provider, request)
+			fake, runner, _, _ := newTestMCPRunner(t, provider.ID)
+			var input map[string]any
+			fake.handle = func(_ string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+				input = params
+				return map[string]any{"schema_version": 1, "status": "sent", "provider": provider.ID, "recipient_digest": managedRecipientDigest(request.To, request.CC), "provider_message_id": "sent-native"}
+			}
+			result, err := runner.Send(withMailSend(t.Context(), "owner", ""), provider, request)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.ProviderMessageID != "sent-native" {
-				t.Fatal("lost native identity")
-			}
-			payload, _ := json.Marshal(controller.requests[0].Input)
-			var input map[string]any
-			if json.Unmarshal(payload, &input) != nil {
-				t.Fatal("invalid payload")
+			if result.ProviderMessageID != "sent-native" || result.RecipientDigest != digest || fake.count("send") != 1 {
+				t.Fatalf("lost native identity: %+v", result)
 			}
 			if input["mode"] != "reply" || input["account_address"] != "owner@example.test" || input["reply_target"].(map[string]any)["provider_message_id"] != "native" {
 				t.Fatal("native reply binding not on wire")

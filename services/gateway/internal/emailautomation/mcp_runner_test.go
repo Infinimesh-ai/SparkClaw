@@ -43,6 +43,9 @@ type fakeExtension struct {
 	unregistered bool
 	reloads      int
 	noStorage    bool
+	// extra lists further providers with a granted tab of their own; the
+	// envelope names the provider the call's params name.
+	extra []string
 }
 
 func newFakeExtension(t *testing.T, provider string) (*fakeExtension, *MailScriptHost) {
@@ -106,9 +109,11 @@ func (f *fakeExtension) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(request.ID), "result": result})
 }
 
-func (f *fakeExtension) origin() string {
-	return map[string]string{app.EmailProviderGmail: "https://mail.google.com", app.EmailProviderQQMail: "https://wx.mail.qq.com", app.EmailProviderOutlook: "https://outlook.live.com"}[f.provider]
+func providerOrigin(provider string) string {
+	return map[string]string{app.EmailProviderGmail: "https://mail.google.com", app.EmailProviderQQMail: "https://wx.mail.qq.com", app.EmailProviderOutlook: "https://outlook.live.com"}[provider]
 }
+
+func (f *fakeExtension) origin() string { return providerOrigin(f.provider) }
 
 func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 	f.mu.Lock()
@@ -118,7 +123,11 @@ func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 	}
 	switch name {
 	case "tabs_list":
-		return map[string]any{"tabs": []any{map[string]any{"tabId": 7, "url": f.origin() + "/mail/u/0/", "title": "mail"}}}, false
+		tabs := []any{map[string]any{"tabId": 7, "url": f.origin() + "/mail/u/0/", "title": "mail"}}
+		for index, provider := range f.extra {
+			tabs = append(tabs, map[string]any{"tabId": 8 + index, "url": providerOrigin(provider) + "/mail/", "title": "mail"})
+		}
+		return map[string]any{"tabs": tabs}, false
 	case "tab_reload":
 		f.reloads++
 		f.unregistered = false
@@ -159,7 +168,11 @@ func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 			return pageOriginal{FileID: "file-" + callID, Path: path, Size: int64(len(raw)), SHA256: digestBytes(raw), MimeType: "message/rfc822"}
 		}
 		if value := f.handle(handler, params, save); value != nil {
-			envelope, _ := json.Marshal(map[string]any{"envelope": 1, "script_revision": f.revision, "provider": f.provider, "operation": handler, "result": value})
+			provider := f.provider
+			if named, ok := params["provider"].(string); ok && named != "" {
+				provider = named
+			}
+			envelope, _ := json.Marshal(map[string]any{"envelope": 1, "script_revision": f.revision, "provider": provider, "operation": handler, "result": value})
 			entry.Value, entry.Status = envelope, "completed"
 		}
 		f.calls[callID] = entry
@@ -201,9 +214,46 @@ func (f *fakeExtension) count(handler string) int {
 	return f.handled[handler]
 }
 
-type fakeMailBrowser struct{ generation int64 }
+// handlers lists the handler of every dispatched call, in dispatch order.
+func (f *fakeExtension) handlers() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, 0, len(f.order))
+	for _, id := range f.order {
+		out = append(out, f.calls[id].Handler)
+	}
+	return out
+}
+
+// last is the handler of the most recent dispatched call.
+func (f *fakeExtension) last() string {
+	handlers := f.handlers()
+	if len(handlers) == 0 {
+		return ""
+	}
+	return handlers[len(handlers)-1]
+}
+
+// mailBrowserState is a browser-control credential status a test can change
+// between calls; onStatus runs before each read.
+type mailBrowserState struct {
+	status   browsercontrol.Status
+	onStatus func()
+}
+
+type fakeMailBrowser struct {
+	generation int64
+	// state, when set, replaces the fixed generation.
+	state *mailBrowserState
+}
 
 func (b fakeMailBrowser) Status(context.Context) browsercontrol.Status {
+	if b.state != nil {
+		if b.state.onStatus != nil {
+			b.state.onStatus()
+		}
+		return b.state.status
+	}
 	return browsercontrol.Status{Configured: true, CredentialGeneration: b.generation}
 }
 
@@ -213,6 +263,11 @@ func (b fakeMailBrowser) AcquireSession(context.Context, string, time.Duration, 
 
 func newTestMCPRunner(t *testing.T, provider string) (*fakeExtension, *MCPRunner, *store.MemoryStore, string) {
 	t.Helper()
+	return newTestMCPRunnerWithBrowser(t, provider, fakeMailBrowser{generation: 7})
+}
+
+func newTestMCPRunnerWithBrowser(t *testing.T, provider string, browser mailBrowser) (*fakeExtension, *MCPRunner, *store.MemoryStore, string) {
+	t.Helper()
 	fake, host := newFakeExtension(t, provider)
 	// The capture root must be its own real path (macOS temp dirs are links).
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -220,9 +275,34 @@ func newTestMCPRunner(t *testing.T, provider string) (*fakeExtension, *MCPRunner
 		t.Fatal(err)
 	}
 	st := store.NewMemoryStore()
-	runner := NewMCPRunner(MCPRunnerOptions{Host: host, Browser: fakeMailBrowser{generation: 7}, WorkspaceRoot: root, Ledger: st})
+	runner := NewMCPRunner(MCPRunnerOptions{Host: host, Browser: browser, WorkspaceRoot: root, Ledger: st})
 	t.Cleanup(func() { _ = runner.Close() })
 	return fake, runner, st, root
+}
+
+// defaultMailResult answers a probe as ready and a send as sent to the
+// recipients in its params, as a healthy provider page does.
+func defaultMailResult(handler string, params map[string]any) any {
+	provider, _ := params["provider"].(string)
+	switch handler {
+	case "probe":
+		return map[string]any{"schema_version": 1, "status": "ready", "provider": provider, "account_hint": "a***@gmail.com"}
+	case "send":
+		message, _ := params["message"].(map[string]any)
+		return map[string]any{"schema_version": 1, "status": "sent", "provider": provider, "recipient_digest": managedRecipientDigest(stringList(message["to"]), stringList(message["cc"]))}
+	}
+	return nil
+}
+
+func stringList(value any) []string {
+	out := []string{}
+	items, _ := value.([]any)
+	for _, item := range items {
+		if text, ok := item.(string); ok {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 const testEML = "From: Sender <sender@example.test>\r\nTo: owner@example.test\r\nSubject: Hello\r\nDate: Mon, 07 Sep 2026 10:00:00 +0800\r\nMessage-ID: <m1@example.test>\r\n\r\nbody\r\n"
@@ -556,22 +636,5 @@ func TestAttachmentServerOverUnixSocket(t *testing.T) {
 	response.Body.Close()
 	if response.StatusCode != http.StatusOK || string(body) != "abc" {
 		t.Fatalf("status=%d body=%q", response.StatusCode, body)
-	}
-}
-
-func TestResolveAdoptsAnAppCLISendOnceSendsUseTheLedger(t *testing.T) {
-	_, runner, st, _ := newTestMCPRunner(t, app.EmailProviderQQMail)
-	selecting, err := NewSelectingRunner(NewPlaywrightRunner(nil), runner, func(string) string { return RunnerMCP })
-	if err != nil {
-		t.Fatal(err)
-	}
-	controller := NewController(st, DefaultRegistry(), selecting, selecting)
-	status, err := controller.ResolveSendForOwner(t.Context(), "owner", app.EmailProviderQQMail, "op3.1.38.31a8d4290e2055638a14376dd61a3fc8", "accept_unknown")
-	if err != nil || status != "resolved" {
-		t.Fatalf("status=%s err=%v", status, err)
-	}
-	row, found, _ := st.GetEmailSendOperation(t.Context(), "owner", "op3.1.38.31a8d4290e2055638a14376dd61a3fc8")
-	if !found || row.State != store.EmailSendUnknown || row.Resolution != "accept_unknown" || row.Reason != "adopted_from_app_cli" {
-		t.Fatalf("row = %+v", row)
 	}
 }

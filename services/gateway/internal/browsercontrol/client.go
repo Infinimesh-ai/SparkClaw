@@ -25,7 +25,6 @@ type ControllerClient interface {
 	Acquire(context.Context, AcquireRequest, []byte) (SessionLease, error)
 	Execute(context.Context, ExecuteRequest) (ExecutionResult, error)
 	Release(context.Context, ReleaseRequest) (ReleaseResult, error)
-	RunScript(context.Context, RunScriptRequest, []byte) (ScriptExecutionResult, error)
 	OpenProviderLogin(context.Context, OpenProviderLoginRequest) (OpenProviderLoginResult, error)
 }
 
@@ -36,8 +35,6 @@ type Versions struct {
 	BrowserChannel    string `json:"browser_channel,omitempty"`
 	CLI               string `json:"cli,omitempty"`
 	CLIVersion        string `json:"cli_version,omitempty"`
-	AppCLI            string `json:"app_cli,omitempty"`
-	BrowserHost       string `json:"browser_host,omitempty"`
 }
 
 type ValidationResult struct {
@@ -104,35 +101,6 @@ type ReleaseResult struct {
 	ProfileID            string `json:"profile_id"`
 	ControllerGeneration int64  `json:"controller_generation"`
 	SessionGeneration    int64  `json:"session_generation"`
-}
-
-type RunScriptRequest struct {
-	ProfileID            string
-	TaskID               string
-	CredentialGeneration int64
-	Provider             string
-	Operation            string
-	ScriptID             string
-	Revision             int
-	Input                any
-	WaitTimeoutMS        int64
-}
-
-type ScriptExecutionResult struct {
-	SchemaVersion        int              `json:"schema_version"`
-	State                string           `json:"state"`
-	ProfileID            string           `json:"profile_id"`
-	Lane                 string           `json:"lane"`
-	Provider             string           `json:"provider"`
-	Operation            string           `json:"operation"`
-	ScriptID             string           `json:"script_id"`
-	Revision             int              `json:"revision"`
-	SourceChecksum       string           `json:"source_checksum"`
-	CredentialGeneration int64            `json:"credential_generation"`
-	ControllerGeneration int64            `json:"controller_generation"`
-	SessionGeneration    int64            `json:"session_generation"`
-	Result               json.RawMessage  `json:"result"`
-	Lifecycle            *ScriptLifecycle `json:"lifecycle,omitempty"`
 }
 
 type OpenProviderLoginRequest struct {
@@ -262,45 +230,6 @@ func (c *HTTPControllerClient) Release(ctx context.Context, input ReleaseRequest
 	if result.SchemaVersion != 1 || result.State != "released" || result.ProfileID != input.ProfileID ||
 		result.ControllerGeneration != input.ControllerGeneration || result.SessionGeneration != input.SessionGeneration {
 		return ReleaseResult{}, invalidControllerResponse()
-	}
-	return result, nil
-}
-
-func (c *HTTPControllerClient) RunScript(ctx context.Context, input RunScriptRequest, token []byte) (ScriptExecutionResult, error) {
-	payload := struct {
-		ProfileID            string `json:"profile_id"`
-		TaskID               string `json:"task_id"`
-		CredentialGeneration int64  `json:"credential_generation"`
-		Token                string `json:"token"`
-		Provider             string `json:"provider"`
-		Operation            string `json:"operation"`
-		ScriptID             string `json:"script_id"`
-		Revision             int    `json:"revision"`
-		Input                any    `json:"input"`
-		WaitTimeoutMS        int64  `json:"wait_timeout_ms,omitempty"`
-	}{
-		ProfileID: input.ProfileID, TaskID: input.TaskID,
-		CredentialGeneration: input.CredentialGeneration, Token: string(token),
-		Provider: input.Provider, Operation: input.Operation, ScriptID: input.ScriptID,
-		Revision: input.Revision, Input: input.Input, WaitTimeoutMS: input.WaitTimeoutMS,
-	}
-	var result ScriptExecutionResult
-	maximum := int64(maxControllerResponseBytes)
-	if input.Operation == "collect_page" {
-		maximum = 2 << 20 // bounded page receipts plus the Controller envelope
-	}
-	if err := c.postJSON(ctx, "/v1/run-script", payload, maximum, &result); err != nil {
-		return ScriptExecutionResult{}, err
-	}
-	if result.SchemaVersion != 1 || result.State != "completed" && result.State != "failed" ||
-		result.ProfileID != input.ProfileID || result.Lane != "cli" ||
-		result.Provider != input.Provider || result.Operation != input.Operation ||
-		result.ScriptID != input.ScriptID || result.Revision != input.Revision ||
-		!sourceChecksumPattern.MatchString(result.SourceChecksum) ||
-		result.CredentialGeneration != input.CredentialGeneration ||
-		result.ControllerGeneration <= 0 || result.SessionGeneration <= 0 ||
-		len(result.Result) == 0 || !json.Valid(result.Result) {
-		return ScriptExecutionResult{}, invalidControllerResponse()
 	}
 	return result, nil
 }

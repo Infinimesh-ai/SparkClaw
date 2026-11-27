@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 )
 
 var scopeDigestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -88,66 +87,6 @@ func (c *Controller) ReadForOwner(ctx context.Context, ownerID string, request R
 		return ReadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Email capture files could not be verified")
 	}
 	return result, nil
-}
-
-func (r *PlaywrightRunner) Read(ctx context.Context, provider Provider, request ReadRequest) (ReadResult, error) {
-	if err := validateSentRead(request); err != nil {
-		return ReadResult{}, err
-	}
-	if request.SentMatch != nil && !app.ValidEmailSentMatchAddress(request.AccountAddress) {
-		return ReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Sent account binding is missing")
-	}
-	script, operation := provider.Read, "read"
-	if request.Target != nil {
-		script, operation = provider.Capture, "capture"
-		if !validMailTarget(*request.Target) {
-			return ReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Email target is invalid")
-		}
-	}
-	if request.Provider != provider.ID || request.Account != app.EmailAccountDefault || request.BrowserCredentialGeneration == 0 ||
-		request.ProbeRevision != provider.Probe.Revision || request.ScriptRevision != script.Revision ||
-		!invocationIDPattern.MatchString(request.InvocationID) || !scopeDigestPattern.MatchString(request.OwnerScope) {
-		return ReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Email capture binding is invalid")
-	}
-	generation, err := r.credentialGeneration(ctx, request.BrowserCredentialGeneration)
-	if err != nil {
-		return ReadResult{}, err
-	}
-	input := struct {
-		SchemaVersion  int                     `json:"schema_version"`
-		Operation      string                  `json:"operation"`
-		InvocationID   string                  `json:"invocation_id"`
-		Provider       string                  `json:"provider"`
-		Account        string                  `json:"account"`
-		OwnerScope     string                  `json:"owner_scope"`
-		Target         *app.EmailCaptureTarget `json:"target,omitempty"`
-		SentMatch      *app.EmailSentMatch     `json:"sent_match,omitempty"`
-		AccountAddress string                  `json:"account_address,omitempty"`
-	}{1, operation, request.InvocationID, provider.ID, app.EmailAccountDefault, request.OwnerScope, request.Target, request.SentMatch, ""}
-	if request.SentMatch != nil {
-		input.AccountAddress = request.AccountAddress
-	}
-	ctx, cancel := scriptContext(ctx, script)
-	defer cancel()
-	result, err := r.runScript(ctx, browsercontrol.RunScriptRequest{
-		TaskID: request.InvocationID, CredentialGeneration: generation, Provider: provider.ID,
-		Operation: operation, ScriptID: script.ID, Revision: script.Revision, Input: input,
-	})
-	if err != nil {
-		return ReadResult{}, mapPlaywrightError(err, false)
-	}
-	if result.State == "failed" {
-		return ReadResult{}, playwrightScriptFailure(provider, result.Result)
-	}
-	if result.State != "completed" || result.CredentialGeneration != generation {
-		return ReadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Email capture script returned an invalid receipt")
-	}
-	if request.SentMatch != nil {
-		if _, err := r.credentialGeneration(ctx, request.BrowserCredentialGeneration); err != nil {
-			return ReadResult{}, err
-		}
-	}
-	return decodeReadReceipt(result.Result, provider, request, generation, script)
 }
 
 func decodeReadReceipt(raw []byte, provider Provider, request ReadRequest, generation int64, script Script) (ReadResult, error) {

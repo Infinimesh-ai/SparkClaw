@@ -24,7 +24,7 @@ func TestMappedSendErrorRetainsSafeCauseWithoutChangingPublicError(t *testing.T)
 		{&browsercontrol.Error{Code: "secret@example.test"}, app.ToolErrorEmailProviderUnavailable, "unclassified", "browser_control"},
 	} {
 		t.Run(tc.cause, func(t *testing.T) {
-			err := mapPlaywrightError(tc.err, true)
+			err := mapBrowserError(tc.err, true)
 			if ErrorCode(err) != tc.public {
 				t.Fatalf("public behavior changed: %v", err)
 			}
@@ -47,7 +47,7 @@ func TestScriptFailurePreservesKnownCodeButNotArbitraryProviderText(t *testing.T
 	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
 	for _, tc := range []struct{ raw, want string }{{"email_attachment_upload_failed", "email_attachment_upload_failed"}, {"private_subject_body", "unclassified"}} {
 		raw := []byte(`{"schema_version":1,"status":"error","provider":"gmail","code":"` + tc.raw + `"}`)
-		err := playwrightScriptFailure(provider, raw)
+		err := scriptFailure(provider, raw)
 		d, ok := err.(diagnosticCarrier)
 		if !ok {
 			t.Fatal("script mapping discarded cause")

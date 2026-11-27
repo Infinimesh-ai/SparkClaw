@@ -1,0 +1,159 @@
+package emailautomation
+
+import (
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+)
+
+// AttachmentServer exposes staged send attachments to the page on a loopback
+// listener (contract §7). Each URL carries a single-use token bound to its
+// operation and index, and expires with the operation.
+type AttachmentServer struct {
+	mu       sync.Mutex
+	listener net.Listener
+	server   *http.Server
+	grants   map[string]*attachmentGrant
+	now      func() time.Time
+}
+
+type attachmentGrant struct {
+	operationID string
+	index       int
+	token       string
+	path        string
+	size        int64
+	expires     time.Time
+	used        bool
+}
+
+type attachmentRef struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	SHA256    string `json:"sha256"`
+	URL       string `json:"url"`
+}
+
+func NewAttachmentServer() *AttachmentServer {
+	return &AttachmentServer{grants: map[string]*attachmentGrant{}, now: time.Now}
+}
+
+func (s *AttachmentServer) start() error {
+	if s.listener != nil {
+		return nil
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	s.listener = listener
+	s.server = &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = s.server.Serve(listener) }()
+	return nil
+}
+
+// Close stops the listener; outstanding grants become unusable.
+func (s *AttachmentServer) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.grants = map[string]*attachmentGrant{}
+	if s.server == nil {
+		return nil
+	}
+	err := s.server.Close()
+	s.server, s.listener = nil, nil
+	return err
+}
+
+// Grant publishes attachments for one operation and returns their contract
+// references and a revoke function that the caller defers.
+func (s *AttachmentServer) Grant(operationID string, attachments []app.EmailSendAttachment, ttl time.Duration) ([]attachmentRef, func(), error) {
+	if len(attachments) == 0 {
+		return nil, func() {}, nil
+	}
+	if s == nil || !invocationIDPattern.MatchString(operationID) {
+		return nil, func() {}, errors.New("attachment endpoint is unavailable")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.start(); err != nil {
+		return nil, func() {}, err
+	}
+	port := s.listener.Addr().(*net.TCPAddr).Port
+	refs := make([]attachmentRef, 0, len(attachments))
+	keys := make([]string, 0, len(attachments))
+	for index, attachment := range attachments {
+		grant := &attachmentGrant{operationID: operationID, index: index, token: randomHex(32), path: attachment.StagedPath, size: attachment.SizeBytes, expires: s.now().Add(ttl)}
+		key := operationID + "/" + strconv.Itoa(index)
+		s.grants[key] = grant
+		keys = append(keys, key)
+		refs = append(refs, attachmentRef{Name: attachment.Name, SizeBytes: attachment.SizeBytes, SHA256: attachment.SHA256,
+			URL: fmt.Sprintf("http://127.0.0.1:%d/mail-attachments/%s/%d?token=%s", port, operationID, index, grant.token)})
+	}
+	revoke := func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, key := range keys {
+			delete(s.grants, key)
+		}
+	}
+	return refs, revoke, nil
+}
+
+func (s *AttachmentServer) take(operationID string, index int, token string) (*attachmentGrant, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	grant := s.grants[operationID+"/"+strconv.Itoa(index)]
+	if grant == nil || grant.used || s.now().After(grant.expires) || subtle.ConstantTimeCompare([]byte(grant.token), []byte(token)) != 1 {
+		return nil, false
+	}
+	grant.used = true
+	return grant, true
+}
+
+func (s *AttachmentServer) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/mail-attachments/"), "/")
+	if !strings.HasPrefix(r.URL.Path, "/mail-attachments/") || len(parts) != 2 {
+		http.NotFound(w, r)
+		return
+	}
+	index, err := strconv.Atoi(parts[1])
+	if err != nil || index < 0 || index >= app.EmailSendMaxAttachments {
+		http.NotFound(w, r)
+		return
+	}
+	grant, ok := s.take(parts[0], index, r.URL.Query().Get("token"))
+	if !ok {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	file, err := os.Open(grant.path)
+	if err != nil {
+		http.Error(w, "unavailable", http.StatusGone)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != grant.size {
+		http.Error(w, "changed", http.StatusConflict)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.Copy(w, file)
+}

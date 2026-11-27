@@ -44,6 +44,7 @@ type gatewayServices struct {
 	integrations      *integrationconfig.Controller
 	browserControl    *browsercontrol.Service
 	browserClient     *browsercontrol.HTTPControllerClient
+	mailRunner        *emailautomation.MCPRunner
 }
 
 func newGatewayServices(
@@ -82,7 +83,10 @@ func newGatewayServices(
 	}
 	browserControl := browsercontrol.New(vault, browserClient, extensionConfig.ProfileID)
 	emailRegistry := emailautomation.DefaultRegistry()
-	emailRunner := emailautomation.NewPlaywrightRunner(browserControl)
+	emailRunner, observerTransport, mailRunner, err := newEmailRunner(cfg, st, browserControl)
+	if err != nil {
+		return nil, err
+	}
 	emailController := emailautomation.NewController(
 		st,
 		emailRegistry,
@@ -92,7 +96,7 @@ func newGatewayServices(
 	emailController.WithCaptureWorkspaceRoot(cfg.Workspaces.DefaultRoot)
 	emailController.WithSendAdmissionReuse(time.Duration(extensionConfig.MailSendLoginReuseSeconds) * time.Second)
 	warnDivergentEmailWorkspace(cfg.Workspaces.DefaultRoot)
-	emailManagement, err := emailmanagement.New(st, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models), tools, emailmanagement.Options{WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: browserControl, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake)})
+	emailManagement, err := emailmanagement.New(st, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models), tools, emailmanagement.Options{WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake)})
 	if err != nil {
 		return nil, fmt.Errorf("assemble email management: %w", err)
 	}
@@ -190,6 +194,7 @@ func newGatewayServices(
 		integrations:      integrations,
 		browserControl:    browserControl,
 		browserClient:     browserClient,
+		mailRunner:        mailRunner,
 	}, nil
 }
 
@@ -250,6 +255,9 @@ func (s *gatewayServices) Close() {
 			slog.Warn("email management shutdown timed out")
 		}
 		cancel()
+	}
+	if s.mailRunner != nil {
+		_ = s.mailRunner.Close()
 	}
 	if s.browserControl != nil {
 		if err := s.browserControl.Close(); err != nil {

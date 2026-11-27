@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -96,6 +98,10 @@ func (s *Service) lifecycleRound(ctx context.Context) error {
 		return nil
 	}
 	state, err := browser.OperationEpoch(ctx, provider)
+	if errors.Is(err, emailautomation.ErrLifecycleUnavailable) {
+		// Gateway-ledger sends have no runtime epochs to drain.
+		return nil
+	}
 	if err != nil || state.DrainingEpoch == nil {
 		return err
 	}

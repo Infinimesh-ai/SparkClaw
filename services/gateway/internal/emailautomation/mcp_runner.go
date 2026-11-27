@@ -1,0 +1,410 @@
+package emailautomation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+)
+
+// MCPRunner runs the provider operations as Automation Script userscript
+// handlers (docs/mail-userscripts-contract.md). It implements ScriptRunner
+// with the same results as the App-CLI runner; captures are written by the
+// Gateway capture store and sends are recorded in the Gateway send ledger.
+type MCPRunner struct {
+	host          *MailScriptHost
+	browser       mailBrowser
+	workspaceRoot string
+	ledger        *SendLedger
+	attachments   *AttachmentServer
+	now           func() time.Time
+
+	// pageLocks serialize handler calls per provider tab: the Reader keeps
+	// one round state per document, which a concurrent reset would clear.
+	pageLocksMu sync.Mutex
+	pageLocks   map[string]chan struct{}
+}
+
+// mailBrowser supplies the browser credential generation that login
+// admission binds to, and generic tab control for opening login pages.
+type mailBrowser interface {
+	Status(context.Context) browsercontrol.Status
+	AcquireSession(context.Context, string, time.Duration, time.Duration) (browsercontrol.Session, error)
+}
+
+type MCPRunnerOptions struct {
+	Host          *MailScriptHost
+	Browser       mailBrowser
+	WorkspaceRoot string
+	Ledger        store.EmailSendLedgerRepository
+}
+
+func NewMCPRunner(options MCPRunnerOptions) *MCPRunner {
+	return &MCPRunner{host: options.Host, browser: options.Browser, workspaceRoot: strings.TrimSpace(options.WorkspaceRoot),
+		ledger: NewSendLedger(options.Ledger), attachments: NewAttachmentServer(), now: func() time.Time { return time.Now().UTC() },
+		pageLocks: map[string]chan struct{}{}}
+}
+
+// Close releases the attachment listener.
+func (r *MCPRunner) Close() error {
+	if r == nil || r.attachments == nil {
+		return nil
+	}
+	return r.attachments.Close()
+}
+
+func (r *MCPRunner) Ledger() *SendLedger { return r.ledger }
+
+func (r *MCPRunner) lockPage(ctx context.Context, provider string) (func(), error) {
+	r.pageLocksMu.Lock()
+	lock := r.pageLocks[provider]
+	if lock == nil {
+		lock = make(chan struct{}, 1)
+		r.pageLocks[provider] = lock
+	}
+	r.pageLocksMu.Unlock()
+	select {
+	case lock <- struct{}{}:
+		return func() { <-lock }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+type mailEnvelope struct {
+	Envelope       int             `json:"envelope"`
+	ScriptRevision string          `json:"script_revision"`
+	Provider       string          `json:"provider"`
+	Operation      string          `json:"operation"`
+	Result         json.RawMessage `json:"result"`
+}
+
+func mcpDiagnostic(code, stage string) FailureDiagnostic {
+	return FailureDiagnostic{Code: code, Stage: stage, Source: "automation_script"}
+}
+
+func mcpError(code app.ToolErrorCode, message, diagnostic, stage string) error {
+	return &Error{Code: code, Message: message, diagnostic: mcpDiagnostic(diagnostic, stage), localOperational: code == app.ToolErrorEmailBrowserBusy}
+}
+
+// mapMCPReadError classifies a transport failure of a read-side call. A read
+// is never treated as having an external effect, so every case is retryable
+// by its caller.
+func mapMCPReadError(err error) error {
+	var callErr *mailCallError
+	switch {
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) && !errors.As(err, &callErr):
+		return err
+	case errors.Is(err, errMailTabUnavailable):
+		return mcpError(app.ToolErrorEmailProviderUnavailable, "Email provider tab is not available", "mail_tab_unavailable", "resolve")
+	case errors.Is(err, errMailStorageUnresolved):
+		return mcpError(app.ToolErrorEmailNotConfigured, "Browser download location is not confirmed", "download_root_unconfirmed", "file_storage")
+	case errors.Is(err, errMailCallDeadline):
+		return mcpError(app.ToolErrorEmailScriptTimeout, "Email provider script timed out", "call_deadline", "script_results")
+	case errors.Is(err, errMailCallLost):
+		return mcpError(app.ToolErrorEmailProviderUnavailable, "Email provider result was lost", "call_result_lost", "script_results")
+	case errors.As(err, &callErr) && !callErr.Accepted:
+		return mcpError(app.ToolErrorEmailProviderUnavailable, "Email provider is unavailable", "call_not_accepted", "script_call")
+	default:
+		return mcpError(app.ToolErrorEmailProviderUnavailable, "Email provider is unavailable", "transport", "mcp")
+	}
+}
+
+// invoke calls one handler and returns the operation result inside the
+// envelope. Error results become script failures, as App-CLI failures did.
+func (r *MCPRunner) invoke(ctx context.Context, provider Provider, script Script, operation, callID string, params map[string]any) (json.RawMessage, *mailScriptTarget, error) {
+	if r == nil || r.host == nil {
+		return nil, nil, codedError(app.ToolErrorEmailProviderUnavailable, "Email browser automation is unavailable")
+	}
+	release, err := r.lockPage(ctx, provider.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
+	target, err := r.host.Resolve(ctx, provider.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	params["operation_id"] = callID
+	outcome, err := r.host.Call(ctx, target, operation, callID, params, time.Now().Add(script.Timeout))
+	if err != nil {
+		return nil, &target, err
+	}
+	if outcome.Status != "completed" {
+		return nil, &target, &mailCallError{Accepted: true, Err: errors.New("mail handler " + outcome.Status)}
+	}
+	result, err := r.unwrap(provider, operation, outcome.Value)
+	return result, &target, err
+}
+
+var errEnvelopeInvalid = errors.New("mail handler envelope is invalid")
+
+func (r *MCPRunner) unwrap(provider Provider, operation string, raw json.RawMessage) (json.RawMessage, error) {
+	var envelope mailEnvelope
+	if decodeStrictJSONLimit(raw, &envelope, maxPageOutputBytes) != nil || envelope.Envelope != 1 || envelope.Provider != provider.ID ||
+		envelope.Operation != operation || len(envelope.Result) == 0 || !utf8.Valid(envelope.Result) {
+		return nil, errEnvelopeInvalid
+	}
+	if envelope.ScriptRevision != r.host.Contract().Revision {
+		return nil, errScriptRevision
+	}
+	return envelope.Result, nil
+}
+
+var errScriptRevision = errors.New("installed mail userscript revision differs from the Gateway contract")
+
+func isErrorResult(raw json.RawMessage) bool {
+	var probe struct {
+		Status string `json:"status"`
+	}
+	return json.Unmarshal(raw, &probe) == nil && probe.Status == "error"
+}
+
+// read runs a read-side handler and maps every failure.
+func (r *MCPRunner) read(ctx context.Context, provider Provider, script Script, operation, callID string, params map[string]any) (json.RawMessage, *mailScriptTarget, error) {
+	ctx, cancel := scriptContext(ctx, script)
+	defer cancel()
+	result, target, err := r.invoke(ctx, provider, script, operation, callID, params)
+	switch {
+	case errors.Is(err, errScriptRevision):
+		return nil, target, mcpError(app.ToolErrorEmailScriptInvalidOutput, "Installed email script revision differs", "script_revision_mismatch", "envelope")
+	case errors.Is(err, errEnvelopeInvalid):
+		return nil, target, mcpError(app.ToolErrorEmailScriptInvalidOutput, "Email provider script returned invalid output", "envelope_invalid", "envelope")
+	case err != nil:
+		return nil, target, mapMCPReadError(err)
+	case isErrorResult(result):
+		return nil, target, playwrightScriptFailure(provider, result)
+	}
+	return result, target, nil
+}
+
+func (r *MCPRunner) credentialGeneration(ctx context.Context, expected uint64) (int64, error) {
+	if r == nil || r.browser == nil {
+		return 0, codedError(app.ToolErrorEmailProviderUnavailable, "Email browser automation is unavailable")
+	}
+	status := r.browser.Status(ctx)
+	if !status.Configured || status.CredentialGeneration <= 0 {
+		return 0, codedError(app.ToolErrorEmailNotConfigured, "Browser control is not configured")
+	}
+	if expected != 0 && uint64(status.CredentialGeneration) != expected {
+		return 0, codedError(app.ToolErrorEmailAdmissionStale, "Email login admission is stale; check login status again")
+	}
+	return status.CredentialGeneration, nil
+}
+
+func randomCallID(prefix string) string { return prefix + "_" + randomHex(16) }
+
+// OpenLogin opens the provider login URL from the userscript contract in the
+// shared browser through the generic tab operation.
+func (r *MCPRunner) OpenLogin(ctx context.Context, provider Provider) error {
+	spec, ok := r.host.Contract().Providers[provider.ID]
+	if r == nil || r.browser == nil || !ok {
+		return codedError(app.ToolErrorEmailProviderUnavailable, "Email browser automation is unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, scriptWaitGrace)
+	defer cancel()
+	session, err := r.browser.AcquireSession(ctx, app.NewID("email_login"), 5*time.Second, time.Minute)
+	if err != nil {
+		return mapPlaywrightError(err, false)
+	}
+	defer session.Release(context.WithoutCancel(ctx))
+	if _, err := session.Execute(ctx, "tabs.new", map[string]any{"url": spec.LoginURL}); err != nil {
+		return mapPlaywrightError(err, false)
+	}
+	return nil
+}
+
+func (r *MCPRunner) Probe(ctx context.Context, provider Provider, invocationID string, expectedGeneration uint64) (ProbeResult, error) {
+	if !invocationIDPattern.MatchString(invocationID) {
+		return ProbeResult{}, codedError(app.ToolErrorEmailInvalidInput, "Email probe invocation is invalid")
+	}
+	generation, err := r.credentialGeneration(ctx, expectedGeneration)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	params := map[string]any{"schema_version": 1, "operation": "probe", "invocation_id": invocationID, "provider": provider.ID, "account": app.EmailAccountDefault}
+	raw, _, err := r.read(ctx, provider, provider.Probe, "probe", randomCallID("probe"), params)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	var output struct {
+		SchemaVersion int    `json:"schema_version"`
+		Status        string `json:"status"`
+		Provider      string `json:"provider"`
+		AccountHint   string `json:"account_hint,omitempty"`
+	}
+	if err := decodeStrictJSON(raw, &output); err != nil || output.SchemaVersion != 1 || output.Status != "ready" || output.Provider != provider.ID || !validAccountHint(output.AccountHint) {
+		return ProbeResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Email login probe returned an invalid result")
+	}
+	if _, err := r.credentialGeneration(ctx, uint64(generation)); err != nil {
+		return ProbeResult{}, err
+	}
+	return ProbeResult{Provider: provider.ID, AccountHint: output.AccountHint, Generation: uint64(generation), Revision: provider.Probe.Revision, CheckedAt: r.now()}, nil
+}
+
+func validIntakeBinding(provider Provider, binding ReadRequest, script Script) bool {
+	return binding.Provider == provider.ID && binding.Account == app.EmailAccountDefault && binding.BrowserCredentialGeneration != 0 && binding.ProbeRevision == provider.Probe.Revision &&
+		binding.ScriptRevision == script.Revision && scopeDigestPattern.MatchString(binding.OwnerScope) && invocationIDPattern.MatchString(binding.InvocationID)
+}
+
+func intakeParams(binding ReadRequest, operation string) map[string]any {
+	return map[string]any{"schema_version": 1, "operation": operation, "invocation_id": binding.InvocationID, "provider": binding.Provider, "account": binding.Account, "owner_scope": binding.OwnerScope}
+}
+
+func (r *MCPRunner) Discover(ctx context.Context, provider Provider, request ReadRequest) (app.EmailDiscoveryResult, error) {
+	if !validIntakeBinding(provider, request, provider.Discover) || request.Target != nil || request.SentMatch != nil {
+		return app.EmailDiscoveryResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid discovery binding")
+	}
+	if d := request.Discovery; d != nil {
+		if d.Lane != "recent_inbound" || !validMailTarget(app.EmailCaptureTarget{AccountAddress: d.AccountAddress, ProviderMessageID: "check", ProviderSelectionID: "check"}) ||
+			d.IntervalStart.IsZero() || !d.IntervalStart.Before(d.IntervalEnd) || !validIntakeLimit(d.Limit) || !validContinuation(d.Continuation) {
+			return app.EmailDiscoveryResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email discovery interval")
+		}
+	}
+	if _, err := r.credentialGeneration(ctx, request.BrowserCredentialGeneration); err != nil {
+		return app.EmailDiscoveryResult{}, err
+	}
+	params := intakeParams(request, "discover")
+	if request.Discovery != nil {
+		params["discovery"] = request.Discovery
+	}
+	raw, _, err := r.read(ctx, provider, provider.Discover, "discover", randomCallID("discover"), params)
+	if err != nil {
+		return app.EmailDiscoveryResult{}, err
+	}
+	return decodeDiscoveryResult(raw, provider, request, maxScriptOutputBytes)
+}
+
+func (r *MCPRunner) EnumerateThread(ctx context.Context, provider Provider, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
+	if !validThreadRequest(request) || !validIntakeBinding(provider, request.Binding, provider.EnumerateThread) {
+		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email thread request")
+	}
+	if _, err := r.credentialGeneration(ctx, request.Binding.BrowserCredentialGeneration); err != nil {
+		return app.EmailThreadResult{}, err
+	}
+	params := intakeParams(request.Binding, "enumerate_thread")
+	params["thread"], params["continuation"], params["limit"] = request.Thread, request.Continuation, request.Limit
+	raw, _, err := r.read(ctx, provider, provider.EnumerateThread, "enumerate_thread", randomCallID("thread"), params)
+	if err != nil {
+		return app.EmailThreadResult{}, err
+	}
+	return decodeThreadResult(raw, provider, request)
+}
+
+// readStateFile is App-CLI's read-state.json beside a committed capture: it
+// records whether a remote mark may already have been issued.
+type readStateFile struct {
+	SchemaVersion int    `json:"schema_version"`
+	State         string `json:"state"`
+	Observed      string `json:"observed,omitempty"`
+	At            string `json:"at"`
+}
+
+// MarkRead owns read-state.json so a crash after the remote write is never
+// followed by a second write: a pending or unknown state only confirms.
+func (r *MCPRunner) MarkRead(ctx context.Context, provider Provider, request app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {
+	if request.Binding.Target == nil || !validMailTarget(*request.Binding.Target) || request.Binding.Discovery != nil || !validIntakeBinding(provider, request.Binding, provider.MarkRead) {
+		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email read target")
+	}
+	if _, err := r.credentialGeneration(ctx, request.Binding.BrowserCredentialGeneration); err != nil {
+		return app.EmailMarkReadResult{}, err
+	}
+	files, err := openCaptureFS(r.workspaceRoot)
+	if err != nil {
+		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Published email capture cannot be verified")
+	}
+	manifestPath, err := files.abs(request.CommittedCapture.ManifestPath)
+	if err != nil {
+		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email read target")
+	}
+	statePath := filepath.Join(filepath.Dir(manifestPath), "read-state.json")
+	var prior readStateFile
+	if _, _, err := readJSONFile(statePath, &prior); err != nil {
+		return app.EmailMarkReadResult{}, mcpError(app.ToolErrorEmailScriptInvalidOutput, "Email read state is unreadable", "read_state_invalid", "mark_read")
+	}
+	target := *request.Binding.Target
+	identity, err := accountIdentity(provider.ID, target.AccountAddress, target.ProviderMessageID)
+	if err != nil || identity.MailID != request.CommittedCapture.MailID || identity.MailboxID != request.CommittedCapture.MailboxID {
+		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email read target")
+	}
+	if prior.SchemaVersion == 1 && prior.State == "confirmed" && prior.Observed == "read" {
+		return app.EmailMarkReadResult{SchemaVersion: 1, Provider: provider.ID, Target: target, ReadState: "read", ObservedAt: r.now()}, nil
+	}
+	confirmOnly := prior.SchemaVersion == 1 && (prior.State == "pending" || prior.State == "unknown")
+	stamp := func(state, observed string) error {
+		return replaceJSONFile(statePath, readStateFile{SchemaVersion: 1, State: state, Observed: observed, At: jsISOString(r.now())}, true)
+	}
+	if !confirmOnly {
+		if err := stamp("pending", ""); err != nil {
+			return app.EmailMarkReadResult{}, mcpError(app.ToolErrorEmailScriptInvalidOutput, "Email read state cannot be recorded", "read_state_write", "mark_read")
+		}
+	}
+	params := intakeParams(request.Binding, "mark_read")
+	params["target"], params["committed_capture"], params["confirm_only"] = request.Binding.Target, request.CommittedCapture, confirmOnly
+	raw, _, err := r.read(ctx, provider, provider.MarkRead, "mark_read", randomCallID("mark_read"), params)
+	if err != nil {
+		_ = stamp("unknown", "unknown")
+		return app.EmailMarkReadResult{}, err
+	}
+	output, err := decodeMarkReadResult(raw, provider, request)
+	if err != nil {
+		_ = stamp("unknown", "unknown")
+		return app.EmailMarkReadResult{}, err
+	}
+	state := "unknown"
+	if output.ReadState == "read" {
+		state = "confirmed"
+	}
+	if err := stamp(state, output.ReadState); err != nil {
+		return app.EmailMarkReadResult{}, mcpError(app.ToolErrorEmailScriptInvalidOutput, "Email read state cannot be recorded", "read_state_write", "mark_read")
+	}
+	return output, nil
+}
+
+var saveDirectoryPattern = regexp.MustCompile(`^mail/[a-f0-9]{40}$`)
+
+// saveDirectory derives the per-call extension save directory. A retry of
+// the same call reuses it, so a retained result still names its files.
+func saveDirectory(callID string) string { return "mail/" + hashHex("save\x00" + callID)[:40] }
+
+// removeSaveDirectory deletes one call's leftover save directory.
+func removeSaveDirectory(saveRoot, directory string) {
+	if saveRoot == "" || !saveDirectoryPattern.MatchString(directory) {
+		return
+	}
+	_ = os.RemoveAll(filepath.Join(filepath.Dir(saveRoot), filepath.FromSlash(directory)))
+}
+
+// SweepSaveRoot removes save directories older than maxAge, left behind by
+// interrupted operations.
+func (r *MCPRunner) SweepSaveRoot(ctx context.Context, maxAge time.Duration) error {
+	root, err := r.host.SaveRoot(ctx)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil || !entry.IsDir() || !saveDirectoryPattern.MatchString("mail/"+entry.Name()) || time.Since(info.ModTime()) < maxAge {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(root, entry.Name()))
+	}
+	return nil
+}

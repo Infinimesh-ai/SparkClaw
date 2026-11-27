@@ -34,6 +34,12 @@ type LifecycleBrowser interface {
 	ResolveSend(context.Context, string, string, string) (string, error)
 }
 
+// OwnerSendResolver resolves an unknown send for its owner, in the Gateway
+// send ledger or, for an App-CLI identity, through the App-CLI lifecycle.
+type OwnerSendResolver interface {
+	ResolveSendForOwner(context.Context, string, string, string, string) (string, error)
+}
+
 type ComposeCapabilities struct {
 	Compose              bool   `json:"compose"`
 	Reply                bool   `json:"reply"`
@@ -272,6 +278,9 @@ func (s *Service) SendDraft(ctx context.Context, owner, id string, expected int6
 				recordSendDiagnostic(owner, unstarted, "identity", "epoch_allocation_failed", "not_started", err)
 				return d, err
 			}
+		} else if errors.Is(err, emailautomation.ErrLifecycleUnavailable) {
+			// Sends recorded in the Gateway send ledger use the Store identity.
+			identityMode = "gateway_ledger"
 		} else {
 			identityMode, epochError = "legacy_epoch_failed", err
 		}
@@ -378,8 +387,17 @@ func (s *Service) ResolveDraft(ctx context.Context, owner, id string, expected i
 	if !exists {
 		return d, ErrConflict
 	}
-	// Legacy identities resolve through their original lifecycle 2.0 key.
-	if browser, ok := s.browser.(LifecycleBrowser); ok {
+	// Gateway-ledger sends resolve in the ledger; App-CLI identities through
+	// their original lifecycle key.
+	if resolver, ok := s.browser.(OwnerSendResolver); ok {
+		status, err := resolver.ResolveSendForOwner(ctx, owner, box.Provider, d.Snapshot.InvocationID, resolution)
+		if err != nil {
+			return d, err
+		}
+		if status != "resolved" {
+			return d, ErrConflict
+		}
+	} else if browser, ok := s.browser.(LifecycleBrowser); ok {
 		status, err := browser.ResolveSend(ctx, box.Provider, d.Snapshot.InvocationID, resolution)
 		if err != nil {
 			return d, err

@@ -314,7 +314,7 @@ consumer; no visible client behaviour changes.
 
 ## 13. Risks and open items
 
-Statuses updated 2026-11-30; the live evidence is in §15.
+Statuses updated 2026-11-30 (twice); the live evidence is in §15.
 
 | Item | Status |
 | --- | --- |
@@ -322,7 +322,7 @@ Statuses updated 2026-11-30; the live evidence is in §15.
 | Extension service worker restarts during long `collect_page` runs | Mitigated by per-file reports and retry; no separate measurement recorded |
 | Originals above 16 MB | Not measured |
 | Concurrent mail tab and generic session in one browser | Not measured; each mail tab now runs as the active tab of its own maximized window |
-| Attachment upload through the compose input (Gmail, QQ DOM path) | Implemented with synthetic input events; not verified live. Outlook refuses attachments |
+| Attachment upload through the compose input (Gmail, QQ DOM path) | Gmail verified live (1130-K). QQ delivered the attachment (1130-J) but sent the wrong subject; revision 14 fixes that, not yet confirmed by a real send. Outlook refuses attachments |
 | New send ledger is unproven compared with the App-CLI ledger | Forced result loss is covered by fixture tests; one live result loss (1130-F) stayed `unknown` with no second message |
 | Outlook TLS path from work2 | Handshakes timed out on 2026-11-30 and recovered without a change; the cause is not fixed and may recur |
 | Our extension fork tracks upstream Violentmonkey | Ongoing maintenance cost, replacing the App-CLI fork |
@@ -352,8 +352,8 @@ Open at the time of writing (superseded by §15):
 
 ## 15. Live record and open items (2026-11-29 – 2026-11-30)
 
-work2 runs Gateway `sparkclaw-gateway:mail-mcp-683b0e67355d` (schema 25) with userscripts revision
-`mail-userscripts.11` and Automation Script `69bd585c` (2.49.10). Every switch keeps a stopped
+work2 runs Gateway `sparkclaw-gateway:mail-mcp-5a4289184a9c` (schema 25) with userscripts revision
+`mail-userscripts.14` and Automation Script `69bd585c` (2.49.10), deployed 2026-11-30 08:3x UTC. Every switch keeps a stopped
 rollback container `sparkclaw-gateway-1-before-mail-mcp-<rev>`. Google and Microsoft hosts are
 reachable again, so Gmail and Outlook rounds run; QQ and Outlook automatic polls are current.
 
@@ -365,9 +365,15 @@ Real sends, each approved by the owner:
 | QQ → QQ (1129-C) | Captured and classified |
 | QQ reply to 1129-C | Received and threaded into the same conversation |
 | Gmail → QQ (1129-E) | Received in QQ |
-| QQ → Outlook (1129-B) | Sent; delivery not verified |
+| QQ → Outlook (1129-B) | Sent to the account's internal identity, not its mailbox address; QQ marks it undelivered |
 | Outlook → QQ (1130-F) | Reached the submit marker, then `request_failed` after about 66 s; not found in QQ. Kept `unknown`, not resent |
 | Outlook → QQ (1130-G) | Received in QQ; From, To, subject, plain text and the original's SHA-256 verified |
+| Gmail reply to 1129-A | First attempt failed before submission (`email_recipient_verification_failed`); after revision 12, received in QQ in the same conversation |
+| QQ → Outlook (1130-H) | Sent to the internal identity like 1129-B; QQ marks it undelivered |
+| QQ → Outlook (1130-I) | Sent to the address read from Outlook's own compose From field; captured in the Outlook inbox about 70 s later |
+| Outlook reply to 1130-I | First attempt failed before submission while work2 could not reach Microsoft hosts; the retry was received in QQ in the same conversation |
+| Gmail → QQ with a PNG attachment (1130-K) | Received in QQ; attachment name, 1226 bytes and SHA-256 equal to the file sent |
+| QQ → Gmail with a CSV attachment (1130-J) | Failed before submission three times (attachment endpoint, then subject and body readback); the fourth attempt was received in Gmail with the right body and attachment SHA-256 but with the attachment's name as its subject. The draft stays `unknown` (no Sent proof for the requested subject) and was not resent |
 
 Fixes found during the live runs:
 
@@ -384,18 +390,37 @@ Fixes found during the live runs:
   alias (revision 11).
 - The extension service worker is cached across version bumps, so each build renames it per
   commit.
+- Gmail replies keep prefilled recipients that already match: Gmail's chips cannot be removed by
+  synthetic keys (revision 12).
+- The attachment endpoint opened staged files from the Gateway process directory and answered
+  410 for every real attachment; it now opens them under the workspace root (Gateway `171978e8`).
+- QQ compose with an attachment uses QQ's composer: body readback no longer falls back to
+  `innerText` on QQ's editor root, and the subject is written to and read from QQ's draft state,
+  which QQ sends (revisions 13 and 14).
+- The Gateway Outlook mailbox record holds the account's internal identity
+  (`outlook_<hex>@outlook.com`), not its mailbox address; mail addressed to it is undelivered. Read
+  the address from Outlook's own compose From field.
 
-The send ledger holds 6 `sent`, 15 `not_sent` and 1 `unknown` (1130-F). The 17 failed or
-never-submitted test drafts were deleted; send records were kept.
+On 2026-11-29 the send ledger held 6 `sent`, 15 `not_sent` and 1 `unknown` (1130-F); the 17 failed
+or never-submitted test drafts were deleted and send records kept. The 2026-11-30 runs added the
+sends above; QQ auto-saved four test drafts from failed attempts and inspections, which were
+deleted from QQ's drafts folder.
 
 Open:
 
 - 1130-F is `unknown` and needs the owner's resolution; it is never resent automatically.
+- 1130-J is `unknown`: it was delivered with the attachment's name as its subject. It needs the
+  owner's resolution; it is never resent automatically.
+- Revision 14's QQ subject fix is checked without sending (state write and readback in an unfocused
+  window, and QQ reply state equal to its field), not by a real QQ send with an attachment.
 - One op3 draft from App-CLI remains `unknown` and needs the owner's resolution.
-- Not verified live: attachments on any provider (Outlook refuses them with
-  `email_attachment_control_unavailable`), Gmail and Outlook replies, `mark_read`, and originals
-  above 16 MB. QQ reply only targets the first inbox page.
-- Delivery of QQ → Outlook (1129-B) was not verified.
-- The Outlook TLS timeouts on work2 may recur (§13).
+- Not verified live: Outlook attachments (refused with `email_attachment_control_unavailable`),
+  `mark_read`, and originals above 16 MB. QQ reply only targets the first inbox page. Attachments
+  arrive as `application/octet-stream`.
+- The Outlook mailbox record stores the internal identity; fixing that changes mailbox identity and
+  needs its own design.
+- After a browser restart the extension can report a tab's document as Chrome's
+  `www.google.com/search/warmup.html`; once the QQ tab had no handlers until a further restart.
+- The Outlook TLS timeouts on work2 recur: on 2026-11-30 Microsoft and Google hosts alternately timed out while QQ stayed reachable (§13).
 - The M5 soak period was not held because M6 followed directly; rollback is a switch back to the
   previous Gateway container.

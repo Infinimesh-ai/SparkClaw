@@ -21,15 +21,15 @@
   ],
   "automationScript": {
     "source_repository": "https://github.com/ZZZZJJJ0928/automation-script",
-    "source_commit": "772811eb63354056be83ae871c232862db59cbac",
+    "source_commit": "cf61c0412c9c370609bcdb2b52c50ff6a7187648",
     "extension": {
-      "file": "automation-script-extension-772811eb6335.tar.gz",
-      "sha256": "35053fa17d1447a9b7b1d12ad15209ea641e861d035ca44371e36c4ae38368a0",
+      "file": "automation-script-extension-cf61c0412c9c.tar.gz",
+      "sha256": "dce84ca34f219b0b7a5cd702f30fdb1d87dc50b62b1a669decee587428ef43b7",
       "path": "/opt/sparkclaw/automation-script"
     },
     "mcp": {
-      "file": "automation-script-mcp-772811eb6335.tar.gz",
-      "sha256": "a6d7147e057752cd49bd31bbb80c90424773cc2140bff0868f1f667e0c60a3d0",
+      "file": "automation-script-mcp-cf61c0412c9c.tar.gz",
+      "sha256": "e47b65d2f3b600a71afecc7230246d35d1394a6d3758c59f56e9a1fbbdfc186e",
       "path": "/opt/sparkclaw/automation-script-mcp"
     }
   }

@@ -6,7 +6,7 @@
 // controls and page.mjs drives them with synthetic events. Every field is read
 // back from the provider's own state and compared by digest before Send.
 import {MailError, delay, sha256Hex} from '../common.mjs';
-import {click, fill, focus, press, verifySendAccount, visible as shown, waitFor, win} from './page.mjs';
+import {click, fill, focus, press, typeValue, verifySendAccount, visible as shown, waitFor, win} from './page.mjs';
 import {canonicalAddress} from './validate.mjs';
 
 export const createSession = provider => ({provider, state: null});
@@ -407,7 +407,10 @@ export async function prepareDraft(session, request) {
   }
   editor = native(session, 'editor', expected);
   if (!editor.ready) throw new MailError('email_draft_fields_unverified');
-  if (editor.has_subject) fill(control(session, 'subject'), request.message.subject);
+  if (editor.has_subject) {
+    const subject = control(session, 'subject');
+    if (session.provider === 'qq_mail') typeValue(subject, request.message.subject); else fill(subject, request.message.subject);
+  }
   fill(control(session, 'body'), request.message.body.content);
   await verifyDraft(session, request);
 }

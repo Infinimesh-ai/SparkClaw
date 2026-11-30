@@ -55,11 +55,18 @@ xauthority="${display_info#*$'\n'}"
 browser_sandbox="$(dirname "$browser_executable")/chrome_sandbox"
 extension_paths="$(python3 "$(dirname "${BASH_SOURCE[0]}")/browser_extensions.py" "$config_path" "$bridge_dir")"
 
+# The mail tabs are driven by page scripts while nobody looks at them: keep
+# their timers and renderers running at full rate (Chrome otherwise stretches
+# background timers to one wake-up a minute after five hidden minutes).
 browser_args=(
   --ozone-platform=x11
   --class=sparkclaw-browser
   --force-renderer-accessibility
   --silent-debugger-extension-api
+  --disable-background-timer-throttling
+  --disable-renderer-backgrounding
+  --disable-backgrounding-occluded-windows
+  --disable-features=IntensiveWakeUpThrottling
   --user-data-dir="$profile_dir"
   --disable-extensions-except="$extension_paths"
   --load-extension="$extension_paths"

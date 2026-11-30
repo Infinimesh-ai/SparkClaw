@@ -201,7 +201,7 @@ Gateway 将其映射到现有的草稿失败码。
 
 | 服务商 | 发信 | `sent` 的证据 | 已知限制 |
 | --- | --- | --- | --- |
-| QQ | 单收件人、无抄送、无附件的撰写通过 Reader 走原生 `qq_sendmail_v1`；其余情况走 App-CLI 的 DOM 流程 | 响应中的成功标志以及 `mailid` 和 `messageid`；DOM 流程：已发送列表首行出现主题摘要相同的新行 | 附件使用撰写界面的文件输入框；回复要求目标邮件已在页面中打开 |
+| QQ | 单收件人、无抄送、无附件的撰写通过 Reader 走原生 `qq_sendmail_v1`；其余情况走 App-CLI 的 DOM 流程 | 响应中的成功标志以及 `mailid` 和 `messageid`；DOM 流程：已发送列表首行出现主题摘要相同的新行 | 附件使用撰写界面的文件输入框；回复会在 QQ 自身的阅读视图中打开收件箱第一页里的目标邮件，更早的邮件或其他文件夹中的邮件返回 `email_reply_target_unverified` |
 | Gmail | App-CLI 的 DOM 流程，使用合成事件；回复走 Gmail 的 hash 路由 | 撰写窗口关闭并出现新的 "Message sent" 提示 | 收件人标签和正文的合成事件未经真实环境验证；假定撰写根节点中只有一个文件输入框 |
 | Outlook | OWA 自身的 `CreateItem` / `SendAndSaveCopy`（来自 `mail-collection`） | `ResponseClass: Success`、一个条目、响应后邮箱身份不变 | 附件以 `email_attachment_control_unavailable` 拒绝；只能回复收件箱中的目标；不返回服务商 ID |
 

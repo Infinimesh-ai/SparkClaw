@@ -5,7 +5,8 @@
 > Date: 2026-11-27. Status: **switched and App-CLI removed** (2026-11-27). work2 runs every mail
 > operation over Automation Script MCP; the App-CLI code, release pin, Controller host and Gateway
 > runner are deleted. The handler contract and the deviations found while porting are in
-> [Mail userscripts: handler contract](mail-userscripts-contract.md); the execution record is §14.
+> [Mail userscripts: handler contract](mail-userscripts-contract.md); the execution record is §14,
+> and the live record and current open items (updated 2026-11-30) are §15.
 > Source reviewed: SparkClaw `main`
 > at `89b36214` with App-CLI release `0.3.0-sparkclaw.41`, Automation Script `8d98fa3f`, and the
 > local `mail-collection` project. Owner decision (2026-11-27): the project is in development, the
@@ -313,14 +314,17 @@ consumer; no visible client behaviour changes.
 
 ## 13. Risks and open items
 
+Statuses updated 2026-11-30; the live evidence is in §15.
+
 | Item | Status |
 | --- | --- |
-| Unattended connection approval and tab grants on work2 | Not verified; M0 gate |
-| Extension service worker restarts during long `collect_page` runs | Mitigated by per-file reports and retry; to be measured in M2 |
-| Originals above 16 MB | To be measured in M0 |
-| Concurrent mail tab and generic session in one browser | To be measured in M1 |
-| Attachment upload for Gmail through the compose input | No existing implementation to port from `mail-collection`; App-CLI's DOM flow is the reference |
-| New send ledger is unproven compared with the App-CLI ledger | Accepted by the owner; covered by the forced-failure checks in M4 and the in-page marker |
+| Unattended connection approval and tab grants on work2 | Verified in M0 through the fork's managed mode |
+| Extension service worker restarts during long `collect_page` runs | Mitigated by per-file reports and retry; no separate measurement recorded |
+| Originals above 16 MB | Not measured |
+| Concurrent mail tab and generic session in one browser | Not measured; each mail tab now runs as the active tab of its own maximized window |
+| Attachment upload through the compose input (Gmail, QQ DOM path) | Implemented with synthetic input events; not verified live. Outlook refuses attachments |
+| New send ledger is unproven compared with the App-CLI ledger | Forced result loss is covered by fixture tests; one live result loss (1130-F) stayed `unknown` with no second message |
+| Outlook TLS path from work2 | Handshakes timed out on 2026-11-30 and recovered without a change; the cause is not fixed and may recur |
 | Our extension fork tracks upstream Violentmonkey | Ongoing maintenance cost, replacing the App-CLI fork |
 
 ## 14. Execution record (2026-11-27)
@@ -340,9 +344,58 @@ Deviations from the design:
 - Tampermonkey (AI conversation export only) is pinned to 5.5.1, because 5.5.0 is no longer served; its patches now find minified names by construct.
 - An op3 send that App-CLI left unknown is adopted into the Gateway ledger when its owner resolves it.
 
-Open at the time of writing:
+Open at the time of writing (superseded by §15):
 
 - work2 could not open TCP connections to Google or Microsoft hosts (DNS resolved, connections hung), so Gmail and Outlook rounds fail before any mail operation; they need the network restored, then a live read check.
 - Real sends (new, reply, with attachment) were not made: each needs the owner's approval. Outlook attachments are refused by the handler; Gmail and the QQ DOM path use synthetic input events, unverified live.
 - One op3 draft from App-CLI remains `unknown` and needs the owner's resolution.
 
+## 15. Live record and open items (2026-11-29 – 2026-11-30)
+
+work2 runs Gateway `sparkclaw-gateway:mail-mcp-683b0e67355d` (schema 25) with userscripts revision
+`mail-userscripts.11` and Automation Script `69bd585c` (2.49.10). Every switch keeps a stopped
+rollback container `sparkclaw-gateway-1-before-mail-mcp-<rev>`. Google and Microsoft hosts are
+reachable again, so Gmail and Outlook rounds run; QQ and Outlook automatic polls are current.
+
+Real sends, each approved by the owner:
+
+| Send | Result |
+| --- | --- |
+| QQ → Gmail (1129-A) | Received in Gmail and captured |
+| QQ → QQ (1129-C) | Captured and classified |
+| QQ reply to 1129-C | Received and threaded into the same conversation |
+| Gmail → QQ (1129-E) | Received in QQ |
+| QQ → Outlook (1129-B) | Sent; delivery not verified |
+| Outlook → QQ (1130-F) | Reached the submit marker, then `request_failed` after about 66 s; not found in QQ. Kept `unknown`, not resent |
+| Outlook → QQ (1130-G) | Received in QQ; From, To, subject, plain text and the original's SHA-256 verified |
+
+Fixes found during the live runs:
+
+- Mail tabs must be visible and unthrottled: each is the active tab of its own maximized window,
+  and the browser launcher disables background timer throttling and renderer backgrounding.
+- A long-lived provider document goes stale; Gateway reloads it and retries once per provider
+  every 10 minutes.
+- QQ reply opens the target row first, expands the collapsed recipient field, creates the
+  recipient chip on blur, and keeps QQ's own `回复：` subject.
+- Outlook boots from its service-worker cache without `startupdata.ashx` and now uses an Rspack
+  chunk registry; revision 10 resolves native modules through either registry (§5 of the
+  [handler contract](mail-userscripts-contract.md)).
+- Reconcile uses the original send operation ID, and Outlook sends from the mailbox's native SMTP
+  alias (revision 11).
+- The extension service worker is cached across version bumps, so each build renames it per
+  commit.
+
+The send ledger holds 6 `sent`, 15 `not_sent` and 1 `unknown` (1130-F). The 17 failed or
+never-submitted test drafts were deleted; send records were kept.
+
+Open:
+
+- 1130-F is `unknown` and needs the owner's resolution; it is never resent automatically.
+- One op3 draft from App-CLI remains `unknown` and needs the owner's resolution.
+- Not verified live: attachments on any provider (Outlook refuses them with
+  `email_attachment_control_unavailable`), Gmail and Outlook replies, `mark_read`, and originals
+  above 16 MB. QQ reply only targets the first inbox page.
+- Delivery of QQ → Outlook (1129-B) was not verified.
+- The Outlook TLS timeouts on work2 may recur (§13).
+- The M5 soak period was not held because M6 followed directly; rollback is a switch back to the
+  previous Gateway container.

@@ -28,7 +28,7 @@ chunks.push = entry => entry[2](require);
 function install(store = gmStore()) {
   page.items = [];
   setHost({window: {webpackChunkOwa: chunks, SparkClawMailReader: {provider: 'outlook', version: '0.2.0', checkAccount: () => true}}, ...store},
-    {provider: 'outlook', script_revision: 'mail-userscripts.2'});
+    {provider: 'outlook', script_revision: 'mail-userscripts.3'});
   return store;
 }
 const params = () => input({provider: 'outlook', account_address: 'me@outlook.com'}, {cc: ['c@example.com']});

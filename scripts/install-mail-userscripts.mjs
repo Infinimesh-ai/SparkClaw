@@ -67,4 +67,19 @@ for (const entry of manifest.scripts) {
   const script = after.find(item => item.name === meta(code, 'name') && item.namespace === meta(code, 'namespace'));
   if (!script || (await tool('scripts_get', {id: script.id})).script.code !== code || !script.enabled) throw new Error(`verification failed: ${entry.file}`);
 }
-console.log(`${manifest.script_revision}: ${manifest.scripts.length} mail userscripts current${changed ? `, ${changed} written` : ''}`);
+// Loaded pages keep the handlers of the previous revision, whose results
+// Gateway rejects: reload every granted mail tab after a write.
+let reloaded = 0;
+if (changed) {
+  const contract = JSON.parse(await fs.readFile(path.join(root, 'services/gateway/internal/emailautomation/mail_userscripts.json'), 'utf8'));
+  const origins = new Set(contract.providers.flatMap(provider => provider.origins));
+  const {tabs} = await tool('tabs_list', {});
+  for (const tab of tabs) {
+    let origin = '';
+    try { origin = new URL(tab.url).origin; } catch { continue; }
+    if (!origins.has(origin)) continue;
+    await tool('tab_reload', {tabId: tab.tabId});
+    reloaded++;
+  }
+}
+console.log(`${manifest.script_revision}: ${manifest.scripts.length} mail userscripts current${changed ? `, ${changed} written, ${reloaded} mail tabs reloaded` : ''}`);

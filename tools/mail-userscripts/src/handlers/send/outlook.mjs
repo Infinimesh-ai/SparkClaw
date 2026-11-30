@@ -10,37 +10,25 @@
 // chooser and reply editor), so attachments are refused before any effect.
 import {MailError, base64ToBytes, host, messageIDHeader, ORIGINAL_LIMIT_BYTES} from '../common.mjs';
 import {verifySendAccount, waitReader, win} from './page.mjs';
+import {outlookChunkArray, findOutlookFunction} from '../../reader/outlook-runtime.mjs';
 
-let runtime = null, identity = null, createAndSend = null;
+let runtime = null, runtimeChunks = null, identity = null, createAndSend = null;
 const changed = () => new MailError('email_page_contract_changed');
+const find = (...args) => { try { return findOutlookFunction(...args); } catch { throw changed(); } };
 
 function owa() {
   const page = win();
+  const chunks = outlookChunkArray(page);
+  if (chunks !== runtimeChunks) { runtime = null; identity = null; createAndSend = null; runtimeChunks = chunks; }
   if (!runtime) {
-    if (!Array.isArray(page.webpackChunkOwa)) throw new MailError('email_provider_unavailable');
-    page.webpackChunkOwa.push([['sparkclaw_mail_send_' + Math.random().toString(36).slice(2)], {}, require => { runtime = require; }]);
+    if (!chunks) throw new MailError('email_provider_unavailable');
+    chunks.push([['sparkclaw_mail_send_' + Math.random().toString(36).slice(2)], {}, require => { runtime = require; }]);
   }
   if (typeof runtime !== 'function' || !runtime.m || typeof runtime.e !== 'function') { runtime = null; throw changed(); }
   return runtime;
 }
 
 const source = value => Function.prototype.toString.call(value);
-
-// Only the site's known mailbox/config getters; arbitrary modules never run.
-function find(require, text, exclude = '') {
-  const literals = Array.isArray(text) ? text : [text];
-  const found = [];
-  for (const [id, factory] of Object.entries(require.m || {})) {
-    if (!literals.every(item => source(factory).includes(item))) continue;
-    for (const value of Object.values(require(id) || {})) {
-      if (typeof value !== 'function') continue;
-      const own = source(value);
-      if (literals.every(item => own.includes(item)) && (!exclude || !own.includes(exclude)) && !found.includes(value)) found.push(value);
-    }
-  }
-  if (found.length !== 1) throw changed();
-  return found[0];
-}
 
 function nativeIdentity(account) {
   const require = owa();

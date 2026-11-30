@@ -20,6 +20,7 @@ export function installReader(config) {
   let sentMatchRound = null;
   // Outlook startup conversation inventory (identifiers/counts only).
   let startupConversations = null;
+  const nativeFolderScope = config.installFolderScope?.();
   let active = true, account = '', binding = null, anchor = null;
   let pendingOperations = 0;
   const idPattern = /^[A-Za-z0-9_+=:.\/~\-]{1,1024}$/;
@@ -234,6 +235,10 @@ export function installReader(config) {
     return btoa(binary);
   };
   function observedAccount() {
+    if (nativeFolderScope) {
+      const currentScope = nativeFolderScope();
+      if (currentScope || inbox?.source === 'native') inbox = currentScope;
+    }
     const current = config.account();
     // A collapsed Outlook folder pane has no mailbox-address DOM. The
     // document-start bridge already observes the same-origin startup response

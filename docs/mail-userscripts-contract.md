@@ -218,6 +218,13 @@ Provider strategies in the current handlers:
 Reconcile uses the QQ Sent lookup (one recipient, no cc) and otherwise only the in-page marker;
 without a marker it returns `unknown`.
 
+Outlook compatibility (revision 10): resolve OWA's native modules through either
+its Rspack or Webpack chunk registry. Cache-only startup reads the current
+mailbox's normalized folder store, requiring a complete, loaded primary tree;
+partial trees, foreign mailboxes and malformed hierarchy remain unqualified.
+The same runtime selection is used for sending and original downloads. Account
+checks, the pre-submit marker and unknown-send protection are unchanged.
+
 ## 6. Originals
 
 The Reader's `prepareOriginal` / `prepareRetainedOriginal` keeps the original in the page and

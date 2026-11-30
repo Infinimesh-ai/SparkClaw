@@ -13,7 +13,7 @@ const exportsOf = {
     config: fn('AccountScopeUserSettingsMissing', '() => ({SessionSettings: {UserEmailAddress: globalThis.__owa.owner}})'),
     from: fn('SendAddressDefault DefaultFromAddress MailboxType:"Mailbox" RoutingType:"SMTP"', '() => ({RoutingType: "SMTP", MailboxType: "Mailbox", EmailAddress: "me@outlook.com", Name: "Me"})')},
   2: {},
-  3: {service: fn('SendAndSaveCopy "PostItem:#Exchange" ReturnOnlyInternetMessageId', 'async item => { const p = globalThis.__owa; p.items.push(item); if (p.fail) throw new Error("network"); return p.reply; }')},
+  3: {service: fn('SendAndSaveCopy "PostItem:#Exchange" ReturnOnlyInternetMessageId', 'async item => { const p = globalThis.__owa; p.markerAtDispatch = p.marker(); p.items.push(item); if (p.fail) throw new Error("network"); return p.reply; }')},
 };
 const require = id => exportsOf[id];
 require.m = {
@@ -22,12 +22,13 @@ require.m = {
   3: fn('SendAndSaveCopy "PostItem:#Exchange" ReturnOnlyInternetMessageId', '() => 0'),
 };
 require.e = async () => {};
-const chunks = [];
-chunks.push = entry => entry[2](require);
-
-function install(store = gmStore()) {
+function install(store = gmStore(), runtimeName = 'rspackChunkOwa') {
   page.items = [];
-  setHost({window: {webpackChunkOwa: chunks, SparkClawMailReader: {provider: 'outlook', version: '0.2.0', checkAccount: () => true}}, ...store},
+  page.marker = () => store.GM_getValue('send:' + OPERATION, null);
+  page.markerAtDispatch = null;
+  const chunks = [];
+  chunks.push = entry => entry[2](require);
+  setHost({window: {[runtimeName]: chunks, SparkClawMailReader: {provider: 'outlook', version: '0.2.0', checkAccount: () => true}}, ...store},
     {provider: 'outlook', script_revision: 'mail-userscripts.9'});
   return store;
 }
@@ -41,11 +42,21 @@ test('Outlook CreateItem success is sent, with a {Mailbox} From and the marker b
   const result = await call(params());
   assert.deepEqual(result, {schema_version: 1, provider: 'outlook', recipient_digest: DIGEST, status: 'sent'});
   assert.equal(page.items.length, 1);
+  assert.equal(page.markerAtDispatch.state, 'submitting');
   const item = page.items[0];
   assert.deepEqual(item.From, {Mailbox: {Name: 'Me', EmailAddress: 'me@outlook.com', RoutingType: 'SMTP', MailboxType: 'OneOff'}});
   assert.deepEqual(item.ToRecipients.map(r => r.EmailAddress), ['Friend@Example.COM']);
   assert.deepEqual(item.CcRecipients.map(r => r.EmailAddress), ['c@example.com']);
   assert.deepEqual(item.Body, {__type: 'BodyContentType:#Exchange', BodyType: 'Text', Value: 'Line one\nLine two'});
+  assert.equal(store.GM_getValue('send:' + OPERATION).state, 'sent');
+});
+
+test('Rspack-only OWA sends once and replay uses the saved receipt', async () => {
+  page.reply = success; page.fail = false; page.owner = 'Me@Outlook.com';
+  const store = install(gmStore(), 'rspackChunkOwa');
+  assert.equal((await call(params())).status, 'sent');
+  assert.equal((await call(params())).status, 'sent');
+  assert.equal(page.items.length, 1);
   assert.equal(store.GM_getValue('send:' + OPERATION).state, 'sent');
 });
 

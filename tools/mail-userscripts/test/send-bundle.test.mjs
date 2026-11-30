@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {OPERATION, appCliDigest, fakeReader, gmStore, input} from './send-helpers.mjs';
+import {SCRIPT_REVISION} from '../src/providers.mjs';
 
 async function load(file, {reader, store}) {
   const source = await fs.readFile(new URL(`../dist/${file}`, import.meta.url), 'utf8');
@@ -23,7 +24,7 @@ test('the generated QQ handlers send natively and replay from the marker', async
   });
   const definitions = await load('qq-mail-handlers.user.js', {reader, store});
   assert.ok(definitions?.send);
-  const expected = {envelope: 1, script_revision: 'mail-userscripts.9', provider: 'qq_mail', operation: 'send',
+  const expected = {envelope: 1, script_revision: SCRIPT_REVISION, provider: 'qq_mail', operation: 'send',
     result: {schema_version: 1, provider: 'qq_mail', recipient_digest: appCliDigest(['Friend@Example.COM'], []), status: 'sent'}};
   assert.deepEqual(await definitions.send.handle({params: input()}), expected);
   assert.deepEqual(await definitions.send.handle({params: input()}), expected);

@@ -211,7 +211,7 @@ Provider strategies in the current handlers:
 
 | Provider | Send | Evidence for `sent` | Known limits |
 | --- | --- | --- | --- |
-| QQ | Native `qq_sendmail_v1` through the Reader for a compose with one recipient, no cc and no attachments; App-CLI's DOM flow otherwise | Response success flag with `mailid` and `messageid`; DOM flow: new first Sent row with the same subject digest | Attachments use the composer's file input; reply needs the target already open in the page |
+| QQ | Native `qq_sendmail_v1` through the Reader for a compose with one recipient, no cc and no attachments; App-CLI's DOM flow otherwise | Response success flag with `mailid` and `messageid`; DOM flow: new first Sent row with the same subject digest | Attachments use the composer's file input; reply opens the target from the first inbox page in QQ's own reader, so an older message or one in another folder is `email_reply_target_unverified` |
 | Gmail | App-CLI's DOM flow with synthetic events; replies through Gmail's hash route | Composer closed and a new "Message sent" notice | Synthetic events for recipient chips and body are unverified live; one file input in the compose root is assumed |
 | Outlook | OWA's own `CreateItem` / `SendAndSaveCopy` (from `mail-collection`) | `ResponseClass: Success`, one item, same mailbox identity after the response | Attachments are refused with `email_attachment_control_unavailable`; replies only to inbox targets; no provider IDs are returned |
 

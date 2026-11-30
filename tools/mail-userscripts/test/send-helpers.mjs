@@ -33,7 +33,7 @@ export function fakeReader(provider, impl = {}) {
 export function install({provider = 'qq_mail', reader, store = gmStore(), xhr, window = {}} = {}) {
   const host = {window: {...window, ...(reader ? {SparkClawMailReader: reader} : {})}, ...store,
     ...(xhr ? {GM_xmlhttpRequest: xhr} : {})};
-  setHost(host, {provider, script_revision: 'mail-userscripts.1'});
+  setHost(host, {provider, script_revision: 'mail-userscripts.2'});
   return host;
 }
 

@@ -23,7 +23,7 @@ test('the generated QQ handlers send natively and replay from the marker', async
   });
   const definitions = await load('qq-mail-handlers.user.js', {reader, store});
   assert.ok(definitions?.send);
-  const expected = {envelope: 1, script_revision: 'mail-userscripts.8', provider: 'qq_mail', operation: 'send',
+  const expected = {envelope: 1, script_revision: 'mail-userscripts.9', provider: 'qq_mail', operation: 'send',
     result: {schema_version: 1, provider: 'qq_mail', recipient_digest: appCliDigest(['Friend@Example.COM'], []), status: 'sent'}};
   assert.deepEqual(await definitions.send.handle({params: input()}), expected);
   assert.deepEqual(await definitions.send.handle({params: input()}), expected);

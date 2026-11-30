@@ -117,10 +117,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner string, d store.EmailDraf
 				d.CC = append([]string{}, rep.CC...)
 			}
 			if d.Subject == "" {
-				d.Subject = rep.Subject
-				if !strings.HasPrefix(strings.ToLower(d.Subject), "re:") {
-					d.Subject = "Re: " + d.Subject
-				}
+				d.Subject = replySubject(originalBox.Provider, rep.Subject)
 			}
 		}
 	} else if d.ReplyMailID != "" || d.ConversationID != "" {
@@ -423,4 +420,21 @@ func (s *Service) SentSources(ctx context.Context, q store.EmailQuery) (Messages
 
 func (s *Service) DraftPage(ctx context.Context, q store.EmailQuery) (store.EmailDraftPage, error) {
 	return s.repository.ListEmailDraftPage(ctx, q)
+}
+
+// replySubject is the subject a reply draft starts with. QQ Mail's reply
+// composer fills in "回复：" plus the original subject and does not keep a
+// different subject set by a page script, so a QQ reply starts with the
+// subject QQ sends; an edited one fails closed before Send.
+func replySubject(provider, original string) string {
+	if provider == app.EmailProviderQQMail {
+		if strings.HasPrefix(original, "回复：") {
+			return original
+		}
+		return "回复：" + original
+	}
+	if strings.HasPrefix(strings.ToLower(original), "re:") {
+		return original
+	}
+	return "Re: " + original
 }

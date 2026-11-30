@@ -107,7 +107,7 @@ export function install(provider, {reader, href, elements = [], window: extra = 
     }),
     report: report ?? (value => { reports.push(value); return Promise.resolve(); }),
   }};
-  setHost({window: win, GM}, {provider, script_revision: 'mail-userscripts.4'});
+  setHost({window: win, GM}, {provider, script_revision: 'mail-userscripts.5'});
   return {window: win, GM, saved, reports};
 }
 

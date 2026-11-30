@@ -68,6 +68,21 @@ export function fill(node, value) {
   else setValue(node, value);
 }
 
+// Replaces an input's value through the browser's editing command, preceded
+// by a keydown: QQ's reply subject reverts a value set through the setter or
+// an editing command alone, and keeps one typed this way (verified on work2).
+export function typeValue(node, value) {
+  const w = win(), d = w.document;
+  if (!node?.isConnected) throw new MailError('email_draft_fields_unverified');
+  node.focus();
+  if (typeof node.select === 'function') node.select();
+  const key = value ? value[0] : 'Backspace';
+  node.dispatchEvent(new w.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, composed: true}));
+  const ok = value ? d.execCommand('insertText', false, value) : d.execCommand('delete', false);
+  node.dispatchEvent(new w.KeyboardEvent('keyup', {key, bubbles: true, composed: true}));
+  if (!ok) throw new MailError('email_draft_fields_unverified');
+}
+
 const KEYS = {Enter: 13, Backspace: 8, Escape: 27};
 export function press(node, key) {
   const w = win();

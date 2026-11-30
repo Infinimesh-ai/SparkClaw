@@ -1,42 +1,42 @@
 {
   "schema_version": 1,
-  "script_revision": "mail-userscripts.4",
+  "script_revision": "mail-userscripts.5",
   "scripts": [
     {
       "file": "qq-mail-reader.user.js",
       "provider": "qq_mail",
       "role": "reader",
-      "sha256": "315da5e62cb13e839756d2d25b56af205d3d3d3f5f08c59b81de2de2553e4a95"
+      "sha256": "f637d76918165da95cb4073237a696826b5c1994dd6525cec807106ee9f4ef21"
     },
     {
       "file": "qq-mail-handlers.user.js",
       "provider": "qq_mail",
       "role": "handlers",
-      "sha256": "c46a8a509138595d4f18af9e264c094c10b3f0cd6f41772a6e0ab99640a87b6a"
+      "sha256": "5984d35bd50b29ce9a718cfd230c2cfe426d51ebcf7745efe3c3a72600d97bd3"
     },
     {
       "file": "gmail-mail-reader.user.js",
       "provider": "gmail",
       "role": "reader",
-      "sha256": "d9e9dcc09326e9ed4300d1586204a8f5b6edda155c4b284b54fb7d81953a403b"
+      "sha256": "99bad034528b2836e6e13fd305edaa0e18780b7a39467b3fbab9b5709d90aea5"
     },
     {
       "file": "gmail-mail-handlers.user.js",
       "provider": "gmail",
       "role": "handlers",
-      "sha256": "059fc048c3c4125aa0170c0fa2ea87b4d06e9d22cd497dde0d48d9c149d4c44a"
+      "sha256": "26c07fd814618c1de3d1f3790650774363d22ec01cf0e929eea78e960e54a1aa"
     },
     {
       "file": "outlook-mail-reader.user.js",
       "provider": "outlook",
       "role": "reader",
-      "sha256": "725ce9239f2c695a229f127d48321cbb49b20d41f00e111bf5e96d391ace57d3"
+      "sha256": "26fc753259127c6c8b15c36b4d892b229445a38a9b3033bdaeb3325154c2699f"
     },
     {
       "file": "outlook-mail-handlers.user.js",
       "provider": "outlook",
       "role": "handlers",
-      "sha256": "7430895306199104f02f9b98bc577d45e4600f0aeac3b9f452c45f237cb14fd0"
+      "sha256": "d1e7a2989da9fb8d1cd303585c4427e1d8637190d2518535b85a9ac630348e11"
     }
   ]
 }

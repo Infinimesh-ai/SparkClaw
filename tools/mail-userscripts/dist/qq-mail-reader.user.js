@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SparkClaw QQ Mail Reader
 // @namespace    sparkclaw.local.mail
-// @version      1.4
+// @version      1.5
 // @description  Read observed email sources in the signed-in page; SparkClaw owns synchronization and durable receipts.
 // @match        https://wx.mail.qq.com/*
 // @run-at       document-start

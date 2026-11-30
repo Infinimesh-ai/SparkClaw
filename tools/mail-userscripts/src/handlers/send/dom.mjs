@@ -285,7 +285,22 @@ function native(session, phase, expected) {
   return result;
 }
 
-const control = (session, name) => session.state?.root?.querySelector(`[data-sc-mail-control="${name}"]`);
+// QQ re-renders a recipient input when its field collapses or expands, which
+// drops the mark the editor phase set; find that field's single visible input
+// again by its label (both QQ label markups) and mark it.
+const QQ_FIELD = {to: /^(To|收件人)$/u, cc: /^(Cc|抄送)$/u};
+function control(session, name) {
+  const root = session.state?.root;
+  const marked = root?.querySelector(`[data-sc-mail-control="${name}"]`);
+  if (marked?.isConnected || session.provider !== 'qq_mail' || !QQ_FIELD[name] || !root?.isConnected) return marked;
+  const visible = node => shown(node) && win().getComputedStyle(node).visibility !== 'hidden';
+  const label = node => (node.querySelector('.name-text') || node.querySelector('.mail-compose-field-label .label-text'))?.textContent?.trim() ?? '';
+  const inputs = [...root.querySelectorAll('.receiver-editor-wrap')].filter(node => visible(node) && QQ_FIELD[name].test(label(node)))
+    .flatMap(node => [...node.querySelectorAll('input.cmp-account-input')].filter(visible));
+  if (inputs.length !== 1) return null;
+  inputs[0].setAttribute('data-sc-mail-control', name);
+  return inputs[0];
+}
 const addressDigest = values => sha256Hex(JSON.stringify(values.map(canonicalAddress).sort()));
 
 // Clears one recipient field: the chip's own remove control when present,

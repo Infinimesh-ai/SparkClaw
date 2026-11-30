@@ -231,6 +231,14 @@ Receipt reconciliation uses the original send operation ID even when the
 read-only lookup has a fresh transport call ID. A missing receipt still leaves
 the outcome unknown and never permits automatic resend.
 
+Revision 12 keeps a reply's prefilled recipient field when it already holds
+exactly the requested addresses and no pending text. Gmail's recipient chips
+have no remove control (in the Chinese interface the only labelled element is
+the hint "按 Delete 键可移除此条状标签") and ignore synthetic Delete and
+Backspace, so clearing and retyping them failed every Gmail reply with
+`email_recipient_verification_failed`. A field with other recipients is still
+cleared and retyped, and the final readback still checks every field.
+
 ## 6. Originals
 
 The Reader's `prepareOriginal` / `prepareRetainedOriginal` keeps the original in the page and

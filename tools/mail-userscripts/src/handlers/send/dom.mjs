@@ -303,6 +303,16 @@ function control(session, name) {
 }
 const addressDigest = values => sha256Hex(JSON.stringify(values.map(canonicalAddress).sort()));
 
+// A reply prefills its recipients as chips. When a field already holds exactly
+// the requested addresses, with no pending text, it is kept as it is: Gmail's
+// chips ignore synthetic Delete/Backspace and have no remove control, so
+// clearing and retyping them fails. Readback still checks the field.
+export async function recipientsAlreadyMatch(readback, field, expected) {
+  if (!readback || readback.error || !Array.isArray(readback[field]) || !Array.isArray(expected)) return false;
+  if (readback[field].length !== expected.length || readback[field].some(value => !value)) return false;
+  return await addressDigest(readback[field]) === await addressDigest(expected);
+}
+
 // Clears one recipient field: the chip's own remove control when present,
 // else Backspace on the emptied input (the provider's own chip deletion).
 async function clearField(session, field) {
@@ -401,6 +411,9 @@ export async function prepareDraft(session, request) {
     const input = control(session, field);
     if (!input) throw new MailError('email_recipient_editor_unverified');
     focus(input);
+    let current;
+    try { current = managedSendDOM(session, 'readback'); } catch { current = null; }
+    if (await recipientsAlreadyMatch(current, field, request.message[field])) continue;
     await clearField(session, field);
     let count = 0;
     for (const address of request.message[field]) await addRecipient(session, field, address, expected, count++);

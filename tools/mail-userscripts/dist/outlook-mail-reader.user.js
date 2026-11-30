@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SparkClaw Outlook Mail Reader
 // @namespace    sparkclaw.local.mail
-// @version      1.11
+// @version      1.12
 // @description  Read observed email sources in the signed-in page; SparkClaw owns synchronization and durable receipts.
 // @match        https://outlook.live.com/*
 // @match        https://outlook.office.com/*

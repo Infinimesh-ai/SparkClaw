@@ -216,6 +216,11 @@ Outlook 兼容修复（修订 10）：通过 OWA 的 Rspack 或 Webpack 模块�
 仍用于账号核验。回执对账始终读取原发送操作的标记，即使本次只读查询使用了新的
 调用编号。缺少回执时仍保留未知结果，不允许自动重发。
 
+修订 12：回复时，如果预填的收件人栏已经正好是要求的地址，且没有未完成的输入，就保留原样。
+Gmail 的收件人标签没有删除控件（中文界面下唯一带标签的元素是提示"按 Delete 键可移除此条状标签"），
+也不响应合成的 Delete 和 Backspace，所以先清空再重填会让每次 Gmail 回复都以
+`email_recipient_verification_failed` 失败。收件人不同的栏仍会清空后重填，最后的回读仍检查所有字段。
+
 ## 6. 原件
 
 Reader 的 `prepareOriginal` / `prepareRetainedOriginal` 把原件保留在页面中，对小邮件返回

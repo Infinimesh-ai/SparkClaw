@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SparkClaw Gmail Mail Reader
 // @namespace    sparkclaw.local.mail
-// @version      1.8
+// @version      1.9
 // @description  Read observed email sources in the signed-in page; SparkClaw owns synchronization and durable receipts.
 // @match        https://mail.google.com/*
 // @run-at       document-start

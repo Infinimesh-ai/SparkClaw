@@ -409,7 +409,9 @@ export async function prepareDraft(session, request) {
   if (!editor.ready) throw new MailError('email_draft_fields_unverified');
   if (editor.has_subject) {
     const subject = control(session, 'subject');
-    if (session.provider === 'qq_mail') typeValue(subject, request.message.subject); else fill(subject, request.message.subject);
+    // QQ keeps its own reply subject; type only a different one (it may still revert, and readback then fails closed).
+    if (session.provider !== 'qq_mail') fill(subject, request.message.subject);
+    else if (subject?.value !== request.message.subject) typeValue(subject, request.message.subject);
   }
   fill(control(session, 'body'), request.message.body.content);
   await verifyDraft(session, request);

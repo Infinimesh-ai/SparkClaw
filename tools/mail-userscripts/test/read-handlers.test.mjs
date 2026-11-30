@@ -21,7 +21,7 @@ test('every receive-side operation is registered and wrapped in the envelope', a
   const definitions = await register(readHandlers());
   assert.deepEqual(Object.keys(definitions).sort(), ['capture', 'collect_page', 'discover', 'enumerate_thread', 'mark_read', 'observe', 'probe', 'read']);
   const result = await definitions.discover.handle({params: baseInput('gmail', 'discover', {extra: true})});
-  assert.deepEqual(result, {envelope: 1, script_revision: 'mail-userscripts.8', provider: 'gmail', operation: 'discover',
+  assert.deepEqual(result, {envelope: 1, script_revision: 'mail-userscripts.9', provider: 'gmail', operation: 'discover',
     result: {schema_version: 1, status: 'error', provider: 'gmail', code: 'invalid_request'}});
 });
 

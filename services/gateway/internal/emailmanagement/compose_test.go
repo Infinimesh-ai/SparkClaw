@@ -98,3 +98,16 @@ func TestComposeEmptySubjectSavesButCannotSend(t *testing.T) {
 		t.Fatal("blank subject changed draft or invoked send")
 	}
 }
+
+func TestReplySubjectFollowsTheProviderComposer(t *testing.T) {
+	for _, tc := range []struct{ provider, original, want string }{
+		{app.EmailProviderQQMail, "周五部门分享会提醒", "回复：周五部门分享会提醒"},
+		{app.EmailProviderQQMail, "回复：周五部门分享会提醒", "回复：周五部门分享会提醒"},
+		{app.EmailProviderGmail, "Weekly sync", "Re: Weekly sync"},
+		{app.EmailProviderOutlook, "RE: Weekly sync", "RE: Weekly sync"},
+	} {
+		if got := replySubject(tc.provider, tc.original); got != tc.want {
+			t.Errorf("replySubject(%q, %q) = %q, want %q", tc.provider, tc.original, got, tc.want)
+		}
+	}
+}

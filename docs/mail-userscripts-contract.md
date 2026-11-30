@@ -239,14 +239,17 @@ Backspace, so clearing and retyping them failed every Gmail reply with
 `email_recipient_verification_failed`. A field with other recipients is still
 cleared and retyped, and the final readback still checks every field.
 
-Revision 13 fixes two QQ compose failures found by an approved live send with an attachment
-(the attachment path is QQ's composer, not its native request). Typing into a field now also
-dispatches `focus` and `focusin` when the window lacks system focus: with three mail windows only
-one has focus, `element.focus()` elsewhere fires no event, and QQ's subject then reverts the typed
-value. Body readback now treats an identity `matrix(1, 0, 0, 1, 0, 0)` transform as none and
-accepts an absolutely positioned, transparent, non-interactive pseudo-element: QQ's editor root
-has both (`::before {content: "n"; color: transparent}`), which sent readback to `innerText`, where
-each blank line counted twice.
+Revisions 13 and 14 fix QQ compose with an attachment (QQ's composer path, not its native
+request), found by approved live sends. Body readback treats an identity
+`matrix(1, 0, 0, 1, 0, 0)` transform as none and accepts an absolutely positioned, transparent,
+non-interactive pseudo-element: QQ's editor root has both (`::before {content: "n"; color:
+transparent}`), which sent readback to `innerText`, where each blank line counted twice. QQ sends
+the subject held in its draft state, not the input's value: in a mail window without system focus
+the typed subject stays in the input while the state stays empty, and QQ then sent the first
+attachment's name as the subject. Revision 14 writes the subject through the draft's own
+`updateData` and reads it back from the draft state, only when the input shows the same text.
+Revision 13 also dispatched synthetic `focus` and `focusin` events; that did not update the draft
+state and revision 14 removes it.
 
 ## 6. Originals
 

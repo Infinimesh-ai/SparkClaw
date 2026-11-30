@@ -17,10 +17,22 @@ const SEND = /^(Send|发送)(?:$|[ \u202a(（])/u;
 const reactKey = node => Object.keys(node).find(key => /^__react(?:Fiber|InternalInstance)\$/u.test(key));
 const qqProps = node => { const key = node && reactKey(node); return key ? node[key]?.return?.memoizedProps?.value ?? null : null; };
 
-// Chromium's native plaintext insertion uses one DIV per following line;
-// innerText double-counts a DIV holding only its empty-line BR. Read that
-// exact shape (QQ adds a style attribute to its line DIVs); other markup keeps
-// rendered-text readback. The expected bytes are never normalized.
+// QQ sends the subject held in its draft state, not the input's value. In a
+// mail window without system focus a typed subject stays in the input while
+// the state keeps '', and QQ then sends the first attachment's name as the
+// subject (seen live 2026-11-30). Write the state through QQ's own updateData;
+// readback takes the state, and only when the input shows the same text.
+export function setQQSubject(root, value) {
+  const props = qqProps(root);
+  if (typeof props?.updateData !== 'function') throw new MailError('email_draft_fields_unverified');
+  if (props.subject !== value) props.updateData({subject: value});
+}
+export function qqSubject(root, field) {
+  const state = qqProps(root)?.subject;
+  if (typeof state !== 'string') return null;
+  return !field || field.type === 'hidden' || field.value === state ? state : null;
+}
+
 // An identity matrix draws exactly like no transform.
 export const identityTransform = value => value === 'none' || /^matrix\(1, 0, 0, 1, 0, 0\)$/u.test(value);
 // A pseudo-element adds no visible text when it has no content, or when it is
@@ -29,6 +41,10 @@ export const identityTransform = value => value === 'none' || /^matrix\(1, 0, 0,
 export const inertPseudo = style => style.content === 'none' || style.content === 'normal' ||
   style.position === 'absolute' && style.pointerEvents === 'none' && /^(transparent|rgba\(\d+, \d+, \d+, 0\))$/u.test(style.color);
 
+// Chromium's native plaintext insertion uses one DIV per following line;
+// innerText double-counts a DIV holding only its empty-line BR. Read that
+// exact shape (QQ adds a style attribute to its line DIVs); other markup keeps
+// rendered-text readback. The expected bytes are never normalized.
 function bodyText(node) {
   const w = win();
   const nodes = [...node.childNodes ?? []];
@@ -278,7 +294,7 @@ export function managedSendDOM(session, phase, expected = {}) {
     const check = to.pending.trim() ? 'pending_to' : cc.pending.trim() ? 'pending_cc' : [...to.values, ...cc.values].some(value => !value) ? 'unparsed_recipient' : bcc.some(node => (node.value || text(node)).trim()) ? 'unexpected_bcc' : null;
     if (check) return {...error('email_recipient_verification_failed'), check, to_count: to.values.length, cc_count: cc.values.length, chips: {to: to.chips ?? [], cc: cc.chips ?? []}};
     const subject = state.root.querySelector('[data-sc-mail-control="subject"]') || state.root.querySelector('input[type="hidden"][name="subject"]');
-    return {to: to.values, cc: cc.values, chips: {to: to.chips ?? [], cc: cc.chips ?? []}, subject: subject?.value ?? null, body: bodyText(state.body).replace(/\r\n?/gu, '\n'),
+    return {to: to.values, cc: cc.values, chips: {to: to.chips ?? [], cc: cc.chips ?? []}, subject: provider === 'qq_mail' ? qqSubject(state.root, subject) : subject?.value ?? null, body: bodyText(state.body).replace(/\r\n?/gu, '\n'),
       send_ready: visible(state.send) && !state.send.disabled && state.send.getAttribute('aria-disabled') !== 'true', linked: state.mode === 'compose' || !!state.target};
   }
   return error('email_send_precondition_failed');
@@ -432,7 +448,10 @@ export async function prepareDraft(session, request) {
     const subject = control(session, 'subject');
     // QQ keeps its own reply subject; type only a different one (it may still revert, and readback then fails closed).
     if (session.provider !== 'qq_mail') fill(subject, request.message.subject);
-    else if (subject?.value !== request.message.subject) typeValue(subject, request.message.subject);
+    else {
+      if (subject?.value !== request.message.subject) typeValue(subject, request.message.subject);
+      setQQSubject(session.state.root, request.message.subject);
+    }
   }
   fill(control(session, 'body'), request.message.body.content);
   await verifyDraft(session, request);

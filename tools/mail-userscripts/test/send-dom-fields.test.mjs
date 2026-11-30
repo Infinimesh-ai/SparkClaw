@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {identityTransform, inertPseudo} from '../src/handlers/send/dom.mjs';
-import {focusField} from '../src/handlers/send/page.mjs';
-import {install} from './send-helpers.mjs';
+import {identityTransform, inertPseudo, qqSubject, setQQSubject} from '../src/handlers/send/dom.mjs';
 
 test('an identity matrix reads as no transform; any other matrix does not', () => {
   assert.equal(identityTransform('none'), true);
@@ -19,23 +17,26 @@ test("QQ's transparent editor glyph is inert; visible pseudo text is not", () =>
   assert.equal(inertPseudo({content: '"n"', position: 'absolute', pointerEvents: 'auto', color: 'transparent'}), false);
 });
 
-function fakePage(hasFocus) {
-  const events = [];
-  const node = {focus() { document.activeElement = node; }, dispatchEvent(event) { events.push(event.type); return true; }};
-  const document = {activeElement: null, hasFocus: () => hasFocus};
-  class FocusEvent { constructor(type) { this.type = type; } }
-  install({window: {document, FocusEvent}});
-  return {node, events};
+// A QQ compose root as React exposes it: the draft state is the props value.
+function qqRoot(state) {
+  return {['__reactInternalInstance$test']: {return: {memoizedProps: {value: state}}}};
 }
 
-test('a field in a window without system focus gets the focus events the browser withheld', () => {
-  const {node, events} = fakePage(false);
-  focusField(node);
-  assert.deepEqual(events, ['focus', 'focusin']);
+test('QQ subject is written into the draft state QQ sends from', () => {
+  const calls = [];
+  const state = {subject: '', updateData(change) { calls.push(change); Object.assign(state, change); }};
+  setQQSubject(qqRoot(state), '出差报销材料清单（1130-J）');
+  assert.deepEqual(calls, [{subject: '出差报销材料清单（1130-J）'}]);
+  setQQSubject(qqRoot(state), '出差报销材料清单（1130-J）');
+  assert.equal(calls.length, 1, 'an equal state is not written again');
+  assert.throws(() => setQQSubject(qqRoot({subject: ''}), 'x'), /email_draft_fields_unverified/);
 });
 
-test('a field in the focused window gets no extra events', () => {
-  const {node, events} = fakePage(true);
-  focusField(node);
-  assert.deepEqual(events, []);
+test('QQ subject readback is the draft state, and only when the field shows it', () => {
+  const root = qqRoot({subject: '周会材料'});
+  assert.equal(qqSubject(root, {type: 'text', value: '周会材料'}), '周会材料');
+  // The live failure: the field shows the typed subject, the state is empty.
+  assert.equal(qqSubject(qqRoot({subject: ''}), {type: 'text', value: '周会材料'}), null);
+  assert.equal(qqSubject(root, {type: 'text', value: '别的主题'}), null);
+  assert.equal(qqSubject({}, {type: 'text', value: '周会材料'}), null);
 });

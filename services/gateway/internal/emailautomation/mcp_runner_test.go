@@ -469,6 +469,41 @@ func TestMCPSendLedgerNeverDispatchesTwice(t *testing.T) {
 	}
 }
 
+func TestMCPSendReconcileReadsTheOriginalMarker(t *testing.T) {
+	fake, runner, st, _ := newTestMCPRunner(t, app.EmailProviderOutlook)
+	provider, _ := DefaultRegistry().Get(app.EmailProviderOutlook)
+	ctx := withMailSend(t.Context(), "owner", "")
+	request := sendRequest(provider)
+	digest := managedRecipientDigest(request.To, request.CC)
+	marked := map[string]bool{}
+	dispatches := 0
+	fake.handle = func(handler string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+		operation := params["operation_id"].(string)
+		status := "unknown"
+		if params["mode"] == "reconcile" {
+			if marked[operation] {
+				status = "sent"
+			}
+		} else {
+			dispatches++
+			marked[operation] = true // Provider accepted; the initial receipt was lost.
+		}
+		return pageSendResult{SchemaVersion: 1, Status: status, Provider: provider.ID, RecipientDigest: digest}
+	}
+	if _, err := runner.Send(ctx, provider, request); ErrorCode(err) != app.ToolErrorEmailSendOutcomeUnknown {
+		t.Fatalf("initial outcome = %v", err)
+	}
+	request.Mode = "reconcile"
+	for range 2 {
+		if result, err := runner.Send(ctx, provider, request); err != nil || result.Status != "sent" {
+			t.Fatalf("reconcile = %+v err=%v", result, err)
+		}
+	}
+	if row, _, _ := st.GetEmailSendOperation(t.Context(), "owner", request.InvocationID); row.State != store.EmailSendSent || dispatches != 1 || fake.count("send") != 2 {
+		t.Fatalf("ledger=%+v dispatches=%d calls=%d", row, dispatches, fake.count("send"))
+	}
+}
+
 func TestSendLedgerRecoversAndResolves(t *testing.T) {
 	st := store.NewMemoryStore()
 	ledger := NewSendLedger(st)

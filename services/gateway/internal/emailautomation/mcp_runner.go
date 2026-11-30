@@ -147,6 +147,11 @@ func (r *MCPRunner) invoke(ctx context.Context, provider Provider, script Script
 		return nil, nil, err
 	}
 	params["operation_id"] = callID
+	if operation == "send" && params["mode"] == "reconcile" {
+		// A fresh read call must look up the original send's durable marker.
+		// Its transport call ID identifies this lookup, not another send.
+		params["operation_id"] = params["invocation_id"]
+	}
 	outcome, err := r.host.Call(ctx, target, operation, callID, params, time.Now().Add(script.Timeout))
 	if err != nil {
 		return nil, &target, err

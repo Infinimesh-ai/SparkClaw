@@ -205,7 +205,7 @@ func (r *MCPRunner) Send(ctx context.Context, provider Provider, request SendReq
 	}
 	ctx, cancel := scriptContext(ctx, provider.Send)
 	defer cancel()
-	refs, revoke, err := r.attachments.Grant(request.InvocationID, request.Attachments, provider.Send.Timeout+scriptWaitGrace)
+	refs, revoke, err := r.attachments.Grant(request.InvocationID, r.workspaceRoot, request.Attachments, provider.Send.Timeout+scriptWaitGrace)
 	if err != nil {
 		finish(store.EmailSendNotSent, "attachment_endpoint_unavailable")
 		return SendResult{}, sendNotDispatched("attachment_endpoint_unavailable")

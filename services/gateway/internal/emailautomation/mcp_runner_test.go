@@ -574,7 +574,7 @@ func TestAttachmentServerTokensAreSingleUse(t *testing.T) {
 	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	refs, revoke, err := server.Grant("email_send_x", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: file}}, time.Minute)
+	refs, revoke, err := server.Grant("email_send_x", "", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: file}}, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -658,7 +658,7 @@ func TestAttachmentServerOverUnixSocket(t *testing.T) {
 	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	refs, revoke, err := server.Grant("email_send_y", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: file}}, time.Minute)
+	refs, revoke, err := server.Grant("email_send_y", "", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: file}}, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,5 +718,43 @@ func TestMCPRunnerReloadsAStaleDocumentOnceAndRetries(t *testing.T) {
 	}
 	if _, err := runner.Probe(t.Context(), provider, "probe:login", 0); ErrorCode(err) != app.ToolErrorEmailLoginRequired || fake.reloads != 1 {
 		t.Fatalf("login probe err=%v reloads=%d", err, fake.reloads)
+	}
+}
+
+// Compose stages attachments relative to the workspace root, as
+// stageAttachments records them; the server must open them there.
+func TestAttachmentServerOpensStagedPathsUnderTheWorkspaceRoot(t *testing.T) {
+	root := t.TempDir()
+	staged := filepath.Join(".sparkclaw-mail-send-"+strings.Repeat("c", 32), "00", "报销材料清单.csv")
+	if err := os.MkdirAll(filepath.Join(root, filepath.Dir(staged)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, staged), []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := NewAttachmentServer()
+	t.Cleanup(func() { _ = server.Close() })
+	t.Chdir(t.TempDir()) // the process directory is not the workspace root
+	refs, revoke, err := server.Grant("email_send_z", root, []app.EmailSendAttachment{{Name: "报销材料清单.csv", SizeBytes: 3, SHA256: "sha256:x", StagedPath: staged}}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer revoke()
+	response, err := http.Get(refs[0].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(body) != "abc" {
+		t.Fatalf("status=%d body=%q", response.StatusCode, body)
+	}
+	for _, bad := range []string{filepath.Join(root, staged), "../" + staged} {
+		if _, _, err := server.Grant("email_send_w", root, []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: bad}}, time.Minute); err == nil {
+			t.Fatalf("grant accepted %q", bad)
+		}
+	}
+	if _, _, err := server.Grant("email_send_v", "", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: staged}}, time.Minute); err == nil {
+		t.Fatal("grant without a root accepted a relative path")
 	}
 }

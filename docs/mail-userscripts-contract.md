@@ -268,6 +268,13 @@ single-use and expires with the operation. The handler fetches with `GM_xmlhttpR
 then sets a `File` on the composer's file input (QQ, Gmail) and waits for App-CLI's attachment
 row evidence. Outlook attachments are not supported yet (§5).
 
+Compose stages each file under the workspace root and records its path relative to that root
+(`.sparkclaw-mail-send-<hex>/<index>/<name>`). The attachment endpoint opens it under the same
+root through `os.Root`, so a staged file cannot be read outside the workspace. Until 2026-11-30 the
+endpoint opened that relative path from the Gateway process directory, answered 410 for every
+real attachment, and every send with an attachment failed before submission with
+`email_attachment_invalid`.
+
 ## 8. Gateway side
 
 | Concern | File |

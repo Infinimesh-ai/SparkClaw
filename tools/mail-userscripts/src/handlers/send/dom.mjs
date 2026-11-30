@@ -320,6 +320,8 @@ async function addRecipient(session, field, address, expected, before) {
 }
 
 // App-CLI prepareManagedDraft, after the reply target is open.
+const EDITOR_WAIT_MS = 10000;
+
 export async function prepareDraft(session, request) {
   await verifySendAccount(request.account_address);
   const target = request.reply_target;
@@ -330,15 +332,20 @@ export async function prepareDraft(session, request) {
     opened = native(session, 'reply_menu', expected);
   }
   if (!opened.opened) throw new MailError('email_reply_editor_unverified');
+  // App-CLI's eight polls each paid a Playwright round trip; in the page they
+  // took 1.6 s, shorter than QQ's reply editor needs to render (about 3 s on
+  // work2). Poll for up to 10 s instead.
   let editor;
-  for (let attempt = 0; attempt < 8; attempt++) {
+  const deadline = Date.now() + EDITOR_WAIT_MS;
+  for (;;) {
     await delay(200);
     try {
       editor = native(session, 'editor', expected);
       if (editor.ready) break;
     } catch (error) {
-      if (!['email_reply_editor_unverified', 'email_recipient_editor_unverified'].includes(error.code) || attempt === 7) throw error;
+      if (!['email_reply_editor_unverified', 'email_recipient_editor_unverified'].includes(error.code) || Date.now() >= deadline) throw error;
     }
+    if (Date.now() >= deadline) break;
   }
   if (!editor?.ready) throw new MailError('email_reply_editor_unverified');
   if (!editor.has_subject && await sha256Hex(editor.subject ?? '') !== await sha256Hex(request.message.subject)) {

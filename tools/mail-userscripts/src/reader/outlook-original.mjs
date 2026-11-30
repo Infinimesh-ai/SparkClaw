@@ -9,7 +9,9 @@
 // literal strings in its own source. Every capability must match exactly
 // once; otherwise the page contract changed and the resolver fails closed
 // with `missing` naming the capability.
+import {outlookChunkArray} from './outlook-runtime.mjs';
 export function installOutlookOriginalResolver({account,getInbox}) {
+  const page=typeof unsafeWindow==='undefined'?window:unsafeWindow;
   let loading=null,resolved=null,runtime=null,active=true,stage='idle',missing=null;
   const fail=()=>{throw Object.assign(new Error('email_network_original_unqualified'),{code:'email_network_original_unqualified'});};
   const absent=name=>{missing=name;fail();};
@@ -27,7 +29,7 @@ export function installOutlookOriginalResolver({account,getInbox}) {
     refresh:{text:['Skipping refreshDownloadToken']},
   };
   function nativeRuntime() {
-    const chunks=window.webpackChunkOwa;
+    const chunks=outlookChunkArray(page);
     if(runtime?.chunks===chunks)return runtime.require;
     runtime=null;
     if(!Array.isArray(chunks))fail();
@@ -102,7 +104,7 @@ export function installOutlookOriginalResolver({account,getInbox}) {
   // Discovery is cached for this page. A replaced webpack runtime or module
   // factory (a new web-client version) invalidates it; failures are retried.
   async function nativeModules() {
-    if(resolved&&(window.webpackChunkOwa!==resolved.chunks||resolved.factories.some(([id,factory])=>resolved.require.m[id]!==factory))){resolved=null;loading=null;}
+    if(resolved&&(outlookChunkArray(page)!==resolved.chunks||resolved.factories.some(([id,factory])=>resolved.require.m[id]!==factory))){resolved=null;loading=null;}
     if(!loading) {
       const attempt=loading=discover().then(value=>{if(loading===attempt)resolved=value;return value;},error=>{if(loading===attempt)loading=null;throw error;});
     }

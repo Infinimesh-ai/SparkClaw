@@ -60,6 +60,16 @@ test('Rspack-only OWA sends once and replay uses the saved receipt', async () =>
   assert.equal(store.GM_getValue('send:' + OPERATION).state, 'sent');
 });
 
+test('Outlook uses its native SMTP From when the mailbox identity is an internal address', async () => {
+  page.reply = success; page.fail = false; page.owner = 'outlook_internal@outlook.com';
+  install();
+  try {
+    const request = params(); request.account_address = page.owner;
+    assert.equal((await call(request)).status, 'sent');
+    assert.deepEqual(page.items[0].From, {Mailbox: {Name: 'Me', EmailAddress: 'me@outlook.com', RoutingType: 'SMTP', MailboxType: 'OneOff'}});
+  } finally { page.owner = 'Me@Outlook.com'; }
+});
+
 test('an Outlook refusal or a lost call after the marker is unknown', async () => {
   for (const [reply, fail, reason] of [[{ResponseMessages: {Items: [{ResponseClass: 'Error', ResponseCode: 'ErrorQuota'}]}}, false, 'provider_rejected'], [success, true, 'request_failed'], [{}, false, 'response_format']]) {
     page.reply = reply; page.fail = fail; page.owner = 'Me@Outlook.com';

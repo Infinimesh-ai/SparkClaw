@@ -225,6 +225,12 @@ partial trees, foreign mailboxes and malformed hierarchy remain unqualified.
 The same runtime selection is used for sending and original downloads. Account
 checks, the pre-submit marker and unknown-send protection are unchanged.
 
+Revision 11 uses the verified mailbox's native default SMTP alias for Outlook's
+From address; its internal account identity remains the account-check key.
+Receipt reconciliation uses the original send operation ID even when the
+read-only lookup has a fresh transport call ID. A missing receipt still leaves
+the outcome unknown and never permits automatic resend.
+
 ## 6. Originals
 
 The Reader's `prepareOriginal` / `prepareRetainedOriginal` keeps the original in the page and

@@ -68,13 +68,26 @@ export function fill(node, value) {
   else setValue(node, value);
 }
 
+// Focuses a field so the provider's own focus handler runs. In a window
+// without system focus (three mail windows, one focused) element.focus()
+// moves activeElement but fires no focus event, and QQ's compose subject then
+// reverts what is typed. Dispatch the events the browser withheld.
+export function focusField(node) {
+  const w = win(), d = w.document;
+  node.focus();
+  if (d.activeElement === node && !d.hasFocus()) {
+    node.dispatchEvent(new w.FocusEvent('focus', {composed: true}));
+    node.dispatchEvent(new w.FocusEvent('focusin', {bubbles: true, composed: true}));
+  }
+}
+
 // Replaces an input's value through the browser's editing command, preceded
 // by a keydown: QQ's reply subject reverts a value set through the setter or
 // an editing command alone, and keeps one typed this way (verified on work2).
 export function typeValue(node, value) {
   const w = win(), d = w.document;
   if (!node?.isConnected) throw new MailError('email_draft_fields_unverified');
-  node.focus();
+  focusField(node);
   if (typeof node.select === 'function') node.select();
   const key = value ? value[0] : 'Backspace';
   node.dispatchEvent(new w.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, composed: true}));

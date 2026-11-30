@@ -21,6 +21,14 @@ const qqProps = node => { const key = node && reactKey(node); return key ? node[
 // innerText double-counts a DIV holding only its empty-line BR. Read that
 // exact shape (QQ adds a style attribute to its line DIVs); other markup keeps
 // rendered-text readback. The expected bytes are never normalized.
+// An identity matrix draws exactly like no transform.
+export const identityTransform = value => value === 'none' || /^matrix\(1, 0, 0, 1, 0, 0\)$/u.test(value);
+// A pseudo-element adds no visible text when it has no content, or when it is
+// an absolutely positioned, fully transparent, non-interactive glyph (QQ's
+// editor root carries `::before {content: "n"; color: transparent}`).
+export const inertPseudo = style => style.content === 'none' || style.content === 'normal' ||
+  style.position === 'absolute' && style.pointerEvents === 'none' && /^(transparent|rgba\(\d+, \d+, \d+, 0\))$/u.test(style.color);
+
 function bodyText(node) {
   const w = win();
   const nodes = [...node.childNodes ?? []];
@@ -32,8 +40,8 @@ function bodyText(node) {
     const s = w.getComputedStyle(n), r = n.getBoundingClientRect();
     const none = value => value === 'none' || value === 'normal';
     return r.width > 0 && r.height > 0 && s.visibility === 'visible' && Number(s.opacity) > 0 && s.contentVisibility === 'visible' && s.textTransform === 'none' &&
-      ['normal', 'pre', 'pre-wrap', 'break-spaces'].includes(s.whiteSpace) && s.filter === 'none' && s.transform === 'none' && s.clipPath === 'none' &&
-      none(s.content) && none(w.getComputedStyle(n, '::before').content) && none(w.getComputedStyle(n, '::after').content);
+      ['normal', 'pre', 'pre-wrap', 'break-spaces'].includes(s.whiteSpace) && s.filter === 'none' && identityTransform(s.transform) && s.clipPath === 'none' &&
+      none(s.content) && inertPseudo(w.getComputedStyle(n, '::before')) && inertPseudo(w.getComputedStyle(n, '::after'));
   };
   if (styledLines && !plainStyle(node)) return fallback();
   for (const child of nodes) {

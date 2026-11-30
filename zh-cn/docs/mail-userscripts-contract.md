@@ -221,6 +221,12 @@ Gmail 的收件人标签没有删除控件（中文界面下唯一带标签的�
 也不响应合成的 Delete 和 Backspace，所以先清空再重填会让每次 Gmail 回复都以
 `email_recipient_verification_failed` 失败。收件人不同的栏仍会清空后重填，最后的回读仍检查所有字段。
 
+修订 13 修复了一次经批准的带附件实发中发现的两个 QQ 写信问题（带附件时 QQ 走写信界面，而不是原生请求）。
+现在向字段输入时，如果窗口没有系统焦点，会补发 `focus` 和 `focusin` 事件：三个邮箱窗口同时只有一个有焦点，
+其他窗口里 `element.focus()` 不触发事件，QQ 的主题框就会把输入的值还原。正文回读现在把单位矩阵
+`matrix(1, 0, 0, 1, 0, 0)` 视为无变换，并接受绝对定位、透明、不可交互的伪元素：QQ 编辑器根节点同时具有这两点
+（`::before {content: "n"; color: transparent}`），导致回读退回 `innerText`，每个空行被多算一次。
+
 ## 6. 原件
 
 Reader 的 `prepareOriginal` / `prepareRetainedOriginal` 把原件保留在页面中，对小邮件返回

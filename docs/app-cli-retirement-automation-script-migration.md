@@ -252,7 +252,9 @@ mailbox. Events are therefore a wake-up signal; correctness comes from reconcile
   reopens a closed tab within about a minute, and regrants a tab after a restart or replacement.
   Gateway finds mail tabs through MCP `tabs_list` by origin and does not open them: a Controller
   session closes the pages it opened when it is released. Opening the mail login waits for the
-  managed tab.
+  managed tab. A long-lived provider document can go stale (a QQ Mail tab failed every list after two
+  days until it was reloaded); when a receive-side handler fails with a stale-document code, Gateway
+  reloads that tab and retries once, at most once per provider in ten minutes.
 - **Login URLs.** The three provider login URLs move from the App-CLI binding into
   `provider_scripts.json`. `openProviderLogin` for mail reads them there; the AI platform branch
   is unchanged.

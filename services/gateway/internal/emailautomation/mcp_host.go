@@ -341,30 +341,59 @@ func (h *MailScriptHost) Resolve(ctx context.Context, provider string) (mailScri
 	// A granted tab whose document predates the grant or the connection has no
 	// channel: reload it once and wait for the handlers to register.
 	for _, tab := range reloadable {
-		var reloaded map[string]any
-		if _, err := h.tool(ctx, "tab_reload", map[string]any{"tabId": tab.TabID}, &reloaded); err != nil {
-			continue
+		parsed, _ := url.Parse(tab.URL)
+		target, err := h.reloadTab(ctx, provider, tab.TabID, parsed.Scheme+"://"+parsed.Host)
+		if err == nil {
+			return target, nil
 		}
-		deadline := time.Now().Add(20 * time.Second)
-		for time.Now().Before(deadline) {
-			timer := time.NewTimer(500 * time.Millisecond)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return mailScriptTarget{}, ctx.Err()
-			case <-timer.C:
-			}
-			var listed handlerListing
-			if _, err := h.tool(ctx, "script_handlers", map[string]any{"tabId": tab.TabID}, &listed); err != nil {
-				continue
-			}
-			parsed, _ := url.Parse(tab.URL)
-			if target, ok := h.completeScript(listed.Scripts, provider, tab.TabID, parsed.Scheme+"://"+parsed.Host); ok {
-				return target, nil
-			}
+		if ctx.Err() != nil {
+			return mailScriptTarget{}, ctx.Err()
 		}
 	}
 	return mailScriptTarget{}, errMailTabUnavailable
+}
+
+// reloadTab reloads a granted provider tab and waits up to 20 s for the new
+// document (the load ID tab_reload reserved) to register the full handler set.
+func (h *MailScriptHost) reloadTab(ctx context.Context, provider string, tabID int64, origin string) (mailScriptTarget, error) {
+	var reloaded struct {
+		LoadID string `json:"loadId"`
+	}
+	if _, err := h.tool(ctx, "tab_reload", map[string]any{"tabId": tabID}, &reloaded); err != nil {
+		return mailScriptTarget{}, err
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		timer := time.NewTimer(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return mailScriptTarget{}, ctx.Err()
+		case <-timer.C:
+		}
+		if reloaded.LoadID != "" {
+			var current struct {
+				LoadID string `json:"loadId"`
+			}
+			if _, err := h.tool(ctx, "tab_scripts", map[string]any{"tabId": tabID}, &current); err != nil || current.LoadID != reloaded.LoadID {
+				continue
+			}
+		}
+		var listed handlerListing
+		if _, err := h.tool(ctx, "script_handlers", map[string]any{"tabId": tabID}, &listed); err != nil {
+			continue
+		}
+		if target, ok := h.completeScript(listed.Scripts, provider, tabID, origin); ok {
+			return target, nil
+		}
+	}
+	return mailScriptTarget{}, errMailTabUnavailable
+}
+
+// ReloadTarget reloads the tab of a resolved target and returns the target of
+// its new document.
+func (h *MailScriptHost) ReloadTarget(ctx context.Context, target mailScriptTarget) (mailScriptTarget, error) {
+	return h.reloadTab(ctx, target.Provider, target.TabID, target.Origin)
 }
 
 type handlerScript struct {

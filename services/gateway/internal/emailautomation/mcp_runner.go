@@ -33,6 +33,9 @@ type MCPRunner struct {
 	// one round state per document, which a concurrent reset would clear.
 	pageLocksMu sync.Mutex
 	pageLocks   map[string]chan struct{}
+
+	reloadMu   sync.Mutex
+	reloadedAt map[string]time.Time
 }
 
 // mailBrowser supplies the browser credential generation that login
@@ -58,7 +61,7 @@ func NewMCPRunner(options MCPRunnerOptions) *MCPRunner {
 	}
 	return &MCPRunner{host: options.Host, browser: options.Browser, workspaceRoot: strings.TrimSpace(options.WorkspaceRoot),
 		ledger: NewSendLedger(options.Ledger), attachments: attachments, now: func() time.Time { return time.Now().UTC() },
-		pageLocks: map[string]chan struct{}{}}
+		pageLocks: map[string]chan struct{}{}, reloadedAt: map[string]time.Time{}}
 }
 
 // Close releases the attachment listener.
@@ -178,11 +181,61 @@ func isErrorResult(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &probe) == nil && probe.Status == "error"
 }
 
+// staleDocumentCodes are the page failures a long-lived provider document
+// produces once its first-party session or learned request state went stale
+// (seen on a QQ Mail tab after two days: every list failed until a reload).
+// App-CLI used a new page per round; here the tab is reloaded instead.
+var staleDocumentCodes = map[string]bool{
+	"email_network_list_unqualified": true, "email_network_capability_unavailable": true,
+	"email_network_template_unlearned": true, "email_network_template_stale": true,
+	"email_incremental_unqualified": true, "email_account_identity_unavailable": true,
+}
+
+// reloadableOperations have no remote effect, so a failed call can run again
+// on a new document.
+var reloadableOperations = map[string]bool{"probe": true, "discover": true, "collect_page": true, "capture": true,
+	"read": true, "enumerate_thread": true, "observe": true}
+
+// staleReloadInterval bounds document reloads per provider, so a page that is
+// broken for another reason is not reloaded on every round.
+var staleReloadInterval = 10 * time.Minute
+
+func scriptErrorCode(raw json.RawMessage) string {
+	var output struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(raw, &output)
+	return output.Code
+}
+
+// reloadStaleDocument reloads the provider tab of target under its page lock
+// when the provider's last such reload is older than staleReloadInterval.
+func (r *MCPRunner) reloadStaleDocument(ctx context.Context, provider string, target mailScriptTarget) bool {
+	r.reloadMu.Lock()
+	if last, ok := r.reloadedAt[provider]; ok && time.Since(last) < staleReloadInterval {
+		r.reloadMu.Unlock()
+		return false
+	}
+	r.reloadedAt[provider] = time.Now()
+	r.reloadMu.Unlock()
+	release, err := r.lockPage(ctx, provider)
+	if err != nil {
+		return false
+	}
+	defer release()
+	_, err = r.host.ReloadTarget(ctx, target)
+	return err == nil
+}
+
 // read runs a read-side handler and maps every failure.
 func (r *MCPRunner) read(ctx context.Context, provider Provider, script Script, operation, callID string, params map[string]any) (json.RawMessage, *mailScriptTarget, error) {
 	ctx, cancel := scriptContext(ctx, script)
 	defer cancel()
 	result, target, err := r.invoke(ctx, provider, script, operation, callID, params)
+	if err == nil && target != nil && reloadableOperations[operation] && isErrorResult(result) && staleDocumentCodes[scriptErrorCode(result)] &&
+		r.reloadStaleDocument(ctx, provider.ID, *target) {
+		result, target, err = r.invoke(ctx, provider, script, operation, callID+"_r", params)
+	}
 	switch {
 	case errors.Is(err, errScriptRevision):
 		return nil, target, mcpError(app.ToolErrorEmailScriptInvalidOutput, "Installed email script revision differs", "script_revision_mismatch", "envelope")

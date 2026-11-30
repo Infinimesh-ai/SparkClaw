@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -42,7 +43,9 @@ type fakeExtension struct {
 	// unregistered hides the handlers until a tab_reload.
 	unregistered bool
 	reloads      int
-	noStorage    bool
+	// stale makes the page fail as a long-lived document does until a tab_reload.
+	stale     bool
+	noStorage bool
 	// extra lists further providers with a granted tab of their own; the
 	// envelope names the provider the call's params name.
 	extra []string
@@ -131,7 +134,10 @@ func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 	case "tab_reload":
 		f.reloads++
 		f.unregistered = false
-		return map[string]any{"tabId": 7, "url": f.origin(), "loadId": "load"}, false
+		f.stale = false
+		return map[string]any{"tabId": 7, "url": f.origin(), "loadId": fmt.Sprintf("load-%d", f.reloads)}, false
+	case "tab_scripts":
+		return map[string]any{"url": f.origin(), "loadId": fmt.Sprintf("load-%d", f.reloads), "scripts": []any{}}, false
 	case "script_handlers":
 		if f.unregistered {
 			return map[string]any{"scripts": []any{}}, false
@@ -649,5 +655,33 @@ func TestMCPRunnerOpenLoginWaitsForTheManagedProviderTab(t *testing.T) {
 	t.Cleanup(func() { managedTabWait = previous })
 	if err := runner.OpenLogin(t.Context(), Provider{ID: app.EmailProviderOutlook}); ErrorCode(err) != app.ToolErrorEmailProviderUnavailable {
 		t.Fatalf("OpenLogin without a provider tab = %v", err)
+	}
+}
+
+func TestMCPRunnerReloadsAStaleDocumentOnceAndRetries(t *testing.T) {
+	fake, runner, _, _ := newTestMCPRunner(t, app.EmailProviderGmail)
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	fake.handle = func(handler string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+		if fake.stale {
+			return map[string]any{"schema_version": 1, "status": "error", "provider": "gmail", "code": "email_network_list_unqualified"}
+		}
+		return defaultMailResult(handler, params)
+	}
+	fake.stale = true
+	if _, err := runner.Probe(t.Context(), provider, "probe:stale", 0); err != nil || fake.reloads != 1 || fake.count("probe") != 2 {
+		t.Fatalf("stale probe err=%v reloads=%d calls=%d", err, fake.reloads, fake.count("probe"))
+	}
+	// Within the interval a broken page is not reloaded again.
+	fake.stale = true
+	if _, err := runner.Probe(t.Context(), provider, "probe:stale2", 0); ErrorCode(err) != app.ToolErrorEmailPageContractChanged || fake.reloads != 1 {
+		t.Fatalf("second stale probe err=%v reloads=%d", err, fake.reloads)
+	}
+	// Login failures are the owner's to fix and never reload the page.
+	runner.reloadedAt = map[string]time.Time{}
+	fake.handle = func(string, map[string]any, func(int, []byte) pageOriginal) any {
+		return map[string]any{"schema_version": 1, "status": "error", "provider": "gmail", "code": "email_login_required"}
+	}
+	if _, err := runner.Probe(t.Context(), provider, "probe:login", 0); ErrorCode(err) != app.ToolErrorEmailLoginRequired || fake.reloads != 1 {
+		t.Fatalf("login probe err=%v reloads=%d", err, fake.reloads)
 	}
 }

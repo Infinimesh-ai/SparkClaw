@@ -334,10 +334,19 @@ async function addRecipient(session, field, address, expected, before) {
   fill(input, address);
   press(input, 'Enter');
   // The provider resolves the chip asynchronously; wait for it, never retype.
-  const added = await waitFor(() => {
+  const chipAdded = () => {
     const current = managedSendDOM(session, 'readback');
     return !current.error && current[field].length === before + 1 ? true : null;
-  }, 5000);
+  };
+  let added = await waitFor(chipAdded, session.provider === 'qq_mail' ? 1000 : 5000);
+  if (!added && session.provider === 'qq_mail' && input.isConnected) {
+    // QQ's current composer turns typed text into a chip when the input loses
+    // focus; Enter no longer does (verified on work2).
+    const w = win();
+    input.dispatchEvent(new w.FocusEvent('blur'));
+    input.dispatchEvent(new w.FocusEvent('focusout', {bubbles: true}));
+    added = await waitFor(chipAdded, 5000);
+  }
   if (!added) throw new MailError('email_recipient_verification_failed');
 }
 

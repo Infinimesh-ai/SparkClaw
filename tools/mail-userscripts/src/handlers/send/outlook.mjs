@@ -41,7 +41,8 @@ function nativeIdentity(account) {
   if (!owner) throw new MailError('email_account_identity_unavailable');
   if (owner !== account.toLowerCase()) throw new MailError('email_account_identity_mismatch');
   const sender = identity.defaultFrom(info);
-  if (sender?.RoutingType !== 'SMTP' || sender?.MailboxType !== 'Mailbox' || typeof sender.EmailAddress !== 'string') throw changed();
+  if (sender?.RoutingType !== 'SMTP' || sender?.MailboxType !== 'Mailbox' || typeof sender.EmailAddress !== 'string' ||
+      sender.EmailAddress.length > 320 || !/^[^\s<>@\x00-\x1f]+@[^\s<>@\x00-\x1f]+\.[^\s<>@\x00-\x1f]+$/u.test(sender.EmailAddress)) throw changed();
   return {owner, info, sender};
 }
 
@@ -113,8 +114,10 @@ export async function outlookSend(request, ctx) {
     __type: 'Message:#Exchange', Subject: request.message.subject,
     Body: {__type: 'BodyContentType:#Exchange', BodyType: 'Text', Value: request.message.body.content},
     ToRecipients: request.message.to.map(recipient), CcRecipients: request.message.cc.map(recipient), BccRecipients: [],
-    From: {Mailbox: {Name: sender.EmailAddress.toLowerCase() === request.account_address.toLowerCase() && sender.Name ? sender.Name : request.account_address,
-      EmailAddress: request.account_address, RoutingType: 'SMTP', MailboxType: 'OneOff'}},
+    // UserEmailAddress can be an internal Outlook identity. The native getter
+    // selects the actual SMTP alias for this same verified mailbox.
+    From: {Mailbox: {Name: typeof sender.Name === 'string' && sender.Name ? sender.Name : sender.EmailAddress,
+      EmailAddress: sender.EmailAddress, RoutingType: 'SMTP', MailboxType: 'OneOff'}},
     ...(inReplyTo ? {InReplyTo: inReplyTo, References: inReplyTo} : {}),
   };
   await ctx.submit();

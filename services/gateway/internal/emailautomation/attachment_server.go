@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ type attachmentGrant struct {
 	operationID string
 	index       int
 	token       string
+	root        string
 	path        string
 	size        int64
 	expires     time.Time
@@ -98,13 +100,21 @@ func (s *AttachmentServer) Close() error {
 }
 
 // Grant publishes attachments for one operation and returns their contract
-// references and a revoke function that the caller defers.
-func (s *AttachmentServer) Grant(operationID string, attachments []app.EmailSendAttachment, ttl time.Duration) ([]attachmentRef, func(), error) {
+// references and a revoke function that the caller defers. Compose stages each
+// file under the workspace root and records a path relative to it (contract:
+// .sparkclaw-mail-send-<hex>/<index>/<name>), so root is where those paths are
+// opened; an empty root accepts only absolute paths.
+func (s *AttachmentServer) Grant(operationID, root string, attachments []app.EmailSendAttachment, ttl time.Duration) ([]attachmentRef, func(), error) {
 	if len(attachments) == 0 {
 		return nil, func() {}, nil
 	}
 	if s == nil || !invocationIDPattern.MatchString(operationID) {
 		return nil, func() {}, errors.New("attachment endpoint is unavailable")
+	}
+	for _, attachment := range attachments {
+		if (root == "") != filepath.IsAbs(attachment.StagedPath) || root != "" && !filepath.IsLocal(attachment.StagedPath) {
+			return nil, func() {}, errors.New("attachment staging path is invalid")
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -118,7 +128,7 @@ func (s *AttachmentServer) Grant(operationID string, attachments []app.EmailSend
 	refs := make([]attachmentRef, 0, len(attachments))
 	keys := make([]string, 0, len(attachments))
 	for index, attachment := range attachments {
-		grant := &attachmentGrant{operationID: operationID, index: index, token: randomHex(32), path: attachment.StagedPath, size: attachment.SizeBytes, expires: s.now().Add(ttl)}
+		grant := &attachmentGrant{operationID: operationID, index: index, token: randomHex(32), root: root, path: attachment.StagedPath, size: attachment.SizeBytes, expires: s.now().Add(ttl)}
 		key := operationID + "/" + strconv.Itoa(index)
 		s.grants[key] = grant
 		keys = append(keys, key)
@@ -166,7 +176,7 @@ func (s *AttachmentServer) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	file, err := os.Open(grant.path)
+	file, err := grant.open()
 	if err != nil {
 		http.Error(w, "unavailable", http.StatusGone)
 		return
@@ -181,4 +191,17 @@ func (s *AttachmentServer) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, file)
+}
+
+// open reads a staged file without leaving the workspace root.
+func (g *attachmentGrant) open() (*os.File, error) {
+	if g.root == "" {
+		return os.Open(g.path)
+	}
+	root, err := os.OpenRoot(g.root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(g.path)
 }

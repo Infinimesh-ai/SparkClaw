@@ -284,7 +284,7 @@ M4 中的每次真实发信都需要所有者明确批准。
 
 ## 13. 风险与待定项
 
-状态于 2026-11-30 更新；线上证据见 §15。
+状态于 2026-11-30 更新（两次）；线上证据见 §15。
 
 | 项目 | 状态 |
 | --- | --- |
@@ -292,7 +292,7 @@ M4 中的每次真实发信都需要所有者明确批准。
 | 长时间 `collect_page` 期间扩展后台重启 | 通过逐文件上报和重试缓解；没有单独的测量记录 |
 | 超过 16 MB 的原件 | 未测量 |
 | 同一浏览器中邮箱标签页与通用会话并行 | 未测量；每个邮箱标签页现在是其独立最大化窗口中的活动标签页 |
-| 通过写信输入框上传附件（Gmail、QQ DOM 路径） | 已用合成输入事件实现，未经线上验证。Outlook 拒绝附件 |
+| 通过写信输入框上传附件（Gmail、QQ DOM 路径） | Gmail 已线上验证（1130-K）。QQ 送达了附件（1130-J），但主题错误；修订 14 已修复，尚未用真实发信确认。Outlook 拒绝附件 |
 | 新发信台账相对 App-CLI 台账未经检验 | 强制丢失结果由夹具测试覆盖；一次线上结果丢失（1130-F）保持 `unknown`，没有产生第二封邮件 |
 | work2 到 Outlook 的 TLS 路径 | 2026-11-30 握手超时，未做任何改动后恢复；原因未修复，可能复现 |
 | 我们的扩展分支需要跟随上游 Violentmonkey | 持续维护成本，取代原来的 App-CLI 分支 |
@@ -322,8 +322,8 @@ M4 中的每次真实发信都需要所有者明确批准。
 
 ## 15. 线上记录与待定项（2026-11-29 – 2026-11-30）
 
-work2 运行 Gateway `sparkclaw-gateway:mail-mcp-683b0e67355d`（schema 25），用户脚本版本
-`mail-userscripts.11`，Automation Script `69bd585c`（2.49.10）。每次切换都保留一个已停止的回滚容器
+work2 运行 Gateway `sparkclaw-gateway:mail-mcp-5a4289184a9c`（schema 25），用户脚本版本
+`mail-userscripts.14`，Automation Script `69bd585c`（2.49.10），于 2026-11-30 08:3x UTC 部署。每次切换都保留一个已停止的回滚容器
 `sparkclaw-gateway-1-before-mail-mcp-<rev>`。Google 与 Microsoft 的主机已恢复可达，Gmail 与 Outlook
 的轮次正常运行；QQ 与 Outlook 的自动轮询保持最新。
 
@@ -335,9 +335,15 @@ work2 运行 Gateway `sparkclaw-gateway:mail-mcp-683b0e67355d`（schema 25），
 | QQ → QQ（1129-C） | 已采集并分类 |
 | QQ 回复 1129-C | 已收到，并归入同一会话 |
 | Gmail → QQ（1129-E） | QQ 已收到 |
-| QQ → Outlook（1129-B） | 已发出；送达未验证 |
+| QQ → Outlook（1129-B） | 发到了账号的内部标识而不是邮箱地址；QQ 标记为投递失败 |
 | Outlook → QQ（1130-F） | 到达提交标记后约 66 秒返回 `request_failed`；QQ 中未找到。保持 `unknown`，未重发 |
 | Outlook → QQ（1130-G） | QQ 已收到；发件人、收件人、主题、纯文本和原件 SHA-256 均已核对 |
+| Gmail 回复 1129-A | 第一次在提交前失败（`email_recipient_verification_failed`）；修订 12 后 QQ 已收到，归入同一会话 |
+| QQ → Outlook（1130-H） | 与 1129-B 一样发到了内部标识；QQ 标记为投递失败 |
+| QQ → Outlook（1130-I） | 发到从 Outlook 自身写信界面"发件人"栏读取的地址；约 70 秒后被 Outlook 收件箱采集 |
+| Outlook 回复 1130-I | 第一次在 work2 无法连接微软主机时于提交前失败；重试后 QQ 已收到，归入同一会话 |
+| Gmail → QQ 带 PNG 附件（1130-K） | QQ 已收到；附件名、1226 字节和 SHA-256 与发出的文件一致 |
+| QQ → Gmail 带 CSV 附件（1130-J） | 前三次在提交前失败（附件端点，然后是主题和正文回读）；第四次 Gmail 已收到，正文和附件 SHA-256 正确，但主题是附件名。草稿保持 `unknown`（没有按要求主题的已发送证据），未重发 |
 
 线上运行中发现并修复的问题：
 
@@ -347,14 +353,21 @@ work2 运行 Gateway `sparkclaw-gateway:mail-mcp-683b0e67355d`（schema 25），
 - Outlook 从 service worker 缓存启动，不再请求 `startupdata.ashx`，并改用 Rspack 分块注册表；第 10 版通过任一注册表解析原生模块（见[处理器契约](mail-userscripts-contract.md) §5）。
 - 对账使用原始发信操作 ID，Outlook 以邮箱原生的 SMTP 别名作为发件人（第 11 版）。
 - 扩展 service worker 在版本升级后仍被缓存，因此每次构建按提交重命名。
+- Gmail 回复保留已经匹配的预填收件人：Gmail 的收件人标签无法用合成按键删除（修订 12）。
+- 附件端点按 Gateway 进程目录打开暂存文件，每个真实附件都返回 410；现在在工作区根目录下打开（Gateway `171978e8`）。
+- QQ 带附件写信走 QQ 的写信界面：正文回读不再因 QQ 编辑器根节点而退回 `innerText`，主题写入并读取 QQ 实际发送的草稿状态（修订 13、14）。
+- Gateway 中 Outlook 邮箱记录保存的是账号的内部标识（`outlook_<hex>@outlook.com`），而不是邮箱地址；发往它的邮件无法送达。应从 Outlook 自身写信界面的"发件人"栏读取地址。
 
-发信台账为 6 条 `sent`、15 条 `not_sent`、1 条 `unknown`（1130-F）。17 封失败或从未提交的测试草稿已删除，发信记录保留。
+2026-11-29 时发信台账为 6 条 `sent`、15 条 `not_sent`、1 条 `unknown`（1130-F）；17 封失败或从未提交的测试草稿已删除，发信记录保留。2026-11-30 的运行增加了上表中的发信；QQ 自动保存了 4 封来自失败尝试和检查的测试草稿，已从 QQ 草稿箱删除。
 
 待定项：
 
 - 1130-F 为 `unknown`，需所有者处置；不会自动重发。
+- 1130-J 为 `unknown`：已送达，但主题是附件名。需所有者处置；不会自动重发。
+- 修订 14 的 QQ 主题修复只做了不发信的检查（在无焦点窗口中写入并回读状态，以及 QQ 回复的状态与输入框一致），没有用真实的 QQ 带附件发信验证。
 - App-CLI 留下的一封 op3 草稿仍为 `unknown`，需所有者处置。
-- 未经线上验证：任何提供商的附件（Outlook 以 `email_attachment_control_unavailable` 拒绝）、Gmail 与 Outlook 的回复、`mark_read`、超过 16 MB 的原件。QQ 回复只能定位收件箱第一页的邮件。
-- QQ → Outlook（1129-B）的送达未验证。
-- work2 上 Outlook 的 TLS 超时可能复现（§13）。
+- 未经线上验证：Outlook 附件（以 `email_attachment_control_unavailable` 拒绝）、`mark_read`、超过 16 MB 的原件。QQ 回复只能定位收件箱第一页的邮件。附件以 `application/octet-stream` 类型送达。
+- Outlook 邮箱记录保存的是内部标识；修正它会改变邮箱身份，需要单独设计。
+- 浏览器重启后，扩展可能把某个标签页的文档报告为 Chrome 的 `www.google.com/search/warmup.html`；有一次 QQ 标签页因此没有处理器，直到再次重启。
+- work2 上 Outlook 的 TLS 超时会复现：2026-11-30 微软和 Google 的主机交替超时，QQ 一直可达（§13）。
 - M6 紧接 M5 完成，未进行 M5 的观察期；回滚方式是切回上一个 Gateway 容器。

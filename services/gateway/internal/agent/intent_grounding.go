@@ -72,7 +72,7 @@ func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, c
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"})
 	}
 	if location := weatherLocationFromRequest(content); location != "" {
-		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindLocation), Ref: location, Facts: map[string]string{"location_source": "current_turn"}})
+		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindLocation), Ref: location, Facts: map[string]string{"location_source": weatherLocationSourceRule}})
 	}
 	for _, document := range documents.References {
 		facts := map[string]string{
@@ -180,6 +180,18 @@ func (r Runtime) routeFromFusionDecision(ctx context.Context, content string, gr
 			if slices.Contains(node.Route.TargetKinds, target.Kind) {
 				compatible = append(compatible, target)
 			}
+		}
+		if len(compatible) == 0 && slices.Contains(node.Route.TargetKinds, string(app.TargetKindLocation)) {
+			// The rules found no single place: read the sentence once with the
+			// model. No place asks the owner; several places ask which one.
+			targets, terminal, err := r.groundWeatherLocationTargets(ctx, grounding, content, base)
+			if err != nil {
+				return app.RouteDecision{}, err
+			}
+			if terminal != nil {
+				return *terminal, nil
+			}
+			compatible = append(compatible, targets...)
 		}
 		if len(compatible) == 0 && node.Route.AllowsWorkflowTargetResolution() {
 			compatible = append(compatible, groundedTarget{

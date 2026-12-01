@@ -40,6 +40,7 @@ const (
 	OperationIntentTreeRepair         Operation = "intent.tree_repair"
 	OperationIntentRequestSplit       Operation = "intent.request_split"
 	OperationIntentRequestSplitRepair Operation = "intent.request_split_repair"
+	OperationIntentLocationExtract    Operation = "intent.location_extract"
 	OperationWorkflowStep             Operation = "workflow.step"
 	OperationWorkflowDecision         Operation = "workflow.decision"
 	OperationConversationAnswer       Operation = "conversation.answer"
@@ -75,6 +76,7 @@ var operationSpecs = []OperationSpec{
 	{Operation: OperationIntentTreeRepair, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationIntentRequestSplit, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationIntentRequestSplitRepair, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
+	{Operation: OperationIntentLocationExtract, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationWorkflowStep, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast, LaneDeep}, Generates: true},
 	{Operation: OperationWorkflowDecision, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast, LaneDeep}, Generates: true},
 	{Operation: OperationConversationAnswer, OutputClass: OutputAnswer, AllowedLanes: []Lane{LaneFast, LaneDeep}, Generates: true},

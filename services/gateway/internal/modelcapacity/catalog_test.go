@@ -24,8 +24,8 @@ func TestOperationRegistryIsCompleteAndUnique(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 25 {
-		t.Fatalf("registered operations = %d, want 25", len(seen))
+	if len(seen) != 26 {
+		t.Fatalf("registered operations = %d, want 26", len(seen))
 	}
 	if !seen[OperationEmailAnalysis] || !seen[OperationPPTXVisualAssessment] || !seen[OperationPPTXVisualRepairPlan] {
 		t.Fatal("PPTX visual operations are not registered")

@@ -7,11 +7,15 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 )
 
 func mockResponse(lane, user string) string {
+	if strings.Contains(user, `"request":"WEATHER_LOCATION_EXTRACT"`) {
+		return mockWeatherLocations(user)
+	}
 	if strings.Contains(user, "INTENT_REQUEST_SPLIT") {
 		if injected := mockInjectedResponse(user, "MOCK_REQUEST_SPLIT_RESPONSE:"); injected != "" {
 			return injected
@@ -890,4 +894,30 @@ func normalize(vector []float32) {
 	for i := range vector {
 		vector[i] /= scale
 	}
+}
+
+// mockWeatherLocations stands in for the weather location read: it lists the
+// known places written in the owner's text, in order.
+func mockWeatherLocations(user string) string {
+	var request struct {
+		OwnerText string `json:"owner_text"`
+	}
+	_ = json.Unmarshal([]byte(user), &request)
+	type found struct {
+		place string
+		at    int
+	}
+	var places []found
+	for _, place := range []string{"天津和平区", "天津", "北京", "上海", "深圳", "杭州", "成都", "广州", "London", "Paris"} {
+		if at := strings.Index(request.OwnerText, place); at >= 0 {
+			places = append(places, found{place, at})
+		}
+	}
+	sort.Slice(places, func(i, j int) bool { return places[i].at < places[j].at })
+	out := make([]string, 0, len(places))
+	for _, place := range places {
+		out = append(out, place.place)
+	}
+	raw, _ := json.Marshal(map[string]any{"locations": out})
+	return string(raw)
 }

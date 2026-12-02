@@ -646,7 +646,7 @@ Operations:
 - discuss: answer using the document, the goal conversation and any search evidence. Put conclusions worth keeping long-term into notes_add (short, self-contained, not already in notes). Only when the owner explicitly asks to change the goal's name, brief, daily time or focus conditions: fill settings and write a record with outcome "adjusted". Never overwrite the status.
 - edit: apply the owner's requested change to settings (title, brief, daily_time as 24h HH:MM, focus rules) and write a record with outcome "adjusted" whose headline says what changed.
 - update: a check. Use the evidence and the owner's facts to overwrite the status (headline: one-sentence conclusion; summary up to 3 lines; 0-6 metrics with short values and trend up/down/""; for plan goals fill progress and set has_progress; next_steps; actions are buttons whose "send" text is sent back as discussion; focus_hits lists focus conditions met) and ALWAYS write a record (outcome changed, unchanged, focus when a focus condition is met, needs_input when the owner must decide, done when a plan goal is complete). recent_records is newest first: compare today's facts with the newest record and use "unchanged" when nothing is new since it (the same events, the same figures), with a headline that says there is nothing new; use "changed" only for something the newest record does not already contain. The record body is a complete Markdown report that stands alone. When the brief asks for a deliverable (a table, a list, a summary document), put it in record.files as text/markdown, text/csv or text/plain (at most 3 files, short titles); otherwise files is []. Only update writes files. The reply is the report shown in the conversation. If search evidence is empty or failed, do not invent numbers; say what could not be checked.
-- create: setup. From the owner's request (and their answers to earlier questions in this conversation) fill settings: a short title (<= 20 chars), a brief that states what to do, what to watch and how to report, daily_time (recommend 17:40 for stocks, 08:00 for news, 21:00 for sport and health), and focus conditions. If the focus, level of detail, focus conditions or time are still unknown, ask 3-4 survey questions (each with 2-6 options; values are short) and set ready=false; the reply asks the same questions as numbered text. When everything is known set ready=true, survey.questions=[], and the reply summarizes the setup and asks the owner to tap 开始跟进 / Start or say what to change.
+- create: setup. From the owner's request (and their answers to earlier questions in this conversation) fill settings: a short title that names the topic in the owner's language (<= 12 Chinese characters or <= 5 English words; an empty goal.title means none has been chosen yet; never copy the start of the request and never end it with … or ...), a brief that states what to do, what to watch and how to report, daily_time (recommend 17:40 for stocks, 08:00 for news, 21:00 for sport and health), and focus conditions. If the focus, level of detail, focus conditions or time are still unknown, ask 3-4 survey questions (each with 2-6 options; values are short) and set ready=false; the reply asks the same questions as numbered text. When everything is known set ready=true, survey.questions=[], and the reply summarizes the setup and asks the owner to tap 开始跟进 / Start or say what to change.
 
 Only create asks the owner to confirm. In every other operation the goal is already confirmed: never ask the owner to tap 开始跟进 / Start or to confirm the setup, even when earlier replies in the conversation did.
 
@@ -695,7 +695,7 @@ func (e *goalExecution) request(ctx context.Context, evidence []map[string]any, 
 	}
 	request := map[string]any{
 		"request": "GOAL_WORKFLOW_REQUEST", "operation": e.op, "trigger": e.trigger, "now": e.today(), "language": language,
-		"goal": map[string]any{"title": g.Title, "kind": g.Kind, "category": g.Category, "state": g.State, "brief": g.Brief, "daily_time": g.DailyTime,
+		"goal": map[string]any{"title": goalTitleForModel(g), "kind": g.Kind, "category": g.Category, "state": g.State, "brief": g.Brief, "daily_time": g.DailyTime,
 			"focus_rules": g.FocusRules, "status": g.Status, "notes": notes, "recent_records": records},
 		"owner_text": e.ownerText(),
 	}
@@ -742,7 +742,7 @@ func sanitizeGoalUpdate(op string, out goalModelOutput) goal.Update {
 	var u goal.Update
 	settings := goal.Settings{}
 	has := false
-	if t := strings.TrimSpace(out.Settings.Title); t != "" {
+	if t := strings.TrimSpace(out.Settings.Title); t != "" && !goal.CutTitle(t) {
 		settings.Title, has = &t, true
 	}
 	if b := strings.TrimSpace(out.Settings.Brief); b != "" {
@@ -1194,4 +1194,13 @@ func recordKey(summary, headline string, metrics []goal.Metric) string {
 		key += "|" + m.Label + "=" + m.Value
 	}
 	return key
+}
+
+// goalTitleForModel hides the placeholder title (the request cut short) so the
+// setup model writes a real one instead of keeping it.
+func goalTitleForModel(g goal.Goal) string {
+	if g.State == goal.StateSettingUp && goal.CutTitle(g.Title) {
+		return ""
+	}
+	return g.Title
 }

@@ -49,6 +49,27 @@ func Truncate(s string, n int) string {
 	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
 
+// CutTitle reports whether a title is a cut-off sentence rather than a name.
+func CutTitle(title string) bool {
+	title = strings.TrimSpace(title)
+	return strings.HasSuffix(title, "…") || strings.HasSuffix(title, "...")
+}
+
+// placeholderTitle is the title a goal carries until setup names it: the
+// first line of the request, cut at a word boundary when it has to be cut.
+func placeholderTitle(request string) string {
+	line := strings.TrimSpace(strings.SplitN(request, "\n", 2)[0])
+	const n = 20
+	if utf8.RuneCountInString(line) <= n || IsChinese(line) {
+		return Truncate(line, n)
+	}
+	r := []rune(line)[:n-1]
+	if i := strings.LastIndexAny(string(r), " ,;:"); i > 0 {
+		return strings.TrimRight(string(r)[:i], " ,;:") + "…"
+	}
+	return Truncate(line, n)
+}
+
 // IsChinese reports whether the text contains Han characters.
 func IsChinese(s string) bool {
 	return strings.IndexFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
@@ -88,7 +109,7 @@ func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 	if tz == "" {
 		tz = "Asia/Shanghai"
 	}
-	title := Truncate(strings.SplitN(request, "\n", 2)[0], 20)
+	title := placeholderTitle(request)
 	now = now.UTC()
 	return Goal{
 		ID: in.ID, OwnerID: in.OwnerID, Workspace: in.Workspace, CreatedDeviceID: in.DeviceID, DeviceID: in.DeviceID,

@@ -107,3 +107,23 @@ func TestGoalSetupSchemaHasNoRecord(t *testing.T) {
 		t.Fatal("a check still writes a record")
 	}
 }
+
+func TestGoalSetupReplacesPlaceholderTitle(t *testing.T) {
+	g := goal.Goal{State: goal.StateSettingUp, Title: "Test goal: every da…"}
+	if got := goalTitleForModel(g); got != "" {
+		t.Fatalf("placeholder title sent to the model: %q", got)
+	}
+	g.State = goal.StateActive
+	if got := goalTitleForModel(g); got != g.Title {
+		t.Fatalf("confirmed title hidden: %q", got)
+	}
+	out := goalModelOutput{}
+	out.Settings.Title = "Test goal: every da…"
+	if u := sanitizeGoalUpdate(goal.OperationCreate, out); u.Settings != nil && u.Settings.Title != nil {
+		t.Fatalf("cut title kept: %q", *u.Settings.Title)
+	}
+	out.Settings.Title = "Daily tech headline"
+	if u := sanitizeGoalUpdate(goal.OperationCreate, out); u.Settings == nil || u.Settings.Title == nil || *u.Settings.Title != "Daily tech headline" {
+		t.Fatalf("real title dropped: %+v", u.Settings)
+	}
+}

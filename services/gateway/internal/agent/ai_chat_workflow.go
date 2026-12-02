@@ -12,7 +12,18 @@ func (p aiChatProfile) Capability() app.CapabilityID         { return app.Capabi
 func (aiChatProfile) Revision() int                          { return 1 }
 func (aiChatProfile) Finalization() workflowFinalizationMode { return workflowFinalizationGrounded }
 func (p aiChatProfile) RoutingSemantics() workflowRoutingSemantics {
-	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "导出 " + p.provider + " 的历史对话", EN: "Export the " + p.provider + " conversation"}, Route: workflowRouteTemplate{Operation: app.RouteOperationRead}, EmbedTexts: []string{"导出 " + p.provider + " 平台已有对话并保存到工作区", "导出 " + p.provider + " 历史聊天的这条对话", "Export this " + p.provider + " conversation to workspace"}, TreeDescription: "Export one existing " + p.provider + " conversation using RevivalStack, then save original JSON in workspace. Requires an explicit conversation URL; clarify if missing. This is not public webpage summarization or sending a prompt.", HardNegatives: []string{"打开AI网站", "向AI提问", "总结本地文件", "搜索最新消息", "和我聊聊AI", "登录AI平台", "检测平台登录状态"}}}}
+	name := p.provider
+	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
+		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "导出 " + name + " 的历史对话", EN: "Export the " + name + " conversation"},
+		Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
+		EmbedTexts: []string{
+			"导出 " + name + " 平台已有对话并保存到工作区", "导出 " + name + " 历史聊天的这条对话", "把我在 " + name + " 上的这段聊天备份下来",
+			name + " 的这个对话链接，帮我存成原始 JSON", "把 " + name + " 里那条对话记录导出到本地",
+			"Export this " + name + " conversation to workspace", "Save the raw JSON of my " + name + " chat from this link",
+		},
+		TreeDescription: "Export one existing " + name + " conversation through RevivalStack and save its original JSON in the workspace. It needs the conversation URL; ask for it when missing. It sends no prompt and writes no summary.",
+		HardNegatives:   []string{"打开AI网站", "向AI提问", "总结这篇网页文章", "搜索最新消息", "和我聊聊AI", "登录AI平台", "检测平台登录状态"},
+	}}}
 }
 func (p aiChatProfile) Resolve(route app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	if _, err := aichatexport.ConversationID(p.provider, route.Slots.TargetRef); err != nil {

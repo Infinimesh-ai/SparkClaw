@@ -24,10 +24,12 @@ func (browserPageReadProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "阅读并总结网页", EN: "Read and summarize a web page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
 		EmbedTexts: []string{
-			"读取这个网页 https://example.com/article", "总结当前指定网址的内容", "阅读苹果官网的产品页面", "Read and summarize this web page", "Extract the content from the official product page",
+			"读取这个网页 https://example.com/article", "总结当前指定网址的内容", "阅读苹果官网的产品页面", "Read and summarize this web page",
+			"Extract the content from the official product page", "这个链接里的文章讲了什么 https://example.cn/news/1", "把维基百科“量子计算”词条的要点整理一下",
+			"这篇博客 https://example.org/blog/7 的结论是什么",
 		},
-		TreeDescription: "Read, summarize, or extract bounded content from exactly one explicit URL or named public website through managed headless Chromium. Use web search instead for open-ended research across sources, browser automation only to present a page, interaction for clicks, and form draft for typing or selection.",
-		HardNegatives:   []string{"搜索最新新闻", "打开这个网址", "点击网页按钮", "填写网页表单", "读取本地文档"},
+		TreeDescription: "Read, summarize, or extract content from exactly one explicit URL or named public web page through managed headless Chromium, and answer from that page.",
+		HardNegatives:   []string{"搜索最新新闻", "打开这个网址", "点击网页按钮", "填写网页表单", "读取本地文档", "导出这条 ChatGPT 对话"},
 	}}}
 }
 func (p browserPageReadProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {

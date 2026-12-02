@@ -19,11 +19,11 @@ func (codingAgentManageProfile) RoutingSemantics() workflowRoutingSemantics {
 			Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
 			EmbedTexts: []string{
 				"列出 Happy Team 里正在运行的编码任务", "查看这个编码任务的状态", "有哪些 Happy 会话", "读取这个 Happy session 的消息记录",
-				"Show my coding agent tasks", "Why did this coding task fail?", "Get the coding session transcript", "List the machines available to Happy",
+				"编码任务为什么失败了", "看看 Happy 上有哪些机器在线", "Show my coding agent tasks", "Get the coding session transcript",
 			},
-			TreeDescription: "Read the owner's configured coding-agent tasks, task plans, sessions, machines, or session messages through Happy MCP. This is private coding-agent state, not an Internet search or a local document read.",
+			TreeDescription: "Read the owner's coding-agent tasks, task plans, sessions, machines, or session messages through Happy MCP. This is the owner's private agent state.",
 			HardNegatives: []string{
-				"查看 SparkClaw 的聊天记录", "读取本地 report.pdf", "搜索最新编程新闻", "批准这个 Happy 计划", "拒绝这个编码计划",
+				"查看 SparkClaw 的聊天记录", "读取本地 report.pdf", "搜索最新编程新闻", "批准这个 Happy 计划", "拒绝这个编码计划", "给编码会话发一条消息",
 			},
 		},
 		{
@@ -31,11 +31,11 @@ func (codingAgentManageProfile) RoutingSemantics() workflowRoutingSemantics {
 			Route: workflowRouteTemplate{Operation: app.RouteOperationInteract},
 			EmbedTexts: []string{
 				"在 Happy Team 创建一个编码任务", "启动一个新的 Happy 编码会话", "给正在运行的 coding agent 发消息", "停止这个 Happy session",
-				"Create a task for my coding agent", "Spawn a new Happy session", "Send a message to the coding session", "Cancel the running coding task",
+				"取消正在跑的编码任务", "让编码 agent 开始写单元测试", "Create a task for my coding agent", "Spawn a new Happy session",
 			},
-			TreeDescription: "Create, start, message, stop, or cancel work in the owner's configured coding-agent environment through Happy MCP. These remote effects remain approval-gated.",
+			TreeDescription: "Create, start, message, stop, or cancel work in the owner's coding-agent environment through Happy MCP. Remote effects need approval; plan approvals are not handled here.",
 			HardNegatives: []string{
-				"创建一个定时提醒", "在本地文档里写代码", "打开 GitHub 网站", "批准这个 Happy 计划", "自动同意 agent 生成的计划",
+				"创建一个定时提醒", "在本地文档里写代码", "打开 GitHub 网站", "批准这个 Happy 计划", "自动同意 agent 生成的计划", "看看编码任务现在什么状态",
 			},
 		},
 	}}

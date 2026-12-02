@@ -65,11 +65,11 @@ func medicineVariant(key, zh, en string, op app.RouteOperation, description stri
 }
 func (medicineBoxQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 	read := medicineVariant("read", "查看我的药箱记录", "Check my medicine box", app.RouteOperationRead,
-		"Read only the owner's private medicine inventory: stocked medicines, remaining quantities, expiry and storage location. Not general medical knowledge or changes.",
+		"Read only the owner's private medicine box: what is stocked, quantities left, expiry, and storage place.",
 		[]string{"药箱里还有退烧药吗", "我的布洛芬还剩多少", "有哪些药快过期了", "感冒药放在哪里", "家里还有没有创可贴", "药箱里过期的药有哪些", "What do I have for allergies in my medicine box?"},
-		[]string{"布洛芬有什么副作用", "把布洛芬减一片", "帮我添加一盒感冒灵", "打开药箱", "一小时后提醒我吃药"})
+		[]string{"布洛芬有什么副作用", "把布洛芬减一片", "帮我添加一盒感冒灵", "打开药箱", "一小时后提醒我吃药", "删除过期的阿莫西林"})
 	advise := medicineVariant("advise", "根据药箱给用药建议", "Advise from my medicine box", app.RouteOperationAnswer,
-		"The owner describes symptoms and asks what medicine or care to use: consult their medicine box even when not explicitly mentioned. Also applies when asking whether a medicine IN THEIR BOX can be taken or combined. A question about whether named drugs can be combined belongs to medicine.drug_info unless the private medicine box is explicitly part of the request. A report of current medication alone does not refer to box inventory. Not a reminder.",
+		"The owner describes symptoms and asks what medicine or care to use, or asks whether medicines in their own box can be used or combined. Answer using their box even when it is not mentioned.",
 		[]string{"我发烧了吃什么药", "头疼得厉害有什么药能吃", "孩子咳嗽家里的药能用吗", "拉肚子了要不要去买药", "被划了个口子怎么处理", "I have a sore throat, what should I take?", "我药箱里的布洛芬能和感冒灵一起吃吗"},
 		[]string{"布洛芬和对乙酰氨基酚有什么区别", "正在吃华法林，可以同时服用布洛芬吗", "发烧是怎么引起的", "明天早上提醒我吃退烧药", "添加一盒退烧药"})
 	read.Route.FactScope, advise.Route.FactScope = app.RouteFactScopeMedicineBox, app.RouteFactScopeMedicineBox
@@ -78,20 +78,23 @@ func (medicineBoxQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 func (medicineBoxEditProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{
 		medicineVariant("create", "往药箱添加药品", "Add medicines to my box", app.RouteOperationCreate,
-			"Explicitly add one or several medicines to the owner's inventory, including incomplete fields that need owner input. A whole list is one batch, not separate capabilities. Not photo recognition alone, inventory queries or prices.",
-			[]string{"药箱里加一盒布洛芬，24 粒，2027 年 5 月过期", "新买了一瓶碘伏放在卫生间，记到药箱", "把这盒感冒灵记到药箱里", "把布洛芬、感冒灵和碘伏一起记到药箱", "Add loratadine and bandages to my medicine box"}, []string{"药箱里有布洛芬吗", "识别这张药盒照片", "布洛芬多少钱"}),
+			"Add one or several medicines to the owner's box as one batch, asking for any missing fields before writing.",
+			[]string{"药箱里加一盒布洛芬，24 粒，2027 年 5 月过期", "新买了一瓶碘伏放在卫生间，记到药箱", "把这盒感冒灵记到药箱里", "把布洛芬、感冒灵和碘伏一起记到药箱", "药箱登记一下：口罩一包、体温计一个", "Add loratadine and bandages to my medicine box"},
+			[]string{"药箱里有布洛芬吗", "识别这张药盒照片", "布洛芬多少钱", "把感冒灵数量改成 3 袋"}),
 		medicineVariant("edit", "修改药箱里的药品", "Change medicines in my box", app.RouteOperationEdit,
-			"Explicitly update inventory quantity, expiry, location, notes or other fields for one or several medicines. A reported past intake alone is not a request to change records; an explicit instruction to deduct it is. Not dosage advice or future reminders.",
-			[]string{"布洛芬吃了两粒，帮我减掉", "把感冒灵的数量改成 5 袋", "创可贴挪到客厅抽屉了，更新药箱", "阿莫西林的有效期改成 2026 年 12 月", "给碘伏加个备注开封于 11 月", "布洛芬减两粒，感冒灵减一袋，帮我一起更新"}, []string{"布洛芬还剩多少", "布洛芬一次吃几粒", "提醒我每天吃两粒布洛芬", "我刚吃了布洛芬"}),
+			"Update the quantity, expiry, location, notes, or other fields of one or several medicines already in the owner's box, including deducting a dose when the owner asks for it.",
+			[]string{"布洛芬吃了两粒，帮我减掉", "把感冒灵的数量改成 5 袋", "创可贴挪到客厅抽屉了，更新药箱", "阿莫西林的有效期改成 2026 年 12 月", "给碘伏加个备注开封于 11 月", "布洛芬减两粒，感冒灵减一袋，帮我一起更新", "Deduct two ibuprofen tablets from my medicine box"},
+			[]string{"布洛芬还剩多少", "布洛芬一次吃几粒", "提醒我每天吃两粒布洛芬", "我刚吃了布洛芬", "把阿莫西林的记录删掉"}),
 		medicineVariant("delete", "从药箱删除药品", "Remove a medicine from my box", app.RouteOperationDelete,
-			"Explicitly remove one medicine record from the owner's inventory. Bulk deletion is unavailable; never merely list expired stock or delete schedules/files.",
-			[]string{"把过期的阿莫西林删掉", "药箱里的感冒灵扔了，删除记录", "Remove the expired ibuprofen from my box"}, []string{"有哪些药过期了", "删除这个定时任务", "删除这个文件"}),
+			"Remove one medicine record from the owner's box; one record at a time.",
+			[]string{"把过期的阿莫西林删掉", "药箱里的感冒灵扔了，删除记录", "药箱里不要再记那瓶碘伏了", "把创可贴从药箱清单删除", "那盒过期的退烧药已经扔了，删掉吧", "Remove the expired ibuprofen from my box"},
+			[]string{"有哪些药过期了", "删除这个定时任务", "删除这个文件", "布洛芬减两粒"}),
 	}}
 }
 func (medicineDrugInfoProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{medicineVariant("answer", "查询药品信息", "Look up medicine information", app.RouteOperationAnswer,
-		"General information about a named medicine: ingredients, indications, dose precautions, adverse effects, interactions, price, availability or recalls. Includes stable knowledge, explicit no-search questions and questions about drugs the owner is currently taking. Medicine prices/availability always belong here; source freshness and permission are decided inside the Workflow. Does not inspect the private box; symptom-based what-to-take questions belong to medicine.box_query advise.",
-		[]string{"布洛芬和对乙酰氨基酚有什么区别", "阿莫西林饭前还是饭后吃", "连花清瘟的成分是什么", "孕妇能吃氯雷他定吗", "头孢和酒精一起会怎样", "感康现在多少钱", "这个药最近有没有召回", "What are the side effects of ibuprofen?", "正在吃华法林，可以同时服用布洛芬吗", "不要联网，解释一下布洛芬的作用原理", "布洛芬属于哪一类药物", "碘伏目前多少钱一瓶"},
+		"Answer about a named medicine, medicine class, or common medical supply such as an antiseptic: ingredients, uses, dosing, precautions, side effects, interactions (including with drugs the owner is taking), price, availability, or recalls. This covers stable facts and requests that refuse searching; the Workflow decides internally whether current sources are needed. It never reads the owner's box.",
+		[]string{"布洛芬和对乙酰氨基酚有什么区别", "阿莫西林饭前还是饭后吃", "连花清瘟的成分是什么", "孕妇能吃氯雷他定吗", "感康现在多少钱", "酒精棉片现在一包卖多少钱", "What are the side effects of ibuprofen?", "正在吃华法林，可以同时服用布洛芬吗", "不要联网，解释一下布洛芬的作用原理", "布洛芬属于哪一类药物"},
 		[]string{"我刚吃了布洛芬", "我药箱里有布洛芬吗", "我发烧了吃什么药", "解释一下免疫系统", "今天有什么医疗新闻", "提醒我八点吃药"})}}
 }
 

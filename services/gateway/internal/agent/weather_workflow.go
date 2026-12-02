@@ -17,9 +17,9 @@ func (browserWeatherProfile) RoutingSemantics() workflowRoutingSemantics {
 		Route: workflowRouteTemplate{Operation: app.RouteOperationRead, FactScope: app.RouteFactScopeWeatherSnapshot},
 		EmbedTexts: []string{
 			"上海今天的天气怎么样", "杭州明天会下雨吗", "Show me the weather in London", "北京未来三天的天气预报",
-			"成都现在多少度", "出门要不要带伞，地点是深圳",
+			"成都现在多少度", "出门要不要带伞，地点是深圳", "武汉这周末天气好吗", "青岛今天风大不大",
 		},
-		TreeDescription: "Return one current-condition or short-forecast weather card for exactly one location. Weather alerts, news, historical research, air quality, and multi-location comparisons are Internet search.",
+		TreeDescription: "Return one weather card with current conditions or a short forecast for exactly one named place, through Info.",
 		HardNegatives: []string{
 			"比较北京和上海的天气", "查询台风天气预警", "查一下空气质量", "一分钟后查询上海天气", "解释天气是怎么形成的",
 		},

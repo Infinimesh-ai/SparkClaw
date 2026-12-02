@@ -331,6 +331,7 @@ func (r workflowProfileRegistry) SemanticGraph(catalog capability.Catalog) (*sem
 			Semantics: profile.RoutingSemantics(),
 		})
 	}
+	attachRoutingBoundaries(registrations, routingBoundaryPairs)
 	return semanticrouting.Compile(catalog, registrations)
 }
 

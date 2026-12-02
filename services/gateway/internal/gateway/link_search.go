@@ -62,8 +62,13 @@ func (s *Server) linkSessionSearch(ctx context.Context, req *link.Request) (any,
 		candidates = candidates[:limit]
 	}
 	out := contract.SessionSearchResult{Results: make([]contract.SessionSearchHit, 0, len(candidates))}
+	goals := s.goalSessionIndex(ctx, req.Principal.OwnerID)
 	for _, c := range candidates {
 		header := linkHeader(c.session, s.link.runs.running(c.session.ID))
+		header.GoalID = goals[c.session.ID]
+		if header.GoalID != "" && req.Principal.Class == contract.ClassDesktop {
+			continue
+		}
 		if req.Principal.Class == contract.ClassWatch {
 			header.Preview = trimForWatch(header.Preview, 120)
 		}

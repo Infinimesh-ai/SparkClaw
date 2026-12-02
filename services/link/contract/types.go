@@ -15,6 +15,9 @@ type SessionHeader struct {
 	UpdatedAt string `json:"updated_at"`
 	// Running is true while a run is in progress in this conversation.
 	Running bool `json:"running,omitempty"`
+	// GoalID marks a goal conversation (目标); its messages are routed to
+	// that goal and desktops do not list it.
+	GoalID string `json:"goal_id,omitempty"`
 }
 
 // AttachmentRef is how a message refers to a stored object. Lists and
@@ -41,6 +44,9 @@ type Message struct {
 	// Extra carries presentation data the original client already renders
 	// (clarification, client actions). Opaque to the link layer.
 	Extra json.RawMessage `json:"extra,omitempty"`
+	// GoalCard is a goal setup card (survey or confirm) shown under this
+	// message in a goal conversation.
+	GoalCard json.RawMessage `json:"goal_card,omitempty"`
 }
 
 // SyncChangesParams asks for conversation headers changed after Cursor.

@@ -359,6 +359,10 @@ func (s *Server) linkMessageSend(ctx context.Context, req *link.Request) (any, e
 	}
 	s.linkRunBegin(sessionID, runID, admission.binding)
 	executionCtx := admission.context()
+	if action, ok := ctx.Value(linkGoalActionKey{}).(agent.GoalAction); ok {
+		// A goals method bound this message to a typed goal action.
+		executionCtx = agent.WithGoalAction(executionCtx, action)
+	}
 	if presentation, ok := linkClientPresentation(req.Principal.Principal, p); ok {
 		// The desktop shows its local schedules itself, as it did through
 		// the previous transport.

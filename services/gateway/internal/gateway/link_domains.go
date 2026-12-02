@@ -272,7 +272,13 @@ func (s *Server) linkProjectionSnapshot(ctx context.Context, req *link.Request) 
 }
 
 func (s *Server) linkProjectionActivity(ctx context.Context, req *link.Request) (any, error) {
-	return s.linkProjection(ctx, req, iscpbridge.TypeActivityList)
+	out, err := s.linkProjection(ctx, req, iscpbridge.TypeActivityList)
+	if response, ok := out.(iscpbridge.Response); ok && err == nil {
+		// A goal's check is named after its goal (goals design 4.7).
+		response.Result = s.annotateGoalActivity(ctx, req.Principal.OwnerID, response.Result)
+		return response, nil
+	}
+	return out, err
 }
 
 func asHappy(err error, target **happyPlanApprovalPending) bool { return errors.As(err, target) }

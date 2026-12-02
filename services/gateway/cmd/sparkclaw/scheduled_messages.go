@@ -9,12 +9,19 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connectorruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/delivery"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 )
 
 type scheduledRequestPublisher struct {
 	bridge  connectorruntime.AgentBridge
 	routes  delivery.ReturnRouteResolver
 	gateway *delivery.Gateway
+	// goals runs a goal's daily check named by a goal reminder.
+	goals goalCheckRunner
+}
+
+type goalCheckRunner interface {
+	RunScheduledGoalCheck(ctx context.Context, ownerID, goalID string) error
 }
 
 func newScheduledRequestPublisher(runtime connectorruntime.AgentRuntime, routes delivery.ReturnRouteResolver, gateway *delivery.Gateway) *scheduledRequestPublisher {
@@ -28,6 +35,14 @@ func (p *scheduledRequestPublisher) Publish(ctx context.Context, envelope app.Me
 	text, attachments, err := legacyAgentInput(envelope.Content)
 	if err != nil {
 		return err
+	}
+	if goalID, ok := goal.ScheduleGoalID(text); ok {
+		// A goal reminder only names its goal; the check runs as
+		// GoalAction{update, schedule} in the goal's current conversation.
+		if p.goals == nil {
+			return errors.New("goal checks are unavailable")
+		}
+		return p.goals.RunScheduledGoalCheck(ctx, envelope.OwnerID, goalID)
 	}
 	ingress := app.MessageIngressContext{Source: envelope.Source, OwnerID: envelope.OwnerID, Authorization: envelope.Authorization, ReturnRoute: envelope.ReturnRoute}
 	result, err := p.bridge.Handle(ctx, connectorruntime.AgentRequest{

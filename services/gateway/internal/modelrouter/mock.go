@@ -22,6 +22,12 @@ func mockResponse(lane, user string) string {
 		}
 		return mockRequestSplitResponse(user)
 	}
+	if strings.Contains(user, `"request":"GOAL_SEARCH_PLAN_REQUEST"`) {
+		return mockGoalSearchPlan(user)
+	}
+	if strings.Contains(user, `"request":"GOAL_WORKFLOW_REQUEST"`) {
+		return mockGoalWorkflow(user)
+	}
 	if strings.Contains(user, `"request":"CLIENT_SCHEDULE_PRESENTATION_REQUEST"`) {
 		return mockClientScheduleView(user)
 	}

@@ -127,3 +127,16 @@ func TestGoalSetupReplacesPlaceholderTitle(t *testing.T) {
 		t.Fatalf("real title dropped: %+v", u.Settings)
 	}
 }
+
+func TestGoalSetupUsesGoalName(t *testing.T) {
+	out := goalModelOutput{GoalName: "黄金价格监控"}
+	if u := sanitizeGoalUpdate(goal.OperationCreate, out); u.Settings == nil || u.Settings.Title == nil || *u.Settings.Title != "黄金价格监控" {
+		t.Fatalf("goal_name not used: %+v", u.Settings)
+	}
+	if _, ok := goalOutputSchemaFor(goal.OperationCreate)["properties"].(map[string]any)["goal_name"]; !ok {
+		t.Fatal("setup schema has no goal_name")
+	}
+	if _, ok := goalOutputSchema()["properties"].(map[string]any)["goal_name"]; ok {
+		t.Fatal("goal_name outside setup")
+	}
+}

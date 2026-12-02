@@ -37,6 +37,8 @@ const (
 	OperationGoalRecords                 StoreOperation = "goal.records"
 	OperationGoalApply                   StoreOperation = "goal.apply"
 	OperationGoalSessionList             StoreOperation = "goal.sessions"
+	OperationGoalExpiredList             StoreOperation = "goal.expired"
+	OperationGoalPurge                   StoreOperation = "goal.purge"
 	OperationMedicineApply               StoreOperation = "medicine.apply"
 	OperationMedicineImport              StoreOperation = "medicine.import"
 	OperationMedicineOperationGet        StoreOperation = "medicine.operation_get"
@@ -343,6 +345,8 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationGoalRecords:          {ID: OperationGoalRecords, Repository: "GoalRepository", Method: "ListGoalRecords", Mode: operationRead, Timeout: timeoutRead},
 	OperationGoalApply:            {ID: OperationGoalApply, Repository: "GoalRepository", Method: "ApplyGoalChange", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationGoalSessionList:      {ID: OperationGoalSessionList, Repository: "GoalRepository", Method: "ListGoalSessions", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalExpiredList:      {ID: OperationGoalExpiredList, Repository: "GoalRepository", Method: "ListExpiredGoals", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalPurge:            {ID: OperationGoalPurge, Repository: "GoalRepository", Method: "PurgeGoal", Mode: operationWrite, Timeout: timeoutTransaction},
 
 	OperationReadEmailPresentations:      {ID: OperationReadEmailPresentations, Repository: "EmailPresentationRepository", Method: "ReadEmailPresentations", Mode: operationRead, Timeout: timeoutRead},
 	OperationEnsureEmailPresentations:    {ID: OperationEnsureEmailPresentations, Repository: "EmailPresentationRepository", Method: "EnsureEmailPresentations", Mode: operationWrite, Timeout: timeoutTransaction},

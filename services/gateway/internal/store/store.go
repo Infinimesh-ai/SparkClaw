@@ -67,6 +67,12 @@ type GoalRepository interface {
 	// ListGoalSessions returns every conversation link of the owner's goals,
 	// deleted goals included, so their conversations stay goal conversations.
 	ListGoalSessions(ctx context.Context, ownerID string) ([]goal.SessionLink, error)
+	// ListExpiredGoals returns goals of any owner soft-deleted before the
+	// cutoff, whole (all records, objects and conversations), oldest first.
+	ListExpiredGoals(ctx context.Context, before time.Time, limit int) ([]goal.Doc, error)
+	// PurgeGoal removes a soft-deleted goal with its records, notes, objects
+	// and conversation links.
+	PurgeGoal(ctx context.Context, owner, id string) error
 }
 
 // MedicineRepository is mandatory on every authoritative backend. Its typed

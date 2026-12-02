@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 	"github.com/Chiiz0/SparkClaw/services/link/contract"
 	"github.com/Chiiz0/SparkClaw/services/link/linkclient"
@@ -443,4 +445,126 @@ func waitFor(t *testing.T, done func() bool) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	t.Fatal("condition not reached")
+}
+
+// confirmedGoal creates and confirms a goal whose workspace is a temp dir,
+// then runs one scheduled check (the mock writes a CSV file).
+func (r *goalTestRig) confirmedGoal(t *testing.T) (string, string) {
+	t.Helper()
+	if r.b.server.cfg.Workspaces.DefaultRoot == "" {
+		r.b.server.cfg.Workspaces.DefaultRoot = t.TempDir()
+	}
+	var created goalBody
+	r.call(t, "goals.create", map[string]any{"kind": "track", "category": "finance", "request": "每天收盘后告诉我大盘"}, &created)
+	id := created.Goal["id"].(string)
+	r.idle(t, created.SessionID)
+	r.call(t, "goals.confirm", map[string]string{"id": id}, nil)
+	r.idle(t, created.SessionID)
+	if err := r.b.server.RunScheduledGoalCheck(r.ctx, app.DefaultOwnerID, id); err != nil {
+		t.Fatal(err)
+	}
+	r.idle(t, created.SessionID)
+	return id, created.SessionID
+}
+
+func TestLinkGoalRecordFilesAreReadableByPhone(t *testing.T) {
+	r := newGoalTestRig(t)
+	id, _ := r.confirmedGoal(t)
+	var records struct {
+		Records []struct {
+			Objects []map[string]any `json:"objects"`
+		} `json:"records"`
+	}
+	if status := r.call(t, "goals.records", map[string]string{"id": id}, &records); status != http.StatusOK || len(records.Records) == 0 {
+		t.Fatalf("records %d %+v", status, records)
+	}
+	var file map[string]any
+	for _, rec := range records.Records {
+		if len(rec.Objects) > 0 {
+			file = rec.Objects[0]
+		}
+	}
+	if file == nil || file["media_type"] != "text/csv" || file["title"] == "" || file["updated_at"] == "" {
+		t.Fatalf("record objects %+v", records.Records)
+	}
+	var got goalBody
+	r.call(t, "goals.get", map[string]string{"id": id}, &got)
+	objects, _ := got.Goal["objects"].([]any)
+	if len(objects) == 0 || objects[0].(map[string]any)["object_id"] != file["object_id"] {
+		t.Fatalf("goal objects %+v, record file %+v", got.Goal["objects"], file)
+	}
+	var read contract.ObjectReadResult
+	if err := r.phone.Request(r.ctx, contract.OpObjectRead, contract.ObjectReadParams{ObjectID: file["object_id"].(string)}, &read); err != nil {
+		t.Fatalf("object.read: %v", err)
+	}
+	if !strings.HasPrefix(string(read.Data), "label,value") || !read.EOF {
+		t.Fatalf("object.read %q eof=%v", read.Data, read.EOF)
+	}
+}
+
+func TestGoalRemindersAreHiddenFromScheduleList(t *testing.T) {
+	r := newGoalTestRig(t)
+	id, _ := r.confirmedGoal(t)
+	doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 1)
+	if doc.Goal.ReminderID == "" {
+		t.Fatal("confirmed goal has no reminder")
+	}
+	rec := httptest.NewRecorder()
+	r.b.server.listCurrentSchedules(rec, httptest.NewRequest(http.MethodGet, "/api/schedules", nil))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), doc.Goal.ReminderID) || strings.Contains(rec.Body.String(), "goal-check") {
+		t.Fatalf("schedule list %d shows the goal reminder: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGoalRetentionPurgesAfterThirtyDays(t *testing.T) {
+	r := newGoalTestRig(t)
+	s := r.b.server
+	kept, keptSession := r.confirmedGoal(t)
+	dir := goalObjectsDir(s.cfg.Workspaces.DefaultRoot, kept)
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) == 0 {
+		t.Fatalf("goal files %v %v", entries, err)
+	}
+	if status := r.call(t, "goals.delete", map[string]any{"id": kept, "delete_sessions": false}, nil); status != http.StatusOK {
+		t.Fatalf("delete %d", status)
+	}
+	// A deleted goal whose conversation still exists and whose owner chose
+	// to delete conversations: the purge removes the conversation too.
+	other := storetest.MustCreateSessionWithScope(t, r.repo, "goal chat", app.DefaultOwnerID, "", "", false)
+	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: app.DefaultOwnerID, Kind: goal.KindPlan, Category: goal.CategorySport, Request: "每周跑 3 次"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := r.repo.ApplyGoalChange(r.ctx, app.DefaultOwnerID, goal.Change{Create: true, Goal: g})
+	if err == nil {
+		doc, err = r.repo.ApplyGoalChange(r.ctx, app.DefaultOwnerID, goal.LinkSession(doc, other.ID, time.Now()))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, _ := goal.Delete(doc, true, time.Now())
+	if _, err := r.repo.ApplyGoalChange(r.ctx, app.DefaultOwnerID, gone); err != nil {
+		t.Fatal(err)
+	}
+
+	// Not yet 30 days: nothing is purged.
+	s.applyGoalRetention(r.ctx, time.Now().Add(goal.DeletedRetention-time.Hour))
+	if expired, _ := r.repo.ListExpiredGoals(r.ctx, time.Now().Add(time.Hour), 10); len(expired) != 2 {
+		t.Fatalf("expired before purge = %d", len(expired))
+	}
+	s.applyGoalRetention(r.ctx, time.Now().Add(goal.DeletedRetention+time.Hour))
+	if expired, _ := r.repo.ListExpiredGoals(r.ctx, time.Now().Add(goal.DeletedRetention+time.Hour), 10); len(expired) != 0 {
+		t.Fatalf("expired after purge = %d", len(expired))
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("goal files kept: %v", err)
+	}
+	if links, _ := r.repo.ListGoalSessions(r.ctx, app.DefaultOwnerID); len(links) != 0 {
+		t.Fatalf("goal conversation links kept: %+v", links)
+	}
+	if _, found, _ := r.repo.GetSession(r.ctx, keptSession); !found {
+		t.Fatal("conversation removed although delete_sessions was false")
+	}
+	if _, found, _ := r.repo.GetSession(r.ctx, other.ID); found {
+		t.Fatal("conversation kept although delete_sessions was true")
+	}
 }

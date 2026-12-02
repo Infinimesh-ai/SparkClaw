@@ -130,12 +130,26 @@ func goalStatusJSON(st goal.Status) map[string]any {
 	return out
 }
 
+// goalObjectJSON is a goal-owned object. Its object_id is the owner
+// workspace object that object.read serves to the owner's devices.
+func goalObjectJSON(o goal.Object) map[string]any {
+	return map[string]any{"object_id": linkWorkspaceObjectID("", o.Path), "title": o.Title, "media_type": o.Kind, "updated_at": goalTime(o.UpdatedAt)}
+}
+
+// goalWorkspace is the owner's workspace, where goal objects are kept.
+func (s *Server) goalWorkspace(ctx context.Context, ownerID string) string {
+	if profile, found, err := s.store.GetOwnerProfileByID(ctx, ownerID); err == nil && found && strings.TrimSpace(profile.WorkspaceRoot) != "" {
+		return strings.TrimSpace(profile.WorkspaceRoot)
+	}
+	return strings.TrimSpace(s.cfg.Workspaces.DefaultRoot)
+}
+
 func goalRecordJSON(r goal.Record, objects []goal.Object, deleted map[string]bool) map[string]any {
 	recordObjects := []map[string]any{}
 	for _, id := range r.ObjectIDs {
 		for _, o := range objects {
 			if o.ID == id {
-				recordObjects = append(recordObjects, map[string]any{"object_id": o.ID, "title": o.Title, "media_type": o.Kind, "updated_at": goalTime(o.UpdatedAt)})
+				recordObjects = append(recordObjects, goalObjectJSON(o))
 			}
 		}
 	}
@@ -203,7 +217,7 @@ func (s *Server) goalJSON(ctx context.Context, doc goal.Doc, full bool) map[stri
 		}
 		objects := []map[string]any{}
 		for _, o := range doc.Objects {
-			objects = append(objects, map[string]any{"object_id": o.ID, "title": o.Title, "media_type": o.Kind, "updated_at": goalTime(o.UpdatedAt)})
+			objects = append(objects, goalObjectJSON(o))
 		}
 		out["records"], out["notes"], out["objects"], out["sessions"] = records, notes, objects, sessions
 	}
@@ -743,10 +757,7 @@ func init() {
 					return goalReply(err)
 				}
 			}
-			workspace := ""
-			if profile, found, err := c.s.store.GetOwnerProfileByID(ctx, c.owner); err == nil && found {
-				workspace = profile.WorkspaceRoot
-			}
+			workspace := c.s.goalWorkspace(ctx, c.owner)
 			g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: c.owner, Workspace: workspace, DeviceID: c.req.Principal.DeviceID, Kind: a.Kind, Category: a.Category, Request: a.Request, ParentID: a.ParentID}, time.Now())
 			if err != nil {
 				return goalReply(err)
@@ -915,7 +926,7 @@ func init() {
 				return goalReply(goal.ErrRunning)
 			}
 			sessions := doc.Sessions
-			if doc, err = c.apply(ctx, doc.Goal.ID, func(d goal.Doc) (goal.Change, error) { return goal.Delete(d, time.Now()) }); err != nil {
+			if doc, err = c.apply(ctx, doc.Goal.ID, func(d goal.Doc) (goal.Change, error) { return goal.Delete(d, a.DeleteSessions, time.Now()) }); err != nil {
 				return goalReply(err)
 			}
 			if doc.Goal.ReminderID != "" {
@@ -984,10 +995,7 @@ func (b *GoalAgentBackend) CreateGoalFromChat(ctx context.Context, ownerID, sess
 	if header, found, err := s.store.SessionHeader(ctx, sessionID); err == nil && found {
 		deviceID = header.OriginDeviceID
 	}
-	workspace := ""
-	if profile, found, err := s.store.GetOwnerProfileByID(ctx, ownerID); err == nil && found {
-		workspace = profile.WorkspaceRoot
-	}
+	workspace := s.goalWorkspace(ctx, ownerID)
 	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Workspace: workspace, DeviceID: deviceID, Kind: kind, Category: category, Request: request}, time.Now())
 	if err != nil {
 		return goal.Doc{}, err

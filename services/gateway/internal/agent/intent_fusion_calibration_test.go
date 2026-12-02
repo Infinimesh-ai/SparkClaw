@@ -39,7 +39,9 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 	}
 	models := modelrouter.New(cfg)
 	router := newSemanticIntentRouter(catalog.Revision(), graph)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+	// The held-out set plus the regression corpora run about 200 cases at
+	// three in flight; allow well over the observed ~10s per case.
+	ctx, cancel := context.WithTimeout(t.Context(), 75*time.Minute)
 	defer cancel()
 	if _, err := router.initializeEmbeddingIndex(ctx, models); err != nil {
 		t.Fatal(err)
@@ -53,33 +55,15 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 		query     string
 		expected  string
 		confusion string
+		// noClearRoute marks requests no registered capability can serve;
+		// they pass only when the router does not reach a clear verdict.
+		noClearRoute bool
 		// resources are current-turn uploads presented to the Tree channel.
 		resources []app.MessagePart
 	}
-	tests := []calibrationSample{
-		{query: "一分钟后跟我说该吃饭了", expected: "schedule.manage#create"},
-		{query: "之前让我办的定时事项都有哪些", expected: "schedule.manage#read"},
-		{query: "把先前那个吃饭提示往后挪一小时", expected: "schedule.manage#edit"},
-		{query: "那个吃饭提示不用再叫我了", expected: "schedule.manage#delete"},
-		{query: "法国首都是哪座城市", expected: "conversation.answer#answer"},
-		{query: "最近黄金多少钱一克", expected: "browser.internet_search#search"},
-		{query: "杭州接下来几小时冷不冷", expected: "browser.weather#read"},
-		{query: "访问 https://example.com", expected: "browser.automation#open"},
-		{query: "点一下当前页面里的下一步", expected: "browser.interaction#interact"},
-		{query: "说说 report.pdf 里讲了什么", expected: "document.read#read"},
-		{query: "识别 scanned.pdf 里的扫描文字", expected: "document.read#read", confusion: "document.edit#transform"},
-		{query: "提取 report.pdf 第 3 页的文字", expected: "document.read#read", confusion: "document.edit#transform"},
-		{query: "What does page 3 of report.pdf say?", expected: "document.read#read", confusion: "document.edit#transform"},
-		{query: "不要导出第 3 页，只告诉我 report.pdf 这一页写了什么", expected: "document.read#read", confusion: "document.edit#transform"},
-		{query: "把 note.docx 的标题换成季度总结", expected: "document.edit#edit"},
-		{query: "把 report.pdf 第二页旋转一下", expected: "document.edit#transform"},
-		{query: "把 report.pdf 第 3 页导出为新 PDF", expected: "document.edit#transform", confusion: "document.read#read"},
-		{query: "删除 report.pdf 的第 3 页", expected: "document.edit#transform", confusion: "document.read#read"},
-		{query: "Rotate pages 2 and 4 of report.pdf clockwise", expected: "document.edit#transform", confusion: "document.read#read"},
-		{query: "把 report.pdf 按页拆开", expected: "document.edit#transform", confusion: "document.read#read"},
-		{query: "比较杭州和上海今天的天气", expected: "browser.internet_search#search", confusion: "browser.weather#read"},
-		{query: "打开QQ邮箱的草稿箱", expected: "browser.interaction#interact", confusion: "browser.automation#open"},
-		{query: "明天下午三点我参加项目复盘", expected: "conversation.answer#answer", confusion: "schedule.manage#create"},
+	tests := make([]calibrationSample, 0)
+	for _, sample := range loadIntentRoutingHeldout(t).Cases {
+		tests = append(tests, calibrationSample{query: sample.Prompt, expected: sample.ExpectedCandidate, confusion: sample.Confusion, noClearRoute: sample.ExpectNoClearRoute})
 	}
 	for _, sample := range loadMCDRoutingCorpus(t).Cases {
 		confusion := mcdOrderCandidateID
@@ -132,6 +116,10 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 		Margin     float64 `json:"margin"`
 		Verdict    string  `json:"verdict"`
 		Correct    bool    `json:"correct"`
+		// EmbeddingTop1 and TreeTop1 are each channel's own winner, so a
+		// semantics revision can show which channel it improved.
+		EmbeddingTop1 string `json:"embedding_top1"`
+		TreeTop1      string `json:"tree_top1"`
 	}
 	outcomes := make([]registeredOutcome, 0, len(tests))
 	for index, test := range tests {
@@ -157,16 +145,30 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 			outcome.Top2 = ranked[1].Candidate.ID
 		}
 		outcome.Correct = outcome.Top1 == test.expected && decision.Verdict == semanticrouting.VerdictClear
+		if test.noClearRoute {
+			outcome.Correct = decision.Verdict != semanticrouting.VerdictClear
+		}
+		outcome.EmbeddingTop1, outcome.TreeTop1 = channelWinner(result.embedding.evidence), channelWinner(result.tree.evidence)
 		outcomes = append(outcomes, outcome)
 		t.Logf("registered_threshold query=%q attachment=%t expected=%s top1=%s score=%.4f margin=%.4f verdict=%s above_clarify_floor=%d", test.query, outcome.Attachment, test.expected, ranked[0].Candidate.ID, ranked[0].FusionScore, decision.Margin, decision.Verdict, aboveFloor)
 	}
-	clear := 0
-	for _, outcome := range outcomes {
+	clear, embeddingCorrect, treeCorrect, labeled := 0, 0, 0, 0
+	for index, outcome := range outcomes {
 		if outcome.Correct {
 			clear++
 		}
+		if tests[index].noClearRoute {
+			continue
+		}
+		labeled++
+		if outcome.EmbeddingTop1 == outcome.Expected {
+			embeddingCorrect++
+		}
+		if outcome.TreeTop1 == outcome.Expected {
+			treeCorrect++
+		}
 	}
-	t.Logf("registered_calibration expected_and_clear=%d/%d", clear, len(outcomes))
+	t.Logf("registered_calibration expected_and_clear=%d/%d embedding_top1=%d/%d tree_top1=%d/%d", clear, len(outcomes), embeddingCorrect, labeled, treeCorrect, labeled)
 	// SPARKCLAW_INTENT_CALIBRATION_OUT keeps the per-query outcomes so two
 	// revisions of the routing semantics can be compared query by query.
 	if out := os.Getenv("SPARKCLAW_INTENT_CALIBRATION_OUT"); out != "" {
@@ -197,17 +199,17 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(ranked) > 0 && ranked[0].Candidate.ID == test.expected {
+			if !test.noClearRoute && len(ranked) > 0 && ranked[0].Candidate.ID == test.expected {
 				correct++
 			}
 		}
-		t.Logf("alpha=%.2f exact_top1=%d/%d", alpha, correct, len(tests))
+		t.Logf("alpha=%.2f exact_top1=%d/%d", alpha, correct, labeled)
 		if correct > bestCorrect || (correct == bestCorrect && math.Abs(alpha-0.5) < math.Abs(bestAlpha-0.5)) {
 			bestAlpha, bestCorrect = alpha, correct
 		}
 	}
 
-	t.Logf("best alpha=%.2f exact_top1=%d/%d", bestAlpha, bestCorrect, len(tests))
+	t.Logf("best alpha=%.2f exact_top1=%d/%d", bestAlpha, bestCorrect, labeled)
 	calibration := semanticrouting.DefaultCalibration()
 	calibration.Alpha = bestAlpha
 	for index, test := range tests {
@@ -230,4 +232,23 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 			test.query, test.expected, ranked[0].Candidate.ID, expectedEmbedding, expectedTree,
 			test.confusion, confusionEmbedding, confusionTree)
 	}
+}
+
+// channelWinner returns the candidate with the highest score in one channel's
+// evidence, breaking ties by candidate ID so reruns compare stably.
+func channelWinner[E semanticrouting.EmbeddingEvidence | semanticrouting.TreeEvidence](evidence map[string]E) string {
+	winner, best := "", math.Inf(-1)
+	for id, item := range evidence {
+		var score float64
+		switch value := any(item).(type) {
+		case semanticrouting.EmbeddingEvidence:
+			score = value.Score
+		case semanticrouting.TreeEvidence:
+			score = value.Score
+		}
+		if score > best || (score == best && id < winner) {
+			winner, best = id, score
+		}
+	}
+	return winner
 }

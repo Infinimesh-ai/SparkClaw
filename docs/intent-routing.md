@@ -126,17 +126,41 @@ type IntentVariant struct {
     EmbedTexts      []string
     TreeDescription string
     HardNegatives   []string
+    Boundaries      []Boundary // {To: candidate ID, Rule: one sentence}
     SourceKinds     []app.MessageSourceKind
     ClarifyLabel    ClarifyLabel
 }
 ```
 
-- `EmbedTexts` are independent realistic utterances and paraphrases. Do not
-  combine a synonym list into one comma-separated corpus item.
-- `TreeDescription` explains the intent and how to distinguish it from sibling
-  candidates. It is reasoning context, not a keyword list.
-- `HardNegatives` cover locally confusing requests such as quoted intent words,
-  troubleshooting statements, negation, and future-tense statements.
+Each layer has one job:
+
+- The Catalog leaf `Description` says in one sentence what the leaf does and to
+  what. It carries no routing rules.
+- `TreeDescription` says what the variant does and what it needs (for example
+  a URL or an explicit target), in at most 400 runes. It never names another
+  candidate; graph compilation rejects a description that contains a registered
+  capability ID.
+- `Boundaries` are the only place a variant names another candidate. They are
+  declared once per confusion pair in `internal/agent/routing_boundaries.go`,
+  with one rule for each direction, and attached to both variants when the graph
+  is built. Compilation rejects unknown, self, duplicate, over-long (240 runes)
+  and one-sided boundaries. The Tree projection shows a variant's boundaries
+  toward candidates in the same eligible set.
+- `EmbedTexts` are 6 to 10 independent realistic utterances in the owner's own
+  words, mostly Chinese with one or two English, and with varied names, files and
+  places. Embedding evidence averages the best few matches, so the count band
+  keeps a variant from winning by coverage alone. Do not combine a synonym list
+  into one comma-separated corpus item.
+- `HardNegatives` are 4 to 10 real utterances of the nearest neighbours, such
+  as quoted intent words, troubleshooting statements, negation, and future-tense
+  statements. Each should belong to a candidate the variant has a boundary with
+  or to no capability.
+- The global Tree system prompt keeps only rules that apply to every candidate:
+  context resolution, governed documents, public versus private evidence, and
+  that ordinary conversation cannot search after routing. Medicine is the one
+  recorded exception: its rule spans the medicine, search and conversation
+  domains, and real-model runs on 2026-12-01 were less stable for medicine edge
+  cases when it lived only in boundaries.
 - `SourceKinds` limits candidates by Web, third-party, or Timer source.
 - `ClarifyLabel` supplies nonempty `zh-CN` and `en` labels. Graph compilation rejects invalid UTF-8, controls and labels over 160 runes; provider-specific variants name their provider. Labels explain a candidate and never grant authority.
 - The Catalog registers operation-level `OperationSourceKinds`; `SupportsSource(operation, source)` remains authoritative for deterministic publication after its scoring candidate is removed.
@@ -298,13 +322,20 @@ conversation `answer` still requires the untouched owner query.
 
 1. Add or change the leaf and route contract in `internal/capability`.
 2. Register exactly one versioned Workflow Profile for the leaf.
-3. Add realistic multilingual examples, Tree boundaries, hard negatives, and
-   source eligibility to that Profile.
+3. Add realistic multilingual examples, a Tree description, hard negatives, and
+   source eligibility to that Profile, and add a boundary pair to
+   `routing_boundaries.go` for each neighbour it can be confused with.
 4. Add deterministic grounding for any new resource kind.
 5. Add direct, paraphrased, sibling-confusion, negation, quotation,
    troubleshooting, compound, source-specific, and out-of-domain cases.
-6. Rebuild calibration evidence before changing weights or thresholds.
-7. Update [Workflow capabilities](workflow-capabilities.md) and
+6. Add at least three cases to `eval/golden/intent-routing-heldout.json`. They
+   must not repeat any example or hard negative; `TestRoutingSemanticsStyle`
+   and `TestIntentRoutingHeldoutIsValidAndDisjoint` enforce the bands and the
+   separation. Run `TestRealIntentFusionAlphaCalibration` before and after the
+   change and compare the per-query outcomes, which include each channel's own
+   winner.
+7. Rebuild calibration evidence before changing weights or thresholds.
+8. Update [Workflow capabilities](workflow-capabilities.md) and
    [Architecture](architecture.md) when the user-visible boundary changes.
 
 The implementation lives in `internal/semanticrouting`,

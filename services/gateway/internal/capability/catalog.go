@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-11-24.v35"
+	DefaultCatalogRevision = "2026-12-01.v36"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -143,7 +143,7 @@ func DefaultCatalog() (Catalog, error) {
 	return NewCatalog(DefaultCatalogRevision, []Node{
 		branch(string(RootID), "", "Registered user-visible product capabilities."),
 		branch("conversation", string(RootID), "Handle ordinary conversation answers and owner-authored multipart messages."),
-		leafRevision(string(app.CapabilityConversationAnswer), "conversation", "Handle ordinary conversation answers and publish owner-authored multipart messages. Current facts, governed-resource inspection, tools, and unrelated actions belong to other capabilities.", 3, RouteContract{
+		leafRevision(string(app.CapabilityConversationAnswer), "conversation", "Handle ordinary conversation answers and publish owner-authored multipart messages.", 3, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationAnswer, app.RouteOperationPublish}, RequireQuery: true,
 			QueryOptionalOperations: []app.RouteOperation{app.RouteOperationPublish},
 			OperationSourceKinds: map[app.RouteOperation][]app.MessageSourceKind{
@@ -151,12 +151,12 @@ func DefaultCatalog() (Catalog, error) {
 			},
 		}),
 		branch("dining", string(RootID), "Browse connected dining services with exact owner context."),
-		leaf(string(app.CapabilityMCDOrder), "dining", "Order McDonald's in one continuous flow with confirmed store and immutable wallet payment approval. Not menu browsing, brand information or checking previous orders.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationDraft}, RequireQuery: true}),
+		leaf(string(app.CapabilityMCDOrder), "dining", "Order McDonald's in one continuous flow with confirmed store and immutable wallet payment approval.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationDraft}, RequireQuery: true}),
 		branch("browser", string(RootID), "Use current Internet facts, a single-location weather card, or a managed browser session."),
-		leafRevision(string(app.CapabilityBrowserInternetSearch), "browser", "Retrieve read-only facts that depend on current Internet state, including gold prices, exchange rates, stock or index quotes, immediate news, current sports results, schedules, and weather alerts, news, or comparisons. Stable common knowledge that does not depend on current external state is not Internet search.", 2, RouteContract{
+		leafRevision(string(app.CapabilityBrowserInternetSearch), "browser", "Retrieve read-only public facts that need current or authoritative external evidence, such as gold prices, exchange rates, stock or index quotes, news, and current sports results.", 2, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSearch}, FactScopes: []app.RouteFactScope{app.RouteFactScopeCurrentInternet}, RequireQuery: true,
 		}),
-		leafRevision(string(app.CapabilityBrowserWeather), "browser", "Query current weather through Info and render one card for a single explicit location's current conditions or short forecast. Weather alerts, news, historical research, and multi-location comparisons belong to Internet search.", 3, RouteContract{
+		leafRevision(string(app.CapabilityBrowserWeather), "browser", "Query current weather through Info and render one card for a single explicit location's current conditions or short forecast.", 3, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationRead}, FactScopes: []app.RouteFactScope{app.RouteFactScopeWeatherSnapshot}, TargetKinds: []string{string(app.TargetKindLocation)},
 			RequireQuery: true, RequireLocation: true, RequireTarget: true, RequiredFacts: []string{"location_source"},
 		}),
@@ -175,7 +175,7 @@ func DefaultCatalog() (Catalog, error) {
 		leafRevision(string(app.CapabilityBrowserEmail), "browser", "Capture one email from the current synchronization interval and its attachments into the local workspace, or send one new plain-text email through a freshly validated configured QQ Mail, Outlook, or Gmail browser account.", 2, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSend, app.RouteOperationRead}, RequireQuery: true,
 		}),
-		branch("ai_chat", string(RootID), "导出 AI 平台对话：导出 ChatGPT、Claude、Gemini、Grok 网站已有对话的原始 JSON 到当前 workspace。Export AI platform conversations; not ordinary chat, asking an AI question, or simply opening a website."),
+		branch("ai_chat", string(RootID), "Export existing ChatGPT, Claude, Gemini, or Grok conversations as original JSON into the workspace."),
 		leaf("ai_chat.chatgpt", "ai_chat", "Export one existing chatgpt conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		leaf("ai_chat.claude", "ai_chat", "Export one existing claude conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		leaf("ai_chat.gemini", "ai_chat", "Export one existing gemini conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),

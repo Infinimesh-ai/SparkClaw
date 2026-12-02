@@ -18,16 +18,20 @@ func (browserEmailProfile) RoutingSemantics() workflowRoutingSemantics {
 		Route: workflowRouteTemplate{Operation: app.RouteOperationSend},
 		EmbedTexts: []string{
 			"用 Gmail 给 alice@example.com 发一封邮件", "通过 Outlook 发邮件给 Bob", "从 QQ 邮箱发送邮件", "Send an email with Gmail",
+			"发封邮件给 li@example.cn，告诉他报告已经改好了", "给团队邮箱写封信，主题是周会取消", "帮我发个邮件通知房东下月初交租",
 		},
-		TreeDescription: "Send exactly one new plain-text email through a configured QQ Mail, Outlook, or Gmail browser account. The provider is resolved deterministically by Runtime; the model supplies only recipient, optional single-line subject, and body.",
+		TreeDescription: "Send exactly one new plain-text email through the configured QQ Mail, Outlook, or Gmail browser account. Runtime picks the provider; the request supplies the recipient, an optional one-line subject, and the body.",
 		HardNegatives: []string{
-			"打开 QQ 邮箱网页", "给邮件添加附件", "回复这封邮件", "检查 Outlook 是否登录",
+			"打开 QQ 邮箱网页", "给邮件添加附件", "回复这封邮件", "检查 Outlook 是否登录", "读一下新来的邮件",
 		},
 	}, {
 		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "读取一封邮件及附件", EN: "Read one email and its attachments"},
-		Route:           workflowRouteTemplate{Operation: app.RouteOperationRead},
-		EmbedTexts:      []string{"读取 Gmail 同步时间范围内的一封邮件", "读取同步时间范围内的一封邮件", "读取 QQ 邮箱邮件并保存附件", "采集 Outlook 同步时间范围内的一封邮件", "Read one email from the current sync interval", "Capture a Gmail email from the current sync interval with its attachments"},
-		TreeDescription: "Capture exactly one email from the current synchronization interval and its available attachments through configured QQ Mail, Outlook, or Gmail into workspace source files. Runtime selects the account; the model supplies no parameters. Returns a capture receipt, not a model summary. Does not search arbitrary folders or reply.",
+		Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
+		EmbedTexts: []string{
+			"读取 Gmail 同步时间范围内的一封邮件", "读取 QQ 邮箱邮件并保存附件", "采集 Outlook 同步时间范围内的一封邮件", "Read one email from the current sync interval",
+			"收一下最新同步到的那封邮件", "把刚同步的邮件和附件存到工作区", "看看邮箱里新来的一封信", "Capture a Gmail email from the current sync interval with its attachments",
+		},
+		TreeDescription: "Capture exactly one email from the current synchronization interval, with its attachments, from the configured QQ Mail, Outlook, or Gmail account into workspace files. Runtime picks the account and returns a capture receipt, not a summary. It does not search folders or reply.",
 		HardNegatives:   []string{"发送邮件", "回复这封邮件", "批量读取全部邮件", "检查 Outlook 是否登录", "打开 QQ 邮箱网页"},
 	}}}
 }

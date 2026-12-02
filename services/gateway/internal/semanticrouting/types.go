@@ -37,6 +37,16 @@ func (label ClarifyLabel) Valid() bool {
 	return true
 }
 
+// Boundary names one neighbouring candidate this variant is easily confused
+// with and states, in one sentence, which requests belong to that neighbour
+// instead. Boundaries are the only place a variant may name another candidate:
+// Compile rejects unknown or one-sided references, so renaming or removing a
+// candidate cannot leave a stale rule behind in free text.
+type Boundary struct {
+	To   string `json:"to"`
+	Rule string `json:"rule"`
+}
+
 type IntentVariant struct {
 	ClarifyLabel    ClarifyLabel            `json:"clarify_label"`
 	Key             string                  `json:"key"`
@@ -44,6 +54,7 @@ type IntentVariant struct {
 	EmbedTexts      []string                `json:"embed_texts"`
 	TreeDescription string                  `json:"tree_description"`
 	HardNegatives   []string                `json:"hard_negatives,omitempty"`
+	Boundaries      []Boundary              `json:"boundaries,omitempty"`
 	SourceKinds     []app.MessageSourceKind `json:"source_kinds,omitempty"`
 }
 
@@ -69,6 +80,7 @@ type Candidate struct {
 	EmbedTexts      []string                `json:"embed_texts"`
 	TreeDescription string                  `json:"tree_description"`
 	HardNegatives   []string                `json:"hard_negatives,omitempty"`
+	Boundaries      []Boundary              `json:"boundaries,omitempty"`
 	SourceKinds     []app.MessageSourceKind `json:"source_kinds,omitempty"`
 }
 
@@ -124,6 +136,9 @@ func Compile(catalog capability.Catalog, registrations []Registration) (*Graph, 
 	if len(candidates) == 0 {
 		return nil, errors.New("semantic routing graph has no candidates")
 	}
+	if err := validateBoundaries(candidates, seenCapabilities); err != nil {
+		return nil, err
+	}
 	slices.SortFunc(candidates, func(left, right Candidate) int { return strings.Compare(left.ID, right.ID) })
 	payload, err := json.Marshal(struct {
 		CatalogRevision string      `json:"catalog_revision"`
@@ -164,6 +179,14 @@ func compileCandidate(node capability.Node, path []app.CapabilityID, registratio
 	if len(variant.EmbedTexts) == 0 || variant.TreeDescription == "" {
 		return Candidate{}, fmt.Errorf("semantic routing candidate %q#%s requires embedding texts and a Tree description", registration.Capability, variant.Key)
 	}
+	boundaries := make([]Boundary, 0, len(variant.Boundaries))
+	for _, boundary := range variant.Boundaries {
+		boundary.To, boundary.Rule = strings.TrimSpace(boundary.To), strings.TrimSpace(boundary.Rule)
+		if boundary.To == "" || boundary.Rule == "" || !utf8.ValidString(boundary.Rule) || utf8.RuneCountInString(boundary.Rule) > MaxBoundaryRuleRunes || strings.IndexFunc(boundary.Rule, unicode.IsControl) >= 0 {
+			return Candidate{}, fmt.Errorf("semantic routing candidate %q#%s has an incomplete or unbounded boundary", registration.Capability, variant.Key)
+		}
+		boundaries = append(boundaries, boundary)
+	}
 	for _, kind := range variant.SourceKinds {
 		switch kind {
 		case app.MessageSourceWeb, app.MessageSourceThirdPartyDevice, app.MessageSourceTimer:
@@ -176,7 +199,7 @@ func compileCandidate(node capability.Node, path []app.CapabilityID, registratio
 		Capability: registration.Capability, CapabilityPath: append([]app.CapabilityID(nil), path...), Workflow: registration.Workflow,
 		Route: variant.Route, LeafDescription: node.Description, ClarifyLabel: variant.ClarifyLabel,
 		EmbedTexts: variant.EmbedTexts, TreeDescription: variant.TreeDescription,
-		HardNegatives: variant.HardNegatives, SourceKinds: append([]app.MessageSourceKind(nil), variant.SourceKinds...),
+		HardNegatives: variant.HardNegatives, Boundaries: boundaries, SourceKinds: append([]app.MessageSourceKind(nil), variant.SourceKinds...),
 	}, nil
 }
 
@@ -226,6 +249,51 @@ func cloneCandidate(candidate Candidate) Candidate {
 	candidate.CapabilityPath = append([]app.CapabilityID(nil), candidate.CapabilityPath...)
 	candidate.EmbedTexts = append([]string(nil), candidate.EmbedTexts...)
 	candidate.HardNegatives = append([]string(nil), candidate.HardNegatives...)
+	candidate.Boundaries = append([]Boundary(nil), candidate.Boundaries...)
 	candidate.SourceKinds = append([]app.MessageSourceKind(nil), candidate.SourceKinds...)
 	return candidate
+}
+
+// MaxBoundaryRuleRunes bounds one boundary rule so the Tree prompt stays a
+// list of short distinctions rather than a second description.
+const MaxBoundaryRuleRunes = 240
+
+// validateBoundaries checks the cross-candidate references after every
+// candidate is compiled. A boundary must name another registered candidate,
+// at most once, and the neighbour must name this candidate back, so every
+// confusion pair is described from both sides. Free-text descriptions may
+// not name registered capabilities; such rules belong in boundaries.
+func validateBoundaries(candidates []Candidate, capabilities map[app.CapabilityID]bool) error {
+	ids := make(map[string]bool, len(candidates))
+	for _, candidate := range candidates {
+		ids[candidate.ID] = true
+	}
+	edges := make(map[[2]string]bool)
+	for _, candidate := range candidates {
+		seen := make(map[string]bool, len(candidate.Boundaries))
+		for _, boundary := range candidate.Boundaries {
+			if boundary.To == candidate.ID {
+				return fmt.Errorf("semantic routing candidate %q names itself as a boundary", candidate.ID)
+			}
+			if !ids[boundary.To] {
+				return fmt.Errorf("semantic routing candidate %q names unknown boundary candidate %q", candidate.ID, boundary.To)
+			}
+			if seen[boundary.To] {
+				return fmt.Errorf("semantic routing candidate %q names boundary %q more than once", candidate.ID, boundary.To)
+			}
+			seen[boundary.To] = true
+			edges[[2]string{candidate.ID, boundary.To}] = true
+		}
+		for capability := range capabilities {
+			if strings.Contains(candidate.TreeDescription, string(capability)) {
+				return fmt.Errorf("semantic routing candidate %q names capability %q in its Tree description; use a boundary", candidate.ID, capability)
+			}
+		}
+	}
+	for edge := range edges {
+		if !edges[[2]string{edge[1], edge[0]}] {
+			return fmt.Errorf("semantic routing boundary %q -> %q has no reverse boundary", edge[0], edge[1])
+		}
+	}
+	return nil
 }

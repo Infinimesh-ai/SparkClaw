@@ -58,7 +58,6 @@ func pdfTransformOperationSchema(operation string) map[string]any {
 
 func documentPDFReadRoutingExamples() []string {
 	return []string{
-		"总结 report.pdf",
 		"识别 scanned.pdf 里的扫描文字",
 		"提取 report.pdf 第 3 页的文字",
 		"What does page 3 of report.pdf say?",
@@ -74,9 +73,11 @@ func documentPDFTransformRoutingVariant() workflowRoutingVariant {
 			"删除 report.pdf 的第 3 页",
 			"Rotate pages 2 and 4 clockwise",
 			"把 report.pdf 按页拆开",
-			"Transform the PDF into an edited copy",
+			"把 合同.pdf 的第 1 到 3 页另存成新文件",
+			"去掉 PDF 里的空白页",
+			"把这个 PDF 每一页拆成单独的文件",
 		},
-		TreeDescription: "Transform one governed PDF into a new output copy by extracting pages as a PDF file, deleting pages, rotating pages, or splitting pages. Page text extraction and OCR belong to document.read. Merge is unavailable.",
+		TreeDescription: "Produce new PDF files from one governed PDF by extracting pages into a PDF, deleting pages, rotating pages, or splitting pages. Merging is unavailable.",
 		HardNegatives: []string{
 			"总结 PDF",
 			"提取 report.pdf 第 3 页的文字",
@@ -87,9 +88,7 @@ func documentPDFTransformRoutingVariant() workflowRoutingVariant {
 			"合并这两个 PDF",
 			"提取 report.pdf 的第 3 页",
 			"处理一下这个扫描 PDF",
-			"编辑 Word 文档",
 			"删除 PDF 文件",
-			"创建 PDF",
 		},
 	}
 }

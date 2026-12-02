@@ -90,9 +90,10 @@ func (localMindQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "query_task", ClarifyLabel: workflowClarifyLabel{ZH: "查看 LocalMind 任务状态", EN: "Check a LocalMind task"}, Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
 		EmbedTexts: []string{
-			"查询 LocalMind 任务 taskId: task-123 的状态", "LocalMind 刚才那个任务完成了吗", "get the latest LocalMind task status",
+			"查询 LocalMind 任务 taskId: task-123 的状态", "LocalMind 刚才那个任务完成了吗", "LocalMind 的任务结果出来没有",
+			"看看 LocalMind 上一个任务跑到哪了", "LocalMind 给的结果发我看看", "get the latest LocalMind task status",
 		},
-		TreeDescription: "Read the current state or result of one LocalMind task. The owner must explicitly name LocalMind and identify a task ID or use an unambiguous same-session recent-task reference.",
+		TreeDescription: "Read the current state or result of one LocalMind task. The owner must name LocalMind and give a task ID or clearly mean the latest LocalMind task in this session.",
 		HardNegatives:   []string{"让 LocalMind 总结这份材料", "让 LocalMind 创建报告", "取消 LocalMind 任务", "查询本地定时任务"},
 		SourceKinds:     localMindSourceKinds(),
 	}}}
@@ -129,10 +130,11 @@ func (localMindCancelProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "cancel_task", ClarifyLabel: workflowClarifyLabel{ZH: "取消 LocalMind 任务", EN: "Cancel a LocalMind task"}, Route: workflowRouteTemplate{Operation: app.RouteOperationDelete},
 		EmbedTexts: []string{
-			"取消 LocalMind 任务 taskId: task-123", "把 LocalMind 刚才那个任务停掉", "cancel the latest LocalMind task",
+			"取消 LocalMind 任务 taskId: task-123", "把 LocalMind 刚才那个任务停掉", "LocalMind 那个还在跑的任务不要了",
+			"终止 LocalMind 的 task-42", "停掉 LocalMind 正在执行的任务", "cancel the latest LocalMind task",
 		},
-		TreeDescription: "Request cancellation of one LocalMind task. The owner must explicitly name LocalMind and identify a task ID or use an unambiguous same-session recent-task reference.",
-		HardNegatives:   []string{"查询 LocalMind 任务状态", "让 LocalMind 总结内容", "取消本地定时任务"},
+		TreeDescription: "Request cancellation of one LocalMind task. The owner must name LocalMind and give a task ID or clearly mean the latest LocalMind task in this session.",
+		HardNegatives:   []string{"查询 LocalMind 任务状态", "让 LocalMind 总结内容", "取消本地定时任务", "取消明天的提醒"},
 		SourceKinds:     localMindSourceKinds(),
 	}}}
 }
@@ -166,9 +168,10 @@ func localMindDelegationSemantics(write bool) workflowRoutingSemantics {
 	variant := workflowRoutingVariant{
 		Key: "delegate_read", ClarifyLabel: workflowClarifyLabel{ZH: "交给 LocalMind 阅读或分析", EN: "Ask LocalMind to read or analyze"}, Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
 		EmbedTexts: []string{
-			"请 LocalMind 阅读并总结当前这段文字", "让 LocalMind 阅读并总结这段内容", "请 LocalMind 调研这个问题并回答", "ask LocalMind to compare these options without changing files",
+			"请 LocalMind 阅读并总结当前这段文字", "请 LocalMind 调研这个问题并回答", "让 LocalMind 比较一下这两个方案的优缺点",
+			"交给 LocalMind 分析这份数据的趋势", "用 LocalMind 帮我读读这篇论文", "ask LocalMind to compare these options without changing files",
 		},
-		TreeDescription: "Explicitly assign LocalMind a non-mutating answer, reading, research, comparison, or summarization task. It must not create, update, rename, convert, export, or delete workspace content.",
+		TreeDescription: "Explicitly hand LocalMind a task that answers, reads, researches, compares, or summarizes without changing any workspace content.",
 		HardNegatives:   []string{"让 LocalMind 创建一份报告", "更新 LocalMind 里的文档", "查询 LocalMind 任务状态", "LocalMind 是什么"},
 		SourceKinds:     localMindSourceKinds(),
 	}
@@ -177,9 +180,10 @@ func localMindDelegationSemantics(write bool) workflowRoutingSemantics {
 		variant.ClarifyLabel = workflowClarifyLabel{ZH: "交给 LocalMind 修改内容", EN: "Ask LocalMind to modify content"}
 		variant.Route.Operation = app.RouteOperationEdit
 		variant.EmbedTexts = []string{
-			"让 LocalMind 创建一份项目报告", "请 LocalMind 更新那个文档", "ask LocalMind to rename and convert the file",
+			"让 LocalMind 创建一份项目报告", "请 LocalMind 更新那个文档", "让 LocalMind 把会议记录整理成新文件",
+			"叫 LocalMind 把旧文件重命名", "用 LocalMind 把表格导出成 CSV", "ask LocalMind to rename and convert the file",
 		}
-		variant.TreeDescription = "Explicitly assign LocalMind work that creates, updates, renames, converts, exports, deletes, or otherwise mutates LocalMind workspace content. This route requires approval."
+		variant.TreeDescription = "Explicitly hand LocalMind work that creates, updates, renames, converts, exports, or deletes LocalMind workspace content. It needs approval."
 		variant.HardNegatives = []string{"让 LocalMind 阅读并总结", "让 LocalMind 调研后回答", "查询 LocalMind 任务状态", "取消 LocalMind 任务"}
 	}
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{variant}}

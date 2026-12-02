@@ -52,9 +52,10 @@ func (browserAutomationProfile) RoutingSemantics() workflowRoutingSemantics {
 		Key: "open", ClarifyLabel: workflowClarifyLabel{ZH: "打开并展示网页", EN: "Open and show a web page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationOpen},
 		EmbedTexts: []string{
 			"打开 https://example.com", "访问苹果官网", "Open this URL in the browser", "切换到已打开的项目页面",
+			"帮我打开 B 站首页", "在浏览器里打开知乎", "Bring up the docs site I opened earlier",
 		},
-		TreeDescription: "Open or focus exactly one explicit URL or registered browser destination. A request to enter a nested in-site section such as drafts, inbox, or details is browser interaction, not this candidate. Do not use for page clicks, typing, login, research, or extracting current facts.",
-		HardNegatives:   []string{"点击网页按钮", "打开QQ邮箱的草稿箱", "打开邮箱收件箱", "在网站里搜索商品", "查询官网价格", "登录这个网站", "打开本地文档"},
+		TreeDescription: "Open, or bring to the front, exactly one explicit URL, registered destination, or named public website in the managed browser and show it. It does not read, click, type, or log in.",
+		HardNegatives:   []string{"点击网页按钮", "打开QQ邮箱的草稿箱", "打开邮箱收件箱", "在网站里搜索商品", "查询官网价格", "登录这个网站", "打开本地文档", "总结这个网页的内容"},
 	}}}
 }
 func (browserAutomationProfile) Finalization() workflowFinalizationMode {
@@ -100,10 +101,11 @@ func (browserInteractionProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "interact", ClarifyLabel: workflowClarifyLabel{ZH: "在网页中执行指定点击", EN: "Perform the requested click on the page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationInteract},
 		EmbedTexts: []string{
-			"点击当前页面的下一步", "打开苹果官网并点击 Mac", "打开QQ邮箱的草稿箱", "Click the Learn more button on https://example.com", "在这个标签页点开详情",
+			"点击当前页面的下一步", "打开苹果官网并点击 Mac", "打开QQ邮箱的草稿箱", "Click the Learn more button on https://example.com",
+			"在这个标签页点开详情", "把页面上的“查看更多”展开", "进到 Outlook 的收件箱页面", "Switch to the second tab on this page",
 		},
-		TreeDescription: "Inspect one managed browser page and perform a bounded verified click goal. Opening a nested in-site section such as drafts, inbox, or details requires a page click and is interaction, not merely opening a registered destination. Typing, form submission, login, payment, upload, deletion, or other consequential interaction is unsupported.",
-		HardNegatives:   []string{"打开这个网址", "输入用户名并登录", "查询网站上的最新价格", "点击文档里的链接", "购买这个商品"},
+		TreeDescription: "Inspect one managed browser page and complete one bounded click goal with up to three verified clicks, including entering a section inside a site such as drafts, inbox, or details. Typing, submitting, login, payment, upload, and deletion are unsupported.",
+		HardNegatives:   []string{"打开这个网址", "输入用户名并登录", "查询网站上的最新价格", "点击文档里的链接", "购买这个商品", "在输入框里填上我的名字", "提交这个表单"},
 	}}}
 }
 func (browserInteractionProfile) Finalization() workflowFinalizationMode {

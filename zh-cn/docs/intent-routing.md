@@ -107,14 +107,29 @@ type IntentVariant struct {
     EmbedTexts      []string
     TreeDescription string
     HardNegatives   []string
+    Boundaries      []Boundary // {To: 候选 ID, Rule: 一句话}
     SourceKinds     []app.MessageSourceKind
     ClarifyLabel    ClarifyLabel
 }
 ```
 
-- `EmbedTexts` 是相互独立的真实表达和同义改写，不要把同义词拼成一条逗号列表。
-- `TreeDescription` 说明意图和兄弟候选的区分方式，是推理上下文，不是关键词表。
-- `HardNegatives` 覆盖引用意图词、故障描述、否定和未来时陈述等局部混淆样例。
+每一层只做一件事：
+
+- Catalog 叶子的 `Description` 用一句话说明做什么、作用于什么，不写路由规则。
+- `TreeDescription` 说明该变体做什么、需要什么（例如 URL 或明确目标），不超过
+  400 个 rune。它不点名其他候选；描述中出现已注册 capability ID 时图编译会拒绝。
+- `Boundaries` 是变体点名其他候选的唯一位置。每个混淆对在
+  `internal/agent/routing_boundaries.go` 中只声明一次，两个方向各一条规则，建图时挂到
+  双方变体上。编译拒绝未知、指向自身、重复、超过 240 个 rune 以及单向的边界。Tree
+  投影只展示指向同一可用候选集的边界。
+- `EmbedTexts` 是 6–10 条相互独立的用户原话，以中文为主、英文一到两条，人名、文件名和
+  地名要多样。embedding 证据取最接近的几条求平均，数量区间避免变体靠例句多取胜。不要把
+  同义词拼成一条逗号列表。
+- `HardNegatives` 是 4–10 条最近邻候选的真实说法，例如引用意图词、故障描述、否定和未来时
+  陈述。每条都应属于与该变体有边界的候选，或不属于任何能力。
+- 全局 Tree system prompt 只保留对所有候选都成立的规则：上下文消解、受管文档、公开与私有
+  证据，以及普通对话在路由后不能再搜索。药品是唯一记录在案的例外：它的规则横跨药品、搜索和
+  对话三个领域，2026-12-01 的真实模型测试显示只放在边界里时药品边缘用例不够稳定。
 - `ClarifyLabel` 必须包含非空 `zh-CN` 和 `en`；图编译拒绝非法 UTF-8、控制字符及超过 160 个 rune 的标签，平台特定变体在标签中写明 provider。标签仅解释候选，不授予权限。
 - Catalog 注册 operation 级 `OperationSourceKinds`；移除评分候选后，确定性发布仍通过 `SupportsSource(operation, source)` 校验来源。
 - `SourceKinds` 按 Web、第三方或 Timer 来源限制候选。
@@ -240,11 +255,16 @@ Catalog 只允许该 `publish` operation 的 query 为空；普通对话 `answer
 
 1. 在 `internal/capability` 增加或修改叶子和 route contract。
 2. 为叶子注册且仅注册一个 versioned Workflow Profile。
-3. 在 Profile 增加真实多语言样例、Tree 边界、hard negative 和来源限制。
+3. 在 Profile 增加真实多语言样例、Tree 描述、hard negative 和来源限制，并为每个可能混淆的
+   邻居在 `routing_boundaries.go` 增加一个边界对。
 4. 为新增资源类型提供确定性 grounding。
 5. 增加直接表达、同义改写、兄弟混淆、否定、引用、故障陈述、复合请求、来源差异和 OOD 测试。
-6. 修改权重或门槛前重新生成 calibration 证据。
-7. 用户能力变化时更新 [Workflow 能力矩阵](workflow-capabilities.md)和[架构](architecture.md)。
+6. 在 `eval/golden/intent-routing-heldout.json` 增加至少三条用例，且不得与任何样例或 hard
+   negative 重复；`TestRoutingSemanticsStyle` 和 `TestIntentRoutingHeldoutIsValidAndDisjoint`
+   负责检查数量区间和隔离。改动前后各跑一次 `TestRealIntentFusionAlphaCalibration`，逐条比较
+   结果（结果中包含每个通道各自的第一名）。
+7. 修改权重或门槛前重新生成 calibration 证据。
+8. 用户能力变化时更新 [Workflow 能力矩阵](workflow-capabilities.md)和[架构](architecture.md)。
 
 实现位于 `internal/semanticrouting`、`internal/agent/intent_router.go`、Workflow Profile
 注册和 Catalog。针对性测试覆盖图校验、分数融合、Top-2 决策、来源过滤、定时同义表达和

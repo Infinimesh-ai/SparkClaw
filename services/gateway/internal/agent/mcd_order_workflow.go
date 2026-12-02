@@ -20,9 +20,10 @@ func (mcdOrderProfile) StageContext(s *app.WorkflowState) workflowStageContext {
 }
 func (mcdOrderProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{Key: "order", ClarifyLabel: workflowClarifyLabel{ZH: "麦当劳点餐", EN: "Order McDonald's"}, Route: workflowRouteTemplate{Operation: app.RouteOperationDraft},
-		TreeDescription: "Order a McDonald's meal in one continuous workflow: always confirm the store, resolve exact menu choices, apply the best usable discount, then request immutable wallet payment approval and return this order's pickup code. Requires an explicit new ordering intent. Never route brand questions, menu/offer browsing, cart-only changes or checking a previous order here.",
-		EmbedTexts:      []string{"帮我点一份麦辣鸡腿堡套餐", "公司楼下麦当劳买两个巨无霸，12点取", "用麦钱包买早餐，30元以内", "Order a McSpicy chicken burger meal for me", "Buy two Big Macs at McDonald's for pickup at noon"},
-		HardNegatives:   []string{"麦当劳的历史", "麦当劳热量多少", "附近有什么快餐", "麦当劳上一单成功了吗", "只看看麦当劳菜单", "查询麦当劳优惠券", "清空麦当劳购物车", "Did my last McDonald's order go through?", "Show me the McDonald's menu without ordering"}}}}
+		TreeDescription: "Place a new McDonald's order in one continuous flow: confirm the store, settle exact menu choices, apply the best usable offer, request wallet payment approval, and return the pickup code. It needs an explicit intent to order now.",
+		EmbedTexts: []string{"帮我点一份麦辣鸡腿堡套餐", "公司楼下麦当劳买两个巨无霸，12点取", "用麦钱包买早餐，30元以内", "下午茶来个麦旋风和鸡翅",
+			"麦当劳给我下单一杯冰美式", "Order a McSpicy chicken burger meal for me", "Buy two Big Macs at McDonald's for pickup at noon"},
+		HardNegatives: []string{"麦当劳的历史", "麦当劳热量多少", "附近有什么快餐", "麦当劳上一单成功了吗", "只看看麦当劳菜单", "查询麦当劳优惠券", "清空麦当劳购物车", "Did my last McDonald's order go through?", "Show me the McDonald's menu without ordering"}}}}
 }
 func (p mcdOrderProfile) Resolve(_ app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	names := []string{"guard", "intent", "context", "menu", "offer", "cart", "quote", "pay", "settle"}

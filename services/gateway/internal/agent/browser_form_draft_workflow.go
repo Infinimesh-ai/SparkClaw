@@ -24,9 +24,11 @@ func (browserFormDraftProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "draft", ClarifyLabel: workflowClarifyLabel{ZH: "填写网页表单但不提交", EN: "Fill the web form without submitting"}, Route: workflowRouteTemplate{Operation: app.RouteOperationDraft},
 		EmbedTexts: []string{
-			"在当前网页的姓名栏填写张三但不要提交", "把官网联系表单的主题选成技术支持，不要发送", "Fill the visible message field with this text without submitting", "Select the requested option in the web form but leave it as a draft",
+			"在当前网页的姓名栏填写张三但不要提交", "把官网联系表单的主题选成技术支持，不要发送", "Fill the visible message field with this text without submitting",
+			"Select the requested option in the web form but leave it as a draft", "把收货地址那一栏填成公司地址，先不提交", "在留言框里写上明天下午有空，保存为草稿就行",
+			"表单里的日期选到下周三，别点提交",
 		},
-		TreeDescription: "Fill or select up to five ordinary reversible values in one managed browser form without clicking, submitting, sending, publishing, uploading, entering credentials, or making a payment. Every field action requires separate owner approval.",
+		TreeDescription: "Fill or select up to five ordinary, reversible values in one managed browser form and leave it unsubmitted. Each field needs owner approval. No clicks, submit, send, upload, credentials, or payment.",
 		HardNegatives:   []string{"点击下一步", "提交这个表单", "发送这封邮件", "输入密码登录", "购买商品", "编辑本地文档"},
 	}}}
 }

@@ -15,6 +15,7 @@ import (
 
 var migratedFileAdmissions = map[string]string{
 	"ReadMedicineBox": "admitMigrated", "ApplyMedicineBatch": "admitMigrated", "ImportMedicines": "admitMigrated", "GetMedicineOperation": "admitMigrated",
+	"ListGoals": "admitMigrated", "GetGoal": "admitMigrated", "ListGoalRecords": "admitMigrated", "ApplyGoalChange": "admitMigrated", "ListGoalSessions": "admitMigrated",
 	"SaveISCPOnboarding":  "saveISCPOnboarding",
 	"GetISCPOnboarding":   "getISCPOnboarding",
 	"ListISCPOnboardings": "listISCPOnboardings",

@@ -1,0 +1,446 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
+	"github.com/Chiiz0/SparkClaw/services/link/contract"
+	"github.com/Chiiz0/SparkClaw/services/link/linkclient"
+)
+
+type goalTestRig struct {
+	b       *linkTestBackend
+	phone   *linkclient.Client
+	desk    *linkclient.Client
+	ctx     context.Context
+	repo    *store.MemoryStore
+	backend *GoalAgentBackend
+	quota   bool
+}
+
+func newGoalTestRig(t *testing.T) *goalTestRig {
+	t.Helper()
+	b := newLinkTestBackend(t)
+	rig := &goalTestRig{b: b, repo: b.server.store.(*store.MemoryStore)}
+	rig.backend = NewGoalAgentBackend(rig.repo, func(ctx context.Context, query string) (websearch.Result, error) {
+		if rig.quota {
+			return websearch.Result{}, &infinimeshinfo.APIError{StatusCode: 402, Code: "QUOTA_EXCEEDED"}
+		}
+		return websearch.Result{Query: query}, nil
+	})
+	b.server.runtime = b.server.runtime.WithGoals(rig.backend)
+	rig.backend.Bind(b.server)
+	phone, _, phoneRec, _ := newLinkTestDevice(t, b, contract.ClassPhone, contract.Conditions{Screen: contract.ScreenSmall, Attachments: true})
+	desk, _, deskRec, _ := newLinkTestDevice(t, b, contract.ClassDesktop, contract.Conditions{Screen: contract.ScreenLarge, Attachments: true})
+	writeLinkDirectory(t, b.stateDir, phoneRec, deskRec)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	for _, c := range []*linkclient.Client{phone, desk} {
+		c.Start(ctx)
+		t.Cleanup(c.Close)
+		if c.WaitReady(ctx) != nil {
+			t.Fatal("not ready")
+		}
+	}
+	rig.phone, rig.desk, rig.ctx = phone, desk, ctx
+	return rig
+}
+
+// call is a goals method; the domain answer's body is decoded into out.
+func (r *goalTestRig) call(t *testing.T, method string, args any, out any) int {
+	t.Helper()
+	key := ""
+	switch method {
+	case "goals.list", "goals.updates", "goals.get", "goals.records", "goals.export", "goals.templates", "goals.metrics":
+	default:
+		key = newLinkUUID()
+	}
+	var result struct {
+		Status int             `json:"status"`
+		Body   json.RawMessage `json:"body"`
+	}
+	if err := linkDomainCall(r.ctx, r.phone, method, args, key, &result); err != nil {
+		t.Fatalf("%s: %v", method, err)
+	}
+	if out != nil && len(result.Body) > 0 {
+		if err := json.Unmarshal(result.Body, out); err != nil {
+			t.Fatalf("%s body: %v", method, err)
+		}
+	}
+	return result.Status
+}
+
+// idle waits until no run is in progress in the conversation.
+func (r *goalTestRig) idle(t *testing.T, sessionID string) {
+	t.Helper()
+	for i := 0; i < 400; i++ {
+		if !r.b.server.link.runs.running(sessionID) {
+			var st contract.RunStatus
+			if err := r.phone.Request(r.ctx, contract.OpRunStatus, contract.RunRef{SessionID: sessionID}, &st); err == nil && st.State != contract.RunRunning {
+				return
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("conversation %s is still running", sessionID)
+}
+
+type goalBody struct {
+	Goal      map[string]any `json:"goal"`
+	SessionID string         `json:"session_id"`
+	RunID     string         `json:"run_id"`
+}
+
+func TestLinkGoalsLifecycle(t *testing.T) {
+	r := newGoalTestRig(t)
+	var created goalBody
+	if status := r.call(t, "goals.create", map[string]any{"kind": "track", "category": "finance", "request": "每天收盘后告诉我大盘"}, &created); status != http.StatusOK || created.SessionID == "" {
+		t.Fatalf("create %d %+v", status, created)
+	}
+	id := created.Goal["id"].(string)
+	if created.Goal["state"] != "setting_up" || created.Goal["current_session_id"] != created.SessionID {
+		t.Fatalf("created goal %+v", created.Goal)
+	}
+	r.idle(t, created.SessionID)
+
+	// The setup turn carries a questionnaire card at the message's top level.
+	var page contract.SessionMessagesResult
+	if err := r.phone.Request(r.ctx, contract.OpSessionMessages, contract.SessionMessagesParams{SessionID: created.SessionID}, &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Session.GoalID != id || len(page.Messages) < 2 || page.Messages[0].Content != "每天收盘后告诉我大盘" {
+		t.Fatalf("goal conversation %+v", page)
+	}
+	if card := string(page.Messages[len(page.Messages)-1].GoalCard); !strings.Contains(card, `"kind":"survey"`) {
+		t.Fatalf("setup card = %s", card)
+	}
+
+	// The phone's sync marks the conversation; the desktop never sees it.
+	var phoneSync, deskSync contract.SyncChangesResult
+	_ = r.phone.Request(r.ctx, contract.OpSyncChanges, contract.SyncChangesParams{}, &phoneSync)
+	_ = r.desk.Request(r.ctx, contract.OpSyncChanges, contract.SyncChangesParams{}, &deskSync)
+	if len(phoneSync.Sessions) != 1 || phoneSync.Sessions[0].GoalID != id {
+		t.Fatalf("phone sync %+v", phoneSync.Sessions)
+	}
+	for _, h := range deskSync.Sessions {
+		if h.ID == created.SessionID {
+			t.Fatal("desktop listed a goal conversation")
+		}
+	}
+	rec := httptest.NewRecorder()
+	r.b.server.listSessions(rec, httptest.NewRequest(http.MethodGet, "/api/sessions", nil))
+	if strings.Contains(rec.Body.String(), created.SessionID) {
+		t.Fatal("host WebChat listed a goal conversation")
+	}
+
+	// Confirming starts following: one daily reminder and the first check.
+	var confirmed goalBody
+	if status := r.call(t, "goals.confirm", map[string]string{"id": id}, &confirmed); status != http.StatusOK || confirmed.Goal["state"] != "active" {
+		t.Fatalf("confirm %d %+v", status, confirmed.Goal)
+	}
+	r.idle(t, created.SessionID)
+	doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
+	reminderID := doc.Goal.ReminderID
+	reminder, ok, _ := r.repo.GetReminder(r.ctx, reminderID)
+	if !ok || reminder.Status != "pending" || reminder.Recurrence != "daily" || !strings.Contains(reminder.Text, id) {
+		t.Fatalf("reminder %+v %v", reminder, ok)
+	}
+	if doc.RecordCount != 1 || doc.Records[0].Trigger != goal.TriggerSetup || !strings.Contains(doc.Records[0].Body, goal.Disclaimer(goal.CategoryFinance, "zh")) {
+		t.Fatalf("first check %+v", doc.Records)
+	}
+
+	// 今日 updates show the unread report until it is read.
+	var updates struct {
+		Goals []map[string]any `json:"goals"`
+	}
+	r.call(t, "goals.updates", map[string]any{}, &updates)
+	if len(updates.Goals) != 1 || updates.Goals[0]["unread"] != true {
+		t.Fatalf("updates %+v", updates)
+	}
+	r.call(t, "goals.read", map[string]string{"id": id, "record_id": doc.Records[0].ID}, nil)
+	r.call(t, "goals.updates", map[string]any{}, &updates)
+	if len(updates.Goals) != 0 {
+		t.Fatalf("updates after read %+v", updates)
+	}
+
+	// Quota: kept status, flagged, shown in updates.
+	r.quota = true
+	var ran map[string]string
+	if status := r.call(t, "goals.run_now", map[string]string{"id": id}, &ran); status != http.StatusOK || ran["run_id"] == "" {
+		t.Fatalf("run_now %d %+v", status, ran)
+	}
+	r.idle(t, created.SessionID)
+	var got goalBody
+	r.call(t, "goals.get", map[string]string{"id": id}, &got)
+	if got.Goal["quota_exhausted"] != true || got.Goal["last_record"].(map[string]any)["outcome"] != "quota" {
+		t.Fatalf("quota goal %+v", got.Goal)
+	}
+	r.call(t, "goals.updates", map[string]any{}, &updates)
+	if len(updates.Goals) != 1 {
+		t.Fatalf("quota not in updates %+v", updates)
+	}
+	r.quota = false
+
+	// Editing the time moves the reminder.
+	r.call(t, "goals.patch", map[string]any{"id": id, "daily_time": "21:15", "focus_rules": []map[string]string{{"text": "跌超 3%"}}}, &got)
+	if got.Goal["daily_time"] != "21:15" || got.Goal["last_record"].(map[string]any)["outcome"] != "adjusted" {
+		t.Fatalf("patched %+v", got.Goal)
+	}
+	doc, _, _ = r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
+	if doc.Goal.ReminderID == reminderID {
+		t.Fatal("reminder was not replaced")
+	}
+	if old, _, _ := r.repo.GetReminder(r.ctx, reminderID); old.Status != "canceled" {
+		t.Fatalf("old reminder %q", old.Status)
+	}
+	moved, _, _ := r.repo.GetReminder(r.ctx, doc.Goal.ReminderID)
+	if loc, _ := time.LoadLocation("Asia/Shanghai"); moved.DueTime.In(loc).Format("15:04") != "21:15" {
+		t.Fatalf("moved reminder due %v", moved.DueTime)
+	}
+
+	// Pausing cancels the reminder; resuming brings one back.
+	r.call(t, "goals.pause", map[string]string{"id": id}, &got)
+	doc, _, _ = r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
+	if got.Goal["state"] != "paused" || doc.Goal.ReminderID != "" {
+		t.Fatalf("paused %+v reminder %q", got.Goal["state"], doc.Goal.ReminderID)
+	}
+	if status := r.call(t, "goals.run_now", map[string]string{"id": id}, nil); status != http.StatusConflict {
+		t.Fatalf("run_now on paused = %d", status)
+	}
+	r.call(t, "goals.resume", map[string]string{"id": id}, &got)
+	if doc, _, _ = r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10); doc.Goal.ReminderID == "" {
+		t.Fatal("resume did not restore the reminder")
+	}
+	if status := r.call(t, "goals.complete", map[string]string{"id": id}, nil); status != http.StatusConflict {
+		t.Fatalf("a track goal completed: %d", status)
+	}
+
+	// Notes, records, export, metrics, templates.
+	var noted struct {
+		Note map[string]any `json:"note"`
+	}
+	r.call(t, "goals.notes.put", map[string]string{"id": id, "text": "只看沪深 300"}, &noted)
+	noteID, _ := noted.Note["id"].(string)
+	r.call(t, "goals.notes.delete", map[string]string{"id": id, "note_id": noteID}, &got)
+	if len(got.Goal["notes"].([]any)) != 0 {
+		t.Fatalf("notes after delete %+v", got.Goal["notes"])
+	}
+	var records struct {
+		Records []map[string]any `json:"records"`
+	}
+	r.call(t, "goals.records", map[string]any{"id": id, "limit": 50}, &records)
+	if len(records.Records) < 3 {
+		t.Fatalf("records %+v", records)
+	}
+	r.call(t, "goals.records.delete", map[string]string{"id": id, "record_id": records.Records[0]["id"].(string)}, &got)
+	if int(got.Goal["record_count"].(float64)) != len(records.Records)-1 {
+		t.Fatalf("record_count after delete %v", got.Goal["record_count"])
+	}
+	var exported map[string]string
+	r.call(t, "goals.export", map[string]string{"id": id}, &exported)
+	if !strings.Contains(exported["markdown"], "# ") {
+		t.Fatalf("export %q", exported["markdown"])
+	}
+	var series struct {
+		Series []map[string]any `json:"series"`
+	}
+	r.call(t, "goals.metrics", map[string]any{"id": id, "limit": 30}, &series)
+	var templates struct {
+		Templates []map[string]string `json:"templates"`
+	}
+	r.call(t, "goals.templates", map[string]any{}, &templates)
+	if len(templates.Templates) == 0 || templates.Templates[0]["text"] == "" {
+		t.Fatalf("templates %+v", templates)
+	}
+
+	// Discussion runs in the goal conversation.
+	var discussed map[string]string
+	if status := r.call(t, "goals.discuss", map[string]string{"id": id, "client_message_id": "discuss-1", "content": "记住：只看指数"}, &discussed); status != http.StatusOK || discussed["session_id"] != created.SessionID {
+		t.Fatalf("discuss %d %+v", status, discussed)
+	}
+	r.idle(t, created.SessionID)
+	r.call(t, "goals.get", map[string]string{"id": id}, &got)
+	if len(got.Goal["notes"].([]any)) != 1 {
+		t.Fatalf("discussion did not keep the note: %+v", got.Goal["notes"])
+	}
+
+	// Errors the phone maps.
+	if status := r.call(t, "goals.get", map[string]string{"id": "goal_missing"}, nil); status != http.StatusNotFound {
+		t.Fatalf("missing goal %d", status)
+	}
+	var failure map[string]any
+	r.call(t, "goals.get", map[string]string{"id": "goal_missing"}, &failure)
+	if failure["code"] != "goal_not_found" {
+		t.Fatalf("failure body %+v", failure)
+	}
+
+	// Deleting the goal with its conversations.
+	r.call(t, "goals.delete", map[string]any{"id": id, "delete_sessions": true}, nil)
+	var list struct {
+		Goals    []map[string]any `json:"goals"`
+		Revision int64            `json:"revision"`
+	}
+	r.call(t, "goals.list", map[string]any{}, &list)
+	if len(list.Goals) != 0 {
+		t.Fatalf("list after delete %+v", list)
+	}
+	if _, found, _ := r.repo.GetSession(r.ctx, created.SessionID); found {
+		t.Fatal("goal conversation survived delete_sessions")
+	}
+	// The reminder is canceled (or gone with its conversation).
+	if old, found, _ := r.repo.GetReminder(r.ctx, doc.Goal.ReminderID); found && old.Status != "canceled" {
+		t.Fatalf("reminder after delete %q", old.Status)
+	}
+}
+
+func TestLinkGoalConversationDeleteTakesNotesFirst(t *testing.T) {
+	r := newGoalTestRig(t)
+	var created goalBody
+	r.call(t, "goals.create", map[string]any{"kind": "plan", "category": "sport", "request": "帮我每周跑 3 次"}, &created)
+	id := created.Goal["id"].(string)
+	r.idle(t, created.SessionID)
+	// The owner said something worth keeping in the goal conversation.
+	if _, err := r.repo.AddMessage(r.ctx, app.Message{SessionID: created.SessionID, Role: "user", Content: "记住：膝盖不好，别安排连续两天", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	var answer map[string]any
+	if err := r.phone.Request(r.ctx, contract.OpSessionDelete, contract.SessionRef{SessionID: created.SessionID}, &answer); err != nil || answer["state"] != "noting" {
+		t.Fatalf("delete answer %+v %v", answer, err)
+	}
+	waitFor(t, func() bool {
+		_, found, _ := r.repo.GetSession(r.ctx, created.SessionID)
+		return !found
+	})
+	doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
+	link, _ := doc.Session(created.SessionID)
+	if len(doc.LiveNotes()) != 1 || link.State != goal.SessionDeleted || doc.Goal.CurrentSessionID != "" {
+		t.Fatalf("notes %+v link %+v", doc.Notes, link)
+	}
+}
+
+func TestLinkGoalConversationDeleteBecomesArchiveWhenNotingFails(t *testing.T) {
+	r := newGoalTestRig(t)
+	var created goalBody
+	// The mock model fails every call for this goal's brief.
+	r.call(t, "goals.create", map[string]any{"kind": "track", "category": "news", "request": "AI 新闻 MOCK_GOAL_MODEL_ERROR"}, &created)
+	id := created.Goal["id"].(string)
+	r.idle(t, created.SessionID)
+	var page contract.SessionMessagesResult
+	_ = r.phone.Request(r.ctx, contract.OpSessionMessages, contract.SessionMessagesParams{SessionID: created.SessionID}, &page)
+	if last := page.Messages[len(page.Messages)-1]; last.Content != "模型暂时不可用" {
+		t.Fatalf("model failure reply %q", last.Content)
+	}
+	var answer map[string]any
+	if err := r.phone.Request(r.ctx, contract.OpSessionDelete, contract.SessionRef{SessionID: created.SessionID}, &answer); err != nil || answer["state"] != "noting" {
+		t.Fatalf("delete answer %+v %v", answer, err)
+	}
+	waitFor(t, func() bool {
+		doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 1)
+		link, _ := doc.Session(created.SessionID)
+		return link.State == goal.SessionArchived
+	})
+	sess, found, _ := r.repo.GetSession(r.ctx, created.SessionID)
+	if !found || !sess.Archived {
+		t.Fatalf("conversation was not kept archived: %+v %v", sess, found)
+	}
+}
+
+func TestScheduledGoalCheckAndActivityNames(t *testing.T) {
+	r := newGoalTestRig(t)
+	var created goalBody
+	r.call(t, "goals.create", map[string]any{"kind": "track", "category": "finance", "request": "每天收盘后告诉我大盘"}, &created)
+	id := created.Goal["id"].(string)
+	r.idle(t, created.SessionID)
+	r.call(t, "goals.confirm", map[string]string{"id": id}, nil)
+	r.idle(t, created.SessionID)
+	if err := r.b.server.RunScheduledGoalCheck(r.ctx, app.DefaultOwnerID, id); err != nil {
+		t.Fatal(err)
+	}
+	r.idle(t, created.SessionID)
+	doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
+	if doc.Records[0].Trigger != goal.TriggerSchedule || doc.Records[0].RunID == "" {
+		t.Fatalf("scheduled record %+v", doc.Records[0])
+	}
+	// Another owner's check is ignored.
+	if err := r.b.server.RunScheduledGoalCheck(r.ctx, "someone-else", id); err != nil {
+		t.Fatal(err)
+	}
+	body := r.b.server.annotateGoalActivity(r.ctx, app.DefaultOwnerID, map[string]any{"activities": []any{
+		map[string]any{"id": "a1", "session_id": created.SessionID, "run_id": doc.Records[0].RunID},
+		map[string]any{"id": "a2", "session_id": "other"},
+	}})
+	items := body.(map[string]any)["activities"].([]any)
+	first, second := items[0].(map[string]any), items[1].(map[string]any)
+	if first["goal_id"] != id || first["goal_trigger"] != goal.TriggerSchedule || first["goal_category"] != "finance" || first["goal_title"] == "" {
+		t.Fatalf("annotated %+v", first)
+	}
+	if _, ok := second["goal_id"]; ok {
+		t.Fatalf("ordinary activity annotated %+v", second)
+	}
+	// Deleting the current conversation keeps the goal followed: the
+	// reminder comes back on a new conversation.
+	var answer map[string]any
+	if err := r.phone.Request(r.ctx, contract.OpSessionDelete, contract.SessionRef{SessionID: created.SessionID}, &answer); err != nil || answer["state"] != "noting" {
+		t.Fatalf("delete %+v %v", answer, err)
+	}
+	waitFor(t, func() bool {
+		d, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 1)
+		rem, found, _ := r.repo.GetReminder(r.ctx, d.Goal.ReminderID)
+		return d.Goal.CurrentSessionID != "" && d.Goal.CurrentSessionID != created.SessionID && found && rem.Status == "pending" && rem.SessionID == d.Goal.CurrentSessionID
+	})
+}
+
+func TestLinkGoalSurvivesPhoneRebind(t *testing.T) {
+	r := newGoalTestRig(t)
+	var created goalBody
+	r.call(t, "goals.create", map[string]any{"kind": "plan", "category": "sport", "request": "帮我每周跑 3 次"}, &created)
+	id := created.Goal["id"].(string)
+	r.idle(t, created.SessionID)
+	// The phone is bound again: a new device identity for the same owner.
+	phone2, _, rec2, _ := newLinkTestDevice(t, r.b, contract.ClassPhone, contract.Conditions{Screen: contract.ScreenSmall})
+	writeLinkDirectory(t, r.b.stateDir, rec2)
+	phone2.Start(r.ctx)
+	t.Cleanup(phone2.Close)
+	if phone2.WaitReady(r.ctx) != nil {
+		t.Fatal("not ready")
+	}
+	r.phone = phone2
+	var got goalBody
+	if status := r.call(t, "goals.get", map[string]string{"id": id}, &got); status != http.StatusOK || int(got.Goal["record_count"].(float64)) != 0 {
+		t.Fatalf("goal after rebind %d %+v", status, got.Goal)
+	}
+	var discussed map[string]string
+	if status := r.call(t, "goals.discuss", map[string]string{"id": id, "client_message_id": "after-rebind", "content": "今天跑了 5 公里"}, &discussed); status != http.StatusOK || discussed["session_id"] == created.SessionID {
+		t.Fatalf("discuss after rebind %d %+v", status, discussed)
+	}
+	r.idle(t, discussed["session_id"])
+	var page contract.SessionMessagesResult
+	if err := phone2.Request(r.ctx, contract.OpSessionMessages, contract.SessionMessagesParams{SessionID: discussed["session_id"]}, &page); err != nil || page.Session.GoalID != id {
+		t.Fatalf("new device conversation %+v %v", page.Session, err)
+	}
+	doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 1)
+	if doc.Goal.DeviceID != rec2.DeviceID {
+		t.Fatalf("goal device = %q", doc.Goal.DeviceID)
+	}
+}
+
+func waitFor(t *testing.T, done func() bool) {
+	t.Helper()
+	for i := 0; i < 400; i++ {
+		if done() {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("condition not reached")
+}

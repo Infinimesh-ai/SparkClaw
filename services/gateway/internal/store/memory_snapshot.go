@@ -13,6 +13,7 @@ func (s *MemoryStore) snapshot() Snapshot {
 	defer s.mu.RUnlock()
 	return Snapshot{
 		MedicineBoxes:         cloneMedicineBoxes(s.medicineBoxes),
+		Goals:                 cloneGoalDocs(s.goalDocs),
 		WorkbenchDrafts:       cloneWorkbenchDrafts(s.workbenchDrafts),
 		EmailRecords:          cloneEmailRecords(s.emailRecords),
 		Sessions:              cloneMap(s.sessions),
@@ -61,6 +62,7 @@ func (s *MemoryStore) loadSnapshot(snapshot Snapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.medicineBoxes = cloneMedicineBoxes(snapshot.MedicineBoxes)
+	s.goalDocs = cloneGoalDocs(snapshot.Goals)
 	s.emailRecords = cloneEmailRecords(ensureMap(snapshot.EmailRecords))
 	s.workbenchDrafts = cloneWorkbenchDrafts(snapshot.WorkbenchDrafts)
 	s.sessions = ensureMap(snapshot.Sessions)

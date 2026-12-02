@@ -263,13 +263,14 @@ func Transition(doc Doc, to string, now time.Time) (Change, error) {
 }
 
 // Delete soft-deletes the goal.
-func Delete(doc Doc, now time.Time) (Change, error) {
+func Delete(doc Doc, deleteSessions bool, now time.Time) (Change, error) {
 	if !doc.Goal.Live() {
 		return Change{}, ErrNotFound
 	}
 	change := Base(doc, now)
 	t := now.UTC()
 	change.Goal.State, change.Goal.DeletedAt = StateDeleted, &t
+	change.Goal.Flags.DeleteSessions = deleteSessions
 	return change, nil
 }
 
@@ -441,6 +442,13 @@ func ScheduleGoalID(text string) (string, bool) {
 	}
 	id := strings.TrimSuffix(strings.TrimPrefix(text, scheduleMarkerPrefix), scheduleMarkerSuffix)
 	return id, id != ""
+}
+
+// IsCheckReminder reports a goal's daily-check reminder. These belong to
+// their goal: schedule lists and schedule tools never show or change them.
+func IsCheckReminder(text string) bool {
+	_, ok := ScheduleGoalID(text)
+	return ok
 }
 
 // NextDailyDue is the next time hh:mm comes in the goal's timezone.

@@ -80,7 +80,9 @@ func mockGoalWorkflow(user string) string {
 		out["status"].(map[string]any)["summary"] = pick("根据今天的搜索结果整理。", "Summarised from today's search.")
 		out["status"].(map[string]any)["metrics"] = []any{map[string]any{"label": pick("指数", "Index"), "value": "3,200", "trend": "up"}}
 		out["write_record"] = true
-		out["record"] = map[string]any{"outcome": "changed", "headline": headline, "summary": "", "body": "## " + headline, "metrics": []any{map[string]any{"label": pick("指数", "Index"), "value": "3,200", "trend": "up"}}}
+		// Every mock check produces one 产出物.
+		files := []any{map[string]any{"title": pick("今日数据", "Today's figures"), "media_type": "text/csv", "content": "label,value\n" + pick("指数", "Index") + ",3200\n"}}
+		out["record"] = map[string]any{"outcome": "changed", "headline": headline, "summary": "", "body": "## " + headline, "metrics": []any{map[string]any{"label": pick("指数", "Index"), "value": "3,200", "trend": "up"}}, "files": files}
 	case "create":
 		answered := len(request.Conversation) > 1
 		if !answered {

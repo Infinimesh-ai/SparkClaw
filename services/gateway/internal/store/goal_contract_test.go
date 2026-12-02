@@ -89,7 +89,7 @@ func TestGoalRepositoryLifecycle(t *testing.T) {
 			if doc, err = repo.ApplyGoalChange(ctx, "owner-a", del); err != nil || doc.RecordCount != 1 {
 				t.Fatalf("delete record = %d, %v", doc.RecordCount, err)
 			}
-			gone, _ := goal.Delete(doc, now)
+			gone, _ := goal.Delete(doc, false, now)
 			if _, err = repo.ApplyGoalChange(ctx, "owner-a", gone); err != nil {
 				t.Fatal(err)
 			}
@@ -121,5 +121,72 @@ func TestGoalFileStorePersists(t *testing.T) {
 	doc, found, err := reopened.GetGoal(t.Context(), "owner", g.ID, 5)
 	if err != nil || !found || doc.Goal.Title != g.Title || doc.Goal.Language != "en" {
 		t.Fatalf("reopened = %#v %v %v", doc.Goal, found, err)
+	}
+}
+
+func TestGoalRepositoryPurgesExpiredGoals(t *testing.T) {
+	for name, repo := range goalRepositoryCases(t) {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+			create := func(request string) goal.Doc {
+				g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: "owner-p", Kind: goal.KindTrack, Category: goal.CategoryFinance, Request: request}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc, err := repo.ApplyGoalChange(ctx, "owner-p", goal.Change{Create: true, Goal: g})
+				if err == nil {
+					doc, err = repo.ApplyGoalChange(ctx, "owner-p", goal.LinkSession(doc, "s-"+g.ID, now))
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				change, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule},
+					goal.Update{Status: &goal.Status{Headline: "h"}, NotesAdd: []string{"n"}, Record: &goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "r",
+						Files: []goal.FileDraft{{Title: "f", MediaType: "text/csv", Content: "a,b\n"}}}}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if doc, err = repo.ApplyGoalChange(ctx, "owner-p", change); err != nil {
+					t.Fatal(err)
+				}
+				return doc
+			}
+			live, old := create("每天看大盘"), create("每天看汇率")
+			if err := repo.PurgeGoal(ctx, "owner-p", live.Goal.ID); StoreErrorCodeOf(err) == "" {
+				t.Fatal("a live goal was purged")
+			}
+			gone, _ := goal.Delete(old, true, now)
+			if _, err := repo.ApplyGoalChange(ctx, "owner-p", gone); err != nil {
+				t.Fatal(err)
+			}
+			if expired, err := repo.ListExpiredGoals(ctx, now, 10); err != nil || len(expired) != 0 {
+				t.Fatalf("expired at deletion = %d, %v", len(expired), err)
+			}
+			expired, err := repo.ListExpiredGoals(ctx, now.Add(goal.DeletedRetention+time.Minute), 10)
+			if err != nil || len(expired) != 1 {
+				t.Fatalf("expired = %d, %v", len(expired), err)
+			}
+			e := expired[0]
+			if e.Goal.ID != old.Goal.ID || !e.Goal.Flags.DeleteSessions || len(e.Sessions) != 1 || len(e.Objects) != 1 || len(e.Records) != 1 {
+				t.Fatalf("expired doc = %#v", e)
+			}
+			if err := repo.PurgeGoal(ctx, "someone-else", old.Goal.ID); StoreErrorCodeOf(err) != StoreErrorNotFound {
+				t.Fatalf("another owner's purge = %v", err)
+			}
+			if err := repo.PurgeGoal(ctx, "owner-p", old.Goal.ID); err != nil {
+				t.Fatal(err)
+			}
+			if expired, _ := repo.ListExpiredGoals(ctx, now.Add(goal.DeletedRetention+time.Minute), 10); len(expired) != 0 {
+				t.Fatalf("purged goal still listed: %#v", expired)
+			}
+			links, err := repo.ListGoalSessions(ctx, "owner-p")
+			if err != nil || len(links) != 1 || links[0].GoalID != live.Goal.ID {
+				t.Fatalf("sessions after purge = %#v, %v", links, err)
+			}
+			if doc, found, err := repo.GetGoal(ctx, "owner-p", live.Goal.ID, 5); err != nil || !found || len(doc.Records) != 1 || len(doc.Objects) != 1 {
+				t.Fatalf("live goal after purge = %#v %v %v", doc, found, err)
+			}
+		})
 	}
 }

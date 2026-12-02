@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
 )
 
@@ -239,7 +240,8 @@ func (h *ToolHub) remindersList(ctx context.Context, args map[string]any, sessio
 	}
 	items := make([]map[string]any, 0, len(reminders))
 	for _, reminder := range reminders {
-		if reminder.ScheduleSpec == nil || reminder.ScheduleSpec.SchemaVersion != app.ScheduleSpecSchemaVersion {
+		if reminder.ScheduleSpec == nil || reminder.ScheduleSpec.SchemaVersion != app.ScheduleSpecSchemaVersion || goal.IsCheckReminder(reminder.Text) {
+			// A goal's daily check is shown only through its goal.
 			continue
 		}
 		visible, err := h.sessionVisibleToOwner(ctx, reminder.SessionID, ownerID)
@@ -271,7 +273,7 @@ func (h *ToolHub) remindersUpdate(ctx context.Context, args map[string]any, sess
 	if err != nil {
 		return Result{}, err
 	}
-	if !ok {
+	if !ok || goal.IsCheckReminder(firstScheduleText(schedule.Spec.Payload.Content)) {
 		return Result{}, errors.New("reminder not found")
 	}
 	patch := messagecontrol.SchedulePatch{}
@@ -361,6 +363,11 @@ func (h *ToolHub) remindersCancel(ctx context.Context, args map[string]any, sess
 	ownerID, err := h.ownerIDForSession(ctx, sessionID)
 	if err != nil {
 		return Result{}, err
+	}
+	if existing, ok, err := h.store.GetReminder(ctx, id); err != nil {
+		return Result{}, err
+	} else if ok && goal.IsCheckReminder(existing.Text) {
+		return Result{}, errors.New("reminder not found")
 	}
 	canceled, err := h.scheduleRegistry().CancelPending(ctx, app.ScheduleID(id), ownerID, ownerID, expectedUpdatedAt)
 	if err != nil {
@@ -463,4 +470,14 @@ func summarizeText(content string, limit int) string {
 		return string(runes[:limit]) + "..."
 	}
 	return content
+}
+
+// firstScheduleText is the text of a schedule's payload.
+func firstScheduleText(content app.MessageContent) string {
+	for _, part := range content.Parts {
+		if part.Kind == app.MessagePartText {
+			return part.Text
+		}
+	}
+	return ""
 }

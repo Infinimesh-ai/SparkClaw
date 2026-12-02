@@ -333,3 +333,70 @@ func persistGoalParts(ctx context.Context, tx onboardingPostgresTx, goalID strin
 	}
 	return nil
 }
+
+func (s *PostgresStore) ListExpiredGoals(ctx context.Context, before time.Time, limit int) ([]goal.Doc, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	return goalPostgresRead(s, ctx, OperationGoalExpiredList, func(ctx context.Context, tx onboardingPostgresTx) ([]goal.Doc, error) {
+		type ref struct{ id, owner string }
+		refs, err := queryGoalRows(ctx, tx, func(row onboardingPostgresRow) (ref, error) {
+			var r ref
+			return r, row.Scan(&r.id, &r.owner)
+		}, `SELECT id,owner_id FROM goals WHERE deleted_at IS NOT NULL AND deleted_at < $1 ORDER BY deleted_at, id LIMIT $2`, before, limit)
+		if err != nil {
+			return nil, err
+		}
+		out := []goal.Doc{}
+		for _, r := range refs {
+			doc, ok, err := loadGoalDoc(ctx, tx, r.owner, r.id, 100000, false)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, doc)
+			}
+		}
+		return out, nil
+	})
+}
+
+func (s *PostgresStore) PurgeGoal(ctx context.Context, owner, id string) error {
+	ctx, cancel := operationContext(ctx, OperationGoalPurge, s.operationTimeouts)
+	defer cancel()
+	session, tx, release, err := beginPostgresTransaction(ctx, OperationGoalPurge, s.goalPostgres)
+	if err != nil {
+		return err
+	}
+	defer releasePostgresSession(session, release)
+	fail := func(err error) error {
+		err = rollbackPostgresTransaction(ctx, session, tx, release, err)
+		if errors.Is(err, goal.ErrNotFound) || errors.Is(err, goal.ErrStateConflict) {
+			return goalStoreError(ctx, OperationGoalPurge, err)
+		}
+		return classifyPostgresReadError(OperationGoalPurge, ctx, err)
+	}
+	var deleted bool
+	err = tx.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM goals WHERE id=$1 AND owner_id=$2 FOR UPDATE`, id, owner).Scan(&deleted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fail(goal.ErrNotFound)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if !deleted {
+		return fail(goal.ErrStateConflict)
+	}
+	// Records, notes, objects and conversation links cascade with the goal.
+	if _, err := tx.Exec(ctx, `DELETE FROM goals WHERE id=$1 AND owner_id=$2`, id, owner); err != nil {
+		return fail(err)
+	}
+	if err := appendRunEvent(tx, ctx, "goal.purged", "", "", map[string]any{"owner_id": owner, "goal_id": id}); err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		*release = false
+		return storeError(ctx, OperationGoalPurge, StoreErrorUnknownOutcome, errors.Join(err, session.Terminate(ctx)))
+	}
+	return nil
+}

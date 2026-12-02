@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +51,7 @@ func newGoalRuntime(t *testing.T) (Runtime, *fakeGoalBackend, app.Session, goal.
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.State = goal.StateActive
+	g.State, g.Workspace = goal.StateActive, t.TempDir()
 	doc, err := st.ApplyGoalChange(t.Context(), app.DefaultOwnerID, goal.Change{Create: true, Goal: g})
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +97,25 @@ func TestGoalDailyUpdateWritesStatusRecordAndDisclaimer(t *testing.T) {
 	}
 	if result.WorkflowResult == nil || result.WorkflowResult.Workflow.ID != app.WorkflowGoalManage {
 		t.Fatalf("workflow result = %#v", result.WorkflowResult)
+	}
+}
+
+func TestGoalDailyUpdateWritesRecordFile(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "每日跟进", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	if len(after.Records) != 1 || len(after.Records[0].ObjectIDs) != 1 || len(after.Objects) != 1 {
+		t.Fatalf("record objects = %#v objects = %#v", after.Records, after.Objects)
+	}
+	obj := after.Objects[0]
+	if obj.ID != after.Records[0].ObjectIDs[0] || obj.Kind != "text/csv" || !strings.HasPrefix(obj.Path, "goals/"+doc.Goal.ID+"/"+after.Records[0].ID+"-1.csv") {
+		t.Fatalf("object = %#v", obj)
+	}
+	data, err := os.ReadFile(filepath.Join(doc.Goal.Workspace, filepath.FromSlash(obj.Path)))
+	if err != nil || !strings.HasPrefix(string(data), "label,value") {
+		t.Fatalf("file = %q %v", data, err)
 	}
 }
 

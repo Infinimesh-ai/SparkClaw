@@ -1,6 +1,7 @@
 package goal
 
 import (
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -8,12 +9,40 @@ import (
 
 // RecordDraft is the record part of a GoalDocUpdate.
 type RecordDraft struct {
-	Outcome  string   `json:"outcome"`
-	Headline string   `json:"headline"`
-	Summary  string   `json:"summary"`
-	Body     string   `json:"body"`
-	Metrics  []Metric `json:"metrics"`
+	Outcome  string      `json:"outcome"`
+	Headline string      `json:"headline"`
+	Summary  string      `json:"summary"`
+	Body     string      `json:"body"`
+	Metrics  []Metric    `json:"metrics"`
+	Files    []FileDraft `json:"files,omitempty"`
 }
+
+// FileDraft is a 产出物 a check produced: a text file the goal keeps as
+// its own object under goals/<goal_id>/ in the owner's workspace.
+type FileDraft struct {
+	Title     string `json:"title"`
+	MediaType string `json:"media_type"`
+	Content   string `json:"content"`
+}
+
+// File limits: text only, a few small files per record.
+const (
+	MaxFiles      = 3
+	MaxFileBytes  = 256 << 10
+	MaxFileTitle  = 80
+	objectsFolder = "goals"
+)
+
+var fileExtensions = map[string]string{"text/markdown": ".md", "text/csv": ".csv", "text/plain": ".txt"}
+
+// ValidFileMediaType reports a media type a record file may have.
+func ValidFileMediaType(mediaType string) bool {
+	_, ok := fileExtensions[mediaType]
+	return ok
+}
+
+// ObjectDir is the workspace-relative folder of a goal's objects.
+func ObjectDir(goalID string) string { return objectsFolder + "/" + goalID }
 
 // Update is GoalDocUpdate, the goal workflow's structured output. Every
 // part may be empty (design 5.3).
@@ -109,6 +138,17 @@ func ValidateUpdate(operation string, u Update) error {
 		}
 		if err := validateMetrics(r.Metrics); err != nil {
 			return err
+		}
+		if len(r.Files) > 0 && operation != OperationUpdate {
+			return invalid("only a check produces files")
+		}
+		if len(r.Files) > MaxFiles {
+			return invalid("too many files")
+		}
+		for _, f := range r.Files {
+			if strings.TrimSpace(f.Title) == "" || tooLong(f.Title, MaxFileTitle) || !ValidFileMediaType(f.MediaType) || f.Content == "" || len(f.Content) > MaxFileBytes || !utf8.ValidString(f.Content) {
+				return invalid("file is empty, too large or not text")
+			}
 		}
 	}
 	for _, n := range u.NotesAdd {
@@ -216,8 +256,16 @@ func ApplyUpdate(doc Doc, uc UpdateContext, u Update, now time.Time) (Change, *R
 		if body == "" {
 			body = strings.TrimSpace(r.Headline)
 		}
+		recordID := NewID("grec")
+		for i, f := range r.Files {
+			object := Object{ID: NewID("gobj"), GoalID: doc.Goal.ID, Title: strings.TrimSpace(f.Title), Kind: f.MediaType,
+				Path: fmt.Sprintf("%s/%s-%d%s", ObjectDir(doc.Goal.ID), recordID, i+1, fileExtensions[f.MediaType]), CreatedAt: t, UpdatedAt: t}
+			objectIDs = append(objectIDs, object.ID)
+			change.PutObjects = append(change.PutObjects, object)
+			change.Files = append(change.Files, FileWrite{Path: object.Path, Content: []byte(f.Content)})
+		}
 		rec := Record{
-			ID: NewID("grec"), GoalID: doc.Goal.ID, Trigger: uc.Trigger, Outcome: r.Outcome,
+			ID: recordID, GoalID: doc.Goal.ID, Trigger: uc.Trigger, Outcome: r.Outcome,
 			Headline: strings.TrimSpace(r.Headline), Summary: strings.TrimSpace(r.Summary),
 			Body: WithDisclaimer(body, change.Goal.Category, change.Goal.Language), Metrics: metrics, ObjectIDs: objectIDs,
 			SessionID: uc.SessionID, RunID: uc.RunID, StartedAt: started.UTC(), FinishedAt: t,

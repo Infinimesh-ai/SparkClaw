@@ -126,3 +126,57 @@ func TestTransitionsAndScheduleMarker(t *testing.T) {
 		t.Fatalf("due = %v", due)
 	}
 }
+
+func TestRecordFilesAreValidatedAndBecomeObjects(t *testing.T) {
+	record := func(files ...FileDraft) Update {
+		return Update{Status: &Status{Headline: "h"}, Record: &RecordDraft{Outcome: OutcomeChanged, Headline: "r", Files: files}}
+	}
+	csv := FileDraft{Title: "今日数据", MediaType: "text/csv", Content: "a,b\n1,2\n"}
+	if err := ValidateUpdate(OperationUpdate, record(csv)); err != nil {
+		t.Fatalf("valid file rejected: %v", err)
+	}
+	for name, u := range map[string]Update{
+		"media type": record(FileDraft{Title: "x", MediaType: "application/pdf", Content: "x"}),
+		"no title":   record(FileDraft{MediaType: "text/plain", Content: "x"}),
+		"too big":    record(FileDraft{Title: "x", MediaType: "text/plain", Content: strings.Repeat("a", MaxFileBytes+1)}),
+		"bad utf-8":  record(FileDraft{Title: "x", MediaType: "text/plain", Content: "\xff\xfe"}),
+		"too many":   record(csv, csv, csv, csv),
+		"discuss":    {Settings: &Settings{Title: ptr("t")}, Record: &RecordDraft{Outcome: OutcomeAdjusted, Headline: "a", Files: []FileDraft{csv}}},
+	} {
+		op := OperationUpdate
+		if name == "discuss" {
+			op = OperationDiscuss
+		}
+		if err := ValidateUpdate(op, u); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	doc := testDoc(t, KindTrack, CategoryFinance)
+	md := FileDraft{Title: "周报", MediaType: "text/markdown", Content: "# 周报"}
+	change, rec, err := ApplyUpdate(doc, UpdateContext{Operation: OperationUpdate, Trigger: TriggerSchedule}, record(csv, md), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.ObjectIDs) != 2 || len(change.PutObjects) != 2 || len(change.Files) != 2 {
+		t.Fatalf("record %#v change objects %#v files %d", rec, change.PutObjects, len(change.Files))
+	}
+	want := []string{ObjectDir(doc.Goal.ID) + "/" + rec.ID + "-1.csv", ObjectDir(doc.Goal.ID) + "/" + rec.ID + "-2.md"}
+	for i, o := range change.PutObjects {
+		if o.ID != rec.ObjectIDs[i] || o.Path != want[i] || change.Files[i].Path != want[i] || o.GoalID != doc.Goal.ID {
+			t.Fatalf("object %d = %#v file %q", i, o, change.Files[i].Path)
+		}
+	}
+	if string(change.Files[1].Content) != "# 周报" || change.PutObjects[1].Kind != "text/markdown" {
+		t.Fatalf("markdown file %#v", change.PutObjects[1])
+	}
+}
+
+func TestDeleteRemembersSessionChoice(t *testing.T) {
+	doc := testDoc(t, KindPlan, CategorySport)
+	change, err := Delete(doc, true, time.Now())
+	if err != nil || !change.Goal.Flags.DeleteSessions || change.Goal.DeletedAt == nil || change.Goal.State != StateDeleted {
+		t.Fatalf("delete %#v %v", change.Goal, err)
+	}
+}
+
+func ptr(s string) *string { return &s }

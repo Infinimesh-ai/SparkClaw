@@ -52,7 +52,7 @@ func goalStoreError(ctx context.Context, operation StoreOperation, err error) er
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, goal.ErrConflict):
+	case errors.Is(err, goal.ErrConflict), errors.Is(err, goal.ErrStateConflict):
 		return storeError(ctx, operation, StoreErrorConflict, err)
 	case errors.Is(err, goal.ErrNotFound):
 		return storeError(ctx, operation, StoreErrorNotFound, err)
@@ -289,6 +289,47 @@ func applyGoalChangeParts(doc *goal.Doc, change goal.Change) {
 	}
 }
 
+func (s *MemoryStore) ListExpiredGoals(ctx context.Context, before time.Time, limit int) ([]goal.Doc, error) {
+	_, cancel, err := s.goalRead(ctx, OperationGoalExpiredList)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []goal.Doc{}
+	for _, doc := range s.goalDocs {
+		if doc.Goal.DeletedAt != nil && doc.Goal.DeletedAt.Before(before) {
+			out = append(out, trimGoalDoc(doc, -1))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Goal.DeletedAt.Before(*out[j].Goal.DeletedAt) })
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (s *MemoryStore) PurgeGoal(ctx context.Context, owner, id string) error {
+	ctx, cancel := operationContext(ctx, OperationGoalPurge, s.operationTimeouts)
+	defer cancel()
+	if err := operationContextError(OperationGoalPurge, ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc, ok := s.goalDocs[id]
+	if !ok || doc.Goal.OwnerID != owner {
+		return goalStoreError(ctx, OperationGoalPurge, goal.ErrNotFound)
+	}
+	if doc.Goal.DeletedAt == nil {
+		return goalStoreError(ctx, OperationGoalPurge, goal.ErrStateConflict)
+	}
+	delete(s.goalDocs, id)
+	s.appendEventLocked("goal.purged", "", "", map[string]any{"owner_id": owner, "goal_id": id})
+	return nil
+}
+
 // ---------- file ----------
 
 func (s *FileStore) ListGoals(ctx context.Context, owner string) ([]goal.Doc, error) {
@@ -336,6 +377,27 @@ func (s *FileStore) ApplyGoalChange(ctx context.Context, owner string, change go
 	return runFileCommand(s, ctx, OperationGoalApply, func(ctx context.Context) (goal.Doc, error) {
 		return s.inner.ApplyGoalChange(ctx, owner, change)
 	})
+}
+
+func (s *FileStore) ListExpiredGoals(ctx context.Context, before time.Time, limit int) ([]goal.Doc, error) {
+	ctx, release, err := s.admitMigrated(ctx, OperationGoalExpiredList, 1)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return s.inner.ListExpiredGoals(ctx, before, limit)
+}
+
+func (s *FileStore) PurgeGoal(ctx context.Context, owner, id string) error {
+	ctx, release, err := s.admitMigrated(ctx, OperationGoalPurge, fileAdmissionCapacity)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = runFileCommand(s, ctx, OperationGoalPurge, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, s.inner.PurgeGoal(ctx, owner, id)
+	})
+	return err
 }
 
 var (

@@ -137,6 +137,9 @@ type Status struct {
 type Flags struct {
 	QuotaExhausted      bool `json:"quota_exhausted"`
 	ConsecutiveTimeouts int  `json:"consecutive_timeouts"`
+	// DeleteSessions records the delete choice so the purge, 30 days later,
+	// knows whether the goal's conversations go with it.
+	DeleteSessions bool `json:"delete_sessions,omitempty"`
 }
 
 // Goal is the goals row: the summary (概要) and the current status.
@@ -254,6 +257,16 @@ type Change struct {
 	DeleteNoteIDs    []string
 	PutObjects       []Object
 	PutSessions      []SessionLink
+	// Files are the contents of new objects. The caller writes them into
+	// the owner's workspace before the change is stored; stores ignore
+	// them.
+	Files []FileWrite
+}
+
+// FileWrite is one object file to write, relative to the workspace.
+type FileWrite struct {
+	Path    string
+	Content []byte
 }
 
 // Empty reports whether the change writes nothing besides the goal row.

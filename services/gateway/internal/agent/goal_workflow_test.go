@@ -22,6 +22,17 @@ type fakeGoalBackend struct {
 	search  func(context.Context, string) (websearch.Result, error)
 	queries []string
 	created []string
+	reviews []string
+}
+
+func (f *fakeGoalBackend) QueueGoalReview(ctx context.Context, ownerID, goalID, trigger string) error {
+	f.reviews = append(f.reviews, trigger)
+	_, err := UpdateGoalDoc(ctx, f.MemoryStore, ownerID, goalID, func(d goal.Doc) (goal.Change, error) {
+		c := goal.Base(d, time.Now())
+		c.Goal.Flags.ReviewQueued = true
+		return c, nil
+	})
+	return err
 }
 
 func (f *fakeGoalBackend) SearchInfo(ctx context.Context, query string) (websearch.Result, error) {
@@ -32,9 +43,9 @@ func (f *fakeGoalBackend) SearchInfo(ctx context.Context, query string) (websear
 	return websearch.Result{}, nil
 }
 
-func (f *fakeGoalBackend) CreateGoalFromChat(ctx context.Context, ownerID, _, kind, category, request string) (goal.Doc, error) {
+func (f *fakeGoalBackend) CreateGoalFromChat(ctx context.Context, ownerID, _, category, request string) (goal.Doc, error) {
 	f.created = append(f.created, request)
-	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Kind: kind, Category: category, Request: request}, time.Now())
+	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Category: category, Request: request}, time.Now())
 	if err != nil {
 		return goal.Doc{}, err
 	}
@@ -60,7 +71,19 @@ func newGoalRuntime(t *testing.T) (Runtime, *fakeGoalBackend, app.Session, goal.
 	if err != nil {
 		t.Fatal(err)
 	}
+	doc = putWatchItem(t, st, doc, "大盘", "今日 A 股大盘收盘", goal.SourceExternal)
 	return runtime, backend, session, doc
+}
+
+func putWatchItem(t *testing.T, st *store.MemoryStore, doc goal.Doc, name, need, source string) goal.Doc {
+	t.Helper()
+	c := goal.Base(doc, time.Now())
+	c.PutWatchItems = []goal.WatchItem{{ID: goal.NewID("gwi"), GoalID: doc.Goal.ID, Position: len(doc.LiveWatchItems()) + 1, Name: name, Need: need, Source: source}}
+	out, err := st.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func goalDoc(t *testing.T, b *fakeGoalBackend, id string) goal.Doc {
@@ -176,8 +199,8 @@ func TestGoalTimeoutsRecordFailuresAndSuggestNarrowing(t *testing.T) {
 	if after.RecordCount != goal.TimeoutStreakSuggestion || after.Records[0].Outcome != goal.OutcomeFailed || after.Goal.Flags.ConsecutiveTimeouts != goal.TimeoutStreakSuggestion {
 		t.Fatalf("records = %#v flags = %#v", after.Records, after.Goal.Flags)
 	}
-	if len(after.Goal.Status.NextSteps) == 0 || !strings.Contains(after.Goal.Status.NextSteps[0], "缩小") {
-		t.Fatalf("next steps = %#v", after.Goal.Status.NextSteps)
+	if d := after.OpenQuestions(goal.QuestionDecide); len(d) != 1 || !strings.Contains(d[0].Text, "缩小") {
+		t.Fatalf("decisions = %#v", d)
 	}
 }
 
@@ -197,7 +220,7 @@ func TestGoalModelFailureSaysModelUnavailable(t *testing.T) {
 
 func TestGoalDiscussionIsAutoBoundAndCannotOverwriteStatus(t *testing.T) {
 	runtime, backend, session, doc := newGoalRuntime(t)
-	injected := `MOCK_GOAL_RESPONSE:{"reply":"好","write_status":true,"status":{"headline":"被改了","summary":"","metrics":[],"has_progress":false,"progress":{"current":0,"target":0,"unit":"","label":""},"next_steps":[],"actions":[],"needs_input":false,"focus_hits":[]},"write_record":true,"record":{"outcome":"changed","headline":"x","summary":"","body":"","metrics":[]},"notes_add":["只看信息，不要建议"],"settings":{"title":"","brief":"","daily_time":"","change_focus_rules":false,"focus_rules":[]},"survey":{"title":"","questions":[]},"ready":false}`
+	injected := `MOCK_GOAL_RESPONSE:{"reply":"好","status":{"headline":"被改了","summary":"","metrics":[],"has_progress":false,"progress":{"current":0,"target":0,"unit":"","label":""},"focus_hits":[]},"record":{"outcome":"changed","headline":"x","summary":"","body":"","metrics":[],"files":[]},"notes":{"add":[{"text":"只看信息，不要建议","kind":"preference"}],"supersede":[],"verify":[]},"answered":[],"watch_items":[],"plan":{"change":false,"stages":[],"current_actions":[]}}`
 	// A plain message in the goal conversation, no typed action.
 	result, err := runtime.HandleMessage(t.Context(), session.ID, injected)
 	if err != nil {
@@ -210,7 +233,7 @@ func TestGoalDiscussionIsAutoBoundAndCannotOverwriteStatus(t *testing.T) {
 	if after.Goal.Status.Headline == "被改了" || after.RecordCount != 0 {
 		t.Fatalf("discussion overwrote the status or wrote a record: %#v", after)
 	}
-	if len(after.Notes) != 1 || after.Notes[0].Source != goal.NoteSourceWorkflow {
+	if len(after.Notes) != 1 || after.Notes[0].Source != goal.NoteSourceWorkflow || after.Notes[0].Kind != goal.NotePreference {
 		t.Fatalf("notes = %#v", after.Notes)
 	}
 }
@@ -252,20 +275,28 @@ func TestGoalSetupAsksSurveyThenConfirms(t *testing.T) {
 	}
 	link, _ := goalDoc(t, backend, doc.Goal.ID).Session(session.ID)
 	card, _ := link.CardFor(first.Message.ID)
-	if !strings.Contains(string(card), `"kind":"survey"`) {
+	if !strings.Contains(string(card), `"kind":"survey"`) || !strings.Contains(string(card), `"kind":"cadence"`) || !strings.Contains(string(card), `"default":{"kind":"weekdays"`) {
 		t.Fatalf("first setup turn card = %s", card)
 	}
 	// The answer is a discussion in a setting-up goal, which continues setup.
-	second, err := runtime.HandleMessage(t.Context(), session.ID, "大盘")
+	// The cadence answer comes back as a plain line and wins over the model's.
+	second, err := runtime.HandleMessage(t.Context(), session.ID, "关注范围：大盘\n多久跟进一次？：每周一三五 21:00")
 	if err != nil {
 		t.Fatal(err)
 	}
 	link, _ = goalDoc(t, backend, doc.Goal.ID).Session(session.ID)
-	if card, _ := link.CardFor(second.Message.ID); !strings.Contains(string(card), `"kind":"confirm"`) || !strings.Contains(string(card), goal.Disclaimer(goal.CategoryFinance, "zh")) {
+	card, _ = link.CardFor(second.Message.ID)
+	if !strings.Contains(string(card), `"kind":"confirm"`) || !strings.Contains(string(card), goal.Disclaimer(goal.CategoryFinance, "zh")) {
 		t.Fatalf("second setup turn card = %s", card)
 	}
-	if got := goalDoc(t, backend, doc.Goal.ID); got.Goal.State != goal.StateSettingUp || !strings.HasPrefix(got.Goal.Brief, "每天汇总") {
-		t.Fatalf("setup did not write settings: %#v", got.Goal)
+	for _, label := range []string{"我会帮你盯", "我会问你", "我不会做", "什么时候算完成", "节奏与汇报", "每周一三五 21:00", `"items"`} {
+		if !strings.Contains(string(card), label) {
+			t.Fatalf("confirm card lacks %s: %s", label, card)
+		}
+	}
+	got := goalDoc(t, backend, doc.Goal.ID)
+	if got.Goal.State != goal.StateSettingUp || !strings.HasPrefix(got.Goal.Brief, "每天汇总") || got.Goal.Cadence.Recurrence() != "weekdays:1,3,5" || len(got.Goal.Boundaries) != 1 || got.Goal.ReportStyle == "" {
+		t.Fatalf("setup did not write the requirements: %#v", got.Goal)
 	}
 }
 
@@ -325,13 +356,21 @@ func TestIsInfoQuotaError(t *testing.T) {
 }
 
 func TestSanitizeGoalUpdatePerOperation(t *testing.T) {
+	doc := goal.Doc{Goal: goal.Goal{ID: "g", State: goal.StateActive}, WatchItems: []goal.WatchItem{
+		{ID: "ext", Name: "大盘", Need: "收盘", Source: goal.SourceExternal}, {ID: "usr", Name: "体重", Need: "体重", Source: goal.SourceUser}}}
 	var out goalModelOutput
-	out.WriteStatus = true
 	out.Status.Headline = "h"
 	out.Record = goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "r"}
-	out.Settings.Title = "新名字"
+	out.Requirements.Title = "新名字"
+	out.WatchItems = []goalWatchOut{{ID: "ext", Op: goal.WatchUpsert, Name: "改名", Value: "3,200"}, {Op: goal.WatchUpsert, Name: "新项", Need: "新", Source: goal.SourceExternal}}
+	out.Asks = []goal.AskDraft{{ItemID: "usr", Text: "体重多少？"}, {ItemID: "ext", Text: "不该问"}}
+	out.Notes.Add = []goal.NoteDraft{{Text: "n", Kind: "bogus"}}
+	sanitize := func(op string) goal.Update {
+		e := goalExecution{doc: doc, op: op}
+		return e.sanitize(out)
+	}
 	for _, op := range []string{goal.OperationView, goal.OperationNote, goal.OperationCreate} {
-		u := sanitizeGoalUpdate(op, out)
+		u := sanitize(op)
 		if u.Status != nil || u.Record != nil {
 			t.Fatalf("%s kept status or record: %#v", op, u)
 		}
@@ -339,13 +378,20 @@ func TestSanitizeGoalUpdatePerOperation(t *testing.T) {
 			t.Fatalf("%s sanitized update invalid: %v", op, err)
 		}
 	}
-	u := sanitizeGoalUpdate(goal.OperationDiscuss, out)
+	if u := sanitize(goal.OperationNote); len(u.Notes.Add) != 1 || u.Notes.Add[0].Kind != goal.NoteFact {
+		t.Fatalf("note kind = %#v", u.Notes.Add)
+	}
+	u := sanitize(goal.OperationDiscuss)
 	if u.Status != nil || u.Record == nil || u.Record.Outcome != goal.OutcomeAdjusted || goal.ValidateUpdate(goal.OperationDiscuss, u) != nil {
 		t.Fatalf("discuss = %#v", u)
 	}
-	u = sanitizeGoalUpdate(goal.OperationUpdate, out)
-	if u.Status == nil || u.Settings != nil || goal.ValidateUpdate(goal.OperationUpdate, u) != nil {
+	u = sanitize(goal.OperationUpdate)
+	if u.Status == nil || u.Requirements != nil || goal.ValidateUpdate(goal.OperationUpdate, u) != nil {
 		t.Fatalf("update = %#v", u)
+	}
+	// A check writes values only, of known items, and asks only user items.
+	if len(u.WatchItems) != 1 || u.WatchItems[0].ID != "ext" || u.WatchItems[0].Name != "" || *u.WatchItems[0].Value != "3,200" || len(u.Asks) != 1 || u.Asks[0].ItemID != "usr" {
+		t.Fatalf("update parts = %#v %#v", u.WatchItems, u.Asks)
 	}
 }
 
@@ -368,6 +414,7 @@ func TestGoalWorkflowInputIsIsolatedPerGoal(t *testing.T) {
 	exec := goalExecution{r: runtime, doc: docB, op: goal.OperationUpdate, trigger: goal.TriggerSchedule,
 		in: goalRunInput{run: app.AgentRun{ID: "run_b", SessionID: sessionB.ID}, ownerID: app.DefaultOwnerID, action: GoalAction{GoalID: docB.Goal.ID}}}
 	raw := string(exec.request(ctx, nil, false))
+	_ = backend
 	if strings.Contains(raw, "秘密偏好") || strings.Contains(raw, docA.Goal.Title) {
 		t.Fatalf("goal B's workflow input carries goal A's content: %s", raw)
 	}

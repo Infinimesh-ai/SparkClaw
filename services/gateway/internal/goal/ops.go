@@ -39,6 +39,15 @@ func RecommendedTime(category string) string {
 	}
 }
 
+// RecommendedCadence is the default cadence of a category (4.6): stocks on
+// working days at 17:40, news daily at 08:00, sport and health at 21:00.
+func RecommendedCadence(category string) Cadence {
+	if category == CategoryFinance {
+		return Cadence{Kind: CadenceWeekdays, Weekdays: []int{1, 2, 3, 4, 5}, Time: RecommendedTime(category)}
+	}
+	return DailyCadence(RecommendedTime(category))
+}
+
 // Truncate cuts s to at most n runes, adding an ellipsis when cut.
 func Truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
@@ -81,18 +90,22 @@ type NewGoalInput struct {
 	OwnerID   string
 	Workspace string
 	DeviceID  string
-	Kind      string
-	Category  string
-	Request   string
-	ParentID  string
-	Language  string
-	Timezone  string
+	// Kind is ignored: version 4 has no kinds (old phones still send it).
+	Kind     string
+	Category string
+	Request  string
+	ParentID string
+	Language string
+	Timezone string
 }
 
 // NewGoal builds a goal in setup. The setup questionnaire fills the summary.
 func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 	request := strings.TrimSpace(in.Request)
-	if !ValidKind(in.Kind) || !ValidCategory(in.Category) || request == "" || utf8.RuneCountInString(request) > MaxBrief {
+	if in.Category == "" {
+		in.Category = CategoryOther
+	}
+	if !ValidCategory(in.Category) || request == "" || utf8.RuneCountInString(request) > MaxBrief {
 		return Goal{}, ErrInvalid
 	}
 	if in.ID == "" {
@@ -113,9 +126,11 @@ func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 	now = now.UTC()
 	return Goal{
 		ID: in.ID, OwnerID: in.OwnerID, Workspace: in.Workspace, CreatedDeviceID: in.DeviceID, DeviceID: in.DeviceID,
-		Kind: in.Kind, Category: in.Category, Title: title, Brief: request, State: StateSettingUp,
-		DailyTime: RecommendedTime(in.Category), Timezone: tz, Language: lang, FocusRules: []FocusRule{},
+		Category: in.Category, Title: title, Brief: request, State: StateSettingUp,
+		DailyTime: RecommendedTime(in.Category), Cadence: RecommendedCadence(in.Category), Timezone: tz, Language: lang, FocusRules: []FocusRule{},
+		Boundaries: []string{}, Plan: Plan{Stages: []Stage{}, CurrentActions: []PlanAction{}},
 		Status:   Status{Metrics: []Metric{}, NextSteps: []string{}, Actions: []Action{}, FocusHits: []string{}},
+		Flags:    Flags{V4Migrated: true},
 		ParentID: strings.TrimSpace(in.ParentID), CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -125,78 +140,6 @@ func Base(doc Doc, now time.Time) Change {
 	g := CloneGoal(doc.Goal)
 	g.UpdatedAt = now.UTC()
 	return Change{ExpectedRevision: doc.Goal.Revision, Goal: g}
-}
-
-// PatchInput is goals.patch: direct edits from the summary page.
-type PatchInput struct {
-	Title      *string      `json:"title,omitempty"`
-	Brief      *string      `json:"brief,omitempty"`
-	DailyTime  *string      `json:"daily_time,omitempty"`
-	FocusRules *[]FocusRule `json:"focus_rules,omitempty"`
-}
-
-// Settings is the summary part of a GoalDocUpdate.
-type Settings = PatchInput
-
-func (p PatchInput) empty() bool {
-	return p.Title == nil && p.Brief == nil && p.DailyTime == nil && p.FocusRules == nil
-}
-
-// applySettings writes summary edits into g and describes them.
-func applySettings(g *Goal, p PatchInput) ([]string, error) {
-	zh := g.Language == "zh"
-	var changes []string
-	if p.Title != nil {
-		title := strings.TrimSpace(*p.Title)
-		if title == "" || utf8.RuneCountInString(title) > MaxTitle {
-			return nil, ErrInvalid
-		}
-		if title != g.Title {
-			g.Title = title
-			changes = append(changes, pick(zh, "名称改为「"+title+"」", "renamed to “"+title+"”"))
-		}
-	}
-	if p.Brief != nil {
-		brief := strings.TrimSpace(*p.Brief)
-		if brief == "" || utf8.RuneCountInString(brief) > MaxBrief {
-			return nil, ErrInvalid
-		}
-		if brief != g.Brief {
-			g.Brief = brief
-			changes = append(changes, pick(zh, "更新了委托", "brief updated"))
-		}
-	}
-	if p.DailyTime != nil {
-		t := strings.TrimSpace(*p.DailyTime)
-		if !ValidDailyTime(t) {
-			return nil, ErrInvalid
-		}
-		if t != g.DailyTime {
-			g.DailyTime = t
-			changes = append(changes, pick(zh, "跟进时间改为 "+t, "daily check moved to "+t))
-		}
-	}
-	if p.FocusRules != nil {
-		rules := make([]FocusRule, 0, len(*p.FocusRules))
-		for _, r := range *p.FocusRules {
-			text := strings.TrimSpace(r.Text)
-			if text == "" {
-				continue
-			}
-			if utf8.RuneCountInString(text) > 200 {
-				return nil, ErrInvalid
-			}
-			rules = append(rules, FocusRule{Text: text})
-		}
-		if len(rules) > MaxRules {
-			return nil, ErrInvalid
-		}
-		if !sameRules(rules, g.FocusRules) {
-			g.FocusRules = rules
-			changes = append(changes, pick(zh, "更新了重点关注条件", "focus conditions updated"))
-		}
-	}
-	return changes, nil
 }
 
 func sameRules(a, b []FocusRule) bool {
@@ -218,7 +161,9 @@ func pick(zh bool, chinese, english string) string {
 	return english
 }
 
-// Patch applies goals.patch and appends one adjusted record.
+// Patch applies goals.patch: requirements change directly, without the
+// model or a confirmation, and one adjusted record says what changed and
+// what it was (design 4.12).
 func Patch(doc Doc, in PatchInput, sessionID string, now time.Time) (Change, error) {
 	if !doc.Goal.Live() {
 		return Change{}, ErrNotFound
@@ -226,38 +171,33 @@ func Patch(doc Doc, in PatchInput, sessionID string, now time.Time) (Change, err
 	if in.empty() {
 		return Change{}, ErrInvalid
 	}
-	change := Base(doc, now)
-	changes, err := applySettings(&change.Goal, in)
+	b := newBuilder(doc, now)
+	changes, err := applyRequirements(&b.change.Goal, in)
 	if err != nil {
 		return Change{}, err
 	}
 	if len(changes) == 0 {
-		return change, nil
+		return b.change, nil
 	}
-	zh := change.Goal.Language == "zh"
-	headline := strings.Join(changes, pick(zh, "；", "; "))
-	change.AppendRecords = append(change.AppendRecords, Record{
-		ID: NewID("grec"), GoalID: doc.Goal.ID, Trigger: TriggerEdit, Outcome: OutcomeAdjusted,
-		Headline: Truncate(headline, MaxHeadline), Summary: headline, Body: headline, Metrics: []Metric{}, ObjectIDs: []string{},
-		SessionID: sessionID, StartedAt: now.UTC(), FinishedAt: now.UTC(),
-	})
-	return change, nil
+	b.change.AppendRecords = append(b.change.AppendRecords, b.adjustedRecord(UpdateContext{Trigger: TriggerEdit, SessionID: sessionID}, "", changes))
+	return b.change, nil
 }
 
-// Transition moves the goal between lifecycle states (4.8).
+// Transition moves the goal between lifecycle states (4.8). Ending a goal
+// goes through BeginClose and its closing review.
 func Transition(doc Doc, to string, now time.Time) (Change, error) {
 	g := doc.Goal
 	if !g.Live() {
 		return Change{}, ErrNotFound
 	}
 	change := Base(doc, now)
-	zh := g.Language == "zh"
 	switch to {
 	case StateActive:
 		switch g.State {
 		case StateSettingUp, StatePaused:
 		case StateDone:
 			change.Goal.CompletedAt = nil
+			change.Goal.Flags.Closing = false
 		default:
 			return Change{}, ErrStateConflict
 		}
@@ -266,21 +206,26 @@ func Transition(doc Doc, to string, now time.Time) (Change, error) {
 			return Change{}, ErrStateConflict
 		}
 	case StateDone:
-		if g.Kind != KindPlan || (g.State != StateActive && g.State != StatePaused) {
-			return Change{}, ErrStateConflict
+		c, err := BeginClose(doc, now)
+		if err != nil {
+			return Change{}, err
 		}
-		t := now.UTC()
-		change.Goal.CompletedAt = &t
-		headline := pick(zh, "目标已完成", "Goal completed")
-		change.AppendRecords = append(change.AppendRecords, Record{
-			ID: NewID("grec"), GoalID: g.ID, Trigger: TriggerEdit, Outcome: OutcomeDone, Headline: headline, Summary: headline, Body: headline,
-			Metrics: []Metric{}, ObjectIDs: []string{}, StartedAt: t, FinishedAt: t,
-		})
+		return FinishCloseOn(c, doc, true, now), nil
 	default:
 		return Change{}, ErrInvalid
 	}
 	change.Goal.State = to
 	return change, nil
+}
+
+// FinishCloseOn adds FinishClose's record to a change in progress.
+func FinishCloseOn(change Change, doc Doc, reviewed bool, now time.Time) Change {
+	d := doc
+	d.Goal = change.Goal
+	finish := FinishClose(d, reviewed, now)
+	change.Goal = finish.Goal
+	change.AppendRecords = append(change.AppendRecords, finish.AppendRecords...)
+	return change
 }
 
 // Delete soft-deletes the goal.
@@ -296,18 +241,33 @@ func Delete(doc Doc, deleteSessions bool, now time.Time) (Change, error) {
 }
 
 // MarkRead clears the unread marker when it is recordID (or any record when
-// recordID is empty).
+// recordID is empty). The unread digest is cleared the same way: by its
+// record, its own id, or with an empty recordID.
 func MarkRead(doc Doc, recordID string, now time.Time) (Change, bool) {
-	if doc.Goal.UnreadRecordID == "" || (recordID != "" && recordID != doc.Goal.UnreadRecordID) {
+	g := doc.Goal
+	clearRecord := g.UnreadRecordID != "" && (recordID == "" || recordID == g.UnreadRecordID)
+	clearDigest := false
+	if g.UnreadDigestID != "" {
+		clearDigest = recordID == "" || recordID == g.UnreadDigestID
+		if dg, ok := doc.LatestDigest(); ok && dg.ID == g.UnreadDigestID && dg.RecordID == recordID {
+			clearDigest = true
+		}
+	}
+	if !clearRecord && !clearDigest {
 		return Change{}, false
 	}
 	change := Base(doc, now)
-	change.Goal.UnreadRecordID = ""
+	if clearRecord {
+		change.Goal.UnreadRecordID = ""
+	}
+	if clearDigest {
+		change.Goal.UnreadDigestID = ""
+	}
 	return change, true
 }
 
 // PutNote creates or edits a user note.
-func PutNote(doc Doc, noteID, text string, now time.Time) (Change, Note, error) {
+func PutNote(doc Doc, noteID, text, kind string, now time.Time) (Change, Note, error) {
 	if !doc.Goal.Live() {
 		return Change{}, Note{}, ErrNotFound
 	}
@@ -315,19 +275,28 @@ func PutNote(doc Doc, noteID, text string, now time.Time) (Change, Note, error) 
 	if text == "" || utf8.RuneCountInString(text) > MaxNoteText {
 		return Change{}, Note{}, ErrInvalid
 	}
+	if kind != "" && !ValidNoteKind(kind) {
+		return Change{}, Note{}, ErrInvalid
+	}
 	change := Base(doc, now)
 	t := now.UTC()
 	if noteID == "" {
+		if kind == "" {
+			kind = NoteFact
+		}
 		if len(doc.LiveNotes()) >= MaxNotes {
 			return Change{}, Note{}, ErrInvalid
 		}
-		note := Note{ID: NewID("gnote"), GoalID: doc.Goal.ID, Text: text, Source: NoteSourceUser, CreatedAt: t, UpdatedAt: t}
+		note := Note{ID: NewID("gnote"), GoalID: doc.Goal.ID, Text: text, Source: NoteSourceUser, Kind: kind, CreatedAt: t, UpdatedAt: t}
 		change.PutNotes = []Note{note}
 		return change, note, nil
 	}
 	for _, n := range doc.Notes {
 		if n.ID == noteID && n.DeletedAt == nil {
 			n.Text, n.UpdatedAt = text, t
+			if kind != "" {
+				n.Kind = kind
+			}
 			change.PutNotes = []Note{n}
 			return change, n, nil
 		}
@@ -438,11 +407,13 @@ func TriggerLabel(trigger, language string, at time.Time) string {
 	stamp := at.Format("01/02 15:04")
 	switch trigger {
 	case TriggerSchedule:
-		return pick(zh, "每日跟进 · ", "Daily check · ") + stamp
+		return pick(zh, "例行跟进 · ", "Scheduled check · ") + stamp
 	case TriggerManual:
 		return pick(zh, "立即跟进 · ", "Check now · ") + stamp
 	case TriggerSetup:
 		return pick(zh, "开始跟进 · ", "First check · ") + stamp
+	case TriggerReview:
+		return pick(zh, "复盘 · ", "Review · ") + stamp
 	}
 	return fmt.Sprintf("%s · %s", trigger, stamp)
 }
@@ -465,14 +436,41 @@ func ScheduleGoalID(text string) (string, bool) {
 	return id, id != ""
 }
 
-// IsCheckReminder reports a goal's daily-check reminder. These belong to
-// their goal: schedule lists and schedule tools never show or change them.
+const reviewMarkerPrefix = "⟦goal-review:"
+
+// ReviewText is the payload text of a one-off hidden review reminder
+// (design 5.6): GoalAction{review, trigger}.
+func ReviewText(goalID, trigger string) string {
+	return reviewMarkerPrefix + goalID + ":" + trigger + scheduleMarkerSuffix
+}
+
+// ReviewGoalID reads the goal and review trigger a review reminder names.
+func ReviewGoalID(text string) (string, string, bool) {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, reviewMarkerPrefix) || !strings.HasSuffix(text, scheduleMarkerSuffix) {
+		return "", "", false
+	}
+	body := strings.TrimSuffix(strings.TrimPrefix(text, reviewMarkerPrefix), scheduleMarkerSuffix)
+	id, trigger, _ := strings.Cut(body, ":")
+	if trigger != ReviewManual && trigger != ReviewClose {
+		trigger = ReviewAuto
+	}
+	return id, trigger, id != ""
+}
+
+// IsCheckReminder reports a goal's check or review reminder. These belong
+// to their goal: schedule lists and schedule tools never show or change
+// them.
 func IsCheckReminder(text string) bool {
-	_, ok := ScheduleGoalID(text)
+	if _, ok := ScheduleGoalID(text); ok {
+		return true
+	}
+	_, _, ok := ReviewGoalID(text)
 	return ok
 }
 
-// NextDailyDue is the next time hh:mm comes in the goal's timezone.
+// NextDailyDue is the next time hh:mm comes in the goal's timezone. Goals
+// use Cadence.NextDue.
 func NextDailyDue(dailyTime, timezone string, now time.Time) time.Time {
 	loc, err := time.LoadLocation(timezone)
 	if err != nil {

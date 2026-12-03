@@ -13,47 +13,9 @@ func testDoc(t *testing.T, kind, category string) Doc {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.Revision = 1
+	// Version 3 goals kept their kind; new ones have none.
+	g.Kind, g.Revision = kind, 1
 	return Doc{Goal: g}
-}
-
-func TestValidateUpdatePerOperation(t *testing.T) {
-	title := "新名"
-	status := &Status{Headline: "h"}
-	record := &RecordDraft{Outcome: OutcomeChanged, Headline: "r"}
-	adjusted := &RecordDraft{Outcome: OutcomeAdjusted, Headline: "改了"}
-	settings := &Settings{Title: &title}
-	cases := []struct {
-		op    string
-		u     Update
-		valid bool
-	}{
-		{OperationView, Update{}, true},
-		{OperationView, Update{NotesAdd: []string{"x"}}, false},
-		{OperationDiscuss, Update{NotesAdd: []string{"x"}}, true},
-		{OperationDiscuss, Update{Status: status}, false},
-		{OperationDiscuss, Update{Settings: settings, Record: adjusted}, true},
-		{OperationDiscuss, Update{Settings: settings}, false},
-		{OperationEdit, Update{Settings: settings, Record: adjusted}, true},
-		{OperationEdit, Update{Settings: settings, Record: adjusted, Status: status}, false},
-		{OperationUpdate, Update{Status: status, Record: record}, true},
-		{OperationUpdate, Update{Status: status}, false},
-		{OperationUpdate, Update{Record: adjusted}, false},
-		{OperationUpdate, Update{Record: record, Settings: settings}, false},
-		{OperationNote, Update{NotesAdd: []string{"x"}}, true},
-		{OperationNote, Update{Record: record}, false},
-		{OperationCreate, Update{Settings: settings}, true},
-		{OperationCreate, Update{Status: status}, false},
-	}
-	for i, c := range cases {
-		err := ValidateUpdate(c.op, c.u)
-		if (err == nil) != c.valid {
-			t.Errorf("case %d %s: err = %v, want valid=%v", i, c.op, err, c.valid)
-		}
-		if err != nil && !errors.Is(err, ErrInvalid) {
-			t.Errorf("case %d: error %v is not ErrInvalid", i, err)
-		}
-	}
 }
 
 func TestApplyUpdateAppendsDisclaimerOnceAndMarksUnread(t *testing.T) {
@@ -72,7 +34,7 @@ func TestApplyUpdateAppendsDisclaimerOnceAndMarksUnread(t *testing.T) {
 		t.Fatalf("goal = %#v", change.Goal)
 	}
 	// A discussion never marks a report unread.
-	_, rec, _ = ApplyUpdate(doc, UpdateContext{Operation: OperationDiscuss, Trigger: TriggerDiscuss}, Update{NotesAdd: []string{"n"}}, time.Now())
+	_, rec, _ = ApplyUpdate(doc, UpdateContext{Operation: OperationDiscuss, Trigger: TriggerDiscuss}, Update{Notes: NotesPatch{Add: []NoteDraft{{Text: "n"}}}}, time.Now())
 	if rec != nil {
 		t.Fatal("discussion wrote a record")
 	}
@@ -93,16 +55,24 @@ func TestQuotaAndTimeoutRecords(t *testing.T) {
 			t.Fatalf("outcome %q", c.AppendRecords[0].Outcome)
 		}
 	}
-	if doc.Goal.Flags.ConsecutiveTimeouts != TimeoutStreakSuggestion || len(doc.Goal.Status.NextSteps) == 0 {
+	if doc.Goal.Flags.ConsecutiveTimeouts != TimeoutStreakSuggestion {
 		t.Fatalf("after timeouts %#v", doc.Goal)
+	}
+	c := FailedRecord(doc, uc, true, "timeout", time.Now())
+	if len(c.PutQuestions) != 1 || c.PutQuestions[0].Kind != QuestionDecide {
+		t.Fatalf("timeout streak did not suggest narrowing as a decision: %#v", c.PutQuestions)
 	}
 }
 
 func TestTransitionsAndScheduleMarker(t *testing.T) {
 	track := testDoc(t, KindTrack, CategoryNews)
-	track.Goal.State = StateActive
 	if _, err := Transition(track, StateDone, time.Now()); !errors.Is(err, ErrStateConflict) {
-		t.Fatalf("track goal done err = %v", err)
+		t.Fatalf("a goal in setup ended: %v", err)
+	}
+	track.Goal.State = StateActive
+	// Every goal can end in version 4.
+	if c, err := Transition(track, StateDone, time.Now()); err != nil || c.Goal.State != StateDone || len(c.AppendRecords) != 1 || c.AppendRecords[0].Outcome != OutcomeDone {
+		t.Fatalf("ongoing goal done = %#v %v", c, err)
 	}
 	if c, err := Transition(track, StatePaused, time.Now()); err != nil || c.Goal.State != StatePaused {
 		t.Fatalf("pause = %v %v", c.Goal.State, err)
@@ -141,7 +111,7 @@ func TestRecordFilesAreValidatedAndBecomeObjects(t *testing.T) {
 		"too big":    record(FileDraft{Title: "x", MediaType: "text/plain", Content: strings.Repeat("a", MaxFileBytes+1)}),
 		"bad utf-8":  record(FileDraft{Title: "x", MediaType: "text/plain", Content: "\xff\xfe"}),
 		"too many":   record(csv, csv, csv, csv),
-		"discuss":    {Settings: &Settings{Title: ptr("t")}, Record: &RecordDraft{Outcome: OutcomeAdjusted, Headline: "a", Files: []FileDraft{csv}}},
+		"discuss":    {Requirements: &Settings{Title: ptr("t")}, Record: &RecordDraft{Outcome: OutcomeAdjusted, Headline: "a", Files: []FileDraft{csv}}},
 	} {
 		op := OperationUpdate
 		if name == "discuss" {

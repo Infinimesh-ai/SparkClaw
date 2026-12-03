@@ -128,7 +128,8 @@ func outcomeName(outcome string, zh bool) string {
 	names := map[string][2]string{
 		OutcomeChanged: {"有变化", "Changed"}, OutcomeUnchanged: {"无变化", "No change"}, OutcomeFocus: {"重点", "Focus"},
 		OutcomeNeedsInput: {"需要你决定", "Needs you"}, OutcomeAdjusted: {"已调整", "Adjusted"}, OutcomeQuota: {"额度不足", "Quota"},
-		OutcomeFailed: {"失败", "Failed"}, OutcomeDone: {"已完成", "Done"},
+		OutcomeFailed: {"失败", "Failed"}, OutcomeDone: {"已结束", "Ended"}, OutcomeDigest: {"阶段总结", "Digest"},
+		OutcomeAwaiting: {"等你汇报", "Waiting for you"}, OutcomeMissed: {"未汇报", "Not reported"},
 	}
 	n := names[outcome]
 	if zh {
@@ -139,8 +140,9 @@ func outcomeName(outcome string, zh bool) string {
 
 func triggerName(trigger string, zh bool) string {
 	names := map[string][2]string{
-		TriggerSchedule: {"每日跟进", "Daily check"}, TriggerManual: {"立即跟进", "Checked now"}, TriggerDiscuss: {"讨论", "Discussion"},
+		TriggerSchedule: {"例行跟进", "Scheduled check"}, TriggerManual: {"立即跟进", "Checked now"}, TriggerDiscuss: {"讨论", "Discussion"},
 		TriggerEdit: {"编辑", "Edit"}, TriggerSetup: {"设置", "Setup"}, TriggerMainChat: {"主对话", "Main chat"},
+		TriggerReview: {"复盘", "Review"}, TriggerAnswer: {"回答", "Answer"},
 	}
 	n := names[trigger]
 	if zh {
@@ -160,17 +162,27 @@ func ExportMarkdown(doc Doc, records []Record, location *time.Location) string {
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	line("# %s", g.Title)
 	line("")
-	line("%s · %s · %s", KindName(g.Kind, zh), categoryName(g.Category, zh), pick(zh, "每天 "+g.DailyTime+" 跟进", "Daily check at "+g.DailyTime))
+	req := doc.Requirements()
+	line("%s · %s", categoryName(g.Category, zh), req.Cadence)
 	line("")
 	line("## %s", pick(zh, "委托", "Brief"))
 	line("%s", g.Brief)
-	if len(g.FocusRules) > 0 {
-		line("")
-		line("## %s", pick(zh, "重点关注", "Focus conditions"))
-		for _, r := range g.FocusRules {
-			line("- %s", r.Text)
+	line("")
+	line("## %s", pick(zh, "要求", "Requirements"))
+	section := func(title string, lines []string) {
+		if len(lines) == 0 {
+			return
+		}
+		line("**%s**", title)
+		for _, l := range lines {
+			line("- %s", l)
 		}
 	}
+	section(pick(zh, "我会帮你盯", "I will watch"), req.Watch)
+	section(pick(zh, "我会问你", "I will ask you"), req.Ask)
+	section(pick(zh, "我不会做", "I will not"), req.Boundaries)
+	section(pick(zh, "什么时候算完成", "Done when"), []string{req.Done})
+	section(pick(zh, "节奏与汇报", "Cadence and reports"), nonEmpty([]string{req.Cadence, req.Report}))
 	s := g.Status
 	if s.Headline != "" {
 		line("")
@@ -187,12 +199,17 @@ func ExportMarkdown(doc Doc, records []Record, location *time.Location) string {
 			line("- %s %s / %s %s", p.Label, num(p.Current), num(p.Target), p.Unit)
 		}
 	}
-	if len(s.NextSteps) > 0 {
+	if steps := doc.DerivedNextSteps(); len(steps) > 0 {
 		line("")
 		line("## %s", pick(zh, "接下来", "Next steps"))
-		for _, step := range s.NextSteps {
+		for _, step := range steps {
 			line("- %s", step)
 		}
+	}
+	if dg, ok := doc.LatestDigest(); ok {
+		line("")
+		line("## %s", pick(zh, "最近总结", "Latest digest"))
+		line("%s", dg.Body)
 	}
 	if notes := doc.LiveNotes(); len(notes) > 0 {
 		line("")

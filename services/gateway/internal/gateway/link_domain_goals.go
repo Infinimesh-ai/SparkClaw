@@ -114,16 +114,16 @@ func nonNilStrings(v []string) []string {
 	return v
 }
 
-func goalStatusJSON(st goal.Status) map[string]any {
+// goalStatusJSON is the status. next_steps, actions and needs_input are
+// derived from the open decisions, asks and plan for phones that predate
+// version 4 (design 5.8).
+func goalStatusJSON(doc goal.Doc) map[string]any {
+	st := doc.Goal.Status
 	out := map[string]any{
-		"headline": st.Headline, "summary": st.Summary, "metrics": nonNilMetrics(st.Metrics), "next_steps": nonNilStrings(st.NextSteps),
-		"needs_input": st.NeedsInput, "focus_hits": nonNilStrings(st.FocusHits), "as_of": st.AsOf,
+		"headline": st.Headline, "summary": st.Summary, "metrics": nonNilMetrics(st.Metrics), "next_steps": nonNilStrings(doc.DerivedNextSteps()),
+		"needs_input": doc.NeedsInput(), "focus_hits": nonNilStrings(st.FocusHits), "as_of": st.AsOf,
 	}
-	actions := st.Actions
-	if actions == nil {
-		actions = []goal.Action{}
-	}
-	out["actions"] = actions
+	out["actions"] = doc.DerivedActions()
 	if st.Progress != nil {
 		out["progress"] = st.Progress
 	}
@@ -153,11 +153,31 @@ func goalRecordJSON(r goal.Record, objects []goal.Object, deleted map[string]boo
 			}
 		}
 	}
-	return map[string]any{
+	provenance := r.Provenance
+	if provenance == nil {
+		provenance = []goal.Provenance{}
+	}
+	out := map[string]any{
 		"id": r.ID, "seq": r.Seq, "trigger": r.Trigger, "outcome": r.Outcome, "headline": r.Headline, "summary": r.Summary, "body": r.Body,
 		"metrics": nonNilMetrics(r.Metrics), "objects": recordObjects, "session_id": r.SessionID, "session_deleted": r.SessionID != "" && deleted[r.SessionID],
-		"error": r.Error, "started_at": goalTime(r.StartedAt), "finished_at": goalTime(r.FinishedAt),
+		"error": r.Error, "started_at": goalTime(r.StartedAt), "finished_at": goalTime(r.FinishedAt), "provenance": provenance, "completed_at": "",
 	}
+	if r.CompletedAt != nil {
+		out["completed_at"] = goalTime(*r.CompletedAt)
+	}
+	return out
+}
+
+func goalCadence(g goal.Goal) goal.Cadence {
+	if g.Cadence.Valid() {
+		return g.Cadence
+	}
+	return goal.DailyCadence(g.DailyTime)
+}
+
+func goalDigestJSON(d goal.Digest) map[string]any {
+	return map[string]any{"id": d.ID, "record_id": d.RecordID, "period_from": d.PeriodFrom, "period_to": d.PeriodTo, "summary": d.Summary,
+		"progress": d.Progress, "patterns": nonNilStrings(d.Patterns), "body": d.Body, "created_at": goalTime(d.CreatedAt)}
 }
 
 // goalJSON is the goal object of the phone contract. full adds the whole
@@ -165,7 +185,7 @@ func goalRecordJSON(r goal.Record, objects []goal.Object, deleted map[string]boo
 func (s *Server) goalJSON(ctx context.Context, doc goal.Doc, full bool) map[string]any {
 	g := doc.Goal
 	rules := []map[string]string{}
-	for _, r := range g.FocusRules {
+	for _, r := range doc.AllFocusRules() {
 		rules = append(rules, map[string]string{"text": r.Text})
 	}
 	deleted := map[string]bool{}
@@ -196,9 +216,18 @@ func (s *Server) goalJSON(ctx context.Context, doc goal.Doc, full bool) map[stri
 	if len(doc.Records) > 0 {
 		last = goalRecordJSON(doc.Records[0], doc.Objects, deleted)
 	}
+	cadence := goalCadence(g)
+	var awaiting any
+	if asks := doc.OpenQuestions(goal.QuestionAsk); len(asks) > 0 {
+		q := asks[0]
+		awaiting = map[string]any{"id": q.ID, "text": q.Text, "options": nonNilStrings(q.Options), "item_id": q.ItemID, "record_id": q.RecordID, "created_at": goalTime(q.CreatedAt)}
+	}
 	out := map[string]any{
-		"id": g.ID, "kind": g.Kind, "category": g.Category, "title": g.Title, "brief": g.Brief, "state": g.State, "daily_time": g.DailyTime,
-		"focus_rules": rules, "status": goalStatusJSON(g.Status), "quota_exhausted": g.Flags.QuotaExhausted, "needs_input": g.Status.NeedsInput,
+		// kind is derived for phones that predate version 4 (design 5.8).
+		"id": g.ID, "kind": doc.DerivedKind(), "category": g.Category, "title": g.Title, "brief": g.Brief, "state": g.State, "daily_time": cadence.Time,
+		"cadence": cadence, "done_criteria": g.DoneCriteria, "boundaries": nonNilStrings(g.Boundaries), "report_style": g.ReportStyle,
+		"awaiting": awaiting, "unread_digest": g.UnreadDigestID != "",
+		"focus_rules": rules, "status": goalStatusJSON(doc), "quota_exhausted": g.Flags.QuotaExhausted, "needs_input": doc.NeedsInput(),
 		"focus_hit": len(g.Status.FocusHits) > 0, "unread": g.UnreadRecordID != "", "unread_record_id": g.UnreadRecordID, "headline": g.Status.Headline,
 		"last_record": last, "record_count": doc.RecordCount, "current_session_id": g.CurrentSessionID, "parent_id": g.ParentID,
 		"updated_at": goalTime(g.UpdatedAt), "completed_at": "", "revision": g.Revision,
@@ -207,13 +236,35 @@ func (s *Server) goalJSON(ctx context.Context, doc goal.Doc, full bool) map[stri
 		out["completed_at"] = goalTime(*g.CompletedAt)
 	}
 	if full {
+		// The newest 3 records; goals.records pages the rest (design 5.7).
 		records := []map[string]any{}
-		for _, r := range doc.Records {
+		for i, r := range doc.Records {
+			if i >= 3 {
+				break
+			}
 			records = append(records, goalRecordJSON(r, doc.Objects, deleted))
 		}
 		notes := []map[string]any{}
 		for _, n := range doc.LiveNotes() {
-			notes = append(notes, map[string]any{"id": n.ID, "text": n.Text, "source": n.Source, "updated_at": goalTime(n.UpdatedAt)})
+			notes = append(notes, goalNoteJSON(n))
+		}
+		asks, decisions := []map[string]any{}, []map[string]any{}
+		for _, q := range doc.OpenQuestions(goal.QuestionAsk) {
+			asks = append(asks, map[string]any{"id": q.ID, "text": q.Text, "options": nonNilStrings(q.Options), "created_at": goalTime(q.CreatedAt)})
+		}
+		for _, q := range doc.OpenQuestions(goal.QuestionDecide) {
+			decisions = append(decisions, map[string]any{"id": q.ID, "text": q.Text, "options": nonNilStrings(q.Options), "origin": q.Origin, "proposal": q.Proposal != nil, "created_at": goalTime(q.CreatedAt)})
+		}
+		plan := g.Plan
+		if plan.Stages == nil {
+			plan.Stages = []goal.Stage{}
+		}
+		if plan.CurrentActions == nil {
+			plan.CurrentActions = []goal.PlanAction{}
+		}
+		out["requirements"], out["plan"], out["asks"], out["decisions"] = doc.Requirements(), plan, asks, decisions
+		if dg, ok := doc.LatestDigest(); ok {
+			out["latest_digest"] = goalDigestJSON(dg)
 		}
 		objects := []map[string]any{}
 		for _, o := range doc.Objects {
@@ -222,6 +273,14 @@ func (s *Server) goalJSON(ctx context.Context, doc goal.Doc, full bool) map[stri
 		out["records"], out["notes"], out["objects"], out["sessions"] = records, notes, objects, sessions
 	}
 	return out
+}
+
+func goalNoteJSON(n goal.Note) map[string]any {
+	kind := n.Kind
+	if kind == "" {
+		kind = goal.NoteFact
+	}
+	return map[string]any{"id": n.ID, "text": n.Text, "source": n.Source, "kind": kind, "updated_at": goalTime(n.UpdatedAt)}
 }
 
 // ---------- method plumbing ----------
@@ -363,6 +422,20 @@ func (s *Server) goalTriggerRun(ctx context.Context, principal link.Principal, r
 	return result, sessionID, err
 }
 
+// goalActionRun starts a goal action with content as the owner's message.
+func (s *Server) goalActionRun(ctx context.Context, principal link.Principal, repo store.GoalRepository, doc goal.Doc, action agent.GoalAction, content string) (contract.MessageSendResult, string, error) {
+	if s.goalRunning(doc) {
+		return contract.MessageSendResult{}, "", goal.ErrRunning
+	}
+	sessionID, doc, err := s.goalSession(ctx, repo, principal.OwnerID, principal.DeviceID, doc, false)
+	if err != nil {
+		return contract.MessageSendResult{}, "", err
+	}
+	action.GoalID = doc.Goal.ID
+	result, err := s.goalRunMessage(ctx, principal, sessionID, goal.NewID("goalmsg"), content, action)
+	return result, sessionID, err
+}
+
 func goalLocalNow(g goal.Goal) time.Time {
 	loc, err := time.LoadLocation(g.Timezone)
 	if err != nil {
@@ -395,18 +468,97 @@ func (s *Server) RunScheduledGoalCheck(ctx context.Context, ownerID, goalID stri
 	return err
 }
 
-// ---------- daily reminder ----------
+// RunScheduledGoalReview runs a goal's review for its one-off review
+// reminder (design 5.6): GoalAction{review} in the goal's current
+// conversation. A review that finds the goal busy is put off two minutes.
+func (s *Server) RunScheduledGoalReview(ctx context.Context, ownerID, goalID, trigger string) error {
+	repo := s.goalRepo()
+	if repo == nil {
+		return errors.New("goals are unavailable")
+	}
+	doc, found, err := repo.GetGoal(ctx, ownerID, goalID, 1)
+	if err != nil {
+		return err
+	}
+	if !found || !doc.Goal.Live() || doc.Goal.State == goal.StateSettingUp {
+		return nil
+	}
+	principal := link.Principal{Principal: contract.Principal{OwnerID: ownerID, DeviceID: doc.Goal.DeviceID, Class: contract.ClassPhone}}
+	content := goal.TriggerLabel(goal.TriggerReview, doc.Goal.Language, goalLocalNow(doc.Goal))
+	_, _, err = s.goalActionRun(ctx, principal, repo, doc, agent.GoalAction{Operation: goal.OperationReview, Trigger: goal.TriggerReview, Review: trigger}, content)
+	if errors.Is(err, goal.ErrRunning) {
+		return s.saveGoalReviewReminder(ctx, repo, ownerID, doc, trigger, time.Now().UTC().Add(2*time.Minute))
+	}
+	return err
+}
 
-// syncGoalReminder keeps one daily reminder for an active goal at its
-// daily time and none otherwise (design 5.4). The reminder only names the
+// queueGoalReview queues one review of the goal: the review flag and a
+// hidden one-off reminder due now. A review already queued is not queued
+// again, except a closing review.
+func (s *Server) queueGoalReview(ctx context.Context, repo store.GoalRepository, ownerID, goalID, trigger string) error {
+	already := false
+	doc, err := agent.UpdateGoalDoc(ctx, repo, ownerID, goalID, func(d goal.Doc) (goal.Change, error) {
+		change := goal.Base(d, time.Now())
+		already = d.Goal.Flags.ReviewQueued
+		change.Goal.Flags.ReviewQueued = true
+		return change, nil
+	})
+	if err != nil {
+		return err
+	}
+	if already && trigger != goal.ReviewClose {
+		return nil
+	}
+	if err := s.saveGoalReviewReminder(ctx, repo, ownerID, doc, trigger, time.Now().UTC()); err != nil {
+		_ = agent.UpdateGoal(context.WithoutCancel(ctx), repo, ownerID, goalID, func(d goal.Doc) (goal.Change, error) {
+			change := goal.Base(d, time.Now())
+			change.Goal.Flags.ReviewQueued = false
+			return change, nil
+		})
+		return err
+	}
+	return nil
+}
+
+func (s *Server) saveGoalReviewReminder(ctx context.Context, repo store.GoalRepository, ownerID string, doc goal.Doc, trigger string, due time.Time) error {
+	sessionID, doc, err := s.goalSession(ctx, repo, ownerID, "", doc, false)
+	if err != nil {
+		return err
+	}
+	g := doc.Goal
+	now := time.Now().UTC()
+	_, err = messagecontrol.NewScheduleRegistry(s.store).Save(ctx, app.MessageSchedule{
+		ID: app.ScheduleID(goal.NewID("goalrev")), SessionID: sessionID,
+		Spec: app.ScheduleSpec{SchemaVersion: app.ScheduleSpecSchemaVersion, OwnerID: ownerID, ActorID: ownerID,
+			Payload:       app.SchedulePayload{Content: app.MessageContent{Parts: []app.MessagePart{{ID: "goal_review", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: goal.ReviewText(g.ID, trigger)}}}},
+			ReturnRoute:   app.ReturnRoute{Mode: app.ReturnNowhere},
+			Authorization: app.MessageAuthorization{PrincipalID: ownerID}},
+		DueTime: due, Timezone: g.Timezone,
+		DedupeKey: "goal-review:" + g.ID + ":" + now.Format("20060102150405.000"), Status: "pending", CreatedAt: now, UpdatedAt: now,
+	})
+	return err
+}
+
+// goalReviewQueue is the review queue of repo.
+func (s *Server) goalReviewQueue(repo store.GoalRepository) func(context.Context, string, string, string) error {
+	return func(ctx context.Context, ownerID, goalID, trigger string) error {
+		return s.queueGoalReview(ctx, repo, ownerID, goalID, trigger)
+	}
+}
+
+// ---------- check reminder ----------
+
+// syncGoalReminder keeps one reminder for an active goal on its cadence and
+// none otherwise (design 5.4); the recurrence is derived from the cadence. The reminder only names the
 // goal; the check reads the goal document when it fires.
 func (s *Server) syncGoalReminder(ctx context.Context, repo store.GoalRepository, ownerID string, doc goal.Doc) (goal.Doc, error) {
 	registry := messagecontrol.NewScheduleRegistry(s.store)
 	g := doc.Goal
+	cadence := goalCadence(g)
 	if g.ReminderID != "" {
 		if existing, ok, err := registry.Get(ctx, app.ScheduleID(g.ReminderID)); err == nil && ok && existing.Status == "pending" {
-			same := g.State == goal.StateActive && existing.Recurrence == "daily" && existing.Timezone == g.Timezone &&
-				existing.DueTime.In(goalLocation(g)).Format("15:04") == g.DailyTime && existing.SessionID != ""
+			same := g.State == goal.StateActive && existing.Recurrence == cadence.Recurrence() && existing.Timezone == g.Timezone &&
+				existing.DueTime.In(goalLocation(g)).Format("15:04") == cadence.Time && existing.SessionID != ""
 			if same {
 				return doc, nil
 			}
@@ -422,6 +574,7 @@ func (s *Server) syncGoalReminder(ctx context.Context, repo store.GoalRepository
 			return doc, err
 		}
 		doc, g = current, current.Goal
+		cadence = goalCadence(g)
 		now := time.Now().UTC()
 		saved, err := registry.Save(ctx, app.MessageSchedule{
 			ID: app.ScheduleID(goal.NewID("goalrem")), SessionID: sessionID,
@@ -429,7 +582,7 @@ func (s *Server) syncGoalReminder(ctx context.Context, repo store.GoalRepository
 				Payload:       app.SchedulePayload{Content: app.MessageContent{Parts: []app.MessagePart{{ID: "goal_check", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: goal.ScheduleText(g.ID)}}}},
 				ReturnRoute:   app.ReturnRoute{Mode: app.ReturnNowhere},
 				Authorization: app.MessageAuthorization{PrincipalID: ownerID}},
-			DueTime: goal.NextDailyDue(g.DailyTime, g.Timezone, now), Timezone: g.Timezone, Recurrence: "daily",
+			DueTime: cadence.NextDue(g.Timezone, now), Timezone: g.Timezone, Recurrence: cadence.Recurrence(),
 			DedupeKey: "goal:" + g.ID + ":" + now.Format("20060102150405.000"), Status: "pending", CreatedAt: now, UpdatedAt: now,
 		})
 		if err != nil {
@@ -614,12 +767,27 @@ type goalNoteArgs struct {
 	ID     string `json:"id"`
 	NoteID string `json:"note_id"`
 	Text   string `json:"text"`
+	Kind   string `json:"kind"`
 }
 
 type goalRecordArgs struct {
-	ID       string `json:"id"`
-	RecordID string `json:"record_id"`
-	Limit    int    `json:"limit"`
+	ID        string `json:"id"`
+	RecordID  string `json:"record_id"`
+	Limit     int    `json:"limit"`
+	BeforeSeq int64  `json:"before_seq"`
+}
+
+type goalDigestArgs struct {
+	ID     string `json:"id"`
+	Before int64  `json:"before"`
+	Limit  int    `json:"limit"`
+}
+
+type goalAnswerArgs struct {
+	ID         string `json:"id"`
+	QuestionID string `json:"question_id"`
+	Option     string `json:"option"`
+	Text       string `json:"text"`
 }
 
 type goalDiscussArgs struct {
@@ -663,6 +831,34 @@ func init() {
 			return c.goalReply(ctx, doc)
 		})
 	}
+	complete := goalMethod(true, func(ctx context.Context, c goalCall, a goalIDArgs) domainReply {
+		// Every goal can end; the closing review writes the digest, then the
+		// 已结束 record (design 4.8).
+		doc, err := c.apply(ctx, a.ID, func(d goal.Doc) (goal.Change, error) {
+			change, err := goal.BeginClose(d, time.Now())
+			if err != nil || d.Unreviewed > 0 {
+				return change, err
+			}
+			// Nothing to summarise: finish at once.
+			return goal.FinishCloseOn(change, d, true, time.Now()), nil
+		})
+		if err != nil {
+			return goalReply(err)
+		}
+		if doc.Goal.Flags.Closing {
+			if err := c.s.queueGoalReview(ctx, c.repo, c.owner, doc.Goal.ID, goal.ReviewClose); err != nil {
+				if doc, err = c.apply(ctx, doc.Goal.ID, func(d goal.Doc) (goal.Change, error) { return goal.FinishClose(d, false, time.Now()), nil }); err != nil {
+					return goalReply(err)
+				}
+			} else if fresh, err := c.get(ctx, doc.Goal.ID); err == nil {
+				doc = fresh
+			}
+		}
+		if doc, err = c.s.syncGoalReminder(ctx, c.repo, c.owner, doc); err != nil {
+			return goalReply(err)
+		}
+		return c.goalReply(ctx, doc)
+	})
 	registerLinkDomain("goals", map[string]linkDomainMethod{
 		"goals.list": goalMethod(false, func(ctx context.Context, c goalCall, _ struct{}) domainReply {
 			docs, err := c.repo.ListGoals(ctx, c.owner)
@@ -685,7 +881,7 @@ func init() {
 			goals := []map[string]any{}
 			for _, d := range docs {
 				g := d.Goal
-				if g.UnreadRecordID != "" || g.Status.NeedsInput || g.Flags.QuotaExhausted {
+				if g.UnreadRecordID != "" || g.UnreadDigestID != "" || d.NeedsInput() || d.Awaiting() || g.Flags.QuotaExhausted {
 					goals = append(goals, c.s.goalJSON(ctx, d, false))
 				}
 			}
@@ -703,9 +899,16 @@ func init() {
 			if err != nil {
 				return goalReply(err)
 			}
-			records, err := c.repo.ListGoalRecords(ctx, c.owner, doc.Goal.ID, goalLimit(a.Limit, 50, 500))
+			// Newest first, before_seq is the cursor (design 5.7).
+			limit := goalLimit(a.Limit, 20, 50)
+			records, err := c.repo.ListGoalRecords(ctx, c.owner, doc.Goal.ID, a.BeforeSeq, limit+1)
 			if err != nil {
 				return goalReply(err)
+			}
+			var next int64
+			if len(records) > limit {
+				records = records[:limit]
+				next = records[limit-1].Seq
 			}
 			deleted := map[string]bool{}
 			for _, l := range doc.Sessions {
@@ -717,14 +920,105 @@ func init() {
 			for _, r := range records {
 				out = append(out, goalRecordJSON(r, doc.Objects, deleted))
 			}
-			return reply(http.StatusOK, map[string]any{"records": out})
+			body := map[string]any{"records": out}
+			if next > 0 {
+				body["next_before_seq"] = next
+			}
+			return reply(http.StatusOK, body)
+		}),
+		"goals.digests": goalMethod(false, func(ctx context.Context, c goalCall, a goalDigestArgs) domainReply {
+			doc, err := c.get(ctx, a.ID)
+			if err != nil {
+				return goalReply(err)
+			}
+			// Newest first; before is the to_seq of the last digest seen.
+			limit := goalLimit(a.Limit, 10, 50)
+			digests, err := c.repo.ListGoalDigests(ctx, c.owner, doc.Goal.ID, a.Before, limit+1)
+			if err != nil {
+				return goalReply(err)
+			}
+			var next int64
+			if len(digests) > limit {
+				digests = digests[:limit]
+				next = digests[limit-1].ToSeq
+			}
+			out := []map[string]any{}
+			for _, d := range digests {
+				out = append(out, goalDigestJSON(d))
+			}
+			body := map[string]any{"digests": out}
+			if next > 0 {
+				body["next_before"] = next
+			}
+			return reply(http.StatusOK, body)
+		}),
+		"goals.answer": goalMethod(true, func(ctx context.Context, c goalCall, a goalAnswerArgs) domainReply {
+			doc, err := c.get(ctx, a.ID)
+			if err != nil {
+				return goalReply(err)
+			}
+			q, ok := doc.Question(strings.TrimSpace(a.QuestionID))
+			if !ok {
+				return goalReply(goal.ErrNotFound)
+			}
+			if q.State != goal.QuestionOpen {
+				return goalReply(goal.ErrStateConflict)
+			}
+			answer := strings.TrimSpace(a.Text)
+			if answer == "" {
+				answer = strings.TrimSpace(a.Option)
+			}
+			if answer == "" || len([]rune(answer)) > 500 {
+				return goalReply(goal.ErrInvalid)
+			}
+			if q.Proposal != nil {
+				// A proposal is answered without the model (design 4.13).
+				if _, err := agent.AnswerGoalProposal(ctx, c.repo, c.s.goalReviewQueue(c.repo), c.owner, doc.Goal.ID, q.ID, answer, ""); err != nil {
+					return goalReply(err)
+				}
+				if doc, err = c.get(ctx, doc.Goal.ID); err != nil {
+					return goalReply(err)
+				}
+				if doc, err = c.s.syncGoalReminder(ctx, c.repo, c.owner, doc); err != nil {
+					return goalReply(err)
+				}
+				return c.goalReply(ctx, doc)
+			}
+			action := agent.GoalAction{Operation: goal.OperationAnswer, Trigger: goal.TriggerAnswer, QuestionID: q.ID, Answer: answer}
+			result, sessionID, err := c.s.goalActionRun(ctx, c.req.Principal, c.repo, doc, action, answer)
+			if err != nil {
+				return goalReply(err)
+			}
+			return reply(http.StatusOK, map[string]any{"run_id": result.RunID, "session_id": sessionID})
+		}),
+		"goals.dismiss": goalMethod(true, func(ctx context.Context, c goalCall, a goalAnswerArgs) domainReply {
+			doc, err := c.apply(ctx, a.ID, func(d goal.Doc) (goal.Change, error) {
+				return goal.Dismiss(d, strings.TrimSpace(a.QuestionID), time.Now())
+			})
+			if err != nil {
+				return goalReply(err)
+			}
+			return c.goalReply(ctx, doc)
+		}),
+		"goals.review": goalMethod(true, func(ctx context.Context, c goalCall, a goalIDArgs) domainReply {
+			doc, err := c.get(ctx, a.ID)
+			if err != nil {
+				return goalReply(err)
+			}
+			if doc.Goal.State == goal.StateSettingUp {
+				return goalReply(goal.ErrStateConflict)
+			}
+			if err := c.s.queueGoalReview(ctx, c.repo, c.owner, doc.Goal.ID, goal.ReviewManual); err != nil {
+				return goalReply(err)
+			}
+			return reply(http.StatusOK, map[string]any{"queued": true})
 		}),
 		"goals.export": goalMethod(false, func(ctx context.Context, c goalCall, a goalIDArgs) domainReply {
 			doc, err := c.get(ctx, a.ID)
 			if err != nil {
 				return goalReply(err)
 			}
-			records, err := c.repo.ListGoalRecords(ctx, c.owner, doc.Goal.ID, 1000)
+			records, err := c.repo.ListGoalRecords(ctx, c.owner, doc.Goal.ID, 0, 1000)
 			if err != nil {
 				return goalReply(err)
 			}
@@ -745,7 +1039,7 @@ func init() {
 			if err != nil {
 				return goalReply(err)
 			}
-			records, err := c.repo.ListGoalRecords(ctx, c.owner, doc.Goal.ID, goalLimit(a.Limit, 30, 365))
+			records, err := c.repo.ListGoalRecords(ctx, c.owner, doc.Goal.ID, 0, goalLimit(a.Limit, 30, 365))
 			if err != nil {
 				return goalReply(err)
 			}
@@ -758,7 +1052,7 @@ func init() {
 				}
 			}
 			workspace := c.s.goalWorkspace(ctx, c.owner)
-			g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: c.owner, Workspace: workspace, DeviceID: c.req.Principal.DeviceID, Kind: a.Kind, Category: a.Category, Request: a.Request, ParentID: a.ParentID}, time.Now())
+			g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: c.owner, Workspace: workspace, DeviceID: c.req.Principal.DeviceID, Category: a.Category, Request: a.Request, ParentID: a.ParentID}, time.Now())
 			if err != nil {
 				return goalReply(err)
 			}
@@ -807,7 +1101,8 @@ func init() {
 			if err != nil {
 				return goalReply(err)
 			}
-			if a.DailyTime != nil {
+			// goals.patch writes directly with an adjusted record (design 4.12).
+			if a.DailyTime != nil || a.Cadence != nil {
 				if doc, err = c.s.syncGoalReminder(ctx, c.repo, c.owner, doc); err != nil {
 					return goalReply(err)
 				}
@@ -817,14 +1112,14 @@ func init() {
 		"goals.notes.put": goalMethod(true, func(ctx context.Context, c goalCall, a goalNoteArgs) domainReply {
 			var note goal.Note
 			doc, err := c.apply(ctx, a.ID, func(d goal.Doc) (goal.Change, error) {
-				change, n, err := goal.PutNote(d, a.NoteID, a.Text, time.Now())
+				change, n, err := goal.PutNote(d, a.NoteID, a.Text, a.Kind, time.Now())
 				note = n
 				return change, err
 			})
 			if err != nil {
 				return goalReply(err)
 			}
-			return reply(http.StatusOK, map[string]any{"goal": c.s.goalJSON(ctx, doc, true), "note": map[string]any{"id": note.ID, "text": note.Text, "source": note.Source, "updated_at": goalTime(note.UpdatedAt)}})
+			return reply(http.StatusOK, map[string]any{"goal": c.s.goalJSON(ctx, doc, true), "note": goalNoteJSON(note)})
 		}),
 		"goals.notes.delete": goalMethod(true, func(ctx context.Context, c goalCall, a goalNoteArgs) domainReply {
 			doc, err := c.apply(ctx, a.ID, func(d goal.Doc) (goal.Change, error) { return goal.DeleteNote(d, a.NoteID, time.Now()) })
@@ -834,7 +1129,7 @@ func init() {
 			return c.goalReply(ctx, doc)
 		}),
 		"goals.records.delete": goalMethod(true, func(ctx context.Context, c goalCall, a goalRecordArgs) domainReply {
-			records, err := c.repo.ListGoalRecords(ctx, c.owner, strings.TrimSpace(a.ID), 1000)
+			records, err := c.repo.ListGoalRecords(ctx, c.owner, strings.TrimSpace(a.ID), 0, 1000)
 			if err != nil {
 				return goalReply(err)
 			}
@@ -905,7 +1200,7 @@ func init() {
 		}),
 		"goals.pause":    transition(goal.StatePaused, true),
 		"goals.resume":   transition(goal.StateActive, true),
-		"goals.complete": transition(goal.StateDone, true),
+		"goals.complete": complete,
 		"goals.reopen":   transition(goal.StateActive, true),
 		"goals.read": goalMethod(true, func(ctx context.Context, c goalCall, a goalRecordArgs) domainReply {
 			doc, err := c.apply(ctx, a.ID, func(d goal.Doc) (goal.Change, error) {
@@ -986,7 +1281,16 @@ func (b *GoalAgentBackend) SearchInfo(ctx context.Context, query string) (websea
 	return b.search(ctx, query)
 }
 
-func (b *GoalAgentBackend) CreateGoalFromChat(ctx context.Context, ownerID, sessionID, kind, category, request string) (goal.Doc, error) {
+// QueueGoalReview queues one hidden review run of the goal.
+func (b *GoalAgentBackend) QueueGoalReview(ctx context.Context, ownerID, goalID, trigger string) error {
+	s := b.server.Load()
+	if s == nil {
+		return errors.New("goals are not ready")
+	}
+	return s.queueGoalReview(ctx, b, ownerID, goalID, trigger)
+}
+
+func (b *GoalAgentBackend) CreateGoalFromChat(ctx context.Context, ownerID, sessionID, category, request string) (goal.Doc, error) {
 	s := b.server.Load()
 	if s == nil {
 		return goal.Doc{}, errors.New("goals are not ready")
@@ -996,7 +1300,7 @@ func (b *GoalAgentBackend) CreateGoalFromChat(ctx context.Context, ownerID, sess
 		deviceID = header.OriginDeviceID
 	}
 	workspace := s.goalWorkspace(ctx, ownerID)
-	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Workspace: workspace, DeviceID: deviceID, Kind: kind, Category: category, Request: request}, time.Now())
+	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Workspace: workspace, DeviceID: deviceID, Category: category, Request: request}, time.Now())
 	if err != nil {
 		return goal.Doc{}, err
 	}

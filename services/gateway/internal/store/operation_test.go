@@ -670,6 +670,7 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 		OperationGoalList:                    {ID: OperationGoalList, Repository: "GoalRepository", Method: "ListGoals", Mode: operationRead, Timeout: timeoutRead},
 		OperationGoalGet:                     {ID: OperationGoalGet, Repository: "GoalRepository", Method: "GetGoal", Mode: operationRead, Timeout: timeoutRead},
 		OperationGoalRecords:                 {ID: OperationGoalRecords, Repository: "GoalRepository", Method: "ListGoalRecords", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalDigests:                 {ID: OperationGoalDigests, Repository: "GoalRepository", Method: "ListGoalDigests", Mode: operationRead, Timeout: timeoutRead},
 		OperationGoalApply:                   {ID: OperationGoalApply, Repository: "GoalRepository", Method: "ApplyGoalChange", Mode: operationWrite, Timeout: timeoutTransaction},
 		OperationGoalSessionList:             {ID: OperationGoalSessionList, Repository: "GoalRepository", Method: "ListGoalSessions", Mode: operationRead, Timeout: timeoutRead},
 		OperationGoalExpiredList:             {ID: OperationGoalExpiredList, Repository: "GoalRepository", Method: "ListExpiredGoals", Mode: operationRead, Timeout: timeoutRead},

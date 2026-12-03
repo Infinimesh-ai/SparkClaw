@@ -57,11 +57,16 @@ type GoalRepository interface {
 	// ListGoals returns the owner's live goals, each with its latest record
 	// and its conversation links.
 	ListGoals(ctx context.Context, ownerID string) ([]goal.Doc, error)
-	// GetGoal returns one live goal with its notes, objects, links and the
-	// newest recordLimit records.
+	// GetGoal returns one live goal with its notes, objects, links, live
+	// watch items, open and recently closed questions, its latest digest
+	// and the newest recordLimit records.
 	GetGoal(ctx context.Context, ownerID, goalID string, recordLimit int) (goal.Doc, bool, error)
-	// ListGoalRecords returns up to limit records, newest first.
-	ListGoalRecords(ctx context.Context, ownerID, goalID string, limit int) ([]goal.Record, error)
+	// ListGoalRecords returns up to limit records older than beforeSeq (0:
+	// from the newest), newest first.
+	ListGoalRecords(ctx context.Context, ownerID, goalID string, beforeSeq int64, limit int) ([]goal.Record, error)
+	// ListGoalDigests returns up to limit digests whose to_seq is below
+	// beforeSeq (0: from the newest), newest first.
+	ListGoalDigests(ctx context.Context, ownerID, goalID string, beforeSeq int64, limit int) ([]goal.Digest, error)
 	// ApplyGoalChange writes one change atomically and returns the goal.
 	ApplyGoalChange(ctx context.Context, ownerID string, change goal.Change) (goal.Doc, error)
 	// ListGoalSessions returns every conversation link of the owner's goals,

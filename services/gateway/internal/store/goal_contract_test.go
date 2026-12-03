@@ -48,10 +48,12 @@ func TestGoalRepositoryLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 			change, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule, SessionID: "s1"},
-				goal.Update{Status: &goal.Status{Headline: "大盘收跌"}, Record: &goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "大盘收跌", Body: "正文"}, NotesAdd: []string{"只看信息"}}, now)
+				goal.Update{Status: &goal.Status{Headline: "大盘收跌"}, Record: &goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "大盘收跌", Body: "正文"}}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
+			_, note, _ := goal.PutNote(doc, "", "只看信息", goal.NotePreference, now)
+			change.PutNotes = append(change.PutNotes, note)
 			doc, err = repo.ApplyGoalChange(ctx, "owner-a", change)
 			if err != nil {
 				t.Fatal(err)
@@ -78,7 +80,7 @@ func TestGoalRepositoryLifecycle(t *testing.T) {
 			if doc, err = repo.ApplyGoalChange(ctx, "owner-a", second); err != nil || doc.Records[0].Seq != 2 {
 				t.Fatalf("second record = %#v, %v", doc.Records, err)
 			}
-			records, err := repo.ListGoalRecords(ctx, "owner-a", g.ID, 10)
+			records, err := repo.ListGoalRecords(ctx, "owner-a", g.ID, 0, 10)
 			if err != nil || len(records) != 2 || records[0].Seq != 2 {
 				t.Fatalf("records = %#v, %v", records, err)
 			}
@@ -99,6 +101,146 @@ func TestGoalRepositoryLifecycle(t *testing.T) {
 			// Its conversations stay goal conversations (desktop filter).
 			if links, _ := repo.ListGoalSessions(ctx, "owner-a"); len(links) != 1 {
 				t.Fatalf("links after delete = %#v", links)
+			}
+		})
+	}
+}
+
+func TestGoalRepositoryVersion4Parts(t *testing.T) {
+	for name, repo := range goalRepositoryCases(t) {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			now := time.Now().UTC().Truncate(time.Second)
+			g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: "owner-v4", Category: goal.CategorySport, Request: "每周跑 3 次，每晚问我"}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.State = goal.StateActive
+			doc, err := repo.ApplyGoalChange(ctx, "owner-v4", goal.Change{Create: true, Goal: g})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc.Goal.Kind != "" || !doc.Goal.Cadence.Valid() || !doc.Goal.Flags.V4Migrated {
+				t.Fatalf("new goal %#v", doc.Goal)
+			}
+			// Setup writes requirements, watch items and a plan.
+			done, cadence := "连续 4 周每周跑满 3 次", goal.Cadence{Kind: goal.CadenceWeekdays, Weekdays: []int{1, 3, 5}, Time: "21:00"}
+			bounds := []string{"不安排连续两天跑步"}
+			setup, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationCreate, Trigger: goal.TriggerSetup}, goal.Update{
+				Requirements: &goal.RequirementsPatch{DoneCriteria: &done, Cadence: &cadence, Boundaries: &bounds},
+				WatchItems:   []goal.WatchItemOp{{Op: goal.WatchUpsert, Name: "跑步", Need: "今天跑了没有", Source: goal.SourceUser, Target: &goal.Target{Value: 3, Unit: "次", Period: "每周"}}},
+				Plan:         &goal.Plan{CurrentActions: []goal.PlanAction{{Text: "周六长跑", Who: goal.WhoUser}}},
+			}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", setup); err != nil {
+				t.Fatal(err)
+			}
+			items := doc.LiveWatchItems()
+			if len(items) != 1 || items[0].Target == nil || items[0].Target.Value != 3 || doc.Goal.DoneCriteria != done || !doc.Goal.Cadence.Same(cadence) ||
+				len(doc.Goal.Boundaries) != 1 || len(doc.Goal.Plan.CurrentActions) != 1 || doc.Goal.DailyTime != "21:00" {
+				t.Fatalf("after setup %#v items %#v", doc.Goal, items)
+			}
+			// A check asks; the record is awaiting.
+			check, rec, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule, Provenance: []goal.Provenance{{Source: "info", Need: "n", FetchedAt: "t", URL: "https://example.com"}}},
+				goal.Update{Asks: []goal.AskDraft{{ItemID: items[0].ID, Text: "今天跑了吗？", Options: []string{"跑了", "没跑"}}}, Record: &goal.RecordDraft{Outcome: goal.OutcomeAwaiting, Headline: "等你汇报"}}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", check); err != nil {
+				t.Fatal(err)
+			}
+			if !doc.Awaiting() || doc.Records[0].Outcome != goal.OutcomeAwaiting || len(doc.Records[0].Provenance) != 1 || doc.Records[0].Provenance[0].URL != "https://example.com" {
+				t.Fatalf("after check %#v %#v", doc.Questions, doc.Records[0])
+			}
+			// Answering completes the same record.
+			q := doc.OpenQuestions(goal.QuestionAsk)[0]
+			answer, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationAnswer, Trigger: goal.TriggerAnswer, Question: &q, Answer: "跑了"},
+				goal.Update{Record: &goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "跑了 5 公里", Body: "今天跑了 5 公里"}}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", answer); err != nil {
+				t.Fatal(err)
+			}
+			if doc.Awaiting() || doc.RecordCount != 1 || rec.ID != doc.Records[0].ID || doc.Records[0].Outcome != goal.OutcomeChanged || doc.Records[0].CompletedAt == nil || doc.Records[0].Headline != "跑了 5 公里" {
+				t.Fatalf("after answer %#v %#v", doc.Questions, doc.Records[0])
+			}
+			if w, _ := doc.WatchItem(items[0].ID); w.Value != "跑了" || w.ValueAt == nil {
+				t.Fatalf("item after answer %#v", w)
+			}
+			if len(doc.Questions) != 1 || doc.Questions[0].State != goal.QuestionAnswered {
+				t.Fatalf("answered question is not kept for 30 days: %#v", doc.Questions)
+			}
+			// More records, then a review: records page by seq, digests by to_seq.
+			for i := 0; i < 5; i++ {
+				c, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule}, goal.Update{Record: &goal.RecordDraft{Outcome: goal.OutcomeUnchanged, Headline: "无变化"}}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", c); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if doc.Unreviewed != 6 {
+				t.Fatalf("unreviewed = %d", doc.Unreviewed)
+			}
+			review, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationReview, Trigger: goal.TriggerReview},
+				goal.Update{Digest: &goal.DigestDraft{PeriodFrom: "11/25", PeriodTo: "12/1", Summary: "周三总是没跑", Patterns: []string{"周三没跑"}, Body: "正文"},
+					DecisionsAdd: []goal.DecisionDraft{{Text: "要不要把周三换成周四？", Proposal: &goal.Proposal{Requirements: &goal.RequirementsPatch{Cadence: &goal.Cadence{Kind: goal.CadenceWeekdays, Weekdays: []int{1, 4, 5}, Time: "21:00"}}}}}}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", review); err != nil {
+				t.Fatal(err)
+			}
+			dg, ok := doc.LatestDigest()
+			if !ok || dg.ToSeq != 6 || dg.FromSeq != 1 || doc.Goal.LastReviewSeq != 6 || doc.Unreviewed != 0 || len(dg.Patterns) != 1 || doc.Records[0].Outcome != goal.OutcomeDigest {
+				t.Fatalf("after review digest %#v goal seq %d unreviewed %d", dg, doc.Goal.LastReviewSeq, doc.Unreviewed)
+			}
+			decisions := doc.OpenQuestions(goal.QuestionDecide)
+			if len(decisions) != 1 || decisions[0].Proposal == nil || decisions[0].Proposal.Requirements == nil || decisions[0].Proposal.Requirements.Cadence == nil {
+				t.Fatalf("proposal not stored: %#v", decisions)
+			}
+			page, err := repo.ListGoalRecords(ctx, "owner-v4", g.ID, 0, 3)
+			if err != nil || len(page) != 3 || page[0].Seq != 7 || page[2].Seq != 5 {
+				t.Fatalf("first page %#v %v", page, err)
+			}
+			page, err = repo.ListGoalRecords(ctx, "owner-v4", g.ID, page[2].Seq, 3)
+			if err != nil || len(page) != 3 || page[0].Seq != 4 || page[2].Seq != 2 {
+				t.Fatalf("second page %#v %v", page, err)
+			}
+			page, _ = repo.ListGoalRecords(ctx, "owner-v4", g.ID, 2, 3)
+			if len(page) != 1 || page[0].Seq != 1 {
+				t.Fatalf("last page %#v", page)
+			}
+			digests, err := repo.ListGoalDigests(ctx, "owner-v4", g.ID, 0, 5)
+			if err != nil || len(digests) != 1 || digests[0].ID != dg.ID {
+				t.Fatalf("digests %#v %v", digests, err)
+			}
+			if digests, _ = repo.ListGoalDigests(ctx, "owner-v4", g.ID, dg.ToSeq, 5); len(digests) != 0 {
+				t.Fatalf("digests before the first %#v", digests)
+			}
+			// Agreeing to the proposal writes it without the model.
+			c, stale, _, err := goal.AnswerProposal(doc, decisions[0].ID, "同意", "", now)
+			if err != nil || stale {
+				t.Fatal(err, stale)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", c); err != nil {
+				t.Fatal(err)
+			}
+			if doc.NeedsInput() || !doc.Goal.Cadence.Same(goal.Cadence{Kind: goal.CadenceWeekdays, Weekdays: []int{1, 4, 5}, Time: "21:00"}) {
+				t.Fatalf("after agree %#v", doc.Goal.Cadence)
+			}
+			// Removing the item hides it.
+			edit, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationEdit, Trigger: goal.TriggerEdit}, goal.Update{
+				WatchItems: []goal.WatchItemOp{{ID: items[0].ID, Op: goal.WatchRemove}}, Record: &goal.RecordDraft{Outcome: goal.OutcomeAdjusted, Headline: "不再问跑步"}}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-v4", edit); err != nil || len(doc.LiveWatchItems()) != 0 {
+				t.Fatalf("after remove %#v %v", doc.WatchItems, err)
 			}
 		})
 	}
@@ -142,11 +284,13 @@ func TestGoalRepositoryPurgesExpiredGoals(t *testing.T) {
 					t.Fatal(err)
 				}
 				change, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule},
-					goal.Update{Status: &goal.Status{Headline: "h"}, NotesAdd: []string{"n"}, Record: &goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "r",
+					goal.Update{Status: &goal.Status{Headline: "h"}, Record: &goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "r",
 						Files: []goal.FileDraft{{Title: "f", MediaType: "text/csv", Content: "a,b\n"}}}}, now)
 				if err != nil {
 					t.Fatal(err)
 				}
+				_, note, _ := goal.PutNote(doc, "", "n", "", now)
+				change.PutNotes = append(change.PutNotes, note)
 				if doc, err = repo.ApplyGoalChange(ctx, "owner-p", change); err != nil {
 					t.Fatal(err)
 				}

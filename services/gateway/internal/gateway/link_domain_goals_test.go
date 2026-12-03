@@ -159,7 +159,7 @@ func TestLinkGoalsLifecycle(t *testing.T) {
 	if !ok || reminder.Status != "pending" || reminder.Recurrence != "weekdays:1,2,3,4,5" || !strings.Contains(reminder.Text, id) {
 		t.Fatalf("reminder %+v %v", reminder, ok)
 	}
-	if doc.RecordCount != 1 || doc.Records[0].Trigger != goal.TriggerSetup || !strings.Contains(doc.Records[0].Body, goal.Disclaimer(goal.CategoryFinance, "zh")) {
+	if doc.RecordCount != 1 || doc.Records[0].Trigger != goal.TriggerSetup || strings.Contains(doc.Records[0].Body, goal.Disclaimer(goal.CategoryFinance, "zh")) {
 		t.Fatalf("first check %+v", doc.Records)
 	}
 	// Confirmed before setup settled it: the first check fills the watch

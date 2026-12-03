@@ -227,7 +227,7 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 	if reply == "" {
 		reply = pickText(zh, "好的。", "OK.")
 	}
-	if written != nil && e.op == goal.OperationUpdate && !strings.Contains(reply, goal.Disclaimer(e.doc.Goal.Category, e.doc.Goal.Language)) {
+	if written != nil && e.op == goal.OperationUpdate {
 		reply = goal.WithDisclaimer(reply, e.doc.Goal.Category, e.doc.Goal.Language)
 	}
 	return reply, e.card(ctx, out), "completed"
@@ -1433,12 +1433,7 @@ func GoalConfirmCard(doc goal.Doc) map[string]any {
 		sections = append(sections, map[string]any{"key": s.key, "label": pickText(zh, s.zh, s.en), "lines": l})
 	}
 	card := map[string]any{"kind": "confirm", "goal_id": g.ID, "title": pickText(zh, "确认目标设置", "Confirm this goal"), "items": items, "sections": sections, "submit_label": pickText(zh, "开始跟进", "Start")}
-	switch g.Category {
-	case goal.CategoryFinance, goal.CategoryHealth:
-		card["disclaimer"] = goal.Disclaimer(g.Category, g.Language)
-	default:
-		card["disclaimer"] = ""
-	}
+	card["disclaimer"] = goal.Disclaimer(g.Category, g.Language)
 	return card
 }
 

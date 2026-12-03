@@ -18,7 +18,7 @@ func testDoc(t *testing.T, kind, category string) Doc {
 	return Doc{Goal: g}
 }
 
-func TestApplyUpdateAppendsDisclaimerOnceAndMarksUnread(t *testing.T) {
+func TestApplyUpdateKeepsDisclaimerOutOfBodyAndMarksUnread(t *testing.T) {
 	doc := testDoc(t, KindTrack, CategoryFinance)
 	doc.Goal.Flags.QuotaExhausted = true
 	uc := UpdateContext{Operation: OperationUpdate, Trigger: TriggerSchedule, SessionID: "s", RunID: "r"}
@@ -26,8 +26,7 @@ func TestApplyUpdateAppendsDisclaimerOnceAndMarksUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := Disclaimer(CategoryFinance, "zh")
-	if strings.Count(rec.Body, d) != 1 || WithDisclaimer(rec.Body, CategoryFinance, "zh") != rec.Body {
+	if rec.Body != "正文" {
 		t.Fatalf("body = %q", rec.Body)
 	}
 	if change.Goal.UnreadRecordID != rec.ID || change.Goal.Status.RecordID != rec.ID || change.Goal.Flags.QuotaExhausted {
@@ -150,3 +149,27 @@ func TestDeleteRemembersSessionChoice(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+func TestDisclaimerOnlyFinanceAndHealth(t *testing.T) {
+	for _, c := range []string{CategoryFinance, CategoryHealth} {
+		if Disclaimer(c, "zh") == "" || Disclaimer(c, "en") == "" {
+			t.Fatalf("%s has no disclaimer", c)
+		}
+	}
+	for _, c := range []string{CategorySport, CategoryNews, CategoryStudy, CategoryLife, "other", ""} {
+		if d := Disclaimer(c, "zh"); d != "" {
+			t.Fatalf("%s disclaimer = %q", c, d)
+		}
+		if got := WithDisclaimer("正文", c, "zh"); got != "正文" {
+			t.Fatalf("%s reply = %q", c, got)
+		}
+	}
+	for _, d := range legacyDisclaimers {
+		if got := StripDisclaimer("正文\n\n---\n" + d); got != "正文" {
+			t.Fatalf("strip = %q", got)
+		}
+	}
+	if got := StripDisclaimer("正文"); got != "正文" {
+		t.Fatalf("strip plain = %q", got)
+	}
+}

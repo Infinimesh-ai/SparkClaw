@@ -158,7 +158,7 @@ func goalRecordJSON(r goal.Record, objects []goal.Object, deleted map[string]boo
 		provenance = []goal.Provenance{}
 	}
 	out := map[string]any{
-		"id": r.ID, "seq": r.Seq, "trigger": r.Trigger, "outcome": r.Outcome, "headline": r.Headline, "summary": r.Summary, "body": r.Body,
+		"id": r.ID, "seq": r.Seq, "trigger": r.Trigger, "outcome": r.Outcome, "headline": r.Headline, "summary": r.Summary, "body": goal.StripDisclaimer(r.Body),
 		"metrics": nonNilMetrics(r.Metrics), "objects": recordObjects, "session_id": r.SessionID, "session_deleted": r.SessionID != "" && deleted[r.SessionID],
 		"error": r.Error, "started_at": goalTime(r.StartedAt), "finished_at": goalTime(r.FinishedAt), "provenance": provenance, "completed_at": "",
 	}
@@ -224,7 +224,7 @@ func (s *Server) goalJSON(ctx context.Context, doc goal.Doc, full bool) map[stri
 	}
 	out := map[string]any{
 		// kind is derived for phones that predate version 4 (design 5.8).
-		"id": g.ID, "kind": doc.DerivedKind(), "category": g.Category, "title": g.Title, "brief": g.Brief, "state": g.State, "daily_time": cadence.Time,
+		"id": g.ID, "kind": doc.DerivedKind(), "category": g.Category, "disclaimer": goal.Disclaimer(g.Category, g.Language), "title": g.Title, "brief": g.Brief, "state": g.State, "daily_time": cadence.Time,
 		"cadence": cadence, "done_criteria": g.DoneCriteria, "boundaries": nonNilStrings(g.Boundaries), "report_style": g.ReportStyle,
 		"awaiting": awaiting, "unread_digest": g.UnreadDigestID != "",
 		"focus_rules": rules, "status": goalStatusJSON(doc), "quota_exhausted": g.Flags.QuotaExhausted, "needs_input": doc.NeedsInput(),

@@ -112,7 +112,7 @@ func TestGoalDailyUpdateWritesStatusRecordAndDisclaimer(t *testing.T) {
 		t.Fatalf("records = %#v", after.Records)
 	}
 	disclaimer := goal.Disclaimer(goal.CategoryFinance, "zh")
-	if !strings.Contains(after.Records[0].Body, disclaimer) || !strings.Contains(result.Message.Content, disclaimer) {
+	if strings.Contains(after.Records[0].Body, disclaimer) || !strings.Contains(result.Message.Content, disclaimer) {
 		t.Fatalf("disclaimer missing: body=%q reply=%q", after.Records[0].Body, result.Message.Content)
 	}
 	if after.Goal.Status.Headline == "" || after.Goal.UnreadRecordID != after.Records[0].ID || after.Goal.Status.RecordID != after.Records[0].ID {

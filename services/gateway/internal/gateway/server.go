@@ -66,6 +66,7 @@ type Repository interface {
 	store.ExternalChatRepository
 	store.MCPRepository
 	store.ConversationSyncRepository
+	store.GoalRepository
 	DeleteMCPInvocationSession(context.Context, string) (app.Session, error)
 	ListEmailMailboxes(context.Context, string) ([]app.EmailMailbox, error)
 }

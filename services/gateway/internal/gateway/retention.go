@@ -59,6 +59,7 @@ func (s *Server) runRetentionSweep(ctx context.Context) {
 		slog.Warn("passive notification retention sweep unavailable", "code", store.StoreErrorCodeOf(err))
 	}
 	s.applyPPTXSealedCandidateRetention(sweepCtx)
+	s.applyGoalRetention(sweepCtx, time.Now())
 }
 
 // applyPPTXSealedCandidateRetention runs one bounded sweep over the sealed

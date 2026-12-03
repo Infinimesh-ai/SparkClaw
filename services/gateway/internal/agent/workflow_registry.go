@@ -236,6 +236,7 @@ func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegi
 func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 	return newWorkflowProfileRegistry(
 		mcdOrderProfile{},
+		goalProfile{},
 		aiChatProfile{provider: "chatgpt"},
 		aiChatProfile{provider: "claude"},
 		aiChatProfile{provider: "gemini"},

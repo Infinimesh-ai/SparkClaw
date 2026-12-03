@@ -667,6 +667,13 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 		OperationConversationSyncFindClient:  {ID: OperationConversationSyncFindClient, Repository: "ConversationSyncRepository", Method: "FindMessageByClientID", Mode: operationRead, Timeout: timeoutRead},
 		OperationConversationSyncCreate:      {ID: OperationConversationSyncCreate, Repository: "ConversationSyncRepository", Method: "CreateDeviceSession", Mode: operationWrite, Timeout: timeoutTransaction},
 		OperationConversationSyncSearch:      {ID: OperationConversationSyncSearch, Repository: "ConversationSyncRepository", Method: "SearchConversations", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalList:                    {ID: OperationGoalList, Repository: "GoalRepository", Method: "ListGoals", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalGet:                     {ID: OperationGoalGet, Repository: "GoalRepository", Method: "GetGoal", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalRecords:                 {ID: OperationGoalRecords, Repository: "GoalRepository", Method: "ListGoalRecords", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalApply:                   {ID: OperationGoalApply, Repository: "GoalRepository", Method: "ApplyGoalChange", Mode: operationWrite, Timeout: timeoutTransaction},
+		OperationGoalSessionList:             {ID: OperationGoalSessionList, Repository: "GoalRepository", Method: "ListGoalSessions", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalExpiredList:             {ID: OperationGoalExpiredList, Repository: "GoalRepository", Method: "ListExpiredGoals", Mode: operationRead, Timeout: timeoutRead},
+		OperationGoalPurge:                   {ID: OperationGoalPurge, Repository: "GoalRepository", Method: "PurgeGoal", Mode: operationWrite, Timeout: timeoutTransaction},
 	}
 	if len(operationSpecs) != len(want) {
 		t.Fatalf("operation spec count = %d, want %d", len(operationSpecs), len(want))

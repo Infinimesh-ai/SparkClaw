@@ -32,6 +32,13 @@ type StoreOperation string
 
 const (
 	OperationMedicineRead                StoreOperation = "medicine.read"
+	OperationGoalList                    StoreOperation = "goal.list"
+	OperationGoalGet                     StoreOperation = "goal.get"
+	OperationGoalRecords                 StoreOperation = "goal.records"
+	OperationGoalApply                   StoreOperation = "goal.apply"
+	OperationGoalSessionList             StoreOperation = "goal.sessions"
+	OperationGoalExpiredList             StoreOperation = "goal.expired"
+	OperationGoalPurge                   StoreOperation = "goal.purge"
 	OperationMedicineApply               StoreOperation = "medicine.apply"
 	OperationMedicineImport              StoreOperation = "medicine.import"
 	OperationMedicineOperationGet        StoreOperation = "medicine.operation_get"
@@ -333,6 +340,13 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationMedicineApply:        {ID: OperationMedicineApply, Repository: "MedicineRepository", Method: "ApplyMedicineBatch", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationMedicineImport:       {ID: OperationMedicineImport, Repository: "MedicineRepository", Method: "ImportMedicines", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationMedicineOperationGet: {ID: OperationMedicineOperationGet, Repository: "MedicineRepository", Method: "GetMedicineOperation", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalList:             {ID: OperationGoalList, Repository: "GoalRepository", Method: "ListGoals", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalGet:              {ID: OperationGoalGet, Repository: "GoalRepository", Method: "GetGoal", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalRecords:          {ID: OperationGoalRecords, Repository: "GoalRepository", Method: "ListGoalRecords", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalApply:            {ID: OperationGoalApply, Repository: "GoalRepository", Method: "ApplyGoalChange", Mode: operationWrite, Timeout: timeoutTransaction},
+	OperationGoalSessionList:      {ID: OperationGoalSessionList, Repository: "GoalRepository", Method: "ListGoalSessions", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalExpiredList:      {ID: OperationGoalExpiredList, Repository: "GoalRepository", Method: "ListExpiredGoals", Mode: operationRead, Timeout: timeoutRead},
+	OperationGoalPurge:            {ID: OperationGoalPurge, Repository: "GoalRepository", Method: "PurgeGoal", Mode: operationWrite, Timeout: timeoutTransaction},
 
 	OperationReadEmailPresentations:      {ID: OperationReadEmailPresentations, Repository: "EmailPresentationRepository", Method: "ReadEmailPresentations", Mode: operationRead, Timeout: timeoutRead},
 	OperationEnsureEmailPresentations:    {ID: OperationEnsureEmailPresentations, Repository: "EmailPresentationRepository", Method: "EnsureEmailPresentations", Mode: operationWrite, Timeout: timeoutTransaction},

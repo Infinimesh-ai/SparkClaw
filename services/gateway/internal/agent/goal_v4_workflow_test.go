@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -434,5 +435,64 @@ func TestGoalRunCompletesAfterReplyAndCard(t *testing.T) {
 	}
 	if len(checker.checked) != 1 || checker.checked[0] != "message=true card=true" {
 		t.Fatalf("at completion: %v", checker.checked)
+	}
+}
+
+// The model never writes the cadence default (a required object it had to
+// fill first stalled it on whitespace): the create schema has none, and
+// the card's cadence question gets the server's recommended rhythm.
+func TestGoalSurveyCadenceDefaultIsServers(t *testing.T) {
+	raw, _ := json.Marshal(goalOutputSchemaFor(goal.OperationCreate))
+	var schema struct {
+		Properties struct {
+			Survey struct {
+				Properties struct {
+					Questions struct {
+						Items struct {
+							Properties map[string]any `json:"properties"`
+							Required   []string       `json:"required"`
+						} `json:"items"`
+					} `json:"questions"`
+				} `json:"properties"`
+			} `json:"survey"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	items := schema.Properties.Survey.Properties.Questions.Items
+	if len(items.Properties) == 0 || items.Properties["default"] != nil || containsString(items.Required, "default") {
+		t.Fatalf("survey question schema = %+v", items)
+	}
+
+	runtime, backend, session, doc := newGoalRuntime(t)
+	c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
+	c.Goal.State, c.Goal.Cadence = goal.StateSettingUp, goal.Cadence{}
+	if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+		t.Fatal(err)
+	}
+	cardOf := func(content string) string {
+		t.Helper()
+		result, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", content, GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationCreate, Trigger: goal.TriggerSetup}, nil, nil)
+		if err != nil || result.Run.State != "completed" {
+			t.Fatalf("setup run %+v %v", result.Run, err)
+		}
+		link, _ := goalDoc(t, backend, doc.Goal.ID).Session(session.ID)
+		card, _ := link.CardFor(result.Message.ID)
+		return string(card)
+	}
+	// The goal's own cadence when it has one, else the category's.
+	want := goalDoc(t, backend, doc.Goal.ID).Goal.Cadence.Normalize()
+	if !want.Valid() {
+		want = goal.RecommendedCadence(goal.CategoryFinance)
+	}
+	recommended, _ := json.Marshal(want)
+	if card := cardOf("每天收盘后告诉我大盘"); !strings.Contains(card, `"kind":"cadence"`) || !strings.Contains(card, `"default":`+string(recommended)) {
+		t.Fatalf("model cadence question card = %s (want default %s)", card, recommended)
+	}
+	// Output cut off at the budget: the run completes with the server's
+	// card (its questions, or the confirm card when nothing is missing).
+	if card := cardOf("MOCK_GOAL_INCOMPLETE 每天收盘后告诉我大盘"); !strings.Contains(card, `"kind":"survey"`) && !strings.Contains(card, `"kind":"confirm"`) {
+		t.Fatalf("incomplete setup card = %s", card)
 	}
 }

@@ -150,6 +150,13 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 		return pickText(zh, "Info 搜索额度用完，这次没能更新。额度恢复后，下一次跟进会自动更新。", "The Info search quota ran out, so this check could not update. The next check after the quota recovers will update it."), nil, "completed"
 	}
 	out, err := e.callModel(ctx, e.request(ctx, evidence, quota))
+	var incomplete *modelrouter.IncompleteOutputError
+	if err != nil && e.op == goal.OperationCreate && ctx.Err() == nil && errors.As(err, &incomplete) {
+		// Setup output cut off at the budget: apply the owner's own answers
+		// and let the server's questions (or the confirm card) carry on.
+		slog.Warn("goal setup output incomplete; using server questions", "goal_id", e.doc.Goal.ID)
+		out, err = goalModelOutput{Reply: pickText(zh, "请在下面的卡片里补充或确认设置。", "Please complete or confirm the setup in the card below.")}, nil
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil, "failed"
@@ -346,7 +353,6 @@ type goalSurveyQuestion struct {
 		Value string `json:"value"`
 		Label string `json:"label"`
 	} `json:"options"`
-	Default goal.Cadence `json:"default"`
 }
 
 // goalModelOutput is the strict structured output of the goal workflow:
@@ -482,10 +488,11 @@ func goalOutputProperties() map[string]any {
 			"supersede": map[string]any{"type": "array", "items": strictObject([]string{"id", "by_text"}, map[string]any{"id": str, "by_text": str})},
 			"verify":    map[string]any{"type": "array", "items": strictObject([]string{"id", "kind"}, map[string]any{"id": str, "kind": map[string]any{"type": "string", "enum": append(append([]string{}, goal.NoteKinds...), "removed")}})},
 		}),
-		"survey": strictObject([]string{"title", "questions"}, map[string]any{"title": str, "questions": map[string]any{"type": "array", "maxItems": 5, "items": strictObject([]string{"id", "title", "kind", "multi", "options", "default"}, map[string]any{
+		"survey": strictObject([]string{"title", "questions"}, map[string]any{"title": str, "questions": map[string]any{"type": "array", "maxItems": 5, "items": strictObject([]string{"id", "title", "kind", "multi", "options"}, map[string]any{
 			"id": str, "title": str, "kind": map[string]any{"type": "string", "enum": []string{"choice", "cadence"}}, "multi": boolean,
+			// No cadence default here: the server fills it (a required
+			// object before id/title let the model stall on whitespace).
 			"options": map[string]any{"type": "array", "maxItems": 6, "items": strictObject([]string{"value", "label"}, map[string]any{"value": str, "label": str})},
-			"default": cadence,
 		})}}),
 		"ready":   boolean,
 		"ongoing": boolean,
@@ -503,7 +510,7 @@ Operations:
 - update: a check. Use the evidence (each query names the watch item it serves) to write the new value of every stale external item (watch_items with op upsert, its id and value only) and overwrite the status (headline: one-sentence conclusion; summary up to 3 lines; 0-6 metrics with short values and trend up/down/""; fill progress and set has_progress when a watch item has a target; focus_hits lists the focus conditions met). For each user watch item that is stale, add an ask (item_id, a short question, 0-4 short options) and use outcome "awaiting" when the report waits for the owner's answers. ALWAYS write a record: changed, unchanged (nothing new since the newest record: the same events, the same figures; headline says so), focus (a focus condition is met), needs_input (the owner must decide something; add it to decisions_add) or awaiting. The record body is a complete Markdown report that stands alone, shaped by the report style. When the report style asks for a deliverable (a table, a list, a document), put it in record.files as text/markdown, text/csv or text/plain (at most 3 files); otherwise files is []. decisions_add holds a decision only the owner can make, or a proposal to change the goal (proposal_kind requirements, watch_items or end, with the proposed change; its options are fixed by the server). If evidence is empty or failed, do not invent numbers; say what could not be checked.
 - answer: the owner answered one question (the "question" field). For an ask: write the item's value (watch_items with its id and value), update the status and complete the check's record (outcome changed, unchanged or focus; the body is the full report with the answer). For a decision: apply what the answer decides like edit, with an adjusted record, or only notes when nothing changes.
 - review: write the digest (阶段总结) of the records since the latest digest: period_from and period_to as dates, summary in one or two sentences, progress against the done criteria, patterns (recurring things), body in Markdown within 1500 characters. Notes: supersede notes that the records contradict (by_text is the new note), verify unverified notes the records confirm (kind fact) or refute (kind removed). Propose at most 2 changes through decisions_add when the records show the requirements no longer fit (proposal_kind with the change), or propose end when the done criteria are met.
-- create: setup. From the owner's request and their answers in this conversation, fill the requirements: a short title naming the topic (<= 12 Chinese characters or <= 5 English words; never the start of the request; also in goal_name every turn), a brief, the watch items (what to watch and from where: external items get a need that says what to look up; user items are asked; give a freshness like 1d or 7d when the item changes slower than the cadence, a target for a measurable goal), done_criteria ("" with ongoing=true when the owner wants to follow it with no end), boundaries (what JingSi will not do: always the default boundary, exactly "` + goal.DefaultBoundaryZH + `" for zh or "` + goal.DefaultBoundaryEN + `" for en; add the owner's own limits), cadence (daily, every_n_days with n, or weekdays with 1=Monday..7=Sunday, and time HH:MM; recommend 17:40 on working days for stocks, 08:00 for news, 21:00 for sport and health) and report_style. A plan only when the goal has stages. The questionnaire covers five things: what to watch, when it is done, what not to do, cadence and report style. Ask only what is still unknown, 2-5 survey questions (choice questions with 2-6 options, short values; the cadence question has kind "cadence" and a default cadence) and set ready=false; the reply asks the same questions as numbered text. Lines of owner_text written as "> question：answer" are the owner's questionnaire answers: apply every one of them this turn (topics to watch become watch_items, an answer about reports becomes report_style, and so on). A topic only the owner knows (their weight, their own activity) is a user item, a topic to look up is an external item. When the request names a number to reach (lose 5 kg in three months), done_criteria states that number and its deadline and ongoing is false, unless the owner chose to follow it with no end. When everything is known set ready=true, survey.questions=[], and the reply summarizes the setup and asks the owner to tap 开始跟进 / Start or say what to change.
+- create: setup. From the owner's request and their answers in this conversation, fill the requirements: a short title naming the topic (<= 12 Chinese characters or <= 5 English words; never the start of the request; also in goal_name every turn), a brief, the watch items (what to watch and from where: external items get a need that says what to look up; user items are asked; give a freshness like 1d or 7d when the item changes slower than the cadence, a target for a measurable goal), done_criteria ("" with ongoing=true when the owner wants to follow it with no end), boundaries (what JingSi will not do: always the default boundary, exactly "` + goal.DefaultBoundaryZH + `" for zh or "` + goal.DefaultBoundaryEN + `" for en; add the owner's own limits), cadence (daily, every_n_days with n, or weekdays with 1=Monday..7=Sunday, and time HH:MM; recommend 17:40 on working days for stocks, 08:00 for news, 21:00 for sport and health) and report_style. A plan only when the goal has stages. The questionnaire covers five things: what to watch, when it is done, what not to do, cadence and report style. Ask only what is still unknown, 2-5 survey questions (choice questions with 2-6 options, short values; the cadence question has kind "cadence" and no options; the server shows the recommended rhythm) and set ready=false; the reply asks the same questions as numbered text. Lines of owner_text written as "> question：answer" are the owner's questionnaire answers: apply every one of them this turn (topics to watch become watch_items, an answer about reports becomes report_style, and so on). A topic only the owner knows (their weight, their own activity) is a user item, a topic to look up is an external item. When the request names a number to reach (lose 5 kg in three months), done_criteria states that number and its deadline and ongoing is false, unless the owner chose to follow it with no end. When everything is known set ready=true, survey.questions=[], and the reply summarizes the setup and asks the owner to tap 开始跟进 / Start or say what to change.
 
 Only create asks the owner to confirm. In every other operation the goal is already confirmed: never ask the owner to tap 开始跟进 / Start or to confirm the setup, even when earlier replies in the conversation did.
 
@@ -1306,10 +1313,9 @@ func (e *goalExecution) card(ctx context.Context, out goalModelOutput) map[strin
 				continue
 			}
 			hasCadence = true
-			def := q.Default.Normalize()
-			if !def.Valid() {
-				def = doc.Goal.Cadence
-			}
+			// The server picks the default: the goal's cadence, else the
+			// category's recommended one.
+			def := doc.Goal.Cadence.Normalize()
 			if !def.Valid() {
 				def = goal.RecommendedCadence(doc.Goal.Category)
 			}

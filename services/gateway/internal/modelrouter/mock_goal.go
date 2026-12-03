@@ -13,6 +13,11 @@ const mockModelErrorSentinel = "MOCK_MODEL_ERROR"
 
 var errMockModel = errors.New("mock model unavailable")
 
+// mockIncompleteSentinel makes the mock router report output cut off at
+// the budget (finish_reason=length).
+const mockIncompleteSentinel = "MOCK_MODEL_INCOMPLETE"
+
+
 // mockGoalSearchPlan returns one query for the first need (or the title)
 // unless the owner text or brief injects MOCK_GOAL_QUERIES:<json array of
 // strings>.
@@ -117,6 +122,9 @@ func mockGoalWorkflow(user string) string {
 		if strings.Contains(text, "MOCK_GOAL_MODEL_ERROR") {
 			return mockModelErrorSentinel
 		}
+		if strings.Contains(text, "MOCK_GOAL_INCOMPLETE") {
+			return mockIncompleteSentinel
+		}
 	}
 	zh := request.Language != "en"
 	pick := func(chinese, english string) string {
@@ -158,10 +166,9 @@ func mockGoalWorkflow(user string) string {
 		if !answered {
 			out["reply"] = pick("先确认几件事：\n1. 关注范围？\n2. 多久跟进一次？", "A few questions:\n1. Scope?\n2. How often?")
 			out["survey"] = map[string]any{"title": "", "questions": []any{
-				map[string]any{"id": "scope", "title": pick("关注范围？", "Scope?"), "kind": "choice", "multi": false, "default": map[string]any{"kind": "", "n": 0, "weekdays": []any{}, "time": ""},
+				map[string]any{"id": "scope", "title": pick("关注范围？", "Scope?"), "kind": "choice", "multi": false,
 					"options": []any{map[string]any{"value": "broad", "label": pick("大盘", "Broad")}, map[string]any{"value": "narrow", "label": pick("个股", "Single stocks")}}},
-				map[string]any{"id": "cadence", "title": pick("多久跟进一次？", "How often?"), "kind": "cadence", "multi": false, "options": []any{},
-					"default": map[string]any{"kind": "weekdays", "n": 0, "weekdays": []any{1, 2, 3, 4, 5}, "time": "17:40"}},
+				map[string]any{"id": "cadence", "title": pick("多久跟进一次？", "How often?"), "kind": "cadence", "multi": false, "options": []any{}},
 			}}
 		} else {
 			out["ready"], out["ongoing"] = true, true

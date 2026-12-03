@@ -217,6 +217,9 @@ func (r Router) chatWithProfile(ctx context.Context, profile config.ModelProfile
 		if content == mockModelErrorSentinel {
 			return ChatResult{}, errMockModel
 		}
+		if content == mockIncompleteSentinel {
+			return ChatResult{}, &IncompleteOutputError{FinishReason: "length"}
+		}
 		if options.StrictJSONSchema != nil && options.StrictJSONSchema.Name == "website_url_lookup" {
 			content = `{"status":"unknown","url":""}`
 		}

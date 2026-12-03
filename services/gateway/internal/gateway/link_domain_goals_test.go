@@ -162,6 +162,13 @@ func TestLinkGoalsLifecycle(t *testing.T) {
 	if doc.RecordCount != 1 || doc.Records[0].Trigger != goal.TriggerSetup || !strings.Contains(doc.Records[0].Body, goal.Disclaimer(goal.CategoryFinance, "zh")) {
 		t.Fatalf("first check %+v", doc.Records)
 	}
+	// Confirmed before setup settled it: the first check fills the watch
+	// items and asks when the goal is done (no silent "ongoing").
+	decisions := doc.OpenQuestions(goal.QuestionDecide)
+	if len(doc.LiveWatchItems()) == 0 || doc.Goal.DoneCriteria != "" || len(decisions) != 1 || !strings.Contains(decisions[0].Text, "完成") {
+		t.Fatalf("setup completion: items %+v done %q decisions %+v", doc.LiveWatchItems(), doc.Goal.DoneCriteria, decisions)
+	}
+	r.call(t, "goals.dismiss", map[string]any{"id": id, "question_id": decisions[0].ID}, nil)
 
 	// 今日 updates show the unread report until it is read.
 	var updates struct {

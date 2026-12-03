@@ -586,10 +586,11 @@ func ReviewDue(d Doc, now time.Time) bool {
 // asks the owner or has an end, track otherwise.
 func (d Doc) DerivedKind() string {
 	items := d.LiveWatchItems()
-	if len(items) == 0 && d.Goal.DoneCriteria == "" && ValidKind(d.Goal.Kind) {
+	ends := d.Goal.DoneCriteria != "" && !IsOngoingDone(d.Goal.DoneCriteria)
+	if len(items) == 0 && !ends && ValidKind(d.Goal.Kind) {
 		return d.Goal.Kind
 	}
-	if d.Goal.DoneCriteria != "" {
+	if ends {
 		return KindPlan
 	}
 	for _, w := range items {

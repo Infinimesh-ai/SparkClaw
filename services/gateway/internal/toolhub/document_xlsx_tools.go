@@ -21,10 +21,6 @@ func xlsxEditTarget(operation string, args map[string]any) document.LocatorReque
 	}
 }
 
-func runXlsxStructureAdapter(ctx context.Context, request map[string]any) (map[string]any, error) {
-	return runNodeAdapter(ctx, xlsxStructureAdapterScript, request)
-}
-
 func applyXLSXStructure(ctx context.Context, operation string, request document.ApplyRequest) (document.ApplyResult, error) {
 	args := request.Edit.Arguments
 	canonicalSheet, err := validateXLSXEditEvidence(operation, request.Document, args)
@@ -43,7 +39,7 @@ func applyXLSXStructure(ctx context.Context, operation string, request document.
 		}
 		adapterRequest["append_after_row"] = appendAfterRow
 	}
-	out, err := runXlsxStructureAdapter(ctx, adapterRequest)
+	out, err := patchXLSXStructure(adapterRequest)
 	if err != nil {
 		return document.ApplyResult{}, err
 	}

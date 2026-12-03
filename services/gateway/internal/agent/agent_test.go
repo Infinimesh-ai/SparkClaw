@@ -3680,8 +3680,11 @@ func TestGroundedSummaryModificationFailureDoesNotExposeReadExtract(t *testing.T
 			Error:  "find text was not matched",
 		},
 	})
-	if !strings.Contains(got, "任务没有完成") || !strings.Contains(got, "find text was not matched") {
-		t.Fatalf("expected failure feedback, got %q", got)
+	if !strings.HasPrefix(got, "任务没有完成：") || !strings.Contains(got, "没有在文件里找到要修改的内容") || !strings.Contains(got, "原文件保持不变") {
+		t.Fatalf("expected owner-facing failure feedback, got %q", got)
+	}
+	if strings.Contains(got, "find text was not matched") || strings.Contains(got, "office.replace_text") {
+		t.Fatalf("failure feedback exposed the raw tool error, got %q", got)
 	}
 	if strings.Contains(got, "Answer from local file") || strings.Contains(got, "Extract:") || strings.Contains(got, "Chinese note") {
 		t.Fatalf("modification failure should not expose read extract, got %q", got)
@@ -3711,7 +3714,7 @@ func TestGroundedSummaryDocumentMutationDoesNotExposeReadExtract(t *testing.T) {
 			},
 		},
 	})
-	if got != "修改好的文件：outputs/test-expanded.docx" {
+	if got != "修改好的文件：test-expanded.docx" {
 		t.Fatalf("expected document mutation summary, got %q", got)
 	}
 	if strings.Contains(got, "Answer from local file") || strings.Contains(got, "Extract:") || strings.Contains(got, "Old first paragraph") {
@@ -3758,7 +3761,7 @@ func TestGroundedSummaryDocumentMutationKeepsOutputPathAfterVerification(t *test
 			},
 		},
 	})
-	if got != "修改好的文件：outputs/test-expanded.docx" {
+	if got != "修改好的文件：test-expanded.docx" {
 		t.Fatalf("expected verified document mutation summary, got %q", got)
 	}
 }
@@ -3782,7 +3785,7 @@ func TestGroundedSummaryPrefersLaterDocumentMutationSuccessOverEarlierFailure(t 
 			},
 		},
 	})
-	if got != "修改好的文件：outputs/deck-edited.pptx" {
+	if got != "修改好的文件：deck-edited.pptx" {
 		t.Fatalf("expected later document mutation success, got %q", got)
 	}
 	if strings.Contains(got, "Package not found") {
@@ -3809,7 +3812,7 @@ func TestRepeatedFailedToolCallStopsSameArguments(t *testing.T) {
 		t.Fatalf("expected repeated image inspection failure to stop")
 	}
 	message := repeatedToolFailureMessage("看图", calls)
-	if !strings.Contains(message, "图片理解模型连续请求失败") || !strings.Contains(message, "images.inspect") {
+	if !strings.Contains(message, "图片理解模型连续请求失败") || strings.Contains(message, "images.inspect") || strings.Contains(message, "deadline") {
 		t.Fatalf("unexpected repeated failure message: %q", message)
 	}
 }

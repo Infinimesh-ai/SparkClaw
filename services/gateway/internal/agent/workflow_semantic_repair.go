@@ -61,6 +61,14 @@ func (r Runtime) prepareWorkflowSemanticPlan(ctx context.Context, runID string, 
 		return prepared, nil, nil
 	}
 	_, format, operation, registered := agentDocumentOperationForPlan(run, definition, prepared)
+	if registered && format == app.DocumentFormatPDF {
+		if err := validatePDFTransformRequestPages(run.Workflow.Route.Slots.Query, operation, prepared.Args); err != nil {
+			return prepared, &workflowSemanticValidationError{
+				Codes: []string{pdfPagesContradictRequest}, Digest: workflowSemanticOutputDigest(plan.Args),
+			}, nil
+		}
+		return prepared, nil, nil
+	}
 	if !registered || format != app.DocumentFormatPPTX {
 		return prepared, nil, nil
 	}
@@ -291,6 +299,8 @@ func workflowSemanticRepairObservation(request workflowSemanticRepairRequest) st
 	}
 	instruction := "Preserve every valid effective mutation from invalid_output, repair or omit only invalid_item_indexes, and return one corrected action against the same projection. Return only actual changes; never copy unchanged current_text or use empty replacement text. Do not reread the source or widen the target scope."
 	switch {
+	case containsString(request.ErrorCodes, pdfPagesContradictRequest):
+		instruction = "The generated pdf.transform pages contradict the page numbers the owner named. pages lists the pages the operation acts on: for delete_pages the pages to remove, for extract_pages the pages to copy, for rotate_pages the pages to rotate. It is never the list of pages that remain. Return one corrected action whose pages are exactly the page numbers the owner named. Do not reread the source."
 	case containsString(request.ErrorCodes, string(app.ToolErrorPPTXLayoutFitConflict)):
 		instruction = "The generated PPTX text failed deterministic layout preflight. Preserve every other valid effective mutation and shorten the overflowing replacement. If that optional update cannot fit, omit the entire update object; never return empty text or unchanged current_text. Keep the same slide and operation, and return one corrected action against the same projection. Do not reread, widen scope, reduce font size, or bypass layout validation."
 	case containsString(request.ErrorCodes, "cosmetic_only_change"):

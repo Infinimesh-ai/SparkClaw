@@ -92,10 +92,15 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedWeatherFailureSummary(calls); ok {
 		return grounded, strategyWeatherFailure
 	}
+	if owner := strings.TrimSpace(fallback); isOwnerIncompleteAnswer(owner) {
+		// Already explained with the workflow's own reason; a tool-level
+		// sentence would only be vaguer.
+		return owner, strategyExplicitFailure
+	}
 	if grounded, ok := groundedFailureSummary(goal, calls); ok {
 		return grounded, strategyExplicitFailure
 	}
-	if grounded, ok := groundedDocumentPendingApprovalSummary(calls); ok {
+	if grounded, ok := groundedDocumentPendingApprovalSummary(goal, calls); ok {
 		return grounded, strategyGroundedResult
 	}
 	if grounded, ok := groundedWeatherCardSummary(calls); ok {
@@ -206,18 +211,7 @@ func groundedFailureSummary(goal string, calls []app.ToolCall) (string, bool) {
 	if !isActionOrModificationGoal(goal) && !hasNonReadFailedTool(failed) {
 		return "", false
 	}
-	last := failed[len(failed)-1]
-	lines := []string{blockedAnswerTaskIncomplete + "。"}
-	if last.Tool != "" {
-		lines = append(lines, "失败工具："+last.Tool)
-	}
-	if last.Error != "" {
-		lines = append(lines, "原因："+last.Error)
-	}
-	if hint := failureNextStepHint(goal, last); hint != "" {
-		lines = append(lines, "建议："+hint)
-	}
-	return strings.Join(lines, "\n"), true
+	return ownerIncomplete(chineseRequest(goal), ownerToolFailureReason(failed[len(failed)-1])), true
 }
 
 func failedToolCalls(calls []app.ToolCall) []app.ToolCall {
@@ -260,20 +254,6 @@ func isReadOnlyEvidenceTool(tool string) bool {
 	}
 }
 
-func failureNextStepHint(goal string, call app.ToolCall) string {
-	lower := strings.ToLower(goal)
-	if call.Tool == "office.replace_text" && strings.Contains(strings.ToLower(call.Error), "file not found") {
-		return "请使用上传后显示的完整 workspace 路径，或先让 SparkClaw 搜索文件并确认目标路径后再修改。"
-	}
-	if call.Tool == "office.replace_text" && strings.Contains(strings.ToLower(call.Error), "not matched") {
-		return "请先读取文档确认原文内容，再给出明确的 find -> replace 文本。"
-	}
-	if containsAny(lower, "行", "row", "删除", "delete") && strings.HasPrefix(call.Tool, "office.") {
-		return "当前 Office 修改工具主要支持明确文本替换，表格整行删除需要后续补充结构化 xlsx 行操作工具。"
-	}
-	return ""
-}
-
 func isActionOrModificationGoal(goal string) bool {
 	lower := strings.ToLower(goal)
 	return containsAny(lower,
@@ -301,6 +281,11 @@ func shouldPreferModelFinal(goal, answer string) bool {
 	return len([]rune(answer)) >= 12 && !isBlockedFinalAnswer(answer)
 }
 
-func pendingApprovalAnswer(call app.ToolCall) string {
-	return "等待审批中。"
+// pendingApprovalAnswer stays in the conversation after the owner decides,
+// so it states the rule rather than a waiting state that later goes stale.
+func pendingApprovalAnswer(goal string) string {
+	if chineseRequest(goal) {
+		return "这项操作需要你确认后才会执行。"
+	}
+	return "This action runs only after you confirm it."
 }

@@ -53,8 +53,11 @@ The Bridge advertises only capabilities implemented by the current Gateway:
 projections over state the Gateway already stores (pending approvals, agent
 runs, unread passive notifications). They create no store entity, ingress, or
 result path of their own. Both are scoped to the principal's own non-hidden
-sessions. `agent.activity.list.v1` takes an optional UTC `date`
-(`YYYY-MM-DD`, default today) and `limit` (default 50, max 200); pending
+sessions. Both take an optional IANA `time_zone` (for example
+`Asia/Shanghai`): "today" then runs from the client's local midnight, and an
+empty zone or one the host cannot load keeps the UTC day.
+`agent.activity.list.v1` also takes an optional `date` (`YYYY-MM-DD` in that
+zone, default today) and `limit` (default 50, max 200); pending
 approvals are always included regardless of day because they stay actionable
 until resolved. Run activity `kind` is an open vocabulary — currently
 `approval_pending`, `run_running`, `run_completed`, `run_failed` — and

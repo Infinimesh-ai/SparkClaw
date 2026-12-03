@@ -69,11 +69,11 @@ func (scheduleManageProfile) RoutingSemantics() workflowRoutingSemantics {
 			Key: "create", ClarifyLabel: workflowClarifyLabel{ZH: "创建一个定时任务", EN: "Create a scheduled task"}, Route: workflowRouteTemplate{Operation: app.RouteOperationCreate},
 			EmbedTexts: []string{
 				"一分钟后提醒我吃饭", "一分钟后告知我吃饭", "下午三点叫我开会", "Remind me to call Alice tomorrow",
-				"半小时后查一下上海天气", "每天早上八点提醒我喝水", "到时候跟我说该出发了",
+				"半小时后查一下上海天气", "每天早上八点提醒我喝水", "到时候跟我说该出发了", "明天下午三点我参加项目复盘", "后天早上八点我要去机场", "周六下午我约了朋友打球",
 			},
-			TreeDescription: "Create a future system-triggered reminder, notification, query, or action when the owner explicitly asks the system to do it later or on a recurring schedule.",
+			TreeDescription: "Create a future system-triggered reminder, notification, query, or action: explicit requests to remind, notify, or act later or on a recurring schedule, and statements of the owner's own plan or appointment at a specific future date or time, which become a reminder for it.",
 			HardNegatives: []string{
-				"一分钟后我会吃饭", "明天下午三点我参加会议", "提醒投递为什么失败", "删除这句话里的提醒两个字", "把喝水提醒改到四点",
+				"提醒投递为什么失败", "删除这句话里的提醒两个字", "把喝水提醒改到四点", "我以后想多运动", "上周一我去体检了",
 			},
 		},
 		{

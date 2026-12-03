@@ -205,7 +205,8 @@ record or resolve durable document identity
   -> reread and verify intended change plus preservation
 ```
 
-DOCX and PPTX use Python high-level libraries, XLSX uses ExcelJS, PDF uses
+DOCX and PPTX use Python high-level libraries, XLSX reads use ExcelJS while
+XLSX edits patch worksheet XML in place (see below), PDF uses
 Python PDF tooling, and text uses the native adapter. Scanned PDF pages are
 rasterized with bounded `pypdfium2`/Pillow resources for the optional OvisOCR2
 adapter. The project does not claim a complete OOXML/PDF object model.
@@ -395,7 +396,9 @@ relationships, package parts, feature classes, and opaque hashes before an edit.
 Tables, charts, conditional formatting, data validation, pivots, slicers,
 external links, connections, embedded objects, custom XML, macros, signatures,
 protection, encryption, calculation chains (`calc_chain`), unknown parts, and
-other unverified features block mutation. Target-sheet insert/delete also block
+other unverified features block mutation. Protection counts only when it locks
+something or carries a password; the empty `<workbookProtection/>` that openpyxl
+writes into every workbook is not protection. Target-sheet insert/delete also block
 when formulas, merged ranges, comments, hyperlinks, or images would require
 unverified anchor/reference rewriting. Reads remain available with explicit
 partial coverage.
@@ -408,6 +411,15 @@ or structural target change is checked. Success returns
 `package_preservation=verified` and the checked feature classes. Any undeclared difference returns
 `preservation_mismatch` and deletes the output copy.
 
+To meet that rule for workbooks not written by ExcelJS (openpyxl exports,
+Excel files), the editor does not re-serialize the workbook. It copies every
+ZIP entry byte for byte and rewrites only the target cells or rows inside the
+evidence-bound worksheet, keeping each cell's style index. New or replaced
+strings are written as inline strings, so `sharedStrings.xml` and the cells of
+other sheets are never touched. Cells in a shared or array formula group are
+not overwritten, and row insertion/deletion is refused for worksheets with
+filters, workbooks with defined names, or rows without explicit references.
+
 ### PDF Transform Boundaries
 
 Each materialized PDF transform receives a strict operation-specific schema.
@@ -416,6 +428,14 @@ of `-270`, `-180`, `-90`, `90`, `180`, or `270`; and `split` rejects page,
 rotation, and input fields. Irrelevant fields and qualifier contradictions fail
 before approval. `merge` is not registered because ordered multi-document
 grounding and multi-parent lineage do not yet exist.
+
+The model-visible `pages` field states what it means for the selected
+operation: the pages to remove (`delete_pages`), to copy (`extract_pages`) or to
+rotate (`rotate_pages`), never the pages that remain. When the request names
+one page group plainly ("第 2 页", "第 1、3 页", "pages 2-4") and says nothing
+about keeping, excluding or counting from the end, `pages` must equal exactly
+those pages: a contradicting action gets one semantic repair and is otherwise
+blocked before approval.
 
 `pptx.update_slide` has two explicit layout policies:
 

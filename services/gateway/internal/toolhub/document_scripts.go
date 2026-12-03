@@ -30,12 +30,6 @@ var pptxAdapterScript string
 //go:embed scripts/pptx_slide/*.py
 var pptxSlideAdapterPackage embed.FS
 
-//go:embed scripts/xlsx_edit.js
-var xlsxAdapterScript string
-
-//go:embed scripts/xlsx_structure.js
-var xlsxStructureAdapterScript string
-
 //go:embed scripts/pdf.py
 var pdfAdapterScript string
 

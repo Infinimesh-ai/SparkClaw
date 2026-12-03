@@ -31,11 +31,11 @@ func (conversationAnswerProfile) RoutingSemantics() workflowRoutingSemantics {
 			Route: workflowRouteTemplate{Operation: app.RouteOperationAnswer},
 			EmbedTexts: []string{
 				"解释一下光合作用", "What is the capital of France?", "你好，很高兴见到你", "为什么天空是蓝色的", "说吃饭",
-				"明天下午三点我参加项目复盘", "我刚吃了布洛芬", "谢谢你的帮助", "帮我把这段话写得更简洁一些", "25 乘以 48 等于多少",
+				"上周一我去体检了", "我刚吃了布洛芬", "谢谢你的帮助", "帮我把这段话写得更简洁一些", "25 乘以 48 等于多少",
 			},
-			TreeDescription: "Answer from general knowledge with no tools: greetings and thanks, stable common knowledge, settled concepts, creative writing, rewriting or reasoning over text the owner supplies, calculations, plain statements such as the owner's own plans or a medicine just taken, and timer notification payloads. It cannot search or act after routing.",
+			TreeDescription: "Answer from general knowledge with no tools: greetings and thanks, stable common knowledge, settled concepts, creative writing, rewriting or reasoning over text the owner supplies, calculations, plain statements about the past or present such as a medicine just taken, wishes with no specific future time, and timer notification payloads. It cannot search or act after routing.",
 			HardNegatives: []string{
-				"查一下今天的金价", "一分钟后提醒我吃饭", "打开这个网址", "读取这个文档", "今天上海天气怎么样",
+				"查一下今天的金价", "一分钟后提醒我吃饭", "打开这个网址", "周五晚上七点我要去看电影", "今天上海天气怎么样",
 				"现在谁是日本首相", "Is HTTP/2 supported by the Python urllib library?", "试用期被辞退能要求什么补偿", "布洛芬属于哪一类药物", "我发烧了吃什么药",
 			},
 		},

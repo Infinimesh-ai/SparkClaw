@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -85,7 +86,14 @@ func TestRealIntentFusionAlphaCalibration(t *testing.T) {
 		tree      treeChannelResult
 	}
 	results := make([]channelScores, len(tests))
-	semaphore := make(chan struct{}, 3)
+	// SPARKCLAW_INTENT_CALIBRATION_CONCURRENCY lowers parallel calls when the
+	// Fast endpoint queues concurrent requests: three in flight have pushed
+	// single ~9s Tree calls past the 30s Tree timeout.
+	concurrency := 3
+	if value, err := strconv.Atoi(os.Getenv("SPARKCLAW_INTENT_CALIBRATION_CONCURRENCY")); err == nil && value > 0 {
+		concurrency = value
+	}
+	semaphore := make(chan struct{}, concurrency)
 	var wait sync.WaitGroup
 	for index, test := range tests {
 		wait.Add(1)

@@ -660,12 +660,48 @@ func xlsxSignaturesDetector(scan xlsxPackageScan) []string {
 func xlsxProtectionDetector(scan xlsxPackageScan) []string {
 	matches := []string{}
 	for name, raw := range scan.parts {
-		if (name == "xl/workbook.xml" && xlsxXMLContainsElement(raw, "workbookProtection")) ||
-			(strings.HasPrefix(name, "xl/worksheets/") && xlsxXMLContainsElement(raw, "sheetProtection")) {
+		if (name == "xl/workbook.xml" && xlsxXMLContainsActiveProtection(raw, "workbookProtection", xlsxWorkbookProtectionLocks)) ||
+			(strings.HasPrefix(name, "xl/worksheets/") && xlsxXMLContainsActiveProtection(raw, "sheetProtection", xlsxSheetProtectionLocks)) {
 			matches = append(matches, name)
 		}
 	}
 	return matches
+}
+
+// A protection element protects nothing unless it turns a lock on or carries
+// a password: openpyxl writes an empty <workbookProtection/> into every
+// workbook it saves, and Excel itself only treats the attributes below as
+// active (ECMA-376 Part 1, 18.2.29 and 18.3.1.85).
+var (
+	xlsxWorkbookProtectionLocks = []string{"lockStructure", "lockWindows", "lockRevision"}
+	xlsxSheetProtectionLocks    = []string{"sheet"}
+)
+
+func xlsxXMLContainsActiveProtection(raw []byte, localName string, locks []string) bool {
+	decoder := xml.NewDecoder(bytes.NewReader(raw))
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		start, ok := token.(xml.StartElement)
+		if !ok || start.Name.Local != localName {
+			continue
+		}
+		for _, attribute := range start.Attr {
+			key := attribute.Name.Local
+			value := strings.TrimSpace(attribute.Value)
+			lowerKey := strings.ToLower(key)
+			if (strings.Contains(lowerKey, "password") || strings.Contains(lowerKey, "hashvalue")) && value != "" {
+				return true
+			}
+			for _, lock := range locks {
+				if key == lock && (value == "1" || strings.EqualFold(value, "true")) {
+					return true
+				}
+			}
+		}
+	}
 }
 
 func xlsxEncryptionDetector(scan xlsxPackageScan) []string {

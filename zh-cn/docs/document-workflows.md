@@ -158,7 +158,8 @@ representation 刻意不属于 `DocumentRecord`：它们可以不完整、作为
   -> 重新读取并校验目标修改与保真
 ```
 
-DOCX/PPTX 使用 Python high-level library，XLSX 使用 ExcelJS，PDF 使用 Python PDF tooling，
+DOCX/PPTX 使用 Python high-level library，XLSX 读取使用 ExcelJS、编辑则在原位修补 worksheet XML
+（见下文），PDF 使用 Python PDF tooling，
 文本使用 native adapter。扫描 PDF 页会通过有界 `pypdfium2`/Pillow 资源栅格化并交给
 可选 OvisOCR2 adapter。项目不声明拥有完整 OOXML/PDF object model。
 
@@ -297,7 +298,8 @@ XLSX 修改还受 package gate 约束。OOXML inspector 会在编辑前校验 co
 package part、feature class 和 opaque hash。table、chart、conditional formatting、data
 validation、pivot、slicer、external link、connection、embedded object、custom XML、macro、
 signature、protection、encryption、calculation chain（`calc_chain`）、unknown part 和其他未
-验证特性会阻断修改。目标 sheet 的 insert/delete 在 formula、merged range、comment、
+验证特性会阻断修改。protection 只有在确实开启锁定或带密码时才算数；openpyxl 写入每个工作簿的
+空 `<workbookProtection/>` 不算保护。目标 sheet 的 insert/delete 在 formula、merged range、comment、
 hyperlink 或 image 需要未经验证的锚点/引用重写时也会阻断；读取仍可执行，并明确报告
 partial coverage。
 
@@ -307,12 +309,23 @@ opaque part 必须保持 hash。输出会重新读取并校验类型化或结构
 `package_preservation=verified` 和已检查 feature class。任何未声明差异返回
 `preservation_mismatch` 并删除输出副本。
 
+为了让不是由 ExcelJS 写出的工作簿（openpyxl 导出、Excel 保存的文件）也能满足这条规则，编辑器
+不会重新序列化整个工作簿：除证据绑定 worksheet 外，每个 ZIP entry 都逐字节复制；在该 worksheet
+内只重写目标单元格或行，并保留每个单元格的 style 索引。新写入或替换的字符串使用 inline string，
+因此 `sharedStrings.xml` 和其他 sheet 的单元格不会被改动。共享公式或数组公式组内的单元格不会被
+覆盖；带筛选的 worksheet、带 defined name 的工作簿或缺少显式引用的行不允许插入/删除行。
+
 ### PDF Transform 边界
 
 每个物化的 PDF transform 都使用 strict operation-specific schema。页码数组必须非空、
 唯一、为从 1 开始的正整数；rotation 只能是 `-270`、`-180`、`-90`、`90`、`180`
 或 `270`；`split` 拒绝 page、rotation 和 input 字段。无关字段与 qualifier 冲突会在
 审批前失败。由于尚无有序多文档 grounding 和多 parent lineage，`merge` 不注册。
+
+模型可见的 `pages` 字段会说明它对所选 operation 的含义：`delete_pages` 是要删除的页，
+`extract_pages` 是要复制的页，`rotate_pages` 是要旋转的页，永远不是删除后剩下的页。请求明确
+只给出一组页码（“第 2 页”“第 1、3 页”“pages 2-4”），且没有“保留/除了/最后”等语义时，
+`pages` 必须恰好等于这些页；矛盾的 action 会得到一次 semantic repair，仍矛盾则在审批前阻断。
 
 `pptx.update_slide` 有两个显式 layout policy：
 

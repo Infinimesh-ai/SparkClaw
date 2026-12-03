@@ -1,0 +1,301 @@
+/* One spacing scale for the client's conversation, settings and module sidebars.
+   Tokens also reach the conversation menu, which is portalled to body. */
+body:has(.clientWindow) {
+  --sidebar-font-size: var(--client-sidebar-size, var(--client-sidebar-default-size, 13px));
+  --sidebar-line-height: max(20px, calc(var(--sidebar-font-size) + 6px));
+  --sidebar-icon-size: calc(var(--sidebar-font-size) - 1px);
+  --sidebar-icon-gap: 8px;
+  --sidebar-item-gap: 4px;
+  --sidebar-group-gap: 16px;
+  --sidebar-row-padding: 8px;
+  --sidebar-row-height: 36px;
+  --sidebar-action-size: 32px;
+  --sidebar-row-radius: 8px;
+  --sidebar-panel-radius: 12px;
+}
+html[data-text-size="small"] body:has(.clientWindow) { --client-sidebar-default-size: 12px; }
+html[data-text-size="large"] body:has(.clientWindow) { --client-sidebar-default-size: 14px; }
+
+html:root .clientWindow .workbench.glassWorkbench :is(.sidebar, .settingsPageSidebar) {
+  padding: var(--sidebar-group-gap) var(--sidebar-row-padding);
+}
+.clientWindow .sidebar .brandRow {
+  padding: 0 var(--sidebar-row-padding);
+  margin-bottom: var(--sidebar-group-gap);
+}
+html:root .clientWindow .workbench.glassWorkbench .sidebar > :is(.sidebarNewConversation, .sidebarScheduleLink) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sidebar-icon-gap);
+  margin: 0;
+  color: var(--ui-ink);
+  font-size: var(--sidebar-font-size);
+  font-weight: 400;
+  line-height: var(--sidebar-line-height);
+}
+html:root .clientWindow .workbench.glassWorkbench .sidebar > .sidebarNewConversation:has(+ .sidebarScheduleLink) {
+  margin-bottom: var(--sidebar-item-gap);
+}
+html:root .clientWindow .workbench.glassWorkbench .sidebar > :is(.sidebarNewConversation, .sidebarScheduleLink) > span {
+  font: inherit;
+  color: inherit;
+}
+html:root .clientWindow .workbench.glassWorkbench .sidebar > :is(.sidebarNewConversation, .sidebarScheduleLink) > svg {
+  flex: none;
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+  margin: 0;
+  color: inherit;
+  stroke-width: 1px;
+}
+html:root .clientWindow .workbench.glassWorkbench .sidebar .conversationListHeader {
+  font-size: var(--sidebar-font-size);
+  line-height: var(--sidebar-line-height);
+}
+
+/* Conversation rows in the manner of Codex: a plain title that fades out at
+   the row's edge instead of an ellipsis. Hovering shows the row actions and
+   scrolls a long title once to its end; a right click opens the same menu at
+   the pointer. */
+.clientWindow .sidebar .sidebarNewConversation {
+  min-height: var(--sidebar-row-height);
+  padding: var(--sidebar-row-padding);
+  border: 0;
+  border-radius: var(--sidebar-row-radius);
+  background: transparent;
+  box-shadow: none;
+}
+.clientWindow .sidebar .sidebarNewConversation:hover:not(:disabled) { background: var(--client-row-hover); box-shadow: none; }
+.clientWindow .sidebar .conversationListHeader { align-items: center; min-height: var(--sidebar-action-size); margin-block: var(--sidebar-group-gap) var(--sidebar-item-gap); padding: 0 var(--sidebar-item-gap) 0 var(--sidebar-row-padding); line-height: var(--sidebar-line-height); }
+.clientWindow .sidebar .conversationListActions { display: flex; align-items: center; gap: var(--sidebar-item-gap); }
+.clientWindow .workbench.glassWorkbench .sidebar .conversationHeaderButton {
+  display: grid;
+  place-items: center;
+  width: var(--sidebar-action-size);
+  min-width: var(--sidebar-action-size);
+  height: var(--sidebar-action-size);
+  min-height: var(--sidebar-action-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--sidebar-row-radius);
+  background: transparent;
+  box-shadow: none;
+}
+.clientWindow .workbench.glassWorkbench .sidebar .conversationHeaderButton:hover:not(:disabled) { background: var(--client-row-hover); }
+.clientWindow .workbench.glassWorkbench .sidebar .conversationHeaderButton > svg { width: var(--sidebar-icon-size); height: var(--sidebar-icon-size); }
+/* Schedule sits under New conversation as a row of the same kind. */
+.clientWindow .workbench.glassWorkbench .sidebar > .sidebarScheduleLink {
+  min-height: var(--sidebar-row-height);
+  margin: 0;
+  padding: var(--sidebar-row-padding);
+  border: 0;
+  border-radius: var(--sidebar-row-radius);
+  background: transparent;
+  box-shadow: none;
+}
+.clientWindow .workbench.glassWorkbench .sidebar > .sidebarScheduleLink:hover:not(:disabled) { background: var(--client-row-hover); }
+.clientWindow .workbench.glassWorkbench .sidebar > .sidebarScheduleLink[aria-current="page"] { background: var(--client-row-active); }
+.clientWindow .sidebar .sessionList { flex-direction: column; gap: var(--sidebar-item-gap); padding: 0; overflow-x: hidden; overflow-y: auto; }
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem {
+  position: relative;
+  display: block;
+  min-height: var(--sidebar-row-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--sidebar-row-radius);
+  color: var(--ui-ink);
+  background: transparent;
+  box-shadow: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  transition: background 120ms ease;
+}
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem:where(:hover, :has(.sessionMenuTrigger[aria-expanded="true"])) { background: var(--client-row-hover); }
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem.active { background: var(--client-row-active); box-shadow: none; }
+.clientWindow .workbench.glassWorkbench .sidebar .sessionSelect {
+  display: flex;
+  align-items: center;
+  gap: var(--sidebar-icon-gap);
+  width: 100%;
+  min-height: var(--sidebar-row-height);
+  padding: var(--sidebar-row-padding);
+  border-radius: inherit;
+}
+.clientWindow .workbench.glassWorkbench .sidebar .sessionSelect::before { display: none; }
+html:root .clientWindow .workbench.glassWorkbench .sidebar .sessionSelect .sessionTitle,
+html:root .clientWindow .workbench.glassWorkbench .sidebar .sessionItem.active .sessionTitle {
+  flex: 1 1 auto;
+  color: var(--ui-ink);
+  font-size: var(--sidebar-font-size);
+  font-weight: 400;
+  line-height: var(--sidebar-line-height);
+}
+@property --session-title-fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --session-title-fade-right { syntax: "<length>"; inherits: false; initial-value: 20px; }
+html:root .clientWindow .workbench.glassWorkbench .sidebar .sessionSelect .sessionTitle {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--session-title-fade-left), #000 calc(100% - var(--session-title-fade-right)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--session-title-fade-left), #000 calc(100% - var(--session-title-fade-right)), transparent 100%);
+  transition: --session-title-fade-left 200ms ease, --session-title-fade-right 200ms ease;
+}
+html:root .clientWindow .workbench.glassWorkbench .sidebar .sessionSelect .sessionTitle .sessionTitleText {
+  display: inline-block;
+  max-width: none;
+  overflow: visible;
+  transform: translateX(0);
+  transition: transform 240ms ease;
+  font: inherit;
+}
+/* While a long title scrolls both edges fade; the trailing fade lifts only
+   once its end has arrived, so the last characters read in full. */
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem:is(:hover, :has(:focus-visible)) .sessionTitle[data-overflowing] {
+  --session-title-fade-left: 20px;
+  --session-title-fade-right: 0px;
+  transition: --session-title-fade-left 200ms linear 300ms,
+    --session-title-fade-right 200ms linear calc(300ms + var(--session-title-duration, 2s));
+}
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem:is(:hover, :has(:focus-visible)) .sessionTitle[data-overflowing] .sessionTitleText {
+  transform: translateX(var(--session-title-shift, 0px));
+  transition: transform var(--session-title-duration, 2s) linear 300ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clientWindow .workbench.glassWorkbench .sidebar .sessionItem .sessionTitle[data-overflowing] { --session-title-fade-left: 0px; --session-title-fade-right: 20px; }
+  .clientWindow .workbench.glassWorkbench .sidebar .sessionItem .sessionTitle[data-overflowing] .sessionTitleText { transform: none; transition: none; }
+}
+.clientWindow .workbench.glassWorkbench .sidebar .sessionActions {
+  position: absolute;
+  inset: 0 var(--sidebar-item-gap) 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sidebar-item-gap);
+  opacity: 0;
+  pointer-events: none;
+}
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem:is(:hover, :has(:focus-visible), :has(.sessionMenuTrigger[aria-expanded="true"])) .sessionActions { opacity: 1; pointer-events: auto; }
+.clientWindow .workbench.glassWorkbench .sidebar .sessionItem:is(:hover, :has(:focus-visible), :has(.sessionMenuTrigger[aria-expanded="true"])) .sessionSelect { padding-right: calc(2 * var(--sidebar-action-size) + 3 * var(--sidebar-item-gap)); }
+.clientWindow .sidebar :is(.sessionArchiveTrigger, .sessionMenuTrigger) { width: var(--sidebar-action-size); min-width: var(--sidebar-action-size); height: var(--sidebar-action-size); border-radius: var(--sidebar-row-radius); }
+
+.clientWindow .workbench.glassWorkbench .sidebar :is(.sessionArchiveTrigger, .sessionMenuTrigger) > svg {
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+}
+.clientWindow .sidebar .sessionRenameForm {
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--sidebar-action-size));
+  align-items: center;
+  gap: var(--sidebar-item-gap);
+  min-height: var(--sidebar-row-height);
+}
+.clientWindow .sidebar .sessionRenameForm input {
+  height: auto;
+  min-height: var(--sidebar-row-height);
+  padding: calc(var(--sidebar-row-padding) - 1px) var(--sidebar-row-padding);
+  border-radius: var(--sidebar-row-radius);
+  font-size: var(--sidebar-font-size);
+  line-height: var(--sidebar-line-height);
+}
+.clientWindow .sidebar .sessionRenameForm .miniIconButton {
+  width: var(--sidebar-action-size);
+  min-width: var(--sidebar-action-size);
+  height: var(--sidebar-action-size);
+  min-height: var(--sidebar-action-size);
+  border-radius: var(--sidebar-row-radius);
+}
+
+/* Footer and its popup keep the same row geometry as the navigation. */
+.clientWindow .workbench.glassWorkbench .sidebarFooter {
+  gap: var(--sidebar-item-gap);
+  margin-top: var(--sidebar-group-gap);
+  padding-top: var(--sidebar-row-padding);
+}
+.clientWindow .workbench.glassWorkbench .sidebarAccountTrigger {
+  grid-template-columns: 28px minmax(0, 1fr) var(--sidebar-icon-size);
+  gap: var(--sidebar-icon-gap);
+  min-height: 56px;
+  padding: var(--sidebar-row-padding);
+  border-radius: var(--sidebar-row-radius);
+}
+.clientWindow .workbench.glassWorkbench .sidebarAccountIdentity strong {
+  font-size: var(--sidebar-font-size);
+  line-height: var(--sidebar-line-height);
+}
+.clientWindow .workbench.glassWorkbench .sidebarAccountIdentity small {
+  font-size: calc(var(--sidebar-font-size) - 1px);
+  line-height: 16px;
+}
+.clientWindow .workbench.glassWorkbench .sidebarAccountSummary {
+  gap: var(--sidebar-icon-gap);
+  margin-bottom: var(--sidebar-item-gap);
+  padding: var(--sidebar-row-padding);
+}
+.clientWindow .workbench.glassWorkbench .sidebarAccountMenu,
+body:has(.clientWindow) > .sessionMenu {
+  display: grid;
+  gap: var(--sidebar-item-gap);
+  padding: var(--sidebar-item-gap);
+  border-radius: var(--sidebar-panel-radius);
+}
+.clientWindow .workbench.glassWorkbench .sidebarAccountMenuItem,
+body:has(.clientWindow) > .sessionMenu .sessionMenuItem {
+  gap: var(--sidebar-icon-gap);
+  min-height: var(--sidebar-row-height);
+  padding: var(--sidebar-row-padding);
+  border-radius: var(--sidebar-row-radius);
+  font-size: var(--sidebar-font-size);
+  line-height: var(--sidebar-line-height);
+}
+.clientWindow .workbench.glassWorkbench :is(.sidebarAccountTrigger, .sidebarAccountMenuItem, .workspaceAvatar) > svg,
+body:has(.clientWindow) > .sessionMenu .sessionMenuItem > svg {
+  flex: none;
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+}
+
+/* Settings and module navigation use the same insets and spacing scale. */
+.clientWindow .workbench.glassWorkbench :is(.settingsPageBack, .settingsPageSearch, .settingsPageNavigation button, .medicineCategory) {
+  flex-shrink: 0;
+  gap: var(--sidebar-icon-gap);
+  min-height: var(--sidebar-row-height);
+  padding: var(--sidebar-row-padding);
+  border-radius: var(--sidebar-row-radius);
+  font-size: var(--sidebar-font-size);
+  line-height: var(--sidebar-line-height);
+}
+.clientWindow .workbench.glassWorkbench .settingsPageSearch {
+  grid-template-columns: var(--sidebar-icon-size) minmax(0, 1fr);
+  margin-block: var(--sidebar-group-gap);
+}
+.clientWindow .workbench.glassWorkbench .settingsPageSearch input { font: inherit; }
+.clientWindow .workbench.glassWorkbench .settingsPageNavigation { gap: var(--sidebar-group-gap); }
+.clientWindow .workbench.glassWorkbench .settingsPageNavigationGroup,
+.clientWindow .workbench.glassWorkbench .medicineCategoryList { gap: var(--sidebar-item-gap); }
+.clientWindow .workbench.glassWorkbench .settingsPageGroupLabel {
+  padding: 0 var(--sidebar-row-padding) var(--sidebar-item-gap);
+  font-size: var(--sidebar-font-size);
+  line-height: var(--sidebar-line-height);
+}
+.clientWindow .workbench.glassWorkbench .settingsPageNavigation button {
+  grid-template-columns: var(--sidebar-icon-size) minmax(0, 1fr) auto;
+  margin: 0;
+}
+.clientWindow .workbench.glassWorkbench :is(.settingsPageSearch, .settingsPageNavigation button) {
+  /* Include the existing one-pixel border in the shared vertical inset. */
+  padding-block: calc(var(--sidebar-row-padding) - 1px);
+}
+.clientWindow .workbench.glassWorkbench :is(.settingsPageBack, .settingsPageSearch, .settingsPageNavigation button) > svg {
+  flex: none;
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+}
+
+@media (hover: none), (pointer: coarse) {
+  body:has(.clientWindow) { --sidebar-row-height: 44px; --sidebar-action-size: 44px; }
+  .clientWindow .workbench.glassWorkbench .sidebar .sessionActions { opacity: 1; pointer-events: auto; }
+  .clientWindow .workbench.glassWorkbench .sidebar .sessionSelect { padding-right: calc(2 * var(--sidebar-action-size) + 3 * var(--sidebar-item-gap)); }
+}
+

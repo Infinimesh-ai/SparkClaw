@@ -172,3 +172,84 @@ func TestActivityKindCoversRuntimeRunStates(t *testing.T) {
 		t.Errorf("padded state bucketed as %q", kind)
 	}
 }
+
+// TestProjectionDayFollowsClientTimeZone pins "today" to the phone's local
+// midnight. 08:30 in Shanghai is 00:30 UTC, so a run finished at 07:00 local
+// belongs to today in Shanghai but to yesterday in UTC.
+func TestProjectionDayFollowsClientTimeZone(t *testing.T) {
+	st := store.NewMemoryStore()
+	adapter := NewGatewayAdapter(st, func() AgentRuntime { return &adapterRuntime{started: make(chan struct{}, 1)} })
+	principal := Principal{OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}
+	ctx := context.Background()
+	session, err := st.CreateSession(ctx, "Time zone fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 23, 0, 30, 0, 0, time.UTC)
+	morning := time.Date(2026, 11, 22, 23, 0, 0, 0, time.UTC)   // 07:00 Shanghai, 23 Nov
+	lastNight := time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) // 23:00 Shanghai, 22 Nov
+	for _, run := range []app.AgentRun{
+		{ID: "run_morning", SessionID: session.ID, State: "completed", StartedAt: morning.Add(-time.Minute), CompletedAt: &morning, Summary: "早上完成"},
+		{ID: "run_last_night", SessionID: session.ID, State: "completed", StartedAt: lastNight.Add(-time.Minute), CompletedAt: &lastNight, Summary: "昨晚完成"},
+	} {
+		if _, err := st.SaveRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	daily := func(zone string) string {
+		t.Helper()
+		response := adapter.snapshot(ctx, validRequest(TypeSnapshotGet, "req-tz", "endpoint-app", "", "", SnapshotPayload{TimeZone: zone}), principal, now)
+		if response.Status != "ok" {
+			t.Fatalf("snapshot(%q) failed: %#v", zone, response)
+		}
+		raw, _ := json.Marshal(response.Result)
+		var result struct {
+			Cards []SnapshotCard `json:"cards"`
+		}
+		_ = json.Unmarshal(raw, &result)
+		for _, card := range result.Cards {
+			if card.ID == "runs-today" {
+				return card.Summary
+			}
+		}
+		return ""
+	}
+	if got := daily("Asia/Shanghai"); got != "今天完成 1 项" {
+		t.Fatalf("Shanghai daily summary = %q", got)
+	}
+	if got := daily(""); got != "" {
+		t.Fatalf("UTC daily summary = %q, want none (both runs were yesterday in UTC)", got)
+	}
+	if got := daily("Not/AZone"); got != "" {
+		t.Fatalf("unknown zone should keep the UTC day, got %q", got)
+	}
+
+	activities := func(payload ActivityListPayload) (string, []string) {
+		t.Helper()
+		response := adapter.listActivities(ctx, validRequest(TypeActivityList, "req-tz-act", "endpoint-app", "", "", payload), principal, now)
+		if response.Status != "ok" {
+			t.Fatalf("activity list failed: %#v", response)
+		}
+		raw, _ := json.Marshal(response.Result)
+		var result struct {
+			Date       string         `json:"date"`
+			Activities []ActivityView `json:"activities"`
+		}
+		_ = json.Unmarshal(raw, &result)
+		var ids []string
+		for _, activity := range result.Activities {
+			ids = append(ids, activity.ID)
+		}
+		return result.Date, ids
+	}
+	if date, ids := activities(ActivityListPayload{TimeZone: "Asia/Shanghai"}); date != "2026-11-23" || len(ids) != 1 || ids[0] != "run-run_morning" {
+		t.Fatalf("Shanghai today = %s %v", date, ids)
+	}
+	if date, ids := activities(ActivityListPayload{TimeZone: "Asia/Shanghai", Date: "2026-11-22"}); date != "2026-11-22" || len(ids) != 1 || ids[0] != "run-run_last_night" {
+		t.Fatalf("Shanghai 22 Nov = %s %v", date, ids)
+	}
+	if date, ids := activities(ActivityListPayload{}); date != "2026-11-23" || len(ids) != 0 {
+		t.Fatalf("UTC today = %s %v", date, ids)
+	}
+}

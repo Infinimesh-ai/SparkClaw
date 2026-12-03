@@ -5,6 +5,7 @@
 //	link-probe join -state FILE -credential TEXT [-class phone] [-name NAME]
 //	link-probe chat -state FILE -text "..." [-lan=false] [-session ID]
 //	link-probe sync -state FILE
+//	link-probe projection -state FILE [-tz Asia/Shanghai]
 package main
 
 import (
@@ -45,6 +46,7 @@ func main() {
 	text := fs.String("text", "你好", "message to send")
 	session := fs.String("session", "", "existing conversation id")
 	lan := fs.Bool("lan", true, "allow the LAN path")
+	tz := fs.String("tz", "Asia/Shanghai", "client time zone for projection")
 	_ = fs.Parse(os.Args[2:])
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -58,7 +60,7 @@ func main() {
 		raw, _ := json.MarshalIndent(st, "", " ")
 		check(os.WriteFile(*path, raw, 0o600))
 		fmt.Printf("joined %s as %s; host %v; grant %v\n", m.DomainID, dev.Identity.DeviceID, m.Host != nil, m.Grant != nil)
-	case "chat", "sync", "delete":
+	case "chat", "sync", "delete", "projection":
 		var st state
 		raw, err := os.ReadFile(*path)
 		check(err)
@@ -102,6 +104,26 @@ func main() {
 					check(c.Request(ctx, contract.OpSessionDelete, contract.SessionRef{SessionID: id}, nil))
 					fmt.Println("deleted", id)
 				}
+			}
+			return
+		}
+		if cmd == "projection" {
+			// The phone home screen: today cards and the activity feed.
+			// An empty -tz omits time_zone, as older phones do.
+			snapshot, activity := map[string]any{}, map[string]any{"limit": 100}
+			if *tz != "" {
+				snapshot["time_zone"], activity["time_zone"] = *tz, *tz
+			}
+			for _, call := range []struct {
+				op     string
+				params map[string]any
+			}{
+				{contract.OpProjectionSnapshot, snapshot},
+				{contract.OpProjectionActivity, activity},
+			} {
+				var out json.RawMessage
+				check(c.Request(ctx, call.op, call.params, &out))
+				fmt.Printf("%s: %s\n", call.op, out)
 			}
 			return
 		}

@@ -8,8 +8,9 @@ import { DesktopLoginGate } from "./desktop/DesktopLoginGate";
 import { ConfirmationProvider } from "./components/confirmation";
 import { ClientWindow } from "./components/clientWindow";
 import "./styles/app.css";
-// The client title bar overrides the shared surfaces, so it loads last.
+// Client geometry overrides the shared workbench surfaces.
 import "./styles/client-window.css";
+import "./styles/client-sidebar.css";
 
 const workbench = <ConfirmationProvider><DesktopLoginGate>{clientStore() ? <LocalWorkbench /> : <App />}</DesktopLoginGate></ConfirmationProvider>;
 

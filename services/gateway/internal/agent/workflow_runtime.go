@@ -784,13 +784,13 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		switch {
 		case storedRun.Workflow.Status == app.WorkflowStatusRunning && latest.BrowserLoginBlock == nil && len(latest.Approvals) == 0:
 			latest.Completed = false
-			latest.FinalAnswer = "The workflow stopped before its completion rule was satisfied."
+			latest.FinalAnswer = ownerIncomplete(chineseRequest(content), blockedReasonFallback)
 			if message := documentScopedReadMessage(storedRun.Workflow, content); message != "" {
 				latest.FinalAnswer = message
 			}
 		case storedRun.Workflow.Status == app.WorkflowStatusBlocked && strings.TrimSpace(latest.FinalAnswer) == "":
 			latest.Completed = false
-			latest.FinalAnswer = ownerBlockedWorkflowMessage(storedRun.Workflow, content)
+			latest.FinalAnswer = ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls)
 			if documentCanPresentPartialEvidence(storedRun, allCalls) {
 				chat, answer, err := r.synthesizeWorkflowFinalAnswer(ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations), documentWorkflowModelLane, nil)
 				if err == nil && strings.TrimSpace(answer) != "" {
@@ -1132,25 +1132,6 @@ func (r Runtime) workflowFinalEvidenceInputs(ctx context.Context, run app.AgentR
 
 func workflowFinalEvidence(calls []app.ToolCall, observations []string) []string {
 	return buildWorkflowFinalEvidenceProjection(app.AgentRun{}, calls, observations, nil).Evidence
-}
-
-func workflowBlockedMessage(state *app.WorkflowState) string {
-	reason := "required evidence is unavailable"
-	for _, nodeID := range state.ActiveNodeIDs {
-		if assessment := state.Nodes[nodeID].LastAssessment; assessment != nil && assessment.ReasonCode != "" {
-			reason = strings.ReplaceAll(assessment.ReasonCode, "_", " ")
-			break
-		}
-	}
-	if reason == "required evidence is unavailable" {
-		for _, node := range state.Nodes {
-			if node.LastAssessment != nil && node.LastAssessment.ReasonCode != "" {
-				reason = strings.ReplaceAll(node.LastAssessment.ReasonCode, "_", " ")
-				break
-			}
-		}
-	}
-	return "The workflow is blocked: " + reason + "."
 }
 
 func (r Runtime) auditWorkflowOutcome(ctx context.Context, run app.AgentRun, outcome app.ToolOutcome, assessment app.NodeAssessment, transitioned bool, transitionErr error) {

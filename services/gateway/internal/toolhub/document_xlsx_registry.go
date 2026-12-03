@@ -20,8 +20,8 @@ func xlsxDocumentFormatProvider() documentFormatProvider {
 		ToolName: "office.replace_text", Summary: "Replace bounded text and write an Office output copy.",
 		BuildTargets: exactTextTargets,
 		Editor: document.EditorFunc(func(ctx context.Context, request document.ApplyRequest) (document.ApplyResult, error) {
-			return applyOfficeReplacement(ctx, request, func(ctx context.Context, adapterRequest map[string]any) (map[string]any, error) {
-				return runNodeAdapter(ctx, xlsxAdapterScript, adapterRequest)
+			return applyOfficeReplacement(ctx, request, func(_ context.Context, adapterRequest map[string]any) (map[string]any, error) {
+				return patchXLSXReplaceText(adapterRequest)
 			})
 		}),
 		ProjectResult: projectReplacementResult, SuccessStatus: "office_version_written",

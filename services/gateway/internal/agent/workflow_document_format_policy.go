@@ -518,7 +518,12 @@ func pdfAgentDocumentPolicy() agentDocumentFormatPolicy {
 		app.DocumentOperationRotatePages,
 		app.DocumentOperationSplit,
 	} {
-		operations[operation] = agentDocumentOperationPolicy{}
+		operation := operation
+		operations[operation] = agentDocumentOperationPolicy{
+			ValidateEvidence: func(ctx context.Context, runtime Runtime, run app.AgentRun, _ string, args map[string]any) error {
+				return runtime.validatePDFTransformEvidence(ctx, run, operation, args)
+			},
+		}
 	}
 	return agentDocumentFormatPolicy{
 		Format: app.DocumentFormatPDF, RouteOperations: []app.RouteOperation{app.RouteOperationTransform},

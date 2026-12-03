@@ -39,9 +39,39 @@ const (
 )
 
 type ActivityListPayload struct {
-	// Date selects the activity day (UTC, "2006-01-02"); empty means today.
+	// Date selects the activity day ("2006-01-02") in TimeZone; empty means today.
 	Date  string `json:"date,omitempty"`
 	Limit int    `json:"limit,omitempty"`
+	// TimeZone is the client's IANA zone (for example "Asia/Shanghai"). The
+	// day runs from local midnight to local midnight in it; empty or a zone
+	// this host cannot load keeps the UTC day.
+	TimeZone string `json:"time_zone,omitempty"`
+}
+
+// SnapshotPayload carries the same optional TimeZone as ActivityListPayload,
+// so "today" on the home screen starts at the phone's local midnight.
+type SnapshotPayload struct {
+	TimeZone string `json:"time_zone,omitempty"`
+}
+
+// projectionLocation resolves the client's zone. A zone the host cannot load
+// keeps UTC rather than failing the home screen.
+func projectionLocation(name string) *time.Location {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return time.UTC
+	}
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+	return location
+}
+
+// projectionDay returns the start of the local day containing now.
+func projectionDay(now time.Time, location *time.Location) time.Time {
+	local := now.In(location)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, location)
 }
 
 type ActivityView struct {
@@ -130,13 +160,14 @@ func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, princi
 	if err := DecodePayload(req.Payload, &payload); err != nil {
 		return newResponse(req, "error", nil, nil, bridgeError(CodeInvalidRequest, err.Error(), false), now)
 	}
-	day := now.UTC().Truncate(24 * time.Hour)
+	location := projectionLocation(payload.TimeZone)
+	day := projectionDay(now, location)
 	if strings.TrimSpace(payload.Date) != "" {
-		parsed, err := time.Parse("2006-01-02", payload.Date)
+		parsed, err := time.ParseInLocation("2006-01-02", payload.Date, location)
 		if err != nil {
 			return newResponse(req, "error", nil, nil, bridgeError(CodeInvalidRequest, "date must be YYYY-MM-DD", false), now)
 		}
-		day = parsed.UTC()
+		day = parsed
 	}
 	limit := payload.Limit
 	if limit <= 0 {
@@ -145,7 +176,7 @@ func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, princi
 	if limit > activityListMaxLimit {
 		limit = activityListMaxLimit
 	}
-	dayEnd := day.Add(24 * time.Hour)
+	dayEnd := day.AddDate(0, 0, 1)
 
 	visible, err := a.visibleSessionIDs(ctx, principal)
 	if err != nil {
@@ -220,14 +251,15 @@ func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, princi
 }
 
 func (a *GatewayAdapter) snapshot(ctx context.Context, req Request, principal Principal, now time.Time) Response {
-	if err := DecodePayload(req.Payload, &struct{}{}); err != nil {
+	var payload SnapshotPayload
+	if err := DecodePayload(req.Payload, &payload); err != nil {
 		return newResponse(req, "error", nil, nil, bridgeError(CodeInvalidRequest, err.Error(), false), now)
 	}
 	visible, err := a.visibleSessionIDs(ctx, principal)
 	if err != nil {
 		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "sessions are temporarily unavailable", true), now)
 	}
-	day := now.UTC().Truncate(24 * time.Hour)
+	day := projectionDay(now, projectionLocation(payload.TimeZone))
 	cards := make([]SnapshotCard, 0)
 
 	pendingApprovals := 0
@@ -268,11 +300,11 @@ func (a *GatewayAdapter) snapshot(ctx context.Context, req Request, principal Pr
 					latestRunning = run.Summary
 				}
 			case ActivityKindRunCompleted:
-				if run.CompletedAt != nil && !run.CompletedAt.UTC().Before(day) {
+				if run.CompletedAt != nil && !run.CompletedAt.Before(day) {
 					completed++
 				}
 			case ActivityKindRunFailed:
-				if run.CompletedAt != nil && !run.CompletedAt.UTC().Before(day) {
+				if run.CompletedAt != nil && !run.CompletedAt.Before(day) {
 					failed++
 				}
 			}

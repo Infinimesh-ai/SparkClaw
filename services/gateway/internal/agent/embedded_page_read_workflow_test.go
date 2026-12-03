@@ -63,11 +63,11 @@ func TestEmbeddedPageReadPreservesNavigationFailureAndRejectsDifferentFinalRoute
 		finalURL string
 		want     string
 	}{
-		{"dns", app.ToolErrorBrowserDNSResolutionFailed, "", "browser dns resolution failed"},
-		{"native_load", app.ToolErrorBrowserNavigationFailed, "", "browser navigation failed"},
-		{"deadline", app.ToolErrorBrowserCommandTimeout, "", "browser command timeout"},
-		{"different_path", "", "https://example.com/other", "browser open failed"},
-		{"different_origin", "", "https://other.test/article", "browser open failed"},
+		{"dns", app.ToolErrorBrowserDNSResolutionFailed, "", "DNS lookup failed"},
+		{"native_load", app.ToolErrorBrowserNavigationFailed, "", "failed to load"},
+		{"deadline", app.ToolErrorBrowserCommandTimeout, "", "timed out"},
+		{"different_path", "", "https://example.com/other", "could not be opened"},
+		{"different_origin", "", "https://other.test/article", "could not be opened"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			host := &embeddedPageReadHost{finalURL: test.finalURL}

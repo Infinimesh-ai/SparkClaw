@@ -26,7 +26,7 @@ func shellAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
 			continue
 		}
 		if call.Status == app.ToolCallStatusApprovalPending {
-			return pendingApprovalAnswer(call), true
+			return pendingApprovalAnswer(goal), true
 		}
 		if !call.Status.Completed() && !call.Status.Failed() {
 			continue

@@ -385,7 +385,7 @@ var blockedWorkflowMessages = map[string]ownerFailureMessage{
 
 // ownerBlockedWorkflowMessage replies for a blocked workflow, using the
 // owner message of a known node reason code before the generic sentence.
-func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string) string {
+func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string, calls []app.ToolCall) string {
 	if message := documentScopedReadMessage(state, goal); message != "" {
 		return message
 	}
@@ -398,7 +398,7 @@ func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string) string {
 			}
 		}
 	}
-	return workflowBlockedMessage(state)
+	return ownerBlockedWorkflowText(state, goal, calls)
 }
 
 func ownerWorkflowFailureMessage(code workflowFailureCode, run app.AgentRun, goal string) string {

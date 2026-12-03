@@ -39,6 +39,9 @@ func pdfTransformOperationSchema(operation string) map[string]any {
 		"operation": operationSchema, "path": pathSchema, "output_path": pathSchema,
 	}
 	required := []any{"operation", "path", "output_path"}
+	if meaning := pdfTransformPagesMeaning(operation); meaning != "" {
+		pageSchema["description"] = "1-based page numbers: " + meaning + "."
+	}
 	switch operation {
 	case "extract_pages", "delete_pages":
 		properties["pages"] = pageSchema

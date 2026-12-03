@@ -40,8 +40,10 @@ Bridge 只声明当前 Gateway 已实现的能力：
 
 `agent.activity.list.v1` 与 `agent.snapshot.get.v1` 是对 Gateway 已存储状态
 （待审批、agent run、未读被动通知）的只读投影，不新增任何 store 实体、入口或结果
-通路，且只覆盖该 principal 自己的非隐藏 session。`agent.activity.list.v1` 接受可选的
-UTC `date`（`YYYY-MM-DD`，默认今天）与 `limit`（默认 50，上限 200）；待审批项无论属于
+通路，且只覆盖该 principal 自己的非隐藏 session。两者都接受可选的 IANA `time_zone`
+（例如 `Asia/Shanghai`）：此时“今天”从客户端本地零点算起；为空或主机无法加载该时区时
+仍按 UTC 日。`agent.activity.list.v1` 还接受可选的 `date`（该时区下的 `YYYY-MM-DD`，
+默认今天）与 `limit`（默认 50，上限 200）；待审批项无论属于
 哪一天都会返回，因为在被处理前它始终可操作。活动的 `kind` 是开放词表——当前为
 `approval_pending`、`run_running`、`run_completed`、`run_failed`——消费方必须容忍未知
 取值。run 的分桶来自与 `agent.operation.status.v1` 相同的归一化逻辑，因此两个面向手机的

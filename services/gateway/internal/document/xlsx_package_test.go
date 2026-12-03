@@ -247,3 +247,26 @@ func stringsReplaceOnce(value, old, replacement string) string {
 	}
 	return value[:index] + replacement + value[index+len(old):]
 }
+
+func TestXLSXProtectionDetectorIgnoresEmptyProtectionElements(t *testing.T) {
+	cases := []struct {
+		name, part, xml string
+		protected       bool
+	}{
+		{"openpyxl empty workbook protection", "xl/workbook.xml", `<workbook><workbookPr/><workbookProtection/></workbook>`, false},
+		{"workbook locks off", "xl/workbook.xml", `<workbook><workbookProtection lockStructure="0" lockWindows="false"/></workbook>`, false},
+		{"workbook structure locked", "xl/workbook.xml", `<workbook><workbookProtection lockStructure="1"/></workbook>`, true},
+		{"workbook password", "xl/workbook.xml", `<workbook><workbookProtection workbookPassword="CC1A"/></workbook>`, true},
+		{"sheet protection off", "xl/worksheets/sheet1.xml", `<worksheet><sheetProtection sheet="0" objects="1"/></worksheet>`, false},
+		{"sheet protected", "xl/worksheets/sheet1.xml", `<worksheet><sheetProtection sheet="1"/></worksheet>`, true},
+		{"sheet hash", "xl/worksheets/sheet1.xml", `<worksheet><sheetProtection hashValue="abc" algorithmName="SHA-512"/></worksheet>`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			matches := xlsxProtectionDetector(xlsxPackageScan{parts: map[string][]byte{tc.part: []byte(tc.xml)}})
+			if (len(matches) > 0) != tc.protected {
+				t.Fatalf("protected=%v, matches=%v", tc.protected, matches)
+			}
+		})
+	}
+}

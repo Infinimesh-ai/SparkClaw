@@ -392,7 +392,9 @@ func parseReminderTimeInTimezone(value, timezone string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("invalid timezone %q", timezone)
 	}
-	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02 15:04"} {
+	// Models write local wall-clock times with or without seconds; both name
+	// the same minute in the given timezone.
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02 15:04"} {
 		if t, err := time.ParseInLocation(layout, value, location); err == nil {
 			return t, nil
 		}

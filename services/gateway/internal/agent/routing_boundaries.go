@@ -133,8 +133,8 @@ var routingBoundaryPairs = []routingBoundaryPair{
 
 	// Schedules.
 	{A: "schedule.manage#create", B: "conversation.answer#answer",
-		ToB: "Statements of what the owner will do later, without asking the system to act.",
-		ToA: "Asking the system to remind, notify, or act at a later time."},
+		ToB: "Statements about the past or present, and plans or wishes with no specific future date or time.",
+		ToA: "Requests to remind, notify, or act later, and statements of the owner's own plan or appointment at a specific future date or time."},
 	{A: "schedule.manage#create", B: "schedule.manage#edit",
 		ToB: "Changing the time or content of an existing task.",
 		ToA: "Setting up a new reminder or task."},

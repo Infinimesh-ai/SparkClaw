@@ -2,16 +2,18 @@
 package agent
 
 import (
+	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func groundedDocumentPendingApprovalSummary(calls []app.ToolCall) (string, bool) {
+func groundedDocumentPendingApprovalSummary(goal string, calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
 		if call.Status == app.ToolCallStatusApprovalPending && isDocumentMutationTool(call.Tool) {
-			return pendingApprovalAnswer(call), true
+			return pendingApprovalAnswer(goal), true
 		}
 	}
 	return "", false
@@ -28,7 +30,9 @@ func groundedDocumentMutationSummary(calls []app.ToolCall) (string, bool) {
 			continue
 		}
 		if outputPath := cleanOptionalString(result["output_path"]); outputPath != "" {
-			return "修改好的文件：" + outputPath, true
+			// The summary also appears in run lists, so it names the file, not
+			// where the Gateway stores it.
+			return "修改好的文件：" + path.Base(filepath.ToSlash(outputPath)), true
 		}
 	}
 	return "", false

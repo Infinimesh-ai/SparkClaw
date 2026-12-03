@@ -240,3 +240,83 @@ with open(root / name, "wb") as output:
 		t.Fatalf("create agent PDF fixture: %v\n%s", err, output)
 	}
 }
+
+func TestPDFDeletePagesRejectsRemainingPagesBeforeApproval(t *testing.T) {
+	root := t.TempDir()
+	writeAgentPDFTextFixture(t, root, "report.pdf", 3)
+	runtime, st, session, closeRuntime := newDocumentDispatchRuntime(t, root)
+	defer closeRuntime()
+
+	goal := "Transform report.pdf into a new PDF copy without page 2"
+	user := storetest.MustAddMessage(t, st, app.Message{SessionID: session.ID, Role: "user", Content: goal, CreatedAt: time.Now().UTC()})
+	routing, err := runtime.routeIntent(context.Background(), session.ID, user.ID, goal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if routing.Route.Status != app.RouteMatched || routing.Route.Slots.Operation != app.RouteOperationTransform {
+		t.Fatalf("page delete did not route to PDF transform: %#v", routing.Route)
+	}
+	dispatch, err := runtime.dispatchMatchedWorkflow(context.Background(), app.AgentRun{
+		ID: app.NewID("run"), SessionID: session.ID, State: "received", Risk: app.RiskReversible, StartedAt: time.Now().UTC(),
+	}, routing.Route, app.ReturnRoute{Mode: app.ReturnToSource}, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
+		Name: "pdf.extract_text", Args: map[string]any{"path": "report.pdf"}, WorkflowID: app.WorkflowDocumentEdit,
+		WorkflowNodeID: "document_locate_evidence", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+	})
+	if approval != nil || !toolCallCompleted(readCall) {
+		t.Fatalf("governed PDF read failed: call=%#v approval=%#v", readCall, approval)
+	}
+	definition, _ := runtime.tools.Definition(readCall.Tool)
+	outcome, err := adaptWorkflowOutcome(definition, readCall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storedRun, _ := testGetRun(st, dispatch.Run.ID)
+	if changed, err := applyWorkflowOutcome(&storedRun, outcome, dispatch.Profile.Assess(storedRun.Workflow, outcome)); err != nil || !changed {
+		t.Fatalf("PDF read did not activate operation selection: changed=%t err=%v", changed, err)
+	}
+	selectedDefinition, _ := runtime.tools.Definition("pdf.transform")
+	selectedEntry := app.ToolDirectoryEntryID("")
+	for _, capability := range selectedDefinition.Capabilities {
+		if capability.Qualifiers[app.CapabilityQualifierOperation] == "delete_pages" {
+			selectedEntry = directoryEntryID(selectedDefinition, capability)
+			break
+		}
+	}
+	storedRun.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
+	testSaveRun(st, storedRun)
+	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
+		t.Fatalf("delete_pages operation selection failed: changed=%t err=%v", changed, err)
+	}
+	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
+	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
+	if err != nil || !exactVisibleToolNames(tools, "pdf.transform", "observation.read") {
+		t.Fatalf("PDF transform did not materialize: tools=%#v err=%v", visibleToolNames(tools), err)
+	}
+	properties, _ := anyMap(tools[0].InputSchema["properties"])
+	pages, _ := anyMap(properties["pages"])
+	if !strings.Contains(stringValue(pages["description"]), "pages to remove") {
+		t.Fatalf("model-visible delete_pages schema does not say what pages means: %#v", tools[0].InputSchema)
+	}
+
+	plan := toolPlan{
+		Name: "pdf.transform", Args: map[string]any{"pages": []any{float64(1), float64(3)}},
+		WorkflowID: app.WorkflowDocumentEdit, WorkflowNodeID: "document_edit", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentEdit,
+	}
+	if _, semanticErr, err := runtime.prepareWorkflowSemanticPlan(context.Background(), storedRun.ID, plan); err != nil || semanticErr == nil ||
+		!containsString(semanticErr.Codes, pdfPagesContradictRequest) {
+		t.Fatalf("remaining pages were not sent back for repair: semantic=%v err=%v", semanticErr, err)
+	}
+	rejected, rejectedApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, storedRun.ID, plan)
+	if rejectedApproval != nil || rejected.Status != app.ToolCallStatusBlocked || !strings.Contains(rejected.Error, "pages to remove") {
+		t.Fatalf("remaining pages reached approval: call=%#v approval=%#v", rejected, rejectedApproval)
+	}
+	plan.Args = map[string]any{"pages": []any{float64(2)}}
+	accepted, acceptedApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, storedRun.ID, plan)
+	if acceptedApproval == nil || accepted.Status != app.ToolCallStatusApprovalPending || accepted.Arguments["operation"] != "delete_pages" {
+		t.Fatalf("requested page did not reach approval: call=%#v approval=%#v", accepted, acceptedApproval)
+	}
+}

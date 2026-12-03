@@ -3,6 +3,7 @@
 > Language: English | [简体中文](../zh-cn/docs/index.md)
 
 - [Client link layer design](client-link-layer-design.md) and [link contract](link-contract.md) — current device connections, conversation sync and business operations.
+- [Following a run in the background](client-background-run-follow-design.md) — design, not implemented: the phone and the watch keep the connection while their own run is in progress and notify on its outcome.
 - [Retiring App-CLI: mail over Automation Script MCP](app-cli-retirement-automation-script-migration.md) and [mail userscripts handler contract](mail-userscripts-contract.md) — current mail runtime: userscripts in the Automation Script extension called through MCP, send ledger in Gateway; App-CLI removed 2026-11-27.
 - [Workbench transport migration](workbench-retirement-migration.md) — retired components and verification status.
 - [Drafts](workbench-drafts.md), [host schedules](workbench-host-scheduler.md), [desktop schedules](desktop-scheduling.md) — persistence and due-time behavior.

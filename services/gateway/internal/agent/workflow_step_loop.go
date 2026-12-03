@@ -1056,18 +1056,18 @@ func volatileToolFingerprintKey(key string) bool {
 }
 
 func repeatedToolFailureMessage(goal string, calls []app.ToolCall) string {
+	chinese := chineseRequest(goal)
 	if len(calls) == 0 {
-		return blockedAnswerTaskIncomplete + "：工具连续失败。"
+		return ownerIncomplete(chinese, stepFailed)
 	}
 	last := calls[len(calls)-1]
-	reason := strings.TrimSpace(last.Error)
-	if reason == "" {
-		reason = "工具连续失败，无法继续推进。"
-	}
 	if last.Tool == "images.inspect" {
-		return blockedAnswerTaskIncomplete + "：图片理解模型连续请求失败。\n失败工具：images.inspect\n原因：" + reason + "\n建议：稍后重试，或上传分辨率更低/内容更清晰的图片。"
+		return ownerIncomplete(chinese, ownerSentence{
+			"图片理解模型连续请求失败，请稍后重试，或换一张更清晰的图片。",
+			"Image understanding failed repeatedly. Please try again later or use a clearer picture.",
+		})
 	}
-	return blockedAnswerTaskIncomplete + "。\n失败工具：" + last.Tool + "\n原因：" + reason
+	return ownerIncomplete(chinese, ownerToolFailureReason(last))
 }
 
 func compactToolArgsFingerprint(args map[string]any) string {

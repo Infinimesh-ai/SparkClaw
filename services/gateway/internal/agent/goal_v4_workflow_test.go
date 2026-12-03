@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -387,5 +389,50 @@ func TestGoalSetupTextRules(t *testing.T) {
 	}
 	if !goal.ChoseOngoing("持续关注，没有终点") || goal.ChoseOngoing("达到目标数值就结束") || !goal.IsOngoingDone(goal.OngoingDone(true)) {
 		t.Fatal("ongoing answers")
+	}
+}
+
+// orderCheckingStore records, when a goal run is saved as finished,
+// whether its reply message and card were already stored.
+type orderCheckingStore struct {
+	Repository
+	goals   *fakeGoalBackend
+	goalID  string
+	checked []string
+}
+
+func (s *orderCheckingStore) SaveRun(ctx context.Context, run app.AgentRun) (app.AgentRun, error) {
+	if run.State == "completed" {
+		messages, _ := s.Repository.ListMessages(ctx, run.SessionID)
+		var reply app.Message
+		for _, m := range messages {
+			if m.RunID == run.ID && m.Role == "assistant" {
+				reply = m
+			}
+		}
+		doc, _, _ := s.goals.GetGoal(ctx, app.DefaultOwnerID, s.goalID, 1)
+		link, _ := doc.Session(run.SessionID)
+		card, _ := link.CardFor(reply.ID)
+		s.checked = append(s.checked, fmt.Sprintf("message=%v card=%v", reply.ID != "", len(card) > 0))
+	}
+	return s.Repository.SaveRun(ctx, run)
+}
+
+// A setup run is saved as completed only after its reply and card are
+// stored: the phone refetches the conversation on run-finished.
+func TestGoalRunCompletesAfterReplyAndCard(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
+	c.Goal.State = goal.StateSettingUp
+	if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+		t.Fatal(err)
+	}
+	checker := &orderCheckingStore{Repository: runtime.store, goals: backend, goalID: doc.Goal.ID}
+	runtime.store = checker
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "每天收盘后告诉我大盘", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationCreate, Trigger: goal.TriggerSetup}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(checker.checked) != 1 || checker.checked[0] != "message=true card=true" {
+		t.Fatalf("at completion: %v", checker.checked)
 	}
 }

@@ -290,3 +290,102 @@ func TestGoalDefaultBoundaryWording(t *testing.T) {
 		t.Fatalf("boundaries = %q", got)
 	}
 }
+
+// A setup turn whose answers come as quoted "> 问题：答案" lines (a
+// discussion in a setting-up goal) applies them even when the model left
+// them out: watch topics become items (the owner's own figures asked, the
+// rest looked up), the report answer the report style, and a request that
+// names a number is done when it is reached, never "ongoing".
+func TestGoalSetupAppliesQuotedAnswers(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	c, _, err := goal.ApplyUpdate(goalDoc(t, backend, doc.Goal.ID), goal.UpdateContext{Operation: goal.OperationCreate},
+		goal.Update{WatchItems: []goal.WatchItemOp{{ID: doc.LiveWatchItems()[0].ID, Op: goal.WatchRemove}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Goal.State, c.Goal.Category, c.Goal.Title, c.Goal.Brief = goal.StateSettingUp, goal.CategoryHealth, "三个月减重", "我想三个月减重5公斤"
+	if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+		t.Fatal(err)
+	}
+	// The model answers in plain text and applies nothing, but says ongoing.
+	silent := `MOCK_GOAL_RESPONSE:{"goal_name":"","reply":"好的","requirements":{"title":"","brief":"","done_criteria":"","change_boundaries":false,"boundaries":[],"report_style":"","change_focus_rules":false,"focus_rules":[],"change_cadence":false,"cadence":{"kind":"","n":0,"weekdays":[],"time":""}},"watch_items":[],"plan":{"change":false,"stages":[],"current_actions":[]},"notes":{"add":[],"supersede":[],"verify":[]},"survey":{"title":"","questions":[]},"ready":false,"ongoing":true}`
+	content := silent + "\n> 你希望我重点关注哪些方面？：其他：减肥药物研究、体重\n> 汇报要多详细？：简短汇报\n> 多久跟进一次？：每周一三五 21:00"
+	if _, err := runtime.HandleMessage(t.Context(), session.ID, content); err != nil {
+		t.Fatal(err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	sources := map[string]string{}
+	for _, w := range after.LiveWatchItems() {
+		sources[w.Name] = w.Source
+	}
+	if len(sources) != 2 || sources["减肥药物研究"] != goal.SourceExternal || sources["体重"] != goal.SourceUser {
+		t.Fatalf("watch items = %+v", after.LiveWatchItems())
+	}
+	if after.Goal.ReportStyle != "简短汇报" || !after.Goal.Cadence.Valid() || after.Goal.DoneCriteria != "达成「我想三个月减重5公斤」" {
+		t.Fatalf("requirements: report %q cadence %+v done %q", after.Goal.ReportStyle, after.Goal.Cadence, after.Goal.DoneCriteria)
+	}
+	req := after.Requirements()
+	if len(req.Watch) != 1 || len(req.Ask) != 1 {
+		t.Fatalf("我会帮你盯 %v / 我会问你 %v", req.Watch, req.Ask)
+	}
+}
+
+// A goal started before setup settled its watch items and done criteria
+// (the header button confirms at any time) gets them at its first check,
+// from the setup answers and the request, and the check asks for the
+// owner's own figures instead of only saying it waits for them.
+func TestGoalFirstCheckCompletesSetupAndAsks(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	waiting := `MOCK_GOAL_RESPONSE:{"goal_name":"","reply":"目标已建立，等待用户输入初始身体数据","requirements":{"title":"","brief":"","done_criteria":"","change_boundaries":false,"boundaries":[],"report_style":"","change_focus_rules":false,"focus_rules":[],"change_cadence":false,"cadence":{"kind":"","n":0,"weekdays":[],"time":""}},"watch_items":[],"plan":{"change":false,"stages":[],"current_actions":[]},"status":{"headline":"等待初始数据","summary":"","metrics":[],"has_progress":false,"progress":{"current":0,"target":0,"unit":"","label":""},"focus_hits":[]},"asks":[],"decisions_add":[],"answered":[],"record":{"outcome":"unchanged","headline":"目标已建立，等待用户输入初始身体数据","summary":"","body":"目标已建立，等待用户输入初始身体数据","metrics":[],"files":[]},"notes":{"add":[],"supersede":[],"verify":[]},"survey":{"title":"","questions":[]},"ready":true,"ongoing":true}`
+	c, _, err := goal.ApplyUpdate(goalDoc(t, backend, doc.Goal.ID), goal.UpdateContext{Operation: goal.OperationCreate},
+		goal.Update{WatchItems: []goal.WatchItemOp{{ID: doc.LiveWatchItems()[0].ID, Op: goal.WatchRemove}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Goal.Category, c.Goal.Title, c.Goal.Brief = goal.CategoryHealth, "三个月减重", "我想三个月减重5公斤\n"+waiting
+	if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.MemoryStore.AddMessage(t.Context(), app.Message{ID: "m-answers", SessionID: session.ID, Role: "user",
+		Content: "> 你希望我重点关注哪些方面？：其他：减肥药物研究、体重", CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "开始跟进", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationUpdate, Trigger: goal.TriggerSetup}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	var weight goal.WatchItem
+	for _, w := range after.LiveWatchItems() {
+		if w.Name == "体重" {
+			weight = w
+		}
+	}
+	if len(after.LiveWatchItems()) != 2 || weight.Source != goal.SourceUser || !strings.Contains(after.Goal.DoneCriteria, "减重5公斤") {
+		t.Fatalf("setup completion: items %+v done %q", after.LiveWatchItems(), after.Goal.DoneCriteria)
+	}
+	asks := after.OpenQuestions(goal.QuestionAsk)
+	if len(asks) != 1 || asks[0].ItemID != weight.ID || !after.Awaiting() || after.Records[0].Outcome != goal.OutcomeAwaiting {
+		t.Fatalf("asks %+v awaiting %v record %+v", asks, after.Awaiting(), after.Records[0])
+	}
+}
+
+func TestGoalSetupTextRules(t *testing.T) {
+	answers := goal.ParseSurveyAnswers("你好\n> 你希望我关注哪些方面？：其他：减肥药物研究、体重\n＞汇报要多详细？: 简短汇报\n> 没有答案：")
+	if len(answers) != 2 || goal.AnswerTopic(answers[0].Question) != goal.TopicWatch || goal.AnswerTopic(answers[1].Question) != goal.TopicReport ||
+		strings.Join(goal.AnswerValues(answers[0].Answer), "|") != "减肥药物研究|体重" || answers[1].Answer != "简短汇报" {
+		t.Fatalf("answers = %+v", answers)
+	}
+	for brief, want := range map[string]string{
+		"我想三个月减重5公斤":     "三个月减重5公斤",
+		"今年读完 20 本书":     "今年读完 20 本书",
+		"每天看A股，跌超过2%提醒我": "",
+		"每天 21:00 汇总新闻":  "",
+	} {
+		if got := goal.TargetClause(brief); !strings.Contains(got, want) || (want == "" && got != "") {
+			t.Fatalf("TargetClause(%q) = %q", brief, got)
+		}
+	}
+	if !goal.ChoseOngoing("持续关注，没有终点") || goal.ChoseOngoing("达到目标数值就结束") || !goal.IsOngoingDone(goal.OngoingDone(true)) {
+		t.Fatal("ongoing answers")
+	}
+}

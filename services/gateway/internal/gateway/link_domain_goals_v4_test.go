@@ -47,7 +47,7 @@ func TestLinkGoalVersion4Contract(t *testing.T) {
 	r.call(t, "goals.get", map[string]string{"id": id}, &got)
 	g := got.Goal
 	cadence, _ := g["cadence"].(map[string]any)
-	if cadence["kind"] != "weekdays" || cadence["time"] != "21:00" || g["daily_time"] != "21:00" || g["done_criteria"] != "" || g["report_style"] == "" {
+	if cadence["kind"] != "weekdays" || cadence["time"] != "21:00" || g["daily_time"] != "21:00" || g["done_criteria"] != "持续关注，没有终点" || g["report_style"] == "" {
 		t.Fatalf("goal = %+v", g)
 	}
 	if b, _ := g["boundaries"].([]any); len(b) != 1 {

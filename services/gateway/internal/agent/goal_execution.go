@@ -37,6 +37,9 @@ type goalExecution struct {
 	provenance []goal.Provenance
 	itemProv   map[string][]goal.Provenance
 	wrote      bool
+	// setupDecisions are asked in the first check of a goal started
+	// before setup settled them (its done criteria).
+	setupDecisions []goal.DecisionDraft
 }
 
 func (e *goalExecution) zh() bool { return goalZH(e.doc, e.in.content) }
@@ -128,6 +131,9 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 			return reply, nil, state
 		}
 	}
+	if e.op == goal.OperationUpdate && e.trigger == goal.TriggerSetup {
+		e.finishSetup(ctx)
+	}
 	evidence, quota, err := e.fetch(ctx)
 	if err != nil && ctx.Err() != nil {
 		return "", nil, "failed"
@@ -160,8 +166,13 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 	}
 	if e.op == goal.OperationCreate {
 		e.setupCadence(&out)
+		e.setupAnswers(&out)
+		e.setupDone(ctx, &out)
 	}
 	update := e.sanitize(out)
+	if e.op == goal.OperationUpdate && len(e.setupDecisions) > 0 {
+		update.DecisionsAdd = append(update.DecisionsAdd, e.setupDecisions...)
+	}
 	if e.op == goal.OperationUpdate && update.Record != nil && update.Record.Outcome == goal.OutcomeChanged && len(e.doc.Records) > 0 &&
 		sameRecordText(recordKey(update.Record.Summary, update.Record.Headline, update.Record.Metrics), recordKey(e.doc.Records[0].Summary, e.doc.Records[0].Headline, e.doc.Records[0].Metrics)) {
 		// The check repeats the newest record: nothing changed since (design 4.4 folds these).
@@ -492,7 +503,7 @@ Operations:
 - update: a check. Use the evidence (each query names the watch item it serves) to write the new value of every stale external item (watch_items with op upsert, its id and value only) and overwrite the status (headline: one-sentence conclusion; summary up to 3 lines; 0-6 metrics with short values and trend up/down/""; fill progress and set has_progress when a watch item has a target; focus_hits lists the focus conditions met). For each user watch item that is stale, add an ask (item_id, a short question, 0-4 short options) and use outcome "awaiting" when the report waits for the owner's answers. ALWAYS write a record: changed, unchanged (nothing new since the newest record: the same events, the same figures; headline says so), focus (a focus condition is met), needs_input (the owner must decide something; add it to decisions_add) or awaiting. The record body is a complete Markdown report that stands alone, shaped by the report style. When the report style asks for a deliverable (a table, a list, a document), put it in record.files as text/markdown, text/csv or text/plain (at most 3 files); otherwise files is []. decisions_add holds a decision only the owner can make, or a proposal to change the goal (proposal_kind requirements, watch_items or end, with the proposed change; its options are fixed by the server). If evidence is empty or failed, do not invent numbers; say what could not be checked.
 - answer: the owner answered one question (the "question" field). For an ask: write the item's value (watch_items with its id and value), update the status and complete the check's record (outcome changed, unchanged or focus; the body is the full report with the answer). For a decision: apply what the answer decides like edit, with an adjusted record, or only notes when nothing changes.
 - review: write the digest (阶段总结) of the records since the latest digest: period_from and period_to as dates, summary in one or two sentences, progress against the done criteria, patterns (recurring things), body in Markdown within 1500 characters. Notes: supersede notes that the records contradict (by_text is the new note), verify unverified notes the records confirm (kind fact) or refute (kind removed). Propose at most 2 changes through decisions_add when the records show the requirements no longer fit (proposal_kind with the change), or propose end when the done criteria are met.
-- create: setup. From the owner's request and their answers in this conversation, fill the requirements: a short title naming the topic (<= 12 Chinese characters or <= 5 English words; never the start of the request; also in goal_name every turn), a brief, the watch items (what to watch and from where: external items get a need that says what to look up; user items are asked; give a freshness like 1d or 7d when the item changes slower than the cadence, a target for a measurable goal), done_criteria ("" with ongoing=true when the owner wants to follow it with no end), boundaries (what JingSi will not do: always the default boundary, exactly "` + goal.DefaultBoundaryZH + `" for zh or "` + goal.DefaultBoundaryEN + `" for en; add the owner's own limits), cadence (daily, every_n_days with n, or weekdays with 1=Monday..7=Sunday, and time HH:MM; recommend 17:40 on working days for stocks, 08:00 for news, 21:00 for sport and health) and report_style. A plan only when the goal has stages. The questionnaire covers five things: what to watch, when it is done, what not to do, cadence and report style. Ask only what is still unknown, 2-5 survey questions (choice questions with 2-6 options, short values; the cadence question has kind "cadence" and a default cadence) and set ready=false; the reply asks the same questions as numbered text. When everything is known set ready=true, survey.questions=[], and the reply summarizes the setup and asks the owner to tap 开始跟进 / Start or say what to change.
+- create: setup. From the owner's request and their answers in this conversation, fill the requirements: a short title naming the topic (<= 12 Chinese characters or <= 5 English words; never the start of the request; also in goal_name every turn), a brief, the watch items (what to watch and from where: external items get a need that says what to look up; user items are asked; give a freshness like 1d or 7d when the item changes slower than the cadence, a target for a measurable goal), done_criteria ("" with ongoing=true when the owner wants to follow it with no end), boundaries (what JingSi will not do: always the default boundary, exactly "` + goal.DefaultBoundaryZH + `" for zh or "` + goal.DefaultBoundaryEN + `" for en; add the owner's own limits), cadence (daily, every_n_days with n, or weekdays with 1=Monday..7=Sunday, and time HH:MM; recommend 17:40 on working days for stocks, 08:00 for news, 21:00 for sport and health) and report_style. A plan only when the goal has stages. The questionnaire covers five things: what to watch, when it is done, what not to do, cadence and report style. Ask only what is still unknown, 2-5 survey questions (choice questions with 2-6 options, short values; the cadence question has kind "cadence" and a default cadence) and set ready=false; the reply asks the same questions as numbered text. Lines of owner_text written as "> question：answer" are the owner's questionnaire answers: apply every one of them this turn (topics to watch become watch_items, an answer about reports becomes report_style, and so on). A topic only the owner knows (their weight, their own activity) is a user item, a topic to look up is an external item. When the request names a number to reach (lose 5 kg in three months), done_criteria states that number and its deadline and ongoing is false, unless the owner chose to follow it with no end. When everything is known set ready=true, survey.questions=[], and the reply summarizes the setup and asks the owner to tap 开始跟进 / Start or say what to change.
 
 Only create asks the owner to confirm. In every other operation the goal is already confirmed: never ask the owner to tap 开始跟进 / Start or to confirm the setup, even when earlier replies in the conversation did.
 
@@ -909,6 +920,10 @@ func (e *goalExecution) sanitize(out goalModelOutput) goal.Update {
 					u.Asks = append(u.Asks, goal.AskDraft{ItemID: a.ItemID, Text: goal.Truncate(strings.TrimSpace(a.Text), 200), Options: limitStrings(a.Options, goal.MaxOptions, 40)})
 				}
 			}
+			if e.askStaleUserItems(&u) && record.Outcome == goal.OutcomeUnchanged {
+				// The report waits for the owner's numbers.
+				record.Outcome = goal.OutcomeAwaiting
+			}
 			u.DecisionsAdd = e.decisions(out.DecisionsAdd)
 			if record.Outcome == goal.OutcomeNeedsInput && len(u.DecisionsAdd) == 0 && !e.doc.NeedsInput() {
 				record.Outcome = goal.OutcomeChanged
@@ -1020,6 +1035,249 @@ func (e *goalExecution) setupCadence(out *goalModelOutput) {
 			return
 		}
 	}
+}
+
+// setupAnswers applies the questionnaire answers the owner sent as quoted
+// "> 问题：答案" lines to the topics the model left open, so they count the
+// same whether the turn came as a survey answer or as a discussion.
+func (e *goalExecution) setupAnswers(out *goalModelOutput) {
+	zh := e.zh()
+	req := &out.Requirements
+	modelWatch := false
+	for _, w := range out.WatchItems {
+		if w.Op != goal.WatchRemove && strings.TrimSpace(w.Name) != "" {
+			modelWatch = true
+		}
+	}
+	for _, a := range goal.ParseSurveyAnswers(e.in.content) {
+		switch goal.AnswerTopic(a.Question) {
+		case goal.TopicReport:
+			if strings.TrimSpace(req.ReportStyle) == "" {
+				req.ReportStyle = a.Answer
+			}
+		case goal.TopicDone:
+			if strings.TrimSpace(req.DoneCriteria) != "" {
+				continue
+			}
+			if goal.ChoseOngoing(a.Answer) {
+				out.Ongoing = true
+				continue
+			}
+			out.Ongoing = false
+			req.DoneCriteria = a.Answer
+			if goal.TargetClause(a.Answer) == "" {
+				// "达到目标数值就结束": the number is the one the request names.
+				if d := goal.TargetDone(e.setupBrief(*out), zh); d != "" {
+					req.DoneCriteria = d
+				}
+			}
+		case goal.TopicBoundaries:
+			merged := append([]string{}, req.Boundaries...)
+			if len(merged) == 0 {
+				merged = append(merged, e.doc.Goal.Boundaries...)
+			}
+			for _, v := range goal.AnswerValues(a.Answer) {
+				if !containsString(merged, v) {
+					merged = append(merged, v)
+				}
+			}
+			req.Boundaries, req.ChangeBoundaries = merged, true
+		case goal.TopicWatch:
+			if modelWatch {
+				// The model applied the answer its own way.
+				continue
+			}
+			for _, v := range goal.AnswerValues(a.Answer) {
+				if !e.hasWatchTopic(out.WatchItems, v) {
+					out.WatchItems = append(out.WatchItems, answerWatchItem(v, zh))
+				}
+			}
+		}
+	}
+}
+
+// setupBrief is the goal's request as setup knows it this turn.
+func (e *goalExecution) setupBrief(out goalModelOutput) string {
+	return strings.Join([]string{e.doc.Goal.Brief, out.Requirements.Brief, e.doc.Goal.Title}, "\n")
+}
+
+// hasWatchTopic reports a topic already watched or added this turn.
+func (e *goalExecution) hasWatchTopic(added []goalWatchOut, topic string) bool {
+	same := func(name string) bool {
+		name = strings.TrimSpace(name)
+		return name != "" && (strings.Contains(name, topic) || strings.Contains(topic, name))
+	}
+	for _, w := range e.doc.LiveWatchItems() {
+		if same(w.Name) {
+			return true
+		}
+	}
+	for _, w := range added {
+		if same(w.Name) {
+			return true
+		}
+	}
+	return false
+}
+
+// answerWatchItem is the watch item of a topic the owner picked: asked
+// when only the owner knows it, looked up otherwise.
+func answerWatchItem(topic string, zh bool) goalWatchOut {
+	w := goalWatchOut{Op: goal.WatchUpsert, Name: goal.Truncate(topic, 60), Source: goal.SourceExternal, Need: pickText(zh, topic+"的最新进展", "Latest on "+topic)}
+	if goal.OwnDataTopic(topic) {
+		w.Source, w.Need = goal.SourceUser, pickText(zh, "你当前的"+topic, "Your current "+topic)
+	}
+	return w
+}
+
+// setupDone settles the done criteria: a request that names a number to
+// reach is done when it is reached, unless the owner chose to follow it
+// with no end; a goal followed with no end says so explicitly.
+func (e *goalExecution) setupDone(ctx context.Context, out *goalModelOutput) {
+	if strings.TrimSpace(out.Requirements.DoneCriteria) != "" || strings.TrimSpace(e.doc.Goal.DoneCriteria) != "" {
+		return
+	}
+	zh := e.zh()
+	if !e.ownerChoseOngoing(ctx) {
+		if d := goal.TargetDone(e.setupBrief(*out), zh); d != "" {
+			out.Requirements.DoneCriteria, out.Ongoing = d, false
+			return
+		}
+	}
+	if out.Ongoing {
+		out.Requirements.DoneCriteria = goal.OngoingDone(zh)
+	}
+}
+
+// ownerChoseOngoing reports a done answer "持续关注" in this turn or an
+// earlier one of the setup conversation.
+func (e *goalExecution) ownerChoseOngoing(ctx context.Context) bool {
+	texts := []string{e.in.content}
+	if e.r.store != nil && e.in.run.SessionID != "" {
+		for _, m := range e.conversation(ctx, 8) {
+			if m["role"] == "user" {
+				texts = append(texts, m["content"])
+			}
+		}
+	}
+	for _, text := range texts {
+		for _, a := range goal.ParseSurveyAnswers(text) {
+			if goal.AnswerTopic(a.Question) == goal.TopicDone && goal.ChoseOngoing(a.Answer) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// finishSetup completes, at the first check, what setup left open when the
+// owner started the goal early (the header button confirms at any time):
+// the watch items and the done criteria. The model fills them from the
+// setup conversation; the questionnaire answers and the request are the
+// fallback; done criteria still unknown become a decision of this check.
+func (e *goalExecution) finishSetup(ctx context.Context) {
+	gaps := goal.SetupGaps(e.doc, false)
+	needWatch, needDone := containsString(gaps, goal.TopicWatch), containsString(gaps, goal.TopicDone)
+	if !needWatch && !needDone {
+		return
+	}
+	zh := e.zh()
+	language := e.doc.Goal.Language
+	if language == "" {
+		language = pickText(zh, "zh", "en")
+	}
+	conversation := e.conversation(ctx, 8)
+	raw, _ := json.Marshal(map[string]any{
+		"request": "GOAL_WORKFLOW_REQUEST", "operation": goal.OperationCreate, "trigger": e.trigger, "now": e.today(), "language": language,
+		"goal": goalDocForModel(e.doc, time.Now()), "owner_text": "", "conversation": conversation,
+		"finish_setup": "The owner tapped 开始跟进 before setup was complete. Fill only what is still missing, from the request and the owner's answers in the conversation: watch_items (external for topics to look up, user for figures only the owner knows, with a target when the goal names a number) and done_criteria. Leave every other field empty; ready=true; survey.questions=[].",
+	})
+	out, err := e.callModelWith(ctx, goalWorkflowSystem, goal.OperationCreate, raw)
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		out = goalModelOutput{}
+	}
+	if !needWatch {
+		out.WatchItems = nil
+	} else {
+		named := false
+		for _, w := range out.WatchItems {
+			if strings.TrimSpace(w.Name) != "" && w.Op != goal.WatchRemove {
+				named = true
+			}
+		}
+		if !named {
+			out.WatchItems = nil
+			for _, m := range conversation {
+				if m["role"] != "user" {
+					continue
+				}
+				for _, a := range goal.ParseSurveyAnswers(m["content"]) {
+					if goal.AnswerTopic(a.Question) != goal.TopicWatch {
+						continue
+					}
+					for _, v := range goal.AnswerValues(a.Answer) {
+						if !e.hasWatchTopic(out.WatchItems, v) {
+							out.WatchItems = append(out.WatchItems, answerWatchItem(v, zh))
+						}
+					}
+				}
+			}
+		}
+	}
+	u := goal.Update{WatchItems: e.watchOps(out.WatchItems, false)}
+	if needDone {
+		done := strings.TrimSpace(out.Requirements.DoneCriteria)
+		if done == "" {
+			done = goal.TargetDone(e.setupBrief(out), zh)
+		}
+		if done != "" {
+			done = goal.Truncate(done, goal.MaxDoneCriteria)
+			u.Requirements = &goal.RequirementsPatch{DoneCriteria: &done}
+		}
+	}
+	if len(u.WatchItems) > 0 || u.Requirements != nil {
+		uc := e.uc()
+		uc.Operation = goal.OperationCreate
+		if err := e.r.applyGoalChange(ctx, e.in.ownerID, e.doc.Goal.ID, func(doc goal.Doc) (goal.Change, error) {
+			change, _, err := goal.ApplyUpdate(doc, uc, u, time.Now())
+			return change, err
+		}); err != nil {
+			slog.Warn("goal setup completion rejected", "error", err)
+		}
+		e.reload(ctx)
+	}
+	if needDone && strings.TrimSpace(e.doc.Goal.DoneCriteria) == "" {
+		e.setupDecisions = goal.MigrationQuestions(e.doc)
+	}
+}
+
+// askStaleUserItems opens an ask for each stale user item the model did
+// not ask about (design 4.13: a check asks for what only the owner
+// knows). It reports whether it added any.
+func (e *goalExecution) askStaleUserItems(u *goal.Update) bool {
+	zh := e.zh()
+	asked := map[string]bool{}
+	for _, a := range u.Asks {
+		asked[a.ItemID] = true
+	}
+	for _, q := range e.doc.OpenQuestions(goal.QuestionAsk) {
+		asked[q.ItemID] = true
+	}
+	added := false
+	for _, w := range e.doc.StaleItems(goal.SourceUser, false, time.Now()) {
+		if len(u.Asks) >= goal.MaxAsksPerRun {
+			break
+		}
+		if asked[w.ID] {
+			continue
+		}
+		u.Asks = append(u.Asks, goal.AskDraft{ItemID: w.ID, Text: goal.Truncate(pickText(zh, w.Name+"现在是多少？", "What is your "+w.Name+" now?"), 200)})
+		asked[w.ID], added = true, true
+	}
+	return added
 }
 
 // card builds the setup questionnaire or confirmation card.

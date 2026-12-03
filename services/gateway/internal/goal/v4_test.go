@@ -569,3 +569,20 @@ func TestMigrationFallbackWritesGoalLanguage(t *testing.T) {
 		}
 	}
 }
+
+// A target's period reads as plain words, not the model's code ("1y").
+func TestItemLineTargetPeriod(t *testing.T) {
+	w := WatchItem{Name: "阅读进度", Target: &Target{Value: 12, Unit: "本", Period: "1y"}}
+	if got := itemLine(w, true); got != "阅读进度（目标：一年内 12本）" {
+		t.Fatalf("zh line = %q", got)
+	}
+	for period, want := range map[string]string{"3m": "3 个月内", "2W": "2 周内", "1d": "一天内", "三个月": "三个月", "": ""} {
+		if got := TargetPeriodText(period, true); got != want {
+			t.Fatalf("TargetPeriodText(%q) = %q, want %q", period, got, want)
+		}
+	}
+	w.Target.Period = "3m"
+	if got := itemLine(w, false); got != "阅读进度 (target: within 3 months 12本)" {
+		t.Fatalf("en line = %q", got)
+	}
+}

@@ -730,7 +730,6 @@ func (b *builder) record(uc UpdateContext, r RecordDraft, started time.Time) Rec
 	if body == "" {
 		body = strings.TrimSpace(r.Headline)
 	}
-	g := b.change.Goal
 	prov := uc.Provenance
 	if prov == nil {
 		prov = []Provenance{}
@@ -738,7 +737,7 @@ func (b *builder) record(uc UpdateContext, r RecordDraft, started time.Time) Rec
 	return Record{
 		ID: NewID("grec"), GoalID: b.doc.Goal.ID, Trigger: uc.Trigger, Outcome: r.Outcome,
 		Headline: strings.TrimSpace(r.Headline), Summary: strings.TrimSpace(r.Summary),
-		Body: WithDisclaimer(body, g.Category, g.Language), Metrics: metrics, ObjectIDs: []string{}, Provenance: prov,
+		Body: body, Metrics: metrics, ObjectIDs: []string{}, Provenance: prov,
 		SessionID: uc.SessionID, RunID: uc.RunID, StartedAt: started.UTC(), FinishedAt: b.now,
 	}
 }
@@ -955,12 +954,12 @@ func (b *builder) answerAsk(q Question, value string, draft *RecordDraft) {
 		patch.Outcome = draft.Outcome
 		patch.Headline, patch.Summary = strings.TrimSpace(draft.Headline), strings.TrimSpace(draft.Summary)
 		if body := strings.TrimSpace(draft.Body); body != "" {
-			patch.Body = WithDisclaimer(body, b.change.Goal.Category, b.change.Goal.Language)
+			patch.Body = body
 		}
 		patch.Metrics = draft.Metrics
 	} else if r, ok := b.doc.Record(q.RecordID); ok {
 		line := pick(b.zh, "你的回答：", "Your answer: ") + value
-		patch.Body = WithDisclaimer(stripDisclaimer(r.Body, b.change.Goal)+"\n\n"+q.Text+"\n"+line, b.change.Goal.Category, b.change.Goal.Language)
+		patch.Body = StripDisclaimer(r.Body) + "\n\n" + q.Text + "\n" + line
 		if r.Outcome == OutcomeAwaiting {
 			patch.Headline = Truncate(q.Text+" "+value, MaxHeadline)
 		}
@@ -977,17 +976,8 @@ func (b *builder) putIndex(id string) (int, bool) {
 	return 0, false
 }
 
-func stripDisclaimer(body string, g Goal) string {
-	d := Disclaimer(g.Category, g.Language)
-	body = strings.TrimSpace(body)
-	body = strings.TrimSuffix(body, d)
-	body = strings.TrimSpace(body)
-	return strings.TrimSpace(strings.TrimSuffix(body, "---"))
-}
-
-// ApplyUpdate validates an update and turns it into one change. The
-// disclaimer of the goal's category is appended to record bodies here,
-// never by the model. It returns the appended record, if any. An end
+// ApplyUpdate validates an update and turns it into one change. Record
+// bodies never carry the disclaimer; the goal does (Disclaimer). It returns the appended record, if any. An end
 // proposal agreed to in a discussion stays open: ending runs the closing
 // review, so it is answered with goals.answer.
 func ApplyUpdate(doc Doc, uc UpdateContext, u Update, now time.Time) (Change, *Record, error) {
@@ -1246,7 +1236,6 @@ func (b *builder) digest(uc UpdateContext, d DigestDraft, started time.Time) (Re
 	if from > to {
 		from = to
 	}
-	g := b.change.Goal
 	summary := strings.TrimSpace(d.Summary)
 	period := strings.TrimSpace(d.PeriodFrom)
 	if p := strings.TrimSpace(d.PeriodTo); p != "" && p != period {
@@ -1261,7 +1250,7 @@ func (b *builder) digest(uc UpdateContext, d DigestDraft, started time.Time) (Re
 		body = summary
 	}
 	rec := Record{ID: NewID("grec"), GoalID: b.doc.Goal.ID, Trigger: TriggerReview, Outcome: OutcomeDigest,
-		Headline: Truncate(headline, MaxHeadline), Summary: Truncate(summary, MaxSummary), Body: WithDisclaimer(body, g.Category, g.Language),
+		Headline: Truncate(headline, MaxHeadline), Summary: Truncate(summary, MaxSummary), Body: body,
 		Metrics: []Metric{}, ObjectIDs: []string{}, Provenance: []Provenance{}, SessionID: uc.SessionID, RunID: uc.RunID, StartedAt: started, FinishedAt: b.now}
 	patterns := nonEmpty(d.Patterns)
 	digest := Digest{ID: NewID("gdig"), GoalID: b.doc.Goal.ID, RecordID: rec.ID, FromSeq: from, ToSeq: to,

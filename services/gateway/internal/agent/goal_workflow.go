@@ -304,14 +304,11 @@ func (r Runtime) finishGoalRun(ctx context.Context, in goalRunInput, route app.R
 	ctx = context.WithoutCancel(ctx)
 	now := time.Now().UTC()
 	run := in.run
-	run.State, run.CompletedAt, run.Summary = state, &now, reply
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, err
-	}
 	if in.emit != nil && reply != "" {
 		_ = in.emit(StreamEvent{Type: "text_delta", Text: reply})
 	}
+	// The reply and its card are stored before the run ends: a client
+	// refetches the conversation when the run finishes and must find both.
 	message, err := r.store.AddMessage(ctx, app.Message{SessionID: run.SessionID, RunID: run.ID, Role: "assistant", Content: reply, CreatedAt: now})
 	if err != nil {
 		return Result{}, fmt.Errorf("persist goal reply: %w", err)
@@ -322,6 +319,10 @@ func (r Runtime) finishGoalRun(ctx context.Context, in goalRunInput, route app.R
 				return goal.AttachCard(doc, run.SessionID, message.ID, raw, time.Now())
 			})
 		}
+	}
+	run.State, run.CompletedAt, run.Summary = state, &now, reply
+	if run, err = r.saveRun(ctx, run); err != nil {
+		return Result{}, err
 	}
 	status := app.WorkflowResultSucceeded
 	if state != "completed" {

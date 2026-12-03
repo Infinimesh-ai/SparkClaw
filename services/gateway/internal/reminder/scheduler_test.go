@@ -264,6 +264,14 @@ func TestNextOccurrence(t *testing.T) {
 		{"skips missed occurrences", "daily", "UTC", base.Add(3*24*time.Hour + time.Minute), base.Add(4 * 24 * time.Hour), true},
 		{"monthly", "monthly", "UTC", base.Add(time.Minute), time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC), true},
 		{"unknown", "sometimes", "UTC", base.Add(time.Minute), time.Time{}, false},
+		// 2026-07-01 is a Wednesday.
+		{"weekdays mon wed fri", "weekdays:1,3,5", "UTC", base.Add(time.Minute), time.Date(2026, 7, 3, 9, 0, 0, 0, time.UTC), true},
+		{"weekdays wraps the week", "weekdays:1,3,5", "UTC", time.Date(2026, 7, 3, 9, 1, 0, 0, time.UTC), time.Date(2026, 7, 6, 9, 0, 0, 0, time.UTC), true},
+		{"working days skip the weekend", "weekdays:1,2,3,4,5", "UTC", time.Date(2026, 7, 3, 10, 0, 0, 0, time.UTC), time.Date(2026, 7, 6, 9, 0, 0, 0, time.UTC), true},
+		{"weekdays sunday is 7", "weekdays:7", "UTC", base.Add(time.Minute), time.Date(2026, 7, 5, 9, 0, 0, 0, time.UTC), true},
+		{"weekdays later today", "weekdays:3", "UTC", base.Add(-48 * time.Hour), base.Add(7 * 24 * time.Hour), true},
+		{"weekdays in timezone", "weekdays:1,3,5", "Asia/Shanghai", base.Add(time.Minute), time.Date(2026, 7, 3, 9, 0, 0, 0, time.UTC), true},
+		{"weekdays invalid", "weekdays:0,8", "UTC", base.Add(time.Minute), time.Time{}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

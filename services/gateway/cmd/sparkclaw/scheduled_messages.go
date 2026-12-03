@@ -22,6 +22,7 @@ type scheduledRequestPublisher struct {
 
 type goalCheckRunner interface {
 	RunScheduledGoalCheck(ctx context.Context, ownerID, goalID string) error
+	RunScheduledGoalReview(ctx context.Context, ownerID, goalID, trigger string) error
 }
 
 func newScheduledRequestPublisher(runtime connectorruntime.AgentRuntime, routes delivery.ReturnRouteResolver, gateway *delivery.Gateway) *scheduledRequestPublisher {
@@ -43,6 +44,13 @@ func (p *scheduledRequestPublisher) Publish(ctx context.Context, envelope app.Me
 			return errors.New("goal checks are unavailable")
 		}
 		return p.goals.RunScheduledGoalCheck(ctx, envelope.OwnerID, goalID)
+	}
+	if goalID, trigger, ok := goal.ReviewGoalID(text); ok {
+		// A review reminder runs GoalAction{review} (design 5.6).
+		if p.goals == nil {
+			return errors.New("goal reviews are unavailable")
+		}
+		return p.goals.RunScheduledGoalReview(ctx, envelope.OwnerID, goalID, trigger)
 	}
 	ingress := app.MessageIngressContext{Source: envelope.Source, OwnerID: envelope.OwnerID, Authorization: envelope.Authorization, ReturnRoute: envelope.ReturnRoute}
 	result, err := p.bridge.Handle(ctx, connectorruntime.AgentRequest{

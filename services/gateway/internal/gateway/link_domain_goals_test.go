@@ -63,7 +63,7 @@ func (r *goalTestRig) call(t *testing.T, method string, args any, out any) int {
 	t.Helper()
 	key := ""
 	switch method {
-	case "goals.list", "goals.updates", "goals.get", "goals.records", "goals.export", "goals.templates", "goals.metrics":
+	case "goals.list", "goals.updates", "goals.get", "goals.records", "goals.digests", "goals.export", "goals.templates", "goals.metrics":
 	default:
 		key = newLinkUUID()
 	}
@@ -154,7 +154,9 @@ func TestLinkGoalsLifecycle(t *testing.T) {
 	doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
 	reminderID := doc.Goal.ReminderID
 	reminder, ok, _ := r.repo.GetReminder(r.ctx, reminderID)
-	if !ok || reminder.Status != "pending" || reminder.Recurrence != "daily" || !strings.Contains(reminder.Text, id) {
+	// A finance goal's recommended cadence is 17:40 on working days; the
+	// reminder's recurrence is derived from it.
+	if !ok || reminder.Status != "pending" || reminder.Recurrence != "weekdays:1,2,3,4,5" || !strings.Contains(reminder.Text, id) {
 		t.Fatalf("reminder %+v %v", reminder, ok)
 	}
 	if doc.RecordCount != 1 || doc.Records[0].Trigger != goal.TriggerSetup || !strings.Contains(doc.Records[0].Body, goal.Disclaimer(goal.CategoryFinance, "zh")) {
@@ -222,9 +224,6 @@ func TestLinkGoalsLifecycle(t *testing.T) {
 	r.call(t, "goals.resume", map[string]string{"id": id}, &got)
 	if doc, _, _ = r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10); doc.Goal.ReminderID == "" {
 		t.Fatal("resume did not restore the reminder")
-	}
-	if status := r.call(t, "goals.complete", map[string]string{"id": id}, nil); status != http.StatusConflict {
-		t.Fatalf("a track goal completed: %d", status)
 	}
 
 	// Notes, records, export, metrics, templates.

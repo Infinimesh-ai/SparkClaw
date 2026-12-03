@@ -91,7 +91,8 @@ func TestGoalRepeatedCheckIsUnchanged(t *testing.T) {
 }
 
 func TestGoalSetupSchemaHasNoRecord(t *testing.T) {
-	for op, banned := range map[string][]string{goal.OperationCreate: {"record", "status", "write_record"}, goal.OperationNote: {"record", "settings"}, goal.OperationView: {"notes_add"}} {
+	for op, banned := range map[string][]string{goal.OperationCreate: {"record", "status", "asks", "digest"}, goal.OperationNote: {"record", "requirements"}, goal.OperationView: {"notes"},
+		goal.OperationUpdate: {"requirements", "notes", "survey"}, goal.OperationReview: {"record", "status", "watch_items"}} {
 		schema := goalOutputSchemaFor(op)
 		props := schema["properties"].(map[string]any)
 		for _, k := range banned {
@@ -118,25 +119,27 @@ func TestGoalSetupReplacesPlaceholderTitle(t *testing.T) {
 		t.Fatalf("confirmed title hidden: %q", got)
 	}
 	out := goalModelOutput{}
-	out.Settings.Title = "Test goal: every da…"
-	if u := sanitizeGoalUpdate(goal.OperationCreate, out); u.Settings != nil && u.Settings.Title != nil {
-		t.Fatalf("cut title kept: %q", *u.Settings.Title)
+	e := goalExecution{op: goal.OperationCreate}
+	out.Requirements.Title = "Test goal: every da…"
+	if u := e.sanitize(out); u.Requirements != nil && u.Requirements.Title != nil {
+		t.Fatalf("cut title kept: %q", *u.Requirements.Title)
 	}
-	out.Settings.Title = "Daily tech headline"
-	if u := sanitizeGoalUpdate(goal.OperationCreate, out); u.Settings == nil || u.Settings.Title == nil || *u.Settings.Title != "Daily tech headline" {
-		t.Fatalf("real title dropped: %+v", u.Settings)
+	out.Requirements.Title = "Daily tech headline"
+	if u := e.sanitize(out); u.Requirements == nil || u.Requirements.Title == nil || *u.Requirements.Title != "Daily tech headline" {
+		t.Fatalf("real title dropped: %+v", u.Requirements)
 	}
 }
 
 func TestGoalSetupUsesGoalName(t *testing.T) {
 	out := goalModelOutput{GoalName: "黄金价格监控"}
-	if u := sanitizeGoalUpdate(goal.OperationCreate, out); u.Settings == nil || u.Settings.Title == nil || *u.Settings.Title != "黄金价格监控" {
-		t.Fatalf("goal_name not used: %+v", u.Settings)
+	e := goalExecution{op: goal.OperationCreate}
+	if u := e.sanitize(out); u.Requirements == nil || u.Requirements.Title == nil || *u.Requirements.Title != "黄金价格监控" {
+		t.Fatalf("goal_name not used: %+v", u.Requirements)
 	}
 	if _, ok := goalOutputSchemaFor(goal.OperationCreate)["properties"].(map[string]any)["goal_name"]; !ok {
 		t.Fatal("setup schema has no goal_name")
 	}
-	if _, ok := goalOutputSchema()["properties"].(map[string]any)["goal_name"]; ok {
+	if _, ok := goalOutputSchemaFor(goal.OperationUpdate)["properties"].(map[string]any)["goal_name"]; ok {
 		t.Fatal("goal_name outside setup")
 	}
 }

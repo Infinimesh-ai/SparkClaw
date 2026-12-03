@@ -1,0 +1,194 @@
+package agent
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
+)
+
+// A check asks the owner about a user watch item (awaiting); the answer
+// completes that same record. At the next scheduled check point an
+// unanswered ask expires (design 4.13).
+func TestGoalAskAnswerAndExpiry(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	doc = putWatchItem(t, backend.MemoryStore, doc, "体重", "今天的体重", goal.SourceUser)
+	check := GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationUpdate, Trigger: goal.TriggerSchedule}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "check", check, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	asks := after.OpenQuestions(goal.QuestionAsk)
+	if len(asks) != 1 || asks[0].RecordID != after.Records[0].ID {
+		t.Fatalf("asks = %#v records = %#v", asks, after.Records)
+	}
+	// The external item got its value with provenance from the search.
+	for _, w := range after.LiveWatchItems() {
+		if w.Source == goal.SourceExternal && (w.Value != "3,200" || w.ValueAt == nil) {
+			t.Fatalf("external item = %#v", w)
+		}
+	}
+	answer := GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationAnswer, Trigger: goal.TriggerAnswer, QuestionID: asks[0].ID, Answer: "68.5 公斤"}
+	result, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "68.5 公斤", answer, nil, nil)
+	if err != nil || result.Run.State != "completed" {
+		t.Fatalf("answer run = %#v %v", result.Run, err)
+	}
+	after = goalDoc(t, backend, doc.Goal.ID)
+	if after.RecordCount != 1 || after.Records[0].CompletedAt == nil || !strings.Contains(after.Records[0].Headline, "68.5") {
+		t.Fatalf("the answer did not complete the check's record: %#v", after.Records)
+	}
+	for _, w := range after.LiveWatchItems() {
+		if w.Source == goal.SourceUser && w.Value != "68.5 公斤" {
+			t.Fatalf("user item = %#v", w)
+		}
+	}
+	if len(after.OpenQuestions(goal.QuestionAsk)) != 0 {
+		t.Fatal("answered ask still open")
+	}
+	// Answering again is refused.
+	if result, _ := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "70", answer, nil, nil); result.Run.State != "blocked" {
+		t.Fatalf("second answer = %q", result.Run.State)
+	}
+
+	// Next check: a new ask (the item is stale again, freshness follows
+	// the cadence); then the following check point expires it.
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "check", check, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	pending := goalDoc(t, backend, doc.Goal.ID).OpenQuestions(goal.QuestionAsk)
+	if len(pending) != 1 {
+		t.Fatalf("second check asks = %#v", pending)
+	}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "check", check, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after = goalDoc(t, backend, doc.Goal.ID)
+	old, _ := after.Question(pending[0].ID)
+	missed, _ := after.Record(pending[0].RecordID)
+	// The record also carries the fetched market data, so it keeps its
+	// outcome; an awaiting-only record would become missed (goal tests).
+	if old.State != goal.QuestionExpired || missed.Outcome != goal.OutcomeChanged {
+		t.Fatalf("expired ask = %#v record = %#v", old, missed)
+	}
+}
+
+// Writing records past the thresholds queues one automatic review; the
+// review writes a digest from the records since the last one, which the
+// model then reads instead of those records (design 4.11, 5.6).
+func TestGoalReviewTriggeringAndDigest(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	previous := goal.ReviewMinRecords
+	goal.ReviewMinRecords = 2
+	t.Cleanup(func() { goal.ReviewMinRecords = previous })
+	check := GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationUpdate, Trigger: goal.TriggerManual}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "check", check, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.reviews) != 0 {
+		t.Fatalf("review queued after one record: %v", backend.reviews)
+	}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "check", check, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.reviews) != 1 || backend.reviews[0] != goal.ReviewAuto {
+		t.Fatalf("reviews = %v", backend.reviews)
+	}
+	// A third record does not queue a second review while one is pending.
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "check", check, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.reviews) != 1 {
+		t.Fatalf("reviews = %v", backend.reviews)
+	}
+	review := GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationReview, Trigger: goal.TriggerReview, Review: goal.ReviewAuto}
+	result, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "复盘", review, nil, nil)
+	if err != nil || result.Run.State != "completed" || !strings.Contains(result.Message.Content, "3 条记录") {
+		t.Fatalf("review = %#v %q %v", result.Run.State, result.Message.Content, err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	dg, ok := after.LatestDigest()
+	if !ok || after.Goal.UnreadDigestID != dg.ID || after.Goal.Flags.ReviewQueued || after.Goal.LastReviewSeq != dg.ToSeq || after.Records[0].Outcome != goal.OutcomeDigest {
+		t.Fatalf("digest = %#v goal = %#v", dg, after.Goal)
+	}
+	if len(after.ModelRecords()) != 0 {
+		t.Fatalf("the model still reads summarised records: %#v", after.ModelRecords())
+	}
+	exec := goalExecution{r: runtime, doc: after, op: goal.OperationDiscuss, trigger: goal.TriggerDiscuss,
+		in: goalRunInput{run: app.AgentRun{ID: "r", SessionID: session.ID}, ownerID: app.DefaultOwnerID}}
+	if raw := string(exec.request(t.Context(), nil, false)); !strings.Contains(raw, `"latest_digest"`) {
+		t.Fatalf("request lacks the digest: %s", raw)
+	}
+}
+
+// A proposal is answered without the model: agreeing writes it with an
+// adjusted record; an end proposal closes the goal through the closing
+// review (design 4.13, 4.8).
+func TestGoalProposalAnswer(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	style := "一句话结论"
+	put := func(p goal.Proposal, text string) goal.Question {
+		d := goalDoc(t, backend, doc.Goal.ID)
+		c := goal.Base(d, time.Now())
+		q := goal.Question{ID: goal.NewID("gq"), GoalID: d.Goal.ID, Kind: goal.QuestionDecide, Text: text, Options: goal.ProposalOptions(true), Origin: goal.OriginReview, Proposal: &p, State: goal.QuestionOpen, CreatedAt: time.Now()}
+		c.PutQuestions = []goal.Question{q}
+		if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+			t.Fatal(err)
+		}
+		return q
+	}
+	q := put(goal.Proposal{Requirements: &goal.RequirementsPatch{ReportStyle: &style}}, "汇报改成一句话？")
+	calls := len(backend.queries)
+	result, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "同意", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationAnswer, Trigger: goal.TriggerAnswer, QuestionID: q.ID, Answer: "同意"}, nil, nil)
+	if err != nil || result.Run.State != "completed" {
+		t.Fatalf("answer = %#v %v", result.Run, err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	if after.Goal.ReportStyle != style || after.Records[0].Outcome != goal.OutcomeAdjusted || !strings.HasPrefix(after.Records[0].Headline, "按静思的建议") || len(backend.queries) != calls {
+		t.Fatalf("proposal not applied: %#v %#v", after.Goal, after.Records)
+	}
+	end := put(goal.Proposal{End: true}, "目标达成了，结束吧？")
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "同意", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationAnswer, Trigger: goal.TriggerAnswer, QuestionID: end.ID, Answer: "同意"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after = goalDoc(t, backend, doc.Goal.ID)
+	if after.Goal.State != goal.StateDone || !after.Goal.Flags.Closing || backend.reviews[len(backend.reviews)-1] != goal.ReviewClose {
+		t.Fatalf("end proposal = %#v reviews %v", after.Goal, backend.reviews)
+	}
+	// The closing review writes the digest, then 已结束.
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "复盘", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationReview, Trigger: goal.TriggerReview, Review: goal.ReviewClose}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after = goalDoc(t, backend, doc.Goal.ID)
+	if after.Records[0].Outcome != goal.OutcomeDone || after.Records[1].Outcome != goal.OutcomeDigest || after.Goal.Flags.Closing || after.Goal.Flags.DigestMissing {
+		t.Fatalf("closing records = %#v flags = %#v", after.Records[:2], after.Goal.Flags)
+	}
+}
+
+// A version 3 goal is split into watch items at its first run; when the
+// model fails the rule part still gives it one (design 5.8).
+func TestGoalLazyMigration(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
+	c.Goal.Kind, c.Goal.Flags.V4Migrated = goal.KindPlan, false
+	for _, w := range doc.LiveWatchItems() {
+		now := time.Now()
+		w.RemovedAt = &now
+		c.PutWatchItems = append(c.PutWatchItems, w)
+	}
+	if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "怎么样了", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationDiscuss, Trigger: goal.TriggerDiscuss}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	items := after.LiveWatchItems()
+	if !after.Goal.Flags.V4Migrated || len(items) != 1 || items[0].Source != goal.SourceUser || len(after.Goal.Boundaries) == 0 {
+		t.Fatalf("migrated goal = %#v items = %#v", after.Goal, items)
+	}
+	if after.Records[0].Outcome != goal.OutcomeAdjusted || len(after.OpenQuestions(goal.QuestionDecide)) != 1 {
+		t.Fatalf("migration record / done question = %#v %#v", after.Records, after.OpenQuestions(goal.QuestionDecide))
+	}
+}

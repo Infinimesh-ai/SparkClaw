@@ -37,6 +37,8 @@ const (
 	TriggerEdit     = "edit"
 	TriggerSetup    = "setup"
 	TriggerMainChat = "main_chat"
+	TriggerReview   = "review"
+	TriggerAnswer   = "answer"
 
 	OutcomeChanged    = "changed"
 	OutcomeUnchanged  = "unchanged"
@@ -46,6 +48,9 @@ const (
 	OutcomeQuota      = "quota"
 	OutcomeFailed     = "failed"
 	OutcomeDone       = "done"
+	OutcomeDigest     = "digest"
+	OutcomeAwaiting   = "awaiting"
+	OutcomeMissed     = "missed"
 
 	OperationCreate  = "create"
 	OperationView    = "view"
@@ -53,6 +58,13 @@ const (
 	OperationUpdate  = "update"
 	OperationDiscuss = "discuss"
 	OperationNote    = "note"
+	OperationReview  = "review"
+	OperationAnswer  = "answer"
+
+	// Review triggers of GoalAction{review} (design 5.6).
+	ReviewAuto   = "auto"
+	ReviewManual = "manual"
+	ReviewClose  = "close"
 
 	SessionCurrent  = "current"
 	SessionNoting   = "noting"
@@ -61,6 +73,11 @@ const (
 
 	NoteSourceUser     = "user"
 	NoteSourceWorkflow = "workflow"
+
+	NoteFact       = "fact"
+	NotePreference = "preference"
+	NoteDecision   = "decision"
+	NoteUnverified = "unverified"
 
 	// DeletedRetention is how long a deleted goal is kept before purging.
 	DeletedRetention = 30 * 24 * time.Hour
@@ -93,9 +110,10 @@ var (
 var (
 	Kinds      = []string{KindTrack, KindPlan}
 	Categories = []string{CategoryHealth, CategorySport, CategoryFinance, CategoryNews, CategoryStudy, CategoryLife, CategoryOther}
-	Triggers   = []string{TriggerSchedule, TriggerManual, TriggerDiscuss, TriggerEdit, TriggerSetup, TriggerMainChat}
-	Outcomes   = []string{OutcomeChanged, OutcomeUnchanged, OutcomeFocus, OutcomeNeedsInput, OutcomeAdjusted, OutcomeQuota, OutcomeFailed, OutcomeDone}
-	Operations = []string{OperationCreate, OperationView, OperationEdit, OperationUpdate, OperationDiscuss, OperationNote}
+	Triggers   = []string{TriggerSchedule, TriggerManual, TriggerDiscuss, TriggerEdit, TriggerSetup, TriggerMainChat, TriggerReview, TriggerAnswer}
+	Outcomes   = []string{OutcomeChanged, OutcomeUnchanged, OutcomeFocus, OutcomeNeedsInput, OutcomeAdjusted, OutcomeQuota, OutcomeFailed, OutcomeDone, OutcomeDigest, OutcomeAwaiting, OutcomeMissed}
+	Operations = []string{OperationCreate, OperationView, OperationEdit, OperationUpdate, OperationDiscuss, OperationNote, OperationReview, OperationAnswer}
+	NoteKinds  = []string{NoteFact, NotePreference, NoteDecision, NoteUnverified}
 )
 
 type FocusRule struct {
@@ -120,7 +138,10 @@ type Action struct {
 	Send  string `json:"send"`
 }
 
-// Status is the 现状 card: overwritten by every check.
+// Status is the 现状 card: overwritten by every check. NextSteps, Actions
+// and NeedsInput are no longer written by the model (version 4): the link
+// layer derives them from the plan, the asks and the decisions for phones
+// that still read them.
 type Status struct {
 	Headline   string    `json:"headline"`
 	Summary    string    `json:"summary"`
@@ -140,6 +161,18 @@ type Flags struct {
 	// DeleteSessions records the delete choice so the purge, 30 days later,
 	// knows whether the goal's conversations go with it.
 	DeleteSessions bool `json:"delete_sessions,omitempty"`
+	// V4Migrated is set once a version 3 goal was split into watch items,
+	// done criteria and boundaries (design 5.8); new goals start with it.
+	V4Migrated bool `json:"v4_migrated,omitempty"`
+	// ReviewQueued is set while a review reminder is pending (design 5.6:
+	// at most one per goal).
+	ReviewQueued bool `json:"review_queued,omitempty"`
+	// Closing is set between goals.complete and the closing review's
+	// 已结束 record.
+	Closing bool `json:"closing,omitempty"`
+	// DigestMissing is set when the closing review failed; goals.review
+	// regenerates it.
+	DigestMissing bool `json:"digest_missing,omitempty"`
 }
 
 // Goal is the goals row: the summary (概要) and the current status.
@@ -159,10 +192,17 @@ type Goal struct {
 	Language         string      `json:"language,omitempty"`
 	ReminderID       string      `json:"reminder_id,omitempty"`
 	FocusRules       []FocusRule `json:"focus_rules"`
+	DoneCriteria     string      `json:"done_criteria"`
+	Boundaries       []string    `json:"boundaries"`
+	Cadence          Cadence     `json:"cadence"`
+	ReportStyle      string      `json:"report_style"`
+	Plan             Plan        `json:"plan"`
 	Status           Status      `json:"status"`
 	Flags            Flags       `json:"flags"`
 	CurrentSessionID string      `json:"current_session_id,omitempty"`
 	UnreadRecordID   string      `json:"unread_record_id,omitempty"`
+	UnreadDigestID   string      `json:"unread_digest_id,omitempty"`
+	LastReviewSeq    int64       `json:"last_review_seq"`
 	ParentID         string      `json:"parent_id,omitempty"`
 	Revision         int64       `json:"revision"`
 	CreatedAt        time.Time   `json:"created_at"`
@@ -174,32 +214,39 @@ type Goal struct {
 // Record is one append-only check record. It is self-contained: its body
 // is a full report and never refers to conversation messages.
 type Record struct {
-	ID         string    `json:"id"`
-	GoalID     string    `json:"goal_id"`
-	Seq        int64     `json:"seq"`
-	Trigger    string    `json:"trigger"`
-	Outcome    string    `json:"outcome"`
-	Headline   string    `json:"headline"`
-	Summary    string    `json:"summary"`
-	Body       string    `json:"body"`
-	Metrics    []Metric  `json:"metrics"`
-	ObjectIDs  []string  `json:"object_ids"`
-	SessionID  string    `json:"session_id,omitempty"`
-	RunID      string    `json:"run_id,omitempty"`
-	Error      string    `json:"error,omitempty"`
-	StartedAt  time.Time `json:"started_at"`
-	FinishedAt time.Time `json:"finished_at"`
+	ID         string       `json:"id"`
+	GoalID     string       `json:"goal_id"`
+	Seq        int64        `json:"seq"`
+	Trigger    string       `json:"trigger"`
+	Outcome    string       `json:"outcome"`
+	Headline   string       `json:"headline"`
+	Summary    string       `json:"summary"`
+	Body       string       `json:"body"`
+	Metrics    []Metric     `json:"metrics"`
+	ObjectIDs  []string     `json:"object_ids"`
+	Provenance []Provenance `json:"provenance"`
+	SessionID  string       `json:"session_id,omitempty"`
+	RunID      string       `json:"run_id,omitempty"`
+	Error      string       `json:"error,omitempty"`
+	StartedAt  time.Time    `json:"started_at"`
+	FinishedAt time.Time    `json:"finished_at"`
+	// CompletedAt is when an answer completed an awaiting record.
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
 }
 
 type Note struct {
-	ID        string     `json:"id"`
-	GoalID    string     `json:"goal_id"`
-	Text      string     `json:"text"`
-	Source    string     `json:"source"`
-	SessionID string     `json:"session_id,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	ID     string `json:"id"`
+	GoalID string `json:"goal_id"`
+	Text   string `json:"text"`
+	Source string `json:"source"`
+	Kind   string `json:"kind"`
+	// SupersededBy names the note that replaced this one; superseded notes
+	// are kept but not read by the model or shown.
+	SupersededBy string     `json:"superseded_by,omitempty"`
+	SessionID    string     `json:"session_id,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
 }
 
 // Object is a goal-owned copy of a file a record produced.
@@ -234,7 +281,10 @@ type SessionLink struct {
 }
 
 // Doc is one goal with its parts. Records holds the most recent records,
-// newest first; RecordCount counts them all.
+// newest first; RecordCount counts them all. WatchItems are the live watch
+// items; Questions the open asks and decisions plus those closed in the
+// last 30 days; Digests the newest digest (stores read only the latest).
+// Unreviewed counts the records after LastReviewSeq that are not digests.
 type Doc struct {
 	Goal        Goal          `json:"goal"`
 	Records     []Record      `json:"records"`
@@ -242,6 +292,10 @@ type Doc struct {
 	Notes       []Note        `json:"notes"`
 	Objects     []Object      `json:"objects"`
 	Sessions    []SessionLink `json:"sessions"`
+	WatchItems  []WatchItem   `json:"watch_items"`
+	Questions   []Question    `json:"questions"`
+	Digests     []Digest      `json:"digests"`
+	Unreviewed  int           `json:"unreviewed"`
 }
 
 // Change is one atomic write of a goal document. The store checks
@@ -257,6 +311,14 @@ type Change struct {
 	DeleteNoteIDs    []string
 	PutObjects       []Object
 	PutSessions      []SessionLink
+	// PatchRecords changes existing records: an awaiting record completed
+	// by an answer, or marked missed at the next check point (design 4.5).
+	PatchRecords  []RecordPatch
+	PutWatchItems []WatchItem
+	PutQuestions  []Question
+	// AppendDigests are new digests; a digest's RecordID names a record of
+	// AppendRecords in the same change.
+	AppendDigests []Digest
 	// Files are the contents of new objects. The caller writes them into
 	// the owner's workspace before the change is stored; stores ignore
 	// them.
@@ -272,7 +334,8 @@ type FileWrite struct {
 // Empty reports whether the change writes nothing besides the goal row.
 func (c Change) Empty() bool {
 	return len(c.AppendRecords) == 0 && len(c.DeleteRecordIDs) == 0 && len(c.PutNotes) == 0 &&
-		len(c.DeleteNoteIDs) == 0 && len(c.PutObjects) == 0 && len(c.PutSessions) == 0
+		len(c.DeleteNoteIDs) == 0 && len(c.PutObjects) == 0 && len(c.PutSessions) == 0 &&
+		len(c.PatchRecords) == 0 && len(c.PutWatchItems) == 0 && len(c.PutQuestions) == 0 && len(c.AppendDigests) == 0
 }
 
 func contains(values []string, value string) bool {
@@ -289,6 +352,7 @@ func ValidCategory(v string) bool  { return contains(Categories, v) }
 func ValidTrigger(v string) bool   { return contains(Triggers, v) }
 func ValidOutcome(v string) bool   { return contains(Outcomes, v) }
 func ValidOperation(v string) bool { return contains(Operations, v) }
+func ValidNoteKind(v string) bool  { return contains(NoteKinds, v) }
 
 // Live reports whether the goal still exists for its owner.
 func (g Goal) Live() bool { return g.State != StateDeleted && g.DeletedAt == nil }
@@ -312,10 +376,11 @@ func (d Doc) Record(id string) (Record, bool) {
 	return Record{}, false
 }
 
+// LiveNotes are the notes that are neither deleted nor superseded.
 func (d Doc) LiveNotes() []Note {
 	out := make([]Note, 0, len(d.Notes))
 	for _, n := range d.Notes {
-		if n.DeletedAt == nil {
+		if n.DeletedAt == nil && n.SupersededBy == "" {
 			out = append(out, n)
 		}
 	}

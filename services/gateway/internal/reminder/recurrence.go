@@ -29,15 +29,18 @@ func (r recurrenceRule) advance(t time.Time) time.Time {
 // recurring reminder, stepping forward from its current DueTime. It returns
 // false when the recurrence string is not recognized.
 func nextOccurrence(reminder app.Reminder, now time.Time) (time.Time, bool) {
-	rule, ok := parseRecurrence(reminder.Recurrence)
-	if !ok {
-		return time.Time{}, false
-	}
 	loc := time.UTC
 	if reminder.Timezone != "" {
 		if l, err := time.LoadLocation(reminder.Timezone); err == nil {
 			loc = l
 		}
+	}
+	if days, ok := parseWeekdays(reminder.Recurrence); ok {
+		return nextWeekday(reminder.DueTime.In(loc), days, now), true
+	}
+	rule, ok := parseRecurrence(reminder.Recurrence)
+	if !ok {
+		return time.Time{}, false
 	}
 	next := reminder.DueTime.In(loc)
 	for i := 0; i < 10000; i++ {
@@ -90,4 +93,46 @@ func parseRecurrence(value string) (recurrenceRule, bool) {
 		return recurrenceRule{duration: d}, true
 	}
 	return recurrenceRule{}, false
+}
+
+// parseWeekdays reads the weekday-set rule "weekdays:1,3,5" (1 = Monday,
+// 7 = Sunday); working days are "weekdays:1,2,3,4,5". Public holidays are
+// not known (goals design 5.4).
+func parseWeekdays(value string) (map[time.Weekday]bool, bool) {
+	normalized := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), " ", ""))
+	rest, ok := strings.CutPrefix(normalized, "weekdays:")
+	if !ok || rest == "" {
+		return nil, false
+	}
+	days := map[time.Weekday]bool{}
+	for _, part := range strings.Split(rest, ",") {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 1 || n > 7 {
+			return nil, false
+		}
+		days[time.Weekday(n%7)] = true
+	}
+	return days, true
+}
+
+// nextWeekday is the first day after due's wall-clock time, on one of the
+// days, that is strictly after now. due is in the reminder's timezone.
+func nextWeekday(due time.Time, days map[time.Weekday]bool, now time.Time) time.Time {
+	loc := due.Location()
+	start := due
+	if local := now.In(loc); local.After(start) {
+		// Jump close to now first, keeping the wall-clock time of due.
+		start = time.Date(local.Year(), local.Month(), local.Day(), due.Hour(), due.Minute(), due.Second(), 0, loc).AddDate(0, 0, -1)
+		if start.Before(due) {
+			start = due
+		}
+	}
+	next := start
+	for i := 0; i < 15; i++ {
+		next = time.Date(next.Year(), next.Month(), next.Day()+1, due.Hour(), due.Minute(), due.Second(), 0, loc)
+		if days[next.Weekday()] && next.After(now) {
+			return next.UTC()
+		}
+	}
+	return next.UTC()
 }

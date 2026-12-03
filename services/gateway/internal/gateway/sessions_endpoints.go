@@ -71,8 +71,10 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 		writeSessionStoreError(w, err)
 		return
 	}
+	// The host WebChat is a desktop: goal conversations are not listed.
+	goals := s.goalSessionIndex(r.Context(), ownerID)
 	for _, session := range listed {
-		if sessionOwnerID(session) == ownerID {
+		if sessionOwnerID(session) == ownerID && goals[session.ID] == "" {
 			sessions = append(sessions, session)
 		}
 	}

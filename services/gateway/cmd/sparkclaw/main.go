@@ -201,6 +201,7 @@ type backend struct {
 	store.DeliveryRecordRepository
 	store.ExternalChatRepository
 	store.MCPRepository
+	store.GoalRepository
 	store.ConversationSyncRepository
 	store.EmailSendLedgerRepository
 }
@@ -257,5 +258,6 @@ func backendFromRuntime(runtime *store.Runtime) backend {
 		DeliveryRecordRepository:      runtime.DeliveryRecordRepository(),
 		ExternalChatRepository:        runtime.ExternalChatRepository(),
 		MCPRepository:                 runtime.MCPRepository(),
+		GoalRepository:                runtime.GoalRepository(),
 	}
 }

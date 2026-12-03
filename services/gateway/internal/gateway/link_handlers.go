@@ -118,12 +118,19 @@ func (s *Server) linkSyncChanges(ctx context.Context, req *link.Request) (any, e
 		changes = changes[:limit]
 		out.More = true
 	}
+	goals := s.goalSessionIndex(ctx, req.Principal.OwnerID)
 	for _, c := range changes {
 		var h contract.SessionHeader
+		if goalID := goals[c.Session.ID]; goalID != "" && req.Principal.Class == contract.ClassDesktop {
+			// Desktops do not list goal conversations (goals design 5.6).
+			out.Cursor = c.Session.Revision
+			continue
+		}
 		if c.Deleted {
 			h = contract.SessionHeader{ID: c.Session.ID, Revision: c.Session.Revision, Deleted: true, UpdatedAt: linkTime(c.DeletedAt)}
 		} else {
 			h = linkHeader(c.Session, s.link.runs.running(c.Session.ID))
+			h.GoalID = goals[c.Session.ID]
 			if req.Principal.Class == contract.ClassWatch {
 				h.Preview = trimForWatch(h.Preview, 120)
 			}
@@ -210,7 +217,7 @@ func (s *Server) linkSessionRename(ctx context.Context, req *link.Request) (any,
 	if err != nil {
 		return nil, linkStoreError(err)
 	}
-	return linkHeader(header, s.link.runs.running(p.SessionID)), nil
+	return s.withGoalID(ctx, req.Principal.OwnerID, linkHeader(header, s.link.runs.running(p.SessionID))), nil
 }
 
 func (s *Server) linkSessionArchive(ctx context.Context, req *link.Request) (any, error) {
@@ -221,11 +228,30 @@ func (s *Server) linkSessionArchive(ctx context.Context, req *link.Request) (any
 	if _, err := s.linkOwnedSession(ctx, req, p.SessionID); err != nil {
 		return nil, err
 	}
+	if p.Archived {
+		if s.link.runs.running(p.SessionID) {
+			if goalID := s.goalSessionIndex(ctx, req.Principal.OwnerID)[p.SessionID]; goalID != "" {
+				return nil, link.Errorf(contract.CodeBusy, "a message is running in this conversation")
+			}
+		}
+		// A goal conversation's points are taken into the goal's notes
+		// before it is archived (goals design 5.5).
+		if handled, err := s.goalSessionLeaving(ctx, req.Principal.OwnerID, p.SessionID, false); handled {
+			if err != nil {
+				return nil, linkStoreError(err)
+			}
+			header, _, err := s.store.SessionHeader(ctx, p.SessionID)
+			if err != nil {
+				return nil, linkStoreError(err)
+			}
+			return map[string]any{"session": s.withGoalID(ctx, req.Principal.OwnerID, linkHeader(header, false)), "session_id": p.SessionID, "state": "noting"}, nil
+		}
+	}
 	header, err := s.store.SetSessionArchived(ctx, p.SessionID, p.Archived)
 	if err != nil {
 		return nil, linkStoreError(err)
 	}
-	return linkHeader(header, s.link.runs.running(p.SessionID)), nil
+	return s.withGoalID(ctx, req.Principal.OwnerID, linkHeader(header, s.link.runs.running(p.SessionID))), nil
 }
 
 func (s *Server) linkSessionDelete(ctx context.Context, req *link.Request) (any, error) {
@@ -243,6 +269,14 @@ func (s *Server) linkSessionDelete(ctx context.Context, req *link.Request) (any,
 	}
 	if s.link.runs.running(sess.ID) {
 		return nil, link.Errorf(contract.CodeBusy, "a message is running in this conversation")
+	}
+	// A goal conversation's points are taken into the goal's notes first;
+	// it is deleted afterwards, or archived if that fails (goals design 5.5).
+	if handled, err := s.goalSessionLeaving(ctx, req.Principal.OwnerID, sess.ID, true); handled {
+		if err != nil {
+			return nil, linkStoreError(err)
+		}
+		return map[string]any{"session_id": sess.ID, "state": "noting"}, nil
 	}
 	objects := s.linkSessionUploads(ctx, sess.ID)
 	if _, err := s.store.DeleteSession(ctx, sess.ID); err != nil {
@@ -282,9 +316,14 @@ func (s *Server) linkSessionMessages(ctx context.Context, req *link.Request) (an
 	if err != nil {
 		return nil, linkStoreError(err)
 	}
-	out := contract.SessionMessagesResult{Session: linkHeader(header, s.link.runs.running(sess.ID)), More: more, Messages: make([]contract.Message, 0, len(messages))}
+	out := contract.SessionMessagesResult{Session: s.withGoalID(ctx, req.Principal.OwnerID, linkHeader(header, s.link.runs.running(sess.ID))), More: more, Messages: make([]contract.Message, 0, len(messages))}
+	cards := s.goalCards(ctx, req.Principal.OwnerID, out.Session.GoalID, sess.ID)
 	for _, m := range messages {
-		out.Messages = append(out.Messages, projectMessage(req.Principal.Class, linkMessage(m)))
+		lm := linkMessage(m)
+		if card, ok := cards.CardFor(m.ID); ok && req.Principal.Class != contract.ClassWatch {
+			lm.GoalCard = card
+		}
+		out.Messages = append(out.Messages, projectMessage(req.Principal.Class, lm))
 	}
 	return out, nil
 }

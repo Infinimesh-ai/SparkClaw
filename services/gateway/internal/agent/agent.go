@@ -52,6 +52,7 @@ type Runtime struct {
 	integrationRuns *integrationrun.Registry
 	emailAdmission  EmailAdmission
 	clarification   *clarificationScope
+	goals           GoalBackend
 }
 
 type EmailAdmission interface {
@@ -394,6 +395,15 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		}, nil
 	}
 
+	if r.goals != nil && scheduleAction == nil {
+		// Goal conversations and typed goal actions skip intent routing
+		// (design 5.3); the goal must belong to this owner.
+		if action, ok, err := r.goalActionForMessage(ctx, envelope.OwnerID, sessionID); err != nil {
+			return Result{}, fmt.Errorf("load goal binding: %w", err)
+		} else if ok {
+			return r.runGoalAction(ctx, goalRunInput{run: run, ownerID: envelope.OwnerID, action: action, content: agentContent, route: envelope.ReturnRoute, emit: emit})
+		}
+	}
 	var routing IntentRoutingOutput
 	var routingErr error
 	if scheduleAction != nil {
@@ -502,6 +512,9 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	}
 	if route.Status != app.RouteMatched {
 		return r.completeTerminalRoute(ctx, run, visibleContent, returnRoute, route)
+	}
+	if r.goals != nil && route.CapabilityPath != nil && route.CapabilityPath[len(route.CapabilityPath)-1] == app.CapabilityGoalManage {
+		return r.runGoalFromMainChat(ctx, run, route, agentContent, envelope.OwnerID, returnRoute, emit)
 	}
 	if !routing.Delivery.ExplicitExternal {
 		if result, handled, err := r.dispatchClientSchedulePresentation(ctx, run, route, agentContent); handled {

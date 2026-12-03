@@ -8,6 +8,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -334,5 +335,28 @@ func TestReminderTargetsOtherConversation(t *testing.T) {
 				t.Fatalf("got %v err %v, want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestRemindersHideGoalChecks(t *testing.T) {
+	st := store.NewMemoryStore()
+	hub := New(config.Default(), st).WithConnectorGate(func(string, string) bool { return true })
+	session := storetest.MustCreateSession(t, st, "Goal chat")
+	created, err := hub.Execute(t.Context(), "reminders.create", map[string]any{
+		"text": goal.ScheduleText("goal_1"), "due_time": "2026-07-01T09:00:00+08:00", "timezone": "Asia/Shanghai",
+	}, session.ID, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := created.Output.(map[string]any)
+	listed, err := hub.Execute(t.Context(), "reminders.list", map[string]any{"status": "pending"}, session.ID, "r1")
+	if err != nil || listed.Output.(map[string]any)["count"] != 0 {
+		t.Fatalf("goal check listed: %#v %v", listed.Output, err)
+	}
+	if _, err := hub.Execute(t.Context(), "reminders.cancel", map[string]any{"reminder_id": out["reminder_id"], "expected_updated_at": out["updated_at"]}, session.ID, "r1"); err == nil {
+		t.Fatal("a goal check could be canceled as an ordinary reminder")
+	}
+	if _, err := hub.Execute(t.Context(), "reminders.update", map[string]any{"reminder_id": out["reminder_id"], "text": "x", "expected_updated_at": out["updated_at"]}, session.ID, "r1"); err == nil {
+		t.Fatal("a goal check could be updated as an ordinary reminder")
 	}
 }

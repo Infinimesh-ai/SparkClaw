@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 )
 
@@ -48,6 +49,30 @@ type MessageEventPage struct {
 	Events     []app.Event
 	NextCursor string
 	HasMore    bool
+}
+
+// GoalRepository persists 目标 documents (JingSi docs/goals-design.md 5.6).
+// Goals belong to an owner; every read and write names that owner.
+type GoalRepository interface {
+	// ListGoals returns the owner's live goals, each with its latest record
+	// and its conversation links.
+	ListGoals(ctx context.Context, ownerID string) ([]goal.Doc, error)
+	// GetGoal returns one live goal with its notes, objects, links and the
+	// newest recordLimit records.
+	GetGoal(ctx context.Context, ownerID, goalID string, recordLimit int) (goal.Doc, bool, error)
+	// ListGoalRecords returns up to limit records, newest first.
+	ListGoalRecords(ctx context.Context, ownerID, goalID string, limit int) ([]goal.Record, error)
+	// ApplyGoalChange writes one change atomically and returns the goal.
+	ApplyGoalChange(ctx context.Context, ownerID string, change goal.Change) (goal.Doc, error)
+	// ListGoalSessions returns every conversation link of the owner's goals,
+	// deleted goals included, so their conversations stay goal conversations.
+	ListGoalSessions(ctx context.Context, ownerID string) ([]goal.SessionLink, error)
+	// ListExpiredGoals returns goals of any owner soft-deleted before the
+	// cutoff, whole (all records, objects and conversations), oldest first.
+	ListExpiredGoals(ctx context.Context, before time.Time, limit int) ([]goal.Doc, error)
+	// PurgeGoal removes a soft-deleted goal with its records, notes, objects
+	// and conversation links.
+	PurgeGoal(ctx context.Context, owner, id string) error
 }
 
 // MedicineRepository is mandatory on every authoritative backend. Its typed

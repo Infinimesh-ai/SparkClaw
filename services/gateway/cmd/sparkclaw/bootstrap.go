@@ -60,6 +60,10 @@ func newGatewayServices(
 	integrationRuns := integrationrun.New()
 	tools.WithIntegrationRuns(integrationRuns)
 	runtime = runtime.WithIntegrationRuns(integrationRuns)
+	// 目标: goal documents, their daily Info searches and main-chat goal
+	// creation (goals design 5). The Server is bound once it exists.
+	goalBackend := gateway.NewGoalAgentBackend(st.GoalRepository, tools.SearchInfo)
+	runtime = runtime.WithGoals(goalBackend)
 	vault := credential.New(st, credential.Options{
 		Key:        cfg.State.CredentialKey,
 		KeyFile:    cfg.State.CredentialKeyFile,
@@ -121,10 +125,12 @@ func newGatewayServices(
 	tools.WithBrowserAutomationAdapter(browserhost.NewAcquisitionAdapter(browserautomation.NewPlaywrightExtensionAdapter(cfg, browserControl)))
 
 	var reminderScheduler *reminder.Scheduler
+	var scheduledPublisher *scheduledRequestPublisher
 	if cfg.Tools.Reminders.Enabled {
 		schedules := messagecontrol.NewScheduleRegistry(st).WithEndpoints(connectors.endpoints)
 		routes := messagecontrol.NewReturnRouteResolver(connectors.endpoints)
-		reminderScheduler = reminder.NewMessageScheduler(st, schedules, newScheduledRequestPublisher(runtime, routes, connectors.delivery), cfg.Tools.Reminders.MaxDeliveryAttempts)
+		scheduledPublisher = newScheduledRequestPublisher(runtime, routes, connectors.delivery)
+		reminderScheduler = reminder.NewMessageScheduler(st, schedules, scheduledPublisher, cfg.Tools.Reminders.MaxDeliveryAttempts)
 	}
 	mcpManager := mcpintegration.New(withoutLocalMindMCPServer(cfg.MCPServers), tools, nil)
 	localMindManager, err := newLocalMindManager(cfg, tools, nil)
@@ -161,30 +167,35 @@ func newGatewayServices(
 		return nil, err
 	}
 
+	server := gateway.NewWithTrace(
+		cfg,
+		st,
+		tools,
+		runtime,
+		traces,
+		gateway.WithSpeechTranscriber(transcriber),
+		gateway.WithConnectorController(connectors.registry),
+		gateway.WithMCPController(mcpManager),
+		gateway.WithIntegrationController(integrations),
+		gateway.WithEmailController(emailController),
+		gateway.WithEmailManagement(emailManagement),
+		gateway.WithBrowserControlController(browserControl),
+		gateway.WithAIPlatformLogin(aichatexport.NewLoginManager(browserControl)),
+		gateway.WithISCPPairing(iscpPairing),
+		gateway.WithExternalApprovalResolver(happyApprovals),
+		gateway.WithManagedBrowserWindows(tools),
+		gateway.WithMessageDelivery(connectors.endpoints, providers, connectors.delivery),
+		gateway.WithStoreRuntime(storeRuntime),
+		gateway.WithCredentialVault(vault),
+		gateway.WithMCDSelection(mcdSelection),
+		gateway.WithJingSiRuntime(jingsiRuntime),
+	)
+	goalBackend.Bind(server)
+	if scheduledPublisher != nil {
+		scheduledPublisher.goals = server
+	}
 	return &gatewayServices{
-		server: gateway.NewWithTrace(
-			cfg,
-			st,
-			tools,
-			runtime,
-			traces,
-			gateway.WithSpeechTranscriber(transcriber),
-			gateway.WithConnectorController(connectors.registry),
-			gateway.WithMCPController(mcpManager),
-			gateway.WithIntegrationController(integrations),
-			gateway.WithEmailController(emailController),
-			gateway.WithEmailManagement(emailManagement),
-			gateway.WithBrowserControlController(browserControl),
-			gateway.WithAIPlatformLogin(aichatexport.NewLoginManager(browserControl)),
-			gateway.WithISCPPairing(iscpPairing),
-			gateway.WithExternalApprovalResolver(happyApprovals),
-			gateway.WithManagedBrowserWindows(tools),
-			gateway.WithMessageDelivery(connectors.endpoints, providers, connectors.delivery),
-			gateway.WithStoreRuntime(storeRuntime),
-			gateway.WithCredentialVault(vault),
-			gateway.WithMCDSelection(mcdSelection),
-			gateway.WithJingSiRuntime(jingsiRuntime),
-		),
+		server:            server,
 		connectors:        connectors,
 		emailManagement:   emailManagement,
 		reminderScheduler: reminderScheduler,

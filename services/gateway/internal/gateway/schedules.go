@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -116,6 +117,10 @@ func (s *Server) listCurrentSchedules(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if schedule.Spec.OwnerID != principal.OwnerID || schedule.Spec.ActorID != principal.ActorID {
+			continue
+		}
+		if goal.IsCheckReminder(scheduleText(schedule.Spec.Payload.Content)) {
+			// A goal's daily check is shown only through its goal.
 			continue
 		}
 		endpoint := s.publicScheduleEndpoint(r, schedule)

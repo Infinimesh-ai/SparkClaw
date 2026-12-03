@@ -160,3 +160,22 @@ func mapInfoCallError(ctx context.Context, err error) error {
 func infoToolError(code app.ToolErrorCode, message string) error {
 	return &app.CodedToolError{Code: code, Err: errors.New(message)}
 }
+
+// SearchInfo runs one Info web search outside a tool call (the goal
+// workflow, design 5.3). Errors are returned unmapped so the caller can
+// tell a used-up quota from other failures.
+func (h *ToolHub) SearchInfo(ctx context.Context, query string) (websearch.Result, error) {
+	if h == nil || h.info == nil {
+		return websearch.Result{}, infoToolError(app.ToolErrorInfoNotConfigured, "Info credentials are not configured")
+	}
+	h.info.mu.Lock()
+	search, updating := h.info.search, h.info.updating
+	h.info.mu.Unlock()
+	if updating {
+		return websearch.Result{}, infoToolError(app.ToolErrorInfoUpdating, "Info credentials are being updated")
+	}
+	if search == nil {
+		return websearch.Result{}, infoToolError(app.ToolErrorInfoNotConfigured, "Info credentials are not configured")
+	}
+	return search.Search(ctx, websearch.Request{Query: query, MaxResults: 6, Freshness: "high"})
+}

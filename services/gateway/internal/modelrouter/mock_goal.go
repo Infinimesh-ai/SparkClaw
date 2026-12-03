@@ -213,6 +213,9 @@ func mockGoalMigrate(user string) string {
 	if strings.Contains(request.Goal.Brief, "MOCK_GOAL_MODEL_ERROR") {
 		return mockModelErrorSentinel
 	}
+	if injected := mockInjectedResponse(request.Goal.Brief, "MOCK_GOAL_MIGRATE_RESPONSE:"); injected != "" {
+		return injected
+	}
 	zh := request.Language != "en"
 	out := mockGoalEmpty(zh)
 	source := "external"

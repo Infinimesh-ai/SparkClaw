@@ -665,15 +665,39 @@ func itemLine(w WatchItem, zh bool) string {
 	}
 	if w.Target != nil && w.Target.Value > 0 {
 		target := strconv.FormatFloat(w.Target.Value, 'f', -1, 64) + w.Target.Unit
-		if w.Target.Period != "" {
-			target = w.Target.Period + " " + target
+		if p := TargetPeriodText(w.Target.Period, zh); p != "" {
+			target = p + " " + target
 		}
-		line += pick(zh, "（目标 "+target+"）", " (target "+target+")")
+		line += pick(zh, "（目标："+target+"）", " (target: "+target+")")
 	}
 	if w.FocusRule != "" {
 		line += pick(zh, "；"+w.FocusRule+" 时标为重点", "; flagged when "+w.FocusRule)
 	}
 	return line
+}
+
+var periodCode = regexp.MustCompile(`^(\d+)\s*([dwmyDWMY])$`)
+
+// TargetPeriodText is a target's period in plain words: the model writes
+// codes such as "1y" or "3m" ("一年内", "3 个月内"); any other text is kept.
+func TargetPeriodText(period string, zh bool) string {
+	period = strings.TrimSpace(period)
+	m := periodCode.FindStringSubmatch(period)
+	if m == nil {
+		return period
+	}
+	n := m[1]
+	unit := map[string][2]string{"d": {"天", "day"}, "w": {"周", "week"}, "m": {"个月", "month"}, "y": {"年", "year"}}[strings.ToLower(m[2])]
+	if zh {
+		if n == "1" {
+			return map[string]string{"d": "一天内", "w": "一周内", "m": "一个月内", "y": "一年内"}[strings.ToLower(m[2])]
+		}
+		return n + " " + unit[0] + "内"
+	}
+	if n == "1" {
+		return "within a " + unit[1]
+	}
+	return "within " + n + " " + unit[1] + "s"
 }
 
 // Requirements builds the plain-language requirements of a goal.

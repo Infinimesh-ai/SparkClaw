@@ -295,7 +295,7 @@ func TestGoalSetupAsksSurveyThenConfirms(t *testing.T) {
 		}
 	}
 	got := goalDoc(t, backend, doc.Goal.ID)
-	if got.Goal.State != goal.StateSettingUp || !strings.HasPrefix(got.Goal.Brief, "每天汇总") || got.Goal.Cadence.Recurrence() != "weekdays:1,3,5" || len(got.Goal.Boundaries) != 1 || got.Goal.ReportStyle == "" {
+	if got.Goal.State != goal.StateSettingUp || !strings.HasPrefix(got.Goal.Brief, "每天汇总") || got.Goal.Cadence.Recurrence() != "weekdays:1,3,5" || len(got.Goal.Boundaries) != 1 || got.Goal.Boundaries[0] != goal.DefaultBoundaryZH || got.Goal.ReportStyle == "" {
 		t.Fatalf("setup did not write the requirements: %#v", got.Goal)
 	}
 }

@@ -170,7 +170,7 @@ func mockGoalWorkflow(user string) string {
 			req := out["requirements"].(map[string]any)
 			req["title"] = request.Goal.Title
 			req["brief"] = pick("每天汇总：", "Daily summary: ") + request.Goal.Title
-			req["change_boundaries"], req["boundaries"] = true, []any{pick("不替我交易或下单", "Never trade for me")}
+			req["change_boundaries"], req["boundaries"] = true, []any{pick("静思仅整理信息，从不交易、购买、发送或为房主预订任何内容", "JingSi never trades for the owner")}
 			req["report_style"] = pick("简短汇报", "Short report")
 			if len(request.Goal.WatchItems) == 0 {
 				out["watch_items"] = []any{map[string]any{"id": "", "op": "upsert", "name": mockOr(request.Goal.Title, "goal"), "need": pick("最新的", "Latest ") + mockOr(request.Goal.Title, "goal"),
@@ -225,7 +225,7 @@ func mockGoalMigrate(user string) string {
 	out["watch_items"] = []any{map[string]any{"id": "", "op": "upsert", "name": mockOr(request.Goal.Title, "goal"), "need": mockOr(request.Goal.Brief, request.Goal.Title), "source": source,
 		"freshness": "", "value": "", "target_value": 0, "target_unit": "", "target_period": "", "focus_rule": ""}}
 	req := out["requirements"].(map[string]any)
-	req["change_boundaries"], req["boundaries"] = true, []any{"不替我交易或下单"}
+	req["change_boundaries"], req["boundaries"] = true, []any{"静思仅整理信息，从不交易、购买、发送或为房主预订任何内容"}
 	req["report_style"] = "简短汇报"
 	raw, _ := json.Marshal(out)
 	return string(raw)

@@ -1409,9 +1409,15 @@ func MigrationFallback(doc Doc) Update {
 	return Update{WatchItems: []WatchItemOp{op}, Requirements: &RequirementsPatch{ReportStyle: &report, Boundaries: &boundaries}}
 }
 
+// The default boundary every goal has (design 4.6), in both languages.
+const (
+	DefaultBoundaryZH = "只整理信息，从不替你交易、购买、发送或预订"
+	DefaultBoundaryEN = "Only organises information; never trades, buys, sends or books anything for you"
+)
+
 // DefaultBoundaries is the boundary every goal has, in the goal's language.
 func DefaultBoundaries(zh bool) []string {
-	return []string{pick(zh, "只整理信息，不替你交易、购买、发送或预订任何东西", "Only organises information; never trades, buys, sends or books anything for you")}
+	return []string{pick(zh, DefaultBoundaryZH, DefaultBoundaryEN)}
 }
 
 // MigrationQuestions are the decisions added after migrating a goal: its

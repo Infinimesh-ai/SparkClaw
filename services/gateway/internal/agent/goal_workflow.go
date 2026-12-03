@@ -215,6 +215,15 @@ func goalZH(doc goal.Doc, text string) bool {
 // runGoalAction runs one goal operation on a bound goal document. Every
 // write goes through GoalDocUpdate validation and one store change.
 func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, error) {
+	doc, found, err := r.goals.GetGoal(ctx, in.ownerID, in.action.GoalID, 10)
+	if err != nil {
+		return Result{}, fmt.Errorf("load goal: %w", err)
+	}
+	if found && doc.Goal.State == goal.StateSettingUp && (in.action.Operation == goal.OperationDiscuss || in.action.Operation == goal.OperationEdit) {
+		// Any owner turn in a goal still setting up continues setup, also
+		// a retry after a failed first run; it is labelled create.
+		in.action.Operation = goal.OperationCreate
+	}
 	route := app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched, CatalogRevision: r.capabilities.Revision(),
 		Confidence: 1, Reason: "goal_action:" + in.action.Operation}
 	if path, err := r.capabilities.PathTo(app.CapabilityGoalManage); err == nil {
@@ -227,10 +236,6 @@ func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, er
 	in.run.ModelLane = "goal"
 	r.addAudit(ctx, app.AuditEvent{SessionID: in.run.SessionID, RunID: in.run.ID, Actor: "goal_workflow", Type: "goal.action.bound",
 		Summary: "Typed goal action bypassed intent routing", Fields: map[string]any{"goal_id": in.action.GoalID, "operation": in.action.Operation, "trigger": in.action.Trigger, "main_chat": in.mainChat}})
-	doc, found, err := r.goals.GetGoal(ctx, in.ownerID, in.action.GoalID, 10)
-	if err != nil {
-		return Result{}, fmt.Errorf("load goal: %w", err)
-	}
 	if !found {
 		zh := goal.IsChinese(in.content)
 		return r.finishGoalRun(ctx, in, route, "blocked", pickText(zh, "这个目标已不存在。", "This goal no longer exists."), nil)
@@ -238,9 +243,6 @@ func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, er
 	op := in.action.Operation
 	if !goal.ValidOperation(op) {
 		return Result{}, errors.New("unknown goal operation")
-	}
-	if doc.Goal.State == goal.StateSettingUp && (op == goal.OperationDiscuss || op == goal.OperationEdit) {
-		op = goal.OperationCreate
 	}
 	trigger := in.action.Trigger
 	if !goal.ValidTrigger(trigger) {

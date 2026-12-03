@@ -231,3 +231,62 @@ func TestGoalMigrationKeepsGoalLanguage(t *testing.T) {
 		t.Fatalf("watch items = %#v", items)
 	}
 }
+
+// A setup turn whose model output has neither ready nor survey questions
+// (plain text asking to confirm) still ends with a card; a retried setup
+// turn runs and is labelled as create (work2, 2026-12-03).
+func TestGoalSetupTurnAlwaysHasACard(t *testing.T) {
+	runtime, backend, session, doc := newGoalRuntime(t)
+	setState := func(mutate func(*goal.Change)) {
+		c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
+		mutate(&c)
+		if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setState(func(c *goal.Change) { c.Goal.State = goal.StateSettingUp })
+	plain := `MOCK_GOAL_RESPONSE:{"goal_name":"","reply":"请确认是否开始跟进？ 1. 开始跟进 2. 修改设定","requirements":{"title":"","brief":"","done_criteria":"","change_boundaries":false,"boundaries":[],"report_style":"","change_focus_rules":false,"focus_rules":[],"change_cadence":false,"cadence":{"kind":"","n":0,"weekdays":[],"time":""}},"watch_items":[],"plan":{"change":false,"stages":[],"current_actions":[]},"notes":{"add":[],"supersede":[],"verify":[]},"survey":{"title":"","questions":[]},"ready":false,"ongoing":false}`
+	cardOf := func(content string) string {
+		t.Helper()
+		result, err := runtime.HandleMessage(t.Context(), session.ID, content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.RouteDecision == nil || result.RouteDecision.Reason != "goal_action:create" {
+			t.Fatalf("setup turn labelled %#v", result.RouteDecision)
+		}
+		link, _ := goalDoc(t, backend, doc.Goal.ID).Session(session.ID)
+		card, _ := link.CardFor(result.Message.ID)
+		return string(card)
+	}
+	// Topics are missing: the server asks them.
+	if card := cardOf(plain); !strings.Contains(card, `"kind":"survey"`) || !strings.Contains(card, `"id":"boundaries"`) || !strings.Contains(card, `"id":"report"`) {
+		t.Fatalf("plain-text setup turn card = %s", card)
+	}
+	// Everything known: the confirm card.
+	setState(func(c *goal.Change) {
+		c.Goal.DoneCriteria, c.Goal.ReportStyle, c.Goal.Boundaries = "减重 5 公斤", "简短汇报", goal.DefaultBoundaries(true)
+	})
+	if card := cardOf(plain); !strings.Contains(card, `"kind":"confirm"`) {
+		t.Fatalf("complete setup turn card = %s", card)
+	}
+}
+
+// The default boundary is the server's own wording; a model's version of
+// it (owner → 房主) is replaced.
+func TestGoalDefaultBoundaryWording(t *testing.T) {
+	for _, b := range append(goal.DefaultBoundaries(true), *goal.MigrationFallback(goal.Doc{Goal: goal.Goal{Language: "zh"}}).Requirements.Boundaries...) {
+		if strings.Contains(b, "房主") || b != "只整理信息，从不替你交易、购买、发送或预订" {
+			t.Fatalf("default boundary = %q", b)
+		}
+	}
+	e := goalExecution{doc: goal.Doc{Goal: goal.Goal{Language: "zh"}}, op: goal.OperationCreate}
+	var out goalModelOutput
+	out.Requirements.ChangeBoundaries = true
+	out.Requirements.Boundaries = []string{"静思仅整理信息，从不交易、购买、发送或为房主预订任何内容", "周末不要提醒", "never trade for the owner"}
+	u := e.sanitize(out)
+	got := strings.Join(*u.Requirements.Boundaries, "|")
+	if got != "只整理信息，从不替你交易、购买、发送或预订|周末不要提醒" {
+		t.Fatalf("boundaries = %q", got)
+	}
+}

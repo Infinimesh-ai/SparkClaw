@@ -192,3 +192,42 @@ func TestGoalLazyMigration(t *testing.T) {
 		t.Fatalf("migration record / done question = %#v %#v", after.Records, after.OpenQuestions(goal.QuestionDecide))
 	}
 }
+
+// A Chinese goal's migration never keeps English boundaries or report
+// style, even when the model copies English wording (work2, 2026-12-03:
+// 黄金价格监控 got the prompt's English example as its boundary).
+func TestGoalMigrationKeepsGoalLanguage(t *testing.T) {
+	for _, system := range []string{goalMigrateSystem, goalWorkflowSystem} {
+		if strings.Contains(system, "never trade, buy, send or book for the owner") {
+			t.Fatal("a prompt still carries a literal English boundary the model can copy")
+		}
+	}
+	runtime, backend, session, doc := newGoalRuntime(t)
+	english := `{"reply":"ok","requirements":{"title":"","brief":"","done_criteria":"","change_boundaries":true,"boundaries":["never trade, buy, send or book for the owner"],"report_style":"Short report","change_focus_rules":false,"focus_rules":[],"change_cadence":false,"cadence":{"kind":"","n":0,"weekdays":[],"time":""}},"watch_items":[{"id":"","op":"upsert","name":"金价","need":"今日国际金价","source":"external","freshness":"","value":"","target_value":0,"target_unit":"","target_period":"","focus_rule":""}],"plan":{"change":false,"stages":[],"current_actions":[]}}`
+	c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
+	c.Goal.Kind, c.Goal.Language, c.Goal.Flags.V4Migrated = goal.KindTrack, "zh", false
+	c.Goal.Brief = "每天收盘后告诉我金价\nMOCK_GOAL_MIGRATE_RESPONSE:" + english
+	for _, w := range doc.LiveWatchItems() {
+		now := time.Now()
+		w.RemovedAt = &now
+		c.PutWatchItems = append(c.PutWatchItems, w)
+	}
+	if _, err := backend.MemoryStore.ApplyGoalChange(t.Context(), app.DefaultOwnerID, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.HandleGoalAction(t.Context(), session.ID, "", "", "怎么样了", GoalAction{GoalID: doc.Goal.ID, Operation: goal.OperationDiscuss, Trigger: goal.TriggerDiscuss}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after := goalDoc(t, backend, doc.Goal.ID)
+	if !after.Goal.Flags.V4Migrated || len(after.Goal.Boundaries) == 0 || !goal.IsChinese(after.Goal.ReportStyle) {
+		t.Fatalf("migrated goal = %#v", after.Goal)
+	}
+	for _, b := range after.Goal.Boundaries {
+		if !goal.IsChinese(b) {
+			t.Fatalf("English boundary kept for a zh goal: %q", after.Goal.Boundaries)
+		}
+	}
+	if items := after.LiveWatchItems(); len(items) != 1 || items[0].Name != "金价" {
+		t.Fatalf("watch items = %#v", items)
+	}
+}

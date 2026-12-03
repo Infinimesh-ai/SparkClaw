@@ -552,3 +552,20 @@ func TestDerivedFieldsForOldPhones(t *testing.T) {
 		t.Fatalf("requirements %#v", req)
 	}
 }
+
+func TestMigrationFallbackWritesGoalLanguage(t *testing.T) {
+	for _, lang := range []string{"zh", "en"} {
+		doc := testDoc(t, KindTrack, CategoryFinance)
+		doc.Goal.Language = lang
+		u := MigrationFallback(doc)
+		if u.Requirements == nil || u.Requirements.Boundaries == nil || len(*u.Requirements.Boundaries) != 1 {
+			t.Fatalf("%s fallback = %#v", lang, u.Requirements)
+		}
+		texts := append([]string{*u.Requirements.ReportStyle}, *u.Requirements.Boundaries...)
+		for _, s := range texts {
+			if IsChinese(s) != (lang == "zh") {
+				t.Fatalf("%s fallback text in the wrong language: %q", lang, s)
+			}
+		}
+	}
+}

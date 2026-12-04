@@ -42,14 +42,22 @@ var legacyDisclaimers = []string{
 }
 
 // StripDisclaimer removes a disclaimer an earlier version appended to a
-// record body, so stored records read the same as new ones.
+// record body, so stored records read the same as new ones. It also takes
+// off one the model copied in itself, wrapped as "*注：…*" or "Note: …"
+// under a rule, as long as nothing but markup follows it.
 func StripDisclaimer(body string) string {
 	body = strings.TrimSpace(body)
 	for _, d := range legacyDisclaimers {
-		if strings.HasSuffix(body, d) {
-			body = strings.TrimSpace(strings.TrimSuffix(body, d))
-			return strings.TrimSpace(strings.TrimSuffix(body, "---"))
+		i := strings.LastIndex(body, d)
+		if i < 0 || strings.Trim(body[i+len(d):], " \t\r\n*_") != "" {
+			continue
 		}
+		head := strings.TrimRight(body[:i], " \t*_>")
+		for _, lead := range []string{"注：", "注:", "Note:", "Note："} {
+			head = strings.TrimSuffix(head, lead)
+		}
+		head = strings.TrimSpace(strings.TrimRight(head, " \t*_>"))
+		return strings.TrimSpace(strings.TrimSuffix(head, "---"))
 	}
 	return body
 }

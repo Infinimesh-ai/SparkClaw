@@ -169,6 +169,16 @@ func TestDisclaimerOnlyFinanceAndHealth(t *testing.T) {
 			t.Fatalf("strip = %q", got)
 		}
 	}
+	// One the model copied in itself, as the 湖人 goal's 已调整 record has it.
+	copied := "目标设定确认\n- 完成标准：持续关注\n\n---\n*注：以上内容仅供参考，不能替代医生、营养师或专业教练的诊断与建议。如有身体不适，请及时就医。*"
+	if got := StripDisclaimer(copied); got != "目标设定确认\n- 完成标准：持续关注" {
+		t.Fatalf("strip copied = %q", got)
+	}
+	// A disclaimer quoted mid-text, with more after it, stays.
+	quoted := "以上内容由 AI 整理生成，可能有误，请注意核实。\n然后继续写"
+	if got := StripDisclaimer(quoted); got != quoted {
+		t.Fatalf("strip quoted = %q", got)
+	}
 	if got := StripDisclaimer("正文"); got != "正文" {
 		t.Fatalf("strip plain = %q", got)
 	}

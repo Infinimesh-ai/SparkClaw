@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         X 推荐推文导出
 // @namespace    local.automation-script.x-for-you
-// @version      1.2.0
-// @description  通过 MCP 的 getForYouTweets 读取 X「为你推荐」推文，也可从扩展菜单导出 JSON。
+// @version      2.0.1
+// @description  通过 MCP 读取 X「为你推荐」推文和推文评论（按页懒加载），也可从扩展菜单导出 JSON。
 // @match        https://x.com/*
-// @run-at       document-idle
-// @inject-into  content
+// @run-at       document-start
+// @inject-into  page
 // @grant        GM_registerMenuCommand
 // @grant        GM_mcp
 // @noframes
@@ -18,9 +18,341 @@
   const card = 'article[data-testid="tweet"]';
   const forYou = /^(?:为你推荐|為你推薦|推荐|推薦|For you)$/i;
   const homeLink = 'a[data-testid="AppTabBar_Home_Link"]';
+  // 一次 MCP 返回的上限（扩展按 JSON 的 UTF-16 字符数计），给外层字段留出空间。
+  const resultBudget = 240 * 1024;
   let running = false;
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  /** 以 `code: 说明` 抛出，Gateway 按 code 告诉手机原因。 */
+  function fail(code, message) {
+    throw new Error(`${code}: ${message}`);
+  }
+
+  // --- parse:begin（纯函数，测试直接加载这一段）
+  function decodeEntities(text) {
+    return text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  }
+
+  /** X 显示计数的方式：1234 → 1.2K。 */
+  function compact(value) {
+    const n = Number(value);
+    if (value === undefined || value === null || value === '' || !Number.isFinite(n)) return '';
+    if (n < 1000) return String(n);
+    const [unit, size] = n < 1e6 ? ['K', 1e3] : n < 1e9 ? ['M', 1e6] : ['B', 1e9];
+    const scaled = n / size;
+    return (scaled < 10 ? scaled.toFixed(1) : Math.floor(scaled).toString()).replace(/\.0$/, '') + unit;
+  }
+
+  /** 拆掉可见性包装；被删或不可见的推文返回 { unavailable: true }。 */
+  function unwrapTweet(result) {
+    let r = result;
+    if (!r) return null;
+    if (r.__typename === 'TweetWithVisibilityResults') r = r.tweet;
+    if (!r) return null;
+    if (r.__typename === 'TweetTombstone' || r.__typename === 'TweetUnavailable') return { unavailable: true };
+    return r.legacy ? r : null;
+  }
+
+  function userOf(tweet) {
+    const u = tweet.core?.user_results?.result || {};
+    return {
+      name: u.core?.name || u.legacy?.name || '',
+      screenName: u.core?.screen_name || u.legacy?.screen_name || '',
+      avatar: u.avatar?.image_url || u.legacy?.profile_image_url_https || '',
+    };
+  }
+
+  function tweetText(tweet) {
+    const legacy = tweet.legacy;
+    const note = tweet.note_tweet?.note_tweet_results?.result?.text;
+    if (note) return decodeEntities(note).trim();
+    let chars = Array.from(legacy.full_text || '');
+    const range = legacy.display_text_range;
+    // 回复开头的 @提及和结尾的媒体短链不在 display_text_range 里，X 也不显示。
+    if (Array.isArray(range) && range.length === 2) chars = chars.slice(range[0], range[1]);
+    let text = chars.join('');
+    for (const m of legacy.entities?.media || []) if (m.url) text = text.split(m.url).join('');
+    for (const u of legacy.entities?.urls || []) if (u.url && u.display_url) text = text.split(u.url).join(u.display_url);
+    return decodeEntities(text).trim();
+  }
+
+  function tweetMedia(legacy) {
+    return (legacy.extended_entities?.media || legacy.entities?.media || [])
+      .map(m => m.media_url_https || '')
+      .filter(src => /^https:\/\/pbs\.twimg\.com\/(?:media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\//.test(src))
+      .map(src => (src.includes('?') ? src : `${src}?name=small`))
+      .filter((src, index, all) => all.indexOf(src) === index)
+      .slice(0, 4);
+  }
+
+  /** 一条推文结果 → 与 getForYouTweets 相同的字段。转帖返回原推文，context 写明谁转帖。 */
+  function toPost(result, context = '') {
+    const tweet = unwrapTweet(result);
+    if (!tweet || tweet.unavailable) return null;
+    const legacy = tweet.legacy;
+    const inner = legacy.retweeted_status_result?.result;
+    if (inner) {
+      const who = userOf(tweet);
+      const post = toPost(inner, `${who.name || '@' + who.screenName} 转帖了`);
+      if (post) return post;
+    }
+    const user = userOf(tweet);
+    const id = tweet.rest_id || legacy.id_str;
+    if (!id || !user.screenName) return null;
+    const created = new Date(legacy.created_at);
+    return {
+      id,
+      handle: `@${user.screenName}`,
+      author: user.name || `@${user.screenName}`,
+      publishedAt: Number.isNaN(created.getTime()) ? '' : created.toISOString(),
+      text: tweetText(tweet),
+      url: `https://x.com/${user.screenName}/status/${id}`,
+      avatar: user.avatar,
+      media: tweetMedia(legacy),
+      context,
+      replies: compact(legacy.reply_count),
+      reposts: compact(legacy.retweet_count),
+      likes: compact(legacy.favorite_count),
+      views: compact(tweet.views?.count),
+    };
+  }
+
+  /** 在响应里找 timeline 的 instructions（不依赖具体的数据路径名）。 */
+  function findInstructions(root) {
+    const queue = [[root, 0]];
+    while (queue.length) {
+      const [node, depth] = queue.shift();
+      if (!node || typeof node !== 'object' || depth > 6) continue;
+      if (Array.isArray(node.instructions)) return node.instructions;
+      for (const value of Object.values(node)) if (value && typeof value === 'object') queue.push([value, depth + 1]);
+    }
+    return null;
+  }
+
+  function timelineEntries(instructions) {
+    const entries = [];
+    for (const instruction of instructions) {
+      if (Array.isArray(instruction.entries)) entries.push(...instruction.entries);
+      if (instruction.entry) entries.push(instruction.entry);
+    }
+    return entries;
+  }
+
+  function isBottomCursor(entry) {
+    const content = entry.content || {};
+    return content.cursorType === 'Bottom' || /^cursor-bottom/.test(entry.entryId || '');
+  }
+
+  /** HomeTimeline（为你推荐）一页 → { posts, hasMore }。广告和光标不算推文。 */
+  function parseTimeline(json) {
+    const instructions = findInstructions(json?.data);
+    if (!instructions) throw new Error('x_format: X 推荐时间线的数据结构无法识别。');
+    const posts = [];
+    let hasMore = false;
+    const add = itemContent => {
+      if (!itemContent || itemContent.promotedMetadata || itemContent.itemType !== 'TimelineTweet') return;
+      const post = toPost(itemContent.tweet_results?.result);
+      if (post && !posts.some(p => p.id === post.id)) posts.push(post);
+    };
+    for (const entry of timelineEntries(instructions)) {
+      const content = entry.content || {};
+      if (isBottomCursor(entry)) hasMore = true;
+      else if (content.itemContent) add(content.itemContent);
+      else if (Array.isArray(content.items)) for (const item of content.items) add(item.item?.itemContent);
+    }
+    return { posts, hasMore };
+  }
+
+  /**
+   * TweetDetail 一页 → { focal, unavailable, replies, hasMore }。
+   * 每个 conversationthread 是一个回复串：第一条回复主推文（depth 0），其后是串内的回复（depth 1）；
+   * 串里有「显示回复」光标时，最后一条带 moreInX。第一条不是回复主推文的串（广告、推荐）被丢弃。
+   */
+  function parseDetail(json, focalId) {
+    const instructions = json?.data?.threaded_conversation_with_injections_v2?.instructions || findInstructions(json?.data);
+    if (!instructions) throw new Error('x_format: X 推文详情的数据结构无法识别。');
+    let focal = null;
+    let unavailable = false;
+    let hasMore = false;
+    const replies = [];
+    for (const entry of timelineEntries(instructions)) {
+      const id = entry.entryId || '';
+      const content = entry.content || {};
+      if (isBottomCursor(entry)) {
+        hasMore = true;
+      } else if (id === `tweet-${focalId}`) {
+        const raw = content.itemContent?.tweet_results?.result;
+        const tweet = unwrapTweet(raw);
+        if (!tweet || tweet.unavailable) unavailable = true;
+        else focal = toPost(raw);
+      } else if (id.startsWith('conversationthread-') && Array.isArray(content.items)) {
+        const threadId = id.slice('conversationthread-'.length);
+        const thread = [];
+        let more = false;
+        for (const item of content.items) {
+          const itemContent = item.item?.itemContent;
+          if (!itemContent) continue;
+          if (itemContent.itemType === 'TimelineTimelineCursor') {
+            more = true;
+            continue;
+          }
+          if (itemContent.promotedMetadata || itemContent.itemType !== 'TimelineTweet') continue;
+          const tweet = unwrapTweet(itemContent.tweet_results?.result);
+          if (!tweet || tweet.unavailable) continue;
+          const post = toPost(itemContent.tweet_results.result);
+          if (!post) continue;
+          thread.push({ ...post, replyTo: tweet.legacy.in_reply_to_status_id_str || '', threadId, depth: thread.length ? 1 : 0, moreInX: false });
+        }
+        if (!thread.length || thread[0].replyTo !== focalId) continue;
+        if (more) thread[thread.length - 1].moreInX = true;
+        replies.push(...thread);
+      }
+    }
+    return { focal, unavailable, replies, hasMore };
+  }
+  // --- parse:end
+
+  // ---------- 拦截 X 自己的 GraphQL 请求（document-start 时装好，页面内导航不会丢） ----------
+
+  const watched = /\/i\/api\/graphql\/[^/]+\/(HomeTimeline|TweetDetail)(?:\?|$)/;
+  const listeners = new Set();
+  const recent = []; // 最近抓到的请求（xfeedProbe 用来核对）
+  const problems = { signedOut: 0, rateLimited: 0 };
+
+  /** GraphQL variables: in the query of a GET, in the JSON body of a POST (X posts HomeTimeline). */
+  function variablesOf(url, body) {
+    try {
+      if (typeof body === 'string' && body.startsWith('{')) {
+        const variables = JSON.parse(body).variables;
+        if (variables && typeof variables === 'object') return variables;
+      }
+    } catch {
+      // Not JSON: fall back to the query.
+    }
+    try {
+      return JSON.parse(new URL(url, location.origin).searchParams.get('variables') || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  function deliver(op, url, status, json, body) {
+    const event = { op, url, status, json, at: Date.now(), variables: variablesOf(url, body) };
+    recent.push({ op, status, at: event.at, cursor: Boolean(event.variables.cursor), focal: event.variables.focalTweetId || '' });
+    if (recent.length > 20) recent.shift();
+    if (status === 401 || status === 403) problems.signedOut = event.at;
+    if (status === 429) problems.rateLimited = event.at;
+    if (op === 'TweetDetail' && json) recordDetail(event);
+    for (const listener of listeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  }
+
+  const pageFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const promise = pageFetch.apply(this, arguments);
+    try {
+      const url = typeof input === 'string' ? input : input?.url || String(input);
+      const match = watched.exec(url);
+      const body = typeof init?.body === 'string' ? init.body : '';
+      if (match) {
+        promise.then(response => response.clone().json()
+          .then(json => deliver(match[1], url, response.status, json, body), () => deliver(match[1], url, response.status, null, body)))
+          .catch(() => {});
+      }
+    } catch {
+      // 记录失败不影响页面自己的请求。
+    }
+    return promise;
+  };
+
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__xfeedUrl = String(url);
+    return xhrOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    const url = this.__xfeedUrl || '';
+    const match = watched.exec(url);
+    const sent = typeof body === 'string' ? body : '';
+    if (match) {
+      this.addEventListener('load', () => {
+        let json = null;
+        try {
+          json = this.responseType === 'json' ? this.response
+            : this.responseType === '' || this.responseType === 'text' ? JSON.parse(this.responseText) : null;
+        } catch {
+          json = null;
+        }
+        deliver(match[1], url, this.status, json, sent);
+      });
+    }
+    return xhrSend.apply(this, arguments);
+  };
+
+  /** 等下一次满足条件的请求；超时返回 null。 */
+  function nextResponse(test, timeoutMs) {
+    return new Promise(resolve => {
+      const listener = event => {
+        if (!test(event)) return;
+        listeners.delete(listener);
+        clearTimeout(timer);
+        resolve(event);
+      };
+      const timer = setTimeout(() => {
+        listeners.delete(listener);
+        resolve(null);
+      }, timeoutMs);
+      listeners.add(listener);
+    });
+  }
+
+  // ---------- 推文详情：按主推文记下抓到的每一页 ----------
+
+  const details = new Map(); // focalId → { focal, unavailable, pages: [{ replies, hasMore }] }
+
+  function recordDetail(event) {
+    const focalId = String(event.variables.focalTweetId || '');
+    if (!/^\d+$/.test(focalId)) return;
+    let page;
+    try {
+      page = parseDetail(event.json, focalId);
+    } catch (error) {
+      details.set(focalId, { error: error.message, pages: [] });
+      return;
+    }
+    let detail = details.get(focalId);
+    // 没有 cursor 是第一页：重新打开推文时从头记。
+    if (!event.variables.cursor || !detail || detail.error) {
+      detail = { focal: null, unavailable: false, pages: [] };
+      details.set(focalId, detail);
+    }
+    if (page.focal) detail.focal = page.focal;
+    if (page.unavailable) detail.unavailable = true;
+    detail.pages.push({ replies: page.replies, hasMore: page.hasMore });
+    if (details.size > 30) details.delete(details.keys().next().value);
+  }
+
+  // ---------- 页面状态与导航 ----------
+
+  function checkSignedIn() {
+    if (/^\/(?:login|i\/flow\/login|logout)/.test(location.pathname)) fail('x_signed_out', '后端浏览器中的 X 未登录。');
+    if (Date.now() - problems.signedOut < 60000) fail('x_signed_out', 'X 拒绝了请求，后端浏览器中的 X 可能已退出登录。');
+    if (Date.now() - problems.rateLimited < 60000) fail('x_rate_limited', 'X 暂时限制了访问频率，请稍后再试。');
+  }
+
+  /** 在 X 的单页应用里换地址，不刷新页面（MCP 通道和拦截都留在这个文档里）。 */
+  function spaGo(path) {
+    if (location.pathname === path) return;
+    history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+  }
 
   function selectedTab() {
     return document.querySelector(`${column} [role="tablist"] [role="tab"][aria-selected="true"]`);
@@ -46,25 +378,142 @@
   async function goForYou(fresh) {
     if (location.pathname !== '/home' || fresh) {
       const link = document.querySelector(homeLink);
-      if (!link) throw new Error('页面上没有 X 首页入口。请确认此标签页已登录 X。');
-      link.click();
+      if (link) link.click();
+      else spaGo('/home');
       if (!await until(() => location.pathname === '/home' && selectedTab(), 10000)) {
-        throw new Error('X 首页没有加载出来，请确认此标签页已登录 X。');
+        fail('x_signed_out', 'X 首页没有加载出来，请确认此标签页已登录 X。');
       }
     }
     if (!onForYou()) {
       const tab = Array.from(document.querySelectorAll(`${column} [role="tablist"] [role="tab"]`))
         .find(node => forYou.test(node.textContent.trim()));
-      if (!tab) throw new Error('X 首页没有「为你推荐」（For you）标签。');
+      if (!tab) fail('x_format', 'X 首页没有「为你推荐」（For you）标签。');
       tab.click();
-      if (!await until(onForYou, 5000)) throw new Error('无法切换到 X 的「为你推荐」（For you）。');
+      if (!await until(onForYou, 5000)) fail('x_format', '无法切换到 X 的「为你推荐」（For you）。');
     }
-    if (fresh) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      await sleep(2500);
-    }
-    await until(() => document.querySelector(`${column} [role="region"] ${card}`), 10000);
+    if (fresh) window.scrollTo({ top: 0, behavior: 'instant' });
   }
+
+  function scrollToEnd() {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+  }
+
+  /** 把结果截到 MCP 单次返回的大小以内，保留完整条目。 */
+  function fit(items, outer) {
+    let length = JSON.stringify(outer).length + 64;
+    const kept = [];
+    for (const item of items) {
+      length += JSON.stringify(item).length + 1;
+      if (length > resultBudget) break;
+      kept.push(item);
+    }
+    return kept;
+  }
+
+  // ---------- MCP 入口：推荐流一页 ----------
+
+  /**
+   * fresh：回到「为你推荐」顶部，等 X 重新加载时间线，返回第一页。
+   * 否则：在「为你推荐」滚到底，等 X 加载下一页，返回这期间抓到的推文。
+   */
+  async function xfeedTimeline({ params }) {
+    const fresh = params?.fresh === true;
+    return exclusive(async () => {
+      checkSignedIn();
+      const pages = [];
+      const collect = event => {
+        if (event.op === 'HomeTimeline') pages.push(event);
+      };
+      listeners.add(collect);
+      try {
+        const wasHome = location.pathname === '/home';
+        await goForYou(fresh);
+        const deadline = Date.now() + 12000;
+        if (fresh || !wasHome) {
+          // 回到首页时 X 会先请求第一页（或从缓存显示）；没有就向下滚。
+          await nextResponse(e => e.op === 'HomeTimeline', 4000);
+        }
+        while (Date.now() < deadline && !(fresh ? pages.length : pages.some(e => e.variables.cursor))) {
+          checkSignedIn();
+          if (!fresh) scrollToEnd();
+          await nextResponse(e => e.op === 'HomeTimeline', 1500);
+        }
+      } finally {
+        listeners.delete(collect);
+      }
+      checkSignedIn();
+      const ok = pages.filter(e => e.status === 200 && e.json);
+      if (!ok.length) {
+        if (fresh) fail('x_timeout', 'X 没有重新加载推荐时间线，请稍后再试。');
+        return { posts: [], hasMore: true, pages: 0 };
+      }
+      const posts = [];
+      let hasMore = false;
+      for (const event of ok) {
+        const page = parseTimeline(event.json);
+        for (const post of page.posts) if (!posts.some(p => p.id === post.id)) posts.push(post);
+        hasMore = page.hasMore;
+      }
+      const outer = { hasMore, pages: ok.length };
+      return { ...outer, posts: fit(posts, outer) };
+    });
+  }
+
+  // ---------- MCP 入口：一条推文的评论 ----------
+
+  /**
+   * id：主推文；pages：Gateway 已经拿到的页数。
+   * 不在这条推文上时先打开它（页面内导航），然后向下滚，直到抓到第 pages+1 页或没有更多。
+   * 返回第 pages 页之后的回复，以及当前一共抓到的页数。
+   */
+  async function xfeedReplies({ params }) {
+    const id = String(params?.id || '');
+    const known = params?.pages === undefined ? 0 : params.pages;
+    if (!/^\d{1,25}$/.test(id)) throw new Error('id 应为推文的数字 ID。');
+    if (!Number.isInteger(known) || known < 0 || known > 200) throw new Error('pages 应为 0 到 200 的整数。');
+    return exclusive(async () => {
+      checkSignedIn();
+      const deadline = Date.now() + 12000;
+      const here = (/\/status\/(\d+)/.exec(location.pathname) || [])[1] === id;
+      if (!here || !details.get(id)?.pages.length) {
+        details.delete(id);
+        const first = nextResponse(e => e.op === 'TweetDetail' && String(e.variables.focalTweetId) === id && !e.variables.cursor, 6000);
+        spaGo(`/i/status/${id}`);
+        if (!await first && !details.get(id)?.pages.length) {
+          checkSignedIn();
+          // 页面内导航没有生效时整页打开：这次调用会随旧文档取消，Gateway 重试时新页面已抓到第一页。
+          location.assign(`https://x.com/i/status/${id}`);
+          fail('x_navigating', '正在打开推文页面。');
+        }
+      }
+      let detail = details.get(id);
+      while (detail && !detail.error && !detail.unavailable && detail.pages.length < known + 1
+        && detail.pages[detail.pages.length - 1].hasMore && Date.now() < deadline) {
+        checkSignedIn();
+        scrollToEnd();
+        await nextResponse(e => e.op === 'TweetDetail' && String(e.variables.focalTweetId) === id, 1500);
+        detail = details.get(id);
+      }
+      checkSignedIn();
+      if (!detail) fail('x_timeout', 'X 没有加载这条推文。');
+      if (detail.error) throw new Error(detail.error);
+      if (detail.unavailable && !detail.focal) fail('x_not_visible', '这条推文已删除或不可见。');
+      const last = detail.pages[detail.pages.length - 1];
+      const replies = [];
+      for (const page of detail.pages.slice(known)) {
+        for (const reply of page.replies) if (!replies.some(r => r.id === reply.id)) replies.push(reply);
+      }
+      const outer = { focal: detail.focal, pages: detail.pages.length, hasMore: Boolean(last?.hasMore) };
+      return { ...outer, replies: fit(replies, outer) };
+    });
+  }
+
+  /** 最近抓到的请求名称和状态，用来核对拦截是否生效。 */
+  function xfeedProbe() {
+    return { url: location.href, recent: recent.slice(), cachedDetails: Array.from(details.keys()) };
+  }
+
+  // ---------- 原有的 DOM 读取（getForYouTweets 与菜单导出） ----------
 
   function readText(element) {
     if (!element) return '';
@@ -154,7 +603,7 @@
   }
 
   async function exclusive(work) {
-    if (running) throw new Error('当前标签页正在读取推荐推文，请稍后再试。');
+    if (running) throw new Error('x_busy: 当前标签页正在读取 X，请稍后再试。');
     running = true;
     try {
       return await work();
@@ -179,15 +628,12 @@
     return exclusive(async () => {
       const started = Date.now();
       await goForYou(params?.fresh === true);
+      if (params?.fresh === true) await sleep(2500);
+      await until(() => document.querySelector(`${column} [role="region"] ${card}`), 10000);
       const posts = await collect(limit, Math.max(5000, 22000 - (Date.now() - started)));
-      // 扩展按 JSON 的 UTF-16 字符数限制结果。保留完整推文，并给外层字段留出空间。
-      let length = 512;
-      const overflow = posts.findIndex(post => {
-        length += JSON.stringify(post).length + 1;
-        return length > 256 * 1024;
-      });
-      if (overflow === 0) throw new Error('首条推文超出 MCP 单次返回大小限制。');
-      return resultFor(overflow < 0 ? posts : posts.slice(0, overflow), limit);
+      const kept = fit(posts, { timeline: 'for_you', exportedAt: '', requested: limit, count: 0, partial: false });
+      if (!kept.length) throw new Error('首条推文超出 MCP 单次返回大小限制。');
+      return resultFor(kept, limit);
     });
   }
 
@@ -200,6 +646,23 @@
           fresh: { type: 'boolean', default: false },
         }, additionalProperties: false },
         handle: getForYouTweets,
+      },
+      xfeedTimeline: {
+        description: '读取「为你推荐」的一页（拦截 X 的 HomeTimeline 请求）。fresh 为 true 时回到顶部重新加载并返回第一页，否则滚到底加载下一页。返回 posts、hasMore。约 12 秒内完成。',
+        inputSchema: { type: 'object', properties: { fresh: { type: 'boolean', default: false } }, additionalProperties: false },
+        handle: xfeedTimeline,
+      },
+      xfeedReplies: {
+        description: '读取一条推文的评论（拦截 X 的 TweetDetail 请求）。id 为推文 ID，pages 为已取得的页数；返回之后新加载的 replies、focal、累计页数 pages 和 hasMore。约 12 秒内完成。',
+        inputSchema: { type: 'object', properties: {
+          id: { type: 'string', pattern: '^\\d{1,25}$' },
+          pages: { type: 'integer', minimum: 0, maximum: 200, default: 0 },
+        }, required: ['id'], additionalProperties: false },
+        handle: xfeedReplies,
+      },
+      xfeedProbe: {
+        description: '列出最近拦截到的 HomeTimeline / TweetDetail 请求（名称、状态、是否带 cursor），用于核对。',
+        handle: xfeedProbe,
       },
     }).catch(console.error);
   }

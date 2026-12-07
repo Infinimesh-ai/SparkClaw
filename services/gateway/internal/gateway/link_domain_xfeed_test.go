@@ -16,4 +16,8 @@ func TestLinkXFeedUnavailableWithoutMailScripts(t *testing.T) {
 	if !errors.As(err, &linkErr) || linkErr.Code != contract.CodeUnsupportedCapability {
 		t.Fatalf("xfeed.list without MCP = %v", err)
 	}
+	err = linkDomainCall(ctx, desk, "xfeed.replies", map[string]any{"id": "1"}, "", nil)
+	if !errors.As(err, &linkErr) || linkErr.Code != contract.CodeUnsupportedCapability {
+		t.Fatalf("xfeed.replies without MCP = %v", err)
+	}
 }

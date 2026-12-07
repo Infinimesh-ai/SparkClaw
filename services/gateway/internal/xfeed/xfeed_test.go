@@ -1,6 +1,7 @@
 package xfeed
 
 import (
+	"fmt"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -13,17 +14,64 @@ import (
 	"time"
 )
 
-// fakeExtension answers the Automation Script MCP tools the feed uses.
+// fakeExtension answers the Automation Script MCP tools the feed uses, with
+// a userscript that serves the timeline and replies page by page.
 type fakeExtension struct {
 	mu        sync.Mutex
 	installed map[string]any // the script scripts_list reports, nil when none
 	writes    int
 	reloads   int
-	// registered is whether the X tab's document has the handler.
+	// registered is whether the X tabs' documents have the handlers.
 	registered bool
 	noTab      bool
-	callError  string
-	calls      []map[string]any
+	twoTabs    bool
+	// callError fails every call with this script error; status overrides "failed".
+	callError string
+	status    string
+	// cancelOnce answers the next replies call as a page that went to a new document.
+	cancelOnce bool
+	// timelinePages is how many timeline pages X has (default 3).
+	timelinePages int
+	morePage      int
+	calls         []map[string]any
+}
+
+func post(id string) map[string]any {
+	return map[string]any{"id": id, "author": "A" + id, "handle": "@a", "publishedAt": "2026-12-04T01:00:00.000Z", "text": "post " + id,
+		"url": "https://x.com/a/status/" + id, "avatar": "https://pbs.twimg.com/profile_images/1/a_normal.jpg",
+		"media": []any{"https://pbs.twimg.com/media/X?name=small", "https://evil.example/x.jpg"}, "likes": "1.2K"}
+}
+
+func (f *fakeExtension) timeline(fresh bool) map[string]any {
+	pages := f.timelinePages
+	if pages == 0 {
+		pages = 3
+	}
+	if fresh {
+		f.morePage = 0
+	} else {
+		f.morePage++
+	}
+	var posts []any
+	for i := 0; i < 12; i++ {
+		posts = append(posts, post(fmt.Sprint(f.morePage*100+i+1)))
+	}
+	// A post linking off X is dropped by Gateway.
+	posts = append(posts, map[string]any{"id": "999", "url": "https://evil.example/b/status/999"})
+	return map[string]any{"posts": posts, "hasMore": f.morePage+1 < pages, "pages": 1}
+}
+
+func (f *fakeExtension) replies(id string, known int) map[string]any {
+	var replies []any
+	for thread := 0; thread < 10; thread++ {
+		top := fmt.Sprintf("%d%02d0", known+1, thread)
+		r := post(top)
+		r["replyTo"], r["threadId"], r["depth"] = id, top, 0
+		follow := post(top[:len(top)-1] + "1")
+		follow["replyTo"], follow["threadId"], follow["depth"], follow["moreInX"] = top, top, 1, thread == 0
+		replies = append(replies, r, follow)
+	}
+	return map[string]any{"focal": post(id), "replies": replies, "pages": known + 1, "hasMore": known+1 < 2}
 }
 
 func (f *fakeExtension) tool(name string, args map[string]any) any {
@@ -50,6 +98,9 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 		if !f.noTab {
 			tabs = append(tabs, map[string]any{"tabId": 4, "url": "https://x.com/home", "title": "X"})
 		}
+		if f.twoTabs {
+			tabs = append(tabs, map[string]any{"tabId": 7, "url": "https://x.com/i/status/1", "title": "X"})
+		}
 		return map[string]any{"tabs": tabs}
 	case "tab_reload":
 		f.reloads++
@@ -59,17 +110,28 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 		if !f.registered {
 			return map[string]any{"scripts": []any{}}
 		}
-		return map[string]any{"scripts": []any{map[string]any{"scriptId": 9, "frameId": 0, "handlers": []any{map[string]any{"name": handlerName}}}}}
+		return map[string]any{"scripts": []any{map[string]any{"scriptId": 9, "frameId": 0, "handlers": []any{
+			map[string]any{"name": timelineHandler}, map[string]any{"name": repliesHandler}}}}}
 	case "script_call":
 		f.calls = append(f.calls, args)
-		if f.callError != "" {
-			return map[string]any{"result": map[string]any{"status": "failed", "error": f.callError}}
+		params, _ := args["params"].(map[string]any)
+		if f.callError != "" || f.status != "" {
+			status := f.status
+			if status == "" {
+				status = "failed"
+			}
+			return map[string]any{"result": map[string]any{"status": status, "error": f.callError}}
 		}
-		return map[string]any{"result": map[string]any{"status": "completed", "value": map[string]any{"count": 2, "posts": []any{
-			map[string]any{"id": "1", "author": "A", "handle": "@a", "publishedAt": "2026-12-04T01:00:00.000Z", "text": "hello", "url": "https://x.com/a/status/1",
-				"avatar": "https://pbs.twimg.com/profile_images/1/a_normal.jpg", "media": []any{"https://pbs.twimg.com/media/X?format=jpg", "https://evil.example/x.jpg"}, "likes": "1.2K"},
-			map[string]any{"id": "2", "author": "B", "handle": "@b", "publishedAt": "2026-12-04T02:00:00.000Z", "text": "world", "url": "https://evil.example/b/status/2"},
-		}}}}
+		switch args["handler"] {
+		case timelineHandler:
+			return map[string]any{"result": map[string]any{"status": "completed", "value": f.timeline(params["fresh"] == true)}}
+		case repliesHandler:
+			if f.cancelOnce {
+				f.cancelOnce = false
+				return map[string]any{"result": map[string]any{"status": "failed", "error": "x_navigating: 正在打开推文页面。"}}
+			}
+			return map[string]any{"result": map[string]any{"status": "completed", "value": f.replies(params["id"].(string), int(params["pages"].(float64)))}}
+		}
 	}
 	return map[string]any{}
 }
@@ -120,75 +182,230 @@ func newService(t *testing.T, fake *fakeExtension) *Service {
 	return s
 }
 
+func ready() map[string]any {
+	return map[string]any{"id": 9, "namespace": scriptNamespace, "version": ScriptVersion(), "enabled": true}
+}
+
+func (f *fakeExtension) set(change func(*fakeExtension)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change(f)
+}
+
+func (f *fakeExtension) handlerCalls(handler string) []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []map[string]any
+	for _, c := range f.calls {
+		if c["handler"] == handler {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func TestEmbeddedScriptHeader(t *testing.T) {
-	if ScriptVersion() == "" || header("namespace") != scriptNamespace || !strings.Contains(userscript, handlerName) {
+	for _, want := range []string{timelineHandler, repliesHandler, "@run-at       document-start", "@inject-into  page"} {
+		if !strings.Contains(userscript, want) {
+			t.Fatalf("embedded userscript lacks %q", want)
+		}
+	}
+	if ScriptVersion() == "" || header("namespace") != scriptNamespace {
 		t.Fatalf("embedded userscript header: version %q namespace %q", ScriptVersion(), header("namespace"))
 	}
 }
 
-func TestFeedInstallsScriptAndReadsPosts(t *testing.T) {
+func TestFeedReadsTheFirstPageThenPagesFromWhatItHolds(t *testing.T) {
 	fake := &fakeExtension{}
 	s := newService(t, fake)
-	first := s.Feed(false)
-	if !first.Refreshing || len(first.Posts) != 0 || first.Source != "x_for_you" {
+	first := s.Feed(FeedArgs{})
+	if !first.Refreshing || !first.Loading || len(first.Posts) != 0 || first.Source != "x_for_you" {
 		t.Fatalf("first snapshot = %+v", first)
 	}
 	s.wait()
-	got := s.Feed(false)
-	if got.Refreshing || got.Error != nil || got.FetchedAt == nil {
-		t.Fatalf("snapshot after read = %+v", got)
+	if fake.writes != 1 || fake.reloads != 1 {
+		t.Fatalf("writes %d reloads %d", fake.writes, fake.reloads)
 	}
-	// The post linking off X is dropped, as is media off pbs.twimg.com.
-	if len(got.Posts) != 1 || got.Posts[0].ID != "1" || len(got.Posts[0].Media) != 1 || got.Posts[0].Likes != "1.2K" || got.Posts[0].PublishedAt == "" {
-		t.Fatalf("posts = %+v", got.Posts)
+	gen := s.Feed(FeedArgs{}).Generation
+	got := s.Feed(FeedArgs{Generation: gen})
+	// 12 posts held (the one linking off X dropped): a page of 10, more to come.
+	if got.Refreshing || got.Error != nil || got.FetchedAt == nil || gen < int(time.Now().Unix())-60 || got.Offset != 0 || len(got.Posts) != PageSize ||
+		got.Next != PageSize || !got.HasMore || got.Posts[0].ID != "1" || len(got.Posts[0].Media) != 1 {
+		t.Fatalf("first page = %+v", got)
 	}
-	if fake.writes != 1 || fake.reloads != 1 || len(fake.calls) != 1 {
-		t.Fatalf("writes %d reloads %d calls %d", fake.writes, fake.reloads, len(fake.calls))
+	// That page ends 2 posts before the end: the next X page was asked for in the background.
+	s.wait()
+	if calls := fake.handlerCalls(timelineHandler); len(calls) != 2 || calls[1]["params"].(map[string]any)["fresh"] != false {
+		t.Fatalf("timeline calls = %+v", calls)
 	}
-	params := fake.calls[0]["params"].(map[string]any)
-	if params["fresh"] != true || params["limit"].(float64) != 30 || fake.calls[0]["scriptId"].(float64) != 9 {
-		t.Fatalf("script_call args = %+v", fake.calls[0])
+	second := s.Feed(FeedArgs{Generation: gen, After: got.Next})
+	if second.Offset != 10 || len(second.Posts) != PageSize || second.Posts[2].ID != "101" || !second.HasMore {
+		t.Fatalf("second page = %+v", second)
 	}
-	// A fresh result is not read again unless asked; a refresh within MinGap is not started.
-	if s.Feed(false).Refreshing || s.Feed(true).Refreshing {
-		t.Fatal("a read started within the gap")
+	s.wait()
+	// X's third page says it has no more.
+	last := s.Feed(FeedArgs{Generation: gen, After: 30})
+	if len(last.Posts) != 6 || last.HasMore || last.Loading {
+		t.Fatalf("last page = %+v", last)
+	}
+	if n := len(fake.handlerCalls(timelineHandler)); n != 3 {
+		t.Fatalf("timeline calls = %d, want 3", n)
 	}
 }
 
-func TestFeedReloadsATabWithoutHandlers(t *testing.T) {
-	fake := &fakeExtension{installed: map[string]any{"id": 9, "namespace": scriptNamespace, "version": ScriptVersion(), "enabled": true}}
+func TestFeedRefreshStartsANewGeneration(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready()}
 	s := newService(t, fake)
-	s.Feed(false)
+	s.config.MinGap = time.Nanosecond
+	s.Feed(FeedArgs{})
 	s.wait()
-	got := s.Feed(false)
-	if got.Error != nil || len(got.Posts) != 1 || fake.writes != 0 || fake.reloads != 1 {
-		t.Fatalf("snapshot %+v writes %d reloads %d", got, fake.writes, fake.reloads)
+	gen := s.Feed(FeedArgs{}).Generation
+	// Two refreshes in a row are one read.
+	if a, b := s.Feed(FeedArgs{Generation: gen, Refresh: true}), s.Feed(FeedArgs{Generation: gen, Refresh: true}); !a.Refreshing || !b.Refreshing || len(a.Posts) == 0 {
+		t.Fatalf("refreshing snapshots = %+v %+v", a, b)
+	}
+	s.wait()
+	if n := len(fake.handlerCalls(timelineHandler)); n != 3 { // the first read, its next page, one refresh
+		t.Fatalf("timeline calls = %d", n)
+	}
+	// A phone still on the first generation starts over at the top of the new one.
+	got := s.Feed(FeedArgs{Generation: gen, After: 10})
+	if got.Generation <= gen || got.Offset != 0 || got.Posts[0].ID != "1" {
+		t.Fatalf("snapshot after refresh = %+v", got)
 	}
 }
 
 func TestFeedKeepsPostsAndReportsAFailedRead(t *testing.T) {
-	fake := &fakeExtension{registered: true, installed: map[string]any{"id": 9, "namespace": scriptNamespace, "version": ScriptVersion(), "enabled": true}}
+	fake := &fakeExtension{registered: true, installed: ready(), timelinePages: 1}
 	s := newService(t, fake)
 	s.config.MinGap = time.Nanosecond
-	s.Feed(false)
+	s.Feed(FeedArgs{})
 	s.wait()
-	fake.mu.Lock()
-	fake.callError = "请在已登录的 X 主页选中「为你推荐」（For you），加载后重试。"
-	fake.mu.Unlock()
-	s.Feed(true)
+	fake.set(func(f *fakeExtension) { f.callError = "x_signed_out: 后端浏览器中的 X 未登录。" })
+	s.Feed(FeedArgs{Refresh: true})
 	s.wait()
-	got := s.Feed(false)
-	if got.Error == nil || got.Error.Code != "x_signed_out" || len(got.Posts) != 1 {
+	got := s.Feed(FeedArgs{})
+	if got.Error == nil || got.Error.Code != "x_signed_out" || len(got.Posts) != 10 {
 		t.Fatalf("snapshot = %+v", got)
+	}
+}
+
+func TestRateLimitPausesReads(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready(), callError: "x_rate_limited: X 暂时限制了访问频率，请稍后再试。"}
+	s := newService(t, fake)
+	s.Feed(FeedArgs{})
+	s.wait()
+	got := s.Feed(FeedArgs{Refresh: true})
+	if got.Refreshing || got.Error == nil || got.Error.Code != "x_rate_limited" {
+		t.Fatalf("snapshot = %+v", got)
+	}
+	if n := len(fake.handlerCalls(timelineHandler)); n != 1 {
+		t.Fatalf("reads while paused: %d", n)
+	}
+}
+
+func TestATabThatTimesOutTwiceIsReloaded(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready(), status: "timed_out"}
+	s := newService(t, fake)
+	s.config.MinGap = time.Nanosecond
+	for i := 0; i < 2; i++ {
+		s.Feed(FeedArgs{Refresh: true})
+		s.wait()
+	}
+	if got := s.Feed(FeedArgs{}); got.Error == nil || got.Error.Code != "x_timeout" {
+		t.Fatalf("snapshot = %+v", got)
+	}
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
 	}
 }
 
 func TestFeedWithoutAnXTab(t *testing.T) {
 	fake := &fakeExtension{noTab: true}
 	s := newService(t, fake)
-	s.Feed(false)
+	s.Feed(FeedArgs{})
 	s.wait()
-	if got := s.Feed(false); got.Error == nil || got.Error.Code != "x_tab_missing" {
+	if got := s.Feed(FeedArgs{}); got.Error == nil || got.Error.Code != "x_tab_missing" {
 		t.Fatalf("snapshot = %+v", got)
+	}
+}
+
+func TestRepliesReadOnOpenAndPageByPage(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready()}
+	s := newService(t, fake)
+	if _, err := s.Replies(RepliesArgs{ID: "x1"}); err != ErrBadID {
+		t.Fatalf("bad id: %v", err)
+	}
+	first, _ := s.Replies(RepliesArgs{ID: "42"})
+	if !first.Loading || !first.HasMore || len(first.Replies) != 0 || first.Focal != nil {
+		t.Fatalf("before the read = %+v", first)
+	}
+	// Asking again while it reads does not read twice.
+	s.Replies(RepliesArgs{ID: "42"})
+	s.wait()
+	if n := len(fake.handlerCalls(repliesHandler)); n != 1 {
+		t.Fatalf("replies calls = %d", n)
+	}
+	got, _ := s.Replies(RepliesArgs{ID: "42"})
+	if got.Focal == nil || got.Focal.ID != "42" || len(got.Replies) != ReplyPageSize || got.Next != ReplyPageSize || !got.HasMore {
+		t.Fatalf("first page = %+v", got)
+	}
+	top, follow := got.Replies[0], got.Replies[1]
+	if top.Depth != 0 || top.ReplyTo != "42" || follow.Depth != 1 || follow.ThreadID != top.ThreadID || !follow.MoreInX || got.Replies[3].MoreInX {
+		t.Fatalf("threads = %+v %+v", top, follow)
+	}
+	// Reaching the end reads X's next page, passing how many pages are held.
+	more, _ := s.Replies(RepliesArgs{ID: "42", After: got.Next})
+	if !more.Loading || more.Offset != ReplyPageSize || len(more.Replies) != 0 {
+		t.Fatalf("at the end = %+v", more)
+	}
+	s.wait()
+	calls := fake.handlerCalls(repliesHandler)
+	if len(calls) != 2 || calls[1]["params"].(map[string]any)["pages"].(float64) != 1 {
+		t.Fatalf("replies calls = %+v", calls)
+	}
+	second, _ := s.Replies(RepliesArgs{ID: "42", After: got.Next})
+	if len(second.Replies) != ReplyPageSize || second.HasMore || second.Replies[0].ID != "2000" {
+		t.Fatalf("second page = %+v", second)
+	}
+}
+
+func TestRepliesUseTheSecondXTabAndFollowANewDocument(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready(), twoTabs: true, cancelOnce: true}
+	s := newService(t, fake)
+	s.Replies(RepliesArgs{ID: "42"})
+	s.Feed(FeedArgs{})
+	s.wait()
+	for _, c := range fake.handlerCalls(repliesHandler) {
+		if c["tabId"].(float64) != 7 {
+			t.Fatalf("replies read in tab %v", c["tabId"])
+		}
+	}
+	for _, c := range fake.handlerCalls(timelineHandler) {
+		if c["tabId"].(float64) != 4 {
+			t.Fatalf("feed read in tab %v", c["tabId"])
+		}
+	}
+	// The first call opened the post with a full load; the second, in the new document, read it.
+	got, _ := s.Replies(RepliesArgs{ID: "42"})
+	if n := len(fake.handlerCalls(repliesHandler)); n != 2 || len(got.Replies) != ReplyPageSize || got.Error != nil {
+		t.Fatalf("calls %d thread %+v", n, got)
+	}
+}
+
+func TestRepliesOfAHiddenPost(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready(), callError: "x_not_visible: 这条推文已删除或不可见。"}
+	s := newService(t, fake)
+	s.Replies(RepliesArgs{ID: "42"})
+	s.wait()
+	got, _ := s.Replies(RepliesArgs{ID: "42", After: 0})
+	// Opening it again retries: the answer says loading, with the last reason.
+	if got.Error == nil && !got.Loading {
+		t.Fatalf("thread = %+v", got)
+	}
+	s.wait()
+	got, _ = s.Replies(RepliesArgs{ID: "42", After: 5})
+	if got.Error == nil || got.Error.Code != "x_not_visible" || got.Loading || got.HasMore {
+		t.Fatalf("thread = %+v", got)
 	}
 }

@@ -16,14 +16,14 @@ import (
 // It reads through the Automation Script MCP server the mail userscripts
 // use, so it is available exactly where mail browser automation is.
 //
-//   xfeed.list {refresh?: bool} -> {source, posts[], fetched_at?, refreshing, error?: {code, message}}
+//   xfeed.list    {generation?, after?, refresh?} -> {source, generation, offset, posts[], next, has_more,
+//                 loading, refreshing, fetched_at?, error?: {code, message}}
+//   xfeed.replies {id, after?} -> {id, focal?, offset, replies[], next, has_more, loading, fetched_at?, error?}
 //
-// The answer is the last read; a read runs in the background (refreshing),
-// and the phone asks again until it ends.
-
-type linkXFeedArgs struct {
-	Refresh bool `json:"refresh,omitempty"`
-}
+// Both answer at once from what Gateway holds, one page at a time; reads in
+// the browser run in the background (loading, refreshing) and the phone asks
+// again until they end. after is Gateway's own position (the next of the page
+// before), not X's cursor.
 
 // xfeedService assembles the feed reader once from the mail scripts
 // configuration; nil when that is not configured.
@@ -46,7 +46,7 @@ func (s *Server) xfeedService() *xfeed.Service {
 func init() {
 	registerLinkDomain("xfeed", map[string]linkDomainMethod{
 		"xfeed.list": {Call: func(ctx context.Context, s *Server, req *link.Request, raw json.RawMessage) (any, error) {
-			args, err := linkArgs[linkXFeedArgs](raw)
+			args, err := linkArgs[xfeed.FeedArgs](raw)
 			if err != nil {
 				return nil, err
 			}
@@ -54,7 +54,22 @@ func init() {
 			if feed == nil {
 				return nil, link.Errorf(contract.CodeUnsupportedCapability, "the X feed needs the host browser's Automation Script MCP server")
 			}
-			return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusOK, feed.Feed(args.Refresh)))
+			return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusOK, feed.Feed(args)))
+		}},
+		"xfeed.replies": {Call: func(ctx context.Context, s *Server, req *link.Request, raw json.RawMessage) (any, error) {
+			args, err := linkArgs[xfeed.RepliesArgs](raw)
+			if err != nil {
+				return nil, err
+			}
+			feed := s.xfeedService()
+			if feed == nil {
+				return nil, link.Errorf(contract.CodeUnsupportedCapability, "the X feed needs the host browser's Automation Script MCP server")
+			}
+			thread, err := feed.Replies(args)
+			if err != nil {
+				return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "bad_request", "message": err.Error()}}))
+			}
+			return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusOK, thread))
 		}},
 	})
 }

@@ -120,7 +120,7 @@ Quotas:
 Two result shapes:
 
 - **Typed results** (`medicine`, `notifications`, `speech`, `browser`, `mcd`): the method's value. A failure is a link error whose `reason` is the domain's own (for example `medicine_sync_reset_required`); a model outage is `backend_unavailable` with the message 模型暂时不可用.
-- **Domain results** (`settings`, `mail`, `presentation`): `{status, body, body_object?}`, the status and JSON body the host WebChat answers the same business call with, which the desktop's original screens read unchanged. A file or a body larger than one frame comes back as `body_object`, a domain object read with `object.read`. A business failure is a result with its status (for example `409 revision_conflict`); link errors stay for the call itself.
+- **Domain results** (`settings`, `mail`, `presentation`, `xfeed`): `{status, body, body_object?}`, the status and JSON body the host WebChat answers the same business call with, which the desktop's original screens read unchanged. A file or a body larger than one frame comes back as `body_object`, a domain object read with `object.read`. A business failure is a result with its status (for example `409 revision_conflict`); link errors stay for the call itself.
 
 | Domain | Methods |
 |---|---|
@@ -131,6 +131,7 @@ Two result shapes:
 | `settings` | `settings.owner.get`/`.patch`, `.connectors.list`/`.patch`, `.integrations.list`, `.credentials.add`/`.activate`/`.check`/`.delete`, `.bindings.list`/`.start`/`.get`/`.poll`/`.revoke`/`.login`, `.browser.get`/`.save`/`.check`/`.delete`, `.mcp.catalog`/`.transports`/`.tickets.*`/`.bindings.*`/`.records.delete`/`.pairing.*` |
 | `mail` | `mail.providers.*`, `.intake.update`, `.intake.reconcile`, `.mailboxes`, `.sync`, `.attachment`, `.message`, `.conversations.*`, `.pending`, `.notifications`, `.interaction`, `.sent_sources`, `.sender_rules.*`, `.verification`, `.render_preview`, `.file`, `.presentations.*`, `.compose.capabilities`, `.sync.*`, `.drafts.*`, `.send`, `.replies.polish`, `.source.cleanup`, `.classification`, `.assignment`, `.viewed`, `.reanalyze` |
 | `presentation` | `presentation.config`, `.owner`, `.ready` |
+| `xfeed` (needs the host browser's Automation Script MCP) | `xfeed.list` `{refresh?}` → `{source, posts[], fetched_at?, refreshing, error?: {code, message}}`: the last read of the owner's X 推荐 timeline; a read runs in the background and the phone asks again while `refreshing` |
 
 The settings owner, connector and integration values come as `{revision, value}`; a change carries the `expected_revision` it was made against and a stale one answers `409 revision_conflict`.
 

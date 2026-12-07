@@ -38,6 +38,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/xfeed"
 )
 
 const (
@@ -72,6 +73,9 @@ type Repository interface {
 }
 
 type Server struct {
+	// xfeed reads the X 推荐 timeline for the phone (link_domain_xfeed.go).
+	xfeedOnce                 sync.Once
+	xfeed                     *xfeed.Service
 	browserBroker             *browserhost.Broker
 	browserRoutes             workbenchBrowserRoutes
 	mailSync                  *mailsync.Service

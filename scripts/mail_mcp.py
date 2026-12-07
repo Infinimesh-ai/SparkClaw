@@ -36,6 +36,9 @@ UNITS = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 
 RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'sparkclaw/mail-mcp'
 MCP_PORT = 5678
 ATTACHMENT_PORT = 5679
+# Sites besides mail whose page scripts Gateway calls: the X 推荐 feed
+# (services/gateway/internal/xfeed) reads the owner's signed-in X home.
+FEED_SITES = [{'origins': ['https://x.com'], 'url': 'https://x.com/home'}]
 
 
 def digest(data):
@@ -94,6 +97,9 @@ def managed_file(token):
     for provider in spec['providers']:
         origins += provider['origins']
         tabs.append({'url': provider['login_url']})
+    for site in FEED_SITES:
+        origins += site['origins']
+        tabs.append({'url': site['url']})
     return {'schema_version': 1, 'mcp': {'port': MCP_PORT, 'token': token}, 'grant_origins': origins, 'tabs': tabs}
 
 

@@ -146,6 +146,15 @@ func (r Router) Chat(ctx context.Context, task Task, system, user string) (ChatR
 	return r.chatWithProfile(ctx, profile, task.Operation, system, user, ChatOptions{})
 }
 
+// ChatWithOptions is Chat with per-call options such as a strict JSON schema.
+func (r Router) ChatWithOptions(ctx context.Context, task Task, system, user string, options ChatOptions) (ChatResult, error) {
+	if err := options.validate(); err != nil {
+		return ChatResult{}, err
+	}
+	profile := r.ChooseModel(task)
+	return r.chatWithProfile(ctx, profile, task.Operation, system, user, options)
+}
+
 func (r Router) ChatWithProfile(ctx context.Context, operation modelcapacity.Operation, profileName, system, user string) (ChatResult, error) {
 	return r.ChatWithProfileOptions(ctx, operation, profileName, system, user, ChatOptions{})
 }

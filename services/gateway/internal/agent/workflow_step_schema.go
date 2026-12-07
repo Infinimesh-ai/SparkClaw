@@ -1,0 +1,132 @@
+package agent
+
+import (
+	"encoding/json"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+)
+
+// workflowStepSchemaName names the decoding contract for one workflow step.
+const workflowStepSchemaName = "workflow_step_v1"
+
+// workflowStepChatOptions constrains a workflow step's output at decoding time.
+// The schema is built from the tools this step exposes, not from any model's
+// output habits: the model picks either an action on one visible tool, with
+// that tool's own argument schema, or a final answer, as equal alternatives.
+// Thinking behavior is left to the selected profile, as before.
+// parseWorkflowStepOutput and ToolHub validation stay authoritative.
+func workflowStepChatOptions(visible []app.ToolDefinition) modelrouter.ChatOptions {
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
+		Name:        workflowStepSchemaName,
+		Description: "One workflow step: an action on one visible tool, or a final answer.",
+		Schema:      workflowStepSchema(visible),
+	}}
+}
+
+func workflowStepSchema(visible []app.ToolDefinition) map[string]any {
+	variants := make([]any, 0, len(visible)+1)
+	seen := make(map[string]bool, len(visible))
+	for _, tool := range visible {
+		if tool.Name == "" || seen[tool.Name] {
+			continue
+		}
+		seen[tool.Name] = true
+		// Decoding follows property order: decide action, then the tool, then
+		// its arguments, then the reason.
+		variants = append(variants, map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"required":             []any{"type", "tool", "arguments", "reason"},
+			"properties": modelrouter.OrderedProperties{
+				{Name: "type", Schema: map[string]any{"type": "string", "enum": []any{"action"}}},
+				{Name: "tool", Schema: map[string]any{"type": "string", "enum": []any{tool.Name}}},
+				{Name: "arguments", Schema: workflowToolArgumentsSchema(tool.InputSchema)},
+				{Name: "reason", Schema: map[string]any{"type": "string"}},
+			},
+		})
+	}
+	variants = append(variants, map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []any{"type", "answer"},
+		"properties": modelrouter.OrderedProperties{
+			{Name: "type", Schema: map[string]any{"type": "string", "enum": []any{"final"}}},
+			{Name: "answer", Schema: map[string]any{"type": "string", "minLength": 1}},
+		},
+	})
+	return map[string]any{"anyOf": variants}
+}
+
+// decodingUnsupportedKeywords are JSON Schema keywords that only validate a
+// finished value and that xgrammar rejects. They are removed from the decoding
+// copy only.
+var decodingUnsupportedKeywords = map[string]bool{
+	"uniqueItems":   true,
+	"minProperties": true,
+	"maxProperties": true,
+}
+
+// workflowToolArgumentsSchema returns a private decoding copy of a tool's input
+// schema, or an open object when the tool declares none. ToolHub's own
+// validation of the executed arguments is unchanged.
+func workflowToolArgumentsSchema(input map[string]any) map[string]any {
+	if len(input) == 0 {
+		return map[string]any{"type": "object"}
+	}
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return map[string]any{"type": "object"}
+	}
+	var copied map[string]any
+	if err := json.Unmarshal(raw, &copied); err != nil {
+		return map[string]any{"type": "object"}
+	}
+	return closeDeclaredObjects(copied).(map[string]any)
+}
+
+// closeDeclaredObjects prepares a ToolHub schema for constrained decoding:
+//   - null keywords are dropped (a nil required list marshals to null, which
+//     grammar compilers reject);
+//   - an object that declares properties may only carry those properties.
+//     ToolHub's schema helper marks every object open by default, and an open
+//     object lets the decoder invent fields until it runs out of tokens.
+//
+// Objects without declared properties stay open, and an explicit
+// additionalProperties schema is kept. Validation-only keywords that grammar
+// backends do not all support are dropped; ToolHub still enforces them.
+func closeDeclaredObjects(node any) any {
+	switch value := node.(type) {
+	case map[string]any:
+		for key, child := range value {
+			if child == nil || decodingUnsupportedKeywords[key] {
+				delete(value, key)
+				continue
+			}
+			if key == "properties" {
+				if props, ok := child.(map[string]any); ok {
+					for name, prop := range props {
+						props[name] = closeDeclaredObjects(prop)
+					}
+				}
+				continue
+			}
+			value[key] = closeDeclaredObjects(child)
+		}
+		if _, declared := value["properties"].(map[string]any); declared {
+			if open, isBool := value["additionalProperties"].(bool); open || !isBool {
+				if _, isSchema := value["additionalProperties"].(map[string]any); !isSchema {
+					value["additionalProperties"] = false
+				}
+			}
+		}
+		return value
+	case []any:
+		for index, child := range value {
+			value[index] = closeDeclaredObjects(child)
+		}
+		return value
+	default:
+		return node
+	}
+}

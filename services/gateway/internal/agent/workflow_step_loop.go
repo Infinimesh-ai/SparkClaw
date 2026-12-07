@@ -314,7 +314,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		})
 
 		started := time.Now().UTC()
-		chat, err := r.models.Chat(ctx, task, system, user)
+		chat, err := r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptions(stepVisibleTools))
 		completed := time.Now().UTC()
 		result.Chat = chat
 		if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, fmt.Sprintf("workflow_step_%d", stepNumber), chat, err, started, completed)); saveErr != nil {

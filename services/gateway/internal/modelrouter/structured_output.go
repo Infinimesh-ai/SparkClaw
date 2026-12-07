@@ -1,6 +1,8 @@
 package modelrouter
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -71,4 +73,41 @@ func validateStrictJSONSchema(schema StrictJSONSchema) error {
 		return errors.New("strict JSON schema body is required")
 	}
 	return nil
+}
+
+// SchemaProperty is one named property of an OrderedProperties value.
+type SchemaProperty struct {
+	Name   string
+	Schema any
+}
+
+// OrderedProperties is a JSON Schema "properties" value that marshals in
+// declaration order. Constrained decoders emit object properties in the order
+// the schema lists them, while a Go map marshals its keys alphabetically; use
+// this where the order of decisions matters (e.g. choose the tool before
+// writing its arguments).
+type OrderedProperties []SchemaProperty
+
+// MarshalJSON writes the properties as one JSON object in slice order.
+func (properties OrderedProperties) MarshalJSON() ([]byte, error) {
+	var buffer bytes.Buffer
+	buffer.WriteByte('{')
+	for index, property := range properties {
+		if index > 0 {
+			buffer.WriteByte(',')
+		}
+		name, err := json.Marshal(property.Name)
+		if err != nil {
+			return nil, err
+		}
+		value, err := json.Marshal(property.Schema)
+		if err != nil {
+			return nil, err
+		}
+		buffer.Write(name)
+		buffer.WriteByte(':')
+		buffer.Write(value)
+	}
+	buffer.WriteByte('}')
+	return buffer.Bytes(), nil
 }

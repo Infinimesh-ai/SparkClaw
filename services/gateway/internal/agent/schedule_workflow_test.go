@@ -2,10 +2,12 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
 
@@ -50,7 +52,7 @@ func TestScheduleSemanticParaphraseIsSelectedByFusionRouting(t *testing.T) {
 		routing.Route.Slots.Operation != app.RouteOperationCreate || routing.Route.Slots.Query != goal {
 		t.Fatalf("Fast semantic route did not select schedule creation and freeze the owner query: %#v", routing.Route)
 	}
-	if routing.Fusion == nil || len(routing.Fusion.Candidates) == 0 || routing.Fusion.Candidates[0].CandidateID != "schedule.manage#create" {
+	if routing.Decision == nil || len(routing.Decision.Candidates) == 0 || routing.Decision.Candidates[0].CandidateID != "schedule.manage#create" {
 		t.Fatalf("semantic schedule route did not persist fusion evidence: routing=%#v audit=%#v", routing, mustAgentListAudit(t, st, session.ID))
 	}
 }
@@ -81,8 +83,8 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"reminders.create","arguments":{"text
 		route.Slots.Operation != app.RouteOperationCreate || route.Confidence != 1 {
 		t.Fatalf("typed schedule create did not select the create workflow directly: %#v", route)
 	}
-	if stored.MessageContext.IntentFusion != nil {
-		t.Fatalf("typed schedule create unexpectedly ran semantic intent fusion: %#v", stored.MessageContext.IntentFusion)
+	if stored.MessageContext.IntentDecision != nil {
+		t.Fatalf("typed schedule create unexpectedly ran semantic intent fusion: %#v", stored.MessageContext.IntentDecision)
 	}
 	if result.Run.State != "completed" {
 		t.Fatalf("typed schedule create did not complete its workflow: %#v", result.Run)
@@ -220,5 +222,81 @@ func TestScheduleDeleteWorkflowRejectsChangedTargetBeforeMutation(t *testing.T) 
 	assessment := profile.Assess(state, outcome)
 	if assessment.Status != app.AssessmentBlocked || assessment.ReasonCode != "schedule_target_changed" {
 		t.Fatalf("delete workflow accepted a stale target: %#v", assessment)
+	}
+}
+
+// scheduleCancelThroughWorkflow lists, resolves and cancels one reminder in
+// the schedule.manage#delete workflow, returning the cancel call and any
+// approval it created.
+func scheduleCancelThroughWorkflow(t *testing.T, semantic bool) (app.ToolCall, *app.Approval, *store.MemoryStore, string) {
+	t.Helper()
+	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, nil)
+	t.Cleanup(closeRuntime)
+	created, err := runtime.tools.Execute(t.Context(), "reminders.create", map[string]any{
+		"text": "交周报", "due_time": "2099-08-01T09:00:00+08:00", "timezone": "Asia/Shanghai",
+	}, session.ID, "run_create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	createdOutput := created.Output.(map[string]any)
+	reminderID := createdOutput["reminder_id"].(string)
+	route, err := runtime.scheduleActionRoute(ScheduleAction{Operation: app.RouteOperationDelete, ScheduleID: reminderID, ExpectedUpdatedAt: createdOutput["updated_at"].(string)}, "取消交周报的提醒")
+	if err != nil {
+		t.Fatal(err)
+	}
+	messageContext := &app.MessageRunContext{OwnerID: session.OwnerID, Authorization: app.MessageAuthorization{PrincipalID: session.OwnerID}, Route: route}
+	if semantic {
+		messageContext.IntentDecision = &app.IntentDecision{SchemaVersion: app.IntentDecisionSchemaVersion, Verdict: "clear"}
+	}
+	started := time.Now().UTC()
+	user := storetest.MustAddMessage(t, st, app.Message{SessionID: session.ID, Role: "user", Content: "取消交周报的提醒", CreatedAt: started})
+	dispatch, err := runtime.dispatchMatchedWorkflow(context.Background(), app.AgentRun{
+		ID: app.NewID("run"), SessionID: session.ID, State: "received", Risk: app.RiskReversible, StartedAt: started, MessageContext: messageContext,
+	}, route, app.ReturnRoute{Mode: app.ReturnToSource}, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listCall, _, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
+		Name: "reminders.list", Args: map[string]any{"status": "pending"}, WorkflowID: app.WorkflowScheduleManage,
+		WorkflowNodeID: "schedule_manage", ScopeRevision: 1, Capability: app.ToolCapabilityScheduleManage,
+	})
+	definition, _ := runtime.tools.Definition(listCall.Tool)
+	outcome, err := adaptWorkflowOutcome(definition, listCall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storedRun, _ := testGetRun(st, dispatch.Run.ID)
+	assessment := dispatch.Profile.Assess(storedRun.Workflow, outcome)
+	if _, err := applyWorkflowOutcome(&storedRun, outcome, assessment); err != nil {
+		t.Fatal(err)
+	}
+	testSaveRun(st, storedRun)
+	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
+	if _, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext); err != nil {
+		t.Fatal(err)
+	}
+	node := storedRun.Workflow.Nodes["schedule_manage"]
+	call, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, storedRun.ID, toolPlan{
+		Name: "reminders.cancel", Args: map[string]any{"reason": "不需要了"}, WorkflowID: app.WorkflowScheduleManage,
+		WorkflowNodeID: "schedule_manage", ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityScheduleManage,
+	})
+	return call, approval, st, reminderID
+}
+
+func TestSemanticScheduleCancelWaitsForOwnerApproval(t *testing.T) {
+	call, approval, st, reminderID := scheduleCancelThroughWorkflow(t, true)
+	if approval == nil || call.Status != app.ToolCallStatusApprovalPending || !strings.HasPrefix(approval.Summary, "取消定时任务：交周报（2099-08-01 09:00）") {
+		t.Fatalf("semantic cancel did not wait for approval: call=%#v approval=%#v", call, approval)
+	}
+	reminder, found, err := st.GetReminder(t.Context(), reminderID)
+	if err != nil || !found || reminder.Status != "pending" {
+		t.Fatalf("reminder changed before approval: %#v found=%v err=%v", reminder, found, err)
+	}
+}
+
+func TestTypedScheduleCancelRunsWithoutApproval(t *testing.T) {
+	call, approval, _, _ := scheduleCancelThroughWorkflow(t, false)
+	if approval != nil || !toolCallCompleted(call) {
+		t.Fatalf("typed schedule-page cancel changed behaviour: call=%#v approval=%#v", call, approval)
 	}
 }

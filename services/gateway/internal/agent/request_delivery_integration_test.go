@@ -60,8 +60,8 @@ func TestPureDeliveryHistoricalFileBypassesScoringAndVersionsOutput(t *testing.T
 		t.Fatalf("output=%+v", result.WorkflowResult)
 	}
 	for _, call := range testListModelCalls(st, session.ID, result.Run.ID) {
-		if call.Operation == "intent_tree_graph" || call.Operation == "intent_tree_graph_repair" || call.Operation == "intent_embedding" {
-			t.Fatalf("pure delivery called scoring: %+v", call)
+		if call.Operation == "intent_decision" {
+			t.Fatalf("pure delivery called the routing decision: %+v", call)
 		}
 	}
 	preserved, _ := os.ReadFile(filepath.Join(root, rel))

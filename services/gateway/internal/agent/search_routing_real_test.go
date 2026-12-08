@@ -173,8 +173,8 @@ func TestRealSearchRoutingAcceptance(t *testing.T) {
 				t.Errorf("case=%s: %v", tc.ID, err)
 				return
 			}
-			if routing.Fusion == nil || routing.Fusion.Channels.Embedding.Status != "healthy" || routing.Fusion.Channels.Tree.Status != "healthy" {
-				t.Errorf("case=%s: acceptance needs two healthy semantic channels: %+v", tc.ID, routing.Fusion)
+			if routing.Decision == nil || routing.Decision.FailureCode != "" {
+				t.Errorf("case=%s: acceptance needs an available routing model: %+v", tc.ID, routing.Decision)
 			}
 			if tc.Expected == "not_public_search" {
 				if leaf == string(app.CapabilityBrowserInternetSearch) || leaf == string(app.CapabilityConversationAnswer) {
@@ -183,7 +183,7 @@ func TestRealSearchRoutingAcceptance(t *testing.T) {
 				return
 			}
 			if route.Status != app.RouteMatched || leaf != tc.Expected {
-				t.Errorf("case=%s: expected %s, got %+v fusion=%+v", tc.ID, tc.Expected, route, routing.Fusion)
+				t.Errorf("case=%s: expected %s, got %+v fusion=%+v", tc.ID, tc.Expected, route, routing.Decision)
 				return
 			}
 			if leaf != string(app.CapabilityBrowserInternetSearch) {

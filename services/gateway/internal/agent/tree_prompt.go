@@ -122,13 +122,10 @@ func protectedTreeContextSection(kind string, priority int, label, full, minimal
 	}, true
 }
 
-func treePromptContextBuilder(operation modelcapacity.Operation, system, graphRevision, query string, sourceKind app.MessageSourceKind, graphJSON string, treeContext treeRoutingPromptContext, repairError, invalidOutput string) contextBuilder {
-	requestLabel := "INTENT_FUSION_TREE_REQUEST"
-	outputContract := "Return the scored registered candidates now."
-	split := operation == modelcapacity.OperationIntentRequestSplit || operation == modelcapacity.OperationIntentRequestSplitRepair
-	if operation == modelcapacity.OperationIntentTreeRepair {
-		requestLabel = "INTENT_FUSION_TREE_REPAIR_REQUEST"
-	}
+func treePromptContextBuilder(operation modelcapacity.Operation, system, graphRevision, query string, sourceKind app.MessageSourceKind, graphJSON string, treeContext treeRoutingPromptContext) contextBuilder {
+	requestLabel := "INTENT_ROUTING_DECISION_REQUEST"
+	outputContract := "Return the routing decision now."
+	split := operation == modelcapacity.OperationIntentRequestSplit
 	if split {
 		requestLabel = "INTENT_REQUEST_SPLIT"
 		outputContract = "Return the request split now."
@@ -176,17 +173,11 @@ func treePromptContextBuilder(operation modelcapacity.Operation, system, graphRe
 		section.Channel = contextChannelUser
 		sections = append(sections, section)
 	}
-	if operation == modelcapacity.OperationIntentTreeRepair || operation == modelcapacity.OperationIntentRequestSplitRepair {
-		sections = append(sections,
-			fixedContextSection("tree_repair_error", 1000, contextChannelUser, "Parser error:\n"+repairError),
-			fixedContextSection("tree_invalid_output", 1000, contextChannelUser, "Invalid output:\n"+invalidOutput),
-		)
-	}
 	sections = append(sections, fixedContextSection("tree_output_contract", 1000, contextChannelUser, outputContract))
 	return contextBuilder{Sections: sections, SystemJoiner: "\n\n", UserJoiner: "\n\n"}
 }
 
-func (r Runtime) admitTreePrompt(ctx context.Context, operation modelcapacity.Operation, system, query string, sourceKind app.MessageSourceKind, graphJSON string, treeContext treeRoutingPromptContext, repairError, invalidOutput string, options modelrouter.ChatOptions) (contextAdmission, error) {
+func (r Runtime) admitTreePrompt(ctx context.Context, operation modelcapacity.Operation, system, query string, sourceKind app.MessageSourceKind, graphJSON string, treeContext treeRoutingPromptContext, options modelrouter.ChatOptions) (contextAdmission, error) {
 	task := modelrouter.Task{Operation: operation, LaneHint: "fast"}
 	_, inputBudget, _, err := r.models.CapacityForTask(task)
 	if err != nil {
@@ -196,7 +187,7 @@ func (r Runtime) admitTreePrompt(ctx context.Context, operation modelcapacity.Op
 	if r.semanticRouter != nil && r.semanticRouter.graph != nil {
 		graphRevision = r.semanticRouter.graph.Revision()
 	}
-	builder := treePromptContextBuilder(operation, system, graphRevision, query, sourceKind, graphJSON, treeContext, repairError, invalidOutput)
+	builder := treePromptContextBuilder(operation, system, graphRevision, query, sourceKind, graphJSON, treeContext)
 	return builder.AdmitWithCounter(inputBudget, func(renderedSystem, renderedUser string) (int, error) {
 		return r.models.CountProfileChatInput(ctx, operation, "fast", renderedSystem, renderedUser, options)
 	})
@@ -212,7 +203,7 @@ func (r Runtime) auditTreePromptCompression(ctx context.Context, sessionID, runI
 	}
 	r.addAudit(ctx, app.AuditEvent{
 		SessionID: sessionID, RunID: runID, Actor: "message-router",
-		Type: "intent_tree.prompt_compressed", Summary: "Degraded Tree prompt sections under the selected model capacity",
+		Type: "intent_tree.prompt_compressed", Summary: "Degraded routing prompt sections under the selected model capacity",
 		Fields: map[string]any{
 			"operation": operation, "profile": profile.Name, "context_tokens": profile.ContextTokens,
 			"input_budget": inputBudget, "output_budget": outputBudget,
@@ -225,7 +216,7 @@ func (r Runtime) auditTreePromptCompression(ctx context.Context, sessionID, runI
 func (r Runtime) auditTreePromptAdmissionFailure(ctx context.Context, sessionID, runID string, operation modelcapacity.Operation, admissionErr error) {
 	r.addAudit(ctx, app.AuditEvent{
 		SessionID: sessionID, RunID: runID, Actor: "message-router",
-		Type: "intent_tree.prompt_admission_failed", Summary: "Tree prompt did not fit the selected model capacity",
+		Type: "intent_tree.prompt_admission_failed", Summary: "Routing prompt did not fit the selected model capacity",
 		Fields: map[string]any{"operation": operation, "reason_code": "model_input_too_long", "error": admissionErr.Error()},
 	})
 }

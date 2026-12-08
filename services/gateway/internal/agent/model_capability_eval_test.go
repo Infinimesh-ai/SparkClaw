@@ -79,7 +79,7 @@ type mcScenario struct {
 	Dimensions         []string             `json:"dimensions"`
 	Source             string               `json:"source"`
 	Checks             []json.RawMessage    `json:"checks"`
-	Tree               *mcTreeInput         `json:"tree,omitempty"`
+	IntentDecision     *mcDecisionInput     `json:"intent_decision,omitempty"`
 	OperationSelection *mcSelectionInput    `json:"operation_selection,omitempty"`
 	WorkflowStep       *mcStepInput         `json:"workflow_step,omitempty"`
 	FinalAnswer        *mcFinalInput        `json:"final_answer,omitempty"`
@@ -120,7 +120,7 @@ type mcDocumentRef struct {
 	Provenance  string `json:"provenance"`
 }
 
-type mcTreeInput struct {
+type mcDecisionInput struct {
 	Query      string            `json:"query"`
 	Source     string            `json:"source"`
 	Candidates []string          `json:"candidates"`
@@ -206,7 +206,7 @@ func loadModelCapabilityScenarios(t *testing.T) (mcScenarioFile, []byte) {
 	seen := map[string]bool{}
 	for _, scenario := range file.Scenarios {
 		inputs := 0
-		for _, present := range []bool{scenario.Tree != nil, scenario.OperationSelection != nil, scenario.WorkflowStep != nil, scenario.FinalAnswer != nil, scenario.Conversation != nil} {
+		for _, present := range []bool{scenario.IntentDecision != nil, scenario.OperationSelection != nil, scenario.WorkflowStep != nil, scenario.FinalAnswer != nil, scenario.Conversation != nil} {
 			if present {
 				inputs++
 			}
@@ -309,7 +309,7 @@ type mcContext struct {
 	visible  []app.ToolDefinition
 }
 
-func (h *mcHarness) treeEligible(t *testing.T, input mcTreeInput) []semanticrouting.Candidate {
+func (h *mcHarness) decisionEligible(t *testing.T, input mcDecisionInput) []semanticrouting.Candidate {
 	t.Helper()
 	want := map[string]bool{}
 	for _, id := range input.Candidates {
@@ -323,7 +323,7 @@ func (h *mcHarness) treeEligible(t *testing.T, input mcTreeInput) []semanticrout
 		}
 	}
 	if len(want) > 0 {
-		t.Fatalf("Tree candidates are not in the production graph: %v", want)
+		t.Fatalf("decision candidates are not in the production graph: %v", want)
 	}
 	return eligible
 }
@@ -402,9 +402,9 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 	t.Helper()
 	ctx := context.Background()
 	switch {
-	case scenario.Tree != nil:
-		input := *scenario.Tree
-		eligible := h.treeEligible(t, input)
+	case scenario.IntentDecision != nil:
+		input := *scenario.IntentDecision
+		eligible := h.decisionEligible(t, input)
 		references := make([]documentContextReference, 0, len(input.Documents))
 		for _, document := range input.Documents {
 			references = append(references, documentContextReference{
@@ -413,9 +413,8 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			})
 		}
 		promptContext := newTreeRoutingPromptContext(input.Resources, input.History.snapshot(h.cfg), documentContextResolution{References: references})
-		reply := mcTreeReply(t, h.graph.Revision(), eligible)
-		body := h.capture(t, reply, func() {
-			h.runtime.scoreTreeChannel(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible)
+		body := h.capture(t, `{"decision":"no_route"}`, func() {
+			h.runtime.decideIntent(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible)
 		})
 		return body, mcContext{eligible: eligible}
 	case scenario.OperationSelection != nil:
@@ -481,20 +480,6 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 	}
 	t.Fatalf("scenario %s has no surface input", scenario.ID)
 	return nil, mcContext{}
-}
-
-func mcTreeReply(t *testing.T, revision string, eligible []semanticrouting.Candidate) string {
-	t.Helper()
-	output := treeRoutingOutput{GraphRevision: revision}
-	for _, candidate := range eligible {
-		score := 0.5
-		output.Candidates = append(output.Candidates, treeRoutingCandidate{CandidateID: candidate.ID, TreeScore: &score})
-	}
-	raw, err := json.Marshal(output)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(raw)
 }
 
 // normalizeModelCapabilityBody removes per-run fields and pins the temporal
@@ -637,7 +622,7 @@ func TestModelCapabilityRequestsUseProductionContracts(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, structured := body["response_format"]
-		wantStructured := scenario.Surface == "tree" || scenario.Surface == "workflow_step"
+		wantStructured := scenario.Surface == "intent_decision" || scenario.Surface == "workflow_step"
 		if wantStructured && !structured {
 			t.Fatalf("%s: production %s request lost its structured-output schema", scenario.ID, scenario.Surface)
 		}
@@ -680,19 +665,22 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 		return result
 	}
 	switch scenario.Surface {
-	case "tree":
-		output, err := parseTreeRoutingOutput(content)
+	case "intent_decision":
+		decision, err := parseIntentDecision(content, context.eligible)
 		if err != nil {
 			return reject(err)
 		}
-		if err := validateTreeRoutingOutput(output, h.graph.Revision(), context.eligible); err != nil {
-			return reject(err)
+		parsed := map[string]any{}
+		switch decision.Verdict {
+		case semanticrouting.VerdictClear:
+			parsed["decision"], parsed["candidate_id"] = string(semanticrouting.ModelDecisionRoute), decision.Candidates[0].ID
+		case semanticrouting.VerdictAmbiguous:
+			parsed["decision"] = string(semanticrouting.ModelDecisionClarify)
+			parsed["candidate_ids"] = []any{decision.Candidates[0].ID, decision.Candidates[1].ID}
+		default:
+			parsed["decision"] = string(semanticrouting.ModelDecisionNoRoute)
 		}
-		candidates := make([]any, 0, len(output.Candidates))
-		for _, candidate := range output.Candidates {
-			candidates = append(candidates, map[string]any{"candidate_id": candidate.CandidateID, "tree_score": *candidate.TreeScore})
-		}
-		result.Parsed = map[string]any{"graph_revision": output.GraphRevision, "candidates": candidates}
+		result.Parsed = parsed
 	case "operation_selection":
 		selection, err := parseWorkflowDecisionSelection(content)
 		if err != nil {

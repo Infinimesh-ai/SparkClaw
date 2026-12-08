@@ -41,7 +41,7 @@ func TestHandleMCPConversationUsesOrdinarySemanticRouting(t *testing.T) {
 	}
 	foundSemanticRouting := false
 	for _, call := range testListModelCalls(st, session.ID, result.Run.ID) {
-		if call.Operation == "intent_embedding" || call.Operation == "intent_tree_graph" {
+		if call.Operation == "intent_decision" {
 			foundSemanticRouting = true
 		}
 	}

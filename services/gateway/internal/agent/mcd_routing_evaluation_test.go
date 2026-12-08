@@ -134,11 +134,11 @@ func TestMCDOrderingMenuAndStatusHardNegativesReachBothChannels(t *testing.T) {
 			t.Errorf("%s is not an explicit ordering hard negative in the Tree projection", sample.ID)
 		}
 		found := false
-		for _, entry := range graph.EmbeddingCorpus() {
+		for _, entry := range routingExampleTexts(graph) {
 			if entry.CandidateID == mcdOrderCandidateID && entry.Text == sample.Prompt {
 				found = true
 				if !entry.Negative {
-					t.Errorf("%s incorrectly supplies positive ordering embedding evidence", sample.ID)
+					t.Errorf("%s incorrectly supplies a positive ordering example", sample.ID)
 				}
 			}
 		}

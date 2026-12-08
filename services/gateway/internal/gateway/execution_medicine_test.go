@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -203,20 +204,13 @@ func executionMedicineModel(t *testing.T) (*httptest.Server, *executionApprovalM
 				JSONSchema struct {
 					Name   string `json:"name"`
 					Schema struct {
-						Properties struct {
-							Revision struct {
-								Enum []string `json:"enum"`
-							} `json:"graph_revision"`
-							Candidates struct {
-								Items struct {
-									Properties struct {
-										ID struct {
-											Enum []string `json:"enum"`
-										} `json:"candidate_id"`
-									} `json:"properties"`
-								} `json:"items"`
-							} `json:"candidates"`
-						} `json:"properties"`
+						AnyOf []struct {
+							Properties struct {
+								CandidateID struct {
+									Enum []string `json:"enum"`
+								} `json:"candidate_id"`
+							} `json:"properties"`
+						} `json:"anyOf"`
 					} `json:"schema"`
 				} `json:"json_schema"`
 			} `json:"response_format"`
@@ -259,23 +253,15 @@ func executionMedicineModel(t *testing.T) (*httptest.Server, *executionApprovalM
 			}
 			owner, _, _ = strings.Cut(owner, "\n\n")
 			answer = map[string]any{"deferred": false, "business_span": strings.TrimSpace(owner), "delivery_mode": "none", "delivery_object_kind": "business_result", "object_span": "", "provider_span": "", "recipient_span": ""}
-		case request.ResponseFormat.JSONSchema.Name == "intent_tree_candidate_scores":
+		case request.ResponseFormat.JSONSchema.Name == "intent_routing_decision":
 			calls.routing.Add(1)
-			properties := request.ResponseFormat.JSONSchema.Schema.Properties
-			if len(properties.Revision.Enum) != 1 {
-				t.Error("routing request omitted immutable graph revision")
-				http.Error(w, "missing graph revision", 400)
+			variants := request.ResponseFormat.JSONSchema.Schema.AnyOf
+			if len(variants) != 3 || !slices.Contains(variants[0].Properties.CandidateID.Enum, "medicine.box_edit#create") {
+				t.Error("routing request omitted the eligible candidate set")
+				http.Error(w, "missing eligible candidates", 400)
 				return
 			}
-			candidates := []map[string]any{}
-			for _, id := range properties.Candidates.Items.Properties.ID.Enum {
-				score := 0.01
-				if id == "medicine.box_edit#create" {
-					score = 0.99
-				}
-				candidates = append(candidates, map[string]any{"candidate_id": id, "tree_score": score})
-			}
-			answer = map[string]any{"graph_revision": properties.Revision.Enum[0], "candidates": candidates}
+			answer = map[string]any{"decision": "route", "candidate_id": "medicine.box_edit#create"}
 		case strings.Contains(prompt, "Classify the user content for SparkClaw safety"):
 			answer = map[string]any{"verdict": "allow", "categories": []string{}, "reason": "synthetic bounded document edit"}
 		case request.ResponseFormat.JSONSchema.Name == "medicine_edit_v4":

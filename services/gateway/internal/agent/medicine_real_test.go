@@ -91,9 +91,9 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				}
 				t.Logf("case=%d expected=%s/%s actual=%s/%s status=%s query=%q", i, c.leaf, c.op, leaf, route.Slots.Operation, route.Status, route.Slots.Query)
 				if e != nil || route.Status != app.RouteMatched || leaf != c.leaf || route.Slots.Operation != c.op {
-					t.Errorf("case=%d routing=%+v fusion=%+v err=%v", i, route, routing.Fusion, e)
+					t.Errorf("case=%d routing=%+v fusion=%+v err=%v", i, route, routing.Decision, e)
 				}
-				if routing.Fusion == nil || routing.Fusion.Channels.Embedding.Status != "healthy" || routing.Fusion.Channels.Tree.Status != "healthy" {
+				if routing.Decision == nil || routing.Decision.FailureCode != "" {
 					t.Errorf("case=%d unhealthy semantic channels", i)
 				}
 			}()

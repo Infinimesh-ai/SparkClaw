@@ -1,8 +1,6 @@
 package semanticrouting
 
 import (
-	"errors"
-	"math"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -32,195 +30,67 @@ func TestCompileRejectsVariantOutsideCatalogContract(t *testing.T) {
 	}
 }
 
-func TestEmbeddingIndexAggregatesPositiveAndNegativeEvidence(t *testing.T) {
-	graph, err := Compile(testCatalog(t), testRegistrations())
-	if err != nil {
-		t.Fatal(err)
+func TestDecideFromModelMapsTheThreeDecisions(t *testing.T) {
+	_, eligible := testGraphAndCandidates(t)
+	route, err := DecideFromModel(eligible, ModelDecisionRoute, []string{"test.search#search"})
+	if err != nil || route.Verdict != VerdictClear || len(route.Candidates) != 1 || route.Candidates[0].ID != "test.search#search" || route.ReasonCode != ReasonModelRoute {
+		t.Fatalf("route decision = %#v, %v", route, err)
 	}
-	corpus := graph.EmbeddingCorpus()
-	vectors := make([][]float32, len(corpus))
-	for index, entry := range corpus {
-		switch {
-		case entry.CandidateID == "test.answer#answer" && !entry.Negative:
-			vectors[index] = []float32{1, 0}
-		case entry.CandidateID == "test.answer#answer":
-			vectors[index] = []float32{0, 1}
-		default:
-			vectors[index] = []float32{0, 1}
-		}
+	clarify, err := DecideFromModel(eligible, ModelDecisionClarify, []string{"test.search#search", "test.answer#answer"})
+	if err != nil || clarify.Verdict != VerdictAmbiguous || len(clarify.Candidates) != 2 || clarify.Candidates[0].ID != "test.search#search" || clarify.Candidates[1].ID != "test.answer#answer" {
+		t.Fatalf("clarify decision lost the model's order: %#v, %v", clarify, err)
 	}
-	if _, err := BuildEmbeddingIndex(graph, " ", vectors); err == nil {
-		t.Fatal("embedding index accepted a blank model identity")
+	noRoute, err := DecideFromModel(eligible, ModelDecisionNoRoute, nil)
+	if err != nil || noRoute.Verdict != VerdictLow || len(noRoute.Candidates) != 0 || noRoute.ReasonCode != ReasonModelNoRoute {
+		t.Fatalf("no_route decision = %#v, %v", noRoute, err)
 	}
-	index, err := BuildEmbeddingIndex(graph, "embedding@test", vectors)
-	if err != nil {
-		t.Fatal(err)
-	}
-	evidence, err := index.Score([]float32{1, 0}, map[string]bool{"test.answer#answer": true, "test.search#search": true}, DefaultCalibration())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(evidence) != 2 {
-		t.Fatalf("embedding did not score every eligible candidate: %#v", evidence)
-	}
-	for _, candidateID := range []string{"test.answer#answer", "test.search#search"} {
-		if _, ok := evidence[candidateID]; !ok {
-			t.Fatalf("embedding omitted eligible candidate %q: %#v", candidateID, evidence)
-		}
-	}
-	if evidence["test.answer#answer"].Score <= evidence["test.search#search"].Score {
-		t.Fatalf("positive semantic support did not outrank the unrelated candidate: %#v", evidence)
+	if blocked := Unavailable(); blocked.Verdict != VerdictBlocked || blocked.ReasonCode != ReasonModelUnavailable || len(blocked.Candidates) != 0 {
+		t.Fatalf("unavailable decision = %#v", blocked)
 	}
 }
 
-func TestFusionProducesClearTopTwoWithoutAuthorizingSecondCandidate(t *testing.T) {
+func TestDecideFromModelRejectsAnswersOutsideTheEligibleSet(t *testing.T) {
 	_, eligible := testGraphAndCandidates(t)
-	channels := healthyChannels()
-	decision, err := fuseForTest(eligible,
-		map[string]EmbeddingEvidence{
-			"test.answer#answer": {Score: 0.92}, "test.search#search": {Score: 0.30},
-		},
-		map[string]TreeEvidence{
-			"test.answer#answer": {Score: 0.90}, "test.search#search": {Score: 0.25},
-		},
-		channels, DefaultCalibration())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if decision.Verdict != VerdictClear || len(decision.Candidates) != 2 || decision.Candidates[0].Candidate.ID != "test.answer#answer" || decision.Margin <= 0 {
-		t.Fatalf("clear fusion decision lost its final Top-2 evidence: %#v", decision)
-	}
-}
-
-func TestFusionDistinguishesAmbiguousLowAndUnavailable(t *testing.T) {
-	_, eligible := testGraphAndCandidates(t)
-	calibration := DefaultCalibration()
-	tests := []struct {
-		name      string
-		embedding map[string]EmbeddingEvidence
-		tree      map[string]TreeEvidence
-		channels  map[string]ChannelState
-		verdict   Verdict
+	for _, tc := range []struct {
+		decision ModelDecision
+		ids      []string
 	}{
-		{
-			name:      "ambiguous",
-			embedding: map[string]EmbeddingEvidence{"test.answer#answer": {Score: 0.78}, "test.search#search": {Score: 0.77}},
-			tree:      map[string]TreeEvidence{"test.answer#answer": {Score: 0.80}, "test.search#search": {Score: 0.79}},
-			channels:  healthyChannels(), verdict: VerdictAmbiguous,
-		},
-		{
-			name:      "low",
-			embedding: map[string]EmbeddingEvidence{"test.answer#answer": {Score: 0.10}, "test.search#search": {Score: 0.08}},
-			tree:      map[string]TreeEvidence{"test.answer#answer": {Score: 0.12}, "test.search#search": {Score: 0.10}},
-			channels:  healthyChannels(), verdict: VerdictLow,
-		},
-		{
-			name: "unavailable", channels: map[string]ChannelState{
-				"embedding": {Status: ChannelFailed}, "tree": {Status: ChannelFailed},
-			}, verdict: VerdictBlocked,
-		},
+		{ModelDecisionRoute, nil},
+		{ModelDecisionRoute, []string{"test.unknown#x"}},
+		{ModelDecisionRoute, []string{"test.search#search", "test.answer#answer"}},
+		{ModelDecisionClarify, []string{"test.search#search"}},
+		{ModelDecisionClarify, []string{"test.search#search", "test.search#search"}},
+		{ModelDecisionClarify, []string{"test.search#search", "test.unknown#x"}},
+		{ModelDecisionNoRoute, []string{"test.search#search"}},
+		{"maybe", nil},
+	} {
+		if decision, err := DecideFromModel(eligible, tc.decision, tc.ids); err == nil {
+			t.Fatalf("accepted %s %v as %#v", tc.decision, tc.ids, decision)
+		}
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			decision, err := fuseForTest(eligible, test.embedding, test.tree, test.channels, calibration)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if decision.Verdict != test.verdict {
-				t.Fatalf("verdict=%q want %q: %#v", decision.Verdict, test.verdict, decision)
-			}
-		})
+	// A candidate that exists in the graph but is not eligible for this
+	// request cannot be chosen either.
+	if _, err := DecideFromModel(eligible[:1], ModelDecisionRoute, []string{eligible[1].ID}); err == nil {
+		t.Fatal("accepted a graph candidate outside the eligible set")
 	}
 }
 
-func TestRankFusionUsesAlphaAndOneMinusAlpha(t *testing.T) {
-	_, eligible := testGraphAndCandidates(t)
+func TestDefaultCalibrationBoundsOnlyTheRoutingCalls(t *testing.T) {
 	calibration := DefaultCalibration()
-	calibration.Alpha = 0.60
-	scores, err := RankFusion(
-		eligible,
-		map[string]EmbeddingEvidence{
-			"test.answer#answer": {Score: 0.80},
-			"test.search#search": {Score: 0.70},
-		},
-		map[string]TreeEvidence{
-			"test.answer#answer": {Score: 0.40},
-		},
-		healthyChannels(),
-		calibration,
-	)
-	if err != nil {
-		t.Fatal(err)
+	if calibration.DecisionTimeoutMS != 10000 || calibration.SplitTimeoutMS != 15000 || calibration.RoutingTimeoutMS != 45000 {
+		t.Fatalf("default calibration = %#v", calibration)
 	}
-	if len(scores) != 2 || scores[0].Candidate.ID != "test.answer#answer" {
-		t.Fatalf("weighted fusion returned the wrong order: %#v", scores)
-	}
-	if math.Abs(scores[0].FusionScore-0.64) > 1e-9 {
-		t.Fatalf("fusion score=%v want alpha*0.8+(1-alpha)*0.4=0.64", scores[0].FusionScore)
-	}
-	if scores[1].TreeScore != 0 || math.Abs(scores[1].FusionScore-0.42) > 1e-9 {
-		t.Fatalf("omitted Tree candidate did not contribute zero: %#v", scores[1])
-	}
-}
-
-func TestRankFusionScoresEveryEligibleCandidateBeforeTopTwoDecision(t *testing.T) {
-	_, eligible := testGraphAndCandidates(t)
-	third := eligible[0]
-	third.ID = "test.answer#alternate"
-	eligible = append(eligible, third)
-	scores, err := RankFusion(
-		eligible,
-		map[string]EmbeddingEvidence{
-			"test.answer#answer":    {Score: 0.90},
-			"test.search#search":    {Score: 0.60},
-			"test.answer#alternate": {Score: 0.20},
-		},
-		map[string]TreeEvidence{
-			"test.answer#answer":    {Score: 0.80},
-			"test.search#search":    {Score: 0.50},
-			"test.answer#alternate": {Score: 0.10},
-		},
-		healthyChannels(),
-		DefaultCalibration(),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(scores) != len(eligible) {
-		t.Fatalf("fusion dropped eligible candidates before decision: got=%d want=%d", len(scores), len(eligible))
-	}
-	decision, err := Decide(scores, healthyChannels(), DefaultCalibration())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(decision.Candidates) != 2 || decision.Candidates[0].Candidate.ID != "test.answer#answer" ||
-		decision.Candidates[1].Candidate.ID != "test.search#search" {
-		t.Fatalf("decision did not retain the fused Top-2: %#v", decision.Candidates)
-	}
-}
-
-func TestRankFusionReportsBothSemanticChannelsUnavailable(t *testing.T) {
-	_, eligible := testGraphAndCandidates(t)
-	_, err := RankFusion(eligible, nil, nil, map[string]ChannelState{
-		"embedding": {Status: ChannelFailed}, "tree": {Status: ChannelFailed},
-	}, DefaultCalibration())
-	if !errors.Is(err, ErrSemanticChannelsUnavailable) {
-		t.Fatalf("both-channel outage did not fail closed: %v", err)
-	}
-}
-
-func TestMutationBlocksWheneverSemanticPipelineIsDegraded(t *testing.T) {
-	_, eligible := testGraphAndCandidates(t)
-	mutation := eligible[0]
-	mutation.Route.Operation = app.RouteOperationEdit
-	channels := healthyChannels()
-	channels["embedding"] = ChannelState{Status: ChannelFailed, ReasonCode: "timeout"}
-	decision, err := Decide([]CandidateScore{{Candidate: mutation, FusionScore: 0.99}}, channels, DefaultCalibration())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if decision.Verdict != VerdictBlocked || decision.ReasonCode != "mutation_requires_healthy_semantic_pipeline" || !decision.Degraded || len(decision.Candidates) != 1 {
-		t.Fatalf("degraded mutation did not fail closed with retained evidence: %#v", decision)
+	for _, mutate := range []func(*Calibration){
+		func(c *Calibration) { c.Revision = "" },
+		func(c *Calibration) { c.DecisionTimeoutMS = 0 },
+		func(c *Calibration) { c.SplitTimeoutMS = -1 },
+		func(c *Calibration) { c.DecisionTimeoutMS = c.RoutingTimeoutMS + 1 },
+	} {
+		invalid := DefaultCalibration()
+		mutate(&invalid)
+		if err := invalid.Validate(); err == nil {
+			t.Fatalf("accepted calibration %#v", invalid)
+		}
 	}
 }
 
@@ -231,13 +101,6 @@ func testGraphAndCandidates(t *testing.T) (*Graph, []Candidate) {
 		t.Fatal(err)
 	}
 	return graph, graph.EligibleCandidates(app.MessageSourceWeb)
-}
-
-func healthyChannels() map[string]ChannelState {
-	return map[string]ChannelState{
-		"embedding": {Status: ChannelHealthy, Model: "embedding@test"},
-		"tree":      {Status: ChannelHealthy, Model: "fast@test"},
-	}
 }
 
 func testRegistrations() []Registration {
@@ -275,18 +138,4 @@ func testCatalog(t *testing.T) capability.Catalog {
 		t.Fatal(err)
 	}
 	return catalog
-}
-
-// fuseForTest composes RankFusion + Decide the way the production intent
-// router does (internal/agent/intent_router.go), including the
-// channels-unavailable blocked verdict.
-func fuseForTest(eligible []Candidate, embeddings map[string]EmbeddingEvidence, tree map[string]TreeEvidence, channels map[string]ChannelState, calibration Calibration) (Decision, error) {
-	scores, err := RankFusion(eligible, embeddings, tree, channels, calibration)
-	if errors.Is(err, ErrSemanticChannelsUnavailable) {
-		return Decision{Verdict: VerdictBlocked, Degraded: true, ReasonCode: "semantic_channels_unavailable"}, nil
-	}
-	if err != nil {
-		return Decision{}, err
-	}
-	return Decide(scores, channels, calibration)
 }

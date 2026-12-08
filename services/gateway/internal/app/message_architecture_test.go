@@ -21,29 +21,21 @@ func TestEffectiveMessagingBindingScopesUpgradesLegacyBindings(t *testing.T) {
 	}
 }
 
-func TestIntentFusionCandidatePersistsOnlyChannelScores(t *testing.T) {
-	raw, err := json.Marshal(IntentFusionDecision{
-		SchemaVersion: IntentFusionDecisionSchemaVersion,
-		Channels: IntentFusionChannels{
-			Embedding: IntentFusionChannel{Status: "healthy"},
-			Tree:      IntentFusionChannel{Status: "healthy"},
-		},
-		Candidates: []IntentFusionCandidate{{
-			CandidateID: "schedule.manage#create", EmbeddingScore: 0.8, TreeScore: 0.7,
-		}},
-	})
+func TestIntentDecisionPersistsOnlyTheChosenCandidates(t *testing.T) {
+	raw, err := json.Marshal(MessageRunContext{IntentDecision: &IntentDecision{
+		SchemaVersion: IntentDecisionSchemaVersion, Verdict: "ambiguous", ReasonCode: "top_candidates_compete",
+		Candidates: []IntentDecisionCandidate{{CandidateID: "schedule.manage#create"}, {CandidateID: "goal.manage#create"}},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	encoded := string(raw)
-	for _, required := range []string{`"tree"`, `"embedding_score"`, `"tree_score"`} {
-		if !strings.Contains(encoded, required) {
-			t.Fatalf("intent fusion JSON is missing %s: %s", required, encoded)
-		}
+	if !strings.Contains(encoded, `"intent_decision":{"schema_version":4`) || !strings.Contains(encoded, `"candidate_id":"goal.manage#create"`) {
+		t.Fatalf("intent decision JSON is incomplete: %s", encoded)
 	}
-	for _, removed := range []string{`"fast_score"`, `"fast_reason_code"`, `"reranker"`, `"reranker_score"`, `"final_score"`} {
+	for _, removed := range []string{`"intent_fusion"`, `"channels"`, `"embedding_score"`, `"tree_score"`, `"fusion_score"`, `"confidence"`, `"margin"`, `"degraded"`} {
 		if strings.Contains(encoded, removed) {
-			t.Fatalf("intent fusion JSON retained removed field %s: %s", removed, encoded)
+			t.Fatalf("intent decision JSON retained removed field %s: %s", removed, encoded)
 		}
 	}
 }

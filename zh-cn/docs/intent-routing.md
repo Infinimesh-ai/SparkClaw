@@ -12,35 +12,34 @@
 用户原话 + 已准入会话／资源快照
   -> 输入 guard 与完整原话容量检查
   -> 可选的紧邻签名澄清选择校验
-  -> 一次请求拆分，至多一次修复（不改写）
+  -> 一次请求拆分调用（无修复，不改写）
   -> 确定性外发与定时检查
       -> deferred：完整原话 -> 调度校验
       -> 纯交付：确定对象 -> Catalog publish 路由
       -> 有业务：原文 business_span
           -> 按来源筛选候选（排除 publish）
-              -> embedding：仅 business_span
-              -> Fast/Tree：同一 business_span + 有界 typed context
-          -> 融合 -> Top-2 -> grounding
+              -> Fast 决策：business_span + 有界 typed context
+                 -> 路由到一个／在两个之间澄清／no_route
+          -> grounding
   -> 策略、审批和当前状态检查
   -> 最多一个叶子 Workflow，或终态澄清／阻断
 ```
 
 无文字媒体同时跳过拆分和评分，直接构造 Catalog publish 路由；typed 调度操作保留原有
-校验路径。自然语言业务打分时，embedding 只接收逐字的 `business_span`，不接收资源或
-历史；Tree 接收同一片段和已准入快照的有界 typed context。拆分失败且无外发证据时退回
+校验路径。自然语言业务请求的决策调用接收逐字的 `business_span` 和已准入快照的有界
+typed context。拆分失败且无外发证据时退回
 整句；存在外发证据时阻断。系统不生成或持久化改写后的 canonical request。
 
 独立 Fast 拆分调用只看原话与已准入上下文，不看候选或分数，只能输出原文片段和类型标记。
-Fast/Tree 负责评分；两者都不能选择具体资源、输出 `RouteDecision` 或授予 authority。
+Fast 决策负责在候选中选择；两次调用都不能选择具体资源、输出 `RouteDecision` 或授予 authority。
 Guard、风险判断、LocalMind 显式指派和 Workflow 目标保留完整原话；查询槽及业务 grounding
 使用业务片段，对象 grounding 使用对象片段。主设计 4.5 节是各消费者文本映射的唯一依据。
 
 语义图仍是 `capability.Catalog` 与 Workflow 样例、描述、区分和来源范围的不可变投影，
-不是第二套 taxonomy 或向量数据库。非法 calibration、非法注册或必须的 embedding
-索引不可用时启动失败。签名选择的 graph、catalog 或 calibration revision 过期时拒绝续接。删除 `conversation.answer#publish` 的评分资格不删除 Catalog 的
+不是第二套 taxonomy 或向量数据库。非法 calibration 或非法注册时启动失败；启动不调用任何模型。签名选择的 graph、catalog 或 calibration revision 过期时拒绝续接。删除 `conversation.answer#publish` 的评分资格不删除 Catalog 的
 publish operation、Workflow、内容治理或外部 MCP 审批。
 
-## 候选与评分
+## 候选与决策
 
 一个叶子可以注册多个路由变体。候选 ID 在图内稳定，格式为
 `<capability>#<variant>`，例如：
@@ -58,38 +57,20 @@ schedule.manage#delete
 ```
 
 变体只选择经 Catalog 校验的 operation 和 fact-scope 模板，不会创建额外 Workflow。
-两个语义通道都会为所有按来源过滤后的候选评分，并且只返回候选 ID 和分数：
-
-```text
-Embedding: candidate_id + embedding_score
-Fast/Tree: candidate_id + tree_score
-
-fusion_score = alpha * embedding_score
-             + (1 - alpha) * tree_score
-```
-
-内置 calibration artifact 当前使用 `alpha = 0.50`。Fusion 根据 `fusion_score`
-对完整 eligible candidate 集合进行确定性排序，并保留最终 Top-2。该权重由
-`internal/semanticrouting/default_calibration.json` 管理；修改前必须有 calibration
-证据和针对性路由测试。排序分数不是概率，持久化 confidence 由分数、margin、
-negative conflict 和通道状态单独计算。
-
-Fast/Tree 保留统一的候选评分 JSON 信封：
+一次 Fast 调用（thinking 按模型 profile 声明关闭）看到所有按来源过滤后的候选投影（叶子描述、
+语义边界、正例、hard negative 和 `not_for` 边界）以及有界 typed context，并在 strict JSON
+Schema 下只返回三种形状之一：
 
 ```json
-{
-  "graph_revision": "...",
-  "candidates": [
-    {"candidate_id": "...", "tree_score": 0.0}
-  ]
-}
+{"decision": "route", "candidate_id": "..."}
+{"decision": "clarify", "candidate_ids": ["...", "..."]}
+{"decision": "no_route"}
 ```
 
-初次评分调用与可选的单次 repair 都强制关闭 thinking，并请求同一份动态 strict JSON Schema。
-Schema 约束 graph revision、候选数量与 eligible ID、分数范围、必填字段和未知字段；Runtime
-继续作为精确候选集合与唯一性的最终权威，只有通过校验的分数才能进入 fusion。初次响应无效且
-唯一一次 repair 仍 malformed 时，Tree channel 在正好两次调用后失败。本加固只针对 JSON 结构：
-`temperature=0.2`、分数方差、calibration、seed 行为和 Fast profile 输出 token allowance 均不变。
+Schema 把 `decision` 排在第一位，并把所有候选 ID 限制在可用集合内。Runtime 仍是最终权威：
+严格解码（拒绝未知字段、混合形状和尾随内容），`clarify` 必须给出两个不同的可用 ID，然后才
+构造决策。模型不打分、不改写请求、不绑定资源、不输出 `RouteDecision`。没有修复调用、分数、
+融合权重和门槛：`internal/semanticrouting/default_calibration.json` 只保存 revision 和三个调用超时。
 
 ## 语义注册
 
@@ -120,14 +101,14 @@ type IntentVariant struct {
   400 个 rune。它不点名其他候选；描述中出现已注册 capability ID 时图编译会拒绝。
 - `Boundaries` 是变体点名其他候选的唯一位置。每个混淆对在
   `internal/agent/routing_boundaries.go` 中只声明一次，两个方向各一条规则，建图时挂到
-  双方变体上。编译拒绝未知、指向自身、重复、超过 240 个 rune 以及单向的边界。Tree
+  双方变体上。编译拒绝未知、指向自身、重复、超过 240 个 rune 以及单向的边界。决策
   投影只展示指向同一可用候选集的边界。
 - `EmbedTexts` 是 6–10 条相互独立的用户原话，以中文为主、英文一到两条，人名、文件名和
-  地名要多样。embedding 证据取最接近的几条求平均，数量区间避免变体靠例句多取胜。不要把
+  地名要多样。它们作为正例投影给决策，数量区间避免某个变体挤占投影。不要把
   同义词拼成一条逗号列表。
 - `HardNegatives` 是 4–10 条最近邻候选的真实说法，例如引用意图词、故障描述、否定和未来时
   陈述。每条都应属于与该变体有边界的候选，或不属于任何能力。
-- 全局 Tree system prompt 只保留对所有候选都成立的规则：上下文消解、受管文档、公开与私有
+- 全局决策 system prompt 只保留对所有候选都成立的规则：上下文消解、受管文档、公开与私有
   证据，以及普通对话在路由后不能再搜索。药品是唯一记录在案的例外：它的规则横跨药品、搜索和
   对话三个领域，2026-12-01 的真实模型测试显示只放在边界里时药品边缘用例不够稳定。
 - `ClarifyLabel` 必须包含非空 `zh-CN` 和 `en`；图编译拒绝非法 UTF-8、控制字符及超过 160 个 rune 的标签，平台特定变体在标签中写明 provider。标签仅解释候选，不授予权限。
@@ -164,7 +145,7 @@ PDF 页级表达继续由同一组两个文档 candidate 处理。询问页面�
 `document.edit#transform`。否定 transform、引用指令、已完成动作和故障排查描述不会授权
 edit。无法区分页面文字与页面文件导出的表达保持 ambiguous，并要求澄清。由于当前没有
 Workflow 负责有序多文档 grounding，merge 继续 unmatched/blocked。这些区分通过语义样例
-和 hard negative 实现，不是关键词 fallback，也没有修改 fusion weight 或 threshold。
+和 hard negative 实现，不是关键词 fallback。
 
 托管浏览器路由把语义选择与公网目标识别分开。明确 URL 或当前托管 tab 会直接 grounding，
 不变的 destination registry 则在 candidate-independent grounding 阶段查询。registry miss 时，
@@ -172,7 +153,7 @@ Runtime 可以把 owner 的命名目标冻结成 `public_named_target`；只有�
 目标的 browser leaf 被选中后，该 Workflow 才会执行一次 Info-backed search。只有有序结构化
 `results[].url` 可以成为绑定目标；Runtime 执行公网 HTTPS、DNS/IP、redirect 和最终 URL
 安全检查，但不增加第二个相关性分类器。该资源解析 stage 不创建或重排 semantic candidate，
-所以增加 registry entry 不会提高 Top-2 选择成本。
+所以增加 registry entry 不会提高决策成本。
 
 只有 Agent Runtime 能把一个 clear 候选转换成 `RouteDecision`：
 
@@ -183,11 +164,11 @@ Runtime 可以把 owner 的命名目标冻结成 `public_named_target`；只有�
 5. 通过 Catalog 校验完整 route。
 6. 解析并持久化唯一一个 Workflow Profile revision。
 
-Tree 模型不输出 `RouteDecision`，任何路由阶段都不选 tool。叶子选定后，
+决策模型不输出 `RouteDecision`，任何路由阶段都不选 tool。叶子选定后，
 Tool Exposure 才根据当前 Workflow node、注册 capability descriptor、
 argument binding 和 Policy 派生。
 
-系统不存在 post-fusion 浏览器关键词 veto。search、page read、open、click 和 form draft 的
+系统不存在决策后的浏览器关键词 veto。search、page read、open、click 和 form draft 的
 含义通过 Profile 语义与 hard negative 区分；route clear 后，由选定 Profile 和具体 ToolHub
 control 检查执行 effect boundary。超出范围或禁止的 effect 会在该 route 内明确 block，不会
 被重新分类为 `unmatched`。
@@ -196,23 +177,26 @@ control 检查执行 effect boundary。超出范围或禁止的 effect 会在该
 
 | 状态 | 含义 | 行为 |
 |---|---|---|
-| `clear` | Top-1 通过 calibration 分数和 margin 门槛 | 执行确定性资格检查，最多分发一个叶子 |
-| `ambiguous` | 两个候选仍合理，或必需语义没有确定 | 返回 `clarify`，两个都不执行 |
-| `low` | 候选尚不足以执行 | 返回终态澄清：达到 `clarify_floor` 或已有文件定位时提供可执行 Top-2；否则请用户完整描述 |
-| 基础设施失败 | 必需通道、图或 calibration 不可用 | 返回 `blocked`，不能描述为用户歧义 |
+| `clear` | 模型路由到一个可用候选 | 执行确定性资格检查，最多分发一个叶子 |
+| `ambiguous` | 模型要求在两个可用候选之间澄清 | 返回 `clarify`，选项由这两个候选生成，两个都不执行 |
+| `low` | 模型返回 `no_route`：没有能力能处理该请求 | 返回 `unmatched`，reason 为 `model_no_route`；直接说明目前不支持，不提供选项 |
+| 基础设施失败 | 图投影、提示准入或决策调用失败，或输出无效 | 返回 `blocked` 并回复“模型暂时不可用”；没有备用通道 |
 
-mutation 和外部 delivery 使用更严格的分数与 margin。语义已明确但缺少资源时返回
-`clarify` 或 `blocked`，而不是 `unmatched`。
+mutation 不再由路由门槛把关，而是由每类操作的 owner 审批兜住误路由：文档编辑、文件删除、
+邮件发送和麦当劳下单原本就需要审批；药箱批次中含删除，以及经语义路由
+`schedule.manage#delete` 到达的 `reminders.cancel`，现在也需要审批，审批摘要列出整批记录或
+定时任务。新建和修改定时任务、目标、药箱记录以及浏览器点击不需要审批。日程页面上的 typed
+操作保持原交互，不需要审批。语义已明确但缺少资源时返回 `clarify` 或 `blocked`，而不是
+`unmatched`。
 
-`reason_code` 记录由哪条确定性规则产生终态，用于 audit、eval、metrics 和稳定 UI 处理；
-它不是第三个意图信号，也不能改变排序。
+`reason_code` 记录由哪条规则产生终态，用于 audit、eval、metrics 和稳定 UI 处理。
 
-最终 Top-2 证据会连同 graph/calibration revision、模型 fingerprint、通道状态、各通道
-分数、fusion score、confidence、margin、verdict 和 reason code 一起持久化。Top-2 用于
-澄清和诊断，永远不授权两个 Workflow。
+持久化的 `intent_decision`（schema version 4）记录 graph 与 calibration revision、模型
+fingerprint、模型给出的候选、verdict、reason code 和失败码。这些候选用于澄清和诊断，永远不授权
+两个 Workflow。
 
-只过滤融合后的 Top-2，不从更低排名补选；重新校验来源、策略和降级状态。桌面与主机 WebChat
-保存签名问题，紧邻选择作为新请求处理；文件选择只确定资源，仍需正常评分。第三方要求重新描述，
+只过滤模型给出的两个候选，重新校验来源、grounding 和策略，不补选其他候选。桌面与主机 WebChat
+保存签名问题，紧邻选择作为新请求处理；文件选择只确定资源，仍需正常决策。第三方要求重新描述，
 外部 MCP 返回既有 clarify 结果，timer 终止而不交互等待。绑定、有效期与原子一次消费遵循主设计
 5.4–5.6 节。
 
@@ -245,27 +229,27 @@ Catalog 只允许该 `publish` operation 的 query 为空；普通对话 `answer
 
 ## 失败与降级
 
-- 拆分与一次修复共享 `split_timeout_ms`（初始 15000 ms）；之后 Embedding 与 Tree 在路由 deadline 内独立执行，全部受执行总时限约束。
-- 一个语义通道失败时，只读 route 可使用更严格降级门槛；mutation 或外部 effect 关闭失败。
-- 两个语义通道都失败、索引不一致或候选未知时阻止路由。
+- 拆分调用使用 `split_timeout_ms`（15000 ms），决策调用使用 `decision_timeout_ms`（10000 ms），两者都在 `routing_timeout_ms`（45000 ms）和执行总时限之内。拆分的逐字检查把中文弯引号与 ASCII `"` 视为同一字符，并从原文取片段。
+- 决策失败或输出无效时阻止路由并回复“模型暂时不可用”。路由不再使用 Embedding；Embedding 服务在确认可退役前继续部署，仅用于回滚。
 - `clarify`、`blocked` 和 `unmatched` 都是终态，不回退到关键词路由或通用循环。签名选择是重新校验的新请求，不恢复旧执行。
-- 纯交付不依赖 Tree，但仍检查资源可读、来源、治理、交付健康及权限；上传、选择或交付 unknown 不授权新 ID 或重放。
+- 纯交付不依赖决策调用，但仍检查资源可读、来源、治理、交付健康及权限；上传、选择或交付 unknown 不授权新 ID 或重放。
 
 ## 扩展路由
 
 1. 在 `internal/capability` 增加或修改叶子和 route contract。
 2. 为叶子注册且仅注册一个 versioned Workflow Profile。
-3. 在 Profile 增加真实多语言样例、Tree 描述、hard negative 和来源限制，并为每个可能混淆的
+3. 在 Profile 增加真实多语言样例、语义边界、hard negative 和来源限制，并为每个可能混淆的
    邻居在 `routing_boundaries.go` 增加一个边界对。
 4. 为新增资源类型提供确定性 grounding。
 5. 增加直接表达、同义改写、兄弟混淆、否定、引用、故障陈述、复合请求、来源差异和 OOD 测试。
 6. 在 `eval/golden/intent-routing-heldout.json` 增加至少三条用例，且不得与任何样例或 hard
    negative 重复；`TestRoutingSemanticsStyle` 和 `TestIntentRoutingHeldoutIsValidAndDisjoint`
-   负责检查数量区间和隔离。改动前后各跑一次 `TestRealIntentFusionAlphaCalibration`，逐条比较
-   结果（结果中包含每个通道各自的第一名）。
-7. 修改权重或门槛前重新生成 calibration 证据。
+   负责检查数量区间和隔离。改动前后各跑一次 `TestRealIntentDecisionCorpus`（held-out、
+   麦当劳、图片和多轮上下文语料），逐条比较结果；它要求准确率 ≥97%、误路由 ≤1%、超时 ≤1%、
+   单路 p90 ≤5 s。
+7. 不针对某个模型调整决策提示词；语料与模型无关。
 8. 用户能力变化时更新 [Workflow 能力矩阵](workflow-capabilities.md)和[架构](architecture.md)。
 
 实现位于 `internal/semanticrouting`、`internal/agent/intent_router.go`、Workflow Profile
-注册和 Catalog。针对性测试覆盖图校验、分数融合、Top-2 决策、来源过滤、定时同义表达和
+注册和 Catalog。针对性测试覆盖图校验、决策解析、澄清选项、来源过滤、定时同义表达和
 单叶子分发。

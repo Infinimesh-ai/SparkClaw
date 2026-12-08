@@ -483,3 +483,21 @@ func firstScheduleText(content app.MessageContent) string {
 	}
 	return ""
 }
+
+// ReminderCancelSummary describes the reminder a cancel would remove, for
+// the owner's approval prompt. Goal check-in reminders are not exposed.
+func (h *ToolHub) ReminderCancelSummary(ctx context.Context, reminderID string) (string, bool) {
+	reminder, ok, err := h.store.GetReminder(ctx, strings.TrimSpace(reminderID))
+	if err != nil || !ok || goal.IsCheckReminder(reminder.Text) {
+		return "", false
+	}
+	due := reminder.DueTime
+	if location, err := time.LoadLocation(strings.TrimSpace(reminder.Timezone)); err == nil {
+		due = due.In(location)
+	}
+	summary := strings.TrimSpace(reminder.TextSummary)
+	if summary == "" {
+		summary = strings.TrimSpace(reminder.Text)
+	}
+	return fmt.Sprintf("取消定时任务：%s（%s）", summary, due.Format("2006-01-02 15:04")), true
+}

@@ -309,7 +309,7 @@ func TestDocumentContentMutationRoutesToEditR6ThenSelectsXLSXEditor(t *testing.T
 	route := routing.Route
 	if route.Status != app.RouteMatched || route.CapabilityPath[1] != app.CapabilityDocumentEdit ||
 		route.Facts["document_format"] != app.DocumentFormatXLSX || route.Facts["document_operation"] != "" {
-		t.Fatalf("XLSX content mutation did not route to format-bounded document.edit r6: route=%#v fusion=%+v", route, routing.Fusion)
+		t.Fatalf("XLSX content mutation did not route to format-bounded document.edit r6: route=%#v fusion=%+v", route, routing.Decision)
 	}
 	run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, StartedAt: time.Now().UTC()}
 	dispatch, err := runtime.dispatchMatchedWorkflow(context.Background(), run, route, app.ReturnRoute{Mode: app.ReturnToSource}, "turn")
@@ -386,7 +386,7 @@ func TestImageAttachmentUsesDocumentReadOnlyForDirectAnalysis(t *testing.T) {
 	directRouting := mustRouteIntentOutput(t, runtime, session.ID, "这张图片什么内容", resources, app.MessageSourceWeb)
 	direct := directRouting.Route
 	if direct.Status != app.RouteMatched || direct.CapabilityPath[1] != app.CapabilityDocumentRead || direct.Facts["document_format"] != app.DocumentFormatImage {
-		t.Fatalf("direct image analysis did not enter document.read: route=%#v fusion=%+v", direct, directRouting.Fusion)
+		t.Fatalf("direct image analysis did not enter document.read: route=%#v fusion=%+v", direct, directRouting.Decision)
 	}
 	for _, request := range []string{"把这张图片发送到微信", "这张图片里的新闻是真的吗，帮我联网查证"} {
 		route := mustRouteIntentWithResources(t, runtime, session.ID, request, resources, app.MessageSourceWeb)

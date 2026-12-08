@@ -36,7 +36,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	}
 	route := routing.Route
 	if route.Slots.TargetRef != inputRef || route.Slots.OutputRef != outputRef || route.Facts["output_path"] != outputRef {
-		t.Fatalf("follow-up DOCX edit did not freeze the numbered input/output family: route=%#v fusion=%#v", route, routing.Fusion)
+		t.Fatalf("follow-up DOCX edit did not freeze the numbered input/output family: route=%#v fusion=%#v", route, routing.Decision)
 	}
 	dispatch, err := runtime.dispatchMatchedWorkflow(context.Background(), app.AgentRun{
 		ID: app.NewID("run"), SessionID: session.ID, StartedAt: time.Now().UTC(),

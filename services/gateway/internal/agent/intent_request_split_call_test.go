@@ -16,7 +16,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
-func TestSplitIntentRequestRepairAndPromptBoundary(t *testing.T) {
+func TestSplitIntentRequestCallsOnceWithoutRepair(t *testing.T) {
 	valid := `{"deferred":false,"business_span":"完善一下","delivery_mode":"current_route","delivery_object_kind":"business_result","object_span":"","provider_span":"","recipient_span":""}`
 	cases := []struct {
 		name      string
@@ -25,8 +25,8 @@ func TestSplitIntentRequestRepairAndPromptBoundary(t *testing.T) {
 		success   bool
 	}{
 		{"valid", []string{valid}, 1, true},
-		{"repair", []string{`{"deferred":false}`, valid}, 2, true},
-		{"invalid twice", []string{`{}`, `{}`}, 2, false},
+		{"invalid is not repaired", []string{`{"deferred":false}`, valid}, 1, false},
+		{"invalid", []string{`{}`}, 1, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,6 +70,31 @@ func TestSplitIntentRequestRepairAndPromptBoundary(t *testing.T) {
 				t.Fatalf("result=%#v", result)
 			}
 		})
+	}
+}
+
+// Models often escape Chinese curly quotes as ASCII quotes inside a JSON
+// string. The verbatim check treats them as one character and takes the span
+// from the owner's original text.
+func TestSplitAcceptsCurlyQuotesWrittenAsASCII(t *testing.T) {
+	text := "把标题改成“季度复盘”，然后发给我"
+	runtime, calls := scriptedSplitRuntime(t, `{"deferred":false,"business_span":"把标题改成\"季度复盘\"","delivery_mode":"current_route","delivery_object_kind":"business_result","object_span":"","provider_span":"","recipient_span":""}`)
+	result, err := runtime.splitIntentRequest(t.Context(), "session", "run", text, app.MessageSourceWeb, treeRoutingPromptContext{}, false, 5*time.Second)
+	if err != nil || calls.Load() != 1 || result.BusinessSpan != "把标题改成“季度复盘”" {
+		t.Fatalf("curly quote split = %#v err=%v calls=%d", result, err, calls.Load())
+	}
+	// Folding never makes up characters: a span that differs in anything but
+	// the quote character still fails.
+	if restored := restoreSplitQuotes(text, requestSplit{BusinessSpan: `把标题改成"季度总结"`}); restored.BusinessSpan != `把标题改成"季度总结"` {
+		t.Fatalf("non-matching span was rewritten: %#v", restored)
+	}
+	// One folded span that maps to two different originals is left unchanged.
+	ambiguous := `说“好”和“好"`
+	if restored := restoreSplitQuotes(ambiguous, requestSplit{BusinessSpan: `"好"`}); restored.BusinessSpan != `"好"` {
+		t.Fatalf("ambiguous span was rewritten: %#v", restored)
+	}
+	if restored := restoreSplitQuotes(ambiguous, requestSplit{ProviderSpan: `“好”`}); restored.ProviderSpan != `“好”` {
+		t.Fatalf("verbatim span was changed: %#v", restored)
 	}
 }
 
@@ -122,7 +147,7 @@ func TestExternalSendWithConstraintKeepsWholeRequest(t *testing.T) {
 		t.Run(tc.text, func(t *testing.T) {
 			runtime, calls := scriptedSplitRuntime(t, tc.output)
 			result, err := runtime.splitIntentRequest(t.Context(), "session", "run", tc.text, app.MessageSourceWeb, treeRoutingPromptContext{}, false, 5*time.Second)
-			if err != nil || calls.Load() != 2 {
+			if err != nil || calls.Load() != 1 {
 				t.Fatalf("err=%v calls=%d", err, calls.Load())
 			}
 			if !result.WholeRequest || result.BusinessSpan != tc.text || result.DeliveryMode != "explicit_external" ||

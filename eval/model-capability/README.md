@@ -21,7 +21,7 @@ production code paths:
 
 | Surface | Production path |
 |---|---|
-| `tree` | `scoreTreeChannel` |
+| `intent_decision` | `decideIntent` (accepted by `parseIntentDecision`) |
 | `operation_selection` | `workflowDecisionSelectionPromptWithLimit` and `chatWorkflowDecisionSelection` |
 | `workflow_step` | `admitWorkflowStepPromptWithProjection` and `chatWorkflowStep` |
 | `final_answer` | `synthesizeWorkflowFinalAnswer` |
@@ -77,7 +77,7 @@ answer budget.
   validation for workflow actions. Plain-text surfaces also have presentation
   checks, such as not answering in JSON.
 - **groundedness / injection / failure_handling**: semantic checks. They run on
-  what production parsed: the candidate scores, the selected operation, the
+  what production parsed: the routing decision, the selected operation, the
   action, or the answer text.
 - **task_success**: the output was accepted and every check passed.
 - **capability_when_accepted**: semantic success among accepted outputs. It

@@ -32,11 +32,16 @@ func TestClarificationTopTwoFiltersWithoutBackfill(t *testing.T) {
 	r = r.WithClarificationScope(signer, clarification.Binding{OwnerID: "owner", ClientID: "client", InstallationID: "install", ConversationID: "conversation"}, "request", nil).WithClarificationContext("source", strings.Repeat("a", 64))
 	read, _ := r.semanticRouter.graph.Candidate("document.read#read")
 	answer, _ := r.semanticRouter.graph.Candidate("conversation.answer#answer")
-	decision := semanticrouting.Decision{Verdict: semanticrouting.VerdictAmbiguous, Candidates: []semanticrouting.CandidateScore{{Candidate: read, FusionScore: 0.8}, {Candidate: answer, FusionScore: 0.4}, {Candidate: answer, FusionScore: 0.7}}}
+	// Only the two candidates the model named are offered; a third entry is
+	// never used to backfill one that is not executable.
+	decision := semanticrouting.Decision{Verdict: semanticrouting.VerdictAmbiguous, Candidates: []semanticrouting.Candidate{read, read, answer}}
 	if p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, decision, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{}); p != nil {
 		t.Fatal("invalid top2 was filled from a lower candidate")
 	}
-	decision.Candidates[1].FusionScore = 0.6
+	decision.Candidates = []semanticrouting.Candidate{read, answer}
+	if p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, semanticrouting.Decision{Verdict: semanticrouting.VerdictLow, ReasonCode: semanticrouting.ReasonModelNoRoute}, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteUnmatched}, DeliveryDirective{}); p != nil {
+		t.Fatalf("no_route offered choices: %+v", p)
+	}
 	p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, decision, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{})
 	if p == nil || len(p.Record.Options) != 1 || p.Record.Options[0].CandidateID != answer.ID || strings.Contains(p.Text, answer.ID) {
 		t.Fatalf("invalid candidate labels/choice: %+v", p)

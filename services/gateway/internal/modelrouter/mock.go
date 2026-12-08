@@ -1,6 +1,7 @@
 package modelrouter
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
@@ -55,17 +56,11 @@ func mockResponse(lane, user string) string {
 		}
 		return "I can answer this directly from the current conversation."
 	}
-	if strings.Contains(user, "INTENT_FUSION_TREE_REPAIR_REQUEST") {
-		if injected := mockInjectedResponse(user, "MOCK_INTENT_TREE_REPAIR_RESPONSE:"); injected != "" {
+	if strings.Contains(user, "INTENT_ROUTING_DECISION_REQUEST") {
+		if injected := mockInjectedResponse(user, "MOCK_INTENT_DECISION_RESPONSE:"); injected != "" {
 			return injected
 		}
-		return mockIntentFusionResponse(user)
-	}
-	if strings.Contains(user, "INTENT_FUSION_TREE_REQUEST") {
-		if injected := mockInjectedResponse(user, "MOCK_INTENT_TREE_RESPONSE:"); injected != "" {
-			return injected
-		}
-		return mockIntentFusionResponse(user)
+		return mockIntentDecisionResponse(user)
 	}
 	if injected := mockInjectedResponse(user, "MOCK_TASK_HINT_RESPONSE:"); injected != "" {
 		return injected
@@ -616,14 +611,15 @@ type mockIntentGraphCandidate struct {
 	HardNegatives     []string `json:"hard_negatives"`
 }
 
-func mockIntentFusionResponse(user string) string {
-	revision := mockPromptValue(user, "Graph revision: ")
-	query := mockPromptSection(user, "Owner semantic query:\n", "\n\nReturn the scored registered candidates now.")
+// mockIntentDecisionResponse answers the routing decision from deterministic
+// candidate scores: a clear leader routes, two close plausible candidates
+// clarify, and anything weaker declines to route.
+func mockIntentDecisionResponse(user string) string {
+	query := mockPromptSection(user, "Owner semantic query:\n", "\n\nReturn the routing decision now.")
 	graphJSON := mockPromptSection(user, "Semantic graph:\n", "\n\nOwner semantic query:")
 	var graph []mockIntentGraphCandidate
 	if json.Unmarshal([]byte(graphJSON), &graph) != nil || len(graph) == 0 {
-		encoded, _ := json.Marshal(map[string]any{"graph_revision": revision, "candidates": []any{}})
-		return string(encoded)
+		return `{"decision":"no_route"}`
 	}
 	// A self-contained current request must not inherit the verbs/freshness
 	// words of earlier turns. Keep contextual priors for elliptical resource
@@ -662,6 +658,9 @@ func mockIntentFusionResponse(user string) string {
 		} else {
 			score = min(score, 0.25)
 		}
+		// Blend in example similarity so close graph-level judgments are
+		// decided by how near the owner text is to each candidate's examples.
+		score = 0.5*score + 0.5*mockExampleSimilarity(ownerQuery, candidate)
 		scored = append(scored, scoredCandidate{ID: candidate.CandidateID, Score: score})
 	}
 	slices.SortFunc(scored, func(left, right scoredCandidate) int {
@@ -673,14 +672,55 @@ func mockIntentFusionResponse(user string) string {
 		}
 		return strings.Compare(left.ID, right.ID)
 	})
-	candidates := make([]map[string]any, 0, len(scored))
-	for _, candidate := range scored {
-		candidates = append(candidates, map[string]any{
-			"candidate_id": candidate.ID, "tree_score": candidate.Score,
-		})
+	top, second := scored[0], scoredCandidate{}
+	if len(scored) > 1 {
+		second = scored[1]
 	}
-	encoded, _ := json.Marshal(map[string]any{"graph_revision": revision, "candidates": candidates})
+	var decision map[string]any
+	switch {
+	case top.Score >= 0.54 && top.Score-second.Score >= 0.06:
+		decision = map[string]any{"decision": "route", "candidate_id": top.ID}
+	case top.Score >= 0.46 && second.ID != "":
+		decision = map[string]any{"decision": "clarify", "candidate_ids": []string{top.ID, second.ID}}
+	default:
+		decision = map[string]any{"decision": "no_route"}
+	}
+	encoded, _ := json.Marshal(decision)
 	return string(encoded)
+}
+
+// mockExampleSimilarity scores the owner text against a candidate's positive
+// examples (mean of the best three, as unit cosine) and subtracts a share of
+// any closer hard negative.
+func mockExampleSimilarity(query string, candidate mockIntentGraphCandidate) float64 {
+	if len(candidate.PositiveSemantics) == 0 {
+		return 0
+	}
+	inputs := append([]string{query}, candidate.PositiveSemantics...)
+	inputs = append(inputs, candidate.HardNegatives...)
+	vectors := mockEmbeddings(inputs)
+	unit := func(vector []float32) float64 {
+		dot := 0.0
+		for index := range vector {
+			dot += float64(vectors[0][index] * vector[index])
+		}
+		return max(0, min(1, (max(-1, min(1, dot))+1)/2))
+	}
+	positives := make([]float64, 0, len(candidate.PositiveSemantics))
+	for _, vector := range vectors[1 : 1+len(candidate.PositiveSemantics)] {
+		positives = append(positives, unit(vector))
+	}
+	slices.SortFunc(positives, func(left, right float64) int { return cmp.Compare(right, left) })
+	count := min(3, len(positives))
+	mean := 0.0
+	for _, value := range positives[:count] {
+		mean += value / float64(count)
+	}
+	conflict := 0.0
+	for _, vector := range vectors[1+len(candidate.PositiveSemantics):] {
+		conflict = max(conflict, unit(vector))
+	}
+	return max(0, min(1, mean-0.35*max(0, conflict-mean)))
 }
 
 func mockPromptValue(prompt, prefix string) string {

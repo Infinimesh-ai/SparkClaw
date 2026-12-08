@@ -92,15 +92,6 @@ func NewRuntimeWithContext(ctx context.Context, st Repository, tools *toolhub.To
 		return Runtime{}, fmt.Errorf("compile semantic routing graph: %w", err)
 	}
 	semanticRouter := newSemanticIntentRouter(catalog.Revision(), graph)
-	started := time.Now().UTC()
-	embeddingResult, err := semanticRouter.initializeEmbeddingIndex(ctx, models)
-	completed := time.Now().UTC()
-	if _, saveErr := st.SaveModelCall(context.WithoutCancel(ctx), modelCallFromEmbedding("", "", "intent_embedding_index", embeddingResult, err, started, completed)); saveErr != nil {
-		slog.Warn("semantic embedding model call unavailable", "code", store.StoreErrorCodeOf(saveErr))
-	}
-	if err != nil {
-		return Runtime{}, fmt.Errorf("initialize semantic embedding index: %w", err)
-	}
 	return Runtime{
 		instanceID:     app.NewID("runtime"),
 		store:          st,
@@ -411,8 +402,8 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	} else {
 		routing, routingErr = r.routeIntentWithHistory(ctx, sessionID, run.ID, agentContent, projection.Resources, envelope.MediaLocators, envelope.Source.Kind, history)
 	}
-	if routing.Fusion != nil {
-		run.MessageContext.IntentFusion = routing.Fusion
+	if routing.Decision != nil {
+		run.MessageContext.IntentDecision = routing.Decision
 	}
 	if routingErr != nil {
 		route := app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteBlocked, CatalogRevision: r.capabilities.Revision(), Reason: routingFailureReason(routingErr)}
@@ -1943,6 +1934,19 @@ func approvalSummary(name string, args map[string]any) string {
 }
 
 func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string, args map[string]any) string {
+	switch name {
+	case "medicine.box.write":
+		if summary, ok := r.medicineBatchApprovalSummary(ctx, runID, args); ok {
+			return summary
+		}
+	case "reminders.cancel":
+		if r.tools != nil {
+			if summary, ok := r.tools.ReminderCancelSummary(ctx, stringValue(args["reminder_id"])); ok {
+				return summary
+			}
+		}
+		return "取消定时任务：" + stringValue(args["reminder_id"])
+	}
 	if name == "mcd.purchase.commit" {
 		run, ok, err := r.store.GetRun(ctx, runID)
 		if err == nil && ok && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowMCDOrder && run.Workflow.MCDOrder != nil {

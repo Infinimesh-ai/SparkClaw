@@ -1859,7 +1859,6 @@ func TestOversizedOwnerQuestionStopsBeforeModelsHistoryAndTools(t *testing.T) {
 	runtime.store = counting
 
 	small := cfg
-	small.Model.Embedding.ContextTokens = 32
 	small.Model.Guard.ContextTokens = 64
 	small.Model.Guard.OutputBudgets = map[modelcapacity.OutputBudgetClass]int{modelcapacity.OutputGuard: 16}
 	runtime.models = modelrouter.New(small)
@@ -3238,7 +3237,7 @@ func TestIntentRoutingClassifiesCurrentTabClickAsBrowserInteraction(t *testing.T
 	route := routing.Route
 	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 || route.CapabilityPath[1] != app.CapabilityBrowserInteraction ||
 		route.Slots.Operation != app.RouteOperationInteract || route.Slots.TargetKind != string(app.TargetKindBrowserCurrentTab) {
-		t.Fatalf("current-tab click did not enter browser.interaction: route=%#v fusion=%+v", route, routing.Fusion)
+		t.Fatalf("current-tab click did not enter browser.interaction: route=%#v fusion=%+v", route, routing.Decision)
 	}
 }
 

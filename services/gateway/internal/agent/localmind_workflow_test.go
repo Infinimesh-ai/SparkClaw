@@ -54,7 +54,7 @@ func TestLocalMindRouteRequiresExplicitNameAndRejectsMedia(t *testing.T) {
 	runtime := Runtime{capabilities: capability.MustDefaultCatalog()}
 	decision := localMindClearDecision(t, app.CapabilityLocalMindRead)
 
-	implicit, err := runtime.routeFromFusionDecision(t.Context(), "请调研并总结这个问题", intentGroundingProjection{}, decision, "")
+	implicit, err := runtime.routeFromIntentDecision(t.Context(), "请调研并总结这个问题", intentGroundingProjection{}, decision, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestLocalMindRouteRequiresExplicitNameAndRejectsMedia(t *testing.T) {
 		t.Fatalf("implicit delegation selected LocalMind: %#v", implicit)
 	}
 
-	media, err := runtime.routeFromFusionDecision(t.Context(), "请 LocalMind 总结这个附件", intentGroundingProjection{HasUnsupportedMedia: true}, decision, "")
+	media, err := runtime.routeFromIntentDecision(t.Context(), "请 LocalMind 总结这个附件", intentGroundingProjection{HasUnsupportedMedia: true}, decision, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestLocalMindRouteRequiresExplicitNameAndRejectsMedia(t *testing.T) {
 		t.Fatalf("multimedia LocalMind request was not blocked: %#v", media)
 	}
 
-	explicit, err := runtime.routeFromFusionDecision(t.Context(), "请 LocalMind 总结当前这段文字", intentGroundingProjection{}, decision, "")
+	explicit, err := runtime.routeFromIntentDecision(t.Context(), "请 LocalMind 总结当前这段文字", intentGroundingProjection{}, decision, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,8 +380,8 @@ func localMindClearDecision(t *testing.T, capabilityID app.CapabilityID) semanti
 	for _, candidate := range graph.Candidates() {
 		if candidate.Capability == capabilityID {
 			return semanticrouting.Decision{
-				Verdict: semanticrouting.VerdictClear, Confidence: 1, ReasonCode: "test",
-				Candidates: []semanticrouting.CandidateScore{{Candidate: candidate, FusionScore: 1}},
+				Verdict: semanticrouting.VerdictClear, ReasonCode: "test",
+				Candidates: []semanticrouting.Candidate{candidate},
 			}
 		}
 	}

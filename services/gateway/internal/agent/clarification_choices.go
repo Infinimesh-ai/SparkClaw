@@ -98,12 +98,9 @@ func (r Runtime) fileClarification(ownerText string, documents documentContextRe
 	}
 	return r.signProposal(text, ownerText, options)
 }
-func (r Runtime) candidateExecutable(candidate semanticrouting.Candidate, grounding intentGroundingProjection, source app.MessageSourceKind, degraded bool) bool {
+func (r Runtime) candidateExecutable(candidate semanticrouting.Candidate, grounding intentGroundingProjection, source app.MessageSourceKind) bool {
 	node, ok := r.capabilities.Node(candidate.Capability)
 	if !ok || node.Route == nil || !candidate.SupportsSource(source) || !node.Route.SupportsSource(candidate.Route.Operation, source) {
-		return false
-	}
-	if degraded && routeOperationMutates(candidate.Route.Operation) {
 		return false
 	}
 	if grounding.HasUnavailableDocuments && node.Route.RequireTarget && slices.Contains(node.Route.TargetKinds, "workspace_path") {
@@ -183,7 +180,9 @@ func (r Runtime) routingClarification(ctx context.Context, ownerText string, sou
 	if routeReasonCode(route.Reason) == "required_grounded_target_ambiguous" {
 		return r.fileClarification(ownerText, documents)
 	}
-	if decision.Verdict != semanticrouting.VerdictLow && decision.Verdict != semanticrouting.VerdictAmbiguous {
+	// Only clarify offers choices. no_route means no candidate can serve the
+	// request, so it is answered directly without options.
+	if decision.Verdict != semanticrouting.VerdictAmbiguous {
 		return nil
 	}
 	text := "What would you like me to do?"
@@ -191,10 +190,9 @@ func (r Runtime) routingClarification(ctx context.Context, ownerText string, sou
 		text = "你希望我怎样处理？"
 	}
 	options := make([]clarification.Option, 0, 2)
-	// Filter only the original Top2. Never backfill a lower-ranked candidate.
-	for _, score := range decision.Candidates[:min(2, len(decision.Candidates))] {
-		c := score.Candidate
-		if score.FusionScore < r.semanticRouter.calibration.ClarifyFloor || !r.candidateExecutable(c, g, source, decision.Degraded) {
+	// Filter only the two candidates the model named. Never backfill another.
+	for _, c := range decision.Candidates[:min(2, len(decision.Candidates))] {
+		if !r.candidateExecutable(c, g, source) {
 			continue
 		}
 		binding, _, err := r.routeBinding(ctx, c, g, delivery)
@@ -213,10 +211,7 @@ func (r Runtime) routingClarification(ctx context.Context, ownerText string, sou
 }
 func (r Runtime) applySelectedRoute(ctx context.Context, s *clarificationSelection, d semanticrouting.Decision, g intentGroundingProjection, source app.MessageSourceKind, delivery DeliveryDirective) (semanticrouting.Decision, error) {
 	candidate, ok := r.semanticRouter.graph.Candidate(s.option.CandidateID)
-	if !ok || d.Verdict == semanticrouting.VerdictBlocked || !r.candidateExecutable(candidate, g, source, d.Degraded) {
-		return d, clarification.ErrInvalid
-	}
-	if d.Degraded && (d.Verdict != semanticrouting.VerdictClear || len(d.Candidates) == 0 || d.Candidates[0].Candidate.ID != candidate.ID) {
+	if !ok || d.Verdict == semanticrouting.VerdictBlocked || !r.candidateExecutable(candidate, g, source) {
 		return d, clarification.ErrInvalid
 	}
 	digest, endpoint, err := r.routeBinding(ctx, candidate, g, delivery)
@@ -229,7 +224,7 @@ func (r Runtime) applySelectedRoute(ctx context.Context, s *clarificationSelecti
 	}
 	d.Verdict = semanticrouting.VerdictClear
 	d.ReasonCode = "owner_selected_candidate"
-	d.Candidates = []semanticrouting.CandidateScore{{Candidate: candidate, FusionScore: d.Confidence}}
+	d.Candidates = []semanticrouting.Candidate{candidate}
 	return d, nil
 }
 func isScheduleCreateCandidate(c semanticrouting.Candidate) bool {

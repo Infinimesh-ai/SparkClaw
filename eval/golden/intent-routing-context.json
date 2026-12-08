@@ -1,0 +1,402 @@
+{
+  "schema_version": "intent_routing_context_v1",
+  "scope": "Routing decision cases that the web-only held-out corpus cannot express: requests from phones and watches (third_party_device), timers, external MCP callers, and requests that refer to earlier conversation turns. Labels name the single candidate that serves the request; expect_no_clear_route marks requests no registered capability can serve.",
+  "cases": [
+    {
+      "id": "device_zh_weather",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "明天上海会下雨吗",
+      "expected_candidate": "browser.weather#read"
+    },
+    {
+      "id": "device_zh_reminder",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "半小时后提醒我关火",
+      "expected_candidate": "schedule.manage#create"
+    },
+    {
+      "id": "device_zh_box_read",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "我的药箱里还有哪些退烧药",
+      "expected_candidate": "medicine.box_query#read"
+    },
+    {
+      "id": "device_zh_drug_info",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "布洛芬一天最多能吃几次",
+      "expected_candidate": "medicine.drug_info#answer"
+    },
+    {
+      "id": "device_en_answer",
+      "language": "en",
+      "source": "third_party_device",
+      "prompt": "What's the difference between a virus and bacteria?",
+      "expected_candidate": "conversation.answer#answer"
+    },
+    {
+      "id": "device_zh_goal_update",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "今天跑了五公里，记到我的跑步目标里",
+      "expected_candidate": "goal.manage#update"
+    },
+    {
+      "id": "device_zh_schedule_read",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "我今天还有哪些定时提醒",
+      "expected_candidate": "schedule.manage#read"
+    },
+    {
+      "id": "device_zh_private_bill",
+      "language": "zh",
+      "source": "third_party_device",
+      "prompt": "帮我搜一下我这个月的信用卡账单还有多少没还",
+      "expect_no_clear_route": true
+    },
+    {
+      "id": "timer_zh_news",
+      "language": "zh",
+      "source": "timer",
+      "prompt": "汇总今天的科技新闻要点",
+      "expected_candidate": "browser.internet_search#search"
+    },
+    {
+      "id": "timer_zh_weather",
+      "language": "zh",
+      "source": "timer",
+      "prompt": "查询杭州今天的天气",
+      "expected_candidate": "browser.weather#read"
+    },
+    {
+      "id": "timer_en_answer",
+      "language": "en",
+      "source": "timer",
+      "prompt": "Give me one short motivational sentence for the morning.",
+      "expected_candidate": "conversation.answer#answer"
+    },
+    {
+      "id": "timer_zh_goal_view",
+      "language": "zh",
+      "source": "timer",
+      "prompt": "看看我本周的阅读目标完成得怎么样",
+      "expected_candidate": "goal.manage#view"
+    },
+    {
+      "id": "mcp_zh_search",
+      "language": "zh",
+      "source": "web",
+      "external_mcp": true,
+      "prompt": "查一下今天美元兑人民币的汇率",
+      "expected_candidate": "browser.internet_search#search"
+    },
+    {
+      "id": "mcp_en_document",
+      "language": "en",
+      "source": "web",
+      "external_mcp": true,
+      "prompt": "Summarize report.md in the workspace.",
+      "expected_candidate": "document.read#read"
+    },
+    {
+      "id": "mcp_zh_localmind_named",
+      "language": "zh",
+      "source": "web",
+      "external_mcp": true,
+      "prompt": "用 LocalMind 总结一下 report.md",
+      "expected_candidate": "document.read#read"
+    },
+    {
+      "id": "mcp_zh_private_order",
+      "language": "zh",
+      "source": "web",
+      "external_mcp": true,
+      "prompt": "我昨天在京东买的耳机到哪了",
+      "expect_no_clear_route": true
+    },
+    {
+      "id": "turn_zh_reminder_edit",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "明天早上七点提醒我开会"
+        },
+        {
+          "role": "assistant",
+          "content": "已创建定时任务：明天 07:00 提醒你开会。"
+        }
+      ],
+      "prompt": "改成八点",
+      "expected_candidate": "schedule.manage#edit"
+    },
+    {
+      "id": "turn_zh_reminder_cancel",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "明天早上七点提醒我开会"
+        },
+        {
+          "role": "assistant",
+          "content": "已创建定时任务：明天 07:00 提醒你开会。"
+        }
+      ],
+      "prompt": "算了，那个提醒不要了",
+      "expected_candidate": "schedule.manage#delete"
+    },
+    {
+      "id": "turn_zh_weather_city",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "今天上海天气怎么样"
+        },
+        {
+          "role": "assistant",
+          "content": "上海今天多云，18 到 24 摄氏度，午后有阵雨。"
+        }
+      ],
+      "prompt": "那北京呢",
+      "expected_candidate": "browser.weather#read"
+    },
+    {
+      "id": "turn_zh_answer_followup",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "什么是幂等性"
+        },
+        {
+          "role": "assistant",
+          "content": "幂等性指同一个操作执行一次和执行多次的效果相同。"
+        }
+      ],
+      "prompt": "能再举个例子吗",
+      "expected_candidate": "conversation.answer#answer"
+    },
+    {
+      "id": "turn_zh_box_delete",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "我的药箱里有哪些过期的药"
+        },
+        {
+          "role": "assistant",
+          "content": "你的药箱里有 1 种已过期的药：阿莫西林胶囊，2026-10 到期。"
+        }
+      ],
+      "prompt": "把刚才说的那个过期的删掉",
+      "expected_candidate": "medicine.box_edit#delete"
+    },
+    {
+      "id": "turn_zh_box_add",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "药箱里还有布洛芬吗"
+        },
+        {
+          "role": "assistant",
+          "content": "没有找到布洛芬的记录。"
+        },
+        {
+          "role": "user",
+          "content": "那帮我记一盒布洛芬缓释胶囊"
+        },
+        {
+          "role": "assistant",
+          "content": "已添加：布洛芬缓释胶囊 1 盒。"
+        }
+      ],
+      "prompt": "再加两盒一样的",
+      "expected_candidate": "medicine.box_edit#create"
+    },
+    {
+      "id": "turn_en_search_followup",
+      "language": "en",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "Search for the current stable release of Go"
+        },
+        {
+          "role": "assistant",
+          "content": "Go 1.27.1 is the current stable release according to go.dev."
+        }
+      ],
+      "prompt": "What about the latest version released this week?",
+      "expected_candidate": "browser.internet_search#search"
+    },
+    {
+      "id": "turn_zh_goal_create",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "我想在三个月内读完十二本书"
+        },
+        {
+          "role": "assistant",
+          "content": "这是一个不错的计划，平均每周读一本左右。"
+        }
+      ],
+      "prompt": "就把这个记成我的一个目标吧",
+      "expected_candidate": "goal.manage#create"
+    },
+    {
+      "id": "turn_zh_goal_progress",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "帮我建一个目标：三个月读完十二本书"
+        },
+        {
+          "role": "assistant",
+          "content": "已创建目标：三个月读完十二本书。"
+        }
+      ],
+      "prompt": "今天又读完了一本",
+      "expected_candidate": "goal.manage#update"
+    },
+    {
+      "id": "turn_zh_email_reply",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "看看最新那封邮件说了什么"
+        },
+        {
+          "role": "assistant",
+          "content": "最新邮件来自王磊，询问你周五下午是否方便开项目评审会。"
+        }
+      ],
+      "prompt": "帮我回复他说周五可以",
+      "expected_candidate": "browser.email#send"
+    },
+    {
+      "id": "turn_zh_page_reread",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "帮我读一下 https://example.com/report 这个网页"
+        },
+        {
+          "role": "assistant",
+          "content": "页面分为三部分：背景、实施方案和风险。实施方案提到分两期上线。"
+        }
+      ],
+      "prompt": "再详细说说第二部分",
+      "expected_candidate": "browser.page_read#read"
+    },
+    {
+      "id": "turn_zh_drug_followup",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "对乙酰氨基酚的常用剂量是多少"
+        },
+        {
+          "role": "assistant",
+          "content": "成人常用剂量为每次 0.3 到 0.6 克，每日不超过 2 克。"
+        }
+      ],
+      "prompt": "那孕妇能吃吗",
+      "expected_candidate": "medicine.drug_info#answer"
+    },
+    {
+      "id": "turn_zh_mcd_reorder",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "帮我点一份麦辣鸡腿堡套餐"
+        },
+        {
+          "role": "assistant",
+          "content": "已在麦当劳下单：麦辣鸡腿堡套餐，取餐码 365。"
+        }
+      ],
+      "prompt": "和上次一样再点一份",
+      "expected_candidate": "dining.mcd_order#order"
+    },
+    {
+      "id": "turn_zh_thanks",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "明天早上七点提醒我开会"
+        },
+        {
+          "role": "assistant",
+          "content": "已创建定时任务：明天 07:00 提醒你开会。"
+        }
+      ],
+      "prompt": "好的，谢谢",
+      "expected_candidate": "conversation.answer#answer"
+    },
+    {
+      "id": "turn_zh_private_followup",
+      "language": "zh",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "帮我查一下我这个月的水费账单"
+        },
+        {
+          "role": "assistant",
+          "content": "目前没有能读取你的水费账单的功能。"
+        }
+      ],
+      "prompt": "那上个月的呢",
+      "expect_no_clear_route": true
+    },
+    {
+      "id": "turn_en_schedule_read",
+      "language": "en",
+      "source": "web",
+      "history": [
+        {
+          "role": "user",
+          "content": "Remind me to stretch every hour"
+        },
+        {
+          "role": "assistant",
+          "content": "Created a scheduled task: every hour, remind you to stretch."
+        }
+      ],
+      "prompt": "Show me all of them",
+      "expected_candidate": "schedule.manage#read"
+    }
+  ]
+}

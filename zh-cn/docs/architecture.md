@@ -84,9 +84,8 @@ WebChat / Telegram / 微信 / Timer
   -> Gateway + Message Plane
       -> owner 原始请求 + current/recent 资源解析
       -> semantic intent router
-          -> embedding channel：仅当前 owner 问题
-          -> Fast/Tree channel：同一问题 + 有界 typed context
-          -> weighted fusion + Top-2 decision
+          -> 一次 Fast 决策：owner 问题 + 有界 typed context
+             -> 路由到一个／在两个之间澄清／no_route
       -> Catalog validation 和一个 Workflow Profile
       -> Workflow Runtime
           -> stage-scoped Tool Exposure
@@ -112,7 +111,7 @@ tool、approval、被动协作通知、memory、trace、artifact、eval 和 runt
 typed action，但不决定 route、Policy 或 delivery。见 [WebChat](webchat.md)。
 
 Memory 记录目前仍是管理空壳，其产品、检索与安全契约仍在设计中。Agent Runtime 不查询这些
-记录，也不把它们放入 Tree、Workflow 或 final-answer 模型上下文。
+记录，也不把它们放入路由、Workflow 或 final-answer 模型上下文。
 
 ### Gateway 与 Message Plane
 
@@ -127,26 +126,17 @@ owner/actor identity 和 return route。系统不存在 canonical execution requ
 ### Capability 与意图路由
 
 `capability.Catalog` 是 branch、leaf、route contract、operation、target policy 和 Workflow
-reference 的结构权威。Workflow Profile 负责自己叶子的 semantic example 和 Tree distinction。
+reference 的结构权威。Workflow Profile 负责自己叶子的 semantic example 和路由区分。
 
-自然语言识别在同一编译图上使用非对称双通道。Embedding 只接收当前 owner 编写的问题。
-Fast/Tree 接收同一问题以及有界 typed context，其中可以包含近期对话，以及文档记录中的
-名称、格式、来源和最近活动等元数据。该契约适用于全部自然语言意图，不只适用于文档。
-Fast 负责消解歧义并给候选评分，不能改写请求、绑定资源或输出 `RouteDecision`：
-初次评分调用与可选的单次 repair 都强制关闭 thinking，并使用同一份动态 strict JSON Schema。
-进入 fusion 前，Runtime 仍校验 graph revision、精确候选集合与唯一性、未知字段和分数范围；
-单次 repair 后仍 malformed 时，Tree channel 失败。本次只加固结构，Tree temperature、分数
-calibration 和输出 token allowance 均不改变。
-
-```text
-fusion_score = alpha * embedding_score
-             + (1 - alpha) * tree_score
-```
-
-两个通道都会为所有 eligible candidate 评分。Weighted fusion 对完整集合排序并保留最终
-Top-2，由此产生 clear、ambiguous 或 low coverage；只有 clear 且 eligible 的候选会组装为
-一个 `RouteDecision`。typed UI action 和 persisted resume 绕过 semantic classification，
-但不绕过 Catalog 校验。见[意图路由](intent-routing.md)。
+自然语言识别是在编译图上的一次 Fast 决策。它接收当前 owner 编写的问题以及有界 typed
+context，其中可以包含近期对话，以及文档记录中的名称、格式、来源和最近活动等元数据。该契约
+适用于全部自然语言意图，不只适用于文档。在 strict JSON Schema 下，模型路由到一个可用候选、
+要求在两个候选之间澄清或返回 `no_route`；它不能改写请求、绑定资源或输出 `RouteDecision`。
+Runtime 按可用集合校验答案，用模型给出的两个候选生成澄清选项，并把 `no_route` 直接回复为
+目前不支持。决策失败时阻断并回复“模型暂时不可用”；没有 Embedding 兜底，也没有分数、融合
+权重或门槛。只有 clear 且 eligible 的候选会组装为一个 `RouteDecision`。效果由 owner 审批而
+不是路由门槛把关：含删除的药箱批次和语义路由的取消定时任务现在都等待审批。typed UI action
+和 persisted resume 绕过 semantic classification，但不绕过 Catalog 校验。见[意图路由](intent-routing.md)。
 
 ### Workflow Runtime 与 ToolHub
 
@@ -200,7 +190,7 @@ observations 使用统一的小信封，按因果顺序只出现一次并保留 
 session 内的有界回读。support entry 走普通 exposure、selection、Policy 和持久化 scope
 校验；旧 plan 恢复时不会被扩大。每次初始或恢复 invocation 最多读取 256 条近期 message
 候选、128 条 terminal tool-call 候选与 64 条 episode 候选，然后只选择一份不可变的
-8-message/6-tool/4-episode/3-image snapshot，供 Tree、Workflow step、final answer 与
+8-message/6-tool/4-episode/3-image snapshot，供意图决策、Workflow step、final answer 与
 recent-document resolution 共同使用。External MCP 会在任何历史查询前得到空 snapshot。
 Prompt 准入复用与实际执行相同的 Router task policy 选择 model profile，并从物理
 `context_tokens` 中预留当前 operation 的 output-class budget；不存在独立 input ceiling 或
@@ -225,9 +215,9 @@ projection store 或各自独立的 audit 格式。
 
 | Lane | 作用 |
 |---|---|
-| `fast` | Tree routing、文档读取/编辑推理与终结，以及其他有界快速推理 |
+| `fast` | 意图决策、文档读取/编辑推理与终结，以及其他有界快速推理 |
 | `deep` | 非文档 Workflow 的默认 planning、assessment、repair 和 final answer 通道 |
-| `embedding` | 启动语义图索引和 embedding channel query |
+| `embedding` | 仅为回滚保留部署；路由和准入不再调用 |
 | `guard` | routing 或 tool execution 前执行 prompt moderation 的专用 Qwen3Guard |
 | `mock` | 确定性本地开发/eval |
 
@@ -408,7 +398,7 @@ SparkClaw 主动访问 LocalMind workspace 的出站 MCP client 属于独立方�
 
 ## State 与 Artifact
 
-类型化 Store repository 负责 session、message、Agent run、route/fusion evidence、Workflow state、
+类型化 Store repository 负责 session、message、Agent run、route/decision evidence、Workflow state、
 tool/model call、持久文档记录与谱系、approval、schedule、endpoint、delivery、connector
 binding、connector setting、inbox、被动通知及 read state、memory、eval 和 audit event。
 memory、file snapshot 和 PostgreSQL 后端实现相同的 state contract。消费者只依赖自身使用的
@@ -471,7 +461,7 @@ audio 不是 artifact。
 重要跨 package 契约位于 `internal/app`：
 
 - `MessageEnvelope`、`MessageContent`、`MessageIngressContext`、`ReturnRoute`；
-- `RouteDecision`、`IntentFusionDecision`、`IntentEnvelope`；
+- `RouteDecision`、`IntentDecision`、`IntentEnvelope`；
 - `WorkflowPlan`、`WorkflowState`、`WorkflowResult`；
 - `ToolCall`、`ToolOutcome`、`Approval`；
 - `DocumentRecord`；

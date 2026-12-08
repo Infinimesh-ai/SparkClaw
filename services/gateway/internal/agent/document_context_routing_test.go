@@ -48,14 +48,6 @@ func TestFinalAnswerLanguageUsesOwnerRequest(t *testing.T) {
 	}
 }
 
-func TestSemanticChannelInputsKeepEmbeddingQuestionContextFree(t *testing.T) {
-	question := "作为23级学生要注意什么"
-	inputs := newSemanticChannelInputs("  " + question + "  ")
-	if inputs.EmbeddingQuery != question || inputs.TreeQuery != question {
-		t.Fatalf("dual channels did not receive the same owner question: %#v", inputs)
-	}
-}
-
 func TestAttachedDocumentRoutesFromStructuredResourceWithoutTextLeakage(t *testing.T) {
 	runtime, _, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 		if err := os.WriteFile(filepath.Join(cfg.root, "note.txt"), []byte("attachment evidence"), 0o644); err != nil {
@@ -72,7 +64,7 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"files.read","arguments":{"path":"not
 		t.Fatal(err)
 	}
 	if result.RouteDecision == nil || result.RouteDecision.Status != app.RouteMatched || result.RouteDecision.Slots.TargetRef != "note.txt" {
-		t.Fatalf("structured attachment did not ground the document route: route=%#v fusion=%#v", result.RouteDecision, result.Run.MessageContext.IntentFusion)
+		t.Fatalf("structured attachment did not ground the document route: route=%#v fusion=%#v", result.RouteDecision, result.Run.MessageContext.IntentDecision)
 	}
 	if len(result.ToolCalls) != 1 || result.ToolCalls[0].Arguments["path"] != "note.txt" {
 		t.Fatalf("workflow did not freeze the structured attachment path: %#v", result.ToolCalls)
@@ -113,7 +105,7 @@ func TestAttachedDocumentContextRoutesImplicitQuestionToDocumentRead(t *testing.
 	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 ||
 		route.CapabilityPath[1] != app.CapabilityDocumentRead || route.Slots.Query != "作为23级学生要注意什么" ||
 		route.Slots.TargetRef != "student-notice.docx" {
-		t.Fatalf("implicit question with one governed document did not route to document.read: route=%#v fusion=%#v", route, routing.Fusion)
+		t.Fatalf("implicit question with one governed document did not route to document.read: route=%#v fusion=%#v", route, routing.Decision)
 	}
 }
 
@@ -139,7 +131,7 @@ func TestAttachedDocumentEditRetainsOwnerRequest(t *testing.T) {
 	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 ||
 		route.CapabilityPath[1] != app.CapabilityDocumentEdit || route.Slots.Query != request ||
 		route.Slots.TargetRef != "report.docx" {
-		t.Fatalf("attached document edit lost the owner request: route=%#v fusion=%#v", route, routing.Fusion)
+		t.Fatalf("attached document edit lost the owner request: route=%#v fusion=%#v", route, routing.Decision)
 	}
 }
 
@@ -173,7 +165,7 @@ func TestRecentAttachedDocumentRoutesFollowUpWithoutPriorToolCall(t *testing.T) 
 	route := routing.Route
 	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 ||
 		route.CapabilityPath[1] != app.CapabilityDocumentRead || route.Slots.TargetRef != "student-notice.docx" {
-		t.Fatalf("follow-up did not recover the recent governed document: route=%#v fusion=%#v", route, routing.Fusion)
+		t.Fatalf("follow-up did not recover the recent governed document: route=%#v fusion=%#v", route, routing.Decision)
 	}
 }
 
@@ -206,7 +198,7 @@ func TestRecentDocumentToolContextRoutesFollowUpQuestion(t *testing.T) {
 	route := routing.Route
 	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 ||
 		route.CapabilityPath[1] != app.CapabilityDocumentRead || route.Slots.TargetRef != "student-notice.docx" {
-		t.Fatalf("follow-up question did not use recent document context: route=%#v fusion=%#v", route, routing.Fusion)
+		t.Fatalf("follow-up question did not use recent document context: route=%#v fusion=%#v", route, routing.Decision)
 	}
 }
 

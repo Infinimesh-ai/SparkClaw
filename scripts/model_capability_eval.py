@@ -225,6 +225,9 @@ def evaluate_check(content, parsed, parse_error, check):
             passed = isinstance(target, dict) and set(target).issubset(set(check["value"]))
         elif kind == "json_equals":
             passed = json_path(parsed, check["path"]) == check["value"]
+        elif kind == "json_set_equals":
+            target = json_path(parsed, check["path"])
+            passed = isinstance(target, list) and len(target) == len(set(target)) and set(target) == set(check["value"])
         elif kind == "json_array_length":
             target = json_path(parsed, check["path"])
             passed = isinstance(target, list) and len(target) == check["value"]

@@ -15,30 +15,29 @@ does not establish the installed application or deployed service version.
 original owner text + admitted conversation/resource snapshot
   -> input guard and full-original-question capacity gate
   -> optional verified adjacent clarification selection
-  -> one request split, at most one repair (no rewriting)
+  -> one request split call (no repair, no rewriting)
   -> deterministic external-send and deferred checks
       -> deferred: whole original request -> schedule validation
       -> pure delivery: bound object -> Catalog publish route
       -> business: verbatim business_span
           -> source-eligible candidates, excluding publish
-              -> embedding: business_span only
-              -> Fast/Tree: same business_span + bounded typed context
-          -> weighted fusion -> Top-2 -> grounding
+              -> Fast decision: business_span + bounded typed context
+                 -> route one / clarify between two / no_route
+          -> grounding
   -> policy, approval and current-state checks
   -> at most one leaf Workflow, or a terminal clarification/block
 ```
 
 Textless media bypasses both split and scoring and directly constructs the Catalog
 publish route. Typed schedule actions retain their existing validated path.
-For natural-language business scoring, embedding receives only the exact
-`business_span`, with no resource metadata or history. Tree receives the same span
-and bounded typed context from the admitted snapshot. Failed splits without
+For a natural-language business request, the decision call receives the exact
+`business_span` and bounded typed context from the admitted snapshot. Failed splits without
 external evidence use the whole original text; failed splits with external
 evidence block. No canonical rewritten request is created or persisted.
 
 The separate Fast split call sees the original request and admitted context,
 without candidates or scores. It may emit only original spans and typed flags.
-Fast/Tree scores candidates; neither call chooses a concrete resource, emits a
+The Fast decision chooses among candidates; neither call chooses a concrete resource, emits a
 `RouteDecision`, or grants authority. Guard, risk assessment, explicit LocalMind
 assignment and Workflow goal retain the full original text. Query slots and
 business grounding consume the business span; object grounding consumes the
@@ -46,13 +45,13 @@ object span. The main design's section 4.5 is the consumer mapping authority.
 
 The semantic graph remains an immutable projection of `capability.Catalog` and
 Workflow-owned examples, descriptions, distinctions and eligible sources, not a
-second taxonomy or vector database. Invalid calibration, invalid
-registration or an unavailable required embedding index fails startup. Signed
+second taxonomy or vector database. Invalid calibration or invalid
+registration fails startup; startup calls no model. Signed
 choices with stale graph, catalog or calibration revisions are rejected. Removing
 `conversation.answer#publish` from scoring does not remove the Catalog publish
 operation, its Workflow, content governance or external-MCP approvals.
 
-## Candidate And Score Model
+## Candidates And The Decision
 
 One leaf may register multiple route variants. Candidate IDs are stable within
 the graph and use `<capability>#<variant>`, for example:
@@ -70,45 +69,26 @@ schedule.manage#delete
 ```
 
 Variants choose a Catalog-validated operation and fact-scope template; they do
-not create extra Workflows. Both semantic channels score every source-eligible
-candidate and return candidate IDs and scores only:
-
-```text
-Embedding: candidate_id + embedding_score
-Fast/Tree: candidate_id + tree_score
-
-fusion_score = alpha * embedding_score
-             + (1 - alpha) * tree_score
-```
-
-The embedded calibration artifact currently uses `alpha = 0.50`. Fusion
-deterministically sorts the complete eligible candidate set by `fusion_score`
-and retains the final Top-2. The weight belongs to
-`internal/semanticrouting/default_calibration.json`; changing it requires
-calibration evidence and focused routing tests. Scores rank candidates but are
-not probabilities. The persisted decision confidence is produced separately
-from score, margin, negative conflict, and channel state.
-
-Fast/Tree retains one candidate-scoring JSON envelope:
+not create extra Workflows. One Fast call (thinking off, as the model profile
+declares) sees the projection of every source-eligible candidate (leaf
+description, semantic boundary, positive examples, hard negatives and
+`not_for` boundaries) plus bounded typed context, and returns exactly one of
+three shapes under a strict JSON Schema:
 
 ```json
-{
-  "graph_revision": "...",
-  "candidates": [
-    {"candidate_id": "...", "tree_score": 0.0}
-  ]
-}
+{"decision": "route", "candidate_id": "..."}
+{"decision": "clarify", "candidate_ids": ["...", "..."]}
+{"decision": "no_route"}
 ```
 
-The initial scoring call and its optional single repair both force thinking off
-and request the same strict dynamic JSON Schema. The schema constrains the graph
-revision, candidate count and eligible IDs, score range, required fields, and
-unknown fields. Runtime remains authoritative for the exact candidate set and
-uniqueness, then admits scores to fusion only after validation. If an invalid
-initial response and its one repair are both malformed, the Tree channel fails
-after exactly two calls. This hardening targets JSON structure only:
-`temperature=0.2`, score variance, calibration, seed behavior, and the Fast
-profile output-token allowance are unchanged.
+The schema lists `decision` first and constrains every candidate ID to the
+eligible set. Runtime stays authoritative: it decodes strictly (unknown fields,
+mixed shapes and trailing content are rejected), requires two distinct eligible
+IDs for `clarify`, and only then builds the decision. The model never scores
+candidates, rewrites the request, binds a resource or emits a `RouteDecision`.
+There is no repair call, no score, no fusion weight and no threshold:
+`internal/semanticrouting/default_calibration.json` carries only the revision
+and the three call timeouts.
 
 ## Semantic Registration
 
@@ -144,18 +124,18 @@ Each layer has one job:
   declared once per confusion pair in `internal/agent/routing_boundaries.go`,
   with one rule for each direction, and attached to both variants when the graph
   is built. Compilation rejects unknown, self, duplicate, over-long (240 runes)
-  and one-sided boundaries. The Tree projection shows a variant's boundaries
+  and one-sided boundaries. The decision projection shows a variant's boundaries
   toward candidates in the same eligible set.
 - `EmbedTexts` are 6 to 10 independent realistic utterances in the owner's own
   words, mostly Chinese with one or two English, and with varied names, files and
-  places. Embedding evidence averages the best few matches, so the count band
-  keeps a variant from winning by coverage alone. Do not combine a synonym list
+  places. They are projected to the decision as positive examples; the count band
+  keeps one variant from crowding the projection. Do not combine a synonym list
   into one comma-separated corpus item.
 - `HardNegatives` are 4 to 10 real utterances of the nearest neighbours, such
   as quoted intent words, troubleshooting statements, negation, and future-tense
   statements. Each should belong to a candidate the variant has a boundary with
   or to no capability.
-- The global Tree system prompt keeps only rules that apply to every candidate:
+- The global decision system prompt keeps only rules that apply to every candidate:
   context resolution, governed documents, public versus private evidence, and
   that ordinary conversation cannot search after routing. Medicine is the one
   recorded exception: its rule spans the medicine, search and conversation
@@ -210,8 +190,7 @@ actions, and troubleshooting statements do not authorize an edit. A phrase
 that does not distinguish page text from a page-file export remains ambiguous
 and asks for clarification. Merge remains unmatched/blocked because no current
 Workflow owns ordered multi-document grounding. These distinctions are semantic
-examples and hard negatives, not a keyword fallback, and did not change fusion
-weights or thresholds.
+examples and hard negatives, not a keyword fallback.
 
 Managed-browser routing keeps meaning selection separate from public target
 identification. An explicit URL or current managed tab is grounded directly,
@@ -223,7 +202,7 @@ Only ordered structured `results[].url` values can become the bound target, and
 Runtime applies public-HTTPS, DNS/IP, redirect, and final-URL safety checks
 without adding another relevance classifier. This resource-resolution stage
 does not create or rescore semantic candidates, so adding registry entries does
-not increase Top-2 selection cost.
+not increase decision cost.
 
 Only Agent Runtime turns one clear candidate into `RouteDecision`:
 
@@ -234,11 +213,11 @@ Only Agent Runtime turns one clear candidate into `RouteDecision`:
 5. Validate the complete route against the Catalog.
 6. Resolve and persist exactly one Workflow Profile revision.
 
-The Tree model never emits `RouteDecision`, and no routing stage selects a tool.
+The decision model never emits `RouteDecision`, and no routing stage selects a tool.
 Tool Exposure is derived after leaf selection from the active Workflow node,
 registered capability descriptors, argument bindings, and Policy.
 
-There is no post-fusion browser keyword veto. Search, page read, open, click,
+There is no post-decision browser keyword veto. Search, page read, open, click,
 and form-draft meaning is distinguished by Profile semantics and hard negatives;
 after a clear route, the selected Profile and concrete ToolHub control checks
 enforce effect boundaries. Unsupported or forbidden effects block within that
@@ -248,25 +227,30 @@ route instead of being reclassified as `unmatched`.
 
 | State | Meaning | Behavior |
 |---|---|---|
-| `clear` | Top-1 passes its calibrated score and margin gates | Run deterministic eligibility checks and dispatch at most one leaf |
-| `ambiguous` | Two candidates remain plausible or required meaning is unresolved | Return `clarify`; execute neither candidate |
-| `low` | No candidate has sufficient execution confidence | Produce terminal clarification: executable Top-2 options only above `clarify_floor` or with a grounded file; otherwise ask for a full description |
-| infrastructure failure | Required channels, graph, or calibration are unavailable | Return `blocked`; do not describe it as user ambiguity |
+| `clear` | The model routed to one eligible candidate | Run deterministic eligibility checks and dispatch at most one leaf |
+| `ambiguous` | The model asked to clarify between two eligible candidates | Return `clarify` with options built from those two; execute neither |
+| `low` | The model returned `no_route`: no capability serves the request | Return `unmatched` with reason `model_no_route`; say plainly that the request is not supported, with no options |
+| infrastructure failure | The graph projection, prompt admission or the decision call failed, or the output was invalid | Return `blocked` and reply "模型暂时不可用"; there is no fallback channel |
 
-Mutation and external-delivery routes use stricter score and margin thresholds.
-A missing resource after a semantically clear result is `clarify` or `blocked`,
-not `unmatched`.
+Mutation is not gated by routing thresholds. Owner approval per operation
+covers a wrong route where an effect needs it: document edits, file delete,
+mail send and McDonald's ordering already ask; a medicine-box batch that
+deletes records, and `reminders.cancel` reached through the semantic route
+`schedule.manage#delete`, now ask too, with a summary of the whole batch or the
+reminder. Creating and editing reminders, goals and medicine records, and
+browser clicks, do not ask. Typed schedule-page actions keep their existing
+interaction without approval. A missing resource after a clear result is
+`clarify` or `blocked`, not `unmatched`.
 
-`reason_code` records which deterministic decision rule produced the terminal
-state. It is for audit, evaluation, metrics, and stable UI handling; it is not
-a third intent signal and must not alter ranking.
+`reason_code` records which rule produced the terminal state. It is for audit,
+evaluation, metrics, and stable UI handling.
 
-Final Top-2 evidence is persisted with graph/calibration revisions, model
-fingerprints, channel state, per-channel scores, fusion scores, confidence,
-margin, verdict, and reason code. Top-2 supports clarification and diagnostics;
-it never authorizes two Workflows.
+The persisted `intent_decision` (schema version 4) holds the graph and
+calibration revisions, the model fingerprint, the candidates the model named,
+the verdict, the reason code and any failure code. The candidates support
+clarification and diagnostics; they never authorize two Workflows.
 
-Filter only the fused Top-2 against current source, policy and degraded state; do not backfill lower-ranked choices. Desktop and host WebChat save signed questions and accept a verified adjacent selection as a new request. File choices resolve a resource and still require ordinary scoring. Third-party sources use plain restatement prompts, external MCP returns its existing clarify result, and timers terminate without interaction. Record binding, expiry and atomic single-use consumption follow sections 5.4–5.6 of the main design.
+Filter only the two candidates the model named against current source, grounding and policy; do not backfill other choices. Desktop and host WebChat save signed questions and accept a verified adjacent selection as a new request. File choices resolve a resource and still require an ordinary decision. Third-party sources use plain restatement prompts, external MCP returns its existing clarify result, and timers terminate without interaction. Record binding, expiry and atomic single-use consumption follow sections 5.4–5.6 of the main design.
 
 ## Scheduling And Delivery Semantics
 
@@ -309,20 +293,23 @@ conversation `answer` still requires the untouched owner query.
 
 ## Failure And Degradation
 
-- Split and its one repair share `split_timeout_ms` (15000 ms initially); embedding and Tree then execute independently within the routing deadline. All are bounded by the execution deadline.
-- One failed semantic channel may serve read-only routes under stricter degraded
-  thresholds; mutation or external effects fail closed.
-- Both semantic channels failing, an index mismatch, or an unknown candidate
-  blocks routing.
+- The split call has `split_timeout_ms` (15000 ms) and the decision call
+  `decision_timeout_ms` (10000 ms), both inside `routing_timeout_ms` (45000 ms)
+  and the execution deadline. The split verbatim check treats Chinese curly
+  quotes and ASCII `"` as the same character and takes the span from the
+  original text.
+- A failed or invalid decision blocks routing and replies "模型暂时不可用".
+  Embedding is not consulted; the Embedding service stays deployed only for
+  rollback until its retirement is confirmed.
 - `clarify`, `blocked`, and `unmatched` are terminal. They do not fall through to
   keyword routing or a generic fallback loop. A signed choice is a new request with fresh checks, not a resumed old execution.
-- Pure delivery does not depend on Tree, but still requires readable resources, source eligibility, governance, delivery health and permission. Unknown upload, claim or delivery outcomes never authorize a new ID or replay.
+- Pure delivery does not depend on the decision call, but still requires readable resources, source eligibility, governance, delivery health and permission. Unknown upload, claim or delivery outcomes never authorize a new ID or replay.
 
 ## Extending Routing
 
 1. Add or change the leaf and route contract in `internal/capability`.
 2. Register exactly one versioned Workflow Profile for the leaf.
-3. Add realistic multilingual examples, a Tree description, hard negatives, and
+3. Add realistic multilingual examples, a semantic boundary, hard negatives, and
    source eligibility to that Profile, and add a boundary pair to
    `routing_boundaries.go` for each neighbour it can be confused with.
 4. Add deterministic grounding for any new resource kind.
@@ -331,14 +318,15 @@ conversation `answer` still requires the untouched owner query.
 6. Add at least three cases to `eval/golden/intent-routing-heldout.json`. They
    must not repeat any example or hard negative; `TestRoutingSemanticsStyle`
    and `TestIntentRoutingHeldoutIsValidAndDisjoint` enforce the bands and the
-   separation. Run `TestRealIntentFusionAlphaCalibration` before and after the
-   change and compare the per-query outcomes, which include each channel's own
-   winner.
-7. Rebuild calibration evidence before changing weights or thresholds.
+   separation. Run `TestRealIntentDecisionCorpus` (held-out, McDonald's, image
+   and multi-turn context corpora) before and after the change and compare the
+   per-query outcomes; it gates accuracy at 97%, misroutes at 1%, timeouts at
+   1% and single-stream p90 at 5 s.
+7. Do not tune the decision prompt for one model; the corpus is model-agnostic.
 8. Update [Workflow capabilities](workflow-capabilities.md) and
    [Architecture](architecture.md) when the user-visible boundary changes.
 
 The implementation lives in `internal/semanticrouting`,
 `internal/agent/intent_router.go`, Workflow Profile registration, and the
-Catalog. Focused tests cover graph validation, score fusion, Top-2 decisions,
+Catalog. Focused tests cover graph validation, decision parsing, clarification options,
 source eligibility, schedule paraphrases, and one-leaf dispatch.

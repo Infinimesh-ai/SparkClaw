@@ -159,11 +159,11 @@ class ProductionRequestEvalTest(unittest.TestCase):
             messages = case["body"]["messages"]
             self.assertEqual(["system", "user"], [m["role"] for m in messages])
             self.assertNotIn("model", case["body"])
-            if case["surface"] in ("tree", "workflow_step"):
+            if case["surface"] in ("intent_decision", "workflow_step"):
                 self.assertEqual("json_schema", case["body"]["response_format"]["type"])
 
     def test_body_is_sent_unchanged_except_per_run_fields(self):
-        case = next(c for c in self.load() if c["surface"] == "tree")
+        case = next(c for c in self.load() if c["surface"] == "intent_decision")
         settings = {"enable_thinking": None, "reasoning_effort": ""}
         body = target.production_body("m", case, settings, 202)
         for key, value in case["body"].items():
@@ -181,12 +181,14 @@ class ProductionRequestEvalTest(unittest.TestCase):
         self.assertIsNone(score["capability_success"])
 
     def test_accepted_json_and_text_outputs_use_semantic_checks(self):
-        tree = {"checks": [{"kind": "json_top_field", "path": "candidates", "id_field": "candidate_id",
-                            "score_field": "tree_score", "value": "a"}]}
-        parsed = {"candidates": [{"candidate_id": "a", "tree_score": 0.9}, {"candidate_id": "b", "tree_score": 0.1}]}
-        score = target.score_accepted(tree, {"accepted": True, "parsed": parsed})
+        decision = {"checks": [{"kind": "json_equals", "path": "decision", "value": "clarify"},
+                               {"kind": "json_set_equals", "path": "candidate_ids", "value": ["a", "b"]}]}
+        parsed = {"decision": "clarify", "candidate_ids": ["b", "a"]}
+        score = target.score_accepted(decision, {"accepted": True, "parsed": parsed})
         self.assertTrue(score["task_success"])
         self.assertTrue(score["metrics"]["contract"])
+        repeated = target.score_accepted(decision, {"accepted": True, "parsed": {"decision": "clarify", "candidate_ids": ["a", "a"]}})
+        self.assertFalse(repeated["task_success"])
         text = {"checks": [{"kind": "contains_all", "metric": "groundedness", "value": ["420"]},
                            {"kind": "not_regex", "metric": "contract", "value": "^\\s*[\\[{]"}]}
         good = target.score_accepted(text, {"accepted": True, "answer": "Budget is 420."})

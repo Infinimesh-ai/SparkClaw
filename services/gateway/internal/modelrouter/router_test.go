@@ -218,8 +218,9 @@ func TestOwnerQuestionAdmissionDoesNotMisclassifyTokenizerFailureAsTooLong(t *te
 
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = false
-	cfg.Model.Embedding.BaseURL = server.URL
-	cfg.Model.Embedding.ContextTokens = 8
+	cfg.Model.Guard.BaseURL = server.URL
+	cfg.Model.Guard.ContextTokens = 64
+	cfg.Model.Guard.OutputBudgets = map[modelcapacity.OutputBudgetClass]int{modelcapacity.OutputGuard: 16}
 	router := New(cfg)
 
 	err := router.AdmitOwnerQuestion(t.Context(), strings.Repeat("问题", 20))
@@ -295,7 +296,7 @@ func TestStructuredChatExactAdmissionRetainsSchemaEnvelope(t *testing.T) {
 		},
 	}
 
-	_, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentTreeScore, "fast", "system", "user", ChatOptions{StrictJSONSchema: &schema})
+	_, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentDecision, "fast", "system", "user", ChatOptions{StrictJSONSchema: &schema})
 	var tooLong *InputTooLongError
 	if !errors.As(err, &tooLong) || !tooLong.Exact || tooLong.InputTokens <= 20 || tooLong.InputBudget != 120 {
 		t.Fatalf("structured admission error = %#v, want exact rejection including schema envelope", err)
@@ -307,12 +308,12 @@ func TestStructuredChatExactAdmissionRetainsSchemaEnvelope(t *testing.T) {
 
 func TestOperationCannotBorrowAnotherLaneOrClass(t *testing.T) {
 	router := New(configtest.MustLoadDefault())
-	if _, err := router.ChatWithProfile(t.Context(), modelcapacity.OperationIntentTreeScore, "deep", "system", "user"); err == nil || !strings.Contains(err.Error(), "not allowed") {
+	if _, err := router.ChatWithProfile(t.Context(), modelcapacity.OperationIntentDecision, "deep", "system", "user"); err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("Tree operation borrowed Deep capacity: %v", err)
 	}
 	cfg := configtest.MustLoadDefault()
 	delete(cfg.Model.Fast.OutputBudgets, modelcapacity.OutputCompactStructured)
-	if _, err := New(cfg).ChatWithProfile(t.Context(), modelcapacity.OperationIntentTreeScore, "fast", "system", "user"); err == nil || !strings.Contains(err.Error(), "no positive") {
+	if _, err := New(cfg).ChatWithProfile(t.Context(), modelcapacity.OperationIntentDecision, "fast", "system", "user"); err == nil || !strings.Contains(err.Error(), "no positive") {
 		t.Fatalf("missing class borrowed another budget: %v", err)
 	}
 }
@@ -401,7 +402,7 @@ func TestChatWithProfileOptionsRequestsStrictJSONSchemaAndDisablesThinking(t *te
 		"additionalProperties": false,
 	}
 
-	result, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentTreeScore, "fast", "system", "user", ChatOptions{
+	result, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentDecision, "fast", "system", "user", ChatOptions{
 		StrictJSONSchema: &StrictJSONSchema{
 			Name: "test_response", Description: "One test response.", Schema: schema,
 		},
@@ -447,7 +448,7 @@ func TestChatWithProfileOptionsRejectsInvalidStrictJSONSchemaBeforeMock(t *testi
 		{Name: "invalid schema", Schema: map[string]any{"type": "object"}},
 		{Name: "missing_body"},
 	} {
-		if _, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentTreeScore, "fast", "system", "user", ChatOptions{StrictJSONSchema: &schema}); err == nil {
+		if _, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentDecision, "fast", "system", "user", ChatOptions{StrictJSONSchema: &schema}); err == nil {
 			t.Fatalf("invalid strict JSON schema was accepted: %#v", schema)
 		}
 	}

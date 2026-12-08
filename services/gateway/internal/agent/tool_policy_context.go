@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 )
 
 const policyExecutionContextSchemaVersion = 1
@@ -31,11 +32,12 @@ func (r Runtime) toolPolicyExecutionContext(ctx context.Context, runID string, d
 			deliveryClass = app.PolicyDeliveryExternalEndpoint
 		}
 	}
+	changeClass := ownerRecordChangeClass(run, definition.Name, args)
 	if run.MessageContext == nil || !isExternalMCPInvocation(run.MessageContext.MCP) {
-		if deliveryClass == "" {
+		if deliveryClass == "" && changeClass == "" {
 			return app.PolicyExecutionContext{}, nil
 		}
-		return app.PolicyExecutionContext{SchemaVersion: policyExecutionContextSchemaVersion, RunID: run.ID, DeliveryClass: deliveryClass}, nil
+		return app.PolicyExecutionContext{SchemaVersion: policyExecutionContextSchemaVersion, RunID: run.ID, DeliveryClass: deliveryClass, ChangeClass: changeClass}, nil
 	}
 	context := app.PolicyExecutionContext{
 		SchemaVersion:  policyExecutionContextSchemaVersion,
@@ -49,6 +51,7 @@ func (r Runtime) toolPolicyExecutionContext(ctx context.Context, runID string, d
 		MCP:         cloneMCPInvocationRef(run.MessageContext.MCP),
 		ReturnRoute: run.MessageContext.ReturnRoute,
 		OutputClass: toolPolicyOutputClass(definition, args),
+		ChangeClass: changeClass,
 	}
 	if run.Workflow != nil {
 		context.WorkflowID = run.Workflow.Plan.ProfileID
@@ -252,4 +255,23 @@ func (r Runtime) validateContextBoundToolApproval(ctx context.Context, call app.
 		return errors.New("context-bound tool approval no longer matches the authenticated execution context")
 	}
 	return nil
+}
+
+// ownerRecordChangeClass marks the deletes that need owner approval although
+// their tool does not: a medicine batch that deletes an entry (the same tool
+// creates and edits without approval), and a reminder cancel in a run that a
+// semantic routing decision chose. Typed schedule-page actions are not routed
+// semantically and keep their direct cancel.
+func ownerRecordChangeClass(run app.AgentRun, tool string, args map[string]any) app.PolicyChangeClass {
+	switch tool {
+	case "medicine.box.write":
+		if batch, ok := anyMap(args["batch"]); ok && stringValue(batch["operation"]) == medicine.OperationDelete {
+			return app.PolicyChangeOwnerRecordDelete
+		}
+	case "reminders.cancel":
+		if run.MessageContext != nil && run.MessageContext.IntentDecision != nil {
+			return app.PolicyChangeOwnerRecordDelete
+		}
+	}
+	return ""
 }

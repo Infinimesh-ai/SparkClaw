@@ -3,6 +3,8 @@
 > Language: English | [简体中文](../zh-cn/docs/conversation-file-context-and-clarification-design.md)
 >
 > Date: 2026-10-30. Status: P1–P3 are integrated in source, with isolated acceptance below; P4 paired release and joint qualification remain incomplete. Scope: conversation file references, business/delivery splitting and low-confidence clarification. No request completion or rewriting.
+>
+> Amendment (2026-12-07, [Qwen4 adjustment](qwen4-model-adjustment.md) P0b): Embedding and Tree scoring, fusion, `clarify_floor`, degraded thresholds and the split repair call are gone. One direct model decision routes, clarifies between two candidates, or returns `no_route`; the split verbatim check treats curly quotes as ASCII `"`. Section 5.1 shows current behavior; the rest of this document is the 2026-10-30 record. See [Intent routing](intent-routing.md).
 
 ## Implementation and acceptance record (2026-10-30)
 
@@ -326,18 +328,17 @@ A valid signed selection replaces only fusion-confidence thresholds. Pure delive
 
 | Case | Today | New behavior |
 |---|---|---|
-| `blocked` (degraded mutation, policy) | English sentence + reason code | Still blocked; explanation in the owner's language, reason code only in audit |
-| `ambiguous` | "I need more information…" + reason code | Offer the executable candidates among the top two |
-| `low`, top score ≥ `clarify_floor` or a conversation file is grounded | Terminates | Offer the executable candidates among the top two, or ask to confirm a single one |
-| `low`, below `clarify_floor`, nothing grounded | Terminates | Ask the owner what they want; no reason code shown |
+| `blocked` (policy; since 2026-12-07 also a failed decision call) | English sentence + reason code | Still blocked; explanation in the owner's language, reason code only in audit; a model failure says "模型暂时不可用" |
+| `ambiguous` (the model chose `clarify`) | "I need more information…" + reason code | Offer the executable candidates among the two the model named |
+| `low` (since 2026-12-07: the model chose `no_route`) | Terminates | State plainly that the request is not supported yet (`model_no_route`), with no options |
 | `required_grounded_target_missing` | Generic sentence | State which kind of file is needed and ask the owner to attach or name one; list same-kind handles by name if the conversation has any |
 | `required_grounded_target_ambiguous` | Generic sentence | List the candidate files by name |
 
-"Executable" means not blocked in the current pipeline state: mutation and external candidates are excluded when degraded, and LocalMind candidates appear only when the owner explicitly assigned LocalMind.
+"Executable" means not blocked in the current pipeline state: LocalMind candidates appear only when the owner explicitly assigned LocalMind, and grounding must be able to bind the candidate. (The 2026-10-30 degraded exclusion of mutation and external candidates went away with the second channel.)
 
-Take the top two fused candidates first, then filter them individually, keeping their order without backfilling lower-ranked candidates. With none, explain the capability or input requirement; with one, ask to confirm that candidate. Ask about ambiguous files separately rather than taking a Cartesian product of capabilities and files. Offer file choices for at most two files; with more, provide bounded name/source hints and ask for a precise description rather than pretending only two exist.
+Take the two candidates the model named first (until 2026-12-07: the top two fused candidates), then filter them individually, keeping their order without backfilling lower-ranked candidates. With none, explain the capability or input requirement; with one, ask to confirm that candidate. Ask about ambiguous files separately rather than taking a Cartesian product of capabilities and files. Offer file choices for at most two files; with more, provide bounded name/source hints and ask for a precise description rather than pretending only two exist.
 
-`clarify_floor` is a new calibration field and requires a new calibration revision. Its initial value is measured on the evaluation set in section 6; the existing clear, mutation and degraded thresholds do not change.
+`clarify_floor` was a calibration field from 2026-10-30 until 2026-12-07; the direct decision has no scores, so the floor and the clear, mutation and degraded thresholds were removed.
 
 ### 5.2 Clarification by source
 

@@ -105,8 +105,8 @@ func TestConversationFileUnavailableGroundingRequiresReattachment(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	decision := semanticrouting.Decision{Verdict: semanticrouting.VerdictClear, Candidates: []semanticrouting.CandidateScore{{Candidate: candidate}}}
-	route, err := runtime.routeFromFusionDecision(t.Context(), "完善一下", projection, decision, "")
+	decision := semanticrouting.Decision{Verdict: semanticrouting.VerdictClear, Candidates: []semanticrouting.Candidate{candidate}}
+	route, err := runtime.routeFromIntentDecision(t.Context(), "完善一下", projection, decision, "")
 	if err != nil || route.Status != app.RouteClarify || route.Reason != "conversation_file_unavailable" || !route.Slots.Empty() {
 		t.Fatalf("unavailable route: %#v %v", route, err)
 	}

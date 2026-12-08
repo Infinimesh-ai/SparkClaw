@@ -110,7 +110,7 @@ func TestPDFTransformWorkflowRoutesApprovesExecutesAndRereads(t *testing.T) {
 	}
 	route := routing.Route
 	if route.Status != app.RouteMatched || route.CapabilityPath[1] != app.CapabilityDocumentEdit || route.Slots.Operation != app.RouteOperationTransform {
-		t.Fatalf("page export did not route to PDF transform: %#v fusion=%#v", route, routing.Fusion)
+		t.Fatalf("page export did not route to PDF transform: %#v fusion=%#v", route, routing.Decision)
 	}
 	dispatch, err := runtime.dispatchMatchedWorkflow(context.Background(), app.AgentRun{
 		ID: app.NewID("run"), SessionID: session.ID, State: "received", Risk: app.RiskReversible, StartedAt: time.Now().UTC(),

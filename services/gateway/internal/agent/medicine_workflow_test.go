@@ -240,10 +240,26 @@ func TestMedicineDeleteReportsAndRemovesExactlyOneRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	run, result := dispatchMedicineTest(t, r, st, s, app.RouteOperationDelete, "删除碘伏", app.MessageSourceWeb)
-	if run.Workflow.Status != app.WorkflowStatusSucceeded || len(result.Approvals) != 0 || !strings.Contains(result.FinalAnswer, "已删除：碘伏") || !strings.Contains(result.FinalAnswer, "抽屉") {
-		t.Fatalf("%+v", result)
+	// A delete waits for the owner, who approves the whole frozen batch.
+	if len(result.Approvals) != 1 || result.Approvals[0].Summary != "从药箱删除 1 条记录：碘伏" || result.Approvals[0].InputForm != nil {
+		t.Fatalf("%+v", result.Approvals)
 	}
 	box, _ := st.ReadMedicineBox(t.Context(), s.OwnerID)
+	if len(box.Items) != 1 {
+		t.Fatal("deleted before approval", box)
+	}
+	approved, err := st.ResolveApproval(t.Context(), result.Approvals[0].ID, app.ApprovalStatusApproved, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call, err := r.ExecuteApprovedToolCall(t.Context(), approved); err != nil || !call.Status.Completed() {
+		t.Fatalf("call=%+v err=%v", call, err)
+	}
+	resumed, ok, err := r.ResumeRunAfterApproval(t.Context(), s.ID, run.ID)
+	if err != nil || !ok || resumed.Run.State != "completed" || !strings.Contains(resumed.Run.Summary, "已删除：碘伏") || !strings.Contains(resumed.Run.Summary, "抽屉") {
+		t.Fatalf("ok=%v run=%+v err=%v", ok, resumed.Run, err)
+	}
+	box, _ = st.ReadMedicineBox(t.Context(), s.OwnerID)
 	if len(box.Items) != 0 {
 		t.Fatal(box)
 	}

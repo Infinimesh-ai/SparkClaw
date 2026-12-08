@@ -30,7 +30,7 @@ func TestClientSchedulePresentationUsesRealGuardAndSemanticRouting(t *testing.T)
 		t.Fatalf("wrong semantic route: %+v", result.RouteDecision)
 	}
 	run, ok, err := st.GetRun(t.Context(), result.Run.ID)
-	if err != nil || !ok || run.MessageContext.IntentFusion == nil {
+	if err != nil || !ok || run.MessageContext.IntentDecision == nil {
 		t.Fatal("semantic decision was bypassed", err)
 	}
 	calls, err := st.ListToolCalls(t.Context(), session.ID)
@@ -127,7 +127,7 @@ func TestClientSchedulePresentationAllDatesAfterEarlierDisplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			if result.ClientAction == nil || result.ClientAction.DateStart != "" || result.ClientAction.DateEnd != "" {
-				t.Fatalf("full schedule display was not handed off: route=%+v action=%+v fusion=%+v", result.RouteDecision, result.ClientAction, result.Run.MessageContext.IntentFusion)
+				t.Fatalf("full schedule display was not handed off: route=%+v action=%+v fusion=%+v", result.RouteDecision, result.ClientAction, result.Run.MessageContext.IntentDecision)
 			}
 		})
 	}

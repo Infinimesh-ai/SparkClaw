@@ -111,19 +111,10 @@ func dedupeGroundedTargets(targets []groundedTarget) []groundedTarget {
 	return out
 }
 
-// degradedUncertainReason keeps an unclear verdict reached with a failed
-// semantic channel from reading as the owner's request being unclear.
-func degradedUncertainReason(decision semanticrouting.Decision) string {
-	if decision.Degraded {
-		return "semantic_degraded_uncertain"
-	}
-	return decision.ReasonCode
-}
-
-func (r Runtime) routeFromFusionDecision(ctx context.Context, content string, grounding intentGroundingProjection, decision semanticrouting.Decision, clientTimezone string) (app.RouteDecision, error) {
+func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, grounding intentGroundingProjection, decision semanticrouting.Decision, clientTimezone string) (app.RouteDecision, error) {
 	base := app.RouteDecision{
 		SchemaVersion: app.RouteDecisionSchemaVersion, CatalogRevision: r.capabilities.Revision(),
-		Confidence: decision.Confidence, Reason: decision.ReasonCode,
+		Reason: decision.ReasonCode,
 	}
 	switch decision.Verdict {
 	case semanticrouting.VerdictBlocked:
@@ -131,11 +122,9 @@ func (r Runtime) routeFromFusionDecision(ctx context.Context, content string, gr
 		return base, nil
 	case semanticrouting.VerdictLow:
 		base.Status = app.RouteUnmatched
-		base.Reason = degradedUncertainReason(decision)
 		return base, nil
 	case semanticrouting.VerdictAmbiguous:
 		base.Status = app.RouteClarify
-		base.Reason = degradedUncertainReason(decision)
 		return base, nil
 	case semanticrouting.VerdictClear:
 		if len(decision.Candidates) == 0 {
@@ -144,7 +133,7 @@ func (r Runtime) routeFromFusionDecision(ctx context.Context, content string, gr
 	default:
 		return app.RouteDecision{}, fmt.Errorf("unsupported semantic routing verdict %q", decision.Verdict)
 	}
-	candidate := decision.Candidates[0].Candidate
+	candidate := decision.Candidates[0]
 	node, ok := r.capabilities.Node(candidate.Capability)
 	if !ok || node.Route == nil {
 		return app.RouteDecision{}, errors.New("semantic candidate no longer resolves to a Catalog route")

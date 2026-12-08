@@ -700,7 +700,7 @@ func TestMetricsEndpointReturnsRuntimeCounters(t *testing.T) {
 		"sparkclaw_sessions_total 1",
 		"sparkclaw_messages_total 2",
 		"sparkclaw_agent_runs_total 1",
-		"sparkclaw_model_calls_total 6",
+		"sparkclaw_model_calls_total 4",
 		"sparkclaw_model_call_errors_total 0",
 		"sparkclaw_gateway_rate_limit_rejections_total 0",
 		"sparkclaw_memory_candidates_total 0",
@@ -816,8 +816,7 @@ func TestChatEndpointSupportsManualModelProfileWithoutTools(t *testing.T) {
 			directCallRecorded = true
 		}
 	}
-	if len(calls) != 2 || !hasServerTestModelCall(calls, "intent_embedding_index", "embedding") ||
-		!directCallRecorded {
+	if len(calls) != 1 || !directCallRecorded {
 		t.Fatalf("direct chat model call not recorded: %#v", calls)
 	}
 }
@@ -3480,8 +3479,7 @@ func TestTraceEndpointReturnsRunTrace(t *testing.T) {
 	if len(decoded.ToolCalls) == 0 {
 		t.Fatal("trace did not include tool calls")
 	}
-	if !hasServerTestModelCall(decoded.ModelCalls, "intent_embedding", "embedding") ||
-		!hasServerTestModelCall(decoded.ModelCalls, "intent_tree_graph", "fast") ||
+	if !hasServerTestModelCall(decoded.ModelCalls, "intent_decision", "fast") ||
 		!hasServerTestModelCall(decoded.ModelCalls, "workflow_final_answer", "fast") ||
 		!hasServerTestModelCall(decoded.ModelCalls, "guard", "guard") {
 		t.Fatalf("trace did not include model call telemetry: %#v", decoded.ModelCalls)

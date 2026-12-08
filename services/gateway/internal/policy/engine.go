@@ -86,6 +86,10 @@ func (e Engine) Decide(def app.ToolDefinition, args map[string]any, execution ap
 		decision.RequiresApproval = true
 		decision.Reason = "scheduled delivery to another conversation requires owner approval of its target"
 	}
+	if execution.ChangeClass == app.PolicyChangeOwnerRecordDelete {
+		decision.RequiresApproval = true
+		decision.Reason = "deleting an owner record requires owner approval"
+	}
 	if def.Sandbox == "required" || def.Sandbox != "remote" && (def.Risk == app.RiskReversible || def.Risk == app.RiskDangerous) && cfg.Security.SandboxRequiredForMutatingTools {
 		decision.RequiresSandbox = true
 	}

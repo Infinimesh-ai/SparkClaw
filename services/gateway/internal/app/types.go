@@ -26,6 +26,10 @@ type PolicyOutputClass string
 // PolicyDeliveryClass marks a tool whose effect fixes a later delivery target.
 type PolicyDeliveryClass string
 
+// PolicyChangeClass marks a tool call whose effect Runtime classifies from
+// its frozen arguments and route rather than from the tool definition.
+type PolicyChangeClass string
+
 const (
 	PolicyPrincipalExternalMCPAI PolicyPrincipalClass = "external_mcp_ai"
 
@@ -42,6 +46,12 @@ const (
 	// PolicyDeliveryExternalEndpoint is a schedule whose due-time result goes
 	// to an endpoint other than the current conversation.
 	PolicyDeliveryExternalEndpoint PolicyDeliveryClass = "external_endpoint"
+
+	// PolicyChangeOwnerRecordDelete deletes an owner record (a medicine box
+	// entry, or a reminder reached through semantic routing). The tool itself
+	// also creates and edits records without approval, so the class is decided
+	// per call.
+	PolicyChangeOwnerRecordDelete PolicyChangeClass = "owner_record_delete"
 )
 
 // ToolCallStatus is the lifecycle state of a ToolCall.
@@ -101,6 +111,7 @@ type PolicyExecutionContext struct {
 	OutputClass      PolicyOutputClass    `json:"output_class,omitempty"`
 	ContractDigest   string               `json:"contract_digest,omitempty"`
 	DeliveryClass    PolicyDeliveryClass  `json:"delivery_class,omitempty"`
+	ChangeClass      PolicyChangeClass    `json:"change_class,omitempty"`
 }
 
 type ToolDefinition struct {

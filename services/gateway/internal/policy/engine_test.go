@@ -160,3 +160,15 @@ func TestScheduledDeliveryToAnotherConversationRequiresApproval(t *testing.T) {
 		t.Fatalf("schedule to another conversation did not require approval: %#v", decision)
 	}
 }
+
+func TestOwnerRecordDeleteRequiresApproval(t *testing.T) {
+	engine := New(config.Default())
+	def := app.ToolDefinition{Name: "medicine.box.write", Risk: app.RiskReversible}
+	if decision := engine.Decide(def, nil, app.PolicyExecutionContext{}); !decision.Allowed || decision.RequiresApproval {
+		t.Fatalf("an ordinary record write must not ask: %#v", decision)
+	}
+	decision := engine.Decide(def, nil, app.PolicyExecutionContext{ChangeClass: app.PolicyChangeOwnerRecordDelete})
+	if !decision.Allowed || !decision.RequiresApproval {
+		t.Fatalf("deleting an owner record must ask the owner: %#v", decision)
+	}
+}

@@ -21,7 +21,7 @@
 | 有效输入 | `context_tokens - output_class_budget`；不再设置重复的 profile 输入上限或 profile 级输出上限 |
 | 非法配置 | 容量缺失、为零、为负、未知、不完整或关系非法时，所选 profile 加载失败 |
 | 容量兜底 | 禁止用 Go 默认、旧常量、环境默认、provider 默认或其他能力等级修复容量 |
-| Owner 问题 | 原文分别对 Guard 和 Embedding 检查；任一无法接纳就在历史、路由、Workflow 或工具前拒绝 |
+| Owner 问题 | 原文对 Guard 检查；无法接纳就在历史、路由、Workflow 或工具前拒绝。2026-12 改为直接意图决策后，路由不再调用 Embedding，其窗口也不再限制问题 |
 | 语义压缩 | Agent 决定 `full -> compact -> drop`；Router 不截断也不改写 prompt 内容 |
 | 最终边界 | Router 对完整渲染请求计数，超限时在 provider dispatch 前拒绝 |
 | 输出完成 | 保留 `finish_reason`；`length` 代表未完成，不能完成 run |
@@ -31,7 +31,7 @@
 
 ## 2. 范围与非目标
 
-本文适用于 Fast/Deep chat、Tree 初次评分和 repair、Workflow 模型步骤、operation selection、
+本文适用于 Fast/Deep chat、意图决策、Workflow 模型步骤、operation selection、
 conversation/final answer、direct chat、Guard、Embedding 和 Fast 图片理解调用。不经过 Model Router
 的模型适配器（例如 OCR）可以消费同一所选容量 catalog，但保留自己的 transport 与媒体限制。
 
@@ -99,7 +99,7 @@ actual_input_tokens <= input_budget
 | 等级 | 代表性工作 |
 |---|---|
 | `guard` | 紧凑 Guard 分类 |
-| `compact_structured` | 原文请求拆分、Tree candidate score 与有界 selection JSON |
+| `compact_structured` | 原文请求拆分、意图决策与有界 selection JSON |
 | `workflow_structured` | Workflow action/final envelope 与生成的工具参数 |
 | `answer` | 对话、direct chat 与 Workflow 完成后的用户回答 |
 | `vision_structured` | Fast 图片检查与文档图片语义提取 |
@@ -108,9 +108,9 @@ actual_input_tokens <= input_budget
 具体正数值是 profile-specific 的保守规划上限。评测覆盖每个等级的代表性最坏案例，确认该上限支持
 当前模型能力；不为每个 operation 搜索各自唯一的最小值。
 
-会话上下文扩展把 `intent.request_split` 与 `intent.request_split_repair` 注册为 Fast lane 的
-`compact_structured` 操作，不新增输出等级或逐调用输出预算覆盖。完整 strict schema 与已准入
-prompt 通过和 Tree 相同的 Router 路径计数。
+会话上下文扩展把 `intent.request_split` 注册为 Fast lane 的 `compact_structured` 操作，直接意图
+决策以同样方式注册 `intent.decision`；两者都不新增输出等级或逐调用输出预算覆盖。完整 strict schema
+与已准入 prompt 通过同一 Router 路径计数。拆分修复、Tree 评分与 Tree 修复操作已随直接决策删除。
 
 类型化 operation registry 的概念结构为：
 
@@ -185,22 +185,19 @@ Router 返回类型化 `model_input_too_long`，仅携带安全测量值。它�
 
 ## 7. Owner 问题准入
 
-Message Plane 完成 normalize 并持久化 inbound message/run 边界后，在历史获取、Guard、Embedding、
-Tree、Workflow、resume 执行或工具前，Runtime 检查未经修改的 owner-authored text。
-
-Guard 与 Embedding 使用不同 tokenizer，因此两者的 token count 不比较也不相加，而是独立证明：
+Message Plane 完成 normalize 并持久化 inbound message/run 边界后，在历史获取、Guard、路由、
+Workflow、resume 执行或工具前，Runtime 用 Guard 检查未经修改的 owner-authored text。（改为直接意图
+决策前还会对 Embedding 窗口检查；路由已不再调用 Embedding。）
 
 ```text
-embedding_count(owner_question) <= embedding_context_tokens
-
 guard_count(guard_system_prompt, owner_question)
   + output_budgets[guard]
   <= guard_context_tokens
 ```
 
-Tree 的 graph、schema、resource 与历史不属于早期问题检查，后续由 whole-request admission 保护。
+意图决策的 graph、schema、resource 与历史不属于早期问题检查，后续由 whole-request admission 保护。
 
-超长问题产生 `owner_question_too_long`，不发起任何历史、Guard、Embedding、Tree、Workflow model
+超长问题产生 `owner_question_too_long`，不发起任何历史、Guard、路由、Workflow model
 或工具调用，并持久化一条稳定安全结果：
 
 ```text
@@ -296,7 +293,7 @@ Router 还对非流式 response bytes 和累计 stream bytes 设置 transport �
 - 任何容量路径都不能用默认、旧常量、provider omission、其他等级或其他 lane 修复非法配置；
 - 非法所选 profile 在 Router 构造前失败；
 - CI 校验全部可执行 profile 及其等级晋级证据；
-- Guard 与 Embedding 的 owner-question 检查相互独立；
+- owner-question 检查只使用 Guard tokenizer；
 - 超长 owner 问题不产生历史或执行调用，且永不截断；
 - 每个 Router 入口在 HTTP dispatch 前拒绝无法容纳的完整请求；
 - `finish_reason=length` 不能产生已成功持久化或投递的回答；

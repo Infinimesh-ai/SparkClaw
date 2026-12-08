@@ -234,39 +234,26 @@ type RouteDecision struct {
 	Reason          string            `json:"reason,omitempty"`
 }
 
-const IntentFusionDecisionSchemaVersion = 3
+// IntentDecisionSchemaVersion 4 replaced the Embedding/Tree fusion record
+// (version 3, key intent_fusion) with the direct model decision.
+const IntentDecisionSchemaVersion = 4
 
-type IntentFusionChannel struct {
-	Status     string `json:"status"`
-	Model      string `json:"model,omitempty"`
-	ReasonCode string `json:"reason_code,omitempty"`
+type IntentDecisionCandidate struct {
+	CandidateID    string         `json:"candidate_id"`
+	CapabilityPath []CapabilityID `json:"capability_path"`
 }
 
-type IntentFusionChannels struct {
-	Embedding IntentFusionChannel `json:"embedding"`
-	Tree      IntentFusionChannel `json:"tree"`
-}
-
-type IntentFusionCandidate struct {
-	CandidateID      string         `json:"candidate_id"`
-	CapabilityPath   []CapabilityID `json:"capability_path"`
-	EmbeddingScore   float64        `json:"embedding_score"`
-	TreeScore        float64        `json:"tree_score"`
-	FusionScore      float64        `json:"fusion_score"`
-	NegativeConflict float64        `json:"negative_conflict,omitempty"`
-}
-
-type IntentFusionDecision struct {
-	SchemaVersion       int                     `json:"schema_version"`
-	GraphRevision       string                  `json:"graph_revision"`
-	CalibrationRevision string                  `json:"calibration_revision"`
-	Channels            IntentFusionChannels    `json:"channels"`
-	Candidates          []IntentFusionCandidate `json:"candidates,omitempty"`
-	Verdict             string                  `json:"verdict"`
-	Confidence          float64                 `json:"confidence"`
-	Margin              float64                 `json:"margin"`
-	Degraded            bool                    `json:"degraded,omitempty"`
-	ReasonCode          string                  `json:"reason_code"`
+// IntentDecision records which candidates the routing model chose and how
+// Runtime read that answer. It is audit data only; replay never re-reads it.
+type IntentDecision struct {
+	SchemaVersion       int                       `json:"schema_version"`
+	GraphRevision       string                    `json:"graph_revision"`
+	CalibrationRevision string                    `json:"calibration_revision"`
+	Model               string                    `json:"model,omitempty"`
+	Candidates          []IntentDecisionCandidate `json:"candidates,omitempty"`
+	Verdict             string                    `json:"verdict"`
+	ReasonCode          string                    `json:"reason_code"`
+	FailureCode         string                    `json:"failure_code,omitempty"`
 }
 
 // MessageRunContext persists the identity and return boundary needed by
@@ -281,7 +268,7 @@ type MessageRunContext struct {
 	ResponseContent MessageContent         `json:"response_content,omitempty"`
 	ReturnRoute     ReturnRoute            `json:"return_route"`
 	Route           RouteDecision          `json:"route"`
-	IntentFusion    *IntentFusionDecision  `json:"intent_fusion,omitempty"`
+	IntentDecision  *IntentDecision        `json:"intent_decision,omitempty"`
 	MCP             *MCPInvocationRef      `json:"mcp,omitempty"`
 	ClientTimezone  string                 `json:"client_timezone,omitempty"`
 	// AuthorizedContextData is provider-supplied task context. It is persisted

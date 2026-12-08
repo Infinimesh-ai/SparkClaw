@@ -57,9 +57,9 @@ func TestTreePromptUsesLegalVariantsAndPreservesOwnerQuestion(t *testing.T) {
 	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name: "tree_test", Schema: map[string]any{"type": "object"},
 	}}
-	admission, err := runtime.admitTreePrompt(t.Context(), modelcapacity.OperationIntentTreeScore,
-		"Score candidates.", question, app.MessageSourceWeb,
-		`[{"candidate_id":"conversation.answer#answer"}]`, context, "", "", options,
+	admission, err := runtime.admitTreePrompt(t.Context(), modelcapacity.OperationIntentDecision,
+		"Decide the candidate.", question, app.MessageSourceWeb,
+		`[{"candidate_id":"conversation.answer#answer"}]`, context, options,
 	)
 	if err != nil {
 		t.Fatal(err)

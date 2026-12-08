@@ -122,9 +122,9 @@ func TestWorkflowSemanticGraphIsCatalogValidatedAndCoversScheduleVariants(t *tes
 	if _, ok := graph.Candidate("conversation.answer#publish"); ok {
 		t.Fatal("publish must not compete with business intent scoring")
 	}
-	for _, example := range graph.EmbeddingCorpus() {
+	for _, example := range routingExampleTexts(graph) {
 		if example.CandidateID == conversationPublishCandidateID {
-			t.Fatal("publish examples remain in the embedding corpus")
+			t.Fatal("publish examples remain in the routing projection")
 		}
 	}
 	for _, candidate := range treeGraphProjection(graph.Candidates()) {
@@ -167,73 +167,6 @@ func TestFastGraphProjectionCarriesProfileEmbeddingAndTreeSemantics(t *testing.T
 	if !negativeOK || !slices.Equal(hardNegatives, candidate.HardNegatives) {
 		t.Fatalf("Tree projection lost sibling hard negatives: %#v", projected[0])
 	}
-}
-
-func TestTreeCandidateParserRejectsFieldsOutsideScoreContract(t *testing.T) {
-	for _, raw := range []string{
-		`{"graph_revision":"revision","candidates":[],"route":{}}`,
-		`{"graph_revision":"revision","candidates":[{"candidate_id":"x#read","tree_score":0.9,"reason_code":"x"}]}`,
-		`{"graph_revision":"revision","candidates":[{"candidate_id":"x#read","tree_score":0.9,"workflow_id":"x"}]}`,
-		`{"graph_revision":"revision","candidates":[{"candidate_id":"x#read","tree_score":0.9,"tool":"web.search"}]}`,
-	} {
-		if _, err := parseTreeRoutingOutput(raw); err == nil {
-			t.Fatalf("forbidden routing field was accepted: %s", raw)
-		}
-	}
-}
-
-func TestTreeCandidateParserFindsStrictObjectAfterMalformedProse(t *testing.T) {
-	raw := "I first considered {not-json}, then returned:\n```json\n" +
-		`{"graph_revision":"revision","candidates":[{"candidate_id":"conversation.answer#answer","tree_score":0.9}]}` +
-		"\n```"
-	decision, err := parseTreeRoutingOutput(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if decision.GraphRevision != "revision" || len(decision.Candidates) != 1 || decision.Candidates[0].CandidateID != "conversation.answer#answer" {
-		t.Fatalf("strict routing object was not extracted intact: %#v", decision)
-	}
-}
-
-func TestTreeCandidateValidationRejectsInvalidOutput(t *testing.T) {
-	catalog := capability.MustDefaultCatalog()
-	graph, err := defaultWorkflowProfileRegistry().SemanticGraph(catalog)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eligible := graph.EligibleCandidates(app.MessageSourceWeb)
-	valid := make([]treeRoutingCandidate, 0, len(eligible))
-	for _, candidate := range eligible {
-		valid = append(valid, treeRoutingCandidate{CandidateID: candidate.ID, TreeScore: testTreeScore(0.9)})
-	}
-	if err := validateTreeRoutingOutput(treeRoutingOutput{GraphRevision: graph.Revision(), Candidates: valid}, graph.Revision(), eligible); err != nil {
-		t.Fatalf("complete Tree output was rejected: %v", err)
-	}
-	unknown := append([]treeRoutingCandidate(nil), valid...)
-	unknown[0].CandidateID = "unknown#candidate"
-	duplicate := append([]treeRoutingCandidate(nil), valid...)
-	duplicate[1] = duplicate[0]
-	missingScore := append([]treeRoutingCandidate(nil), valid...)
-	missingScore[0].TreeScore = nil
-	invalidScore := append([]treeRoutingCandidate(nil), valid...)
-	invalidScore[0].TreeScore = testTreeScore(1.1)
-	tests := []treeRoutingOutput{
-		{GraphRevision: "stale", Candidates: valid},
-		{GraphRevision: graph.Revision(), Candidates: unknown},
-		{GraphRevision: graph.Revision(), Candidates: duplicate},
-		{GraphRevision: graph.Revision(), Candidates: valid[:len(valid)-1]},
-		{GraphRevision: graph.Revision(), Candidates: missingScore},
-		{GraphRevision: graph.Revision(), Candidates: invalidScore},
-	}
-	for index, output := range tests {
-		if err := validateTreeRoutingOutput(output, graph.Revision(), eligible); err == nil {
-			t.Fatalf("invalid Tree output %d was accepted: %#v", index, output)
-		}
-	}
-}
-
-func testTreeScore(score float64) *float64 {
-	return &score
 }
 
 func TestLegacyWorkflowIdentityFailsClosedInsteadOfBeingReinterpreted(t *testing.T) {

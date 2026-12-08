@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/qwen4-model-adjustment.md)
 
-Status: Design finalized (2026-12-07). P0a implemented (2026-12-07): after regenerating `requests.json`, the 17 production cases pass 51/51 on Qwen4; P0b onward not implemented. All conclusions come from real evaluations on 252 (GB10); raw data is listed in Section 8. Implementation runs in a separate session, phase by phase as in Section 6.
+Status: Design finalized (2026-12-07). P0a implemented (2026-12-07): after regenerating `requests.json`, the 17 production cases pass 51/51 on Qwen4; P0b implemented (2026-12-07, uncommitted): direct decision on the 246-case corpus plus 32 new multi-source/multi-turn cases, 270/278 (97.1%) correct, 0 misroutes, 0 timeouts, split + decision p50 2.7 s / p90 3.2 s single-stream; all 8 misses are McDonald's status/cart questions judged no_route; production cases 54/54; VRAM coexistence not checked (needs the deployment hardware). P1 onward not implemented. All conclusions come from real evaluations on 252 (GB10); raw data is listed in Section 8. Implementation runs in a separate session, phase by phase as in Section 6.
 
 ## 1. Decision and Boundaries
 

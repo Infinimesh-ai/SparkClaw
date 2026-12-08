@@ -136,6 +136,11 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 
 	} else {
 		run.Summary = summarizeRun(workflowExecution.Chat, workflowObservationTexts(workflowExecution.Observations), workflowExecution.Approvals)
+		if strings.TrimSpace(workflowExecution.FinalAnswer) == "" && run.Workflow.Plan.ProfileID == app.WorkflowMedicineBoxEdit && run.Workflow.Status == app.WorkflowStatusSucceeded {
+			if receipt, ok := approvedMedicineReceipt(seedCalls); ok {
+				workflowExecution.FinalAnswer = receipt
+			}
+		}
 		if strings.TrimSpace(workflowExecution.FinalAnswer) != "" {
 			run.Summary = workflowExecution.FinalAnswer
 		}

@@ -106,9 +106,8 @@ WebChat / Telegram / Weixin / Timer
   -> Gateway + Message Plane
       -> owner request + current/recent resource resolution
       -> semantic intent router
-          -> embedding channel: current owner question only
-          -> Fast/Tree channel: same question + bounded typed context
-          -> weighted fusion + Top-2 decision
+          -> one Fast decision: owner question + bounded typed context
+             -> route one / clarify between two / no_route
       -> Catalog validation and one Workflow Profile
       -> Workflow Runtime
           -> stage-scoped Tool Exposure
@@ -138,7 +137,7 @@ sends typed actions but does not decide routes, Policy, or delivery. See
 
 Memory records remain a management scaffold while their product, retrieval,
 and safety contract is under design. Agent Runtime does not query them or place
-them in Tree, Workflow, or final-answer model context.
+them in routing, Workflow, or final-answer model context.
 
 ### Gateway And Message Plane
 
@@ -157,31 +156,22 @@ message instead of reinterpreting it.
 
 `capability.Catalog` is the structural authority for branches, leaves, route
 contracts, operations, target policy, and Workflow references. Workflow
-Profiles own semantic examples and Tree distinctions for their leaf.
+Profiles own semantic examples and routing distinctions for their leaf.
 
-Natural-language recognition uses an asymmetric pair of channels over the same
-compiled graph. Embedding receives only the current owner-authored question.
-Fast/Tree receives that same question plus bounded typed context, including
-recent conversation and document-record metadata such as name, format, source,
-and recent activity. This contract applies to every natural-language intent,
-not only document requests. Fast reasons about ambiguity and scores candidates;
-it cannot rewrite the request, bind a resource, or emit a `RouteDecision`.
-Its initial score call and optional single repair force thinking off and use the
-same strict dynamic JSON Schema. Runtime still verifies graph revision, the
-exact candidate set and uniqueness, unknown fields, and score bounds before
-fusion; malformed output after the one repair fails the Tree channel. This is
-structural hardening only, with Tree temperature, score calibration, and output
-token allowance unchanged.
-Their calibrated scores are combined as:
-
-```text
-fusion_score = alpha * embedding_score
-             + (1 - alpha) * tree_score
-```
-
-Both channels score every eligible candidate. Weighted fusion sorts that complete
-set and retains the final Top-2, which produces clear, ambiguous, or low
-coverage; only a clear eligible candidate is assembled into one `RouteDecision`.
+Natural-language recognition is one Fast decision over the compiled graph. It
+receives the current owner-authored question plus bounded typed context,
+including recent conversation and document-record metadata such as name,
+format, source, and recent activity. This contract applies to every
+natural-language intent, not only document requests. Under a strict JSON
+Schema the model routes to one eligible candidate, asks to clarify between two,
+or returns `no_route`; it cannot rewrite the request, bind a resource, or emit a
+`RouteDecision`. Runtime validates the answer against the eligible set, builds
+clarification options from the two named candidates, and answers `no_route`
+plainly as unsupported. A failed decision blocks with "模型暂时不可用"; there is
+no Embedding fallback, score, fusion weight or threshold. Only a clear eligible
+candidate is assembled into one `RouteDecision`. Owner approval, not a routing
+threshold, guards effects: a medicine-box batch that deletes records and a
+semantic reminder cancel now wait for approval.
 Typed UI actions and persisted resumes bypass semantic classification but not
 Catalog validation. See [Intent routing](intent-routing.md).
 
@@ -258,7 +248,7 @@ selection, Policy, and persisted-scope validation; old plans are not widened
 on resume. Each initial or resumed invocation reads at most 256 recent message
 candidates, 128 terminal tool-call candidates, and 64 episode candidates, then
 selects one immutable 8-message/6-tool/4-episode/3-image snapshot shared by
-Tree, Workflow steps, final answers, and recent-document resolution. External
+the intent decision, Workflow steps, final answers, and recent-document resolution. External
 MCP receives an empty snapshot before any history query. Prompt admission uses
 the model profile selected by the same Router task policy as execution and
 reserves the operation's output-class budget from the physical
@@ -293,9 +283,9 @@ The current model lanes are:
 
 | Lane | Role |
 |---|---|
-| `fast` | Tree routing, document read/edit reasoning and finalization, and other bounded responsive reasoning |
+| `fast` | Intent decision, document read/edit reasoning and finalization, and other bounded responsive reasoning |
 | `deep` | Default lane for non-document Workflow planning, assessment, repair, and final answers |
-| `embedding` | Startup semantic graph index and embedding channel queries |
+| `embedding` | Deployed for rollback only; routing and admission no longer call it |
 | `guard` | Dedicated Qwen3Guard prompt moderation before routing or tool execution |
 | `mock` | Deterministic local development/eval behavior |
 
@@ -553,7 +543,7 @@ client is a separate direction and remains unchanged.
 
 ## State And Artifacts
 
-Typed Store repositories own sessions, messages, Agent runs, route/fusion evidence,
+Typed Store repositories own sessions, messages, Agent runs, route/decision evidence,
 Workflow state, tool/model calls, durable document records and lineage,
 approvals, schedules, endpoints, deliveries, connector bindings, inbox records,
 passive notifications and read state, connector settings, memories, evals, and
@@ -638,7 +628,7 @@ audio are not artifacts.
 Important cross-package contracts live in `internal/app`:
 
 - `MessageEnvelope`, `MessageContent`, `MessageIngressContext`, `ReturnRoute`;
-- `RouteDecision`, `IntentFusionDecision`, `IntentEnvelope`;
+- `RouteDecision`, `IntentDecision`, `IntentEnvelope`;
 - `WorkflowPlan`, `WorkflowState`, `WorkflowResult`;
 - `ToolCall`, `ToolOutcome`, `Approval`;
 - `DocumentRecord`;

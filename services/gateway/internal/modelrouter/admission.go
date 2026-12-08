@@ -176,12 +176,10 @@ func (r Router) admitEmbedding(ctx context.Context, profile config.ModelProfile,
 	return nil
 }
 
-// AdmitOwnerQuestion proves the unchanged owner text independently against
-// the mandatory Embedding and Guard requests without dispatching either model.
+// AdmitOwnerQuestion proves the unchanged owner text against the mandatory
+// Guard request without dispatching it. Routing no longer calls Embedding, so
+// its window does not limit the question.
 func (r Router) AdmitOwnerQuestion(ctx context.Context, question string) error {
-	if err := r.admitEmbedding(ctx, r.cfg.Model.Embedding, modelcapacity.OperationIntentQueryEmbedding, []string{question}); err != nil {
-		return err
-	}
 	_, err := r.admitChat(ctx, r.cfg.Model.Guard, modelcapacity.OperationGuardModeration, guardSystemPrompt, question, ChatOptions{}, 0)
 	return err
 }

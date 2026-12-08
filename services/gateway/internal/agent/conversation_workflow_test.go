@@ -74,7 +74,7 @@ func TestDualChannelRouterSelectsConversationAnswerAndFreezesQuery(t *testing.T)
 		t.Fatal(err)
 	}
 	if routing.Route.Status != app.RouteMatched || len(routing.Route.CapabilityPath) != 2 || routing.Route.CapabilityPath[1] != app.CapabilityConversationAnswer || routing.Route.Slots.Query != goal {
-		t.Fatalf("fusion conversation route did not freeze the owner question: route=%#v fusion=%+v", routing.Route, routing.Fusion)
+		t.Fatalf("fusion conversation route did not freeze the owner question: route=%#v fusion=%+v", routing.Route, routing.Decision)
 	}
 }
 
@@ -117,8 +117,8 @@ func TestConversationPublishSendsOnlyMediaToSelectedExternalEndpoint(t *testing.
 	}
 	if result.RouteDecision == nil || result.RouteDecision.Status != app.RouteMatched || result.RouteDecision.CapabilityPath[1] != app.CapabilityConversationAnswer ||
 		result.RouteDecision.Slots.Operation != app.RouteOperationPublish || result.RouteDecision.Slots.Query != "" || result.RouteDecision.Reason != "media_only_message" ||
-		result.Run.MessageContext.IntentFusion != nil || result.Run.Workflow == nil || result.Run.Workflow.Plan.ProfileRevision != 3 {
-		t.Fatalf("multipart message did not route through ordinary conversation: route=%#v fusion=%#v", result.RouteDecision, result.Run.MessageContext.IntentFusion)
+		result.Run.MessageContext.IntentDecision != nil || result.Run.Workflow == nil || result.Run.Workflow.Plan.ProfileRevision != 3 {
+		t.Fatalf("multipart message did not route through ordinary conversation: route=%#v fusion=%#v", result.RouteDecision, result.Run.MessageContext.IntentDecision)
 	}
 	if result.Run.State != "completed" || len(result.Approvals) != 0 || result.WorkflowResult == nil || result.WorkflowResult.ReturnRoute != returnRoute {
 		t.Fatalf("external media publication did not complete on the selected endpoint: %#v", result)
@@ -138,7 +138,7 @@ func TestConversationPublishSendsOnlyMediaToSelectedExternalEndpoint(t *testing.
 		}
 	}
 	if hasModelCallOperation(testListModelCalls(st, session.ID, result.Run.ID), "workflow_answer", "deep") ||
-		hasModelCallOperation(testListModelCalls(st, session.ID, result.Run.ID), "intent_tree_graph", "fast") ||
+		hasModelCallOperation(testListModelCalls(st, session.ID, result.Run.ID), "intent_decision", "fast") ||
 		!hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow.message_completed") {
 		t.Fatalf("multipart publication used a chat answer model or missed its typed completion audit: calls=%#v audit=%#v", testListModelCalls(st, session.ID, result.Run.ID), mustAgentListAudit(t, st, session.ID))
 	}
@@ -647,7 +647,7 @@ func mcpTestIngress(session app.Session, bindingID string) app.MessageIngressCon
 	}
 }
 
-func TestHandleMessagePersistsFinalTopTwoIntentFusionEvidence(t *testing.T) {
+func TestHandleMessagePersistsIntentDecisionEvidence(t *testing.T) {
 	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, nil)
 	defer closeRuntime()
 	result, err := runtime.HandleMessage(context.Background(), session.ID, "法国的首都是什么？\nMOCK_CONVERSATION_RESPONSE:巴黎。")
@@ -655,14 +655,13 @@ func TestHandleMessagePersistsFinalTopTwoIntentFusionEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, ok := testGetRun(st, result.Run.ID)
-	if !ok || stored.MessageContext == nil || stored.MessageContext.IntentFusion == nil {
-		t.Fatalf("AgentRun lost semantic fusion evidence: %#v ok=%v", stored, ok)
+	if !ok || stored.MessageContext == nil || stored.MessageContext.IntentDecision == nil {
+		t.Fatalf("AgentRun lost intent decision evidence: %#v ok=%v", stored, ok)
 	}
-	fusion := stored.MessageContext.IntentFusion
-	if fusion.SchemaVersion != app.IntentFusionDecisionSchemaVersion || fusion.GraphRevision == "" || fusion.CalibrationRevision == "" ||
-		fusion.Channels.Embedding.Status != "healthy" || fusion.Channels.Tree.Status != "healthy" ||
-		len(fusion.Candidates) != 2 || fusion.Candidates[0].CandidateID != "conversation.answer#answer" || fusion.Verdict != "clear" {
-		t.Fatalf("persisted semantic fusion evidence is incomplete: %#v", fusion)
+	decision := stored.MessageContext.IntentDecision
+	if decision.SchemaVersion != app.IntentDecisionSchemaVersion || decision.GraphRevision == "" || decision.CalibrationRevision == "" || decision.FailureCode != "" ||
+		len(decision.Candidates) != 1 || decision.Candidates[0].CandidateID != "conversation.answer#answer" || decision.Verdict != "clear" {
+		t.Fatalf("persisted intent decision evidence is incomplete: %#v", decision)
 	}
 }
 

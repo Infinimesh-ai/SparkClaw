@@ -1,7 +1,6 @@
 package semanticrouting
 
 import (
-	"math"
 	"strings"
 	"testing"
 )
@@ -29,20 +28,5 @@ func TestGraphRevisionIncludesClarificationLabels(t *testing.T) {
 	}
 	if before.Revision() == after.Revision() {
 		t.Fatal("label change retained an old graph revision")
-	}
-}
-
-func TestCalibrationRejectsUnsafeClarificationFloor(t *testing.T) {
-	for _, floor := range []float64{0, -0.01, 1.01, math.NaN(), math.Inf(1), DefaultCalibration().AmbiguousMinimum + 0.01} {
-		calibration := DefaultCalibration()
-		calibration.ClarifyFloor = floor
-		if err := calibration.Validate(); err == nil {
-			t.Fatalf("accepted clarification floor %v", floor)
-		}
-	}
-	calibration := DefaultCalibration()
-	calibration.ClarifyFloor = calibration.AmbiguousMinimum
-	if err := calibration.Validate(); err != nil {
-		t.Fatal(err)
 	}
 }

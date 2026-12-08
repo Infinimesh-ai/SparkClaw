@@ -155,3 +155,60 @@ func isDeliveryResidual(value string) bool {
 	return valid[0]
 }
 func asciiLetter(b byte) bool { return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' }
+
+// foldSplitQuote treats Chinese curly double quotes and the ASCII double
+// quote as one character. Models often escape “…” as \"…\" inside a JSON
+// string; the folding is a character equivalence, not a semantic loosening.
+func foldSplitQuote(r rune) rune {
+	if r == '“' || r == '”' {
+		return '"'
+	}
+	return r
+}
+
+// restoreSplitQuotes rewrites each span that is not a verbatim substring of
+// the owner text but matches it once quotes are folded, taking the span from
+// the original characters. A span whose folded form maps to more than one
+// distinct original text is left unchanged, so validation still rejects it.
+func restoreSplitQuotes(text string, s requestSplit) requestSplit {
+	var folded strings.Builder
+	offsets := make([]int, 0, len(text)+1) // folded byte -> original byte
+	for at, r := range text {
+		before := folded.Len()
+		folded.WriteRune(foldSplitQuote(r))
+		for range folded.Len() - before {
+			offsets = append(offsets, at)
+		}
+	}
+	offsets = append(offsets, len(text))
+	foldedText := folded.String()
+	restore := func(span string) string {
+		if span == "" || strings.Contains(text, span) {
+			return span
+		}
+		foldedSpan := strings.Map(foldSplitQuote, span)
+		original := ""
+		for start := 0; start <= len(foldedText)-len(foldedSpan); {
+			offset := strings.Index(foldedText[start:], foldedSpan)
+			if offset < 0 {
+				break
+			}
+			at := start + offset
+			candidate := text[offsets[at]:offsets[at+len(foldedSpan)]]
+			if original != "" && candidate != original {
+				return span
+			}
+			original = candidate
+			start = at + 1
+		}
+		if original == "" {
+			return span
+		}
+		return original
+	}
+	s.BusinessSpan = restore(s.BusinessSpan)
+	s.ObjectSpan = restore(s.ObjectSpan)
+	s.ProviderSpan = restore(s.ProviderSpan)
+	s.RecipientSpan = restore(s.RecipientSpan)
+	return s
+}

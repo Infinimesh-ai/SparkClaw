@@ -26,7 +26,7 @@ the same boundaries without changing the fixed history selection counts.
 | Effective input | `context_tokens - output_class_budget`; no duplicate profile input ceiling or profile-wide output ceiling |
 | Invalid configuration | Missing, zero, negative, unknown, incomplete, or illegally related capacity fails selected-profile loading |
 | Capacity fallback | Never repair capacity with Go defaults, legacy constants, environment defaults, provider defaults, or another class |
-| Owner question | Check the unchanged text independently against Guard and Embedding; reject before history, routing, Workflow, or tools when either cannot admit it |
+| Owner question | Check the unchanged text against Guard; reject before history, routing, Workflow, or tools when it cannot be admitted. Since the 2026-12 direct intent decision, routing no longer calls Embedding and its window no longer limits the question |
 | Semantic compression | Agent decides `full -> compact -> drop`; Router never truncates or rewrites prompt content |
 | Final boundary | Router counts the complete rendered request and rejects it before provider dispatch when it cannot fit |
 | Output completion | Preserve `finish_reason`; `length` is incomplete and cannot complete a run |
@@ -36,7 +36,7 @@ the same boundaries without changing the fixed history selection counts.
 
 ## 2. Scope And Non-Goals
 
-This design applies to Fast and Deep chat, Tree scoring and repair, Workflow
+This design applies to Fast and Deep chat, the intent decision, Workflow
 model steps, operation selection, conversation and final answers, direct chat,
 Guard, Embedding, and Fast image-understanding requests. A model-backed adapter
 outside Model Router, such as OCR, may consume the same selected capacity
@@ -117,7 +117,7 @@ and current model ability:
 | Class | Representative work |
 |---|---|
 | `guard` | Compact Guard classification |
-| `compact_structured` | Verbatim request splits, Tree candidate scores and bounded selection JSON |
+| `compact_structured` | Verbatim request splits, the intent decision and bounded selection JSON |
 | `workflow_structured` | Workflow action/final envelopes and generated tool arguments |
 | `answer` | Conversation, direct-chat, and completed-workflow user answers |
 | `vision_structured` | Fast image inspection and document-image semantic extraction |
@@ -128,10 +128,12 @@ Evaluation exercises representative worst cases for each class and confirms
 that the chosen ceiling supports the current model capability. It does not
 search for a unique minimum for every operation.
 
-The conversation-context extension registers `intent.request_split` and
-`intent.request_split_repair` on Fast with `compact_structured`; they do not add
-an output class or per-call output-budget override. Their complete strict schema
-and admitted prompt are counted through the same Router path as Tree.
+The conversation-context extension registers `intent.request_split` on Fast
+with `compact_structured`, and the direct intent decision registers
+`intent.decision` the same way; neither adds an output class or per-call
+output-budget override. Their complete strict schema and admitted prompt are
+counted through the same Router path. The split repair, Tree scoring and Tree
+repair operations were removed with the direct decision.
 
 The typed operation registry conceptually contains:
 
@@ -229,25 +231,22 @@ class.
 ## 7. Owner-Question Admission
 
 After Message Plane normalization and persistence of the inbound message/run
-boundary, but before history acquisition, Guard, Embedding, Tree, Workflow,
-resume execution, or tools, Runtime checks the unchanged owner-authored text.
-
-Guard and Embedding use different tokenizers, so their token counts are never
-compared or combined. Runtime proves both independently:
+boundary, but before history acquisition, Guard, routing, Workflow,
+resume execution, or tools, Runtime checks the unchanged owner-authored text
+against Guard. (Before the direct intent decision it was also checked against
+the Embedding window; routing no longer calls Embedding.)
 
 ```text
-embedding_count(owner_question) <= embedding_context_tokens
-
 guard_count(guard_system_prompt, owner_question)
   + output_budgets[guard]
   <= guard_context_tokens
 ```
 
-Tree is protected later by whole-request admission because its graph, schema,
+The intent decision is protected later by whole-request admission because its graph, schema,
 resources, and history are not part of the early question check.
 
 An oversized question produces `owner_question_too_long`, makes zero history,
-Guard, Embedding, Tree, Workflow-model, or tool calls, and persists one stable
+Guard, routing, Workflow-model, or tool calls, and persists one stable
 safe result:
 
 ```text
@@ -362,7 +361,7 @@ Implementation is accepted only when:
   class, or another lane to repair invalid configuration;
 - invalid selected-profile capacity fails before Router construction;
 - CI validates all executable profiles and their class-promotion evidence;
-- owner-question checks are independent across Guard and Embedding tokenizers;
+- the owner-question check uses the Guard tokenizer only;
 - an oversized owner question causes no history or execution calls and is never
   truncated;
 - every Router entry point rejects a rendered request that cannot fit before

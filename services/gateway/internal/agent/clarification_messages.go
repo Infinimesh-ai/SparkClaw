@@ -94,24 +94,18 @@ var routingFailureMessages = map[string]ownerFailureMessage{
 	"email_unsupported_here": {class: failureUnsupported,
 		zh: "当前入口不支持处理邮件。",
 		en: "Email is not supported from this entry point."},
+	// The routing model found no capability that can serve the request.
+	"model_no_route": {class: failureUnsupported,
+		zh:      "目前不支持处理这类请求。",
+		en:      "This kind of request is not supported yet.",
+		timerZH: "这条定时任务的内容目前不支持处理，请修改任务后再试。",
+		timerEN: "The scheduled request is not supported yet. Please revise the schedule."},
 
 	// Unavailable: the capability exists but cannot run right now. A model
 	// outage says so directly rather than naming the pipeline stage it hit.
 	"model_unavailable": {class: failureUnavailable,
 		zh: "模型暂时不可用，请稍后重试。",
 		en: "The model is temporarily unavailable. Please try again later."},
-	"semantic_channels_unavailable": {class: failureUnavailable,
-		zh: "模型暂时不可用，请稍后重试。",
-		en: "The model is temporarily unavailable. Please try again later."},
-	"semantic_degraded_uncertain": {class: failureUnavailable,
-		zh: "模型暂时不可用，无法确定如何处理这条请求，请稍后重试。",
-		en: "The model is temporarily unavailable, so this request cannot be understood reliably. Please try again later."},
-	"mutation_requires_healthy_semantic_pipeline": {class: failureUnavailable,
-		zh: "模型暂时不可用，为避免误操作，暂不执行会修改内容的操作，请稍后重试。",
-		en: "The model is temporarily unavailable, so actions that change content are paused to avoid mistakes. Please try again later."},
-	"external_delivery_requires_healthy_semantic_pipeline": {class: failureUnavailable,
-		zh: "模型暂时不可用，为避免发错，暂不执行发送，请稍后重试。",
-		en: "The model is temporarily unavailable, so sending is paused to avoid mistakes. Please try again later."},
 	"routing_failed": {class: failureUnavailable,
 		zh: "暂时无法处理这条请求，请稍后重试。",
 		en: "This request cannot be processed right now. Please try again later."},
@@ -147,11 +141,6 @@ var routingFailureMessages = map[string]ownerFailureMessage{
 		en: "The webmail page has changed, so it cannot be operated automatically for now; the adapter needs an update."},
 
 	// Needs input: the owner can unblock the request.
-	"semantic_coverage_low": {class: failureNeedsInput,
-		zh:      "我不确定你希望如何处理，请再说明一下你的需求。",
-		en:      "I am not sure how you would like me to proceed. Please clarify your request.",
-		timerZH: "这条定时任务的内容无法确定如何执行，请修改任务后再试。",
-		timerEN: "The scheduled request could not be understood. Please revise the schedule."},
 	"explicit_localmind_assignment_required": {class: failureNeedsInput,
 		zh: "我不确定你希望如何处理。如果要交给 LocalMind，请在请求里明确写出 LocalMind。",
 		en: "I am not sure how you would like me to proceed. To hand this to LocalMind, please name LocalMind explicitly in your request."},

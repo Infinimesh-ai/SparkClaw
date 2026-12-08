@@ -14,11 +14,11 @@ import (
 
 var intentRoutingHeldoutPath = filepath.Join("..", "..", "..", "..", "eval", "golden", "intent-routing-heldout.json")
 
-// Style bounds for registered routing semantics. Embedding evidence is the
-// mean of the best few positive examples, so a variant with many more
-// examples than its neighbours wins more often by coverage alone; keeping the
-// counts in one band removes that bias. Tree descriptions say what a variant
-// does and needs; distinctions from neighbours live in boundaries.
+// Style bounds for registered routing semantics. Positive examples are
+// projected to the intent decision, so a variant with many more examples than
+// its neighbours crowds the projection; keeping the counts in one band keeps
+// the candidates comparable. Semantic boundaries (TreeDescription) say what a
+// variant does and needs; distinctions from neighbours live in boundaries.
 const (
 	routingMinPositives       = 6
 	routingMaxPositives       = 10
@@ -69,7 +69,7 @@ func TestRoutingSemanticsStyle(t *testing.T) {
 	}
 	for _, candidate := range graph.Candidates() {
 		if n := len(candidate.EmbedTexts); n < routingMinPositives || n > routingMaxPositives {
-			t.Errorf("%s has %d embedding examples, want %d-%d", candidate.ID, n, routingMinPositives, routingMaxPositives)
+			t.Errorf("%s has %d positive examples, want %d-%d", candidate.ID, n, routingMinPositives, routingMaxPositives)
 		}
 		if n := len(candidate.HardNegatives); n < routingMinNegatives || n > routingMaxNegatives {
 			t.Errorf("%s has %d hard negatives, want %d-%d", candidate.ID, n, routingMinNegatives, routingMaxNegatives)
@@ -102,7 +102,7 @@ func TestIntentRoutingHeldoutIsValidAndDisjoint(t *testing.T) {
 		t.Fatalf("unexpected held-out corpus header: %q with %d cases", corpus.SchemaVersion, len(corpus.Cases))
 	}
 	examples := make(map[string]string)
-	for _, entry := range graph.EmbeddingCorpus() {
+	for _, entry := range routingExampleTexts(graph) {
 		examples[normalizeRoutingText(entry.Text)] = entry.CandidateID
 	}
 	perCandidate := make(map[string]int)

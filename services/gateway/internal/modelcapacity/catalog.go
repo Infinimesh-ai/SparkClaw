@@ -33,32 +33,30 @@ const (
 type Operation string
 
 const (
-	OperationGuardModeration          Operation = "guard.moderation"
-	OperationIntentCatalogEmbedding   Operation = "intent.catalog_embedding"
-	OperationIntentQueryEmbedding     Operation = "intent.query_embedding"
-	OperationIntentTreeScore          Operation = "intent.tree_score"
-	OperationIntentTreeRepair         Operation = "intent.tree_repair"
-	OperationIntentRequestSplit       Operation = "intent.request_split"
-	OperationIntentRequestSplitRepair Operation = "intent.request_split_repair"
-	OperationIntentLocationExtract    Operation = "intent.location_extract"
-	OperationWorkflowStep             Operation = "workflow.step"
-	OperationWorkflowDecision         Operation = "workflow.decision"
-	OperationConversationAnswer       Operation = "conversation.answer"
-	OperationWorkflowFinalAnswer      Operation = "workflow.final_answer"
-	OperationDirectChat               Operation = "gateway.direct_chat"
-	OperationImageInspect             Operation = "image.inspect"
-	OperationDocumentImageEnrich      Operation = "document.image_enrichment"
-	OperationPPTXVisualAssessment     Operation = "pptx.visual_assessment"
-	OperationPPTXVisualRepairPlan     Operation = "pptx.visual_repair_plan"
-	OperationDocumentOCR              Operation = "document.ocr"
-	OperationDocumentSectionSummary   Operation = "document.section_summary"
-	OperationEmailAnalysis            Operation = "email.analysis"
-	OperationMedicineRecognize        Operation = "medicine.recognize"
-	OperationMedicineParse            Operation = "medicine.parse"
-	OperationMedicineEditPlan         Operation = "medicine.edit_plan"
-	OperationMCDOrderIntent           Operation = "mcd.order_intent"
-	OperationMCDOrderRank             Operation = "mcd.order_rank"
-	OperationMedicineInfoSource       Operation = "medicine.info_source"
+	OperationGuardModeration        Operation = "guard.moderation"
+	OperationIntentCatalogEmbedding Operation = "intent.catalog_embedding"
+	OperationIntentQueryEmbedding   Operation = "intent.query_embedding"
+	OperationIntentDecision         Operation = "intent.decision"
+	OperationIntentRequestSplit     Operation = "intent.request_split"
+	OperationIntentLocationExtract  Operation = "intent.location_extract"
+	OperationWorkflowStep           Operation = "workflow.step"
+	OperationWorkflowDecision       Operation = "workflow.decision"
+	OperationConversationAnswer     Operation = "conversation.answer"
+	OperationWorkflowFinalAnswer    Operation = "workflow.final_answer"
+	OperationDirectChat             Operation = "gateway.direct_chat"
+	OperationImageInspect           Operation = "image.inspect"
+	OperationDocumentImageEnrich    Operation = "document.image_enrichment"
+	OperationPPTXVisualAssessment   Operation = "pptx.visual_assessment"
+	OperationPPTXVisualRepairPlan   Operation = "pptx.visual_repair_plan"
+	OperationDocumentOCR            Operation = "document.ocr"
+	OperationDocumentSectionSummary Operation = "document.section_summary"
+	OperationEmailAnalysis          Operation = "email.analysis"
+	OperationMedicineRecognize      Operation = "medicine.recognize"
+	OperationMedicineParse          Operation = "medicine.parse"
+	OperationMedicineEditPlan       Operation = "medicine.edit_plan"
+	OperationMCDOrderIntent         Operation = "mcd.order_intent"
+	OperationMCDOrderRank           Operation = "mcd.order_rank"
+	OperationMedicineInfoSource     Operation = "medicine.info_source"
 )
 
 type OperationSpec struct {
@@ -72,10 +70,8 @@ var operationSpecs = []OperationSpec{
 	{Operation: OperationGuardModeration, OutputClass: OutputGuard, AllowedLanes: []Lane{LaneGuard}, Generates: true},
 	{Operation: OperationIntentCatalogEmbedding, AllowedLanes: []Lane{LaneEmbedding}},
 	{Operation: OperationIntentQueryEmbedding, AllowedLanes: []Lane{LaneEmbedding}},
-	{Operation: OperationIntentTreeScore, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
-	{Operation: OperationIntentTreeRepair, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
+	{Operation: OperationIntentDecision, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationIntentRequestSplit, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
-	{Operation: OperationIntentRequestSplitRepair, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationIntentLocationExtract, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationWorkflowStep, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast, LaneDeep}, Generates: true},
 	{Operation: OperationWorkflowDecision, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast, LaneDeep}, Generates: true},

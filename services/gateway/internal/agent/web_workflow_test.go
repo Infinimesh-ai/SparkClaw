@@ -45,7 +45,7 @@ func TestFusionRouterMapsCurrentInternetFactsToOneSearchLeaf(t *testing.T) {
 		}
 		if routing.Route.Status != app.RouteMatched || len(routing.Route.CapabilityPath) != 2 || routing.Route.CapabilityPath[1] != app.CapabilityBrowserInternetSearch ||
 			routing.Route.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, currentSearchDateForTimezone(time.Now(), "")) || routing.Route.Slots.FactScope != app.RouteFactScopeCurrentInternet {
-			t.Fatalf("current fact did not normalize to browser.internet_search: goal=%q route=%#v fusion=%+v", goal, routing.Route, routing.Fusion)
+			t.Fatalf("current fact did not normalize to browser.internet_search: goal=%q route=%#v fusion=%+v", goal, routing.Route, routing.Decision)
 		}
 		resolved, err := runtime.profiles.Resolve(runtime.capabilities, routing.Route, "turn")
 		if err != nil || resolved.Profile.ID() != app.WorkflowBrowserInternetSearch {
@@ -1341,12 +1341,11 @@ func assertWorkflowClosure(t *testing.T, result Result, st *store.MemoryStore, s
 		}
 	}
 	modelCalls := testListModelCalls(st, sessionID, result.Run.ID)
-	if !hasModelCallOperation(modelCalls, "intent_embedding", "embedding") ||
-		!hasModelCallOperation(modelCalls, "intent_tree_graph", "fast") {
-		t.Fatalf("matched workflow was not selected by semantic fusion: %#v", modelCalls)
+	if !hasModelCallOperation(modelCalls, "intent_decision", "fast") {
+		t.Fatalf("matched workflow was not selected by the routing decision: %#v", modelCalls)
 	}
-	if hasModelCallOperation(modelCalls, "intent_rerank", "reranker") {
-		t.Fatalf("semantic fusion unexpectedly called the removed reranker: %#v", modelCalls)
+	if hasModelCallOperation(modelCalls, "intent_embedding", "embedding") || hasModelCallOperation(modelCalls, "intent_tree_graph", "fast") {
+		t.Fatalf("routing still called the removed Embedding or Tree channel: %#v", modelCalls)
 	}
 	foundWorkflowStep := false
 	wantWorkflowLane := workflowModelLaneForProfile(workflowID)

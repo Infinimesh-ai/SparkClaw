@@ -28,54 +28,37 @@ func (r Runtime) splitIntentRequest(ctx context.Context, sessionID, runID, owner
 	defer cancel()
 	options := requestSplitChatOptions()
 	system := requestSplitSystem()
-	var raw string
-	var failure error
-	var external *requestSplit
-	for attempt := 0; attempt < 2; attempt++ {
-		op := modelcapacity.OperationIntentRequestSplit
-		if attempt == 1 {
-			op = modelcapacity.OperationIntentRequestSplitRepair
-		}
-		repairError := ""
-		if failure != nil {
-			repairError = failure.Error()
-		}
-		admission, err := r.admitTreePrompt(callCtx, op, system, ownerText, source, "", promptContext, repairError, raw, options)
-		if err != nil {
-			r.auditTreePromptAdmissionFailure(ctx, sessionID, runID, op, err)
-			return requestSplit{}, err
-		}
-		r.auditTreePromptCompression(ctx, sessionID, runID, op, admission)
-		started := time.Now().UTC()
-		chat, callErr := r.models.ChatWithProfileOptions(callCtx, op, "fast", admission.System, admission.User, options)
-		completed := time.Now().UTC()
-		recordType := "intent_request_split"
-		if attempt == 1 {
-			recordType = "intent_request_split_repair"
-		}
-		if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, runID, recordType, chat, callErr, started, completed)); saveErr != nil {
-			slog.Warn("intent split model call unavailable", "run_id", runID, "code", store.StoreErrorCodeOf(saveErr))
-		}
-		if callErr != nil {
-			return requestSplit{}, callErr
-		}
-		raw = chat.Content
-		result, err := parseRequestSplit(raw)
-		if err == nil && result.DeliveryMode == "explicit_external" {
-			copy := result
-			external = &copy
-		}
-		if err == nil {
-			err = validateRequestSplit(ownerText, result, externalMCP)
-		}
-		if err == nil {
-			return result, nil
-		}
-		failure = err
+	// One call only: a repair round returned the same invalid split in every
+	// measured failure. A split that fails validation lets the whole request
+	// enter routing, except an external send, which is kept whole or clarified.
+	op := modelcapacity.OperationIntentRequestSplit
+	admission, err := r.admitTreePrompt(callCtx, op, system, ownerText, source, "", promptContext, options)
+	if err != nil {
+		r.auditTreePromptAdmissionFailure(ctx, sessionID, runID, op, err)
+		return requestSplit{}, err
 	}
-	if external == nil {
+	r.auditTreePromptCompression(ctx, sessionID, runID, op, admission)
+	started := time.Now().UTC()
+	chat, callErr := r.models.ChatWithProfileOptions(callCtx, op, "fast", admission.System, admission.User, options)
+	completed := time.Now().UTC()
+	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, runID, "intent_request_split", chat, callErr, started, completed)); saveErr != nil {
+		slog.Warn("intent split model call unavailable", "run_id", runID, "code", store.StoreErrorCodeOf(saveErr))
+	}
+	if callErr != nil {
+		return requestSplit{}, callErr
+	}
+	result, failure := parseRequestSplit(chat.Content)
+	if failure != nil {
 		return requestSplit{}, failure
 	}
+	result = restoreSplitQuotes(ownerText, result)
+	if failure = validateRequestSplit(ownerText, result, externalMCP); failure == nil {
+		return result, nil
+	}
+	if result.DeliveryMode != "explicit_external" {
+		return requestSplit{}, failure
+	}
+	external := &result
 	if joined, ok := joinedBusinessExternalSplit(ownerText, *external); ok {
 		r.addAudit(ctx, app.AuditEvent{
 			SessionID: sessionID, RunID: runID, Actor: "semantic-router", Type: "intent.request_split.joined_business",

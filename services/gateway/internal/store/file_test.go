@@ -467,14 +467,10 @@ func TestFileStorePersistsWorkflowStateAndToolBinding(t *testing.T) {
 		ModelLane: "fast",
 		Risk:      app.RiskRead,
 		MessageContext: &app.MessageRunContext{
-			IntentFusion: &app.IntentFusionDecision{
-				SchemaVersion: app.IntentFusionDecisionSchemaVersion, GraphRevision: "graph.v1", CalibrationRevision: "calibration.v1",
-				Channels: app.IntentFusionChannels{
-					Embedding: app.IntentFusionChannel{Status: "healthy", Model: "embedding@test"},
-					Tree:      app.IntentFusionChannel{Status: "healthy", Model: "fast@test"},
-				},
-				Candidates: []app.IntentFusionCandidate{{CandidateID: "browser.weather#read", CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserWeather}, FusionScore: 0.91}},
-				Verdict:    "clear", Confidence: 0.91, Margin: 0.4, ReasonCode: "top_candidate_clear",
+			IntentDecision: &app.IntentDecision{
+				SchemaVersion: app.IntentDecisionSchemaVersion, GraphRevision: "graph.v1", CalibrationRevision: "calibration.v1", Model: "fast@test",
+				Candidates: []app.IntentDecisionCandidate{{CandidateID: "browser.weather#read", CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserWeather}}},
+				Verdict:    "clear", ReasonCode: "model_route",
 			},
 		},
 		Workflow: &app.WorkflowState{
@@ -531,9 +527,9 @@ func TestFileStorePersistsWorkflowStateAndToolBinding(t *testing.T) {
 	if !ok || gotRun.Workflow == nil || gotRun.MessageContext == nil {
 		t.Fatalf("workflow state did not reload: %#v ok=%v", gotRun, ok)
 	}
-	if gotRun.MessageContext.IntentFusion == nil || gotRun.MessageContext.IntentFusion.GraphRevision != "graph.v1" ||
-		len(gotRun.MessageContext.IntentFusion.Candidates) != 1 || gotRun.MessageContext.IntentFusion.Candidates[0].CandidateID != "browser.weather#read" {
-		t.Fatalf("intent fusion evidence did not reload: %#v", gotRun.MessageContext.IntentFusion)
+	if gotRun.MessageContext.IntentDecision == nil || gotRun.MessageContext.IntentDecision.GraphRevision != "graph.v1" ||
+		len(gotRun.MessageContext.IntentDecision.Candidates) != 1 || gotRun.MessageContext.IntentDecision.Candidates[0].CandidateID != "browser.weather#read" {
+		t.Fatalf("intent decision evidence did not reload: %#v", gotRun.MessageContext.IntentDecision)
 	}
 	gotNode := gotRun.Workflow.Nodes["research"]
 	if gotRun.Workflow.PlanDigest != "sha256:test-plan" || gotNode.ScopeRevision != 2 ||

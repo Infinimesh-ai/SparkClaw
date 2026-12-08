@@ -14,9 +14,9 @@ import (
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
@@ -88,8 +88,7 @@ func TestRoutingFailureSeparatesUnsupportedUnavailableAndNeedsInput(t *testing.T
 		{app.RouteBlocked, "publication_unavailable", failureUnsupported},
 		{app.RouteBlocked, "pptx_edit_target_unsupported", failureUnsupported},
 		{app.RouteBlocked, "email_operation_unsupported: Unsupported email operation", failureUnsupported},
-		{app.RouteBlocked, "semantic_channels_unavailable", failureUnavailable},
-		{app.RouteBlocked, "mutation_requires_healthy_semantic_pipeline", failureUnavailable},
+		{app.RouteBlocked, "model_unavailable", failureUnavailable},
 		{app.RouteBlocked, "routing_failed: semantic intent router is unavailable", failureUnavailable},
 		{app.RouteBlocked, "delivery_endpoint_unavailable: the requested external delivery endpoint is unavailable", failureUnavailable},
 		{app.RouteBlocked, "email_provider_unavailable: provider offline", failureUnavailable},
@@ -99,7 +98,7 @@ func TestRoutingFailureSeparatesUnsupportedUnavailableAndNeedsInput(t *testing.T
 		{app.RouteClarify, "delivery_recipient_ambiguous: external delivery recipient matches more than one account or chat", failureNeedsInput},
 		{app.RouteBlocked, "email_login_required: login page shown", failureNeedsInput},
 		{app.RouteBlocked, "document_path_unavailable: document path is unavailable", failureNeedsInput},
-		{app.RouteUnmatched, "semantic_coverage_low", failureNeedsInput},
+		{app.RouteUnmatched, "model_no_route", failureUnsupported},
 		{app.RouteUnmatched, "explicit_localmind_assignment_required", failureNeedsInput},
 		{app.RouteClarify, "an unmapped clarification", failureNeedsInput},
 	} {
@@ -116,11 +115,11 @@ func TestRoutingFailureSeparatesUnsupportedUnavailableAndNeedsInput(t *testing.T
 }
 
 func TestRoutingFailureTimerWording(t *testing.T) {
-	low := routingFailure(app.RouteDecision{Status: app.RouteUnmatched, Reason: "semantic_coverage_low"})
-	if got := low.text(true, true); got != "这条定时任务的内容无法确定如何执行，请修改任务后再试。" {
-		t.Fatalf("timer semantic_coverage_low = %q", got)
+	low := routingFailure(app.RouteDecision{Status: app.RouteUnmatched, Reason: "model_no_route"})
+	if got := low.text(true, true); got != "这条定时任务的内容目前不支持处理，请修改任务后再试。" {
+		t.Fatalf("timer model_no_route = %q", got)
 	}
-	outage := routingFailure(app.RouteDecision{Status: app.RouteBlocked, Reason: "semantic_channels_unavailable"})
+	outage := routingFailure(app.RouteDecision{Status: app.RouteBlocked, Reason: "model_unavailable"})
 	if got := outage.text(true, true); got != "这条定时任务未能执行：模型暂时不可用，请稍后重试。" {
 		t.Fatalf("timer outage must keep its own cause, got %q", got)
 	}
@@ -252,8 +251,9 @@ func TestOwnerQuestionAdmissionOutageSaysTheModelIsUnavailable(t *testing.T) {
 	runtime := NewRuntime(st, toolhub.New(cfg, st), policy.New(cfg), modelrouter.New(cfg), nil)
 	unavailable := cfg
 	unavailable.Model.Mock = false
-	unavailable.Model.Embedding.BaseURL = tokenizer.URL
-	unavailable.Model.Embedding.ContextTokens = 32
+	unavailable.Model.Guard.BaseURL = tokenizer.URL
+	unavailable.Model.Guard.ContextTokens = 64
+	unavailable.Model.Guard.OutputBudgets = map[modelcapacity.OutputBudgetClass]int{modelcapacity.OutputGuard: 16}
 	runtime.models = modelrouter.New(unavailable)
 
 	result, err := runtime.HandleMessage(t.Context(), session.ID, strings.Repeat("一个需要计数的问题", 20))
@@ -282,22 +282,13 @@ func TestModelOutagesOverrideTheStageFailure(t *testing.T) {
 	if got := routingFailureReason(errors.New("catalog mismatch")); routeReasonCode(got) != "routing_failed" {
 		t.Fatalf("routing failure reason = %q", got)
 	}
-	for _, reason := range []string{"model_unavailable", "semantic_channels_unavailable", "semantic_degraded_uncertain", "mutation_requires_healthy_semantic_pipeline"} {
+	for _, reason := range []string{"model_unavailable"} {
 		if zh := routingFailureMessages[reason].zh; !strings.HasPrefix(zh, "模型暂时不可用") {
 			t.Fatalf("%s does not say the model is unavailable: %q", reason, zh)
 		}
 	}
 	if got := ownerWorkflowFailureMessage(workflowFailureModelUnavailable, app.AgentRun{}, "你好"); !strings.HasPrefix(got, "模型暂时不可用") {
 		t.Fatalf("workflow model outage = %q", got)
-	}
-}
-
-func TestDegradedUnclearVerdictBlamesTheModel(t *testing.T) {
-	if got := degradedUncertainReason(semanticrouting.Decision{Degraded: true, ReasonCode: "semantic_coverage_low"}); got != "semantic_degraded_uncertain" {
-		t.Fatalf("degraded low verdict reason = %q", got)
-	}
-	if got := degradedUncertainReason(semanticrouting.Decision{ReasonCode: "top_candidates_compete"}); got != "top_candidates_compete" {
-		t.Fatalf("healthy ambiguous verdict reason = %q", got)
 	}
 }
 

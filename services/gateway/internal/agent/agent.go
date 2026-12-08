@@ -1497,6 +1497,10 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 	if pptxStop || err != nil {
 		return call, nil, call.ObservationSummary, err
 	}
+	if decision.RequiresApproval && r.workflowIterationApprovalGranted(ctx, sessionID, runID, plan) {
+		// One owner approval already covers the whole frozen item list.
+		decision.RequiresApproval = false
+	}
 	if decision.RequiresApproval {
 		if err := validateApprovalArgumentPersistence(def, toolhub.PPTXPublicArguments(plan.Args)); err != nil {
 			call.Status = app.ToolCallStatusBlocked
@@ -1530,6 +1534,9 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 
 		}
 		approvalSummary := r.approvalSummaryForPlan(ctx, runID, plan.Name, toolhub.PPTXPublicArguments(plan.Args))
+		if listSummary := r.workflowIterationApprovalListSummary(ctx, runID, plan); listSummary != "" {
+			approvalSummary = strings.TrimSpace(approvalSummary + " " + listSummary)
+		}
 		if pptxVisualWarning != "" {
 			approvalSummary += " " + pptxVisualWarning
 		}
@@ -1558,6 +1565,9 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		}
 		if approval, err = r.saveApproval(ctx, approval); err != nil {
 			return call, nil, call.ObservationSummary, fmt.Errorf("persist tool approval: %w", err)
+		}
+		if err := r.recordWorkflowIterationApproval(ctx, runID, plan, approval); err != nil {
+			return call, nil, call.ObservationSummary, fmt.Errorf("persist iteration approval: %w", err)
 		}
 		return call, &approval, call.ObservationSummary, nil
 	}

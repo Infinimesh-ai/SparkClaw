@@ -70,6 +70,7 @@ type ToolHub struct {
 	connectorGate         func(ownerID, channel string) bool
 	emailSender           EmailSender
 	emailReader           EmailReader
+	emailLister           EmailLister
 }
 
 type EmailReader interface {

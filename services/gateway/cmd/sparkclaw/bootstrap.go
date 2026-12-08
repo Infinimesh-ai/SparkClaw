@@ -106,6 +106,7 @@ func newGatewayServices(
 	}
 	tools.WithEmailSender(emailController)
 	tools.WithEmailReader(emailController)
+	tools.WithEmailLister(emailManagement)
 	tools.WithAIChatExporter(&aichatexport.Exporter{Controller: browserControl})
 	runtime = runtime.WithEmailAdmission(emailController)
 	endpoints := messagecontrol.NewEndpointRegistry(st)

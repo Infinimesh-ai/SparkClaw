@@ -9,17 +9,18 @@ import (
 type browserWeatherProfile struct{}
 
 func (browserWeatherProfile) ID() app.WorkflowID           { return app.WorkflowBrowserWeather }
-func (browserWeatherProfile) Revision() int                { return 3 }
+func (browserWeatherProfile) Revision() int                { return 4 }
 func (browserWeatherProfile) Capability() app.CapabilityID { return app.CapabilityBrowserWeather }
 func (browserWeatherProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
-		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "查询指定地点的天气", EN: "Check the weather for one location"},
+		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "查询指定地点的天气", EN: "Check the weather for named locations"},
 		Route: workflowRouteTemplate{Operation: app.RouteOperationRead, FactScope: app.RouteFactScopeWeatherSnapshot},
 		EmbedTexts: []string{
 			"上海今天的天气怎么样", "杭州明天会下雨吗", "Show me the weather in London", "北京未来三天的天气预报",
 			"成都现在多少度", "出门要不要带伞，地点是深圳", "武汉这周末天气好吗", "青岛今天风大不大",
+			"北京、上海和广州明天的天气", "Weather in Paris and Rome tomorrow",
 		},
-		TreeDescription: "Return one weather card with current conditions or a short forecast for exactly one named place, through Info.",
+		TreeDescription: "Return weather cards with current conditions or a short forecast for the places named in the request (one card per place, up to five), through Info.",
 		HardNegatives: []string{
 			"比较北京和上海的天气", "查询台风天气预警", "查一下空气质量", "一分钟后查询上海天气", "解释天气是怎么形成的",
 		},
@@ -66,7 +67,7 @@ func (p browserWeatherProfile) Resolve(route app.RouteDecision, sourceTurnID str
 		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence, ResultProjection: app.WorkflowResultOutputsOnly,
 		Nodes: []app.WorkflowNode{{
 			ID: nodeID, InitialStage: "lookup_weather",
-			Goal: app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Read normalized Info weather data and render one weather card", Completion: app.CompletionEvidence},
+			Goal: app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Read normalized Info weather data and render one weather card per grounded location", Completion: app.CompletionEvidence},
 			InitialScope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{
 				Name: app.ToolCapabilityInfoQuestion, Qualifiers: map[string]string{app.CapabilityQualifierProvider: app.CapabilityProviderInfo},
 			}}},
@@ -78,6 +79,12 @@ func (p browserWeatherProfile) Resolve(route app.RouteDecision, sourceTurnID str
 				{Capability: app.ToolCapabilityWeatherRender, Argument: "weather_payload_ref", ResourceKind: "weather_payload", Source: app.ArgumentBindingOutcomeRef},
 			},
 			AllowedRisks: []app.RiskLevel{app.RiskRead, app.RiskDraft}, MaxAttempts: 3,
+			// One card per grounded location. Info retries its own requests, so a
+			// failed place is reported at once while the others still render.
+			Repeat: &app.NodeRepeat{
+				Source: app.NodeRepeatRouteTargets, Capability: app.ToolCapabilityInfoQuestion, Argument: "location",
+				MaxItems: 5,
+			},
 		}},
 	}, nil
 }

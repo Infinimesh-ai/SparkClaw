@@ -529,3 +529,19 @@ type EmailOwnerStatus struct {
 const EmailConcernNone = "none"
 
 const EmailJobPriorityHistory = "history"
+
+// EmailListItem is one synchronized mail as the email.list tool projects it:
+// headers only, never the body or a verification code.
+type EmailListItem struct {
+	ID        string `json:"id"`
+	MailboxID string `json:"mailbox_id"`
+	Direction string `json:"direction"`
+	From      string `json:"from"`
+	Subject   string `json:"subject"`
+	ArrivedAt string `json:"arrived_at"`
+}
+
+type EmailListPage struct {
+	Messages   []EmailListItem `json:"messages"`
+	NextCursor string          `json:"next_cursor,omitempty"`
+}

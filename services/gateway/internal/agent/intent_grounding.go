@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -188,6 +189,49 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 				Facts: map[string]string{"browser_target_source": "owner_named_public_target"},
 			})
 		}
+		if multi, ok := groundedMultiTargets(node.Route.MaxTargets, candidate.Route.Operation, compatible); ok {
+			// Several grounded targets of one kind: the workflow iterates them
+			// in the owner's order. Every target was grounded verbatim, and
+			// each document passes the same preflight as a single one.
+			for index := range multi {
+				if multi[index].Kind != "workspace_path" {
+					continue
+				}
+				checked, failure, err := r.preflightGroundedDocumentTarget(ctx, grounding, candidate.Route.Operation, content, multi[index])
+				if err != nil {
+					return app.RouteDecision{}, err
+				}
+				if failure.Status != "" {
+					base.Status, base.Slots, base.Facts = failure.Status, app.RouteSlots{}, nil
+					base.Reason = failure.Reason
+					return base, nil
+				}
+				delete(checked.Facts, documentPreflightOutputRefFact)
+				multi[index] = checked
+			}
+			if !uniqueGroundedTargetRefs(multi) {
+				base.Status, base.Slots, base.Facts = app.RouteClarify, app.RouteSlots{}, nil
+				base.Reason = "required_grounded_target_ambiguous: " + strings.Join(node.Route.TargetKinds, ",")
+				return base, nil
+			}
+			base.Slots.TargetKind, base.Slots.TargetRef, base.Slots.TargetRefs = multi[0].Kind, multi[0].Ref, groundedTargetRefs(multi)
+			base.Facts = cloneFacts(multi[0].Facts)
+			for index, target := range multi {
+				for key, value := range target.Facts {
+					base.Facts[groundedTargetFactKey(index, key)] = value
+				}
+			}
+			if multi[0].Kind == "workspace_path" {
+				base.Slots.Format = multi[0].Facts["document_format"]
+			}
+			if multi[0].Kind == string(app.TargetKindLocation) {
+				base.Slots.Location, base.Slots.Format = multi[0].Ref, "image"
+			}
+			if err := r.capabilities.ValidateDecision(base); err != nil {
+				return app.RouteDecision{}, err
+			}
+			return base, nil
+		}
 		if len(compatible) != 1 {
 			base.Status = app.RouteClarify
 			base.Slots = app.RouteSlots{}
@@ -203,75 +247,19 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 		}
 		target := compatible[0]
 		if target.Kind == "workspace_path" {
-			// Format sniffing and document registration read file bytes too. Apply
-			// the same grant as tool exposure before either preflight side effect.
-			if !r.jingSiDocumentPreflightAuthorized(grounding.Run, target.Ref) {
-				base.Status, base.Slots, base.Facts = app.RouteBlocked, app.RouteSlots{}, nil
-				base.Reason = "document_preflight_not_authorized"
-				return base, nil
-			}
-			edit := candidate.Route.Operation == app.RouteOperationEdit || candidate.Route.Operation == app.RouteOperationTransform
-			var preflight documentPreflight
+			var failure groundedDocumentFailure
 			var err error
-			if grounding.ExternalMCP {
-				preflight, err = preflightExternalMCPDocumentPath(target.Ref, edit)
-			} else {
-				if r.tools != nil {
-					err = r.tools.MaterializeRead(ctx, target.Ref)
-				}
-				if err == nil {
-					preflight, err = preflightDocumentPath(grounding.WorkspaceRoot, target.Ref, edit)
-				}
-			}
+			target, failure, err = r.preflightGroundedDocumentTarget(ctx, grounding, candidate.Route.Operation, content, target)
 			if err != nil {
-				base.Status, base.Slots, base.Facts = app.RouteBlocked, app.RouteSlots{}, nil
-				if errors.Is(err, toolhub.ErrConversationFileUnavailable) {
-					base.Reason = "conversation_file_unavailable"
-				} else {
-					base.Reason = documentPreflightReason(err)
-				}
+				return app.RouteDecision{}, err
+			}
+			if failure.Status != "" {
+				base.Status, base.Slots, base.Facts = failure.Status, app.RouteSlots{}, nil
+				base.Reason = failure.Reason
 				return base, nil
 			}
-			if (candidate.Route.Operation == app.RouteOperationTransform || candidate.Route.Operation == app.RouteOperationEdit) &&
-				!registeredAgentDocumentFormatPolicies().allowsRouteOperation(preflight.Format, candidate.Route.Operation) {
-				base.Status, base.Slots, base.Facts = app.RouteClarify, app.RouteSlots{}, nil
-				base.Reason = "document_operation_variant_conflicts_with_format"
-				return base, nil
-			}
-			target.Ref = preflight.InputRef
-			target.Facts = cloneFacts(target.Facts)
-			if target.Facts == nil {
-				target.Facts = map[string]string{}
-			}
-			target.Facts["path"] = preflight.InputRef
-			target.Facts["document_format"] = preflight.Format
-			if r.store != nil && !grounding.ExternalMCP {
-				record, err := r.confirmDocumentRecord(ctx, grounding.SessionID, grounding.RunID, target.Document, preflight)
-				if err != nil {
-					return app.RouteDecision{}, err
-				}
-				target.Facts["document_id"] = record.ID
-				target.Facts["document_source"] = record.Source
-				target.Facts["document_source_id"] = firstNonEmptyString(
-					record.SourceToolCallID,
-					record.SourceMessageID,
-					record.SourceRunID,
-					record.ID,
-				)
-				target.Facts["document_activity"] = record.LastActivity
-			}
-			base.Slots.OutputRef, base.Slots.Format = preflight.OutputRef, preflight.Format
-			if edit {
-				target.Facts["output_path"] = preflight.OutputRef
-			}
-			if policy, ok := registeredAgentDocumentFormatPolicies().format(preflight.Format); ok && policy.GroundRoute != nil {
-				grounding := policy.GroundRoute(content, candidate.Route.Operation, target.Facts)
-				if grounding.Status != "" {
-					base.Status, base.Slots, base.Facts = grounding.Status, app.RouteSlots{}, nil
-					base.Reason = grounding.Reason
-					return base, nil
-				}
-			}
+			base.Slots.OutputRef, base.Slots.Format = target.Facts[documentPreflightOutputRefFact], target.Facts["document_format"]
+			delete(target.Facts, documentPreflightOutputRefFact)
 		}
 		base.Slots.TargetKind, base.Slots.TargetRef = target.Kind, target.Ref
 		base.Facts = cloneFacts(target.Facts)
@@ -321,4 +309,124 @@ func (r Runtime) jingSiDocumentPreflightAuthorized(run app.AgentRun, ref string)
 		}
 	}
 	return false
+}
+
+// groundedMultiTargets accepts two or more grounded targets of one kind when
+// the capability declares a target limit that covers them. Document paths
+// keep their single-target preflight, so only kinds without per-target
+// preflight are accepted here.
+func groundedMultiTargets(maxTargets int, operation app.RouteOperation, targets []groundedTarget) ([]groundedTarget, bool) {
+	if maxTargets < 2 || len(targets) < 2 || len(targets) > maxTargets {
+		return nil, false
+	}
+	seen := map[string]bool{}
+	for _, target := range targets {
+		if target.Kind != targets[0].Kind || strings.TrimSpace(target.Ref) == "" || seen[target.Ref] {
+			return nil, false
+		}
+		// Several documents are read only; edits keep one exact target.
+		if target.Kind == "workspace_path" && operation != app.RouteOperationRead {
+			return nil, false
+		}
+		seen[target.Ref] = true
+	}
+	return append([]groundedTarget(nil), targets...), true
+}
+
+func uniqueGroundedTargetRefs(targets []groundedTarget) bool {
+	seen := map[string]bool{}
+	for _, target := range targets {
+		if seen[target.Ref] {
+			return false
+		}
+		seen[target.Ref] = true
+	}
+	return true
+}
+
+// groundedTargetFactKey names a per-target fact of a multi-target route.
+func groundedTargetFactKey(index int, key string) string {
+	return "target." + strconv.Itoa(index) + "." + key
+}
+
+func groundedTargetRefs(targets []groundedTarget) []string {
+	refs := make([]string, 0, len(targets))
+	for _, target := range targets {
+		refs = append(refs, target.Ref)
+	}
+	return refs
+}
+
+const documentPreflightOutputRefFact = "_preflight_output_ref"
+
+type groundedDocumentFailure struct {
+	Status app.RouteStatus
+	Reason string
+}
+
+// preflightGroundedDocumentTarget authorizes, sniffs and registers one
+// grounded workspace document before routing binds it.
+func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding intentGroundingProjection, operation app.RouteOperation, content string, target groundedTarget) (groundedTarget, groundedDocumentFailure, error) {
+	// Format sniffing and document registration read file bytes too. Apply
+	// the same grant as tool exposure before either preflight side effect.
+	if !r.jingSiDocumentPreflightAuthorized(grounding.Run, target.Ref) {
+		return target, groundedDocumentFailure{Status: app.RouteBlocked, Reason: "document_preflight_not_authorized"}, nil
+	}
+	edit := operation == app.RouteOperationEdit || operation == app.RouteOperationTransform
+	var preflight documentPreflight
+	var err error
+	if grounding.ExternalMCP {
+		preflight, err = preflightExternalMCPDocumentPath(target.Ref, edit)
+	} else {
+		if r.tools != nil {
+			err = r.tools.MaterializeRead(ctx, target.Ref)
+		}
+		if err == nil {
+			preflight, err = preflightDocumentPath(grounding.WorkspaceRoot, target.Ref, edit)
+		}
+	}
+	if err != nil {
+		failure := groundedDocumentFailure{Status: app.RouteBlocked, Reason: documentPreflightReason(err)}
+		if errors.Is(err, toolhub.ErrConversationFileUnavailable) {
+			failure.Reason = "conversation_file_unavailable"
+		}
+		return target, failure, nil
+	}
+	if (operation == app.RouteOperationTransform || operation == app.RouteOperationEdit) &&
+		!registeredAgentDocumentFormatPolicies().allowsRouteOperation(preflight.Format, operation) {
+		return target, groundedDocumentFailure{Status: app.RouteClarify, Reason: "document_operation_variant_conflicts_with_format"}, nil
+	}
+	target.Ref = preflight.InputRef
+	target.Facts = cloneFacts(target.Facts)
+	if target.Facts == nil {
+		target.Facts = map[string]string{}
+	}
+	target.Facts["path"] = preflight.InputRef
+	target.Facts["document_format"] = preflight.Format
+	if r.store != nil && !grounding.ExternalMCP {
+		record, err := r.confirmDocumentRecord(ctx, grounding.SessionID, grounding.RunID, target.Document, preflight)
+		if err != nil {
+			return target, groundedDocumentFailure{}, err
+		}
+		target.Facts["document_id"] = record.ID
+		target.Facts["document_source"] = record.Source
+		target.Facts["document_source_id"] = firstNonEmptyString(
+			record.SourceToolCallID,
+			record.SourceMessageID,
+			record.SourceRunID,
+			record.ID,
+		)
+		target.Facts["document_activity"] = record.LastActivity
+	}
+	target.Facts[documentPreflightOutputRefFact] = preflight.OutputRef
+	if edit {
+		target.Facts["output_path"] = preflight.OutputRef
+	}
+	if policy, ok := registeredAgentDocumentFormatPolicies().format(preflight.Format); ok && policy.GroundRoute != nil {
+		grounding := policy.GroundRoute(content, operation, target.Facts)
+		if grounding.Status != "" {
+			return target, groundedDocumentFailure{Status: grounding.Status, Reason: grounding.Reason}, nil
+		}
+	}
+	return target, groundedDocumentFailure{}, nil
 }

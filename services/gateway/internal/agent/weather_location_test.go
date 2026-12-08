@@ -85,11 +85,8 @@ func TestWeatherRouteFallsBackToModelForLocation(t *testing.T) {
 	}
 
 	several := mustRouteIntentOutput(t, runtime, session.ID, "北京和上海明天的天气", nil, app.MessageSourceWeb).Route
-	if several.Status != app.RouteClarify || !strings.HasPrefix(several.Reason, "required_grounded_target_ambiguous") {
-		t.Fatalf("several places should ask which one: %#v", several)
-	}
-	if message := routingFailure(several); message.zh != "有多个地点都可能是你要查询的，请指明是哪一个。" {
-		t.Fatalf("several places asked %q", message.zh)
+	if several.Status != app.RouteMatched || !slices.Equal(several.Slots.TargetRefs, []string{"北京", "上海"}) || several.Slots.TargetRef != "北京" {
+		t.Fatalf("several named places should route as one iteration over each place: %#v", several)
 	}
 
 	none := mustRouteIntentOutput(t, runtime, session.ID, "今天天气怎么样", nil, app.MessageSourceWeb).Route

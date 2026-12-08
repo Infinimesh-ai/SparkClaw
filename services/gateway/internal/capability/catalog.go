@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-12-01.v36"
+	DefaultCatalogRevision = "2026-12-07.v37"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -39,8 +39,11 @@ type RouteContract struct {
 	QueryOptionalOperations []app.RouteOperation                           `json:"query_optional_operations,omitempty"`
 	RequireLocation         bool                                           `json:"require_location,omitempty"`
 	RequireTarget           bool                                           `json:"require_target,omitempty"`
-	TargetPolicy            RouteTargetPolicy                              `json:"target_policy,omitempty"`
-	RequiredFacts           []string                                       `json:"required_facts,omitempty"`
+	// MaxTargets above one lets grounding bind several targets of the same
+	// kind; the workflow then runs once per target.
+	MaxTargets    int               `json:"max_targets,omitempty"`
+	TargetPolicy  RouteTargetPolicy `json:"target_policy,omitempty"`
+	RequiredFacts []string          `json:"required_facts,omitempty"`
 }
 
 type RouteTargetPolicy string
@@ -152,13 +155,13 @@ func DefaultCatalog() (Catalog, error) {
 		}),
 		branch("dining", string(RootID), "Browse connected dining services with exact owner context."),
 		leaf(string(app.CapabilityMCDOrder), "dining", "Order McDonald's in one continuous flow with confirmed store and immutable wallet payment approval.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationDraft}, RequireQuery: true}),
-		branch("browser", string(RootID), "Use current Internet facts, a single-location weather card, or a managed browser session."),
+		branch("browser", string(RootID), "Use current Internet facts, weather cards for named locations, or a managed browser session."),
 		leafRevision(string(app.CapabilityBrowserInternetSearch), "browser", "Retrieve read-only public facts that need current or authoritative external evidence, such as gold prices, exchange rates, stock or index quotes, news, and current sports results.", 2, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSearch}, FactScopes: []app.RouteFactScope{app.RouteFactScopeCurrentInternet}, RequireQuery: true,
 		}),
-		leafRevision(string(app.CapabilityBrowserWeather), "browser", "Query current weather through Info and render one card for a single explicit location's current conditions or short forecast.", 3, RouteContract{
+		leafRevision(string(app.CapabilityBrowserWeather), "browser", "Query current weather through Info and render one card per explicit location (up to five places named in the request) for current conditions or a short forecast.", 4, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationRead}, FactScopes: []app.RouteFactScope{app.RouteFactScopeWeatherSnapshot}, TargetKinds: []string{string(app.TargetKindLocation)},
-			RequireQuery: true, RequireLocation: true, RequireTarget: true, RequiredFacts: []string{"location_source"},
+			RequireQuery: true, RequireLocation: true, RequireTarget: true, RequiredFacts: []string{"location_source"}, MaxTargets: 5,
 		}),
 		leafRevision(string(app.CapabilityBrowserAutomation), "browser", "Open or focus one explicit URL, registered destination, or named public website in the managed browser.", app.BrowserWorkflowRevision3, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationOpen}, TargetKinds: []string{"url", string(app.TargetKindPublicNamedTarget)}, RequireTarget: true, TargetPolicy: RouteTargetRouteOrWorkflowPublicHTTPS,
@@ -175,14 +178,18 @@ func DefaultCatalog() (Catalog, error) {
 		leafRevision(string(app.CapabilityBrowserEmail), "browser", "Capture one email from the current synchronization interval and its attachments into the local workspace, or send one new plain-text email through a freshly validated configured QQ Mail, Outlook, or Gmail browser account.", 2, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSend, app.RouteOperationRead}, RequireQuery: true,
 		}),
+		branch("email", string(RootID), "Find or count mail already synchronized to this device."),
+		leaf(string(app.CapabilityEmailQuery), "email", "Find, list or count synchronized emails by sender, recipient or subject keyword from stored mail headers; Runtime reads every page and counts the matches.", RouteContract{
+			Operations: []app.RouteOperation{app.RouteOperationSearch}, RequireQuery: true,
+		}),
 		branch("ai_chat", string(RootID), "Export existing ChatGPT, Claude, Gemini, or Grok conversations as original JSON into the workspace."),
 		leaf("ai_chat.chatgpt", "ai_chat", "Export one existing chatgpt conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		leaf("ai_chat.claude", "ai_chat", "Export one existing claude conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		leaf("ai_chat.gemini", "ai_chat", "Export one existing gemini conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		leaf("ai_chat.grok", "ai_chat", "Export one existing grok conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
-		branch("document", string(RootID), "Read or edit one explicitly identified governed document."),
-		leafRevision(string(app.CapabilityDocumentRead), "document", "Read one explicitly identified governed file, including an attached image, photo, or screenshot, through its structure and task-scoped ranges, with explicit coverage and optional OCR.", 11, RouteContract{
-			Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"workspace_path"}, RequireQuery: true, RequireTarget: true, RequiredFacts: []string{"path"},
+		branch("document", string(RootID), "Read one or several, or edit one, explicitly identified governed documents."),
+		leafRevision(string(app.CapabilityDocumentRead), "document", "Read one explicitly identified governed file, including an attached image, photo, or screenshot, through its structure and task-scoped ranges, with explicit coverage and optional OCR; several identified files (up to eight) are read one after another.", 12, RouteContract{
+			Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"workspace_path"}, RequireQuery: true, RequireTarget: true, RequiredFacts: []string{"path"}, MaxTargets: 8,
 		}),
 		leafRevision(string(app.CapabilityDocumentEdit), "document", "Edit a copy of one explicitly identified governed document.", 7, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationEdit, app.RouteOperationTransform}, TargetKinds: []string{"workspace_path"}, RequireQuery: true, RequireTarget: true, RequiredFacts: []string{"path"},
@@ -354,6 +361,22 @@ func validateMatchedSlots(leaf Node, decision app.RouteDecision) error {
 	}
 	if contract.RequireTarget && (strings.TrimSpace(slots.TargetKind) == "" || strings.TrimSpace(slots.TargetRef) == "") {
 		return fmt.Errorf("capability %q requires a deterministic target", leaf.ID)
+	}
+	if len(slots.TargetRefs) > 0 {
+		if len(slots.TargetRefs) < 2 || len(slots.TargetRefs) > contract.MaxTargets {
+			return fmt.Errorf("capability %q accepts at most %d grounded targets", leaf.ID, max(contract.MaxTargets, 1))
+		}
+		seen := map[string]bool{}
+		for _, ref := range slots.TargetRefs {
+			ref = strings.TrimSpace(ref)
+			if ref == "" || seen[ref] {
+				return fmt.Errorf("capability %q has an empty or repeated grounded target", leaf.ID)
+			}
+			seen[ref] = true
+		}
+		if strings.TrimSpace(slots.TargetRefs[0]) != strings.TrimSpace(slots.TargetRef) {
+			return fmt.Errorf("capability %q target_ref must be the first grounded target", leaf.ID)
+		}
 	}
 	for _, fact := range contract.RequiredFacts {
 		if strings.TrimSpace(decision.Facts[fact]) == "" {

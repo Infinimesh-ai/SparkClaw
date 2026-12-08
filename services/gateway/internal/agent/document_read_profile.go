@@ -20,7 +20,7 @@ const (
 type documentReadProfile struct{}
 
 func (documentReadProfile) ID() app.WorkflowID           { return app.WorkflowDocumentRead }
-func (documentReadProfile) Revision() int                { return 11 }
+func (documentReadProfile) Revision() int                { return 12 }
 func (documentReadProfile) Capability() app.CapabilityID { return app.CapabilityDocumentRead }
 func (documentReadProfile) RoutingSemantics() workflowRoutingSemantics {
 	return documentReadRoutingSemantics()
@@ -39,10 +39,28 @@ func (p documentReadProfile) Resolve(route app.RouteDecision, turnID string) (ap
 		return intent, plan, err
 	}
 	plan.ProfileRevision = p.Revision()
+	if len(route.Slots.TargetRefs) > 1 {
+		// Revision 12: several files are read one after another by the same
+		// format-direct read node, each with its own path and format.
+		plan.Nodes[1].Goal.Summary = "Read each grounded governed path with its detected format, retrieving passages when one is too large to read whole"
+		plan.Nodes[1].Repeat = &app.NodeRepeat{
+			Source: app.NodeRepeatRouteTargets, Capability: app.ToolCapabilityDocumentRead, Argument: "path",
+			MaxItems: documentReadMaxTargets, ItemFacts: []string{"document_format", "document_id"},
+			ScopeQualifiers: map[string]string{app.CapabilityQualifierFormat: "document_format"},
+		}
+		return intent, plan, nil
+	}
 	if route.Facts["document_format"] != app.DocumentFormatImage {
 		plan.Nodes[1] = documentScopedReadNode()
 	}
 	return intent, plan, nil
+}
+
+const documentReadMaxTargets = 8
+
+// isMultiDocumentRead reports a revision 12 read of several grounded files.
+func isMultiDocumentRead(state *app.WorkflowState) bool {
+	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && len(state.Route.Slots.TargetRefs) > 1
 }
 
 func documentScopedReadNode() app.WorkflowNode {
@@ -70,7 +88,7 @@ func documentScopedReadNode() app.WorkflowNode {
 }
 
 func (documentReadProfile) DirectStage(state *app.WorkflowState) bool {
-	if state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
+	if isMultiDocumentRead(state) || state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
 		return (documentReadProfileV5{}).DirectStage(state)
 	}
 	if state == nil || len(state.ActiveNodeIDs) != 1 || state.ActiveNodeIDs[0] != documentReadNodeID {
@@ -82,6 +100,9 @@ func (documentReadProfile) DirectStage(state *app.WorkflowState) bool {
 
 func (documentReadProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	args := map[string]any{}
+	if isMultiDocumentRead(state) {
+		return nil
+	}
 	if state != nil && state.Nodes[documentReadNodeID].Stage == documentContinueStage {
 		args["cursor"] = state.Route.Facts[documentReadFactPrefix+"next_cursor"]
 	}
@@ -89,7 +110,7 @@ func (documentReadProfile) DirectStageArguments(state *app.WorkflowState) map[st
 }
 
 func (documentReadProfile) StageContext(state *app.WorkflowState) workflowStageContext {
-	if state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
+	if isMultiDocumentRead(state) || state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
 		return (documentReadProfileV5{}).StageContext(state)
 	}
 	stage := workflowStageContextForState(state, "inspect", "workspace", "workspace", "", documentScopedReadInstruction)
@@ -137,5 +158,6 @@ const documentScopedReadInstruction = "Document structure-first reading, revisio
 	"Never claim whole-document coverage from a selected passage, or completion when remaining ranges or unrecognized pages exist. Budget exhaustion leaves an explicit partial result."
 
 func isScopedDocumentRead(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Plan.ProfileRevision >= 6 && state.Route.Facts["document_format"] != app.DocumentFormatImage
+	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Plan.ProfileRevision >= 6 && state.Route.Facts["document_format"] != app.DocumentFormatImage &&
+		len(state.Route.Slots.TargetRefs) <= 1
 }

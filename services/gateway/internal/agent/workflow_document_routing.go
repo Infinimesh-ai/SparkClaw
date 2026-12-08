@@ -11,7 +11,7 @@ func documentReadRoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "阅读并说明文档内容", EN: "Read and explain the document"}, Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
 		EmbedTexts: embedTexts,
-		TreeDescription: "Read one governed workspace document or attachment without changing it: summarize, explain, inspect its structure, read a page's text, or recognize scanned text with optional OCR. " +
+		TreeDescription: "Read governed workspace documents or attachments (one, or up to eight named together) without changing them: summarize, explain, inspect structure, read a page's text, or recognize scanned text with optional OCR. " +
 			"This includes an image, photo, or screenshot attached in the current turn or named in the workspace: describe what it shows, read the text in it, or answer any question about its content.",
 		HardNegatives: []string{
 			"修改这个文档", "把 report.pdf 第 3 页导出为新 PDF", "删除 report.pdf 的第 3 页", "把 PDF 按页拆开", "提取 report.pdf 的第 3 页",

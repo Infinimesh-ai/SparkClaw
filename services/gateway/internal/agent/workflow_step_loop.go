@@ -116,6 +116,15 @@ func (r Runtime) newWorkflowRunBudgetForRun(run app.AgentRun, seedCalls []app.To
 	if maxToolCalls <= 0 {
 		maxToolCalls = 32
 	}
+	if run.Workflow != nil && run.Workflow.Plan.Budget != nil {
+		// A profile may declare its own run budget; it replaces the default.
+		if run.Workflow.Plan.Budget.MaxToolCalls > 0 {
+			maxToolCalls = run.Workflow.Plan.Budget.MaxToolCalls
+		}
+		if run.Workflow.Plan.Budget.RunTimeoutSeconds > 0 {
+			maxDurationSeconds = run.Workflow.Plan.Budget.RunTimeoutSeconds
+		}
+	}
 	if scopedMaximum, ok := jingsiRuntimeMaxToolCalls(run); ok && scopedMaximum < maxToolCalls {
 		maxToolCalls = scopedMaximum
 	}

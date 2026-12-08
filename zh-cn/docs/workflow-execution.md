@@ -197,6 +197,43 @@ dual-light Fast lane 为 25,803 和 51,609 字节，托管 256K Fast lane 为 22
 最新命名优先；旧的 step duration 只回填阶段时长，绝不回填运行时长）；新配置必
 须使用 `workflow_stage_max_*` / `workflow_run_max_*` 命名。
 
+### 重复节点
+
+节点可以声明 `Repeat`（`app.NodeRepeat`），对一份冻结列表中的每一项运行同一能力。
+这是 Profile 声明，不是新的执行原语：每一项都走节点原有的阶段、步骤循环、Policy 和
+评估。
+
+- **项来源。** `route_target_refs` 取 `RouteSlots.TargetRefs`，只能由确定性 grounding
+  填写（天气地点必须原样出现在请求中，文档路径逐个解析并预检）。每个目标的事实使用
+  `target.<i>.<key>`。`result_cursor` 从一项开始，只根据已持久化的 `page_cursor`
+  outcome ref 追加下一页；模型看不到也不复制 cursor。列表在节点激活时冻结
+  （`freezeWorkflowNodeIteration`），上限为 `MaxItems`（最多 32）。
+- **绑定。** 参数名等于 `Repeat.Argument` 的 binding 只绑定当前项，该参数对模型隐藏。
+  第一页之后的分页以直接阶段运行，参数为第一页的固定参数加 cursor。
+- **覆盖记录。** `WorkflowNodeState.Iteration` 持久化每一项的状态（pending／
+  succeeded／failed）、尝试次数、工具调用 id、refs 和事实。某一项得到终态评估后，
+  Runtime 记录结果并为下一项重置节点（回到初始阶段，按 `ScopeQualifiers` 设置每项
+  scope，推进 `ScopeRevision` 以免旧阶段状态泄漏，清空尝试次数）。失败项最多重试
+  `MaxItemRetries` 次（最多 2）。所有项都到终态后节点才结束：至少一项成功即成功，全部
+  失败则 blocked。节点的 outcome refs 是各项 refs 的并集，外加一个
+  `iteration_coverage` ref。审批或中断后恢复时从已持久化的覆盖记录继续，已完成的项
+  不会重放。
+- **聚合。** `Aggregates` 对各项 outcome ref 的某个属性求和或计数（例如对
+  `page_metrics.count` 求和得到 `messages_matched`）。Runtime 把覆盖情况和聚合结果作为
+  `runtime_coverage` 证据追加给最终合成，计数来自 Runtime 而不是模型。失败项以
+  “以下项目没有完成：…”告知用户，与已完成项的结果一起给出。
+- **整表审批。** 写入类迭代的第一项审批摘要列出全部冻结项。Runtime 记录审批 id、工具
+  和项列表摘要；后续各项只有在审批已批准、工具一致且摘要未变时才跳过新的审批（审计为
+  `workflow.iteration_approval_reused`）。Policy 仍对每次调用作出决定，不允许的决定
+  仍然阻断。项列表变化会改变摘要，需要重新审批。
+- **预算。** `WorkflowPlan.Budget` 按 Profile 覆盖运行的工具调用上限、运行时长和阶段数
+  上限。未声明时，含重复节点的计划阶段上限为每项阶段数 × 项数 ×（1 + 重试次数），最多
+  128（否则 32）。重复调用熔断不变：各项调用的绑定参数不同。
+
+当前已接入：天气（`weather.forecast` revision 4，最多五个地点）、文档读取
+（`document.read` revision 12，最多八个文件，只读）和邮件列表（`email.query`，
+`email.list` 每页 20 封，最多十页）。
+
 ### Scope 约束
 
 模型输出无法扩大 workflow 边界：

@@ -37,7 +37,7 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 			wantRevision = 3
 		}
 		if leaf.ID == app.CapabilityDocumentRead {
-			wantRevision = 11
+			wantRevision = 12
 		}
 		if leaf.ID == app.CapabilityDocumentEdit {
 			wantRevision = 7
@@ -49,7 +49,7 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 			wantRevision = 2
 		}
 		if leaf.ID == app.CapabilityBrowserWeather {
-			wantRevision = 3
+			wantRevision = 4
 		}
 		if leaf.Workflow == nil || app.CapabilityID(leaf.Workflow.ID) != leaf.ID || leaf.Workflow.Revision != wantRevision {
 			t.Fatalf("leaf %q has invalid workflow contract: %#v", leaf.ID, leaf.Workflow)

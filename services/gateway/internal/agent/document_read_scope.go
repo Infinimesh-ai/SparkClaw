@@ -59,7 +59,7 @@ func documentReadSelector(args map[string]any) map[string]any {
 }
 
 func (documentReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	if state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
+	if isMultiDocumentRead(state) || state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
 		return (documentReadProfileV5{}).Assess(state, outcome)
 	}
 	assessment := baseNodeAssessment(outcome)

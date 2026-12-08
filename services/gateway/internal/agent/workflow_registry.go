@@ -255,6 +255,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		browserInternetSearchProfile{},
 		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 1},
 		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 2},
+		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 3},
 		browserWeatherProfile{},
 		legacyWorkflowProfile{workflowProfile: browserAutomationProfile{}, revision: 2},
 		browserAutomationProfile{},
@@ -272,6 +273,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 8},
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 9},
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 10},
+		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 11},
 		documentReadProfile{},
 		legacyWorkflowProfile{workflowProfile: documentEditProfile{}, revision: 6},
 		documentEditProfile{},
@@ -283,6 +285,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		scheduleManageProfile{},
 		legacyWorkflowProfile{workflowProfile: codingAgentManageProfile{}, revision: 1},
 		codingAgentManageProfile{},
+		emailQueryProfile{},
 	)
 }
 

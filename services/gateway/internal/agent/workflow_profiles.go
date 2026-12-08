@@ -229,22 +229,35 @@ func documentTargetPreparation(state *app.WorkflowState) (workflowPreparation, e
 		strings.TrimSpace(state.Route.Facts["document_source_id"]),
 		documentID,
 	)
-	return workflowPreparation{
-		CompleteNode: true,
-		OutcomeRefs: []app.ResourceRef{{
-			Kind:       "document",
-			Ref:        documentID,
-			Provenance: sourceID,
-			Attributes: map[string]string{
-				"path":       path,
-				"format":     format,
-				"source":     strings.TrimSpace(state.Route.Facts["document_source"]),
-				"source_id":  sourceID,
-				"activity":   strings.TrimSpace(state.Route.Facts["document_activity"]),
-				"provenance": strings.TrimSpace(state.Route.Facts["target_provenance"]),
-			},
-		}},
-	}, nil
+	refs := []app.ResourceRef{{
+		Kind:       "document",
+		Ref:        documentID,
+		Provenance: sourceID,
+		Attributes: map[string]string{
+			"path":       path,
+			"format":     format,
+			"source":     strings.TrimSpace(state.Route.Facts["document_source"]),
+			"source_id":  sourceID,
+			"activity":   strings.TrimSpace(state.Route.Facts["document_activity"]),
+			"provenance": strings.TrimSpace(state.Route.Facts["target_provenance"]),
+		},
+	}}
+	// A multi-target read confirms every grounded document the same way.
+	for index := 1; index < len(state.Route.Slots.TargetRefs); index++ {
+		fact := func(key string) string {
+			return strings.TrimSpace(state.Route.Facts[groundedTargetFactKey(index, key)])
+		}
+		id, targetPath, targetFormat := fact("document_id"), fact("path"), fact("document_format")
+		if id == "" || targetPath == "" || targetFormat == "" || targetPath != strings.TrimSpace(state.Route.Slots.TargetRefs[index]) {
+			return workflowPreparation{}, errors.New("document target confirmation requires a durable document ID, frozen path, and format for every target")
+		}
+		targetSource := firstNonEmptyString(fact("document_source_id"), id)
+		refs = append(refs, app.ResourceRef{Kind: "document", Ref: id, Provenance: targetSource, Attributes: map[string]string{
+			"path": targetPath, "format": targetFormat, "source": fact("document_source"), "source_id": targetSource,
+			"activity": fact("document_activity"), "provenance": fact("target_provenance"),
+		}})
+	}
+	return workflowPreparation{CompleteNode: true, OutcomeRefs: refs}, nil
 }
 
 func terminalGenericAssessment(outcome app.ToolOutcome, completedReason, failedReason string) app.NodeAssessment {
@@ -279,10 +292,19 @@ func newWorkflowState(route app.RouteDecision, returnRoute app.ReturnRoute, inte
 		}
 		nodes[node.ID] = app.WorkflowNodeState{Status: status, Stage: node.InitialStage, CurrentScope: node.InitialScope, ScopeRevision: 1, TransitionActivations: map[app.TransitionID]int{}}
 	}
-	return &app.WorkflowState{
+	state := &app.WorkflowState{
 		SchemaVersion: 1, Route: route, ReturnRoute: returnRoute, Intent: intent, Plan: plan, PlanDigest: workflowPlanDigest(plan), Status: app.WorkflowStatusRunning,
 		ActiveNodeIDs: append([]app.WorkflowNodeID(nil), plan.InitialNodeIDs...), Nodes: nodes,
 	}
+	for _, node := range plan.Nodes {
+		nodeState := state.Nodes[node.ID]
+		if nodeState.Status != app.WorkflowNodeActive {
+			continue
+		}
+		freezeWorkflowNodeIteration(state, node, &nodeState)
+		state.Nodes[node.ID] = nodeState
+	}
+	return state
 }
 
 func prepareWorkflowState(profile workflowProfile, state *app.WorkflowState) error {

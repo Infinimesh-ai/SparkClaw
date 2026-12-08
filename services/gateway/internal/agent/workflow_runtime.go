@@ -146,6 +146,14 @@ func (r Runtime) materializeWorkflowBoundArguments(ctx context.Context, runID st
 		if !runtimeOwnedWorkflowBinding(binding) {
 			continue
 		}
+		if values, repeated := workflowIterationBinding(binding, node, state); repeated && len(values) == 0 {
+			// The first page of a cursor iteration has no cursor.
+			if _, supplied := args[binding.Argument]; supplied {
+				delete(args, binding.Argument)
+				changed = true
+			}
+			continue
+		}
 		value, resolved := runtimeBoundWorkflowArgument(run, node, state, binding)
 		if !resolved {
 			continue
@@ -184,7 +192,7 @@ func toolDefinitionDeclaresArgument(definition app.ToolDefinition, argument stri
 func materializedWorkflowResourceKind(kind string) bool {
 	switch kind {
 	case "query", "location", "path", "weather_payload", "url", "browser_tab", "browser_page", "browser_snapshot",
-		"browser_before_snapshot", "browser_after_snapshot", "browser_result_url", "public_target_url", "browser_click", "browser_draft", "schedule", "schedule_patch", "localmind_task", "email_admission":
+		"browser_before_snapshot", "browser_after_snapshot", "browser_result_url", "public_target_url", "browser_click", "browser_draft", "schedule", "schedule_patch", "localmind_task", "email_admission", workflowPageCursorRefKind:
 		return true
 	default:
 		return false
@@ -396,6 +404,9 @@ func sameDocumentReadPath(expectedPath string, call app.ToolCall, result map[str
 }
 
 func workflowBoundArgumentValues(binding app.ArgumentBinding, node app.WorkflowNode, intent app.IntentEnvelope, route app.RouteDecision, state app.WorkflowNodeState) []string {
+	if values, repeated := workflowIterationBinding(binding, node, state); repeated {
+		return values
+	}
 	allowed := []string{}
 	switch binding.Source {
 	case app.ArgumentBindingIntentTarget:
@@ -518,7 +529,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 	latest := workflowExecutionResult{}
 	runBudget := r.newWorkflowRunBudgetForRun(run, seedCalls)
 
-	for stage, limit := 0, workflowStageLimit(run.Workflow.Plan); stage < limit; stage++ {
+	for stage, limit := 0, workflowStageLimitForState(run.Workflow); stage < limit; stage++ {
 		if stop, reason := runBudget.exceeded(allObservations); stop {
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
@@ -547,6 +558,8 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			stageResult = r.runWorkflowMessageContentStep(ctx, run)
 		} else if activeWorkflowNodeUsesModelAnswer(run.Workflow) {
 			stageResult = r.runWorkflowModelAnswerStep(ctx, sessionID, run, content, history, emit)
+		} else if iterationArgs, ok := workflowIterationDirectArguments(run.Workflow); ok {
+			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, workflowIterationTools(run.Workflow, visibleTools), allObservations, iterationArgs, runBudget)
 		} else if activeWorkflowNodeUsesDirectToolOnce(run.Workflow) {
 			stageResult = r.runWorkflowDirectToolOnce(ctx, sessionID, run, stageContext, visibleTools, allObservations, runBudget)
 		} else if directProfile, ok := profile.(workflowDirectStageProfile); ok && directProfile.DirectStage(run.Workflow) {
@@ -826,6 +839,9 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "":
 			// The profile projects its typed outcome through the grounded result adapter.
 			latest.Chat.Content = ""
+			// Iteration items that failed are named, since the outputs alone
+			// cannot show what is missing.
+			latest.FinalAnswer = workflowIterationFailureNotice(storedRun.Workflow, chineseRequest(content))
 		}
 	}
 	return latest.withPublicFailureProjection()
@@ -999,6 +1015,12 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 			system += "\nThe document evidence is retrieved passages of a document too large to read whole: answer from those passages, cite their page numbers or section headings, and say the answer is based on the retrieved sections."
 		}
 	}
+	if isMultiDocumentRead(run.Workflow) {
+		system += "\nThe evidence covers several files read one after another. Answer for every file the request covers, name each file, and say which files could not be read."
+	}
+	if workflowIterationEvidence(run.Workflow) != "" {
+		system += "\nworkflow_iteration_evidence is computed by the runtime: state its counts, sums and failed items exactly, do not recount them from other evidence, and name any failed items."
+	}
 	inputs, evidenceErr := r.workflowFinalEvidenceInputs(ctx, run, calls)
 	if evidenceErr != nil {
 		return modelrouter.ChatResult{}, "", evidenceErr
@@ -1024,6 +1046,9 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 			}
 			if payload := finalEvidence.modelPayload(); payload != "" {
 				userLines = append(userLines, payload)
+			}
+			if iteration := workflowIterationEvidence(run.Workflow); iteration != "" {
+				userLines = append(userLines, "", iteration)
 			}
 			if isScopedDocumentRead(run.Workflow) && run.Workflow.Plan.ProfileRevision >= 7 && run.Workflow.Route.Facts[documentReadFactPrefix+"task_mode"] == "whole_summary" {
 				userLines = append(userLines, "", "Return to the original user task after reading the evidence:", originalGoal, "Prioritize the explicitly named sections and lists over optional broad detail. Preserve every supplied item of a specifically requested list, including its final item; do not substitute a different similarly named checklist or reconstruct new items. Keep qualifications and original section/paragraph locators. Treat source coverage separately from semantic correctness.")
@@ -1158,21 +1183,4 @@ func (r Runtime) auditWorkflowOutcome(ctx context.Context, run app.AgentRun, out
 		Fields:    fields,
 	})
 
-}
-
-func workflowStageLimit(plan app.WorkflowPlan) int {
-	limit := 0
-	for _, node := range plan.Nodes {
-		limit += node.MaxAttempts
-		for _, transition := range node.Transitions {
-			limit += transition.MaxActivations
-		}
-	}
-	if limit <= 0 {
-		return 1
-	}
-	if limit > 32 {
-		return 32
-	}
-	return limit
 }

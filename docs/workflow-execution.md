@@ -256,6 +256,58 @@ than a marker inferred from untrusted observation text. The deprecated
 the stage duration, never the run duration); new configuration must use the
 `workflow_stage_max_*` / `workflow_run_max_*` names.
 
+### Repeated Nodes
+
+A node may declare `Repeat` (`app.NodeRepeat`) to run the same capability once
+per item of a frozen list. It is a Profile declaration, not a new execution
+primitive: each item runs through the node's normal stages, step loop, Policy
+and assessment.
+
+- **Item sources.** `route_target_refs` takes `RouteSlots.TargetRefs`, filled
+  only by deterministic grounding (weather places kept verbatim from the
+  request, document paths resolved and preflighted one by one). Per-target
+  facts use `target.<i>.<key>`. `result_cursor` starts with one item and
+  appends the next page only from a persisted `page_cursor` outcome ref; the
+  model never sees or copies the cursor. Items are frozen when the node
+  activates (`freezeWorkflowNodeIteration`), capped by `MaxItems` (at most 32).
+- **Binding.** The current item is the only bound value for the binding whose
+  argument is `Repeat.Argument`, and that argument is hidden from the model.
+  Cursor pages after the first run as direct stages with the first page's
+  fixed arguments plus the cursor.
+- **Coverage.** `WorkflowNodeState.Iteration` persists each item's status
+  (pending / succeeded / failed), attempts, tool call ids, refs and facts.
+  When an item reaches a terminal assessment, Runtime records it and resets
+  the node for the next item (initial stage, per-item scope through
+  `ScopeQualifiers`, `ScopeRevision` advanced so stale stage state cannot
+  leak, attempts cleared). A failed item is retried up to `MaxItemRetries`
+  (at most 2). The node completes only when every item is terminal: it
+  succeeds when at least one item succeeded and is blocked when all failed.
+  Its outcome refs are the union of item refs plus an `iteration_coverage`
+  ref. Resume after approval or interruption continues from the persisted
+  coverage, so completed items are not replayed.
+- **Aggregation.** `Aggregates` sum or count an attribute of item outcome refs
+  (for example `messages_matched` over `page_metrics.count`). Runtime appends
+  the coverage and aggregates as `runtime_coverage` evidence to final
+  synthesis, so counts come from Runtime, not from the model. Failed items are
+  listed to the user as "以下项目没有完成：…" next to the results that did
+  complete.
+- **Whole-list approval.** For a mutating iteration the first item's approval
+  summary lists every frozen item. The approval id, tool and items digest are
+  recorded; later items skip a new approval only while the approval is
+  granted, the tool matches and the digest is unchanged (audited as
+  `workflow.iteration_approval_reused`). Policy still decides every call, and
+  a decision that is not allowed still blocks. A changed item list changes the
+  digest and needs a new approval.
+- **Budgets.** `WorkflowPlan.Budget` overrides the run's tool-call cap and
+  wall clock and the stage-count cap per Profile. Without it a plan with a
+  repeated node gets a stage cap of stages per item × items × (1 + retries),
+  at most 128 (otherwise 32). The repeated-call circuit breaker is unchanged:
+  item calls differ in their bound argument.
+
+Wired today: weather (`weather.forecast` revision 4, up to five places),
+document read (`document.read` revision 12, up to eight files, read only) and
+mail listing (`email.query`, `email.list` pages of 20 up to ten pages).
+
 ### Scope Enforcement
 
 Model output cannot widen a workflow's boundary:

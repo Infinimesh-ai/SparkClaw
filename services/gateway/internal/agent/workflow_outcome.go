@@ -39,6 +39,7 @@ var workflowOutcomeAdapters = map[app.ToolOutcomeAdapter]workflowOutcomeAdapter{
 	app.OutcomeAdapterBrowserGoal:         adaptBrowserGoalOutcome,
 	app.OutcomeAdapterBrowserEmailSend:    adaptBrowserEmailSendOutcome,
 	app.OutcomeAdapterBrowserEmailRead:    adaptBrowserEmailReadOutcome,
+	app.OutcomeAdapterEmailList:           adaptEmailListOutcome,
 	app.OutcomeAdapterDocumentEdit:        adaptDocumentEditOutcome,
 	app.OutcomeAdapterScheduleList:        adaptScheduleListOutcome,
 	app.OutcomeAdapterScheduleChange:      adaptScheduleChangeOutcome,
@@ -924,6 +925,11 @@ func applyWorkflowOutcome(run *app.AgentRun, outcome app.ToolOutcome, assessment
 	}
 	state.OutcomeRefs = appendUniqueResourceRefs(state.OutcomeRefs, selectedRefs...)
 	state.LastAssessment = &assessment
+	recordWorkflowIterationCall(&state, outcome.ToolCallID)
+	if node.Repeat != nil && state.Iteration != nil &&
+		(assessment.Status == app.AssessmentComplete || assessment.Status == app.AssessmentBlocked) {
+		return advanceWorkflowNodeIteration(run, node, state, assessment)
+	}
 	if assessment.Status == app.AssessmentComplete {
 		state.Status = app.WorkflowNodeSucceeded
 		run.Workflow.Nodes[outcome.NodeID] = state
@@ -1024,6 +1030,7 @@ func activateReadyWorkflowNodes(state *app.WorkflowState) bool {
 			continue
 		}
 		nodeState.Status = app.WorkflowNodeActive
+		freezeWorkflowNodeIteration(state, node, &nodeState)
 		state.Nodes[node.ID] = nodeState
 		if !containsWorkflowNodeID(state.ActiveNodeIDs, node.ID) {
 			state.ActiveNodeIDs = append(state.ActiveNodeIDs, node.ID)

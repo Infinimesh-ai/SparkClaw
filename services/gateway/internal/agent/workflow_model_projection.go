@@ -99,6 +99,12 @@ func runtimeBoundModelArguments(run app.AgentRun, node app.WorkflowNode, state a
 			if binding.Capability != capability.Name || !runtimeOwnedWorkflowBinding(binding) || !toolDefinitionDeclaresArgument(definition, binding.Argument) {
 				continue
 			}
+			if _, repeated := workflowIterationBinding(binding, node, state); repeated {
+				// The iteration item is always the runtime's, even when the
+				// first page has no cursor yet.
+				bound[binding.Argument] = true
+				continue
+			}
 			if _, resolved := runtimeBoundWorkflowArgument(run, node, state, binding); resolved {
 				bound[binding.Argument] = true
 			}

@@ -426,6 +426,10 @@ func (r Runtime) workflowResultContent(ctx context.Context, run app.AgentRun, su
 		}
 	}
 	if len(outputParts) > 0 {
+		if notice := workflowIterationFailureNotice(run.Workflow, chineseRequest(summary)); notice != "" && strings.Contains(summary, notice) {
+			// A partial iteration names its failed items next to the outputs.
+			outputParts = append(outputParts, app.MessagePart{ID: "result_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: notice})
+		}
 		return app.MessageContent{Parts: outputParts}, nil
 	}
 	return workflowResultTextContent(summary), nil

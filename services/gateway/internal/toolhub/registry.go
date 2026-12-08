@@ -268,6 +268,7 @@ var toolRegistry = func() map[string]toolRegistration {
 		"memory.write_sensitive":         {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
 		app.ToolEmailSend:                emailSendRegistration(),
 		app.ToolEmailRead:                emailReadRegistration(),
+		app.ToolEmailList:                emailListRegistration(),
 		"ai_chat.export":                 aiChatRegistration(),
 		"browser.read":                   browserReadRegistration(),
 		"browser.identify_public_target": browserPublicTargetRegistration(),

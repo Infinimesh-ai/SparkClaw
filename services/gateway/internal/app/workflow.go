@@ -16,6 +16,7 @@ const (
 	CapabilityLocalMindCancel       CapabilityID = "localmind.cancel"
 	CapabilityScheduleManage        CapabilityID = "schedule.manage"
 	CapabilityCodingAgentManage     CapabilityID = "coding.agent_manage"
+	CapabilityEmailQuery            CapabilityID = "email.query"
 )
 
 const CapabilityMCDOrder CapabilityID = "dining.mcd_order"
@@ -156,6 +157,7 @@ const (
 	WorkflowLocalMindCancel       WorkflowID = "localmind.cancel"
 	WorkflowScheduleManage        WorkflowID = "schedule.manage"
 	WorkflowCodingAgentManage     WorkflowID = "coding.agent_manage"
+	WorkflowEmailQuery            WorkflowID = "email.query"
 
 	WorkflowBrowserSearch       = WorkflowBrowserInternetSearch
 	WorkflowDocumentInformation = WorkflowDocumentRead
@@ -202,6 +204,7 @@ const (
 	ToolCapabilityBrowserGoalAssess         = "browser.interaction.goal_assess"
 	ToolCapabilityBrowserEmailSend          = "browser.email.send"
 	ToolCapabilityBrowserEmailRead          = "browser.email.read"
+	ToolCapabilityEmailList                 = "email.mail.list"
 	ToolCapabilityDocumentRead              = "document.read"
 	ToolCapabilityDocumentEdit              = "document.edit"
 	// Retrieval capabilities query the index of a document too large to read
@@ -215,6 +218,7 @@ const (
 	ToolWorkspaceDataAccess              = "workspace.data.access"
 	ToolEmailSend                        = "email.send"
 	ToolEmailRead                        = "email.read"
+	ToolEmailList                        = "email.list"
 	ToolCapabilityExternalMCPWorkspace   = "external.mcp.workspace"
 	ToolCapabilityLocalMindDelegateRead  = "localmind.task.delegate.read"
 	ToolCapabilityLocalMindDelegateWrite = "localmind.task.delegate.write"
@@ -260,6 +264,7 @@ const (
 	OutcomeAdapterBrowserGoal         ToolOutcomeAdapter = "browser.goal"
 	OutcomeAdapterBrowserEmailSend    ToolOutcomeAdapter = "browser.email.send"
 	OutcomeAdapterBrowserEmailRead    ToolOutcomeAdapter = "browser.email.read"
+	OutcomeAdapterEmailList           ToolOutcomeAdapter = "email.list"
 	OutcomeAdapterDocumentEdit        ToolOutcomeAdapter = "document.edit"
 	OutcomeAdapterScheduleList        ToolOutcomeAdapter = "schedule.list"
 	OutcomeAdapterScheduleChange      ToolOutcomeAdapter = "schedule.change"
@@ -423,6 +428,62 @@ type WorkflowNode struct {
 	AllowedRisks      []RiskLevel            `json:"allowed_risks"`
 	MaxAttempts       int                    `json:"max_attempts"`
 	InvocationMode    WorkflowInvocationMode `json:"invocation_mode,omitempty"`
+	// Repeat runs the node once per frozen item. Each item runs the node's
+	// stages from InitialStage; MaxAttempts and transition activations count
+	// per item.
+	Repeat *NodeRepeat `json:"repeat,omitempty"`
+}
+
+type NodeRepeatSource string
+
+const (
+	// NodeRepeatRouteTargets iterates the grounded route TargetRefs.
+	NodeRepeatRouteTargets NodeRepeatSource = "route_target_refs"
+	// NodeRepeatResultCursor iterates pages: the first page has no cursor and
+	// each later page is the next cursor from the previous page's result.
+	NodeRepeatResultCursor NodeRepeatSource = "result_cursor"
+)
+
+type NodeRepeatAggregateOp string
+
+const (
+	NodeRepeatAggregateSum   NodeRepeatAggregateOp = "sum"
+	NodeRepeatAggregateCount NodeRepeatAggregateOp = "count"
+)
+
+// NodeRepeatAggregate reads one numeric attribute from the item's outcome
+// refs of RefKind. Sum adds the attribute; count counts matching refs.
+type NodeRepeatAggregate struct {
+	Name      string                `json:"name"`
+	RefKind   string                `json:"ref_kind"`
+	Attribute string                `json:"attribute,omitempty"`
+	Op        NodeRepeatAggregateOp `json:"op"`
+}
+
+type NodeRepeat struct {
+	Source NodeRepeatSource `json:"source"`
+	// Capability and Argument name the bound argument that carries the item.
+	Capability string `json:"capability"`
+	Argument   string `json:"argument"`
+	// CursorRefKind is the outcome ref kind whose Ref is the next cursor.
+	CursorRefKind  string `json:"cursor_ref_kind,omitempty"`
+	MaxItems       int    `json:"max_items"`
+	MaxItemRetries int    `json:"max_item_retries,omitempty"`
+	MaxBatch       int    `json:"max_batch,omitempty"`
+	// ItemFacts copies per-target route facts into each item, and
+	// ScopeQualifiers sets a capability qualifier from an item fact, so one
+	// node can read targets of different formats.
+	ItemFacts       []string              `json:"item_facts,omitempty"`
+	ScopeQualifiers map[string]string     `json:"scope_qualifiers,omitempty"`
+	Aggregates      []NodeRepeatAggregate `json:"aggregates,omitempty"`
+}
+
+// WorkflowBudget lets a profile override the run-level defaults. Zero keeps
+// the configured default.
+type WorkflowBudget struct {
+	MaxToolCalls      int `json:"max_tool_calls,omitempty"`
+	MaxStages         int `json:"max_stages,omitempty"`
+	RunTimeoutSeconds int `json:"run_timeout_seconds,omitempty"`
 }
 
 type WorkflowPlan struct {
@@ -433,6 +494,7 @@ type WorkflowPlan struct {
 	Nodes            []WorkflowNode           `json:"nodes"`
 	Completion       CompletionRule           `json:"completion"`
 	ResultProjection WorkflowResultProjection `json:"result_projection,omitempty"`
+	Budget           *WorkflowBudget          `json:"budget,omitempty"`
 }
 
 type ResourceRef struct {
@@ -536,6 +598,44 @@ type WorkflowNodeState struct {
 	AppliedOutcomeIDs     []string               `json:"applied_outcome_ids,omitempty"`
 	TransitionActivations map[TransitionID]int   `json:"transition_activations,omitempty"`
 	LastAssessment        *NodeAssessment        `json:"last_assessment,omitempty"`
+	Iteration             *NodeIterationState    `json:"iteration,omitempty"`
+}
+
+type IterationItemStatus string
+
+const (
+	IterationItemPending   IterationItemStatus = "pending"
+	IterationItemSucceeded IterationItemStatus = "succeeded"
+	IterationItemFailed    IterationItemStatus = "failed"
+)
+
+type IterationItem struct {
+	Value       string              `json:"value"`
+	Status      IterationItemStatus `json:"status"`
+	Attempts    int                 `json:"attempts,omitempty"`
+	ToolCallIDs []string            `json:"tool_call_ids,omitempty"`
+	Facts       map[string]string   `json:"facts,omitempty"`
+	Refs        []ResourceRef       `json:"refs,omitempty"`
+	ReasonCode  string              `json:"reason_code,omitempty"`
+}
+
+// IterationApproval is the one owner approval that covers the whole frozen
+// item list. It stays valid only while ItemsDigest matches the list.
+type IterationApproval struct {
+	ApprovalID  string `json:"approval_id"`
+	Tool        string `json:"tool"`
+	ItemsDigest string `json:"items_digest"`
+}
+
+type NodeIterationState struct {
+	Items       []IterationItem `json:"items"`
+	Current     int             `json:"current"`
+	ItemsDigest string          `json:"items_digest"`
+	// FixedArguments are the model-chosen arguments of the first item, reused
+	// for later pages of a cursor iteration.
+	FixedArguments map[string]any     `json:"fixed_arguments,omitempty"`
+	Aggregates     map[string]float64 `json:"aggregates,omitempty"`
+	Approval       *IterationApproval `json:"approval,omitempty"`
 }
 
 type WorkflowState struct {

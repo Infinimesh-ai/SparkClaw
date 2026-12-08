@@ -43,9 +43,6 @@ func TestWorkflowStepSchemaOffersEachVisibleToolAndFinal(t *testing.T) {
 	if options.StrictJSONSchema == nil || options.StrictJSONSchema.Name != workflowStepSchemaName {
 		t.Fatalf("options = %#v, want strict schema %s", options, workflowStepSchemaName)
 	}
-	if options.ForceDisableThinking {
-		t.Fatal("workflow step schema must not change the profile's thinking behavior")
-	}
 	_, schema := wireSchema(t, options.StrictJSONSchema.Schema)
 	variants := schema["anyOf"].([]any)
 	if len(variants) != 3 {

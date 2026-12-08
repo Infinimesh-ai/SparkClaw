@@ -21,6 +21,21 @@ dtype。vLLM 读取 checkpoint 的 ModelOpt 配置，并完整负责权重与激
 因此 context/output capacity 不会重复存在于加载环境文件中，非法所选 profile 会同时阻止
 Gateway 与模型启动。
 
+物理模型还记录各模型之间不同的特性，换模型只改 profile，不改代码：
+
+- `thinking`（`off` 或 `on`）：Gateway 向该模型发送每个请求时使用的 chat template thinking
+  开关。Fast 与 Deep 的物理模型必须设置。它取代已退役的 `SPARKCLAW_MODEL_DISABLE_THINKING`。
+- `vision_grid_px`：一个视觉 token 边长对应的像素数，用于图片准入估算（Qwen3.6 为 28，
+  Qwen4 为 32）。Fast 与 Deep 的物理模型必须设置。
+- `serving`：该模型的 vLLM 启动特性，包括 `checkpoint`、可选的 `image`、`reasoning_parser`、
+  `tool_call_parser`、`model_args`（例如量化参数）、MTP 用的可选 `speculative_method`，以及
+  可选的 `env`。SparkClaw vLLM entrypoint 与 `scripts/serve_*.sh` 会追加这些参数；Compose
+  命令只保留部署参数，不得重复这些参数。选择 checkpoint 不同的 profile 时，仍需相应设置
+  `SPARKCLAW_FAST_MODEL_ID`/`SPARKCLAW_DEEP_MODEL_ID` 与 `SPARKCLAW_CHAT_VLLM_IMAGE`。
+
+`sparkclaw-product-qwen4-v1` 是基于 Qwen4-35B-A3B-FP8、thinking 关闭的产品契约
+（见 [Qwen4 模型项目调整](qwen4-model-adjustment.md)）。
+
 checkpoint 声明 130 个 FP8 层和 161 个 `W4A16_NVFP4` 层；这些标签会原样交给 vLLM。
 此前标准加载中，vLLM 对 W4A16 linear 使用其支持的 weight-only FP4 回退。该行为是可接受的：
 模型 ID 包含 NVFP4，并不代表 SparkClaw 有权重新解释 activation precision。

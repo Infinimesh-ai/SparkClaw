@@ -33,7 +33,6 @@ func TestMedicineRealModelSpotCheck(t *testing.T) {
 	}
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = false
-	cfg.Model.DisableThinking = true
 	cfg.Model.Fast.BaseURL = baseURL
 	if model := os.Getenv("SPARKCLAW_MEDICINE_REAL_MODEL"); model != "" {
 		cfg.Model.Fast.Model = model

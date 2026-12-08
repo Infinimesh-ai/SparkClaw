@@ -314,7 +314,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		})
 
 		started := time.Now().UTC()
-		chat, err := r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptions(stepVisibleTools))
+		chat, err := r.chatWorkflowStep(ctx, task, system, user, stepVisibleTools)
 		completed := time.Now().UTC()
 		result.Chat = chat
 		if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, fmt.Sprintf("workflow_step_%d", stepNumber), chat, err, started, completed)); saveErr != nil {
@@ -600,6 +600,12 @@ func workflowCapabilityIsSupport(run app.AgentRun, nodeID app.WorkflowNodeID, ca
 func requiredWorkflowToolCallObservation(visibleTools []app.ToolDefinition) string {
 	return "workflow_protocol_violation: A final answer is invalid because this workflow stage requires tool evidence. Return an action for one of the materialized tools (" +
 		strings.Join(visibleToolNames(visibleTools), ", ") + ") and do not return final before that tool call completes."
+}
+
+// chatWorkflowStep is the single model request of one workflow step. The
+// model-capability evaluation renders its requests through this function.
+func (r Runtime) chatWorkflowStep(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition) (modelrouter.ChatResult, error) {
+	return r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptions(visibleTools))
 }
 
 func workflowStepModelTask(run app.AgentRun, stageContext workflowStageContext) modelrouter.Task {

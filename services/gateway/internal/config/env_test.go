@@ -70,6 +70,22 @@ func TestEnvBindingsSkipEmptyValues(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsGlobalThinkingSwitch(t *testing.T) {
+	t.Setenv("SPARKCLAW_MODEL_DISABLE_THINKING", "true")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "SPARKCLAW_MODEL_DISABLE_THINKING is retired") {
+		t.Fatalf("SPARKCLAW_MODEL_DISABLE_THINKING should be rejected: %v", err)
+	}
+	t.Setenv("SPARKCLAW_MODEL_DISABLE_THINKING", "")
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"model":{"disable_thinking":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "model.disable_thinking is not allowed") {
+		t.Fatalf("model.disable_thinking should be rejected: %v", err)
+	}
+}
+
 func TestLoadRejectsRetiredModelModeAndJSONMock(t *testing.T) {
 	t.Setenv("SPARKCLAW_MODEL_MODE", "external")
 	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "SPARKCLAW_MODEL_MODE is retired") {

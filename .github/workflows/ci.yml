@@ -400,8 +400,10 @@ jobs:
           assert "--kv-cache-memory-bytes" not in fast["command"]
           assert fast["command"][fast["command"].index("--gpu-memory-utilization") + 1] == "0.42"
           assert fast["command"][fast["command"].index("--max-num-seqs") + 1] == "4"
-          for flag, value in {"--quantization": "modelopt", "--moe-backend": "marlin", "--attention-backend": "flashinfer", "--kv-cache-dtype": "fp8"}.items():
-              assert fast["command"][fast["command"].index(flag) + 1] == value
+          assert fast["command"][fast["command"].index("--kv-cache-dtype") + 1] == "fp8"
+          # Model-specific flags come from the capacity profile's serving block.
+          for flag in ("--quantization", "--moe-backend", "--attention-backend", "--reasoning-parser", "--tool-call-parser"):
+              assert flag not in fast["command"]
           assert "--speculative-config" not in fast["command"]
           assert fast["healthcheck"]["test"][1] == "python3"
           deep = config["services"]["sparkclaw-deep"]
@@ -413,8 +415,10 @@ jobs:
           assert "--kv-cache-memory-bytes" not in deep["command"]
           assert deep["command"][deep["command"].index("--gpu-memory-utilization") + 1] == "0.36"
           assert deep["command"][deep["command"].index("--max-num-seqs") + 1] == "2"
-          for flag, value in {"--quantization": "modelopt", "--moe-backend": "marlin", "--attention-backend": "flashinfer", "--kv-cache-dtype": "fp8"}.items():
-              assert deep["command"][deep["command"].index(flag) + 1] == value
+          assert deep["command"][deep["command"].index("--kv-cache-dtype") + 1] == "fp8"
+          # Model-specific flags come from the capacity profile's serving block.
+          for flag in ("--quantization", "--moe-backend", "--attention-backend", "--reasoning-parser", "--tool-call-parser"):
+              assert flag not in deep["command"]
           assert "--speculative-config" not in deep["command"]
           assert deep["healthcheck"]["test"][1] == "python3"
           assert all(

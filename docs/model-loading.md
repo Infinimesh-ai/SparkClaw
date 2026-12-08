@@ -26,6 +26,27 @@ classes to logical lanes for Gateway admission. Context and output capacity are
 therefore not duplicated in loading environment files, and an invalid selected
 profile stops both Gateway and model startup.
 
+A physical model also carries the traits that differ between models, so that
+switching models changes the profile and not code:
+
+- `thinking` (`off` or `on`) is the chat-template thinking switch Gateway sends
+  with every request to that model. Fast and Deep physical models must set it.
+  It replaces the retired `SPARKCLAW_MODEL_DISABLE_THINKING`.
+- `vision_grid_px` is the pixel size of one vision token side, used for image
+  admission estimates (28 for Qwen3.6, 32 for Qwen4). Fast and Deep physical
+  models must set it.
+- `serving` holds the model's vLLM launch traits: `checkpoint`, optional
+  `image`, `reasoning_parser`, `tool_call_parser`, `model_args` (for example
+  quantization flags), optional `speculative_method` for MTP, and optional
+  `env`. The SparkClaw vLLM entrypoint and `scripts/serve_*.sh` add these
+  flags; Compose commands keep only deployment flags and must not repeat them.
+  Selecting a profile whose checkpoint differs still requires setting
+  `SPARKCLAW_FAST_MODEL_ID`/`SPARKCLAW_DEEP_MODEL_ID` and
+  `SPARKCLAW_CHAT_VLLM_IMAGE` to match.
+
+`sparkclaw-product-qwen4-v1` is the product contract on Qwen4-35B-A3B-FP8 with
+thinking off (see [Qwen4 model adjustment](qwen4-model-adjustment.md)).
+
 The checkpoint declares a mixed layout with 130 FP8 layers and 161
 `W4A16_NVFP4` layers. Those labels are passed to vLLM unchanged. In the earlier
 standard bring-up, vLLM used its supported weight-only FP4 fallback for the

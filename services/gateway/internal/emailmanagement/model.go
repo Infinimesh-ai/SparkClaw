@@ -118,8 +118,7 @@ func (a *ModelAnalyzer) Analyze(ctx context.Context, input AnalysisInput) (Analy
 		system, schema, schemaName = replyPolishSystem, replyPolishSchema(), "email_reply_polish_v1"
 	}
 	result, err := a.client.ChatWithProfileOptions(ctx, modelcapacity.OperationEmailAnalysis, "fast", system, string(raw), modelrouter.ChatOptions{
-		ForceDisableThinking: true,
-		StrictJSONSchema:     &modelrouter.StrictJSONSchema{Name: schemaName, Schema: schema},
+		StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: schemaName, Schema: schema},
 	})
 	metadata := AnalysisOutput{ModelVersion: result.Model, Mock: result.Mock, PromptTokens: result.PromptTokens, ResponseTokens: result.ResponseTokens, TotalTokens: result.TotalTokens}
 	if err != nil {

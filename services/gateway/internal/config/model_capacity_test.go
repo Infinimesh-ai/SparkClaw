@@ -12,7 +12,7 @@ const validCapacityCatalog = `{
     "test": {
       "executable": true,
       "physical_models": {
-        "chat": {"context_tokens": 4096},
+        "chat": {"context_tokens": 4096, "thinking": "off", "vision_grid_px": 28},
         "embedding": {"context_tokens": 2048},
         "guard": {"context_tokens": 2048},
         "ocr": {"context_tokens": 4096}
@@ -105,7 +105,10 @@ func TestModelCapacityCatalogRejectsInvalidFacts(t *testing.T) {
 		new     string
 		message string
 	}{
-		{name: "zero physical context", old: `"chat": {"context_tokens": 4096}`, new: `"chat": {"context_tokens": 0}`, message: "context_tokens must be positive"},
+		{name: "zero physical context", old: `"chat": {"context_tokens": 4096,`, new: `"chat": {"context_tokens": 0,`, message: "context_tokens must be positive"},
+		{name: "chat lane without thinking", old: `"thinking": "off", `, new: ``, message: "must set thinking for the fast lane"},
+		{name: "unknown thinking", old: `"thinking": "off"`, new: `"thinking": "low"`, message: `thinking must be "off" or "on"`},
+		{name: "chat lane without vision grid", old: `, "vision_grid_px": 28`, new: ``, message: "must set vision_grid_px for the fast lane"},
 		{name: "missing required class", old: `,"answer":512`, new: ``, message: `missing output class "answer"`},
 		{name: "zero class", old: `"guard":64`, new: `"guard":0`, message: `output class "guard" must be positive`},
 		{name: "budget reaches context", old: `"ocr_document":1024`, new: `"ocr_document":4096`, message: "must be less than context_tokens"},

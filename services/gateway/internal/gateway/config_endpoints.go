@@ -128,7 +128,7 @@ func publicModelConfig(cfg config.ModelConfig) map[string]any {
 		"capacity_profile":     cfg.CapacityProfile,
 		"mock":                 cfg.Mock,
 		"http_timeout_seconds": cfg.HTTPTimeoutSeconds,
-		"disable_thinking":     cfg.DisableThinking,
+		"disable_thinking":     cfg.Fast.Thinking == config.ThinkingOff,
 		"fast":                 publicModelProfile(cfg.Fast),
 		"deep":                 publicModelProfile(cfg.Deep),
 		"embedding":            publicModelProfile(cfg.Embedding),
@@ -144,6 +144,8 @@ func publicModelProfile(profile config.ModelProfile) map[string]any {
 		"capacity_physical_model": profile.CapacityPhysicalModel,
 		"context_tokens":          profile.ContextTokens,
 		"output_budgets":          profile.OutputBudgets,
+		"thinking":                string(profile.Thinking),
+		"vision_grid_px":          profile.VisionGridPixels,
 	}
 }
 

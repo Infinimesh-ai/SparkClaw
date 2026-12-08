@@ -246,7 +246,9 @@ func (r Router) chatWithProfile(ctx context.Context, profile config.ModelProfile
 			TotalTokens:    promptTokens + responseTokens,
 		}, nil
 	}
-	content, finishReason, usage, err := r.chatCompletions(ctx, profile, system, user, options, maxTokens)
+	content, finishReason, usage, err := retryWhitespaceRunaway(func() (string, string, tokenUsage, error) {
+		return r.chatCompletions(ctx, profile, system, user, options, maxTokens)
+	})
 	if err != nil {
 		return ChatResult{}, err
 	}
@@ -276,7 +278,7 @@ func (r Router) chatWithImageProfile(ctx context.Context, profile config.ModelPr
 	if strings.TrimSpace(image.ContentType) == "" {
 		image.ContentType = "application/octet-stream"
 	}
-	maxTokens, err := r.admitChat(ctx, profile, operation, system, user, options, estimateImageTokens(image))
+	maxTokens, err := r.admitChat(ctx, profile, operation, system, user, options, estimateImageTokens(image, profile.VisionGridPixels))
 	if err != nil {
 		if capture != nil {
 			capture.Prepared(map[string]any{"system": system, "user": user, "options": options}, false)
@@ -302,7 +304,9 @@ func (r Router) chatWithImageProfile(ctx context.Context, profile config.ModelPr
 			TotalTokens:    promptTokens + responseTokens,
 		}, nil
 	}
-	content, finishReason, usage, err := r.chatCompletionsWithImage(ctx, profile, system, user, image, options, maxTokens)
+	content, finishReason, usage, err := retryWhitespaceRunaway(func() (string, string, tokenUsage, error) {
+		return r.chatCompletionsWithImage(ctx, profile, system, user, image, options, maxTokens)
+	})
 	if err != nil {
 		return ChatResult{}, err
 	}
@@ -510,10 +514,6 @@ func (r Router) chatCompletions(ctx context.Context, profile config.ModelProfile
 }
 
 func (r Router) chatCompletionsWithTemperature(ctx context.Context, profile config.ModelProfile, system, user string, temperature float64, options ChatOptions, maxTokens int) (string, string, tokenUsage, error) {
-	if profile.BaseURL == "" {
-		return "", "", tokenUsage{}, errors.New("model base_url is empty")
-	}
-	endpoint := strings.TrimRight(profile.BaseURL, "/") + "/chat/completions"
 	body := map[string]any{
 		"model": modelID(profile),
 		"messages": []map[string]string{
@@ -522,84 +522,10 @@ func (r Router) chatCompletionsWithTemperature(ctx context.Context, profile conf
 		},
 		"temperature": temperature,
 	}
-	if err := options.applyToRequest(body, r.cfg.Model.DisableThinking); err != nil {
-		return "", "", tokenUsage{}, err
-	}
-	body["max_tokens"] = maxTokens
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return "", "", tokenUsage{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
-	if err != nil {
-		return "", "", tokenUsage{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	r.authorize(req)
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return "", "", tokenUsage{}, transportUnavailable(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", "", tokenUsage{}, statusUnavailable(resp.StatusCode, modelHTTPError(resp, profile, endpoint, raw, system, user))
-	}
-	var decoded struct {
-		Choices []struct {
-			Message struct {
-				Content   *string `json:"content"`
-				Reasoning string  `json:"reasoning"`
-			} `json:"message"`
-			FinishReason string `json:"finish_reason"`
-		} `json:"choices"`
-		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-			TotalTokens      int `json:"total_tokens"`
-		} `json:"usage"`
-	}
-	if err := decodeBoundedJSON(resp.Body, &decoded); err != nil {
-		return "", "", tokenUsage{}, err
-	}
-	if len(decoded.Choices) == 0 {
-		return "", "", tokenUsage{}, errors.New("model response had no choices")
-	}
-	content := ""
-	if decoded.Choices[0].Message.Content != nil {
-		content = strings.TrimSpace(*decoded.Choices[0].Message.Content)
-	}
-	if content == "" && strings.TrimSpace(decoded.Choices[0].Message.Reasoning) != "" {
-		return "", "", tokenUsage{}, fmt.Errorf("model response contained reasoning but no assistant content (finish_reason=%s)", decoded.Choices[0].FinishReason)
-	}
-	if content == "" {
-		return "", "", tokenUsage{}, fmt.Errorf("model response had empty assistant content (finish_reason=%s)", decoded.Choices[0].FinishReason)
-	}
-	finishReason, err := validateFinishReason(decoded.Choices[0].FinishReason)
-	if err != nil {
-		return "", finishReason, tokenUsage{}, err
-	}
-	usage := tokenUsage{
-		PromptTokens:   decoded.Usage.PromptTokens,
-		ResponseTokens: decoded.Usage.CompletionTokens,
-		TotalTokens:    decoded.Usage.TotalTokens,
-	}
-	if usage.PromptTokens == 0 {
-		usage.PromptTokens = estimateTokens(system) + estimateTokens(user)
-	}
-	if usage.ResponseTokens == 0 {
-		usage.ResponseTokens = estimateTokens(content)
-	}
-	if usage.TotalTokens == 0 {
-		usage.TotalTokens = usage.PromptTokens + usage.ResponseTokens
-	}
-	return content, finishReason, usage, nil
+	return r.completeChat(ctx, profile, body, system, user, 0, options, maxTokens)
 }
 
 func (r Router) chatCompletionsWithImage(ctx context.Context, profile config.ModelProfile, system, user string, image ImageInput, options ChatOptions, maxTokens int) (string, string, tokenUsage, error) {
-	if profile.BaseURL == "" {
-		return "", "", tokenUsage{}, errors.New("model base_url is empty")
-	}
-	endpoint := strings.TrimRight(profile.BaseURL, "/") + "/chat/completions"
 	dataURL := "data:" + image.ContentType + ";base64," + base64.StdEncoding.EncodeToString(image.Content)
 	body := map[string]any{
 		"model": modelID(profile),
@@ -615,10 +541,27 @@ func (r Router) chatCompletionsWithImage(ctx context.Context, profile config.Mod
 		},
 		"temperature": 0.2,
 	}
-	if err := options.applyToRequest(body, r.cfg.Model.DisableThinking); err != nil {
+	return r.completeChat(ctx, profile, body, system, user, len(image.Content)/768, options, maxTokens)
+}
+
+// completeChat sends one non-interactive chat completion. A call with a strict
+// JSON schema is read as a stream so that whitespace runaway can be stopped as
+// soon as it starts (see whitespace_guard.go); the caller still receives the
+// whole content at once.
+func (r Router) completeChat(ctx context.Context, profile config.ModelProfile, body map[string]any, system, user string, extraPromptTokens int, options ChatOptions, maxTokens int) (string, string, tokenUsage, error) {
+	if profile.BaseURL == "" {
+		return "", "", tokenUsage{}, errors.New("model base_url is empty")
+	}
+	endpoint := strings.TrimRight(profile.BaseURL, "/") + "/chat/completions"
+	if err := options.applyToRequest(body, profile); err != nil {
 		return "", "", tokenUsage{}, err
 	}
 	body["max_tokens"] = maxTokens
+	guarded := options.StrictJSONSchema != nil
+	if guarded {
+		body["stream"] = true
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return "", "", tokenUsage{}, err
@@ -628,6 +571,9 @@ func (r Router) chatCompletionsWithImage(ctx context.Context, profile config.Mod
 		return "", "", tokenUsage{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if guarded {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	r.authorize(req)
 	resp, err := r.client.Do(req)
 	if err != nil {
@@ -637,6 +583,47 @@ func (r Router) chatCompletionsWithImage(ctx context.Context, profile config.Mod
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", "", tokenUsage{}, statusUnavailable(resp.StatusCode, modelHTTPError(resp, profile, endpoint, raw, system, user))
 	}
+	var reply chatReply
+	if isEventStream(resp) {
+		reply, err = readGuardedChatStream(resp.Body, guarded)
+	} else {
+		reply, err = readChatReply(resp.Body)
+	}
+	if err != nil {
+		return "", "", tokenUsage{}, err
+	}
+	content := strings.TrimSpace(reply.Content)
+	if content == "" && strings.TrimSpace(reply.Reasoning) != "" {
+		return "", "", tokenUsage{}, fmt.Errorf("model response contained reasoning but no assistant content (finish_reason=%s)", reply.FinishReason)
+	}
+	if content == "" {
+		return "", "", tokenUsage{}, fmt.Errorf("model response had empty assistant content (finish_reason=%s)", reply.FinishReason)
+	}
+	finishReason, err := validateFinishReason(reply.FinishReason)
+	if err != nil {
+		return "", finishReason, tokenUsage{}, err
+	}
+	usage := reply.Usage
+	if usage.PromptTokens == 0 {
+		usage.PromptTokens = estimateTokens(system) + estimateTokens(user) + extraPromptTokens
+	}
+	if usage.ResponseTokens == 0 {
+		usage.ResponseTokens = estimateTokens(content)
+	}
+	if usage.TotalTokens == 0 {
+		usage.TotalTokens = usage.PromptTokens + usage.ResponseTokens
+	}
+	return content, finishReason, usage, nil
+}
+
+type chatReply struct {
+	Content      string
+	Reasoning    string
+	FinishReason string
+	Usage        tokenUsage
+}
+
+func readChatReply(reader io.Reader) (chatReply, error) {
 	var decoded struct {
 		Choices []struct {
 			Message struct {
@@ -651,41 +638,97 @@ func (r Router) chatCompletionsWithImage(ctx context.Context, profile config.Mod
 			TotalTokens      int `json:"total_tokens"`
 		} `json:"usage"`
 	}
-	if err := decodeBoundedJSON(resp.Body, &decoded); err != nil {
-		return "", "", tokenUsage{}, err
+	if err := decodeBoundedJSON(reader, &decoded); err != nil {
+		return chatReply{}, err
 	}
 	if len(decoded.Choices) == 0 {
-		return "", "", tokenUsage{}, errors.New("model response had no choices")
+		return chatReply{}, errors.New("model response had no choices")
 	}
-	content := ""
+	reply := chatReply{
+		Reasoning:    decoded.Choices[0].Message.Reasoning,
+		FinishReason: decoded.Choices[0].FinishReason,
+		Usage: tokenUsage{
+			PromptTokens:   decoded.Usage.PromptTokens,
+			ResponseTokens: decoded.Usage.CompletionTokens,
+			TotalTokens:    decoded.Usage.TotalTokens,
+		},
+	}
 	if decoded.Choices[0].Message.Content != nil {
-		content = strings.TrimSpace(*decoded.Choices[0].Message.Content)
+		reply.Content = *decoded.Choices[0].Message.Content
 	}
-	if content == "" && strings.TrimSpace(decoded.Choices[0].Message.Reasoning) != "" {
-		return "", "", tokenUsage{}, fmt.Errorf("model response contained reasoning but no assistant content (finish_reason=%s)", decoded.Choices[0].FinishReason)
+	return reply, nil
+}
+
+// readGuardedChatStream collects an OpenAI-compatible SSE completion. With
+// guard set it stops reading, and closes the request, once the content shows
+// whitespace runaway.
+func readGuardedChatStream(reader io.Reader, guard bool) (chatReply, error) {
+	var content, reasoning strings.Builder
+	reply := chatReply{}
+	monitor := jsonWhitespaceGuard{}
+	responseBytes := 0
+	sawChoice := false
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		responseBytes += len(scanner.Bytes())
+		if responseBytes > maxModelResponseBytes {
+			return chatReply{}, errors.New("model stream response exceeded byte limit")
+		}
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			break
+		}
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content          *string `json:"content"`
+					Reasoning        string  `json:"reasoning"`
+					ReasoningContent string  `json:"reasoning_content"`
+				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
+			} `json:"choices"`
+			Usage *struct {
+				PromptTokens     int `json:"prompt_tokens"`
+				CompletionTokens int `json:"completion_tokens"`
+				TotalTokens      int `json:"total_tokens"`
+			} `json:"usage"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			return chatReply{}, err
+		}
+		if chunk.Usage != nil {
+			reply.Usage = tokenUsage{PromptTokens: chunk.Usage.PromptTokens, ResponseTokens: chunk.Usage.CompletionTokens, TotalTokens: chunk.Usage.TotalTokens}
+		}
+		for _, choice := range chunk.Choices {
+			sawChoice = true
+			if strings.TrimSpace(choice.FinishReason) != "" {
+				reply.FinishReason = choice.FinishReason
+			}
+			reasoning.WriteString(choice.Delta.Reasoning)
+			reasoning.WriteString(choice.Delta.ReasoningContent)
+			if choice.Delta.Content == nil {
+				continue
+			}
+			content.WriteString(*choice.Delta.Content)
+			if guard && monitor.Feed(*choice.Delta.Content) {
+				return chatReply{}, &WhitespaceRunawayError{Prefix: content.String()}
+			}
+		}
 	}
-	if content == "" {
-		return "", "", tokenUsage{}, fmt.Errorf("model response had empty assistant content (finish_reason=%s)", decoded.Choices[0].FinishReason)
+	if err := scanner.Err(); err != nil {
+		return chatReply{}, err
 	}
-	finishReason, err := validateFinishReason(decoded.Choices[0].FinishReason)
-	if err != nil {
-		return "", finishReason, tokenUsage{}, err
+	if !sawChoice {
+		return chatReply{}, errors.New("model response had no choices")
 	}
-	usage := tokenUsage{
-		PromptTokens:   decoded.Usage.PromptTokens,
-		ResponseTokens: decoded.Usage.CompletionTokens,
-		TotalTokens:    decoded.Usage.TotalTokens,
-	}
-	if usage.PromptTokens == 0 {
-		usage.PromptTokens = estimateTokens(system) + estimateTokens(user) + len(image.Content)/768
-	}
-	if usage.ResponseTokens == 0 {
-		usage.ResponseTokens = estimateTokens(content)
-	}
-	if usage.TotalTokens == 0 {
-		usage.TotalTokens = usage.PromptTokens + usage.ResponseTokens
-	}
-	return content, finishReason, usage, nil
+	reply.Content = content.String()
+	reply.Reasoning = reasoning.String()
+	return reply, nil
 }
 
 func (r Router) chatCompletionsStream(ctx context.Context, profile config.ModelProfile, system, user string, emit StreamHandler, maxTokens int) (string, string, tokenUsage, error) {
@@ -702,9 +745,7 @@ func (r Router) chatCompletionsStream(ctx context.Context, profile config.ModelP
 		"temperature": 0.2,
 		"stream":      true,
 	}
-	if r.cfg.Model.DisableThinking {
-		body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
-	}
+	applyThinking(body, profile)
 	body["max_tokens"] = maxTokens
 	raw, err := json.Marshal(body)
 	if err != nil {

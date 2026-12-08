@@ -142,7 +142,6 @@ type ModelConfig struct {
 	// file or environment knob.
 	Mock               bool `json:"-"`
 	HTTPTimeoutSeconds int  `json:"http_timeout_seconds"`
-	DisableThinking    bool `json:"disable_thinking"`
 	// APIKey is the bearer token sent to every OpenAI-compatible model
 	// server. It is secret-only: OPENAI_API_KEY in the environment, never
 	// the config file.
@@ -156,7 +155,21 @@ type ModelProfile struct {
 	CapacityPhysicalModel string                                  `json:"-"`
 	ContextTokens         int                                     `json:"-"`
 	OutputBudgets         map[modelcapacity.OutputBudgetClass]int `json:"-"`
+	// Thinking and VisionGridPixels describe the physical model behind the
+	// lane; both come from the selected capacity profile.
+	Thinking         ThinkingMode `json:"-"`
+	VisionGridPixels int          `json:"-"`
 }
+
+// ThinkingMode is a physical model's chat-template thinking switch.
+type ThinkingMode string
+
+const (
+	// ThinkingUnset sends no thinking switch (the model server's default).
+	ThinkingUnset ThinkingMode = ""
+	ThinkingOff   ThinkingMode = "off"
+	ThinkingOn    ThinkingMode = "on"
+)
 
 type SpeechConfig struct {
 	Enabled         bool     `json:"enabled"`

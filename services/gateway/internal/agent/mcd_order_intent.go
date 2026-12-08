@@ -77,7 +77,7 @@ func (s *mcdOrderStage) model(operation modelcapacity.Operation, name, system st
 		return "", err
 	}
 	started := time.Now().UTC()
-	result, err := s.runtime.models.ChatWithProfileOptions(s.ctx, operation, "fast", system, string(raw), modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: name, Schema: schema}})
+	result, err := s.runtime.models.ChatWithProfileOptions(s.ctx, operation, "fast", system, string(raw), modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: name, Schema: schema}})
 	ended := time.Now().UTC()
 	if _, e := s.runtime.store.SaveModelCall(s.ctx, modelCallFromChat(s.run.SessionID, s.run.ID, name, result, err, started, ended)); e != nil {
 		return "", e

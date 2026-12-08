@@ -68,9 +68,19 @@ func (t captureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	resp.Body = &capturedResponseBody{
 		body: resp.Body, ctx: ctx, span: span, callID: callID, started: started,
-		status: resp.StatusCode, attempt: attempt, stream: strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") || req.Header.Get("Accept") == "text/event-stream",
+		status: resp.StatusCode, attempt: attempt, stream: isEventStream(resp),
 	}
 	return resp, nil
+}
+
+// isEventStream reports whether a model response body is SSE. The response's
+// own content type decides; the request's Accept header only counts when the
+// server sent no content type at all.
+func isEventStream(resp *http.Response) bool {
+	if contentType := resp.Header.Get("Content-Type"); contentType != "" {
+		return strings.Contains(contentType, "text/event-stream")
+	}
+	return resp.Request != nil && resp.Request.Header.Get("Accept") == "text/event-stream"
 }
 
 // Keep only the provider operation: arbitrary deployment/path prefixes may

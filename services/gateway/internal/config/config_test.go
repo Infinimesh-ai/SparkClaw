@@ -1225,7 +1225,6 @@ func TestLoadAppliesExternalModelEnvironment(t *testing.T) {
 	t.Setenv("SPARKCLAW_DEEP_MODEL", "sparkclaw-deep")
 	t.Setenv("SPARKCLAW_DEEP_SERVED_NAME", "deep-lane")
 	t.Setenv("SPARKCLAW_MODEL_HTTP_TIMEOUT_SECONDS", "555")
-	t.Setenv("SPARKCLAW_MODEL_DISABLE_THINKING", "true")
 
 	cfg, err := Load("")
 	if err != nil {
@@ -1249,8 +1248,8 @@ func TestLoadAppliesExternalModelEnvironment(t *testing.T) {
 	if cfg.Model.HTTPTimeoutSeconds != 555 {
 		t.Fatalf("model HTTP timeout env did not apply: %#v", cfg.Model)
 	}
-	if !cfg.Model.DisableThinking {
-		t.Fatalf("model disable thinking env did not apply: %#v", cfg.Model)
+	if cfg.Model.Fast.Thinking != ThinkingOff || cfg.Model.Fast.VisionGridPixels != 28 || cfg.Model.Deep.Thinking != ThinkingOff {
+		t.Fatalf("catalog thinking and vision grid did not apply: %#v", cfg.Model)
 	}
 }
 

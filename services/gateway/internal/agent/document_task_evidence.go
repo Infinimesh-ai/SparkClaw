@@ -285,7 +285,7 @@ func documentTaskSelectionOptions(count int) modelrouter.ChatOptions {
 		properties[alias] = map[string]any{"type": "boolean"}
 		required = append(required, alias)
 	}
-	return modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "document_task_selection", Schema: map[string]any{"type": "object", "additionalProperties": false, "properties": properties, "required": required}}}
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "document_task_selection", Schema: map[string]any{"type": "object", "additionalProperties": false, "properties": properties, "required": required}}}
 }
 
 func parseDocumentTaskSelection(content string, count int) ([]int, error) {

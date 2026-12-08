@@ -15,7 +15,7 @@ func requestSplitChatOptions() modelrouter.ChatOptions {
 	stringField := func() map[string]any {
 		return map[string]any{"type": "string", "description": "An exact disjoint substring of the owner request, or the empty string when absent. Never copy the entire request into object_span."}
 	}
-	return modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name: "intent_request_split", Description: "Verbatim spans and delivery metadata for one owner request.",
 		Schema: map[string]any{"type": "object", "additionalProperties": false,
 			"properties": map[string]any{

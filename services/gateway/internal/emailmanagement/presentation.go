@@ -279,7 +279,7 @@ func (a *ModelAnalyzer) Present(ctx context.Context, input PresentationInput) (P
 	textField := map[string]any{"type": "string"}
 	schema := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"purpose", "service_label", "requested_response", "title", "summary", "explanation", "concerns"}, "properties": map[string]any{
 		"purpose": textField, "service_label": textField, "requested_response": textField, "title": textField, "summary": textField, "explanation": textField, "concerns": map[string]any{"type": "array", "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"id", "text"}, "properties": map[string]any{"id": textField, "text": textField}}}}}
-	result, err := a.client.ChatWithProfileOptions(ctx, modelcapacity.OperationEmailAnalysis, "fast", emailPresentationSystem, string(raw), modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "email_presentation_v1", Schema: schema}})
+	result, err := a.client.ChatWithProfileOptions(ctx, modelcapacity.OperationEmailAnalysis, "fast", emailPresentationSystem, string(raw), modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "email_presentation_v1", Schema: schema}})
 	if err != nil {
 		return output, err
 	}

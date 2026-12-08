@@ -21,7 +21,7 @@ type modelFixture struct {
 
 func (f *modelFixture) ChatWithProfileOptions(_ context.Context, operation modelcapacity.Operation, lane, system, prompt string, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error) {
 	f.calls++
-	if operation != modelcapacity.OperationEmailAnalysis || lane != "fast" || !opts.ForceDisableThinking || opts.StrictJSONSchema == nil {
+	if operation != modelcapacity.OperationEmailAnalysis || lane != "fast" || opts.StrictJSONSchema == nil {
 		panic("email model contract bypass")
 	}
 	return f.result, nil

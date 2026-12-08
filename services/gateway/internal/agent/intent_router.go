@@ -447,7 +447,6 @@ func treeRoutingChatOptions(graphRevision string, eligible []semanticrouting.Can
 		candidateIDs = append(candidateIDs, candidate.ID)
 	}
 	return modelrouter.ChatOptions{
-		ForceDisableThinking: true,
 		StrictJSONSchema: &modelrouter.StrictJSONSchema{
 			Name:        "intent_tree_candidate_scores",
 			Description: "Scores every eligible SparkClaw semantic routing candidate exactly once.",

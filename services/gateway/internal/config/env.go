@@ -31,6 +31,7 @@ type envBinding struct {
 // fails config load so a stale deployment cannot silently lose the knob.
 var retiredEnvironment = []retiredEnv{
 	{name: "SPARKCLAW_MODEL_MODE", reason: "mock routing comes from the selected capacity profile (SPARKCLAW_MODEL_CAPACITY_PROFILE)"},
+	{name: "SPARKCLAW_MODEL_DISABLE_THINKING", reason: "the thinking switch comes from the selected capacity profile (physical_models.*.thinking)"},
 	{name: "SPARKCLAW_BROWSER_CHROMIUM_EXECUTABLE", reason: retiredBrowserReason},
 	{name: "SPARKCLAW_BROWSER_PROFILE_DIR", reason: retiredBrowserReason},
 	{name: "SPARKCLAW_BROWSER_DISPLAY", reason: retiredBrowserReason},
@@ -216,7 +217,6 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_CREDENTIAL_KEY_FILE", doc: "File holding the credential key; resolved to an absolute path.", apply: envString(func(c *Config) *string { return &c.State.CredentialKeyFile })},
 	{name: "SPARKCLAW_MODEL_HTTP_TIMEOUT_SECONDS", doc: "HTTP timeout for model server calls.", apply: envInt(func(c *Config) *int { return &c.Model.HTTPTimeoutSeconds })},
 	{name: "SPARKCLAW_MODEL_TIMEOUT_SECONDS", doc: "Alias of SPARKCLAW_MODEL_HTTP_TIMEOUT_SECONDS; wins when both are set.", apply: envInt(func(c *Config) *int { return &c.Model.HTTPTimeoutSeconds })},
-	{name: "SPARKCLAW_MODEL_DISABLE_THINKING", doc: "Send chat requests with thinking disabled.", apply: envBool(func(c *Config) *bool { return &c.Model.DisableThinking })},
 	{name: "SPARKCLAW_SPEECH_ENABLED", doc: "Enable the speech (ASR) adapter.", apply: envBool(func(c *Config) *bool { return &c.Speech.Enabled })},
 	{name: "SPARKCLAW_SPEECH_BACKEND", doc: "Speech backend (openai-http).", apply: envString(func(c *Config) *string { return &c.Speech.Backend })},
 	{name: "SPARKCLAW_SPEECH_BASE_URL", doc: "Speech server base URL.", apply: envString(func(c *Config) *string { return &c.Speech.BaseURL })},

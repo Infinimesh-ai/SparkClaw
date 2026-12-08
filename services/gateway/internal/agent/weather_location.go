@@ -183,7 +183,7 @@ func (r Runtime) weatherLocationsFromModel(ctx context.Context, sessionID, runID
 	if err != nil {
 		return nil, err
 	}
-	options := modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{
+	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name: "weather_location_extract_v1", Schema: weatherLocationModelSchema,
 	}}
 	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)

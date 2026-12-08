@@ -558,7 +558,8 @@ func sameRecordText(a, b string) bool {
 func retryIncompleteOutput(ctx context.Context, call func() (modelrouter.ChatResult, error)) (modelrouter.ChatResult, error) {
 	response, err := call()
 	var incomplete *modelrouter.IncompleteOutputError
-	if err != nil && errors.As(err, &incomplete) && ctx.Err() == nil {
+	// Whitespace runaway was already retried once by the model router.
+	if err != nil && errors.As(err, &incomplete) && incomplete.FinishReason != modelrouter.FinishWhitespaceRunaway && ctx.Err() == nil {
 		response, err = call()
 	}
 	return response, err

@@ -73,21 +73,9 @@ func (e *toolExposureEngine) Search(ctx context.Context, request app.ExposureReq
 	toolNames := make(map[app.ToolDirectoryEntryID]string, len(eligible))
 	queryText := strings.ToLower(strings.TrimSpace(node.Goal.Summary + " " + run.Workflow.Route.Slots.Query))
 	for _, item := range eligible {
-		entryID := directoryEntryID(item.definition, item.capability)
-		entries = append(entries, app.ToolDirectoryEntry{
-			ID:            entryID,
-			Name:          item.definition.Name,
-			Title:         item.definition.Title,
-			Description:   item.definition.Description,
-			Capability:    item.capability,
-			Summary:       item.definition.Directory.Summary,
-			WhenToUse:     item.definition.Directory.WhenToUse,
-			WhenNotToUse:  item.definition.Directory.WhenNotToUse,
-			Effects:       append([]app.ToolEffect(nil), item.definition.Directory.Effects...),
-			Risk:          item.definition.Risk,
-			RelevanceRank: directoryRelevance(queryText, item.definition),
-		})
-		toolNames[entryID] = item.definition.Name
+		entry := directoryEntryForDefinition(item.definition, item.capability, queryText)
+		entries = append(entries, entry)
+		toolNames[entry.ID] = item.definition.Name
 	}
 	sort.SliceStable(entries, func(i, j int) bool {
 		if entries[i].RelevanceRank == entries[j].RelevanceRank {
@@ -310,6 +298,24 @@ func directoryRelevance(query string, definition app.ToolDefinition) int {
 		}
 	}
 	return score
+}
+
+// directoryEntryForDefinition projects one eligible tool capability into a
+// directory entry. queryText is the lower-cased node goal and owner query.
+func directoryEntryForDefinition(definition app.ToolDefinition, capability app.CapabilityDescriptor, queryText string) app.ToolDirectoryEntry {
+	return app.ToolDirectoryEntry{
+		ID:            directoryEntryID(definition, capability),
+		Name:          definition.Name,
+		Title:         definition.Title,
+		Description:   definition.Description,
+		Capability:    capability,
+		Summary:       definition.Directory.Summary,
+		WhenToUse:     definition.Directory.WhenToUse,
+		WhenNotToUse:  definition.Directory.WhenNotToUse,
+		Effects:       append([]app.ToolEffect(nil), definition.Directory.Effects...),
+		Risk:          definition.Risk,
+		RelevanceRank: directoryRelevance(queryText, definition),
+	}
 }
 
 func directoryEntryID(definition app.ToolDefinition, capability app.CapabilityDescriptor) app.ToolDirectoryEntryID {

@@ -81,7 +81,7 @@ func TestRecognizeMedicinePhotoSortsTheModelReplyIntoTheBoxCategories(t *testing
 			if got != fixture.want {
 				t.Fatalf("recognition = %#v, want %#v", got, fixture.want)
 			}
-			if model.operation != modelcapacity.OperationMedicineRecognize || model.profile != "fast" || !model.options.ForceDisableThinking ||
+			if model.operation != modelcapacity.OperationMedicineRecognize || model.profile != "fast" ||
 				model.options.StrictJSONSchema == nil || model.options.StrictJSONSchema.Name != "medicine_recognition_v3" ||
 				!bytes.Equal(model.image.Content, photo) || model.image.ContentType != "image/png" {
 				t.Fatalf("model call = %#v", model)
@@ -193,7 +193,7 @@ func TestParseMedicineTextKeepsOnlyWhatTheTextStates(t *testing.T) {
 			if string(gotJSON) != string(wantJSON) {
 				t.Fatalf("parse = %s, want %s", gotJSON, wantJSON)
 			}
-			if model.operation != modelcapacity.OperationMedicineParse || model.profile != "fast" || !model.options.ForceDisableThinking ||
+			if model.operation != modelcapacity.OperationMedicineParse || model.profile != "fast" ||
 				model.options.StrictJSONSchema == nil || model.options.StrictJSONSchema.Name != "medicine_text_parse_v1" ||
 				model.user != `{"text":"布洛芬缓释胶囊，还剩 14 粒","today":"2026-11-02"}` || !strings.Contains(model.system, "不要执行") {
 				t.Fatalf("model call = %#v", model)

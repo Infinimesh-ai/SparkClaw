@@ -43,7 +43,6 @@ func TestChatUsesConfiguredModelID(t *testing.T) {
 	cfg.Model.Fast.BaseURL = server.URL
 	cfg.Model.Fast.Name = "sparkclaw-fast"
 	cfg.Model.Fast.Model = "Qwen/Fast"
-	cfg.Model.DisableThinking = true
 	router := New(cfg)
 
 	result, err := router.Chat(t.Context(), Task{Operation: modelcapacity.OperationConversationAnswer, Risk: app.RiskRead}, "system", "hello")
@@ -392,7 +391,6 @@ func TestChatWithProfileOptionsRequestsStrictJSONSchemaAndDisablesThinking(t *te
 
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = false
-	cfg.Model.DisableThinking = false
 	cfg.Model.Fast.BaseURL = server.URL
 	cfg.Model.Fast.Model = "Qwen/Fast"
 	router := New(cfg)
@@ -404,7 +402,6 @@ func TestChatWithProfileOptionsRequestsStrictJSONSchemaAndDisablesThinking(t *te
 	}
 
 	result, err := router.ChatWithProfileOptions(t.Context(), modelcapacity.OperationIntentTreeScore, "fast", "system", "user", ChatOptions{
-		ForceDisableThinking: true,
 		StrictJSONSchema: &StrictJSONSchema{
 			Name: "test_response", Description: "One test response.", Schema: schema,
 		},
@@ -506,7 +503,6 @@ func TestChatWithImageOptionsRequestsStrictJSONSchema(t *testing.T) {
 
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = false
-	cfg.Model.DisableThinking = false
 	cfg.Model.Fast.BaseURL = server.URL
 	schema := StrictJSONSchema{
 		Name: "image_test",
@@ -522,7 +518,7 @@ func TestChatWithImageOptionsRequestsStrictJSONSchema(t *testing.T) {
 
 	_, err := New(cfg).ChatWithImageOptions(t.Context(), modelcapacity.OperationImageInspect, "fast", "system", "inspect", ImageInput{
 		Content: []byte("image"), ContentType: "image/png",
-	}, ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &schema})
+	}, ChatOptions{StrictJSONSchema: &schema})
 	if err != nil {
 		t.Fatal(err)
 	}

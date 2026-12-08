@@ -39,7 +39,7 @@ func TestModelCaptureStoresDispatchedSchemaAndExcludesHeadersAndReasoning(t *tes
 	cfg.Model.Mock = false
 	cfg.Model.Fast.BaseURL = server.URL + "/private-provider-url-secret"
 	cfg.Model.APIKey = "test-private-provider-key"
-	options := ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &StrictJSONSchema{
+	options := ChatOptions{StrictJSONSchema: &StrictJSONSchema{
 		Name: "capture_answer", Schema: map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]any{"type": "string"}}, "required": []string{"answer"}, "additionalProperties": false},
 	}}
 	result, err := New(cfg).ChatWithProfileOptions(fixture.ctx, modelcapacity.OperationConversationAnswer, "fast", "system payload", "question payload", options)

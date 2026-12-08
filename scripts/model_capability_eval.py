@@ -1,8 +1,28 @@
 #!/usr/bin/env python3
-"""Run a bounded, deterministic SparkClaw capability evaluation against one chat endpoint."""
+"""Run a bounded, deterministic SparkClaw capability evaluation against one chat endpoint.
+
+Two case formats are supported:
+
+v2 (default, model-independent): eval/model-capability/requests.json is rendered
+by the gateway's own request code from scenarios.json, so prompts, the
+structured-output schema, sampling, and the thinking switch are exactly what
+production sends. The runner sends each body unchanged (adding only model,
+seed, and streaming) and records raw outputs. Acceptance is then judged by the
+gateway's own parsers (Go test TestModelCapabilityProductionAcceptance), and
+`--score` combines that acceptance with the semantic checks:
+
+  1. python3 scripts/model_capability_eval.py --candidate-id X --base-url URL --model M --output run.json
+  2. SPARKCLAW_MODEL_CAPABILITY_RESULTS=$PWD/run.json SPARKCLAW_MODEL_CAPABILITY_ACCEPTANCE=$PWD/acceptance.json \
+       go test ./internal/agent -run TestModelCapabilityProductionAcceptance   (in services/gateway)
+  3. python3 scripts/model_capability_eval.py --score run.json --acceptance acceptance.json --output scored.json
+
+v1 (--cases eval/model-capability/cases.json): the frozen 2026-08-25 case set
+with hand-written prompts, kept only to reproduce that comparison.
+"""
 
 import argparse
 import concurrent.futures
+import copy
 import hashlib
 import json
 import math
@@ -71,8 +91,34 @@ def numeric_usage(value):
     }
 
 
+def production_body(model, case, settings, seed):
+    """The production-rendered request body, with only per-run fields added."""
+    body = copy.deepcopy(case["body"])
+    body["model"] = model
+    body["seed"] = seed
+    body["stream"] = True
+    body["stream_options"] = {"include_usage": True}
+    if settings.get("enable_thinking") is not None:
+        body["chat_template_kwargs"] = {**(body.get("chat_template_kwargs") or {}),
+                                        "enable_thinking": settings["enable_thinking"]}
+    if settings.get("reasoning_effort"):
+        body["reasoning_effort"] = settings["reasoning_effort"]
+    if settings.get("enable_thinking") and settings.get("reasoning_budget"):
+        # Experiment only: keep the production answer budget on top of reasoning tokens.
+        body["max_tokens"] = int(body.get("max_tokens") or 0) + settings["reasoning_budget"]
+    return body
+
+
 def stream_completion(base_url, model, case, settings, seed):
-    body = {
+    if "body" in case:
+        body = production_body(model, case, settings, seed)
+    else:
+        body = legacy_body(model, case, settings, seed)
+    return send_streaming(base_url, body, settings)
+
+
+def legacy_body(model, case, settings, seed):
+    return {
         "model": model,
         "messages": [
             {"role": "system", "content": case["system"]},
@@ -84,8 +130,11 @@ def stream_completion(base_url, model, case, settings, seed):
         "seed": seed,
         "stream": True,
         "stream_options": {"include_usage": True},
-        "chat_template_kwargs": {"enable_thinking": settings["enable_thinking"]},
+        "chat_template_kwargs": {"enable_thinking": bool(settings["enable_thinking"])},
     }
+
+
+def send_streaming(base_url, body, settings):
     raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     request = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
@@ -273,14 +322,19 @@ def run_task(base_url, model, case, settings, repeat, seed):
             "status": "infrastructure_failure",
             "error": safe_transport_error(error),
         }
-    score = score_response(case, measurement["response"])
-    failure_type = ""
-    if not measurement["response"]:
-        failure_type = "empty_response"
-    elif measurement["finish_reason"] == "length":
-        failure_type = "truncated"
-    elif not score["task_success"]:
-        failure_type = "quality_failure"
+    if "body" in case:
+        # v2: acceptance and scoring happen after the run (see module docstring).
+        score = {"response_sha256": hashlib.sha256(measurement["response"].encode("utf-8")).hexdigest()}
+        failure_type = "pending_acceptance"
+    else:
+        score = score_response(case, measurement["response"])
+        failure_type = ""
+        if not measurement["response"]:
+            failure_type = "empty_response"
+        elif measurement["finish_reason"] == "length":
+            failure_type = "truncated"
+        elif not score["task_success"]:
+            failure_type = "quality_failure"
     return {
         "case_id": case["id"],
         "category": case["category"],
@@ -391,12 +445,116 @@ def materialize_cases(document):
     return cases
 
 
+REQUESTS_SCHEMA = "sparkclaw_model_capability_requests_v2"
+ACCEPTANCE_SCHEMA = "sparkclaw_model_capability_acceptance_v2"
+
+
+def load_requests(document):
+    if document.get("schema_version") != REQUESTS_SCHEMA:
+        raise ValueError("unsupported requests schema_version")
+    cases = json.loads(json.dumps(document.get("requests") or [], ensure_ascii=False))
+    ids = [case.get("id") for case in cases]
+    if not cases or None in ids or len(ids) != len(set(ids)):
+        raise ValueError("requests must have unique non-empty ids")
+    for case in cases:
+        for field in ("surface", "category", "language", "source", "checks", "body"):
+            if not case.get(field):
+                raise ValueError(f"request {case['id']} is missing {field}")
+    return cases
+
+
+def score_accepted(case, acceptance):
+    """Semantic checks on what production accepted; contract = production acceptance."""
+    accepted = bool(acceptance and acceptance.get("accepted"))
+    parsed = (acceptance or {}).get("parsed")
+    if (acceptance or {}).get("answer") is not None and parsed is None:
+        content = acceptance["answer"]
+    elif parsed is not None:
+        content = json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+    else:
+        content = ""
+    checks = [{"kind": "production_acceptance", "metric": "contract", "passed": accepted,
+               "label": "accepted by the production parser"}]
+    if accepted:
+        checks += [evaluate_check(content, parsed, "" if parsed is not None else "not_json", check)
+                   for check in case["checks"]]
+    else:
+        checks += [{"kind": check["kind"], "metric": check.get("metric", "task"), "passed": False,
+                    "label": check.get("label", check["kind"]), "skipped": "rejected_by_production"}
+                   for check in case["checks"]]
+    metric_results = {}
+    for metric in METRICS:
+        selected = [item for item in checks if item["metric"] == metric]
+        metric_results[metric] = None if not selected else all(item["passed"] for item in selected)
+    semantic = [item for item in checks[1:]]
+    failed = [item["label"] for item in checks if not item["passed"]]
+    return {
+        "accepted": accepted,
+        "rejection": (acceptance or {}).get("rejection", "no acceptance record"),
+        "capability_success": None if not accepted else all(item["passed"] for item in semantic),
+        "task_success": accepted and not failed,
+        "metrics": metric_results,
+        "checks": checks,
+        "failed_checks": failed,
+    }
+
+
+def score_run(report, cases, acceptance_document):
+    if acceptance_document.get("schema_version") != ACCEPTANCE_SCHEMA:
+        raise ValueError("unsupported acceptance schema_version")
+    by_key = {(item["case_id"], item["repeat"]): item for item in acceptance_document.get("results", [])}
+    by_id = {case["id"]: case for case in cases}
+    scored = []
+    for item in report["results"]:
+        if item["status"] != "completed":
+            scored.append(item)
+            continue
+        acceptance = by_key.get((item["case_id"], item["repeat"]))
+        result = {**item, **score_accepted(by_id[item["case_id"]], acceptance)}
+        if not result["accepted"]:
+            result["failure_type"] = "truncated" if item.get("finish_reason") == "length" else "rejected_by_production"
+            if acceptance:
+                result["rejection"] = acceptance.get("rejection", "")
+        elif not result["task_success"]:
+            result["failure_type"] = "quality_failure"
+        else:
+            result["failure_type"] = ""
+        scored.append(result)
+    summary = summarize(scored, cases)
+    completed = [item for item in scored if item["status"] == "completed"]
+    summary["production_acceptance_rate"] = rate([item["accepted"] for item in completed])
+    summary["capability_when_accepted_rate"] = rate(
+        [item["capability_success"] for item in completed if item["capability_success"] is not None])
+    return {**report, "schema_version": "sparkclaw_model_capability_result_v2_scored",
+            "summary": summary, "results": scored}
+
+
+def score_main(args):
+    with open(args.score, encoding="utf-8") as handle:
+        report = json.load(handle)
+    with open(args.acceptance, encoding="utf-8") as handle:
+        acceptance = json.load(handle)
+    with open(args.requests, encoding="utf-8") as handle:
+        cases = load_requests(json.load(handle))
+    selected = set(report["case_set"]["case_ids"])
+    cases = [case for case in cases if case["id"] in selected]
+    scored = score_run(report, cases, acceptance)
+    with open(args.output, "w", encoding="utf-8") as handle:
+        json.dump(scored, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    print(json.dumps({"output": args.output, "summary": {k: v for k, v in scored["summary"].items() if k != "by_case"}}, indent=2))
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", default="eval/model-capability/cases.json")
-    parser.add_argument("--candidate-id", required=True)
-    parser.add_argument("--base-url", required=True)
-    parser.add_argument("--model", required=True)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--requests", default="eval/model-capability/requests.json",
+                        help="v2 production-rendered requests (default)")
+    parser.add_argument("--cases", default="", help="v1 frozen case set; reproduces the 2026-08-25 comparison only")
+    parser.add_argument("--score", default="", help="score a v2 run file with --acceptance")
+    parser.add_argument("--acceptance", default="", help="production acceptance written by the Go test")
+    parser.add_argument("--candidate-id")
+    parser.add_argument("--base-url")
+    parser.add_argument("--model")
     parser.add_argument("--output", required=True)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seeds", default="101,202,303")
@@ -405,20 +563,32 @@ def main():
     parser.add_argument("--concurrency", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--top-p", type=float, default=1.0)
-    parser.add_argument("--max-tokens", type=int, default=512)
-    parser.add_argument("--enable-thinking", action="store_true")
+    parser.add_argument("--max-tokens", type=int, default=512, help="v1 only; v2 uses the production body")
+    parser.add_argument("--enable-thinking", action="store_true",
+                        help="experiment: override the production thinking switch")
+    parser.add_argument("--reasoning-effort", default="", help="experiment: add reasoning_effort to every request")
+    parser.add_argument("--reasoning-budget", type=int, default=16384,
+                        help="experiment: extra max_tokens for reasoning when --enable-thinking is set")
     parser.add_argument("--case-id", action="append", default=[])
     parser.add_argument("--warmup", type=int, default=1)
     args = parser.parse_args()
 
+    if args.score:
+        if not args.acceptance:
+            raise SystemExit("--score needs --acceptance")
+        score_main(args)
+        return
+    if not (args.candidate_id and args.base_url and args.model):
+        raise SystemExit("--candidate-id, --base-url and --model are required to run")
     if args.repeats < 1 or args.timeout < 1 or not 1 <= args.concurrency <= 8:
         raise SystemExit("repeats/timeout must be positive and concurrency must be in [1,8]")
     seeds = [int(value.strip()) for value in args.seeds.split(",") if value.strip()]
     if len(seeds) < args.repeats:
         raise SystemExit("provide at least one seed per repeat")
-    with open(args.cases, encoding="utf-8") as handle:
+    case_path = args.cases or args.requests
+    with open(case_path, encoding="utf-8") as handle:
         case_document = json.load(handle)
-        cases = materialize_cases(case_document)
+    cases = materialize_cases(case_document) if args.cases else load_requests(case_document)
     if args.case_id:
         selected = set(args.case_id)
         cases = [case for case in cases if case["id"] in selected]
@@ -430,7 +600,9 @@ def main():
         "temperature": args.temperature,
         "top_p": args.top_p,
         "max_tokens": args.max_tokens,
-        "enable_thinking": args.enable_thinking,
+        "enable_thinking": True if args.enable_thinking else (None if not args.cases else False),
+        "reasoning_effort": args.reasoning_effort,
+        "reasoning_budget": args.reasoning_budget,
         "timeout": args.timeout,
         "concurrency": args.concurrency,
     }
@@ -467,12 +639,12 @@ def main():
                 results.append(item)
                 print(
                     f"{item['case_id']} repeat={item['repeat']} status={item['status']} "
-                    f"success={item.get('task_success')}",
+                    f"success={item.get('task_success', 'pending')}",
                     file=sys.stderr,
                 )
     results.sort(key=lambda item: (item["case_id"], item["repeat"]))
     report = {
-        "schema_version": "sparkclaw_model_capability_result_v1",
+        "schema_version": "sparkclaw_model_capability_result_v1" if args.cases else "sparkclaw_model_capability_result_v2",
         "started_at": started_at,
         "completed_at": utc_now(),
         "candidate": {
@@ -481,7 +653,7 @@ def main():
             "base_url": redact_url(args.base_url),
         },
         "case_set": {
-            "path": args.cases,
+            "path": case_path,
             "schema_version": case_document["schema_version"],
             "sha256": hashlib.sha256(
                 json.dumps(case_document, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -500,7 +672,12 @@ def main():
             "runs": len(warmup_results),
             "completed": sum(item["status"] == "completed" for item in warmup_results),
         },
-        "summary": summarize(results, cases),
+        "summary": summarize(results, cases) if args.cases else {
+            "requested_runs": len(results),
+            "completed_runs": sum(item["status"] == "completed" for item in results),
+            "infrastructure_failures": sum(item["status"] != "completed" for item in results),
+            "pending": "production acceptance and scoring (see --score)",
+        },
         "results": results,
     }
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)

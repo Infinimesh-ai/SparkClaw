@@ -13,6 +13,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
 type workflowDecisionSelectionOutput struct {
@@ -268,7 +269,7 @@ func (r Runtime) selectWorkflowDecisionEntry(
 	)
 
 	started := time.Now().UTC()
-	chat, chatErr := r.models.ChatWithProfile(ctx, modelcapacity.OperationWorkflowDecision, lane, system, user)
+	chat, chatErr := r.chatWorkflowDecisionSelection(ctx, lane, system, user)
 	completed := time.Now().UTC()
 	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "workflow_operation_selection", chat, chatErr, started, completed)); saveErr != nil {
 		return workflowDecisionSelectionOutput{}, projectionRecord.ProjectionID, fmt.Errorf("persist workflow operation selection: %w", saveErr)
@@ -326,6 +327,12 @@ func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflow
 		user += "\n\nREPAIR_REQUEST\n" + string(raw) + "\nRe-evaluate the same frozen projection. Do not widen candidates or request another source read."
 	}
 	return strings.Join(rules, "\n"), user
+}
+
+// chatWorkflowDecisionSelection is the single model request of one operation
+// selection. The model-capability evaluation renders its requests through it.
+func (r Runtime) chatWorkflowDecisionSelection(ctx context.Context, lane, system, user string) (modelrouter.ChatResult, error) {
+	return r.models.ChatWithProfile(ctx, modelcapacity.OperationWorkflowDecision, lane, system, user)
 }
 
 func parseWorkflowDecisionSelection(content string) (workflowDecisionSelectionOutput, error) {

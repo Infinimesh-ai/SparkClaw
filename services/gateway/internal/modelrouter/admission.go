@@ -220,14 +220,23 @@ func conservativeTextTokens(value string) int {
 	return len([]byte(value))
 }
 
-func estimateImageTokens(input ImageInput) int {
-	config, _, err := image.DecodeConfig(bytes.NewReader(input.Content))
-	if err != nil || config.Width <= 0 || config.Height <= 0 {
+// fallbackVisionGridPixels is used only when a hand-built profile does not
+// state a grid; every executable catalog profile must (config validation).
+const fallbackVisionGridPixels = 28
+
+// estimateImageTokens bounds the prompt tokens of one image. Vision inputs are
+// patchified on an effective grid of gridPixels per token side, which is a
+// trait of the physical model and comes from its capacity profile. The
+// additive envelope covers special image markers and resize rounding.
+func estimateImageTokens(input ImageInput, gridPixels int) int {
+	dimensions, _, err := image.DecodeConfig(bytes.NewReader(input.Content))
+	if err != nil || dimensions.Width <= 0 || dimensions.Height <= 0 {
 		return (len(input.Content)+255)/256 + 64
 	}
-	// Qwen vision inputs are patchified on an effective 28-pixel grid. The
-	// additive envelope covers special image markers and resize rounding.
-	return ((config.Width+27)/28)*((config.Height+27)/28) + 128
+	if gridPixels <= 0 {
+		gridPixels = fallbackVisionGridPixels
+	}
+	return ((dimensions.Width+gridPixels-1)/gridPixels)*((dimensions.Height+gridPixels-1)/gridPixels) + 128
 }
 
 func (r Router) countChatTokens(ctx context.Context, profile config.ModelProfile, system, user string, options ChatOptions) (int, error) {
@@ -239,9 +248,7 @@ func (r Router) countChatTokens(ctx context.Context, profile config.ModelProfile
 		},
 		"add_generation_prompt": true,
 	}
-	if r.cfg.Model.DisableThinking || options.ForceDisableThinking {
-		body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
-	}
+	applyThinking(body, profile)
 	return r.tokenize(ctx, profile, body)
 }
 

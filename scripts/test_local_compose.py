@@ -399,21 +399,25 @@ class LocalComposeTest(unittest.TestCase):
             command = config["services"][service]["command"]
             self.assertNotIn("--language-model-only", command)
             for argument in (
-                "--quantization",
-                "modelopt",
                 "--kv-cache-dtype",
                 "fp8",
-                "--attention-backend",
-                "flashinfer",
-                "--moe-backend",
-                "marlin",
                 "--enable-chunked-prefill",
                 "--async-scheduling",
-                "--load-format",
-                "fastsafetensors",
-                "qwen3_xml",
+                "--enable-prefix-caching",
             ):
                 self.assertIn(argument, command)
+            # Model-specific flags come from the capacity profile's serving
+            # block (scripts/model_capacity_entrypoint.py), not the command.
+            for argument in (
+                "--quantization",
+                "--attention-backend",
+                "--moe-backend",
+                "--load-format",
+                "--reasoning-parser",
+                "--enable-auto-tool-choice",
+                "--tool-call-parser",
+            ):
+                self.assertNotIn(argument, command)
         embedding_command = config["services"]["sparkclaw-embedding"]["command"]
         embedding_kv_index = embedding_command.index("--kv-cache-memory-bytes")
         self.assertEqual(embedding_command[embedding_kv_index + 1], "2G")

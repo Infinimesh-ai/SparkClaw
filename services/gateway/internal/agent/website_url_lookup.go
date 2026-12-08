@@ -157,7 +157,7 @@ func (r Runtime) resolveWebsiteURL(ctx context.Context, run app.AgentRun, route 
 		route.Status, route.Reason = app.RouteClarify, websiteURLNeedsInput
 		return route, nil
 	}
-	options := modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{
+	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name: "website_url_lookup", Schema: map[string]any{
 			"type": "object", "additionalProperties": false, "required": []string{"status", "url"},
 			"properties": map[string]any{

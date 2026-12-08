@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 )
 
 // StrictJSONSchema describes one OpenAI-compatible strict structured-output
@@ -17,10 +19,10 @@ type StrictJSONSchema struct {
 }
 
 // ChatOptions applies to one chat invocation without changing the selected
-// profile's behavior for other model consumers.
+// profile's behavior for other model consumers. Model traits such as the
+// thinking switch are not options: they come from the capacity profile.
 type ChatOptions struct {
-	ForceDisableThinking bool
-	StrictJSONSchema     *StrictJSONSchema
+	StrictJSONSchema *StrictJSONSchema
 }
 
 func (options ChatOptions) validate() error {
@@ -30,10 +32,18 @@ func (options ChatOptions) validate() error {
 	return validateStrictJSONSchema(*options.StrictJSONSchema)
 }
 
-func (options ChatOptions) applyToRequest(body map[string]any, globallyDisableThinking bool) error {
-	if globallyDisableThinking || options.ForceDisableThinking {
+// applyThinking writes the profile's thinking switch into a chat request.
+func applyThinking(body map[string]any, profile config.ModelProfile) {
+	switch profile.Thinking {
+	case config.ThinkingOff:
 		body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
+	case config.ThinkingOn:
+		body["chat_template_kwargs"] = map[string]any{"enable_thinking": true}
 	}
+}
+
+func (options ChatOptions) applyToRequest(body map[string]any, profile config.ModelProfile) error {
+	applyThinking(body, profile)
 	if options.StrictJSONSchema == nil {
 		return nil
 	}

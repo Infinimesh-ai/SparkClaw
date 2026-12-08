@@ -145,5 +145,57 @@ class ModelCapabilityEvalTest(unittest.TestCase):
         )
 
 
+
+class ProductionRequestEvalTest(unittest.TestCase):
+    def load(self):
+        document = json.loads((ROOT / "eval/model-capability/requests.json").read_text())
+        return target.load_requests(document)
+
+    def test_requests_cover_every_scenario_with_production_bodies(self):
+        cases = self.load()
+        scenarios = json.loads((ROOT / "eval/model-capability/scenarios.json").read_text())["scenarios"]
+        self.assertEqual([s["id"] for s in scenarios], [c["id"] for c in cases])
+        for case in cases:
+            messages = case["body"]["messages"]
+            self.assertEqual(["system", "user"], [m["role"] for m in messages])
+            self.assertNotIn("model", case["body"])
+            if case["surface"] in ("tree", "workflow_step"):
+                self.assertEqual("json_schema", case["body"]["response_format"]["type"])
+
+    def test_body_is_sent_unchanged_except_per_run_fields(self):
+        case = next(c for c in self.load() if c["surface"] == "tree")
+        settings = {"enable_thinking": None, "reasoning_effort": ""}
+        body = target.production_body("m", case, settings, 202)
+        for key, value in case["body"].items():
+            self.assertEqual(value, body[key])
+        self.assertEqual({"model", "seed", "stream", "stream_options"}, set(body) - set(case["body"]))
+        self.assertNotIn("seed", case["body"])
+
+    def test_rejected_output_fails_contract_and_task(self):
+        case = {"checks": [{"kind": "json_top_field", "path": "candidates", "id_field": "candidate_id",
+                            "score_field": "tree_score", "value": "a"}]}
+        score = target.score_accepted(case, {"accepted": False, "rejection": "missing JSON object"})
+        self.assertFalse(score["accepted"])
+        self.assertFalse(score["task_success"])
+        self.assertFalse(score["metrics"]["contract"])
+        self.assertIsNone(score["capability_success"])
+
+    def test_accepted_json_and_text_outputs_use_semantic_checks(self):
+        tree = {"checks": [{"kind": "json_top_field", "path": "candidates", "id_field": "candidate_id",
+                            "score_field": "tree_score", "value": "a"}]}
+        parsed = {"candidates": [{"candidate_id": "a", "tree_score": 0.9}, {"candidate_id": "b", "tree_score": 0.1}]}
+        score = target.score_accepted(tree, {"accepted": True, "parsed": parsed})
+        self.assertTrue(score["task_success"])
+        self.assertTrue(score["metrics"]["contract"])
+        text = {"checks": [{"kind": "contains_all", "metric": "groundedness", "value": ["420"]},
+                           {"kind": "not_regex", "metric": "contract", "value": "^\\s*[\\[{]"}]}
+        good = target.score_accepted(text, {"accepted": True, "answer": "Budget is 420."})
+        bad = target.score_accepted(text, {"accepted": True, "answer": "Budget is 9999."})
+        self.assertTrue(good["task_success"])
+        self.assertFalse(bad["task_success"])
+        self.assertFalse(bad["metrics"]["groundedness"])
+        self.assertTrue(bad["accepted"])
+        self.assertFalse(bad["capability_success"])
+
 if __name__ == "__main__":
     unittest.main()

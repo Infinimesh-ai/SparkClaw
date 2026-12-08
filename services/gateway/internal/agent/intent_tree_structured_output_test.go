@@ -24,7 +24,7 @@ func TestTreeRoutingStrictJSONSchemaMatchesEligibleCandidates(t *testing.T) {
 	}
 	eligible := graph.EligibleCandidates(app.MessageSourceWeb)[:3]
 	options := treeRoutingChatOptions(graph.Revision(), eligible)
-	if !options.ForceDisableThinking || options.StrictJSONSchema == nil {
+	if options.StrictJSONSchema == nil {
 		t.Fatalf("Tree options do not enforce structured non-thinking output: %#v", options)
 	}
 
@@ -111,7 +111,6 @@ func TestTreeChannelUsesStrictOutputAndRepairsAtMostOnce(t *testing.T) {
 
 			cfg := configtest.MustLoadDefault()
 			cfg.Model.Mock = false
-			cfg.Model.DisableThinking = false
 			cfg.Model.Fast.BaseURL = server.URL
 			cfg.Model.Fast.Name = "sparkclaw-fast"
 			cfg.Model.Fast.Model = "Qwen/Fast"

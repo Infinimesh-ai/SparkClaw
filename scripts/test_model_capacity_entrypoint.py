@@ -49,6 +49,42 @@ class ModelCapacityEntrypointTests(unittest.TestCase):
             ["vllm", "serve", "model"],
         )
 
+    def test_serving_block_supplies_model_specific_flags(self) -> None:
+        catalog = str(ROOT / "configs" / "model.profiles.json")
+        qwen36 = MODULE.resolve_physical_model(catalog, "sparkclaw-product-v1", "fast")
+        self.assertEqual(
+            MODULE.serving_args(qwen36),
+            ["--quantization", "modelopt", "--attention-backend", "flashinfer", "--moe-backend", "marlin",
+             "--load-format", "fastsafetensors", "--reasoning-parser", "qwen3", "--enable-auto-tool-choice",
+             "--tool-call-parser", "qwen3_xml"],
+        )
+        self.assertEqual(MODULE.speculative_method(qwen36), "qwen3_next_mtp")
+        self.assertEqual(MODULE.serving_env(qwen36), {})
+        for lane in ("fast", "deep"):
+            qwen4 = MODULE.resolve_physical_model(catalog, "sparkclaw-product-qwen4-v1", lane)
+            self.assertEqual(qwen4["context_tokens"], 262144)
+            self.assertEqual(
+                MODULE.serving_args(qwen4),
+                ["--attention-config.indexer_kv_dtype", "fp8", "--reasoning-parser", "qwen4",
+                 "--enable-auto-tool-choice", "--tool-call-parser", "qwen4"],
+            )
+            self.assertNotIn("--quantization", MODULE.serving_args(qwen4))
+            self.assertEqual(MODULE.speculative_method(qwen4), "")
+            self.assertEqual(MODULE.serving_env(qwen4), {"VLLM_USE_RUST_FRONTEND": "1"})
+        embedding = MODULE.resolve_physical_model(catalog, "sparkclaw-product-qwen4-v1", "embedding")
+        self.assertEqual(MODULE.serving_args(embedding), [])
+
+    def test_profile_flags_cannot_be_passed_twice(self) -> None:
+        profile_args = ["--quantization", "modelopt", "--reasoning-parser", "qwen3"]
+        with self.assertRaisesRegex(ValueError, "serving block"):
+            MODULE.vllm_command(["model", "--quantization", "fp8"], 32768, profile_args)
+        with self.assertRaisesRegex(ValueError, "serving block"):
+            MODULE.vllm_command(["model", "--tool-call-parser", "x"], 32768, [])
+        self.assertEqual(
+            MODULE.vllm_command(["model", "--host", "0.0.0.0"], 32768, profile_args),
+            ["vllm", "serve", "model", "--host", "0.0.0.0", *profile_args, "--max-model-len", "32768"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

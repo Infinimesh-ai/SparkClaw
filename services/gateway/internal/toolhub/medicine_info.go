@@ -23,7 +23,7 @@ type medicineSource struct {
 }
 
 func medicineSourceOptions() modelrouter.ChatOptions {
-	return modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_info_source_v1", Schema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"source", "reason_code"}, "properties": map[string]any{"source": map[string]any{"type": "string", "enum": []string{"info", "model"}}, "reason_code": map[string]any{"type": "string", "enum": []string{"price_or_purchase", "availability_or_approval", "safety_notice", "recent_evidence", "unfamiliar_product", "stable_knowledge", "explicit_no_search"}}}}}}
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_info_source_v1", Schema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"source", "reason_code"}, "properties": map[string]any{"source": map[string]any{"type": "string", "enum": []string{"info", "model"}}, "reason_code": map[string]any{"type": "string", "enum": []string{"price_or_purchase", "availability_or_approval", "safety_notice", "recent_evidence", "unfamiliar_product", "stable_knowledge", "explicit_no_search"}}}}}}
 }
 func parseMedicineSource(raw string) (medicineSource, error) {
 	var source medicineSource
@@ -103,7 +103,7 @@ func (h *ToolHub) medicineDrugInfo(ctx context.Context, args map[string]any, ses
 	} else {
 		system += " No external facts have been verified. Do not claim current prices, recalls or latest approvals."
 	}
-	chat, err := h.medicineChat(ctx, sessionID, runID, modelcapacity.OperationWorkflowFinalAnswer, system, "Owner question: "+query+"\nReference date: "+today+"\nInfo evidence: "+evidence, modelrouter.ChatOptions{ForceDisableThinking: true})
+	chat, err := h.medicineChat(ctx, sessionID, runID, modelcapacity.OperationWorkflowFinalAnswer, system, "Owner question: "+query+"\nReference date: "+today+"\nInfo evidence: "+evidence, modelrouter.ChatOptions{})
 	if err != nil {
 		return Result{}, err
 	}

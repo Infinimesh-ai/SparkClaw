@@ -31,7 +31,6 @@
     "capacity_profile": "mock",
     "capacity_catalog": "model.profiles.json",
     "http_timeout_seconds": 300,
-    "disable_thinking": true,
     "fast": {
       "name": "sparkclaw-fast",
       "base_url": "",

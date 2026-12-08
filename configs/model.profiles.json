@@ -5,7 +5,7 @@
       "executable": true,
       "mock": true,
       "physical_models": {
-        "mock-chat": { "context_tokens": 32768 },
+        "mock-chat": { "context_tokens": 32768, "thinking": "off", "vision_grid_px": 28 },
         "mock-embedding": { "context_tokens": 32768 },
         "mock-guard": { "context_tokens": 32768 },
         "mock-ocr": { "context_tokens": 32768 }
@@ -28,9 +28,20 @@
       "executable": true,
       "mock": false,
       "physical_models": {
-        "product-fast": { "context_tokens": 262144 },
+        "product-fast": {
+          "context_tokens": 262144,
+          "thinking": "off",
+          "vision_grid_px": 28,
+          "serving": {
+            "checkpoint": "nvidia/Qwen3.6-35B-A3B-NVFP4",
+            "reasoning_parser": "qwen3",
+            "tool_call_parser": "qwen3_xml",
+            "speculative_method": "qwen3_next_mtp",
+            "model_args": ["--quantization", "modelopt", "--attention-backend", "flashinfer", "--moe-backend", "marlin", "--load-format", "fastsafetensors"]
+          }
+        },
         "product-embedding": { "context_tokens": 8192 },
-        "product-guard": { "context_tokens": 8192 },
+        "product-guard": { "context_tokens": 8192, "thinking": "off" },
         "product-ocr": { "context_tokens": 32768 }
       },
       "lanes": {
@@ -41,15 +52,67 @@
         "ocr": { "physical_model": "product-ocr", "output_budgets": { "ocr_document": 16384 } }
       }
     },
+    "sparkclaw-product-qwen4-v1": {
+      "description": "Product capacity contract on Qwen4-35B-A3B-FP8 with thinking off; logical Fast and Deep lanes share one physical chat model. Measured on GB10 2026-12-07 (docs/qwen4-model-adjustment.md).",
+      "executable": true,
+      "mock": false,
+      "physical_models": {
+        "product-qwen4": {
+          "context_tokens": 262144,
+          "thinking": "off",
+          "vision_grid_px": 32,
+          "serving": {
+            "checkpoint": "Qwen/Qwen4-35B-A3B-FP8",
+            "image": "vllm/vllm-openai:qwen4-arm64-cu132",
+            "reasoning_parser": "qwen4",
+            "tool_call_parser": "qwen4",
+            "model_args": ["--attention-config.indexer_kv_dtype", "fp8"],
+            "env": { "VLLM_USE_RUST_FRONTEND": "1" }
+          }
+        },
+        "product-embedding": { "context_tokens": 8192 },
+        "product-guard": { "context_tokens": 8192, "thinking": "off" },
+        "product-ocr": { "context_tokens": 32768 }
+      },
+      "lanes": {
+        "fast": { "physical_model": "product-qwen4", "output_budgets": { "compact_structured": 2048, "workflow_structured": 8192, "answer": 8192, "vision_structured": 4096 } },
+        "deep": { "physical_model": "product-qwen4", "output_budgets": { "workflow_structured": 8192, "answer": 8192 } },
+        "embedding": { "physical_model": "product-embedding", "output_budgets": {} },
+        "guard": { "physical_model": "product-guard", "output_budgets": { "guard": 256 } },
+        "ocr": { "physical_model": "product-ocr", "output_budgets": { "ocr_document": 16384 } }
+      }
+    },
     "dgx-spark-dual-light-v1": {
       "description": "Single-GB10 dual-residency profile with separate physical Fast and Deep windows.",
       "executable": true,
       "mock": false,
       "physical_models": {
-        "local-fast": { "context_tokens": 32768 },
-        "local-deep": { "context_tokens": 65536 },
+        "local-fast": {
+          "context_tokens": 32768,
+          "thinking": "off",
+          "vision_grid_px": 28,
+          "serving": {
+            "checkpoint": "nvidia/Qwen3.6-35B-A3B-NVFP4",
+            "reasoning_parser": "qwen3",
+            "tool_call_parser": "qwen3_xml",
+            "speculative_method": "qwen3_next_mtp",
+            "model_args": ["--quantization", "modelopt", "--attention-backend", "flashinfer", "--moe-backend", "marlin", "--load-format", "fastsafetensors"]
+          }
+        },
+        "local-deep": {
+          "context_tokens": 65536,
+          "thinking": "off",
+          "vision_grid_px": 28,
+          "serving": {
+            "checkpoint": "nvidia/Qwen3.6-35B-A3B-NVFP4",
+            "reasoning_parser": "qwen3",
+            "tool_call_parser": "qwen3_xml",
+            "speculative_method": "qwen3_next_mtp",
+            "model_args": ["--quantization", "modelopt", "--attention-backend", "flashinfer", "--moe-backend", "marlin", "--load-format", "fastsafetensors"]
+          }
+        },
         "local-embedding": { "context_tokens": 8192 },
-        "local-guard": { "context_tokens": 16384 },
+        "local-guard": { "context_tokens": 16384, "thinking": "off" },
         "local-ocr": { "context_tokens": 32768 }
       },
       "lanes": {

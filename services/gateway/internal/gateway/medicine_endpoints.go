@@ -243,7 +243,7 @@ func medicinePhoto(encoded, contentType string) ([]byte, error) {
 func recognizeMedicinePhoto(ctx context.Context, model medicineVisionModel, photo []byte, contentType string) (medicineRecognition, modelrouter.ChatResult, error) {
 	chat, err := model.ChatWithImageOptions(ctx, modelcapacity.OperationMedicineRecognize, "fast", medicineRecognitionSystem,
 		"识别这张药品包装正面照片，按 JSON 结构返回。", modelrouter.ImageInput{Content: photo, ContentType: contentType},
-		modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_recognition_v3", Schema: medicineRecognitionSchema}})
+		modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_recognition_v3", Schema: medicineRecognitionSchema}})
 	if err != nil {
 		return medicineRecognition{}, chat, err
 	}
@@ -327,7 +327,7 @@ func (s *Server) medicineParse(ctx context.Context, input medicineParseInput) (m
 func parseMedicineText(ctx context.Context, model medicineTextModel, text, today string) (medicineTextParse, modelrouter.ChatResult, error) {
 	user, _ := json.Marshal(map[string]string{"today": today, "text": text})
 	chat, err := model.ChatWithProfileOptions(ctx, modelcapacity.OperationMedicineParse, "fast", medicineTextSystem, string(user),
-		modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_text_parse_v1", Schema: medicineTextSchema}})
+		modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_text_parse_v1", Schema: medicineTextSchema}})
 	if err != nil {
 		return medicineTextParse{}, chat, err
 	}

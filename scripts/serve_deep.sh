@@ -9,6 +9,10 @@ PORT="${SPARKCLAW_DEEP_PORT:-8002}"
 TENSOR_PARALLEL_SIZE="${SPARKCLAW_DEEP_TENSOR_PARALLEL_SIZE:-1}"
 CAPACITY_CATALOG="${SPARKCLAW_MODEL_CAPACITY_CATALOG:-$ROOT/configs/model.profiles.json}"
 MAX_MODEL_LEN="$(python3 "$ROOT/scripts/model_capacity_entrypoint.py" --resolve-context "$CAPACITY_CATALOG" --lane deep)"
+# Model-specific flags (quantization, parsers, ...) and the MTP method come
+# from the capacity profile's serving block.
+PROFILE_ARGS="$(python3 "$ROOT/scripts/model_capacity_entrypoint.py" --resolve-serving-args "$CAPACITY_CATALOG" --lane deep)"
+SPECULATIVE_METHOD="$(python3 "$ROOT/scripts/model_capacity_entrypoint.py" --resolve-speculative-method "$CAPACITY_CATALOG" --lane deep)"
 GPU_MEMORY_UTILIZATION="${SPARKCLAW_DEEP_GPU_MEMORY_UTILIZATION:-0.36}"
 KV_CACHE_MEMORY_BYTES="${SPARKCLAW_DEEP_KV_CACHE_MEMORY_BYTES:-}"
 MAX_NUM_SEQS="${SPARKCLAW_DEEP_MAX_NUM_SEQS:-2}"
@@ -31,20 +35,17 @@ args=(
   --tensor-parallel-size "$TENSOR_PARALLEL_SIZE"
   --max-model-len "$MAX_MODEL_LEN"
   --gpu-memory-utilization "$GPU_MEMORY_UTILIZATION"
-  --quantization modelopt
   --kv-cache-dtype fp8
-  --attention-backend flashinfer
-  --moe-backend marlin
   --max-num-batched-tokens 8192
   --trust-remote-code
   --enable-chunked-prefill
   --async-scheduling
   --enable-prefix-caching
-  --load-format fastsafetensors
-  --reasoning-parser qwen3
-  --enable-auto-tool-choice
-  --tool-call-parser qwen3_xml
 )
+
+while IFS= read -r argument; do
+  [[ -n "$argument" ]] && args+=("$argument")
+done <<<"$PROFILE_ARGS"
 
 if [[ -n "$KV_CACHE_MEMORY_BYTES" ]]; then
   args+=(--kv-cache-memory-bytes "$KV_CACHE_MEMORY_BYTES")
@@ -57,7 +58,11 @@ fi
 if [[ -n "$SPECULATIVE_CONFIG" ]]; then
   args+=(--speculative-config "$SPECULATIVE_CONFIG")
 elif [[ "$SPECULATIVE_TOKENS" != "0" ]]; then
-  args+=(--speculative-config "{\"method\":\"qwen3_next_mtp\",\"num_speculative_tokens\":$SPECULATIVE_TOKENS}")
+  if [[ -z "$SPECULATIVE_METHOD" ]]; then
+    echo "SPARKCLAW_DEEP_SPECULATIVE_TOKENS needs serving.speculative_method in the capacity profile" >&2
+    exit 1
+  fi
+  args+=(--speculative-config "{\"method\":\"$SPECULATIVE_METHOD\",\"num_speculative_tokens\":$SPECULATIVE_TOKENS}")
 fi
 
 if [[ -n "$EXTRA_ARGS" ]]; then

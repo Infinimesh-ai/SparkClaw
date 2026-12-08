@@ -139,7 +139,7 @@ class DeployRemoteTest(unittest.TestCase):
             browser_calls = browser_log.read_text().splitlines() if browser_log.exists() else []
             return result, docker_calls, private_env.read_text(encoding="utf-8"), browser_calls
 
-    def test_remote_profile_disables_thinking_and_versions_endpoints(self) -> None:
+    def test_remote_profile_versions_endpoints_and_leaves_thinking_to_capacity_profile(self) -> None:
         values = {}
         for path in (PRODUCT_PROFILE, PROFILE):
             values.update(
@@ -148,7 +148,8 @@ class DeployRemoteTest(unittest.TestCase):
                 if line and not line.startswith("#")
             )
 
-        self.assertEqual(values["SPARKCLAW_MODEL_DISABLE_THINKING"], "true")
+        # The thinking switch is a trait of the capacity profile's physical model.
+        self.assertNotIn("SPARKCLAW_MODEL_DISABLE_THINKING", values)
         self.assertEqual(values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-v1")
         self.assertEqual(values["SPARKCLAW_WORKFLOW_STAGE_EVIDENCE_MAX_BYTES"], "0")
         self.assertEqual(values["SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES"], "72000")

@@ -188,7 +188,7 @@ func (e *goalExecution) planQueries(ctx context.Context, needs []GoalNeed) GoalF
 		"needs": needs, "today": e.today(), "owner_text": e.ownerText()}
 	raw, _ := json.Marshal(request)
 	str := map[string]any{"type": "string"}
-	options := modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "goal_search_plan", Schema: strictObject(
+	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "goal_search_plan", Schema: strictObject(
 		[]string{"fetch", "reason", "queries"}, map[string]any{
 			"fetch": map[string]any{"type": "boolean"}, "reason": str,
 			"queries": map[string]any{"type": "array", "maxItems": 3, "items": strictObject([]string{"query", "item_id"}, map[string]any{"query": str, "item_id": str})},

@@ -53,7 +53,7 @@ func medicinePlanOptions() modelrouter.ChatOptions {
 	action := map[string]any{"type": "string", "enum": []string{medicine.OperationCreate, medicine.OperationUpdate, medicine.OperationDelete}}
 	entry := object(map[string]any{"action": action, "changes": map[string]any{"type": "array", "maxItems": 11, "items": change}, "target": target, "unresolved": map[string]any{"type": "array", "maxItems": 14, "items": unresolved}}, []string{"action", "changes", "unresolved"})
 	schema := object(map[string]any{"items": map[string]any{"type": "array", "minItems": 1, "items": entry}}, []string{"items"})
-	return modelrouter.ChatOptions{ForceDisableThinking: true, StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_edit_v4", Schema: schema}}
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_edit_v4", Schema: schema}}
 }
 func decodeMedicineModelPlan(raw string) (medicineEditPlan, error) {
 	var wire medicineModelPlan

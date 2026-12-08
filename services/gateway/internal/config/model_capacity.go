@@ -43,8 +43,14 @@ type modelCapacityProfile struct {
 	Lanes          map[string]capacityLaneSpec  `json:"lanes"`
 }
 
+// physicalModelSpec is one served model. Thinking and VisionGridPixels are
+// the model's request-side traits; Serving holds its vLLM launch traits, read
+// by scripts/model_capacity_entrypoint.py and not by the gateway.
 type physicalModelSpec struct {
-	ContextTokens int `json:"context_tokens"`
+	ContextTokens    int             `json:"context_tokens"`
+	Thinking         string          `json:"thinking,omitempty"`
+	VisionGridPixels int             `json:"vision_grid_px,omitempty"`
+	Serving          json.RawMessage `json:"serving,omitempty"`
 }
 
 type capacityLaneSpec struct {
@@ -65,6 +71,9 @@ func rejectLegacyModelCapacity(raw []byte) error {
 	}
 	if _, exists := model["mock"]; exists {
 		return errors.New("model.mock is not allowed; mock routing comes from the selected capacity profile")
+	}
+	if _, exists := model["disable_thinking"]; exists {
+		return errors.New("model.disable_thinking is not allowed; the thinking switch comes from the selected capacity profile")
 	}
 	for _, lane := range []string{"fast", "deep", "embedding", "guard"} {
 		var profile map[string]json.RawMessage
@@ -151,6 +160,8 @@ func applySelectedModelCapacity(cfg *Config, configPath string) error {
 		current.CapacityPhysicalModel = laneSpec.PhysicalModel
 		current.ContextTokens = physical.ContextTokens
 		current.OutputBudgets = typedOutputBudgets(laneSpec.OutputBudgets)
+		current.Thinking = ThinkingMode(physical.Thinking)
+		current.VisionGridPixels = physical.VisionGridPixels
 		switch lane {
 		case modelcapacity.LaneFast:
 			cfg.Model.Fast = current
@@ -229,6 +240,28 @@ func validateCapacityProfile(profileID string, profile modelCapacityProfile) err
 		}
 		if physical.ContextTokens <= 0 {
 			return fmt.Errorf("model capacity profile %q physical model %q context_tokens must be positive", profileID, physicalID)
+		}
+		switch ThinkingMode(physical.Thinking) {
+		case ThinkingUnset, ThinkingOff, ThinkingOn:
+		default:
+			return fmt.Errorf("model capacity profile %q physical model %q thinking must be \"off\" or \"on\"", profileID, physicalID)
+		}
+		if physical.VisionGridPixels < 0 {
+			return fmt.Errorf("model capacity profile %q physical model %q vision_grid_px must be positive", profileID, physicalID)
+		}
+	}
+	// Chat lanes must state the model's request-side traits explicitly.
+	for _, lane := range []modelcapacity.Lane{modelcapacity.LaneFast, modelcapacity.LaneDeep} {
+		physicalID := strings.TrimSpace(profile.Lanes[string(lane)].PhysicalModel)
+		physical, exists := profile.PhysicalModels[physicalID]
+		if !exists {
+			continue
+		}
+		if physical.Thinking == "" {
+			return fmt.Errorf("model capacity profile %q physical model %q must set thinking for the %s lane", profileID, physicalID, lane)
+		}
+		if physical.VisionGridPixels <= 0 {
+			return fmt.Errorf("model capacity profile %q physical model %q must set vision_grid_px for the %s lane", profileID, physicalID, lane)
 		}
 	}
 	for laneName := range profile.Lanes {

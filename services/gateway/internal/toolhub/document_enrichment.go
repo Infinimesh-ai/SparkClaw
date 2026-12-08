@@ -323,9 +323,9 @@ func (e *fastDocumentImageEnricher) inspectDocumentImage(ctx context.Context, ta
 		"Nearby document text: " + trimDocumentContext(task.nearby, 600),
 		"Question: " + trimDocumentContext(question, 600),
 	}, "\n")
-	chat, err := e.hub.models.ChatWithImage(ctx, modelcapacity.OperationDocumentImageEnrich, "fast", system, user, modelrouter.ImageInput{
+	chat, err := e.hub.models.ChatWithImageOptions(ctx, modelcapacity.OperationDocumentImageEnrich, "fast", system, user, modelrouter.ImageInput{
 		Path: stringArg(documentMapValue(task.record["location"]), "path", ""), Content: prepared.Content, ContentType: prepared.ContentType,
-	})
+	}, documentImageSemanticOptions())
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +343,32 @@ func (e *fastDocumentImageEnricher) inspectDocumentImage(ctx context.Context, ta
 	return semantic, nil
 }
 
+const documentImageSemanticSchemaName = "document_image_semantic_v1"
+
+// documentImageSemanticOptions constrains the indexing reply to the one
+// object parseDocumentImageSemantic reads, so no fence or prose can surround it.
+func documentImageSemanticOptions() modelrouter.ChatOptions {
+	text := map[string]any{"type": "string"}
+	list := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
+		Name: documentImageSemanticSchemaName,
+		Schema: map[string]any{
+			"type": "object", "additionalProperties": false,
+			"required": []any{"content_class", "description", "ocr_text", "visible_entities", "relationship_to_text", "warnings"},
+			"properties": modelrouter.OrderedProperties{
+				{Name: "content_class", Schema: text},
+				{Name: "description", Schema: map[string]any{"type": "string", "minLength": 1}},
+				{Name: "ocr_text", Schema: list},
+				{Name: "visible_entities", Schema: list},
+				{Name: "relationship_to_text", Schema: text},
+				{Name: "warnings", Schema: list},
+			},
+		},
+	}}
+}
+
+// parseDocumentImageSemantic accepts only the bare object the strict schema
+// produces.
 func parseDocumentImageSemantic(content string, mock bool) (map[string]any, error) {
 	content = strings.TrimSpace(content)
 	if mock {
@@ -351,10 +377,6 @@ func parseDocumentImageSemantic(content string, mock bool) (map[string]any, erro
 			"ocr_text": []string{}, "visible_entities": []string{}, "relationship_to_text": "", "warnings": []string{},
 		}, nil
 	}
-	content = strings.TrimPrefix(content, "```json")
-	content = strings.TrimPrefix(content, "```")
-	content = strings.TrimSuffix(content, "```")
-	content = strings.TrimSpace(content)
 	var semantic map[string]any
 	if err := json.Unmarshal([]byte(content), &semantic); err != nil {
 		return nil, errors.New("Fast image model returned invalid structured JSON")

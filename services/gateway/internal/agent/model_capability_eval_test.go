@@ -457,7 +457,7 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		node := app.WorkflowNode{ID: "select_operation", Goal: app.NodeGoal{Summary: input.Goal}}
 		system, user := workflowDecisionSelectionPromptWithLimit(run, profile, node, projection, input.Evidence, 1<<20)
 		body := h.capture(t, `{"status":"no_match","reason_code":"unsupported_operation"}`, func() {
-			_, _ = h.runtime.chatWorkflowDecisionSelection(ctx, workflowModelLaneForProfile(profile.ID()), system, user)
+			_, _ = h.runtime.chatWorkflowDecisionSelection(ctx, workflowModelLaneForProfile(profile.ID()), system, user, projection)
 		})
 		byID := map[app.ToolDirectoryEntryID]app.ToolDirectoryEntry{}
 		for _, entry := range entries {

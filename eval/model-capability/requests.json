@@ -736,6 +736,66 @@
             "role": "user"
           }
         ],
+        "response_format": {
+          "json_schema": {
+            "name": "workflow_operation_selection_v1",
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "selected"
+                      ],
+                      "type": "string"
+                    },
+                    "candidate_id": {
+                      "enum": [
+                        "candidate_e67aebf7c3c2",
+                        "candidate_e91d3db90dd7",
+                        "candidate_fbc01633362e",
+                        "candidate_1333815f0985",
+                        "candidate_39ab1432d50e",
+                        "candidate_1d4494a98405"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "candidate_id"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "no_match"
+                      ],
+                      "type": "string"
+                    },
+                    "reason_code": {
+                      "enum": [
+                        "unsupported_operation"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "reason_code"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "strict": true
+          },
+          "type": "json_schema"
+        },
         "temperature": 0.2
       }
     },
@@ -789,6 +849,66 @@
             "role": "user"
           }
         ],
+        "response_format": {
+          "json_schema": {
+            "name": "workflow_operation_selection_v1",
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "selected"
+                      ],
+                      "type": "string"
+                    },
+                    "candidate_id": {
+                      "enum": [
+                        "candidate_1da90e8eda98",
+                        "candidate_4a4bfae9c75b",
+                        "candidate_4cc6dd5878ee",
+                        "candidate_6045ed17734c",
+                        "candidate_e25e55367cec",
+                        "candidate_61c3689df6a1"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "candidate_id"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "no_match"
+                      ],
+                      "type": "string"
+                    },
+                    "reason_code": {
+                      "enum": [
+                        "unsupported_operation"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "reason_code"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "strict": true
+          },
+          "type": "json_schema"
+        },
         "temperature": 0.2
       }
     },

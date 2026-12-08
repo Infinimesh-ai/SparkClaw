@@ -120,7 +120,6 @@ func (r Runtime) resolveActiveWorkflowDecisions(ctx context.Context, run *app.Ag
 		return "", false, fmt.Errorf("workflow operation selection evidence is unavailable: %w", err)
 	}
 
-	originalProjectionID := ""
 	for {
 		state = run.Workflow.Nodes[node.ID]
 		if state.Attempts >= node.MaxAttempts {
@@ -130,12 +129,9 @@ func (r Runtime) resolveActiveWorkflowDecisions(ctx context.Context, run *app.Ag
 			return "", true, nil
 		}
 		selectionLane := workflowModelLaneForProfile(profile.ID())
-		selection, projectionID, selectionErr := r.selectWorkflowDecisionEntry(
-			ctx, *run, profile, node, view, decisionProjection, selectionLane, originalProjectionID,
+		selection, selectionErr := r.selectWorkflowDecisionEntry(
+			ctx, *run, profile, node, view, decisionProjection, selectionLane,
 		)
-		if originalProjectionID == "" {
-			originalProjectionID = projectionID
-		}
 		state = run.Workflow.Nodes[node.ID]
 		state.Attempts++
 		run.Workflow.Nodes[node.ID] = state
@@ -233,13 +229,12 @@ func (r Runtime) selectWorkflowDecisionEntry(
 	view app.DirectoryView,
 	decisionProjection workflowDecisionProjection,
 	lane string,
-	originalProjectionID string,
-) (workflowDecisionSelectionOutput, string, error) {
+) (workflowDecisionSelectionOutput, error) {
 	validationErrorCodes := []string{}
 	if run.Workflow.Nodes[node.ID].Attempts > 0 {
 		validationErrorCodes = []string{"selection_empty_or_invalid"}
 	}
-	projectionRecord := r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{
+	r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{
 		Payload:        decisionProjection.DependencyEvidence + "\n" + decisionProjection.CandidateProjection,
 		SourceEventIDs: decisionProjection.SourceEventIDs,
 		Consumer: workflowEvidenceProjectionConsumer{
@@ -259,40 +254,36 @@ func (r Runtime) selectWorkflowDecisionEntry(
 		Reused:               run.Workflow.Nodes[node.ID].Attempts > 0, ModelOperation: "workflow_operation_selection",
 	})
 
-	repairProjectionID := originalProjectionID
-	if repairProjectionID == "" {
-		repairProjectionID = projectionRecord.ProjectionID
-	}
 	system, user := workflowDecisionSelectionPromptWithLimit(
 		run, profile, node, decisionProjection.CandidateProjection, decisionProjection.DependencyEvidence,
-		decisionProjection.EvidenceBudget, repairProjectionID,
+		decisionProjection.EvidenceBudget,
 	)
 
 	started := time.Now().UTC()
-	chat, chatErr := r.chatWorkflowDecisionSelection(ctx, lane, system, user)
+	chat, chatErr := r.chatWorkflowDecisionSelection(ctx, lane, system, user, decisionProjection.CandidateProjection)
 	completed := time.Now().UTC()
 	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "workflow_operation_selection", chat, chatErr, started, completed)); saveErr != nil {
-		return workflowDecisionSelectionOutput{}, projectionRecord.ProjectionID, fmt.Errorf("persist workflow operation selection: %w", saveErr)
+		return workflowDecisionSelectionOutput{}, fmt.Errorf("persist workflow operation selection: %w", saveErr)
 	}
 	if chatErr != nil {
-		return workflowDecisionSelectionOutput{}, projectionRecord.ProjectionID, fmt.Errorf("workflow operation selection failed: %w", chatErr)
+		return workflowDecisionSelectionOutput{}, fmt.Errorf("workflow operation selection failed: %w", chatErr)
 	}
 	selection, err := parseWorkflowDecisionSelection(chat.Content)
 	if err != nil {
-		return workflowDecisionSelectionOutput{}, projectionRecord.ProjectionID, fmt.Errorf("workflow operation selection is invalid: %w", err)
+		return workflowDecisionSelectionOutput{}, fmt.Errorf("workflow operation selection is invalid: %w", err)
 	}
 	if selection.Status == "no_match" {
-		return selection, projectionRecord.ProjectionID, nil
+		return selection, nil
 	}
 	entryID, ok := decisionProjection.Bindings[selection.CandidateID]
 	if !ok {
-		return workflowDecisionSelectionOutput{}, projectionRecord.ProjectionID, errors.New("workflow operation selection returned a candidate outside the active projection")
+		return workflowDecisionSelectionOutput{}, errors.New("workflow operation selection returned a candidate outside the active projection")
 	}
 	selection.EntryID = entryID
-	return selection, projectionRecord.ProjectionID, nil
+	return selection, nil
 }
 
-func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflowProfile, node app.WorkflowNode, candidateProjection, dependencyEvidence string, maxOwnerRequestBytes int, projectionIDs ...string) (string, string) {
+func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflowProfile, node app.WorkflowNode, candidateProjection, dependencyEvidence string, maxOwnerRequestBytes int) (string, string) {
 	rules := []string{
 		"Select exactly one normalized operation candidate for an already validated SparkClaw workflow decision.",
 		"Semantic variable: eligible_document_operation.",
@@ -314,29 +305,58 @@ func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflow
 		"Normalized eligible operation candidates:\n" + candidateProjection,
 		"Return {\"status\":\"selected\",\"candidate_id\":\"one listed id\"} or {\"status\":\"no_match\",\"reason_code\":\"unsupported_operation\"}.",
 	}, "\n\n")
-	if state, ok := run.Workflow.Nodes[node.ID]; ok && state.Attempts > 0 {
-		projectionID := ""
-		if len(projectionIDs) > 0 {
-			projectionID = projectionIDs[0]
-		}
-		repair := map[string]any{
-			"projection_id": projectionID, "error_codes": []string{"selection_empty_or_invalid"},
-			"repair_attempt": 1, "output_schema_version": "workflow_operation_selection_v1",
-		}
-		raw, _ := json.Marshal(repair)
-		user += "\n\nREPAIR_REQUEST\n" + string(raw) + "\nRe-evaluate the same frozen projection. Do not widen candidates or request another source read."
-	}
 	return strings.Join(rules, "\n"), user
 }
 
 // chatWorkflowDecisionSelection is the single model request of one operation
 // selection. The model-capability evaluation renders its requests through it.
-func (r Runtime) chatWorkflowDecisionSelection(ctx context.Context, lane, system, user string) (modelrouter.ChatResult, error) {
-	return r.models.ChatWithProfile(ctx, modelcapacity.OperationWorkflowDecision, lane, system, user)
+// The strict schema admits only a listed candidate_id or the no_match reply.
+func (r Runtime) chatWorkflowDecisionSelection(ctx context.Context, lane, system, user, candidateProjection string) (modelrouter.ChatResult, error) {
+	options, err := workflowDecisionSelectionOptions(candidateProjection)
+	if err != nil {
+		return modelrouter.ChatResult{}, err
+	}
+	return r.models.ChatWithProfileOptions(ctx, modelcapacity.OperationWorkflowDecision, lane, system, user, options)
 }
 
+const workflowDecisionSelectionSchemaName = "workflow_operation_selection_v1"
+
+func workflowDecisionSelectionOptions(candidateProjection string) (modelrouter.ChatOptions, error) {
+	var projection workflowDecisionCandidateProjection
+	if err := json.Unmarshal([]byte(candidateProjection), &projection); err != nil {
+		return modelrouter.ChatOptions{}, fmt.Errorf("workflow operation candidate projection is invalid: %w", err)
+	}
+	ids := make([]any, 0, len(projection.Candidates))
+	for _, candidate := range projection.Candidates {
+		ids = append(ids, candidate.CandidateID)
+	}
+	noMatch := map[string]any{
+		"type": "object", "additionalProperties": false, "required": []any{"status", "reason_code"},
+		"properties": modelrouter.OrderedProperties{
+			{Name: "status", Schema: map[string]any{"type": "string", "enum": []any{"no_match"}}},
+			{Name: "reason_code", Schema: map[string]any{"type": "string", "enum": []any{"unsupported_operation"}}},
+		},
+	}
+	variants := []any{noMatch}
+	if len(ids) > 0 {
+		selected := map[string]any{
+			"type": "object", "additionalProperties": false, "required": []any{"status", "candidate_id"},
+			"properties": modelrouter.OrderedProperties{
+				{Name: "status", Schema: map[string]any{"type": "string", "enum": []any{"selected"}}},
+				{Name: "candidate_id", Schema: map[string]any{"type": "string", "enum": ids}},
+			},
+		}
+		variants = []any{selected, noMatch}
+	}
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
+		Name: workflowDecisionSelectionSchemaName, Schema: map[string]any{"anyOf": variants},
+	}}, nil
+}
+
+// parseWorkflowDecisionSelection accepts only the bare JSON object the strict
+// schema produces: no fences, no surrounding text.
 func parseWorkflowDecisionSelection(content string) (workflowDecisionSelectionOutput, error) {
-	raw := extractJSONObject(content)
+	raw := strings.TrimSpace(content)
 	if raw == "" {
 		return workflowDecisionSelectionOutput{}, errors.New("missing JSON object")
 	}

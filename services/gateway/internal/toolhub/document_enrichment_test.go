@@ -308,3 +308,17 @@ const ExcelJS = require("exceljs");
 		t.Fatalf("create XLSX image fixture: %v\n%s", err, output)
 	}
 }
+
+func TestDocumentImageSemanticIsStrict(t *testing.T) {
+	options := documentImageSemanticOptions()
+	if options.StrictJSONSchema == nil || options.StrictJSONSchema.Name != documentImageSemanticSchemaName {
+		t.Fatalf("image enrichment must request a strict schema: %#v", options)
+	}
+	bare := `{"content_class":"chart","description":"Revenue rises each quarter.","ocr_text":["Q1"],"visible_entities":[],"relationship_to_text":"","warnings":[]}`
+	if semantic, err := parseDocumentImageSemantic(bare, false); err != nil || semantic["description"] != "Revenue rises each quarter." {
+		t.Fatalf("the bare object must parse: %#v %v", semantic, err)
+	}
+	if _, err := parseDocumentImageSemantic("```json\n"+bare+"\n```", false); err == nil {
+		t.Fatal("a fenced reply must be rejected now that the schema is strict")
+	}
+}

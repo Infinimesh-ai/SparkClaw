@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -304,4 +305,32 @@ func countModelCalls(calls []app.ModelCall, operation, lane string) int {
 		}
 	}
 	return count
+}
+
+func TestWorkflowDecisionSelectionIsStrict(t *testing.T) {
+	options, err := workflowDecisionSelectionOptions(`{"schema_version":"workflow_operation_candidates_v1","candidates":[{"candidate_id":"candidate_1"},{"candidate_id":"candidate_2"}]}`)
+	if err != nil || options.StrictJSONSchema == nil || options.StrictJSONSchema.Name != workflowDecisionSelectionSchemaName {
+		t.Fatalf("operation selection must request a strict schema: %#v %v", options, err)
+	}
+	raw, _ := json.Marshal(options.StrictJSONSchema.Schema)
+	if !strings.Contains(string(raw), `"enum":["candidate_1","candidate_2"]`) || !strings.Contains(string(raw), `"no_match"`) {
+		t.Fatalf("schema must enumerate only the projected candidates and no_match: %s", raw)
+	}
+	if _, err := parseWorkflowDecisionSelection("```json\n{\"status\":\"selected\",\"candidate_id\":\"candidate_1\"}\n```"); err == nil {
+		t.Fatal("a fenced reply must be rejected now that the schema is strict")
+	}
+	if _, err := parseWorkflowDecisionSelection(`Sure: {"status":"selected","candidate_id":"candidate_1"}`); err == nil {
+		t.Fatal("prose around the object must be rejected")
+	}
+	if selection, err := parseWorkflowDecisionSelection(` {"status":"selected","candidate_id":"candidate_1"} `); err != nil || selection.CandidateID != "candidate_1" {
+		t.Fatalf("the bare object must parse: %#v %v", selection, err)
+	}
+}
+
+func TestWorkflowDecisionRetryPromptHasNoRepairRound(t *testing.T) {
+	run := app.AgentRun{Workflow: &app.WorkflowState{Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{"select_edit_operation": {Attempts: 1}}}}
+	_, user := workflowDecisionSelectionPromptWithLimit(run, documentEditProfile{}, app.WorkflowNode{ID: "select_edit_operation"}, `{"candidates":[]}`, "evidence", 8000)
+	if strings.Contains(user, "REPAIR_REQUEST") {
+		t.Fatalf("the retry must send the same request without a repair round: %s", user)
+	}
 }

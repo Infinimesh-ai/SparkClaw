@@ -278,6 +278,7 @@ func (r Router) chatWithImageProfile(ctx context.Context, profile config.ModelPr
 	if strings.TrimSpace(image.ContentType) == "" {
 		image.ContentType = "application/octet-stream"
 	}
+	image = limitImagePixels(image, profile.VisionMaxPixels)
 	maxTokens, err := r.admitChat(ctx, profile, operation, system, user, options, estimateImageTokens(image, profile.VisionGridPixels))
 	if err != nil {
 		if capture != nil {

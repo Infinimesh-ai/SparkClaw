@@ -20,7 +20,7 @@ func repositoryPath(parts ...string) string {
 
 // diffConfig lists every leaf that differs between base and other as
 // "path: base -> other". Unexported fields are included because they carry
-// load-time state (for example runObservationCompactionExplicit).
+// load-time state.
 func diffConfig(base, other Config) map[string]string {
 	out := map[string]string{}
 	diffValue("", reflect.ValueOf(base), reflect.ValueOf(other), out)
@@ -305,16 +305,14 @@ func TestGoDefaultsMatchRepositoryDefaultJSON(t *testing.T) {
 		"Model.CapacityCatalog": "configs/model.profiles.json -> model.profiles.json",
 		// The repository default runs mock models; the Go default describes
 		// the local DGX Spark layout that the deployment profiles override.
-		"Model.CapacityProfile":   "dgx-spark-dual-light-v1 -> mock",
-		"Model.Fast.BaseURL":      "http://127.0.0.1:8001/v1 -> ",
-		"Model.Deep.BaseURL":      "http://127.0.0.1:8002/v1 -> ",
-		"Model.Embedding.BaseURL": "http://127.0.0.1:8003/v1 -> ",
-		"Model.Fast.Model":        "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
-		"Model.Deep.Model":        "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-deep",
-		"Model.Embedding.Model":   "Qwen/Qwen3-Embedding-0.6B -> sparkclaw-embedding",
-		// The file spells out the compaction budget, which marks it explicit.
-		"Runtime.runObservationCompactionExplicit": "false -> true",
-		"Tools.BrowserAutomation.Enabled":          "false -> true",
+		"Model.CapacityProfile":           "dgx-spark-dual-light-v1 -> mock",
+		"Model.Fast.BaseURL":              "http://127.0.0.1:8001/v1 -> ",
+		"Model.Deep.BaseURL":              "http://127.0.0.1:8002/v1 -> ",
+		"Model.Embedding.BaseURL":         "http://127.0.0.1:8003/v1 -> ",
+		"Model.Fast.Model":                "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
+		"Model.Deep.Model":                "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-deep",
+		"Model.Embedding.Model":           "Qwen/Qwen3-Embedding-0.6B -> sparkclaw-embedding",
+		"Tools.BrowserAutomation.Enabled": "false -> true",
 	})
 }
 
@@ -343,36 +341,33 @@ func TestProductEnvOverridesAreExplicit(t *testing.T) {
 
 	base := defaultsAfterEmptyEnvironment(t)
 	assertDiff(t, "product.env", diffConfig(base, applyValuesThroughBindings(t, values)), map[string]string{
-		"Adapters.DocumentOCR.Enabled":             "false -> true",
-		"Adapters.PPTXVisualQA.AllowedHosts":       "[] -> [gotenberg]",
-		"Adapters.PPTXVisualQA.BaseURL":            " -> http://gotenberg:3000",
-		"Adapters.PPTXVisualQA.Phase":              "disabled -> shadow",
-		"Gateway.Bind":                             "127.0.0.1 -> 0.0.0.0",
-		"Gateway.PairingRequired":                  "false -> true",
-		"ISCPPairing.TokenEnv":                     " -> SPARKCLAW_ISCP_AUTHORITY_TOKEN",
-		"Model.CapacityProfile":                    "dgx-spark-dual-light-v1 -> sparkclaw-product-v1",
-		"Model.Fast.Model":                         "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
-		"Model.Deep.Model":                         "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
-		"Model.Embedding.Model":                    "Qwen/Qwen3-Embedding-0.6B -> sparkclaw-embedding",
-		"Model.Guard.Model":                        "Qwen/Qwen3Guard-Gen-0.6B -> sparkclaw-guard",
-		"Runtime.RunObservationCompactionBytes":    "36000 -> 72000",
-		"Runtime.RunMaxObservationBytes":           "48000 -> 96000",
-		"Runtime.runObservationCompactionExplicit": "false -> true",
-		"Sandbox.Backend":                          "local-docker -> http",
-		"Sandbox.RunnerURL":                        " -> http://sandbox-runner:18889",
-		"Security.ToolPolicyPath":                  "./configs/tools.policy.json -> /var/lib/sparkclaw/memory/tools.policy.json",
-		"Speech.Enabled":                           "false -> true",
-		"State.Backend":                            "file -> postgres",
-		"State.CredentialKeyFile":                  base.State.CredentialKeyFile + " -> /var/lib/sparkclaw/memory/gateway-credentials.key",
-		"State.DSN":                                " -> postgres://sparkclaw:sparkclaw@postgres:5432/sparkclaw?sslmode=disable",
-		"State.Path":                               "./data/memory/gateway-state.json -> /var/lib/sparkclaw/memory/gateway-state.json",
-		"Storage.ArtifactDir":                      base.Storage.ArtifactDir + " -> /var/lib/sparkclaw/artifacts",
-		"Storage.S3AccessKey":                      " -> sparkclaw",
-		"Storage.S3Endpoint":                       " -> http://minio:9000",
-		"Storage.S3SecretKey":                      " -> sparkclaw-local",
-		"Storage.TraceDir":                         "./data/traces -> /var/lib/sparkclaw/traces",
-		"Workspaces.Allowlist":                     "[./data/workspaces] -> [/var/lib/sparkclaw/workspaces]",
-		"Workspaces.DefaultRoot":                   "./data/workspaces -> /var/lib/sparkclaw/workspaces",
+		"Adapters.DocumentOCR.Enabled":       "false -> true",
+		"Adapters.PPTXVisualQA.AllowedHosts": "[] -> [gotenberg]",
+		"Adapters.PPTXVisualQA.BaseURL":      " -> http://gotenberg:3000",
+		"Adapters.PPTXVisualQA.Phase":        "disabled -> shadow",
+		"Gateway.Bind":                       "127.0.0.1 -> 0.0.0.0",
+		"Gateway.PairingRequired":            "false -> true",
+		"ISCPPairing.TokenEnv":               " -> SPARKCLAW_ISCP_AUTHORITY_TOKEN",
+		"Model.CapacityProfile":              "dgx-spark-dual-light-v1 -> sparkclaw-product-v1",
+		"Model.Fast.Model":                   "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
+		"Model.Deep.Model":                   "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
+		"Model.Embedding.Model":              "Qwen/Qwen3-Embedding-0.6B -> sparkclaw-embedding",
+		"Model.Guard.Model":                  "Qwen/Qwen3Guard-Gen-0.6B -> sparkclaw-guard",
+		"Sandbox.Backend":                    "local-docker -> http",
+		"Sandbox.RunnerURL":                  " -> http://sandbox-runner:18889",
+		"Security.ToolPolicyPath":            "./configs/tools.policy.json -> /var/lib/sparkclaw/memory/tools.policy.json",
+		"Speech.Enabled":                     "false -> true",
+		"State.Backend":                      "file -> postgres",
+		"State.CredentialKeyFile":            base.State.CredentialKeyFile + " -> /var/lib/sparkclaw/memory/gateway-credentials.key",
+		"State.DSN":                          " -> postgres://sparkclaw:sparkclaw@postgres:5432/sparkclaw?sslmode=disable",
+		"State.Path":                         "./data/memory/gateway-state.json -> /var/lib/sparkclaw/memory/gateway-state.json",
+		"Storage.ArtifactDir":                base.Storage.ArtifactDir + " -> /var/lib/sparkclaw/artifacts",
+		"Storage.S3AccessKey":                " -> sparkclaw",
+		"Storage.S3Endpoint":                 " -> http://minio:9000",
+		"Storage.S3SecretKey":                " -> sparkclaw-local",
+		"Storage.TraceDir":                   "./data/traces -> /var/lib/sparkclaw/traces",
+		"Workspaces.Allowlist":               "[./data/workspaces] -> [/var/lib/sparkclaw/workspaces]",
+		"Workspaces.DefaultRoot":             "./data/workspaces -> /var/lib/sparkclaw/workspaces",
 	})
 }
 

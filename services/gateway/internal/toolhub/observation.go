@@ -13,7 +13,9 @@ import (
 
 const (
 	defaultObservationReadBytes = 8000
-	maxObservationReadBytes     = 32768
+	// minObservationReadMaxBytes is the read window when the model share is
+	// smaller; otherwise one read can return a whole observation summary.
+	minObservationReadMaxBytes = 32768
 )
 
 func (h *ToolHub) observationRead(ctx context.Context, args map[string]any, sessionID, _ string) (Result, error) {
@@ -44,8 +46,8 @@ func (h *ToolHub) observationRead(ctx context.Context, args map[string]any, sess
 	if maxBytes <= 0 {
 		maxBytes = defaultObservationReadBytes
 	}
-	if maxBytes > maxObservationReadBytes {
-		maxBytes = maxObservationReadBytes
+	if limit := h.observationReadMaxBytes(); maxBytes > limit {
+		maxBytes = limit
 	}
 	if offset < 0 || offset > len(content) {
 		return Result{}, errors.New("offset is outside the artifact output")
@@ -145,4 +147,10 @@ func archivedObservationOutput(raw []byte) ([]byte, error) {
 		return nil, errors.New("artifact does not contain an archived tool output")
 	}
 	return record.Output, nil
+}
+
+// observationReadMaxBytes aligns the largest read window with the cap of one
+// observation summary, which follows the model's stage evidence share.
+func (h *ToolHub) observationReadMaxBytes() int {
+	return max(minObservationReadMaxBytes, h.cfg.ObservationSummaryBytes())
 }

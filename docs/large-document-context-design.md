@@ -177,6 +177,12 @@ so gateway and env must be released together.
 
 ### 3.4 Budgets that stay fixed, on purpose
 
+Amended 2026-12-07: the observation envelope, the `observation.read` maximum,
+the run observation boundaries and the session message trim below are now
+shares of the selected profile's input window, with positive configuration
+values as ceilings ([Qwen4 model adjustment](qwen4-model-adjustment.md) §4.1).
+The table records the earlier fixed values.
+
 | Budget | Value | Why it is not context-derived |
 |---|---|---|
 | `observation_summary_max_bytes` / evidence excerpt | 2,400 B / 1,400 runes | The envelope is an index over persisted evidence, uniform for every tool ([Observation compression](observation-compression-redesign.md) §3.1); content travels through provisioning and finalization |

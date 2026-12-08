@@ -155,10 +155,11 @@ type ModelProfile struct {
 	CapacityPhysicalModel string                                  `json:"-"`
 	ContextTokens         int                                     `json:"-"`
 	OutputBudgets         map[modelcapacity.OutputBudgetClass]int `json:"-"`
-	// Thinking and VisionGridPixels describe the physical model behind the
-	// lane; both come from the selected capacity profile.
+	// Thinking, VisionGridPixels and VisionMaxPixels describe the physical
+	// model behind the lane; all come from the selected capacity profile.
 	Thinking         ThinkingMode `json:"-"`
 	VisionGridPixels int          `json:"-"`
+	VisionMaxPixels  int          `json:"-"`
 }
 
 // ThinkingMode is a physical model's chat-template thinking switch.
@@ -520,12 +521,11 @@ type RuntimeConfig struct {
 	StageMaxObservationReads  int `json:"workflow_stage_max_observation_reads"`
 
 	// Run budgets bound one whole workflow run across all of its stages.
-	RunMaxDurationSeconds            int `json:"workflow_run_max_duration_seconds"`
-	RunMaxToolCalls                  int `json:"workflow_run_max_tool_calls"`
-	RunObservationCompactionBytes    int `json:"workflow_run_observation_compaction_bytes"`
-	RunMaxObservationBytes           int `json:"workflow_run_max_observation_bytes"`
-	RunMaxRepeatedToolCalls          int `json:"workflow_run_max_repeated_tool_calls"`
-	runObservationCompactionExplicit bool
+	RunMaxDurationSeconds         int `json:"workflow_run_max_duration_seconds"`
+	RunMaxToolCalls               int `json:"workflow_run_max_tool_calls"`
+	RunObservationCompactionBytes int `json:"workflow_run_observation_compaction_bytes"`
+	RunMaxObservationBytes        int `json:"workflow_run_max_observation_bytes"`
+	RunMaxRepeatedToolCalls       int `json:"workflow_run_max_repeated_tool_calls"`
 }
 
 // UnmarshalJSON accepts the workflow_stage_max_* / workflow_run_max_* keys
@@ -589,7 +589,6 @@ func (rt *RuntimeConfig) UnmarshalJSON(raw []byte) error {
 	applyBudget(&rt.RunMaxToolCalls, keys.RunMaxToolCalls, keys.StepMaxToolCalls, keys.LegacyMaxToolCalls)
 	if keys.RunObservationCompactionBytes != nil {
 		rt.RunObservationCompactionBytes = *keys.RunObservationCompactionBytes
-		rt.runObservationCompactionExplicit = true
 	}
 	applyBudget(&rt.RunMaxObservationBytes, keys.RunMaxObservationBytes, keys.StepMaxObservationBytes, keys.LegacyMaxObservationBytes)
 	applyBudget(&rt.RunMaxRepeatedToolCalls, keys.RunMaxRepeatedToolCalls, keys.StepMaxRepeatedToolCalls, keys.LegacyMaxRepeatedToolCalls)

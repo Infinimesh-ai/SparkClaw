@@ -95,7 +95,8 @@ func TestUniformObservationBudgetDoesNotDependOnToolName(t *testing.T) {
 	runtime, _, _, closeRuntime := newObservationManagementRuntime(t)
 	defer closeRuntime()
 	maxBytes, evidenceBytes := runtime.toolResultObservationBudget()
-	if maxBytes != 2400 || evidenceBytes != defaultToolResultEvidenceLimit {
+	want := runtime.tools.Config().ObservationSummaryBytes()
+	if maxBytes != want || evidenceBytes != max(defaultToolResultEvidenceLimit, want/3) {
 		t.Fatalf("observation envelope still depends on run or tool budgets: %d %d", maxBytes, evidenceBytes)
 	}
 }

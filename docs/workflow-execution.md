@@ -111,10 +111,13 @@ request that is still in flight when the budget trips.
 ### Tool Results And Evidence
 
 Every tool result is archived in full, while its model-visible observation uses
-the same `observation_summary_max_bytes` envelope (default 2400) regardless of
-tool name. A truncated envelope retains its artifact URI and directs the model
-to `observation.read`, which reads a bounded UTF-8-safe window from an artifact
-owned by the current session, capped at 32,768 bytes per call. A model node
+the same envelope regardless of tool name: a quarter of the stage evidence
+share of the smaller workflow lane (`Config.ObservationSummaryBytes`, about
+57 KB on a 262k-token profile). A positive `observation_summary_max_bytes` is an
+operator ceiling; the default 0 derives it. A truncated envelope retains its
+artifact URI and directs the model to `observation.read`, which reads a bounded
+UTF-8-safe window from an artifact owned by the current session, capped per
+call at the larger of 32,768 bytes and the envelope size. A model node
 declares this helper through frozen
 `CapabilityScope.SupportRequirements`; normal exposure and exact directory
 selection persist its entry beside the primary business entries. Old persisted
@@ -139,7 +142,8 @@ tool and status instead of replaying unbounded locator text.
 Profiles declare required or optional evidence sources in their stage context.
 Before the model call, Runtime resolves each source against completed nodes or
 current workflow resources, reads the archived output, and inserts a bounded
-`PROVISIONED_EVIDENCE` section before the output contract. Document slices keep
+`PROVISIONED_EVIDENCE` section after the output contract and before the
+current-run observations. Document slices keep
 whole paragraphs or rows; browser structured slices keep complete opaque control
 refs. Runtime-owned document hashes and paths and browser snapshot metadata are
 removed, while coverage, omission counts, candidate-local content/structure,
@@ -147,7 +151,8 @@ and eligible operation descriptions remain.
 Missing required evidence blocks before the model call. `ContextBuilder` admits
 the combined prompt by compacting session/tool context, then reducing
 provisioned slices, then compacting older current-run observations; the newest
-two observations and the output-contract tail are preserved.
+two observations, the output contract and the closing step number are
+preserved.
 
 ### Step Protocol
 
@@ -158,6 +163,21 @@ model to return exactly one JSON object:
 {"type":"action","tool":"tool.name","arguments":{},"reason":"short reason"}
 {"type":"final","answer":"answer for the user"}
 ```
+
+The user prompt is prefix-stable within a stage: the goal, the execution
+instruction, the visible tool names, the output contract and provisioned
+evidence come first; the observations follow append-only in the order they
+happened; `step=N` closes the prompt. The temporal context in the system prompt
+is fixed when the stage starts. A step therefore prefills only its new
+observation from the serving prefix cache, unless ContextBuilder had to
+degrade a section.
+
+For a Profile whose finalization is model-generated
+(`workflowFinalizationModel`), `final` carries no `answer`: the step schema
+allows only `{"type":"final"}`, meaning the stage is complete or blocked, and
+the user-visible answer is always written afterwards by the plain-text
+`synthesizeWorkflowFinalAnswer`, streamed to the client. Profiles that finalize
+through a typed result adapter keep `answer`.
 
 `parseWorkflowStepOutput` (`workflow_step_output.go`, `action_parser.go`)
 validates the envelope and rejects tools that are not model-visible
@@ -214,18 +234,20 @@ each stage (the latter audited as `workflow_run.budget_stopped`):
 |---|---|---|
 | `workflow_run_max_duration_seconds` | 1800 | the run's wall-clock time is exhausted |
 | `workflow_run_max_tool_calls` | 32 | executed business tool calls across all stages reach the cap |
-| `workflow_run_observation_compaction_bytes` | 36000 | older eligible observations begin rolling compaction |
-| `workflow_run_max_observation_bytes` | 48000 | current model-visible observations reach the hard stop before compaction |
+| `workflow_run_observation_compaction_bytes` | 0 (15% of the workflow input window) | older eligible observations begin rolling compaction |
+| `workflow_run_max_observation_bytes` | 0 (30% of the workflow input window) | current model-visible observations reach the hard stop before compaction |
 | `workflow_run_max_repeated_tool_calls` | 3 | one tool repeats with an identical fingerprint in consecutive executed calls, across stage boundaries |
 
 `SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES` and
-`SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES` override the two observation
-boundaries. Runtime checks the 48,000-byte hard maximum first and stops without
-another compaction attempt. Below that maximum, reaching 36,000 bytes compacts
-eligible older entries while preserving the newest two and causal order. A
-legacy configuration that omits the lower threshold derives it as 75% of the
-resolved hard maximum; explicitly configuring both values requires
-`0 < compaction < maximum`. Compaction state is a typed executor field rather
+`SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES` set ceilings on the two
+observation boundaries; 0 keeps the shares of the smaller workflow lane's input
+window (`Config.RunObservationBudget`, about 118 KB / 236 KB at 262k tokens,
+3 bytes per token). Runtime checks the hard maximum first and stops without
+another compaction attempt. Below that maximum, reaching the compaction
+threshold compacts eligible older entries while preserving the newest two and
+causal order. When a ceiling leaves the threshold at or above the maximum, the
+threshold becomes half the maximum; configuring both positive values requires
+`compaction < maximum`. Compaction state is a typed executor field rather
 than a marker inferred from untrusted observation text. The deprecated
 `workflow_step_max_*` and `react_max_*` keys (and the
 `SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` /

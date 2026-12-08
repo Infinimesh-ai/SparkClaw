@@ -100,7 +100,7 @@ func newGatewayServices(
 	emailController.WithCaptureWorkspaceRoot(cfg.Workspaces.DefaultRoot)
 	emailController.WithSendAdmissionReuse(time.Duration(extensionConfig.MailSendLoginReuseSeconds) * time.Second)
 	warnDivergentEmailWorkspace(cfg.Workspaces.DefaultRoot)
-	emailManagement, err := emailmanagement.New(st, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models), tools, emailmanagement.Options{WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake)})
+	emailManagement, err := emailmanagement.New(st, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models).WithInputBytes(cfg.EmailAnalysisInputBytes()), tools, emailmanagement.Options{AnalysisInputBytes: cfg.EmailAnalysisInputBytes(), WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake)})
 	if err != nil {
 		return nil, fmt.Errorf("assemble email management: %w", err)
 	}

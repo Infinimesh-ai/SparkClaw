@@ -373,8 +373,8 @@ jobs:
           assert "SPARKCLAW_WEBCHAT_PROXY_TOKEN" not in environment
           assert "SPARKCLAW_WEBCHAT_PROXY_TOKEN" not in config["services"]["webchat"].get("environment", {})
           assert environment["SPARKCLAW_WORKFLOW_STAGE_EVIDENCE_MAX_BYTES"] == "200000"
-          assert environment["SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES"] == "72000"
-          assert environment["SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES"] == "96000"
+          assert environment["SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES"] == "0"
+          assert environment["SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES"] == "0"
           assert all(key not in environment for key in (
               "SPARKCLAW_FAST_CONTEXT_TOKENS", "SPARKCLAW_FAST_MAX_INPUT_TOKENS", "SPARKCLAW_FAST_MAX_TOKENS",
               "SPARKCLAW_DEEP_CONTEXT_TOKENS", "SPARKCLAW_DEEP_MAX_INPUT_TOKENS", "SPARKCLAW_DEEP_MAX_TOKENS",

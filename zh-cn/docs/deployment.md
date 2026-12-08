@@ -991,6 +991,14 @@ filesystem state 最好在 Gateway 停止后复制。
 - `workflow_stage_max_observation_reads=2` 独立限制已执行的 `observation.read` support
   call。环境变量覆盖为 `SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES` 与
   `SPARKCLAW_WORKFLOW_STAGE_MAX_OBSERVATION_READS`。
+- 自 2026-12-07（Qwen4 调整 P1）起，observation 与历史的大小改为所选 Profile 输入窗口
+  的份额，不再是固定字节：`observation_summary_max_bytes`、
+  `workflow_run_observation_compaction_bytes` 与 `workflow_run_max_observation_bytes`
+  默认 0（按份额推导：阶段证据份额的四分之一；workflow 窗口的 15% 与 30%）。正数（包括
+  product env 原来的 72000/96000）现在是低于份额的上限，因此 product env 改为 0。每张
+  图片的像素上限来自 Profile 的 `vision_max_pixels`。见
+  [Workflow execution](workflow-execution.md) 与
+  [Qwen4 模型调整](qwen4-model-adjustment.md) §4.1。
 
 
 ## Secure Defaults

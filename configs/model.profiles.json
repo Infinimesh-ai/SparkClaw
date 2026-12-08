@@ -61,6 +61,7 @@
           "context_tokens": 262144,
           "thinking": "off",
           "vision_grid_px": 32,
+          "vision_max_pixels": 4194304,
           "serving": {
             "checkpoint": "Qwen/Qwen4-35B-A3B-FP8",
             "image": "vllm/vllm-openai:qwen4-arm64-cu132",

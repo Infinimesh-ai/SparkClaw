@@ -27,7 +27,7 @@ func (r Runtime) sealPPTXMutationPlan(ctx context.Context, sessionID, runID stri
 			call.ErrorCode = string(app.ToolErrorCodeFrom(err))
 			done := time.Now().UTC()
 			call.CompletedAt = &done
-			call.ObservationSummary = adaptToolResult(toolResultAdapterInput{Call: call, Err: err, MaxBytes: r.tools.Config().Runtime.ObservationSummaryMaxBytes})
+			call.ObservationSummary = adaptToolResult(toolResultAdapterInput{Call: call, Err: err, MaxBytes: r.observationSummaryLimit()})
 			if _, saveErr := r.saveToolCall(ctx, call); saveErr != nil {
 				return plan, call, "", true, fmt.Errorf("persist failed PPTX candidate preparation: %w", saveErr)
 			}

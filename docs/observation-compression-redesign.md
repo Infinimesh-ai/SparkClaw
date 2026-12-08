@@ -185,6 +185,12 @@ enlarged. Follow-up quality improvements come from plan item 1.3
 (recent-document resolution re-reads the file rather than trusting a
 summary), not from carrying more prose across runs.
 
+Amended 2026-12-07: the message count now follows the workbench context
+selection (32) and the per-message trim is the history share (10% of the
+workflow input window) divided over those messages, never below 360 runes;
+ContextBuilder still degrades the section when it does not fit
+([Qwen4 model adjustment](qwen4-model-adjustment.md) §4.1).
+
 ## 4. What Is Removed
 
 - The tool-name exemption branch in `toolResultObservationBudget`, and with
@@ -195,6 +201,12 @@ summary), not from carrying more prose across runs.
 - The single-observation finalization fallback.
 
 ## 5. Configuration And Audit Surface
+
+Amended 2026-12-07: `observation_summary_max_bytes` and both run observation
+boundaries default to 0 and are derived as shares of the selected profile's
+input window; a positive value is a ceiling
+([Workflow execution](workflow-execution.md)). The table records the values
+this redesign introduced.
 
 | Key (`runtime` section) | Default | Role after this redesign |
 |---|---|---|

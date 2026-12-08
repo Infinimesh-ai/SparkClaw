@@ -47,16 +47,22 @@ type modelCapacityProfile struct {
 // the model's request-side traits; Serving holds its vLLM launch traits, read
 // by scripts/model_capacity_entrypoint.py and not by the gateway.
 type physicalModelSpec struct {
-	ContextTokens    int             `json:"context_tokens"`
-	Thinking         string          `json:"thinking,omitempty"`
-	VisionGridPixels int             `json:"vision_grid_px,omitempty"`
-	Serving          json.RawMessage `json:"serving,omitempty"`
+	ContextTokens    int    `json:"context_tokens"`
+	Thinking         string `json:"thinking,omitempty"`
+	VisionGridPixels int    `json:"vision_grid_px,omitempty"`
+	// VisionMaxPixels caps one image's width × height; a larger image is
+	// scaled down proportionally before it is sent. Zero sends images as is.
+	VisionMaxPixels int             `json:"vision_max_pixels,omitempty"`
+	Serving         json.RawMessage `json:"serving,omitempty"`
 }
 
 type capacityLaneSpec struct {
 	PhysicalModel string         `json:"physical_model"`
 	OutputBudgets map[string]int `json:"output_budgets"`
 }
+
+// minVisionMaxPixels keeps a configured image limit above thumbnail size.
+const minVisionMaxPixels = 256 * 256
 
 func rejectLegacyModelCapacity(raw []byte) error {
 	var root map[string]json.RawMessage
@@ -162,6 +168,7 @@ func applySelectedModelCapacity(cfg *Config, configPath string) error {
 		current.OutputBudgets = typedOutputBudgets(laneSpec.OutputBudgets)
 		current.Thinking = ThinkingMode(physical.Thinking)
 		current.VisionGridPixels = physical.VisionGridPixels
+		current.VisionMaxPixels = physical.VisionMaxPixels
 		switch lane {
 		case modelcapacity.LaneFast:
 			cfg.Model.Fast = current
@@ -248,6 +255,9 @@ func validateCapacityProfile(profileID string, profile modelCapacityProfile) err
 		}
 		if physical.VisionGridPixels < 0 {
 			return fmt.Errorf("model capacity profile %q physical model %q vision_grid_px must be positive", profileID, physicalID)
+		}
+		if physical.VisionMaxPixels < 0 || (physical.VisionMaxPixels > 0 && physical.VisionMaxPixels < minVisionMaxPixels) {
+			return fmt.Errorf("model capacity profile %q physical model %q vision_max_pixels must be 0 or at least %d", profileID, physicalID, minVisionMaxPixels)
 		}
 	}
 	// Chat lanes must state the model's request-side traits explicitly.

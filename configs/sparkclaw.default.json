@@ -254,7 +254,7 @@
     "credential_key_file": "./data/memory/gateway-credentials.key"
   },
   "runtime": {
-    "observation_summary_max_bytes": 2400,
+    "observation_summary_max_bytes": 0,
     "workflow_stage_evidence_max_bytes": 0,
     "document_structure_share_percent": 25,
     "workflow_stage_max_duration_seconds": 180,
@@ -262,8 +262,8 @@
     "workflow_stage_max_observation_reads": 2,
     "workflow_run_max_duration_seconds": 1800,
     "workflow_run_max_tool_calls": 32,
-    "workflow_run_observation_compaction_bytes": 36000,
-    "workflow_run_max_observation_bytes": 48000,
+    "workflow_run_observation_compaction_bytes": 0,
+    "workflow_run_max_observation_bytes": 0,
     "workflow_run_max_repeated_tool_calls": 3
   },
   "logging": {

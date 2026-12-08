@@ -147,6 +147,10 @@ provider dispatch 前重复最终准入。固定 section 超限会在模型调�
 情节摘要）与既有的确定性解析器（recent-document 解析重读文件而非信任
 摘要），而不是跨 run 携带更多正文。
 
+2026-12-07 修订：消息条数改为跟随 workbench 上下文选择（32 条），单条截断取历史份额
+（workflow 输入窗口的 10%）平均分到这些消息上，且不低于 360 rune；放不下时
+ContextBuilder 仍按原规则降级该节（[Qwen4 模型调整](qwen4-model-adjustment.md) §4.1）。
+
 ## 4. 移除内容
 
 - `toolResultObservationBudget` 中按工具名的豁免分支，连同一切使信封超过
@@ -155,6 +159,10 @@ provider dispatch 前重复最终准入。固定 section 超限会在模型调�
 - 最终合成的单条观测回退。
 
 ## 5. 配置与审计面
+
+2026-12-07 修订：`observation_summary_max_bytes` 与两条运行 observation 边界默认 0，
+按所选 Profile 输入窗口的份额推导，正数作为上限（[Workflow execution](workflow-execution.md)）。
+下表记录的是本重构引入时的取值。
 
 | 键（`runtime` 段） | 默认值 | 本重构后的角色 |
 |---|---|---|

@@ -77,7 +77,7 @@ func (s *Service) PolishReply(ctx context.Context, owner string, request ReplyPo
 			return store.EmailDraft{}, err
 		}
 	}
-	input, _, _, err = finalizeInput(input, nil, 0)
+	input, _, _, err = finalizeInput(input, nil, 0, s.analysisInputBytes())
 	if err != nil {
 		return store.EmailDraft{}, err
 	}

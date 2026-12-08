@@ -552,6 +552,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		} else if directProfile, ok := profile.(workflowDirectStageProfile); ok && directProfile.DirectStage(run.Workflow) {
 			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, visibleTools, allObservations, directProfile.DirectStageArguments(run.Workflow), runBudget)
 		} else {
+			stageContext.FinalizedByModel = profile.Finalization() == workflowFinalizationModel
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
 		}
 		allCalls = append(allCalls, stageResult.ToolCalls...)

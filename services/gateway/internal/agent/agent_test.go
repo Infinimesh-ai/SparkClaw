@@ -1805,8 +1805,8 @@ func TestWorkflowStepPromptCarriesObservationsOnceAndKeepsSystemSectionsStable(t
 	if strings.Contains(system, "Workflow step output contract:") || !strings.Contains(user, "Workflow step output contract:") {
 		t.Fatalf("The step output contract should be the user-prompt tail:\nsystem=%s\nuser=%s", system, user)
 	}
-	if !strings.HasSuffix(user, "Return exactly one JSON object of type action or final.") {
-		t.Fatalf("The step output contract should be the final user-prompt section:\n%s", user)
+	if !strings.HasSuffix(user, "step=2") || strings.Index(user, "Workflow step output contract:") > strings.Index(user, observation) {
+		t.Fatalf("The step request should keep the contract before observations and end with the step number:\n%s", user)
 	}
 	positions := []int{
 		strings.Index(system, "Model-visible ToolDefinition JSON"),
@@ -1820,6 +1820,32 @@ func TestWorkflowStepPromptCarriesObservationsOnceAndKeepsSystemSectionsStable(t
 		if i > 0 && positions[i-1] >= position {
 			t.Fatalf("stable system sections are out of order: %#v\n%s", positions, system)
 		}
+	}
+}
+
+func TestWorkflowStepPromptIsPrefixStableAcrossSteps(t *testing.T) {
+	stageContext := workflowStageContext{ModelLaneHint: "deep", WorkflowID: app.WorkflowDocumentRead, Reason: "read the document"}
+	visibleTools := []app.ToolDefinition{{Name: "files.read", Description: "Read one document.", InputSchema: map[string]any{"type": "object"}, Risk: app.RiskRead}}
+	snapshot := agentContextSnapshot{Messages: []app.Message{{Role: "user", Content: "earlier question"}}}
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	first := []string{`{"tool":"files.read","status":"completed","summary":"first"}`}
+	second := append(append([]string(nil), first...), `{"tool":"files.read","status":"completed","summary":"second"}`)
+	render := func(step int, observations []string) (string, string) {
+		admission, err := admitWithEstimatedTokens(workflowStepContextBuilderAt(now, "read alpha", step,
+			workflowObservationsFromText(observations), stageContext, visibleTools, provisionedWorkflowEvidence{}, snapshot, ""), 100000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return admission.System, admission.User
+	}
+	systemA, userA := render(2, first)
+	systemB, userB := render(3, second)
+	if systemA != systemB {
+		t.Fatal("system prompt changed between steps of one stage")
+	}
+	stable := strings.TrimSuffix(userA, workflowStepMarker(2))
+	if !strings.HasPrefix(userB, stable) || !strings.HasSuffix(userB, workflowStepMarker(3)) {
+		t.Fatalf("step request is not append-only:\nA=%s\nB=%s", userA, userB)
 	}
 }
 
@@ -1919,7 +1945,7 @@ func TestAdmitWorkflowStepPromptDegradesProductionEvidenceProjection(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if estimatePromptTokens(system, user) > maxInputTokens || !strings.HasSuffix(user, workflowStepOutputContract()) {
+	if estimatePromptTokens(system, user) > maxInputTokens || !strings.Contains(user, workflowStepOutputContract()) || !strings.HasSuffix(user, workflowStepMarker(2)) {
 		t.Fatalf("admitted prompt violates terminal contract: estimate=%d max_input=%d", estimatePromptTokens(system, user), maxInputTokens)
 	}
 	auditRaw, _ := json.Marshal(mustAgentListAudit(t, st, session.ID))
@@ -2433,7 +2459,7 @@ func TestRuntimeKeepsCompleteDocumentRecoverableUnderUniformObservationCap(t *te
 		if err := json.Unmarshal([]byte(call.ObservationSummary), &adapted); err != nil {
 			t.Fatal(err)
 		}
-		if len(call.ObservationSummary) > cfg.Runtime.ObservationSummaryMaxBytes || call.ObservationRef == "" {
+		if len(call.ObservationSummary) > runtime.observationSummaryLimit() || call.ObservationRef == "" {
 			t.Fatal("range evidence lost its bounded envelope or recovery reference")
 		}
 		full, _, err := runtime.readArchivedToolObservation(t.Context(), result.Run, call)

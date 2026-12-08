@@ -1160,6 +1160,15 @@ For filesystem state, stop Gateway before copying state files if possible.
   `observation.read` support calls. Environment overrides are
   `SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES` and
   `SPARKCLAW_WORKFLOW_STAGE_MAX_OBSERVATION_READS`.
+- As of 2026-12-07 (Qwen4 adjustment P1), observation and history sizes are
+  shares of the selected profile's input window instead of fixed bytes:
+  `observation_summary_max_bytes`, `workflow_run_observation_compaction_bytes`
+  and `workflow_run_max_observation_bytes` default to 0 (derived: a quarter of
+  the stage evidence share; 15% and 30% of the workflow window). A positive
+  value, including the product env's former 72000/96000, is now a ceiling below
+  the share, so the product env sets 0. The per-image pixel limit comes from the
+  profile's `vision_max_pixels`. See [Workflow execution](workflow-execution.md)
+  and [Qwen4 model adjustment](qwen4-model-adjustment.md) §4.1.
 
 ## Secure Defaults
 

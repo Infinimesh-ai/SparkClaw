@@ -29,6 +29,9 @@ type Browser interface {
 }
 
 type Options struct {
+	// AnalysisInputBytes bounds one analysis or presentation request; it is a
+	// share of the Fast input window. Zero keeps the default.
+	AnalysisInputBytes     int
 	ObserverTransport      browsercontrol.MailObserverTransport
 	WorkspaceRoot          string
 	ScanInterval           time.Duration

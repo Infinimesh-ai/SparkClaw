@@ -43,7 +43,8 @@ func defaultDefinitionsBeforeDocumentFormats() []app.ToolDefinition {
 			InputSchema: schema("object", []string{"artifact_uri"}, map[string]any{
 				"artifact_uri": stringSchema(),
 				"offset":       map[string]any{"type": "integer", "minimum": float64(0)},
-				"max_bytes":    map[string]any{"type": "integer", "minimum": float64(1), "maximum": float64(maxObservationReadBytes)},
+				// The upper bound follows the model share and is applied at run time.
+				"max_bytes": map[string]any{"type": "integer", "minimum": float64(1)},
 			}),
 			OutputSchema: objectSchema([]string{"artifact_uri", "offset", "max_bytes", "bytes", "total_bytes", "content", "truncated", "next_offset", "untrusted"}, map[string]any{
 				"artifact_uri": stringSchema(),

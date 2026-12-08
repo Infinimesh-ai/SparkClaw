@@ -6,7 +6,8 @@ import "github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 // model prompt (workflow finalization and stage evidence provisioning). They
 // are shares of the consuming model's input window, so one deployment never
 // starves a long-context model nor overflows a short one. Observation
-// envelopes and run accumulation budgets are history indexes and stay fixed.
+// envelopes are history indexes and stay fixed; run observation accumulation
+// is a share of the workflow input window like the other channels.
 const (
 	// ContentBytesPerToken converts a token share to bytes. Chinese text costs
 	// three UTF-8 bytes per rune and roughly one token per rune, so three bytes
@@ -21,6 +22,14 @@ const (
 	// to one workflow step or decision, which also carries tools, history and
 	// the newest observations.
 	StageEvidenceSharePercent = 30
+	// RunObservationCompactionSharePercent and RunObservationMaxSharePercent
+	// bound the observations one workflow run accumulates: past the first the
+	// run compacts older observations, past the second it stops.
+	RunObservationCompactionSharePercent = 15
+	RunObservationMaxSharePercent        = 30
+	// HistorySharePercent is the input share for the recent conversation in
+	// the session snapshot shared by routing, workflow steps and answers.
+	HistorySharePercent = 10
 	// MaxDocumentExtractionBytes bounds one complete document extraction
 	// regardless of model capacity; larger text needs a retrieval strategy.
 	MaxDocumentExtractionBytes = 2 << 20
@@ -54,6 +63,59 @@ func (c Config) FinalEvidenceBytes(profile ModelProfile) int {
 // or decision rendered on profile.
 func (c Config) StageEvidenceBytes(profile ModelProfile) int {
 	return c.Runtime.capContentBudget(profile.ContentBudgetBytes(modelcapacity.OutputWorkflowStructured, StageEvidenceSharePercent))
+}
+
+// ObservationSummaryBytes is the cap of one observation summary: a quarter
+// of the smaller chat lane's stage evidence share, so several fresh
+// observations fit one step. A positive runtime value is an operator ceiling.
+func (c Config) ObservationSummaryBytes() int {
+	derived := min(c.StageEvidenceBytes(c.Model.Fast), c.StageEvidenceBytes(c.Model.Deep)) / 4
+	if ceiling := c.Runtime.ObservationSummaryMaxBytes; ceiling > 0 {
+		return min(derived, ceiling)
+	}
+	return derived
+}
+
+// RunObservationBudget returns the compaction trigger and the hard cap of
+// the observations one workflow run accumulates. Both are shares of the
+// smaller chat lane's workflow window; positive runtime values are operator
+// ceilings below them.
+func (c Config) RunObservationBudget() (compaction, maximum int) {
+	window := func(share int) int {
+		return min(
+			c.Model.Fast.ContentBudgetBytes(modelcapacity.OutputWorkflowStructured, share),
+			c.Model.Deep.ContentBudgetBytes(modelcapacity.OutputWorkflowStructured, share),
+		)
+	}
+	maximum = window(RunObservationMaxSharePercent)
+	if ceiling := c.Runtime.RunMaxObservationBytes; ceiling > 0 {
+		maximum = min(maximum, ceiling)
+	}
+	compaction = window(RunObservationCompactionSharePercent)
+	if ceiling := c.Runtime.RunObservationCompactionBytes; ceiling > 0 {
+		compaction = min(compaction, ceiling)
+	}
+	if compaction >= maximum {
+		compaction = maximum / 2
+	}
+	return compaction, maximum
+}
+
+// EmailAnalysisInputBytes bounds one mail analysis or presentation request
+// on the Fast lane: the stage evidence share, never below the historical
+// 48000-byte bound.
+func (c Config) EmailAnalysisInputBytes() int {
+	return max(48000, c.StageEvidenceBytes(c.Model.Fast))
+}
+
+// HistoryBytes is the budget of the recent conversation in the session
+// snapshot. The snapshot is shared by every consumer, so it is sized for the
+// smaller of the two chat lanes' workflow windows.
+func (c Config) HistoryBytes() int {
+	return min(
+		c.Model.Fast.ContentBudgetBytes(modelcapacity.OutputWorkflowStructured, HistorySharePercent),
+		c.Model.Deep.ContentBudgetBytes(modelcapacity.OutputWorkflowStructured, HistorySharePercent),
+	)
 }
 
 // DocumentExtractionBytes is the largest complete extraction a document read

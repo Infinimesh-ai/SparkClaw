@@ -248,7 +248,9 @@ func Default() Config {
 			CredentialKeyFile:         "./data/memory/gateway-credentials.key",
 		},
 		Runtime: RuntimeConfig{
-			ObservationSummaryMaxBytes: 2400,
+			// Zero derives one observation summary from the stage evidence
+			// share; a positive value is an operator ceiling.
+			ObservationSummaryMaxBytes: 0,
 			// Zero derives stage and final evidence budgets from the selected
 			// model capacity (config/context_budget.go); a positive value is
 			// an operator ceiling below that derived budget.
@@ -259,8 +261,10 @@ func Default() Config {
 			StageMaxObservationReads:      2,
 			RunMaxDurationSeconds:         1800,
 			RunMaxToolCalls:               32,
-			RunObservationCompactionBytes: 36000,
-			RunMaxObservationBytes:        48000,
+			// Zero derives the run observation budgets from the selected
+			// model capacity; a positive value is an operator ceiling.
+			RunObservationCompactionBytes: 0,
+			RunMaxObservationBytes:        0,
 			RunMaxRepeatedToolCalls:       3,
 		},
 		Logging: LoggingConfig{

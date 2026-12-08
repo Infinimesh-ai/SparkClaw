@@ -20,7 +20,10 @@ import (
 const analysisPromptVersion = "email-management-v4-source-events"
 const replyPolishPromptVersion = "email-reply-polish-v1"
 const replyPolishKind = "reply_polish"
-const maxAnalysisInputBytes = 48000
+
+// defaultAnalysisInputBytes bounds one analysis request when the deployment
+// does not supply a share of the Fast window (Options.AnalysisInputBytes).
+const defaultAnalysisInputBytes = 48000
 
 // Evidence is a bounded projection of committed immutable input. References are
 // allocated by the service; model output cannot introduce new source locations.
@@ -90,16 +93,33 @@ type modelClient interface {
 	ChatWithProfileOptions(context.Context, modelcapacity.Operation, string, string, string, modelrouter.ChatOptions) (modelrouter.ChatResult, error)
 }
 
-type ModelAnalyzer struct{ client modelClient }
+type ModelAnalyzer struct {
+	client     modelClient
+	inputBytes int
+}
 
 func NewModelAnalyzer(client modelClient) *ModelAnalyzer { return &ModelAnalyzer{client: client} }
+
+// WithInputBytes sets the request bound from the model's input share; zero
+// keeps the default.
+func (a *ModelAnalyzer) WithInputBytes(limit int) *ModelAnalyzer {
+	a.inputBytes = limit
+	return a
+}
+
+func (a *ModelAnalyzer) maxInputBytes() int {
+	if a.inputBytes > 0 {
+		return a.inputBytes
+	}
+	return defaultAnalysisInputBytes
+}
 
 func (a *ModelAnalyzer) Analyze(ctx context.Context, input AnalysisInput) (AnalysisOutput, error) {
 	if a == nil || a.client == nil {
 		return AnalysisOutput{}, errors.New("email_model_unavailable")
 	}
 	raw, err := json.Marshal(input)
-	if err != nil || len(raw) > maxAnalysisInputBytes {
+	if err != nil || len(raw) > a.maxInputBytes() {
 		return AnalysisOutput{}, errors.New("email_model_input_limit")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)

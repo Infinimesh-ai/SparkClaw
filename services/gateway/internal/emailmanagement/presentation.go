@@ -218,7 +218,7 @@ func (s *Service) presentationInput(ctx context.Context, owner string, p app.Ema
 		if err != nil {
 			return input, err
 		}
-		if len(raw) <= maxAnalysisInputBytes {
+		if len(raw) <= s.analysisInputBytes() {
 			return input, nil
 		}
 		if pass == 0 {
@@ -271,7 +271,7 @@ func (a *ModelAnalyzer) Present(ctx context.Context, input PresentationInput) (P
 		return output, errors.New("email_model_unavailable")
 	}
 	raw, err := json.Marshal(input)
-	if err != nil || len(raw) > maxAnalysisInputBytes {
+	if err != nil || len(raw) > a.maxInputBytes() {
 		return output, errors.New("email_model_input_limit")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)

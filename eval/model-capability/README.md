@@ -12,7 +12,7 @@ not require changes to prompts, cases, parsing, or gateway code.
 | File | Role |
 |---|---|
 | `scenarios.json` | Source of truth. Each scenario holds production inputs only: the owner request, routing candidates by production ID, registered tool names, tool calls and their results, and recent context. It also holds semantic checks. It contains no prompt text and no output-format rules. |
-| `requests.json` | Generated. This is the exact request body production builds for each scenario: messages, structured-output schema, sampling, `max_tokens`, and the thinking switch. The temporal context is pinned to `temporal_anchor`. Do not edit it by hand. |
+| `requests.json` | Generated. This is the exact request body production builds for each scenario: messages, structured-output schema, sampling, `max_tokens`, and the thinking switch. The temporal context is pinned to `temporal_anchor`. Requests are rendered with the capacity profile `docker/env/sparkclaw.product.env` selects, so context shares and output budgets are the product ones. Do not edit it by hand. |
 | `cases.json` | The frozen v1 set with hand-written prompts. It is kept only to reproduce the [2026-08-25 comparison](../../benchmarks/model_comparison_2026-08-25.md). |
 
 `requests.json` is rendered by

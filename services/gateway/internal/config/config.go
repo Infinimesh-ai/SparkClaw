@@ -269,7 +269,16 @@ func rejectLegacyBrowserAutomation(raw []byte) error {
 // explicit catalog path without applying file or environment overrides.
 // Tests use it through configtest; runtime entrypoints should use Load.
 func ResolveDefault(catalogPath string) (Config, error) {
+	return ResolveDefaultWithProfile(catalogPath, "")
+}
+
+// ResolveDefaultWithProfile resolves the default config against one named
+// capacity profile of the catalog; an empty profileID keeps the default one.
+func ResolveDefaultWithProfile(catalogPath, profileID string) (Config, error) {
 	cfg := Default()
+	if profileID = strings.TrimSpace(profileID); profileID != "" {
+		cfg.Model.CapacityProfile = profileID
+	}
 	cfg.Model.CapacityCatalog = strings.TrimSpace(catalogPath)
 	if cfg.Model.CapacityCatalog == "" {
 		return Config{}, errors.New("ResolveDefault requires a model capacity catalog path")

@@ -87,7 +87,7 @@ func TestModelAdapterRejectsMockMalformedAndTrailingOutput(t *testing.T) {
 	if err != nil || out.TotalTokens != 17 || out.ModelVersion != "fixture" {
 		t.Fatalf("valid result: %+v %v", out, err)
 	}
-	input.Evidence[0].Text = strings.Repeat("x", maxAnalysisInputBytes)
+	input.Evidence[0].Text = strings.Repeat("x", defaultAnalysisInputBytes)
 	if _, err := NewModelAnalyzer(client).Analyze(t.Context(), input); err == nil || client.calls != 1 {
 		t.Fatal("oversize model request sent")
 	}
@@ -110,12 +110,12 @@ func TestRichThreadInputRetainsExplicitCoverageWithinBudget(t *testing.T) {
 		}
 		input.Candidates = append(input.Candidates, candidate)
 	}
-	bounded, _, _, err := finalizeInput(input, nil, 0)
+	bounded, _, _, err := finalizeInput(input, nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(bounded)
-	if len(raw) > maxAnalysisInputBytes || !slices.Contains(bounded.MissingContext, "model_context_limited") {
+	if len(raw) > defaultAnalysisInputBytes || !slices.Contains(bounded.MissingContext, "model_context_limited") {
 		t.Fatal("aggregate budget was not disclosed")
 	}
 	if len(bounded.Candidates) != 8 || len(bounded.Candidates[0].Evidence) != 12 || !utf8.Valid(raw) {

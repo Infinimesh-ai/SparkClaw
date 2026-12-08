@@ -5,7 +5,7 @@ const (
 	WorkbenchInputBytes       = 65536
 	WorkbenchContextBytes     = 1048576
 	WorkbenchContextMessages  = 32
-	WorkbenchSelectedMessages = 8
+	WorkbenchSelectedMessages = 32
 	WorkbenchFileBytes        = 67108864
 	WorkbenchResultBytes      = 8388608
 	WorkbenchResultFiles      = 32

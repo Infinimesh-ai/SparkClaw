@@ -77,7 +77,12 @@ func (h *ToolHub) WithExecutionScope(st Repository, resources ExecutionResources
 		scoped.cfg.Runtime.RunMaxDurationSeconds = int(resources.MaxDuration / time.Second)
 	}
 	if resources.MaxObservationBytes > 0 {
-		scoped.cfg.Runtime.RunMaxObservationBytes = min(scoped.cfg.Runtime.RunMaxObservationBytes, resources.MaxObservationBytes)
+		if current := scoped.cfg.Runtime.RunMaxObservationBytes; current <= 0 || resources.MaxObservationBytes < current {
+			scoped.cfg.Runtime.RunMaxObservationBytes = resources.MaxObservationBytes
+		}
+		if scoped.cfg.Runtime.RunObservationCompactionBytes >= scoped.cfg.Runtime.RunMaxObservationBytes {
+			scoped.cfg.Runtime.RunObservationCompactionBytes = 0
+		}
 	}
 	scoped.artifacts = resources.Artifacts
 	scoped.reminders = remindertarget.NewResolver(st)

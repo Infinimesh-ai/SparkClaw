@@ -230,9 +230,7 @@ func normalizeRuntimeLimits(rt *RuntimeConfig) error {
 		rt.DocumentStructureSharePercent = Default().Runtime.DocumentStructureSharePercent
 	}
 	defaults := Default().Runtime
-	if rt.ObservationSummaryMaxBytes <= 0 {
-		rt.ObservationSummaryMaxBytes = defaults.ObservationSummaryMaxBytes
-	}
+	rt.ObservationSummaryMaxBytes = max(rt.ObservationSummaryMaxBytes, 0)
 	if rt.StageEvidenceMaxBytes < 0 {
 		rt.StageEvidenceMaxBytes = defaults.StageEvidenceMaxBytes
 	}
@@ -251,13 +249,12 @@ func normalizeRuntimeLimits(rt *RuntimeConfig) error {
 	if rt.RunMaxToolCalls <= 0 {
 		rt.RunMaxToolCalls = defaults.RunMaxToolCalls
 	}
-	if rt.RunMaxObservationBytes <= 0 {
-		rt.RunMaxObservationBytes = defaults.RunMaxObservationBytes
-	}
-	if !rt.runObservationCompactionExplicit {
-		rt.RunObservationCompactionBytes = rt.RunMaxObservationBytes * 3 / 4
-	} else if rt.RunObservationCompactionBytes <= 0 || rt.RunObservationCompactionBytes >= rt.RunMaxObservationBytes {
-		return fmt.Errorf("runtime.workflow_run_observation_compaction_bytes must be greater than zero and lower than workflow_run_max_observation_bytes")
+	// Run observation budgets are optional ceilings over the model-derived
+	// shares (RunObservationBudget); zero or less means "derive".
+	rt.RunMaxObservationBytes = max(rt.RunMaxObservationBytes, 0)
+	rt.RunObservationCompactionBytes = max(rt.RunObservationCompactionBytes, 0)
+	if rt.RunMaxObservationBytes > 0 && rt.RunObservationCompactionBytes >= rt.RunMaxObservationBytes {
+		return fmt.Errorf("runtime.workflow_run_observation_compaction_bytes must be lower than workflow_run_max_observation_bytes")
 	}
 	if rt.RunMaxRepeatedToolCalls <= 0 {
 		rt.RunMaxRepeatedToolCalls = defaults.RunMaxRepeatedToolCalls

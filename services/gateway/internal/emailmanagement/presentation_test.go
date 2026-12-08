@@ -91,7 +91,7 @@ func TestPresentationAdapterRejectsMockAndUntrustedOutput(t *testing.T) {
 	if _, err := NewModelAnalyzer(client).Present(t.Context(), input); err != nil {
 		t.Fatal(err)
 	}
-	input.Messages = []PresentationMessage{{Body: strings.Repeat("x", maxAnalysisInputBytes)}}
+	input.Messages = []PresentationMessage{{Body: strings.Repeat("x", defaultAnalysisInputBytes)}}
 	if _, err := NewModelAnalyzer(client).Present(t.Context(), input); err == nil || client.calls != 1 {
 		t.Fatal("unbounded input reached model")
 	}

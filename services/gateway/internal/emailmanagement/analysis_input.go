@@ -61,7 +61,7 @@ func (s *Service) buildAnalysis(ctx context.Context, job app.EmailJob) (Analysis
 				return input, nil, 0, err
 			}
 		}
-		return finalizeInput(input, refs, 0)
+		return finalizeInput(input, refs, 0, s.analysisInputBytes())
 	}
 	mail, found, err := s.repository.GetEmailMail(ctx, job.OwnerID, job.TargetID)
 	if err != nil {
@@ -161,7 +161,7 @@ func (s *Service) buildAnalysis(ctx context.Context, job app.EmailJob) (Analysis
 			input.Candidates = append(input.Candidates, projected)
 		}
 	}
-	return finalizeInput(input, refs, set.OwnerEpoch)
+	return finalizeInput(input, refs, set.OwnerEpoch, s.analysisInputBytes())
 }
 
 func (s *Service) updateContext(ctx context.Context, owner string, mail app.EmailMail, next app.EmailContextVersion) error {
@@ -229,7 +229,10 @@ func (input *AnalysisInput) addEvidence(ref, value string, limit int) {
 	}
 }
 
-func finalizeInput(input AnalysisInput, refs []string, epoch int64) (AnalysisInput, []string, int64, error) {
+func finalizeInput(input AnalysisInput, refs []string, epoch int64, limit int) (AnalysisInput, []string, int64, error) {
+	if limit <= 0 {
+		limit = defaultAnalysisInputBytes
+	}
 	limited := false
 	clip := func(value *string, limit int) {
 		var cut bool
@@ -281,7 +284,7 @@ func finalizeInput(input AnalysisInput, refs []string, epoch int64) (AnalysisInp
 		if err != nil {
 			return input, refs, epoch, err
 		}
-		if len(raw) <= maxAnalysisInputBytes {
+		if len(raw) <= limit {
 			return input, refs, epoch, nil
 		}
 		var largest *string
@@ -342,7 +345,7 @@ func (s *Service) buildEventAnalysis(ctx context.Context, job app.EmailJob) (Ana
 		input.ClassificationStage = "body"
 		// Single-mail classification must never observe generated fields, reply
 		// members, candidate selection, or current event membership.
-		return finalizeInput(input, refs, 0)
+		return finalizeInput(input, refs, 0, s.analysisInputBytes())
 	}
 	input.CurrentConversationID = mail.ConversationID
 	refs = append(refs, "mapping:"+mail.ID)
@@ -421,5 +424,13 @@ func (s *Service) buildEventAnalysis(ctx context.Context, job app.EmailJob) (Ana
 		input.MissingContext = append(input.MissingContext, "evidence_truncated:"+largest.Ref)
 	}
 
-	return finalizeInput(input, refs, set.OwnerEpoch)
+	return finalizeInput(input, refs, set.OwnerEpoch, s.analysisInputBytes())
+}
+
+// analysisInputBytes is the bound of one analysis or presentation request.
+func (s *Service) analysisInputBytes() int {
+	if s.opts.AnalysisInputBytes > 0 {
+		return s.opts.AnalysisInputBytes
+	}
+	return defaultAnalysisInputBytes
 }

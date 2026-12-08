@@ -172,6 +172,10 @@ type workflowStageContext struct {
 	Capability           string                        `json:"-"`
 	EvidenceRequirements []workflowEvidenceRequirement `json:"-"`
 	SemanticVariables    []string                      `json:"semantic_variables"`
+	// FinalizedByModel marks a stage of a Profile whose user-visible answer is
+	// synthesized from the completed evidence. Its step final only reports the
+	// node complete and carries no answer text.
+	FinalizedByModel bool `json:"-"`
 }
 
 type workflowEvidenceSliceMode string

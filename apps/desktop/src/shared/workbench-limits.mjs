@@ -3,7 +3,7 @@ export const WORKBENCH_LIMITS = Object.freeze({
   "inputBytes": 65536,
   "contextBytes": 1048576,
   "contextMessages": 32,
-  "selectedMessages": 8,
+  "selectedMessages": 32,
   "fileBytes": 67108864,
   "resultBytes": 8388608,
   "resultFiles": 32

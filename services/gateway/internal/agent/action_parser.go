@@ -9,6 +9,13 @@ import (
 )
 
 func parseWorkflowStepOutput(content string, visible []app.ToolDefinition) (workflowStepOutput, error) {
+	return parseWorkflowStepOutputFor(content, visible, true)
+}
+
+// parseWorkflowStepOutputFor parses one step. With answerRequired false the
+// final only marks the stage complete: any answer text is discarded, because
+// the user-visible answer is synthesized from the evidence afterwards.
+func parseWorkflowStepOutputFor(content string, visible []app.ToolDefinition, answerRequired bool) (workflowStepOutput, error) {
 	raw := extractJSONObject(content)
 	if raw == "" {
 		return workflowStepOutput{}, fmt.Errorf("workflow step output is not a JSON object")
@@ -45,6 +52,9 @@ func parseWorkflowStepOutput(content string, visible []app.ToolDefinition) (work
 			},
 		}, nil
 	case "final":
+		if !answerRequired {
+			return workflowStepOutput{Kind: "final", Final: workflowStepFinal{Type: "final"}}, nil
+		}
 		answer := strings.TrimSpace(envelope.Answer)
 		if answer == "" {
 			return workflowStepOutput{}, fmt.Errorf("workflow step final missing answer")

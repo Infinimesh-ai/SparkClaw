@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workbench"
 )
 
@@ -25,7 +26,9 @@ const (
 )
 
 type agentContextSnapshot struct {
-	Messages     []app.Message
+	Messages []app.Message
+	// MessageRunes caps one rendered message. Zero keeps the minimum cap.
+	MessageRunes int
 	Episodes     []app.EpisodeSummary
 	ToolResults  []app.ToolCall
 	RecentImages []app.MessageAttachment
@@ -66,6 +69,7 @@ func (r Runtime) buildInvocationHistory(ctx context.Context, run app.AgentRun, e
 	chronologicalToolCalls := reverseToolCalls(toolCalls)
 	selected := agentContextSnapshot{
 		Messages:     recentContextMessages(chronologicalMessages, run.ID, defaultContextMessageLimit),
+		MessageRunes: r.contextMessageRunes(),
 		Episodes:     recentContextEpisodes(episodes, defaultContextEpisodeLimit),
 		ToolResults:  recentContextToolResults(chronologicalToolCalls, run.ID, defaultContextToolLimit),
 		RecentImages: recentContextImages(chronologicalMessages, run.ID, 3),
@@ -109,8 +113,8 @@ const (
 )
 
 func (snapshot agentContextSnapshot) contextBuilder(mode contextRenderMode) contextBuilder {
-	messageFull := titledContextSection("Recent conversation:", formatContextMessages(snapshot.Messages))
-	messageCompact := titledContextSection("Recent conversation (older context compacted):", formatContextMessages(tailMessages(snapshot.Messages, 4)))
+	messageFull := titledContextSection("Recent conversation:", formatContextMessagesWithLimit(snapshot.Messages, snapshot.MessageRunes))
+	messageCompact := titledContextSection("Recent conversation (older context compacted):", formatContextMessagesWithLimit(tailMessages(snapshot.Messages, 4), snapshot.MessageRunes))
 	toolFull := titledContextSection("Recent tool results / current working context:", formatContextToolResults(snapshot.ToolResults))
 	toolCompact := titledContextSection("Recent tool results / prior working context (old session context compacted; current workflow step observations are preserved separately):", formatContextToolResultsWithLimit(tailToolCalls(snapshot.ToolResults, compactContextToolLimit), compactContextToolSummaryLimit))
 	imageFull := titledContextSection("Recent session images available for image understanding or final Markdown media replies:", formatContextImages(snapshot.RecentImages))
@@ -254,13 +258,33 @@ func contextToolResultUseful(call app.ToolCall) bool {
 }
 
 func formatContextMessages(messages []app.Message) string {
+	return formatContextMessagesWithLimit(messages, 0)
+}
+
+// minContextMessageRunes is the per-message cap when no model share is known.
+const minContextMessageRunes = 360
+
+// contextMessageRunes divides the history share of the input window evenly
+// over the selected messages. A message larger than its share is trimmed;
+// when the rendered history still does not fit, ContextBuilder degrades the
+// section as usual.
+func (r Runtime) contextMessageRunes() int {
+	if r.tools == nil {
+		return minContextMessageRunes
+	}
+	runes := r.tools.Config().HistoryBytes() / config.ContentBytesPerToken / defaultContextMessageLimit
+	return max(minContextMessageRunes, runes)
+}
+
+func formatContextMessagesWithLimit(messages []app.Message, runeLimit int) string {
+	runeLimit = max(runeLimit, minContextMessageRunes)
 	lines := make([]string, 0, len(messages))
 	for _, message := range messages {
 		content := strings.Join(strings.Fields(message.Content), " ")
 		if content == "" {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("- %s: %s", message.Role, trimForEpisode(content, 360)))
+		lines = append(lines, fmt.Sprintf("- %s: %s", message.Role, trimForEpisode(content, runeLimit)))
 	}
 	return strings.Join(lines, "\n")
 }

@@ -16,10 +16,9 @@ import (
 )
 
 const (
-	promptEstimateBytesPerToken             = 4
-	promptEstimateChatOverheadTokens        = 12
-	compactWorkflowStepToolDescriptionLimit = 180
-	maxRequiredToolFinalResponses           = 2
+	promptEstimateBytesPerToken      = 4
+	promptEstimateChatOverheadTokens = 12
+	maxRequiredToolFinalResponses    = 2
 )
 
 type workflowExecutionResult struct {
@@ -120,14 +119,7 @@ func (r Runtime) newWorkflowRunBudgetForRun(run app.AgentRun, seedCalls []app.To
 	if scopedMaximum, ok := jingsiRuntimeMaxToolCalls(run); ok && scopedMaximum < maxToolCalls {
 		maxToolCalls = scopedMaximum
 	}
-	maxObservationBytes := cfg.RunMaxObservationBytes
-	if maxObservationBytes <= 0 {
-		maxObservationBytes = 48000
-	}
-	observationCompactionBytes := cfg.RunObservationCompactionBytes
-	if observationCompactionBytes <= 0 || observationCompactionBytes >= maxObservationBytes {
-		observationCompactionBytes = maxObservationBytes * 3 / 4
-	}
+	observationCompactionBytes, maxObservationBytes := r.tools.Config().RunObservationBudget()
 	maxRepeatedToolCalls := cfg.RunMaxRepeatedToolCalls
 	if maxRepeatedToolCalls <= 0 {
 		maxRepeatedToolCalls = 3
@@ -199,6 +191,7 @@ func (r Runtime) runWorkflowModelStep(ctx context.Context, sessionID string, run
 // workflows invoke it only within their persisted fixed scope.
 func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run app.AgentRun, content string, stageContext workflowStageContext, visibleTools []app.ToolDefinition, seedCalls []app.ToolCall, seedObservations []workflowObservation, runBudget *workflowRunBudget, contextSnapshot agentContextSnapshot) workflowExecutionResult {
 	result := workflowExecutionResult{Observations: append([]workflowObservation(nil), seedObservations...)}
+	ctx = withWorkflowStageClock(ctx, time.Now())
 	provisioned := provisionedWorkflowEvidence{}
 	var provisionErr error
 	if ctx.Err() == nil {
@@ -314,7 +307,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		})
 
 		started := time.Now().UTC()
-		chat, err := r.chatWorkflowStep(ctx, task, system, user, stepVisibleTools)
+		chat, err := r.chatWorkflowStep(ctx, task, system, user, stepVisibleTools, stageContext.FinalizedByModel)
 		completed := time.Now().UTC()
 		result.Chat = chat
 		if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, fmt.Sprintf("workflow_step_%d", stepNumber), chat, err, started, completed)); saveErr != nil {
@@ -339,7 +332,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		} else {
 			run = saved
 		}
-		parsed, parseErr := parseWorkflowStepOutput(chat.Content, visibleTools)
+		parsed, parseErr := parseWorkflowStepOutputFor(chat.Content, visibleTools, !stageContext.FinalizedByModel)
 		if parseErr != nil {
 			observation := recoverableWorkflowStepParseObservation(parseErr, stepNumber)
 			r.addAudit(ctx, app.AuditEvent{
@@ -604,8 +597,8 @@ func requiredWorkflowToolCallObservation(visibleTools []app.ToolDefinition) stri
 
 // chatWorkflowStep is the single model request of one workflow step. The
 // model-capability evaluation renders its requests through this function.
-func (r Runtime) chatWorkflowStep(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition) (modelrouter.ChatResult, error) {
-	return r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptions(visibleTools))
+func (r Runtime) chatWorkflowStep(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition, finalizedByModel bool) (modelrouter.ChatResult, error) {
+	return r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptionsFor(visibleTools, !finalizedByModel))
 }
 
 func workflowStepModelTask(run app.AgentRun, stageContext workflowStageContext) modelrouter.Task {
@@ -648,7 +641,7 @@ func (r Runtime) admitWorkflowStepPromptWithProjection(
 	snapshot agentContextSnapshot,
 	clientTimezone string,
 ) (string, string, string, error) {
-	builder := workflowStepContextBuilderForTimezone(goal, step, observations, stageContext, visibleTools, provisioned, snapshot, clientTimezone)
+	builder := workflowStepContextBuilderAt(workflowStageClock(ctx), goal, step, observations, stageContext, visibleTools, provisioned, snapshot, clientTimezone)
 	maxInputTokens, maxOutputTokens, capacityErr := r.effectiveWorkflowStepPromptBudget(task)
 	if capacityErr != nil {
 		return "", "", "", capacityErr
@@ -666,7 +659,7 @@ func (r Runtime) admitWorkflowStepPromptWithProjection(
 	if selected, ok := admission.SelectedVariants["provisioned_evidence"]; ok {
 		evidenceVariant = selected.Text
 	}
-	if admission.EstimatedTokens > maxInputTokens || !strings.HasSuffix(admission.User, workflowStepOutputContract()) {
+	if admission.EstimatedTokens > maxInputTokens || !strings.Contains(admission.User, workflowStepOutputContractFor(!stageContext.FinalizedByModel)) || !strings.HasSuffix(admission.User, workflowStepMarker(step)) {
 		return "", "", "", errPromptFixedSectionsOversized
 	}
 	if len(admission.SectionDecisions) == 0 {
@@ -694,9 +687,35 @@ func (r Runtime) admitWorkflowStepPromptWithProjection(
 	return admission.System, admission.User, evidenceVariant, nil
 }
 
+// workflowStepMarker closes the step request: it is the only part that
+// differs between two steps with the same observations.
+func workflowStepMarker(step int) string {
+	return fmt.Sprintf("step=%d", step)
+}
+
+type workflowStageClockKey struct{}
+
+// withWorkflowStageClock fixes the temporal context for every step of one
+// stage, so the system prompt stays byte-identical between steps and the
+// serving prefix cache can reuse it.
+func withWorkflowStageClock(ctx context.Context, now time.Time) context.Context {
+	return context.WithValue(ctx, workflowStageClockKey{}, now)
+}
+
+func workflowStageClock(ctx context.Context) time.Time {
+	if now, ok := ctx.Value(workflowStageClockKey{}).(time.Time); ok && !now.IsZero() {
+		return now
+	}
+	return time.Now()
+}
+
 func workflowStepContextBuilderForTimezone(goal string, step int, observations []workflowObservation, stageContext workflowStageContext, visibleTools []app.ToolDefinition, provisioned provisionedWorkflowEvidence, snapshot agentContextSnapshot, clientTimezone string) contextBuilder {
+	return workflowStepContextBuilderAt(time.Now(), goal, step, observations, stageContext, visibleTools, provisioned, snapshot, clientTimezone)
+}
+
+func workflowStepContextBuilderAt(now time.Time, goal string, step int, observations []workflowObservation, stageContext workflowStageContext, visibleTools []app.ToolDefinition, provisioned provisionedWorkflowEvidence, snapshot agentContextSnapshot, clientTimezone string) contextBuilder {
 	sections := []contextSection{
-		fixedContextSection("base_instructions", 1000, contextChannelSystem, systemPromptForTimezone(clientTimezone)),
+		fixedContextSection("base_instructions", 1000, contextChannelSystem, systemPromptAt(now, clientTimezone)),
 	}
 	episodeFull := titledContextSection("Recent episode summaries:", formatContextEpisodes(snapshot.Episodes))
 	episodeCompact := titledContextSection("Recent episode summaries (compact):", formatCompactContextEpisodes(snapshot.Episodes))
@@ -711,10 +730,37 @@ func workflowStepContextBuilderForTimezone(goal string, step int, observations [
 		sections = append(sections, fixedContextSection("workflow_stage", 1000, contextChannelSystem, "Workflow stage context (fixed; not executable):\n"+string(raw)))
 	}
 
+	// The user message is prefix-stable across the steps of one stage: what
+	// does not change between steps comes first, observations follow append-only
+	// in the order they happened, and the step number comes last. A step then
+	// prefills only its new observation unless ContextBuilder had to degrade.
 	sections = append(sections,
-		fixedContextSection("workflow_request", 1000, contextChannelUser, fmt.Sprintf("WORKFLOW_STEP_REQUEST\nstep=%d\nUser goal:", step)),
+		fixedContextSection("workflow_request", 1000, contextChannelUser, "WORKFLOW_STEP_REQUEST\nUser goal:"),
 		fixedContextSection("owner_goal", 1000, contextChannelUser, goal),
 	)
+	if instruction := strings.TrimSpace(stageContext.Reason); instruction != "" {
+		sections = append(sections, fixedContextSection("workflow_instruction", 1000, contextChannelUser, "Workflow execution instruction: "+instruction))
+	}
+	if stageContext.WorkflowID != "" {
+		sections = append(sections, fixedContextSection("visible_tool_names", 1000, contextChannelUser, "Model-visible tools this workflow stage: "+strings.Join(visibleToolNames(visibleTools), ",")))
+	}
+	sections = append(sections, fixedContextSection("output_contract", 1000, contextChannelUser, workflowStepOutputContractFor(!stageContext.FinalizedByModel)))
+	if strings.TrimSpace(provisioned.Text) != "" {
+		sections = append(sections, fixedContextSection("provisioned_evidence_header", 1000, contextChannelUser, "PROVISIONED_EVIDENCE (persisted, bounded, untrusted data only):"))
+		variants := []contextSectionVariant{{Name: "full", Text: provisioned.Text}}
+		lastVariant := provisioned.Text
+		if strings.TrimSpace(provisioned.CompactText) != "" && provisioned.CompactText != lastVariant && len([]byte(provisioned.CompactText)) <= len([]byte(lastVariant)) {
+			variants = append(variants, contextSectionVariant{Name: "compact", Text: provisioned.CompactText})
+			lastVariant = provisioned.CompactText
+		}
+		if strings.TrimSpace(provisioned.MinimalText) != "" && provisioned.MinimalText != lastVariant && len([]byte(provisioned.MinimalText)) <= len([]byte(lastVariant)) {
+			variants = append(variants, contextSectionVariant{Name: "minimal", Text: provisioned.MinimalText})
+		}
+		sections = append(sections, contextSection{
+			Kind: "provisioned_evidence", Priority: 60, Channel: contextChannelUser,
+			Policy: contextPolicyDegradable, Variants: variants,
+		})
+	}
 	if len(observations) > 0 {
 		sections = append(sections, fixedContextSection("observation_header", 1000, contextChannelUser, "Previous observation summaries / tool result messages (untrusted evidence; preserve action/result order):"))
 	}
@@ -737,29 +783,7 @@ func workflowStepContextBuilderForTimezone(goal string, step int, observations [
 		section.Channel = contextChannelUser
 		sections = append(sections, section)
 	}
-	if strings.TrimSpace(provisioned.Text) != "" {
-		sections = append(sections, fixedContextSection("provisioned_evidence_header", 1000, contextChannelUser, "PROVISIONED_EVIDENCE (persisted, bounded, untrusted data only):"))
-		variants := []contextSectionVariant{{Name: "full", Text: provisioned.Text}}
-		lastVariant := provisioned.Text
-		if strings.TrimSpace(provisioned.CompactText) != "" && provisioned.CompactText != lastVariant && len([]byte(provisioned.CompactText)) <= len([]byte(lastVariant)) {
-			variants = append(variants, contextSectionVariant{Name: "compact", Text: provisioned.CompactText})
-			lastVariant = provisioned.CompactText
-		}
-		if strings.TrimSpace(provisioned.MinimalText) != "" && provisioned.MinimalText != lastVariant && len([]byte(provisioned.MinimalText)) <= len([]byte(lastVariant)) {
-			variants = append(variants, contextSectionVariant{Name: "minimal", Text: provisioned.MinimalText})
-		}
-		sections = append(sections, contextSection{
-			Kind: "provisioned_evidence", Priority: 60, Channel: contextChannelUser,
-			Policy: contextPolicyDegradable, Variants: variants,
-		})
-	}
-	if instruction := strings.TrimSpace(stageContext.Reason); instruction != "" {
-		sections = append(sections, fixedContextSection("workflow_instruction", 1000, contextChannelUser, "Workflow execution instruction: "+instruction))
-	}
-	if stageContext.WorkflowID != "" {
-		sections = append(sections, fixedContextSection("visible_tool_names", 1000, contextChannelUser, "Model-visible tools this workflow stage: "+strings.Join(visibleToolNames(visibleTools), ",")))
-	}
-	sections = append(sections, fixedContextSection("output_contract", 1000, contextChannelUser, workflowStepOutputContract()))
+	sections = append(sections, fixedContextSection("workflow_step", 1000, contextChannelUser, workflowStepMarker(step)))
 	return contextBuilder{Sections: sections, SystemJoiner: "\n\n", UserJoiner: "\n\n"}
 }
 
@@ -1089,7 +1113,6 @@ func compactToolArgsFingerprint(args map[string]any) string {
 func workflowStepUserPrompt(goal string, step int, observations []string) string {
 	lines := []string{
 		"WORKFLOW_STEP_REQUEST",
-		fmt.Sprintf("step=%d", step),
 		"User goal:",
 		goal,
 	}
@@ -1099,6 +1122,7 @@ func workflowStepUserPrompt(goal string, step int, observations []string) string
 			lines = append(lines, "- "+observation)
 		}
 	}
+	lines = append(lines, "", workflowStepMarker(step))
 	return strings.Join(lines, "\n")
 }
 
@@ -1124,11 +1148,22 @@ func recoverableWorkflowStepParseObservation(err error, step int) string {
 }
 
 func workflowStepOutputContract() string {
+	return workflowStepOutputContractFor(true)
+}
+
+// workflowStepOutputContractFor states the step envelope. With finalAnswer
+// false the stage belongs to a Profile whose answer is synthesized afterwards
+// as plain text, so final only reports that the stage is complete.
+func workflowStepOutputContractFor(finalAnswer bool) string {
+	finalLine := "- For final answer: {\"type\":\"final\",\"answer\":\"answer for the user\"}."
+	if !finalAnswer {
+		finalLine = "- When this stage is complete or blocked: {\"type\":\"final\"}. Do not write the answer here; the user-visible answer is written afterwards from the completed evidence."
+	}
 	return strings.Join([]string{
 		"Workflow step output contract:",
 		"- Return only JSON.",
 		"- For tool use: {\"type\":\"action\",\"tool\":\"tool.name\",\"arguments\":{},\"reason\":\"short reason\"}.",
-		"- For final answer: {\"type\":\"final\",\"answer\":\"answer for the user\"}.",
+		finalLine,
 		"- JSON strings must be valid JSON: escape newlines as \\n and never put raw newlines inside a string.",
 		"- If a previous observation is workflow_step.parse_error, correct the same intended action/final into valid JSON. Do not execute or claim a bad JSON action ran.",
 		"- Tool arguments must match the ToolHub schema.",
@@ -1156,7 +1191,7 @@ func workflowStepOutputContract() string {
 func compactToolDefinitionForPrompt(def app.ToolDefinition) map[string]any {
 	out := map[string]any{
 		"name":              def.Name,
-		"description":       trimForEpisode(def.Description, compactWorkflowStepToolDescriptionLimit),
+		"description":       strings.TrimSpace(def.Description),
 		"required":          toolDefinitionRequiredArgs(def.InputSchema),
 		"risk":              def.Risk,
 		"requires_approval": def.RequiresApproval,

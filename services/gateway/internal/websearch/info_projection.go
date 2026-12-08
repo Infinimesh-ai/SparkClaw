@@ -12,9 +12,13 @@ import (
 
 const (
 	InfoProjectionSchemaVersion = 4
-	MaxInfoProjectionBytes      = 8192
-	defaultInfoProjectionBytes  = 4096
-	minInfoProjectionBytes      = 512
+	// MaxInfoProjectionBytes sizes the directory projections used for
+	// grounding and resource refs. Observation projections follow the
+	// caller's model share up to maxInfoProjectionCeiling.
+	MaxInfoProjectionBytes     = 8192
+	maxInfoProjectionCeiling   = 1 << 20
+	defaultInfoProjectionBytes = 4096
+	minInfoProjectionBytes     = 512
 )
 
 const (
@@ -448,8 +452,8 @@ func normalizeProjectionLimit(maxBytes int) int {
 	if maxBytes < minInfoProjectionBytes {
 		return minInfoProjectionBytes
 	}
-	if maxBytes > MaxInfoProjectionBytes {
-		return MaxInfoProjectionBytes
+	if maxBytes > maxInfoProjectionCeiling {
+		return maxInfoProjectionCeiling
 	}
 	return maxBytes
 }

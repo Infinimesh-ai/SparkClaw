@@ -2,7 +2,7 @@
 
 > 语言：[English](../../docs/qwen4-model-adjustment.md) | 简体中文
 
-状态：设计已定稿（2026-12-07）。P0a 已实施（2026-12-07）：重新生成 `requests.json` 后，生产 17 例在 Qwen4 上 51/51 通过；P0b 已实施（2026-12-07，未提交）：直接决策在 246 例语料加 32 例新增多来源／多轮用例上 270/278（97.1%）正确，误路由 0，超时 0，单路拆分加决策 p50 2.7 s、p90 3.2 s；8 例错误全部是麦当劳订单状态／购物车问题被判为 no_route；生产用例 54/54；显存共存检查未做（需要部署硬件）。P1 起未实施。全部结论来自 252（GB10）上的真实评测，原始数据见第 8 节。实施在单独的会话中按第 6 节分阶段进行。
+状态：设计已定稿（2026-12-07）。P0a 已实施（2026-12-07）：重新生成 `requests.json` 后，生产 17 例在 Qwen4 上 51/51 通过；P0b 已实施（2026-12-07，提交 5d8ef2a7）：直接决策在 246 例语料加 32 例新增多来源／多轮用例上 270/278（97.1%）正确，误路由 0，超时 0，单路拆分加决策 p50 2.7 s、p90 3.2 s；8 例错误全部是麦当劳订单状态／购物车问题被判为 no_route；生产用例 54/54；显存共存检查未做（需要部署硬件）。P1 已实施（2026-12-07）：生产用例（现为 21 例，新增长消息、会话快照和引号用例）在 Qwen4 上 63/63；在 75k token 的步骤请求上追加一条 observation，首 token 时间 1.12 s／1.35 s（验收 ≤3 s）；冷预填充的验收因 GB10 GPU 同时被另一任务占用到 96% 而无法干净测得（见 4.1 的 P1 实施说明）。P2 起未实施。全部结论来自 252（GB10）上的真实评测，原始数据见第 8 节。实施在单独的会话中按第 6 节分阶段进行。
 
 ## 1. 决定与边界
 
@@ -99,6 +99,15 @@
   调整后，每一步只需 prefill 新增的 observation；ContextBuilder 压缩或降级会改写前缀，这时允许缓存失效。此项与上下文份额同在 P1 实施，验收：在 73k token 的历史上追加一条 observation，首 token 时间不超过 3 s。
 - stage 180 s 的预算按"首 token 加输出 token 数 ÷ 30 token/s"估算：份额上限下，单步约 14 s prefill；前缀稳定后，每多一步只增加新 observation 的 prefill。
 - 份额是天花板。默认路径（检索、证据投影、observation 压缩）保持不变，只有确实需要时才用到。
+
+P1 实施说明（2026-12-07）：
+- `config/context_budget.go` 推导 `ObservationSummaryBytes`（较小车道阶段证据份额的四分之一）、`RunObservationBudget`（较小车道 workflow 窗口的 15%／30%）、`HistoryBytes`（10%）和 `EmailAnalysisInputBytes`（不低于 48k）。runtime 中的正数作为上限；默认配置和 product env 改为 0。`observation.read` 单次上限取 32,768 字节与信封大小中的较大者。网页投影上限提高到 1 MiB，由调用方的份额决定。浏览器宿主读取窗口（24k 字符）保持不变：它是桌面宿主协议的窗口，修改需要客户端发版。
+- 会话快照：32 条消息（`WorkbenchSelectedMessages`），单条上限 = 历史份额 ÷ 32（不低于 360 rune，262k 时约 790）。情节、工具结果和图片的条数不变。
+- 步骤请求的顺序为：目标、执行说明、可见工具名、output contract、供给证据、observations、`step=N`；system prompt 的时间上下文在阶段内固定。回归测试检查相邻两步共享前一步的完整 prompt。
+- §4.2：`workflowFinalizationModel` 的 Profile，步骤 schema 的 final 分支为 `{"type":"final"}`，用户文本一律来自 `synthesizeWorkflowFinalAnswer`。原先在步骤 final 中检查答案文本的两例，改为检查不带 `answer` 的 `final`；引号用例和文档收尾用例覆盖合成文本。
+- 单图上限：物理模型上的 `vision_max_pixels`，Qwen4 Profile 取 4,194,304（2048²）。合成 OCR 测试（4032×3024 照片上 80 行表格，读回 24 个字段）：原图字高 26／16／12 px 时，4 MP 下分别为 24/24、24/24、22/24；1 MP 下 16 px 降到 10/24，2 MP 下 12 px 降到 9/24。提示 token 由原图的 11.9k 降到 4.2k。
+- 模型能力评测在渲染请求时使用 product env 选定的容量 Profile，因此 `requests.json` 现在体现产品的上下文份额和预算。
+- 首 token 时间（252，262k 上下文，由 `TestRenderRealWorkflowStepTTFTRequests` 渲染的生产步骤请求，真实 token 数）：在 74.7k token 的请求上追加一条 observation，两次分别为 1.12 s 和 1.35 s。冷请求：observation 达到运行硬上限（56k token）17.9–24.5 s，74.7k token 21–32 s，所有份额同时到上限（126k token）45–47 s。测量期间有 ComfyUI 任务以 96% 占用同一块 GPU，这些冷值比 G3 慢 2–3 倍，需要在空闲 GPU 上重测。以下两点与此无关：真实 observation 文本约每 token 4.2 字节而非 3 字节，所以 30% 的 observation 上限约为 56k token；所有份额同时占满（126k token）时，即使按 G3 的每秒 5.4k token 也约需 23 s，超过 15 s 目标。只有单独达到 observation 上限时，在空闲 GPU 上能保持在 15 s 内（按 G3 约 10 s）。
 
 ### 4.2 输出：预算不升，形态改
 

@@ -145,6 +145,10 @@ router 现在会先去掉末尾的 `/v1` 再拼接 `/tokenize`（commit `815f2ed
 
 ### 3.4 有意保持固定的预算
 
+2026-12-07 修订：下表中的 observation 信封、`observation.read` 上限、运行 observation
+边界和会话消息截断，现已改为所选 Profile 输入窗口的份额，配置的正数作为上限
+（[Qwen4 模型调整](qwen4-model-adjustment.md) §4.1）。下表记录的是此前的固定值。
+
 | 预算 | 取值 | 不按上下文推导的原因 |
 |---|---|---|
 | `observation_summary_max_bytes` / 证据摘录 | 2,400 B / 1,400 rune | 信封是持久化证据的索引，对所有工具统一（[Observation 压缩](observation-compression-redesign.md) §3.1）；内容经由供给和最终化通道传递 |

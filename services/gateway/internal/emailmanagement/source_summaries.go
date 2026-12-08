@@ -59,7 +59,7 @@ func (s *Service) buildSourceSummary(ctx context.Context, job app.EmailJob) (Ana
 			return input, nil, 0, err
 		}
 	}
-	return finalizeInput(input, refs, 0)
+	return finalizeInput(input, refs, 0, s.analysisInputBytes())
 }
 
 // The preference is sampled when a summary job executes. It is deliberately

@@ -644,13 +644,13 @@ func toolResultEvidenceForRequest(call app.ToolCall, output any, evidenceLimit i
 		if evidence := webSearchEvidence(call.Tool, outputMap); len(evidence) > 0 {
 			return evidence
 		}
-		if evidence := browserReadEvidence(call.Tool, outputMap); len(evidence) > 0 {
+		if evidence := browserReadEvidence(call.Tool, outputMap, evidenceLimit); len(evidence) > 0 {
 			return evidence
 		}
 		if evidence := browserAutomationEvidence(call.Tool, outputMap, evidenceLimit); len(evidence) > 0 {
 			return evidence
 		}
-		if evidence := imageEvidence(call.Tool, outputMap); len(evidence) > 0 {
+		if evidence := imageEvidence(call.Tool, outputMap, evidenceLimit); len(evidence) > 0 {
 			return evidence
 		}
 		if evidence := documentMutationEvidence(call, outputMap); len(evidence) > 0 {
@@ -709,9 +709,12 @@ func countLinkableInfoSources(sources []websearch.InfoEvidenceSource) int {
 	return count
 }
 
-func imageEvidence(tool string, output map[string]any) []toolEvidence {
+func imageEvidence(tool string, output map[string]any, evidenceLimit int) []toolEvidence {
 	if tool != "images.inspect" {
 		return nil
+	}
+	if evidenceLimit <= 0 {
+		evidenceLimit = defaultToolResultEvidenceLimit
 	}
 	parts := []string{}
 	for _, key := range []string{"path", "content_type", "bytes", "width", "height", "model_content_type", "model_bytes", "model_width", "model_height", "resized", "resize_note", "fallback_policy"} {
@@ -724,7 +727,7 @@ func imageEvidence(tool string, output map[string]any) []toolEvidence {
 	}
 	summary := strings.TrimSpace(stringValue(output["summary"]))
 	if summary != "" && summary != "<nil>" {
-		parts = append(parts, "summary: "+trimForEpisode(summary, defaultToolResultEvidenceLimit))
+		parts = append(parts, "summary: "+trimForEpisode(summary, evidenceLimit))
 	}
 	if len(parts) == 0 {
 		return nil
@@ -732,7 +735,7 @@ func imageEvidence(tool string, output map[string]any) []toolEvidence {
 	return []toolEvidence{{
 		Kind:      "image.inspect_summary",
 		Text:      strings.Join(parts, "\n"),
-		Truncated: len([]rune(summary)) > defaultToolResultEvidenceLimit,
+		Truncated: len([]rune(summary)) > evidenceLimit,
 	}}
 }
 
@@ -765,7 +768,10 @@ func webSearchEvidence(tool string, output map[string]any) []toolEvidence {
 	}}
 }
 
-func browserReadEvidence(tool string, output map[string]any) []toolEvidence {
+func browserReadEvidence(tool string, output map[string]any, evidenceLimit int) []toolEvidence {
+	if evidenceLimit <= 0 {
+		evidenceLimit = defaultToolResultEvidenceLimit
+	}
 	if tool != "browser.read" {
 		return nil
 	}
@@ -810,7 +816,7 @@ func browserReadEvidence(tool string, output map[string]any) []toolEvidence {
 		if boolValue(output["truncated"]) {
 			parts = append(parts, "[content truncated: fetch again by URL or narrower section before assuming full page was read]")
 		}
-		parts = append(parts, truncateByStrategy(tool, text, defaultToolResultEvidenceLimit))
+		parts = append(parts, truncateByStrategy(tool, text, evidenceLimit))
 	}
 	if snapshot := strings.TrimSpace(stringValue(output["browser_snapshot_text"])); snapshot != "" && snapshot != "<nil>" {
 		parts = append(parts, "structure snapshot:\n"+trimForEpisode(snapshot, 700))
@@ -824,7 +830,7 @@ func browserReadEvidence(tool string, output map[string]any) []toolEvidence {
 	evidence = append(evidence, toolEvidence{
 		Kind:      "browser.read_extract",
 		Text:      strings.Join(parts, "\n"),
-		Truncated: boolValue(output["truncated"]) || len([]rune(text)) > defaultToolResultEvidenceLimit,
+		Truncated: boolValue(output["truncated"]) || len([]rune(text)) > evidenceLimit,
 	})
 	return evidence
 }

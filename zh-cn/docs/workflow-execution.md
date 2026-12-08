@@ -83,10 +83,12 @@ Gateway 关闭时会取消生命周期上下文，并等待脱离流连接的后
 
 ### 工具结果与证据
 
-每个工具结果都会完整归档，而模型可见 observation 不再按工具名放宽，统一使用
-`observation_summary_max_bytes` 信封（默认 2400）。截断信封保留 artifact URI，并
-提示模型使用 `observation.read`；该辅助工具只读取当前 session 所属 artifact 的有界、
-UTF-8 安全窗口，单次最多 32,768 字节。模型节点通过冻结的
+每个工具结果都会完整归档，而模型可见 observation 不再按工具名放宽，统一使用同一个
+信封：较小 workflow 车道的阶段证据份额的四分之一（`Config.ObservationSummaryBytes`，
+262k token 的 Profile 上约 57 KB）。`observation_summary_max_bytes` 为正数时是运维
+上限，默认 0 表示按份额推导。截断信封保留 artifact URI，并提示模型使用
+`observation.read`；该辅助工具只读取当前 session 所属 artifact 的有界、UTF-8 安全
+窗口，单次上限取 32,768 字节与信封大小中的较大者。模型节点通过冻结的
 `CapabilityScope.SupportRequirements` 声明它；普通
 exposure 与精确 directory selection 会把 support entry 与 primary business entry 一起
 持久化。缺少该 requirement 的旧持久化 plan 在恢复时不会自动获得它。直接节点只投影
@@ -103,13 +105,13 @@ metadata、page/snapshot identity、URL、generation 和 digest 留在归档 Run
 summary 会降级为 tool 与 status，不会回放无界 locator 文本。
 
 Profile 在阶段上下文中声明必需或可选的证据来源。模型调用前，Runtime 从已完成节点或
-当前 workflow resource 解析来源、读取归档完整输出，并在 output contract 前插入有界
-`PROVISIONED_EVIDENCE` 小节。文档切片保留完整段落或行，浏览器结构化切片保留完整的
+当前 workflow resource 解析来源、读取归档完整输出，并在 output contract 之后、本轮
+observations 之前插入有界 `PROVISIONED_EVIDENCE` 小节。文档切片保留完整段落或行，浏览器结构化切片保留完整的
 opaque control ref；Runtime-owned 文档 hash/path 与浏览器 snapshot metadata 会被移除，
 coverage、omission 数量、candidate 局部内容/结构和 eligible operation 描述继续保留。缺少
 必需证据时在模型调用前阻断。`ContextBuilder` 对联合 prompt 依次压缩
-session/tool 上下文、缩小供给切片、压缩较旧的本轮 observations；最新两条 observation
-与末尾 output contract 保持不变。
+session/tool 上下文、缩小供给切片、压缩较旧的本轮 observations；最新两条 observation、
+output contract 与末尾的步骤编号保持不变。
 
 ### 步骤协议
 
@@ -120,6 +122,16 @@ JSON 对象：
 {"type":"action","tool":"tool.name","arguments":{},"reason":"short reason"}
 {"type":"final","answer":"answer for the user"}
 ```
+
+同一阶段内 user prompt 保持前缀稳定：目标、执行说明、可见工具名、output contract
+与供给证据在前；observations 按发生顺序只追加；`step=N` 放在最后。system prompt 中的
+时间上下文在阶段开始时固定。因此除非 ContextBuilder 降级了某一节，每一步只需预填充
+新增的那条 observation，其余命中服务端前缀缓存。
+
+收尾由模型生成（`workflowFinalizationModel`）的 Profile，`final` 不再携带
+`answer`：步骤 schema 只允许 `{"type":"final"}`，表示阶段完成或受阻，用户可见答案
+始终由纯文本的 `synthesizeWorkflowFinalAnswer` 随后生成并流式发给客户端。通过类型化
+结果适配器收尾的 Profile 保留 `answer`。
 
 `parseWorkflowStepOutput`（`workflow_step_output.go`、`action_parser.go`）校验
 封套并拒绝模型不可见的工具（`tool_not_visible`）。解析失败是可恢复的：循环追
@@ -166,15 +178,17 @@ dual-light Fast lane 为 25,803 和 51,609 字节，托管 256K Fast lane 为 22
 |---|---|---|
 | `workflow_run_max_duration_seconds` | 1800 | 整个运行的墙钟时间耗尽 |
 | `workflow_run_max_tool_calls` | 32 | 所有阶段累计的已执行 business 工具调用达到上限 |
-| `workflow_run_observation_compaction_bytes` | 36000 | 较旧且合格的 observation 开始滚动压缩 |
-| `workflow_run_max_observation_bytes` | 48000 | 当前模型可见 observation 在压缩前达到硬停止线 |
+| `workflow_run_observation_compaction_bytes` | 0（workflow 输入窗口的 15%） | 较旧且合格的 observation 开始滚动压缩 |
+| `workflow_run_max_observation_bytes` | 0（workflow 输入窗口的 30%） | 当前模型可见 observation 在压缩前达到硬停止线 |
 | `workflow_run_max_repeated_tool_calls` | 3 | 同一工具在连续已执行调用中以相同指纹重复，可跨阶段累计 |
 
 `SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES` 与
-`SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES` 可覆盖两条 observation 边界。
-Runtime 先检查 48,000 byte 硬上限，达到后直接停止，不再尝试压缩；低于硬上限时，达到
-36,000 byte 才压缩合格的较旧条目，并保留最新两条及因果顺序。旧配置省略较低阈值时，
-按已解析硬上限的 75% 派生；两值都显式配置时必须满足 `0 < compaction < maximum`。
+`SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES` 为两条 observation 边界设置上限；
+0 表示使用较小 workflow 车道输入窗口的份额（`Config.RunObservationBudget`，262k token
+时约 118 KB / 236 KB，按每 token 3 字节换算）。Runtime 先检查硬上限，达到后直接停止，
+不再尝试压缩；低于硬上限时，达到压缩阈值才压缩合格的较旧条目，并保留最新两条及因果
+顺序。上限使阈值不低于硬上限时，阈值取硬上限的一半；两值都配置为正数时必须满足
+`compaction < maximum`。
 压缩状态由执行器类型化字段持有，不从不可信 observation 文本标记推断。已废弃的
 `workflow_step_max_*` 与
 `react_max_*` 键（以及

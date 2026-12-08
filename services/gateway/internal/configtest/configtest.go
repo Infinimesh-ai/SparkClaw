@@ -30,6 +30,16 @@ func RepositoryCapacityCatalog() string {
 	}
 }
 
+// MustLoadProfile returns the default config resolved against one named
+// capacity profile of the repository catalog.
+func MustLoadProfile(profileID string) config.Config {
+	cfg, err := config.ResolveDefaultWithProfile(RepositoryCapacityCatalog(), profileID)
+	if err != nil {
+		panic(fmt.Sprintf("load test config with profile %s: %v", profileID, err))
+	}
+	return cfg
+}
+
 // MustLoadDefault returns a fully resolved default config for tests that
 // exercise model-capacity-owned behavior.
 func MustLoadDefault() config.Config {

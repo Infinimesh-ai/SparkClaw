@@ -45,7 +45,7 @@ func TestObservationReadIsSessionScopedAndWindowed(t *testing.T) {
 		t.Fatalf("unexpected observation window: %#v", output)
 	}
 	full, err := hub.Execute(context.Background(), "observation.read", map[string]any{
-		"artifact_uri": uri, "offset": 0, "max_bytes": maxObservationReadBytes,
+		"artifact_uri": uri, "offset": 0, "max_bytes": minObservationReadMaxBytes,
 	}, ownerSession.ID, "run_reader")
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestObservationReadTrimsTrailingPartialRune(t *testing.T) {
 		t.Fatal("fixture observation was not archived")
 	}
 	full, err := hub.Execute(context.Background(), "observation.read", map[string]any{
-		"artifact_uri": uri, "max_bytes": maxObservationReadBytes,
+		"artifact_uri": uri, "max_bytes": minObservationReadMaxBytes,
 	}, session.ID, "run_reader")
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestObservationReadTrimsTrailingPartialRune(t *testing.T) {
 		t.Fatalf("trailing partial rune was not trimmed to the rune boundary: %#v", output)
 	}
 	resumed, err := hub.Execute(context.Background(), "observation.read", map[string]any{
-		"artifact_uri": uri, "offset": output["next_offset"], "max_bytes": maxObservationReadBytes,
+		"artifact_uri": uri, "offset": output["next_offset"], "max_bytes": minObservationReadMaxBytes,
 	}, session.ID, "run_reader")
 	if err != nil {
 		t.Fatal(err)

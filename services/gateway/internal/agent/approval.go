@@ -302,5 +302,5 @@ func (r Runtime) observationSummaryLimit() int {
 	if r.tools == nil {
 		return 0
 	}
-	return r.tools.Config().Runtime.ObservationSummaryMaxBytes
+	return r.tools.Config().ObservationSummaryBytes()
 }

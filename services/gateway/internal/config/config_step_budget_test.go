@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 )
 
 func writeRuntimeBudgetConfig(t *testing.T, runtime map[string]any) string {
@@ -69,15 +71,32 @@ func TestRuntimeBudgetKeepsDefaultsForUnsetKeys(t *testing.T) {
 	}
 }
 
-func TestRuntimeBudgetDerivesCompactionThresholdFromLegacyMaximum(t *testing.T) {
+func TestRuntimeBudgetLegacyMaximumIsACeilingBelowTheShare(t *testing.T) {
 	cfg, err := Load(writeRuntimeBudgetConfig(t, map[string]any{
 		"workflow_step_max_observation_bytes": 24000,
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Runtime.RunMaxObservationBytes != 24000 || cfg.Runtime.RunObservationCompactionBytes != 18000 {
-		t.Fatalf("legacy maximum did not derive a lower compaction threshold: %#v", cfg.Runtime)
+	compaction, maximum := cfg.RunObservationBudget()
+	if cfg.Runtime.RunMaxObservationBytes != 24000 || maximum != 24000 || compaction <= 0 || compaction >= maximum {
+		t.Fatalf("legacy maximum did not cap the derived budget: compaction=%d maximum=%d runtime=%#v", compaction, maximum, cfg.Runtime)
+	}
+}
+
+func TestRunObservationBudgetIsAShareOfTheWorkflowWindow(t *testing.T) {
+	cfg := Default()
+	cfg.Model.Fast.ContextTokens, cfg.Model.Deep.ContextTokens = 262144, 262144
+	cfg.Model.Fast.OutputBudgets = map[modelcapacity.OutputBudgetClass]int{modelcapacity.OutputWorkflowStructured: 8192}
+	cfg.Model.Deep.OutputBudgets = cfg.Model.Fast.OutputBudgets
+	cfg.Runtime.RunMaxObservationBytes, cfg.Runtime.RunObservationCompactionBytes = 0, 0
+	compaction, maximum := cfg.RunObservationBudget()
+	window := (262144 - 8192) * ContentBytesPerToken
+	if compaction != window*15/100/ContentBytesPerToken*ContentBytesPerToken || maximum != window*30/100/ContentBytesPerToken*ContentBytesPerToken {
+		t.Fatalf("budget = %d/%d, want 15%%/30%% of %d", compaction, maximum, window)
+	}
+	if summary := cfg.ObservationSummaryBytes(); summary != cfg.StageEvidenceBytes(cfg.Model.Fast)/4 {
+		t.Fatalf("observation summary = %d", summary)
 	}
 }
 
@@ -187,5 +206,17 @@ func TestRuntimeObservationBytesEnvOverrideChain(t *testing.T) {
 	}
 	if cfg.Runtime.RunMaxObservationBytes != 3000 {
 		t.Fatalf("new run env override must win: %#v", cfg.Runtime)
+	}
+}
+
+func TestQwen4ProfileCarriesThePerImagePixelLimit(t *testing.T) {
+	cfg := Default()
+	cfg.Model.CapacityCatalog = filepath.Join("..", "..", "..", "..", "configs", "model.profiles.json")
+	cfg.Model.CapacityProfile = "sparkclaw-product-qwen4-v1"
+	if err := applySelectedModelCapacity(&cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Model.Fast.VisionMaxPixels != 4194304 || cfg.Model.Deep.VisionMaxPixels != 4194304 {
+		t.Fatalf("vision_max_pixels = %d/%d", cfg.Model.Fast.VisionMaxPixels, cfg.Model.Deep.VisionMaxPixels)
 	}
 }

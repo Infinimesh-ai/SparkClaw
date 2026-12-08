@@ -9,7 +9,7 @@
 | 文件 | 作用 |
 |---|---|
 | `scenarios.json` | 唯一的事实来源。每个场景只包含生产输入：owner 的请求、按生产 ID 给出的路由候选、已注册的工具名、工具调用及其结果、近期上下文，以及语义检查。不含提示词文本，也不含输出格式规则。 |
-| `requests.json` | 生成文件。内容是生产代码为每个场景构造的完整请求体：messages、结构化输出 schema、采样参数、`max_tokens` 和 thinking 开关。时间上下文固定为 `temporal_anchor`。不要手工编辑。 |
+| `requests.json` | 生成文件。内容是生产代码为每个场景构造的完整请求体：messages、结构化输出 schema、采样参数、`max_tokens` 和 thinking 开关。时间上下文固定为 `temporal_anchor`。请求按 `docker/env/sparkclaw.product.env` 选定的容量 Profile 渲染，因此上下文份额与输出预算与产品一致。不要手工编辑。 |
 | `cases.json` | 冻结的 v1 用例集，提示词是手写的。只用于复现 [2026-08-25 的对比](../../benchmarks/model_comparison_2026-08-25.md)。 |
 
 `requests.json` 由 `services/gateway/internal/agent/model_capability_eval_test.go` 经生产代码路径渲染：

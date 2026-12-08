@@ -146,6 +146,7 @@ func publicModelProfile(profile config.ModelProfile) map[string]any {
 		"output_budgets":          profile.OutputBudgets,
 		"thinking":                string(profile.Thinking),
 		"vision_grid_px":          profile.VisionGridPixels,
+		"vision_max_pixels":       profile.VisionMaxPixels,
 	}
 }
 

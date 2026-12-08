@@ -17,14 +17,28 @@ const workflowStepSchemaName = "workflow_step_v1"
 // Thinking behavior is left to the selected profile, as before.
 // parseWorkflowStepOutput and ToolHub validation stay authoritative.
 func workflowStepChatOptions(visible []app.ToolDefinition) modelrouter.ChatOptions {
+	return workflowStepChatOptionsFor(visible, true)
+}
+
+// workflowStepChatOptionsFor drops the final answer text when the Profile
+// synthesizes the user-visible answer afterwards (finalAnswer false).
+func workflowStepChatOptionsFor(visible []app.ToolDefinition, finalAnswer bool) modelrouter.ChatOptions {
+	description := "One workflow step: an action on one visible tool, or a final answer."
+	if !finalAnswer {
+		description = "One workflow step: an action on one visible tool, or final when the stage is complete."
+	}
 	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name:        workflowStepSchemaName,
-		Description: "One workflow step: an action on one visible tool, or a final answer.",
-		Schema:      workflowStepSchema(visible),
+		Description: description,
+		Schema:      workflowStepSchemaFor(visible, finalAnswer),
 	}}
 }
 
 func workflowStepSchema(visible []app.ToolDefinition) map[string]any {
+	return workflowStepSchemaFor(visible, true)
+}
+
+func workflowStepSchemaFor(visible []app.ToolDefinition, finalAnswer bool) map[string]any {
 	variants := make([]any, 0, len(visible)+1)
 	seen := make(map[string]bool, len(visible))
 	for _, tool := range visible {
@@ -46,7 +60,7 @@ func workflowStepSchema(visible []app.ToolDefinition) map[string]any {
 			},
 		})
 	}
-	variants = append(variants, map[string]any{
+	final := map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []any{"type", "answer"},
@@ -54,7 +68,14 @@ func workflowStepSchema(visible []app.ToolDefinition) map[string]any {
 			{Name: "type", Schema: map[string]any{"type": "string", "enum": []any{"final"}}},
 			{Name: "answer", Schema: map[string]any{"type": "string", "minLength": 1}},
 		},
-	})
+	}
+	if !finalAnswer {
+		final["required"] = []any{"type"}
+		final["properties"] = modelrouter.OrderedProperties{
+			{Name: "type", Schema: map[string]any{"type": "string", "enum": []any{"final"}}},
+		}
+	}
+	variants = append(variants, final)
 	return map[string]any{"anyOf": variants}
 }
 

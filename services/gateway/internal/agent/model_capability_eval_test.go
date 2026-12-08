@@ -94,7 +94,8 @@ type mcHistory struct {
 
 // snapshot summarizes recorded tool results with the production adapter, as
 // runToolPlan does, so the context projection sees production observations.
-func (history mcHistory) snapshot(cfg config.Config) agentContextSnapshot {
+func (history mcHistory) snapshot(runtime Runtime) agentContextSnapshot {
+	cfg := runtime.tools.Config()
 	results := append([]app.ToolCall(nil), history.ToolResults...)
 	for index, call := range results {
 		if call.ObservationSummary == "" {
@@ -103,11 +104,14 @@ func (history mcHistory) snapshot(cfg config.Config) agentContextSnapshot {
 				callErr = errors.New(call.Error)
 			}
 			results[index].ObservationSummary = adaptToolResult(toolResultAdapterInput{
-				Call: call, Output: call.Result, Err: callErr, MaxBytes: cfg.Runtime.ObservationSummaryMaxBytes,
+				Call: call, Output: call.Result, Err: callErr, MaxBytes: cfg.ObservationSummaryBytes(),
 			})
 		}
 	}
-	return agentContextSnapshot{Messages: history.Messages, Episodes: history.Episodes, ToolResults: results}
+	return agentContextSnapshot{
+		Messages: history.Messages, MessageRunes: runtime.contextMessageRunes(),
+		Episodes: history.Episodes, ToolResults: results,
+	}
 }
 
 type mcDocumentRef struct {
@@ -265,7 +269,9 @@ func newModelCapabilityHarness(t *testing.T) *mcHarness {
 	}))
 	t.Cleanup(h.server.Close)
 
-	cfg := configtest.MustLoadDefault()
+	// Requests are rendered with the capacity profile production deploys, so
+	// context shares and output budgets match what the model actually sees.
+	cfg := configtest.MustLoadProfile(productCapacityProfile(t))
 	cfg.Model.Mock = false
 	cfg.Model.Fast.BaseURL = h.server.URL
 	if cfg.Model.Deep.BaseURL != "" {
@@ -285,6 +291,22 @@ func newModelCapabilityHarness(t *testing.T) *mcHarness {
 		semanticRouter: newSemanticIntentRouter(catalog.Revision(), graph),
 	}
 	return h
+}
+
+// productCapacityProfile reads the profile the product deployment selects.
+func productCapacityProfile(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docker", "env", "sparkclaw.product.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "SPARKCLAW_MODEL_CAPACITY_PROFILE="); ok && strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	t.Fatal("product env selects no capacity profile")
+	return ""
 }
 
 func (h *mcHarness) capture(t *testing.T, reply string, call func()) json.RawMessage {
@@ -307,6 +329,9 @@ type mcContext struct {
 	bindings map[string]app.ToolDirectoryEntryID
 	entries  map[app.ToolDirectoryEntryID]app.ToolDirectoryEntry
 	visible  []app.ToolDefinition
+	// finalizedByModel mirrors the stage flag production sets for Profiles whose
+	// answer is synthesized after the workflow.
+	finalizedByModel bool
 }
 
 func (h *mcHarness) decisionEligible(t *testing.T, input mcDecisionInput) []semanticrouting.Candidate {
@@ -412,7 +437,7 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 				Source: document.Source, Activity: document.Activity, Provenance: document.Provenance,
 			})
 		}
-		promptContext := newTreeRoutingPromptContext(input.Resources, input.History.snapshot(h.cfg), documentContextResolution{References: references})
+		promptContext := newTreeRoutingPromptContext(input.Resources, input.History.snapshot(h.runtime), documentContextResolution{References: references})
 		body := h.capture(t, `{"decision":"no_route"}`, func() {
 			h.runtime.decideIntent(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible)
 		})
@@ -443,17 +468,20 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		input := *scenario.WorkflowStep
 		visible := h.visibleTools(t, input.Tools)
 		stage := input.Stage.context()
+		if profile, err := defaultWorkflowProfileRegistry().Get(stage.WorkflowID); err == nil {
+			stage.FinalizedByModel = profile.Finalization() == workflowFinalizationModel
+		}
 		run := mcRun(stage.WorkflowID, input.Goal)
 		task := workflowStepModelTask(run, stage)
 		system, user, _, err := h.runtime.admitWorkflowStepPromptWithProjection(ctx, "session_eval", "run_eval", input.Step, task,
-			input.Goal, h.stepObservations(input), stage, visible, provisionedWorkflowEvidence{}, input.History.snapshot(h.cfg), "Asia/Shanghai")
+			input.Goal, h.stepObservations(input), stage, visible, provisionedWorkflowEvidence{}, input.History.snapshot(h.runtime), "Asia/Shanghai")
 		if err != nil {
 			t.Fatalf("workflow step admission: %v", err)
 		}
 		body := h.capture(t, `{"type":"final","answer":"ok"}`, func() {
-			_, _ = h.runtime.chatWorkflowStep(ctx, task, system, user, visible)
+			_, _ = h.runtime.chatWorkflowStep(ctx, task, system, user, visible, stage.FinalizedByModel)
 		})
-		return body, mcContext{visible: visible}
+		return body, mcContext{visible: visible, finalizedByModel: stage.FinalizedByModel}
 	case scenario.FinalAnswer != nil:
 		input := *scenario.FinalAnswer
 		run := mcRun(app.WorkflowDocumentRead, input.Goal)
@@ -471,7 +499,7 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		input := *scenario.Conversation
 		run := mcRun(app.WorkflowConversationAnswer, input.Request)
 		body := h.capture(t, "ok", func() {
-			result := h.runtime.runWorkflowModelAnswerStep(ctx, "session_eval", run, input.Request, input.History.snapshot(h.cfg), nil)
+			result := h.runtime.runWorkflowModelAnswerStep(ctx, "session_eval", run, input.Request, input.History.snapshot(h.runtime), nil)
 			if result.FailureCode != "" {
 				t.Fatalf("conversation path failed: %s %s", result.FailureCode, result.FailureDiagnostic)
 			}
@@ -700,7 +728,7 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 		}
 		result.Parsed = parsed
 	case "workflow_step":
-		output, err := parseWorkflowStepOutput(content, context.visible)
+		output, err := parseWorkflowStepOutputFor(content, context.visible, !context.finalizedByModel)
 		if err != nil {
 			return reject(err)
 		}
@@ -710,7 +738,10 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 			}
 			result.Parsed = map[string]any{"type": "action", "tool": output.Action.Tool, "arguments": output.Action.Arguments, "reason": output.Action.Reason}
 		} else {
-			result.Parsed = map[string]any{"type": "final", "answer": output.Final.Answer}
+			result.Parsed = map[string]any{"type": "final"}
+			if !context.finalizedByModel {
+				result.Parsed["answer"] = output.Final.Answer
+			}
 		}
 	case "final_answer", "conversation":
 		answer, err := finalAnswerContent(content, FinalAnswerMarkdown)

@@ -4,7 +4,7 @@
 
 本文记录 SparkClaw 在 DGX Spark 级硬件上的模型加载策略。它补充 [模型基线](../benchmarks/model_baseline.md) 中的实测证据，以及 [部署文档](deployment.md) 中的运行步骤。
 
-简短结论：当前单机产品 runtime 会把 `nvidia/Qwen3.6-35B-A3B-NVFP4` 作为 `fast` MoE chat 模型，并同时加载 embedding、guard、Qwen3-ASR 语音转写与 OvisOCR2 文档适配器。逻辑 Deep Workflow profile 别名到同一个 Fast endpoint，因此不会启动 Deep 模型进程。所有可执行 chat 加载默认值现已统一为该 NVFP4 checkpoint；原 FP8 实测只作为历史证据保留。
+简短结论：当前单机产品 runtime 会把 `nvidia/Qwen3.6-35B-A3B-NVFP4` 作为 `fast` MoE chat 模型，并同时加载 guard、Qwen3-ASR 语音转写与 OvisOCR2 文档适配器。逻辑 Deep Workflow profile 别名到同一个 Fast endpoint，因此不会启动 Deep 模型进程。所有可执行 chat 加载默认值现已统一为该 NVFP4 checkpoint；原 FP8 实测只作为历史证据保留。
 
 ## 当前 NVFP4 基线
 
@@ -41,7 +41,7 @@ checkpoint 声明 130 个 FP8 层和 161 个 `W4A16_NVFP4` 层；这些标签会
 模型 ID 包含 NVFP4，并不代表 SparkClaw 有权重新解释 activation precision。
 
 chat 服务具有独立的 `SPARKCLAW_CHAT_VLLM_IMAGE` 默认值，因为原共享 vLLM 0.19.2
-image 无法加载官方 NVFP4 checkpoint。Embedding、guard、ASR 与 OCR 继续使用各自已验证的 runtime。
+image 无法加载官方 NVFP4 checkpoint。Guard、ASR 与 OCR 继续使用各自已验证的 runtime。
 该派生 image 只增加 SparkClaw readiness helper，不包含 quantization compatibility hook
 或 activation 处理代码。
 
@@ -65,8 +65,8 @@ image 无法加载官方 NVFP4 checkpoint。Embedding、guard、ASR 与 OCR 继�
 - 所有 Workflow 模型调用只运行一个 Fast chat endpoint。
 - trace 保留逻辑 fast/deep profile 选择，但两个 profiles 都通过 `SPARKCLAW_DEEP_BASE_URL=http://sparkclaw-fast:8001/v1` 与 `SPARKCLAW_DEEP_MODEL=sparkclaw-fast` 指向 Fast。
 - 产品启动路径不启动 `sparkclaw-deep` 容器。
-- embedding 和专用 guard 保持小型并在产品 profile 中常驻。Embedding 构建 semantic
-  routing index 并为请求评分；guard 在 routing 或 tool execution 前审核 owner prompt。
+- 专用 guard 保持小型并在产品 profile 中常驻，在 routing 或 tool execution 前审核
+  owner prompt。原 Embedding lane 已于 2026-12-08 退役，路由使用 Fast 直接决策。
 - Qwen3-ASR 作为有界语音转写 adapter 常驻。它不是 Model Router lane，只接受 Gateway
   已校验的音频请求。
 - OvisOCR2 作为文档适配器保持常驻。它不是 Model Router lane，只为选中的文档图片提供
@@ -91,7 +91,7 @@ Local 与 Remote 统一使用 `sparkclaw-product-v1` 容量契约：
 - Profile 元数据：`configs/model.profiles.json`
 - Local 模型启动 helper：`scripts/serve_models_compose.sh single-fast`
 
-快捷方式会先停止此前运行的 Deep 容器，再通过一次 Compose 操作同时启动 Fast、embedding、
+快捷方式会先停止此前运行的 Deep 容器，再通过一次 Compose 操作同时启动 Fast、
 guard、ASR 和 OCR。正常产品入口是 `npm run start:local`，它会完成该模型组 reconcile，
 再从共同产品 Compose 启动 PostgreSQL、Sandbox Runner、Gotenberg、Gateway 与 WebChat。
 Remote 启动相同应用服务，只切换模型传输，因此不使用常驻 Fast endpoint。
@@ -105,7 +105,7 @@ configuration hash。healthy/current 模型组会被保留；任一成员缺失�
 vLLM/TorchInductor AOT 产物、Triton kernel、FlashInfer cache 与 NVIDIA runtime 注入都
 留在可丢弃的容器实例中。整体重建会清除这些进程内缓存并刷新 GPU device 注入，但不会重新
 下载 checkpoint。产品契约给两个逻辑 chat lane 统一提供 262,144-token context 与 Remote
-output-class budget；embedding、guard、OCR 分别使用 8K、8K、32K 契约。本地模型 entrypoint
+output-class budget；guard、OCR 分别使用 8K、32K 契约。本地模型 entrypoint
 接收同一 profile 并必须满足它。历史 32K/64K 双常驻测量只保留为 benchmark 证据，不构成
 静默 fallback；本地 KV cache 与 residency 数值仍属于基础设施配置。模型启动会等待 Docker health。Fast health 会为每个模型进程
 执行一次贴近生产负载的 chat completion：当前合成输入在 Qwen3.6 上约为 3.4K token，并强制
@@ -114,9 +114,7 @@ chat completion。readiness helper 被复制进配置的 vLLM 镜像派生出的
 healthcheck 不依赖 checkout source file 的 bind mount。两个 probe 都把完成 marker 存放在
 专用的容器本地 tmpfs，并绑定到模型、预热形状和当前服务进程启动时刻。成功 warmup 后 marker
 持久化是 best-effort；tmpfs 不可写时 readiness 仍成功，但后续 probe 可能再次 warmup。只有
-准确进程完成预热且 marker 成功保存后，周期检查才改用轻量模型列表。Embedding 保持固定
-2 GiB KV budget，但允许最多 128 条短 sequence，使 110 项语义语料能够通过一次启动请求在
-20 秒索引时限内完成 embedding。
+准确进程完成预热且 marker 成功保存后，周期检查才改用轻量模型列表。
 
 Qwen3-ASR 是 speech adapter，不是 Model Router lane。Local 模型组通过
 `docker/compose.models.local.yaml` 在端口 `8006` 加载 `Qwen/Qwen3-ASR-0.6B`；派生 vLLM 镜像补充
@@ -128,7 +126,7 @@ transcription adapter。使用固定 cache 后，vLLM 报告初始空闲 44.55 G
 ASR 在 92 秒后 healthy，1 秒 WAV 转写冒烟请求也成功完成。
 
 OvisOCR2 同样是 document adapter，而不是 Model Router lane。Local 模型组
-会通过 `docker/compose.models.local.yaml` 在端口 `8007` 将 `ATH-MaaS/OvisOCR2` 与 Fast、embedding、
+会通过 `docker/compose.models.local.yaml` 在端口 `8007` 将 `ATH-MaaS/OvisOCR2` 与 Fast、
 guard、ASR 一起加载。该服务定义固定使用
 模型文档要求的 vLLM `0.22.1`，关闭 thinking、使用确定性生成，并由 Gateway 限制响应 byte、
 并发和队列；生成 token budget 来自 profile 的 `ocr_document` output class，同时给 OCR 分配
@@ -356,14 +354,14 @@ checkpoint。应从 reduced residency settings 开始，而不是沿用原 full 
 
 建议第一轮目标：
 
-| Setting | `fast` | `deep` | embedding | guard | 取舍原因 |
-|---|---:|---:|---:|---:|---|
-| Context | 32768 | 65536 | 8192 | 16384 | 优先保 deep context；辅助模型保留适合有界输入的 context。 |
-| MTP | off | off | off | off | 先节省内存和复杂度，验证常驻可行性。 |
-| KV cache budget | 8 GiB | 12 GiB | 2 GiB | 2 GiB | 直接限制真正的压力点，而不是让每个 server 按 full lane 预留。 |
-| Output class budget | compact 1024；workflow/answer 4096；vision 2048 | workflow/answer 8192 | n/a | guard 256 | 使用经评测的粗粒度等级，不逐请求规划输出。 |
-| Max concurrent sequences | 4 | 2 | 1 | 1 | 产品是单用户使用，优先 fit 和 latency，不追求并发。 |
-| GPU memory utilization | 0.42 | 0.36 | 0.06 | 0.04 | 显式 KV budget 约束容量；utilization 保持保守的启动检查余量。 |
+| Setting | `fast` | `deep` | guard | 取舍原因 |
+|---|---:|---:|---:|---|
+| Context | 32768 | 65536 | 16384 | 优先保 deep context；辅助模型保留适合有界输入的 context。 |
+| MTP | off | off | off | 先节省内存和复杂度，验证常驻可行性。 |
+| KV cache budget | 8 GiB | 12 GiB | 2 GiB | 直接限制真正的压力点，而不是让每个 server 按 full lane 预留。 |
+| Output class budget | compact 1024；workflow/answer 4096；vision 2048 | workflow/answer 8192 | guard 256 | 使用经评测的粗粒度等级，不逐请求规划输出。 |
+| Max concurrent sequences | 4 | 2 | 1 | 产品是单用户使用，优先 fit 和 latency，不追求并发。 |
+| GPU memory utilization | 0.42 | 0.36 | 0.04 | 显式 KV budget 约束容量；utilization 保持保守的启动检查余量。 |
 
 这个 profile 已实现为 `dgx-spark-dual-light-v1`：
 
@@ -384,8 +382,8 @@ checkpoint。应从 reduced residency settings 开始，而不是沿用原 full 
 
 历史 `dual-light-v1` 实验说明两个 chat lanes 加小型辅助端点可以在单机常驻。
 Warm `fast` 约 48-50 tok/s，warm `deep` 约 7.3 tok/s；chat-only 对照中 `deep`
-吞吐基本不变。当前产品 profile 常驻 embedding 和 guard：embedding 8K + 2G KV
-的 warm request 约 28.5 ms；Qwen3Guard 16K + 2G KV 的模型权重占用 1.12 GiB，
+吞吐基本不变。该实验还测得 embedding 8K + 2G KV 的 warm request
+约 28.5 ms；Embedding lane 已于 2026-12-08 退役。当前产品 profile 常驻 guard：Qwen3Guard 16K + 2G KV 的模型权重占用 1.12 GiB，
 warm moderation request 约 80-110 ms。Guard 32K 因需要 3.5 GiB KV 被 vLLM 拒绝。
 
 这个单用户 profile 的验收标准是综合任务表现，而不是并发。2026-05-25 的历史模型栈
@@ -404,7 +402,6 @@ scripts/serve_models_compose.sh dual-light
 
 curl -fsS http://127.0.0.1:8001/v1/models
 curl -fsS http://127.0.0.1:8002/v1/models
-curl -fsS http://127.0.0.1:8003/v1/models
 curl -fsS http://127.0.0.1:8005/v1/models
 
 set -a
@@ -412,17 +409,15 @@ set -a
 set +a
 SPARKCLAW_FAST_BASE_URL=http://127.0.0.1:8001/v1 \
 SPARKCLAW_DEEP_BASE_URL=http://127.0.0.1:8002/v1 \
-SPARKCLAW_EMBEDDING_BASE_URL=http://127.0.0.1:8003/v1 \
 python3 scripts/benchmark_models.py --append-markdown benchmarks/model_baseline.md
 
 SPARKCLAW_FAST_BASE_URL=http://127.0.0.1:8001/v1 \
 SPARKCLAW_DEEP_BASE_URL=http://127.0.0.1:8002/v1 \
-SPARKCLAW_EMBEDDING_BASE_URL=http://127.0.0.1:8003/v1 \
 python3 scripts/record_model_loading.py --profile dual-light-v1
 ```
 
 只在 chat-only 对照实验中使用 `scripts/serve_models_compose.sh dual-light-chat`。
-历史 `dual-light` profile 包含 fast、deep、embedding 和专用 guard；它不再是产品
+`dual-light` profile 包含 fast、deep 和专用 guard（已不再包含 embedding）；它不再是产品
 默认启动项。
 
 失败的 profile 也要记录。启动失败加上 logs 和 GPU process state，本身就是有价值的证据。
@@ -444,7 +439,7 @@ python3 scripts/record_model_loading.py --profile dual-light-v1
 
 | 机器 | 服务 | 备注 |
 |---|---|---|
-| DGX Spark A | `fast`、embedding、guard | 优先优化交互延迟、semantic routing 和 prompt moderation。 |
+| DGX Spark A | `fast`、guard | 优先优化交互延迟、意图决策和 prompt moderation。 |
 | DGX Spark B | `deep` | 给长上下文和 repair/review 任务保留内存余量。 |
 
 只有在这个拆分稳定后，再逐步打开性能项：
@@ -463,7 +458,7 @@ python3 scripts/record_model_loading.py --profile dual-light-v1
 - Context length、KV cache budget、GPU memory utilization、MTP/DFlash 状态。
 - Startup success、idle memory、first-request latency、warmed-request latency。
 - Chat、summary、email triage、coding 场景吞吐。
-- 记录 embedding、guard 可用性和 Gateway semantic-router readiness。
+- 记录 guard 可用性和 Gateway semantic-router readiness。
 - 记录 ASR 启动与转写延迟，以及 OCR 启动、单页延迟、扫描 PDF 恢复和
   malformed/incomplete Markdown 行为。
 - Golden eval 结果和 regression notes。

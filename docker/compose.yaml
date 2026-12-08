@@ -103,8 +103,6 @@ services:
       SPARKCLAW_DEEP_BASE_URL: ${SPARKCLAW_DEEP_BASE_URL:-http://sparkclaw-fast:8001/v1}
       SPARKCLAW_DEEP_MODEL: ${SPARKCLAW_DEEP_MODEL:-sparkclaw-fast}
       SPARKCLAW_DEEP_SERVED_NAME: ${SPARKCLAW_DEEP_SERVED_NAME:-sparkclaw-deep}
-      SPARKCLAW_EMBEDDING_BASE_URL: ${SPARKCLAW_EMBEDDING_BASE_URL:-http://sparkclaw-embedding:8003/v1}
-      SPARKCLAW_EMBEDDING_MODEL: ${SPARKCLAW_EMBEDDING_MODEL:-sparkclaw-embedding}
       SPARKCLAW_GUARD_BASE_URL: ${SPARKCLAW_GUARD_BASE_URL:-http://sparkclaw-guard:8005/v1}
       SPARKCLAW_GUARD_MODEL: ${SPARKCLAW_GUARD_MODEL:-Qwen/Qwen3Guard-Gen-0.6B}
       SPARKCLAW_MODEL_CAPACITY_PROFILE: ${SPARKCLAW_MODEL_CAPACITY_PROFILE:?select a capacity profile via deploy:local/start:local or deploy:remote/start:remote}

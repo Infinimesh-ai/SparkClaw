@@ -527,7 +527,6 @@ func TestRepositoryDefaultConfigLeavesOptionalRemoteEndpointsEmpty(t *testing.T)
 	for _, name := range []string{
 		"SPARKCLAW_FAST_BASE_URL",
 		"SPARKCLAW_DEEP_BASE_URL",
-		"SPARKCLAW_EMBEDDING_BASE_URL",
 		"SPARKCLAW_SPEECH_ENABLED",
 		"SPARKCLAW_SPEECH_BASE_URL",
 		"SPARKCLAW_SPEECH_ALLOWED_HOSTS",
@@ -551,9 +550,8 @@ func TestRepositoryDefaultConfigLeavesOptionalRemoteEndpointsEmpty(t *testing.T)
 		t.Fatalf("repository chat profiles do not match the vLLM-managed NVFP4 checkpoint: %#v", cfg.Model)
 	}
 	for name, profile := range map[string]ModelProfile{
-		"fast":      cfg.Model.Fast,
-		"deep":      cfg.Model.Deep,
-		"embedding": cfg.Model.Embedding,
+		"fast": cfg.Model.Fast,
+		"deep": cfg.Model.Deep,
 	} {
 		if profile.BaseURL != "" {
 			t.Fatalf("%s remote endpoint should require explicit configuration: %q", name, profile.BaseURL)

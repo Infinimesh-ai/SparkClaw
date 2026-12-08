@@ -44,7 +44,6 @@ func runSpreadsheetLookup(t *testing.T, endpoint string) {
 		t.Setenv("SPARKCLAW_MODEL_CAPACITY_CATALOG", configtest.RepositoryCapacityCatalog())
 		t.Setenv("SPARKCLAW_FAST_BASE_URL", endpoint)
 		t.Setenv("SPARKCLAW_DEEP_BASE_URL", endpoint)
-		t.Setenv("SPARKCLAW_EMBEDDING_BASE_URL", endpoint)
 		live, err := config.Load(filepath.Join("..", "..", "..", "..", "configs", "sparkclaw.default.json"))
 		if err != nil {
 			t.Fatal(err)

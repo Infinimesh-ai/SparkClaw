@@ -4,8 +4,8 @@
 
 当前源码发布：全新存储、登记、API 路径与重启行为见[配套工作台发布指南](workbench-release.md)；具体验证边界见[实施记录](workbench-convergence-implementation.md)。
 
-本文档定义 SparkClaw 唯一支持的两套产品部署。全本地部署在 NVIDIA GB10 上拥有五个
-模型服务；全远端部署使用五个版本化公网模型端点。两者都运行 PostgreSQL、Sandbox Runner、
+本文档定义 SparkClaw 唯一支持的两套产品部署。全本地部署在 NVIDIA GB10 上拥有四个
+模型服务；全远端部署使用四个版本化公网模型端点。两者都运行 PostgreSQL、Sandbox Runner、
 Gotenberg、Gateway 与 WebChat。
 
 ## 前置条件
@@ -69,7 +69,7 @@ curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 1
    `nvidia-smi`、Node.js 26/npm 11、有效 Owner X11/XWayland Session 与磁盘空间。
 4. 创建或保留权限为 `0600` 的 `.env.local`，接收不回显的 Hugging Face token，并把 bind mount
    数据目录对齐到当前用户。
-5. 使用 vLLM 的 Hugging Face 集成，将 Fast、embedding、guard、Qwen3-ASR 与 OvisOCR2
+5. 使用 vLLM 的 Hugging Face 集成，将 Fast、guard、Qwen3-ASR 与 OvisOCR2
    下载到共享的 `data/models` 缓存。
 6. 等待模型 ready 以及 Fast/Guard 预热，构建 Gateway、Sandbox Runner 与 WebChat，
    最后验证 Gateway 和 WebChat。
@@ -210,19 +210,18 @@ bootstrap 会在需要时安装 Git，安全 clone 或 fast-forward 仓库，将
 绝不会被覆盖。
 
 版本化 `docker/env/sparkclaw.product.env` 拥有共享业务行为、容量、凭据路径、ISCP 默认值与
-应用生命周期输入。`docker/env/sparkclaw.remote.env` 只拥有 Remote 部署标记和以下五个公网
+应用生命周期输入。`docker/env/sparkclaw.remote.env` 只拥有 Remote 部署标记和以下四个公网
 模型服务：
 
 | 服务 | Base URL |
 |---|---|
 | Fast 与逻辑 Deep | `https://sparkclaw.infinimesh.cloud/fast/v1` |
-| Embedding | `https://sparkclaw.infinimesh.cloud/embedding/v1` |
 | Guard | `https://sparkclaw.infinimesh.cloud/guard/v1` |
 | ASR | `https://sparkclaw.infinimesh.cloud/asr` |
 | OCR | `https://sparkclaw.infinimesh.cloud/ocr/v1` |
 
 `.env.remote` 保存凭据、机器专属覆盖项，以及已有模型服务的地址和模型 ID。
-六个 `SPARKCLAW_*_BASE_URL` 及对应 `SPARKCLAW_*_MODEL` 键可覆盖版本化默认值，
+五个 `SPARKCLAW_*_BASE_URL` 及对应 `SPARKCLAW_*_MODEL` 键可覆盖版本化默认值，
 仍须通过相同的 URL 和模型校验；Fast 与逻辑 Deep 必须共用同一 base URL。可用 `--configure` 输入可选共享
 `OPENAI_API_KEY`；endpoint 不需要 Bearer 认证时直接留空。ASR 必须填写 service root，
 因为 Gateway 会追加 `/v1/audio/transcriptions`；OCR 使用 OpenAI-compatible `/v1` base URL。
@@ -298,16 +297,16 @@ npm run start:local
 npm run start:remote
 ```
 
-local 启动把 Fast、embedding、guard、ASR 与 OCR 作为一个常驻模型组。健康且配置一致的
+local 启动把 Fast、guard、ASR 与 OCR 作为一个常驻模型组。健康且配置一致的
 模型组会保留；任一成员缺失、停止、不健康或漂移时，完整模型组会 force-recreate。随后启动
 PostgreSQL、Sandbox Runner、Gotenberg、Gateway 与 WebChat，并要求 Gateway 在 PostgreSQL
 state 和 external model adapter 下 ready。
 
-remote 启动按全远端 profile 校验六个逻辑 adapter URL，停止共享 Compose project 中的全部
+remote 启动按全远端 profile 校验五个逻辑 adapter URL，停止共享 Compose project 中的全部
 本地模型容器，再启动同样的五个应用服务。它不会根据当前运行的容器推断 Fast 或 Deep。
 
 两种模式都选择 `sparkclaw-product-v1`：Fast 与逻辑 Deep 共享 262,144-token Remote context
-与 output budget；embedding、guard、OCR 分别使用 8K、8K、32K context 契约。本地模型 serving
+与 output budget；guard、OCR 分别使用 8K、32K context 契约。本地模型 serving
 接收同一 profile，私有文件或环境变量不能让它选择更小的容量契约。
 
 ### 开机自启动
@@ -664,7 +663,7 @@ npm run start:remote
 
 两条路径都会在 Gateway Startup 前验证 Browser Bridge 与 Controller，等待 PostgreSQL 与
 Gotenberg，要求 Gateway 以 `model_mode=external` 和 `state_backend=postgres` Ready，执行
-Controller Smoke，并证明 Chromium 在 Client Detach 后仍存活。Local 额外拥有五模型组；
+Controller Smoke，并证明 Chromium 在 Client Detach 后仍存活。Local 额外拥有四模型组；
 Remote 拒绝本地模型 URL，并在应用启动前停止该模型组。
 
 ## DGX Spark Model Services
@@ -685,7 +684,6 @@ scripts/serve_models_compose.sh deep
 scripts/serve_models_compose.sh dual-light
 scripts/serve_models_compose.sh dual-light-asr
 scripts/serve_models_compose.sh dual-light-chat
-scripts/serve_models_compose.sh embedding
 scripts/serve_models_compose.sh guard
 scripts/serve_models_compose.sh asr
 scripts/serve_models_compose.sh all
@@ -693,7 +691,7 @@ scripts/serve_models_compose.sh all-with-asr
 ```
 
 不传参数时，`serve_models_compose.sh` 也会选择 `single-fast`。这是当前 Local 模型启动路径：
-它会停止此前运行的 Deep 容器，并从 `docker/compose.models.local.yaml` 同时启动 Fast、embedding、
+它会停止此前运行的 Deep 容器，并从 `docker/compose.models.local.yaml` 同时启动 Fast、
 guard、ASR 和 OCR。Deep 与 dual-light 命令仅作为显式测试/benchmark 入口。命令会等待
 所有选中服务进入 healthy。
 Fast 必须先成功完成一次贴近生产负载的有界 `/chat/completions` 请求才会变为 healthy。
@@ -703,11 +701,17 @@ readiness helper 会复制进以 `SPARKCLAW_VLLM_IMAGE` 为 base 的本地派生
 bind-mount checkout 中的 source file。每个 marker 都存放在专用的容器本地 tmpfs，并包含
 当前模型服务进程的启动时刻，因此新进程不能复用上一个进程的 readiness。成功 warmup 后即使
 marker 无法写入，服务仍保持 healthy；如果连专用 tmpfs 也不可用，后续 probe 可能再次
-warmup。marker 成功保存后，周期健康检查改用轻量模型列表 endpoint。如果五服务产品组中有
-任一服务缺失、停止、不健康或配置漂移，快捷命令会 force-recreate 全部五个服务；
+warmup。marker 成功保存后，周期健康检查改用轻量模型列表 endpoint。如果四服务产品组中有
+任一服务缺失、停止、不健康或配置漂移，快捷命令会 force-recreate 全部四个服务；
 `SPARKCLAW_FORCE_MODEL_RECREATE=true` 会对健康模型组执行相同操作。脚本绝不会在常驻产品组
-中单独增加或重建一个模型。单 Fast Embedding endpoint 在固定 2 GiB KV budget 下允许 128 条
-短 sequence，使 110 项启动索引在 20 秒时限内完成。
+中单独增加或重建一个模型。
+
+Embedding lane（`sparkclaw-embedding`，`Qwen/Qwen3-Embedding-0.6B`，端口 `8003`）已于
+2026-12-08 退役。Compose 文件、`serve_models_compose.sh` 预设、容量 profile 和 Remote env
+都不再定义它，Gateway 也不再读取 `SPARKCLAW_EMBEDDING_*`；私有文件校验器会拒绝这些键，升级前需从
+`.env.local` 或 `.env.remote` 中删除。已部署的主机上如果仍在运行
+`sparkclaw-embedding` 容器，它会成为 Compose project 的孤儿容器，直到部署新版本时才会停止。
+Gateway 与 SparkX/WebChat 客户端必须一起发布：旧客户端仍会从 `/api/config` 读取 `model.embedding`。
 
 默认 endpoints：
 
@@ -715,7 +719,6 @@ warmup。marker 成功保存后，周期健康检查改用轻量模型列表 end
 |---|---|---|
 | fast | `sparkclaw-fast` | `http://127.0.0.1:8001/v1` |
 | deep | `sparkclaw-deep` | `http://127.0.0.1:8002/v1` |
-| embedding | `sparkclaw-embedding` | `http://127.0.0.1:8003/v1` |
 | guard | `sparkclaw-guard` | `http://127.0.0.1:8005/v1` |
 | asr | `sparkclaw-asr` | `http://127.0.0.1:8006` |
 | OCR adapter | `sparkclaw-ocr` | `http://127.0.0.1:8007/v1` |
@@ -724,7 +727,6 @@ warmup。marker 成功保存后，周期健康检查改用轻量模型列表 end
 
 ```bash
 curl -fsS http://127.0.0.1:8001/v1/models
-curl -fsS http://127.0.0.1:8003/v1/models
 curl -fsS http://127.0.0.1:8005/v1/models
 curl -fsS http://127.0.0.1:8006/v1/models
 curl -fsS http://127.0.0.1:8007/v1/models
@@ -737,12 +739,11 @@ ready 检查不包含该端口。
 
 - `SPARKCLAW_MODEL_CAPACITY_PROFILE`（两个产品模式固定为 `sparkclaw-product-v1`；定向 benchmark helper 可选择另一个已测 profile）
 - `SPARKCLAW_MODEL_CAPACITY_CATALOG`（高级 host script/catalog 路径 override；产品容器使用已挂载的版本化 catalog。未设置时，`model.capacity_catalog` 相对配置文件解析，内置默认值 `configs/model.profiles.json` 相对工作目录解析；gateway 二进制不再内置任何路径）
-- `SPARKCLAW_VLLM_IMAGE`（embedding、guard 与 ASR 的基础 image）
+- `SPARKCLAW_VLLM_IMAGE`（guard 与 ASR 的基础 image）
 - `SPARKCLAW_CHAT_VLLM_IMAGE`（Fast/Deep chat image；NVFP4 默认使用 vLLM 0.24.0）
 - `SPARKCLAW_FORCE_MODEL_RECREATE`（默认 `false`；一次显式完整模型组刷新时设为 `true`）
 - `SPARKCLAW_FAST_MODEL_ID`, `SPARKCLAW_FAST_MODEL`, `SPARKCLAW_FAST_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_FAST_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_FAST_MAX_NUM_SEQS`, `SPARKCLAW_FAST_SPECULATIVE_CONFIG`
 - `SPARKCLAW_DEEP_MODEL_ID`, `SPARKCLAW_DEEP_MODEL`, `SPARKCLAW_DEEP_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_DEEP_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_DEEP_MAX_NUM_SEQS`, `SPARKCLAW_DEEP_SPECULATIVE_CONFIG`
-- `SPARKCLAW_EMBEDDING_MODEL_ID`, `SPARKCLAW_EMBEDDING_MODEL`, `SPARKCLAW_EMBEDDING_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_EMBEDDING_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_EMBEDDING_MAX_NUM_SEQS`
 - `SPARKCLAW_GUARD_MODEL_ID`, `SPARKCLAW_GUARD_MODEL`, `SPARKCLAW_GUARD_SERVED_NAME`, `SPARKCLAW_GUARD_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_GUARD_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_GUARD_MAX_NUM_SEQS`
 - `SPARKCLAW_ASR_MODEL_ID`, `SPARKCLAW_ASR_SERVED_NAME`, `SPARKCLAW_ASR_MAX_MODEL_LEN`, `SPARKCLAW_ASR_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_ASR_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_ASR_MAX_NUM_SEQS`, `SPARKCLAW_ASR_DTYPE`
 - `SPARKCLAW_SPEECH_ENABLED`, `SPARKCLAW_SPEECH_BASE_URL`, `SPARKCLAW_SPEECH_ALLOWED_HOSTS`, `SPARKCLAW_SPEECH_MODEL`, `SPARKCLAW_SPEECH_TIMEOUT_SECONDS`, `SPARKCLAW_SPEECH_MAX_AUDIO_SECONDS`, `SPARKCLAW_SPEECH_MAX_UPLOAD_BYTES`
@@ -752,7 +753,7 @@ ready 检查不包含该端口。
 - `HF_TOKEN` 或 `HUGGING_FACE_HUB_TOKEN`
 
 `*_MODEL_ID` 是 serving container 加载的 Hugging Face checkpoint；`*_MODEL` 是 Gateway 发送的 OpenAI-compatible served name。
-Fast、Deep、Embedding、Guard 与 OCR 的 context/output capacity 没有环境变量 override。设置已退役的
+Fast、Deep、Guard 与 OCR 的 context/output capacity 没有环境变量 override。设置已退役的
 `*_CONTEXT_TOKENS`、`*_MAX_INPUT_TOKENS`、`*_MAX_TOKENS` 或 `*_MAX_MODEL_LEN` 容量变量时，
 配置会直接失败，不会修改或修复所选 profile。
 
@@ -784,7 +785,7 @@ OCR 输出是不可信文档证据，不能选择 model lane 或授权 edit。
 
 Local 模型服务固定 vLLM `0.22.1`，只在 loopback 暴露 `8007`，使用显式 2 GiB KV cache budget，
 并复用 Hugging Face cache。默认 `single-fast` 命令通过同一次 Compose 操作同时启动 OCR、
-Fast、embedding、guard 与 ASR：
+Fast、guard 与 ASR：
 
 ```bash
 scripts/serve_models_compose.sh single-fast
@@ -887,7 +888,7 @@ npm run start:local
 ```
 
 该命令把共享产品契约与 Local 模型连接应用到 `docker/compose.models.local.yaml` 中的
-有界服务；Fast、embedding、guard、ASR 与 OCR 一起启动。Gateway 的两个逻辑 chat profiles 都发送到
+有界服务；Fast、guard、ASR 与 OCR 一起启动。Gateway 的两个逻辑 chat profiles 都发送到
 `sparkclaw-fast`，语音转写使用 `sparkclaw-asr`，文档 OCR 使用 `sparkclaw-ocr`。chat endpoint
 通过独立 vLLM 0.24.0 image 加载 `nvidia/Qwen3.6-35B-A3B-NVFP4`。SparkClaw 只提供
 checkpoint ID 与容量预算；vLLM 读取 ModelOpt metadata，并负责 activation precision、
@@ -901,7 +902,7 @@ scripts/serve_models_compose.sh dual-light
 python3 scripts/record_model_loading.py --profile dual-light-v1
 ```
 
-`dual-light` 快捷方式会应用 `docker/env/sparkclaw.dual-light.env` 和 `docker/compose.dual-light.yaml`：fast 32K + 8G KV cache，deep 64K + 12G KV cache，embedding 8K + 2G KV cache，guard 16K + 2G KV cache。MTP 关闭，并发序列数保持较低。运行 external mode Gateway 前先启动这个完整 profile。
+`dual-light` 快捷方式会应用 `docker/env/sparkclaw.dual-light.env` 和 `docker/compose.dual-light.yaml`：fast 32K + 8G KV cache，deep 64K + 12G KV cache，guard 16K + 2G KV cache。MTP 关闭，并发序列数保持较低。运行 external mode Gateway 前先启动这个完整 profile。
 
 只有在刻意测量不带辅助端点的 chat lanes 时才使用 `dual-light-chat`。
 

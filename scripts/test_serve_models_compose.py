@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "serve_models_compose.sh"
 PRODUCT_SERVICES = (
     "sparkclaw-fast",
-    "sparkclaw-embedding",
     "sparkclaw-guard",
     "sparkclaw-asr",
     "sparkclaw-ocr",
@@ -215,11 +214,11 @@ class ServeModelsComposeTest(unittest.TestCase):
 
     def test_configuration_drift_recreates_group(self) -> None:
         state = healthy_state()
-        state["sparkclaw-embedding"]["actual_hash"] = "stale"
+        state["sparkclaw-guard"]["actual_hash"] = "stale"
 
         result, calls = self.run_script("single-fast", state=state)
 
-        self.assertIn("sparkclaw-embedding configuration drifted", result.stdout)
+        self.assertIn("sparkclaw-guard configuration drifted", result.stdout)
         self.assert_product_group_recreated(calls)
 
     def test_inspection_failure_preserves_the_selected_group(self) -> None:

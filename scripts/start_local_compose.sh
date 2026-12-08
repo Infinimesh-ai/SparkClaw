@@ -28,8 +28,8 @@ usage() {
   cat <<'EOF'
 Usage: bash scripts/start_local_compose.sh [--check] [--jingsi-lan]
 
-Start or reconcile the full-local SparkClaw product. Fast, Embedding, Guard,
-ASR, and OCR run in the local Compose model group; PostgreSQL, Sandbox Runner,
+Start or reconcile the full-local SparkClaw product. Fast, Guard, ASR, and
+OCR run in the local Compose model group; PostgreSQL, Sandbox Runner,
 Gotenberg, Gateway, and WebChat run in the application group.
 
 Options:
@@ -102,7 +102,7 @@ services=(postgres sandbox-runner gotenberg gateway webchat)
 
 if [[ "$MODE" == "check" ]]; then
   "${docker_cmd[@]}" "${compose_args[@]}" config --quiet
-  echo "SparkClaw local configuration valid: five local models plus five application services; Browser Bridge ready"
+  echo "SparkClaw local configuration valid: four local models plus five application services; Browser Bridge ready"
   exit 0
 fi
 
@@ -134,4 +134,4 @@ done
   node /app/scripts/browser_controller_smoke.mjs
 sparkclaw_assert_browser_pid_alive "$browser_pid"
 
-echo "SparkClaw local runtime ready: five local models, PostgreSQL, Sandbox Runner, Gotenberg, Gateway, WebChat, and Browser Bridge"
+echo "SparkClaw local runtime ready: four local models, PostgreSQL, Sandbox Runner, Gotenberg, Gateway, WebChat, and Browser Bridge"

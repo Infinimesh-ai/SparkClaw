@@ -27,7 +27,7 @@ const longText = Array.from({ length: 24 }, () => paragraph).join("\n\n");
 const mixedText = "# 阅读与输入保持一致\n\n中文与 English typography，16px / 28px。路径、网址和标识符可复制：\n\nhttps://example.invalid/" + "long-path-segment/".repeat(12) + "\n\n- 首项包含完整的信息与来源\n- 第二项保留风险和限制\n- Third item has a `copyable_identifier`\n\n## 数据与代码\n\n| 字段 | Value |\n| --- | --- |\n| 样例 | 保留全部数据 |\n\n```text\n" + "long_identifier_".repeat(12) + "\n```";
 const config = {
   tool_policy: { risk_counts: { read: 8, dangerous: 2 }, definition_count: 10, definition_approval_required_tools: ["files.remove"], configured_approval_required_tools: ["browser.submit"], denied_tools: [], operator_controls: { web_access: true, workspace_files: true, shell_commands: false, file_changes: "ask", external_actions: "ask" } },
-  model: { capacity_profile: "fixture", mock: true, ...Object.fromEntries(["fast", "deep", "embedding", "guard"].map(name => [name, { name, model: `${name}-fixture`, base_url: "", capacity_physical_model: "fixture", context_tokens: 8192, output_budgets: {} }])) },
+  model: { capacity_profile: "fixture", mock: true, ...Object.fromEntries(["fast", "deep", "guard"].map(name => [name, { name, model: `${name}-fixture`, base_url: "", capacity_physical_model: "fixture", context_tokens: 8192, output_budgets: {} }])) },
   gateway: { bind: "127.0.0.1", port: 0, remote_access: "disabled", rate_limit: { enabled: false, requests_per_minute: 0, burst: 0 } },
   workspaces: { default_root: "/fixture/工作区/long-folder-name" }, sandbox: { enabled: true }, state: { backend: "memory" }, storage: { artifact_backend: "filesystem" }, memory: { enabled: true }, tools: { notifications: { channels: {} }, reminders: { enabled: true, default_channel: "web" } }
 } as unknown as PublicConfig;

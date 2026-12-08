@@ -299,8 +299,7 @@ conversation `answer` still requires the untouched owner query.
   quotes and ASCII `"` as the same character and takes the span from the
   original text.
 - A failed or invalid decision blocks routing and replies "模型暂时不可用".
-  Embedding is not consulted; the Embedding service stays deployed only for
-  rollback until its retirement is confirmed.
+  There is no Embedding fallback; the Embedding lane was retired on 2026-12-08.
 - `clarify`, `blocked`, and `unmatched` are terminal. They do not fall through to
   keyword routing or a generic fallback loop. A signed choice is a new request with fresh checks, not a resumed old execution.
 - Pure delivery does not depend on the decision call, but still requires readable resources, source eligibility, governance, delivery health and permission. Unknown upload, claim or delivery outcomes never authorize a new ID or replay.

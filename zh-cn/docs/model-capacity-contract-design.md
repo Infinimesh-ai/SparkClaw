@@ -21,7 +21,7 @@
 | 有效输入 | `context_tokens - output_class_budget`；不再设置重复的 profile 输入上限或 profile 级输出上限 |
 | 非法配置 | 容量缺失、为零、为负、未知、不完整或关系非法时，所选 profile 加载失败 |
 | 容量兜底 | 禁止用 Go 默认、旧常量、环境默认、provider 默认或其他能力等级修复容量 |
-| Owner 问题 | 原文对 Guard 检查；无法接纳就在历史、路由、Workflow 或工具前拒绝。2026-12 改为直接意图决策后，路由不再调用 Embedding，其窗口也不再限制问题 |
+| Owner 问题 | 原文对 Guard 检查；无法接纳就在历史、路由、Workflow 或工具前拒绝。Embedding lane 已于 2026-12-08 退役，问题不再受 embedding 窗口限制 |
 | 语义压缩 | Agent 决定 `full -> compact -> drop`；Router 不截断也不改写 prompt 内容 |
 | 最终边界 | Router 对完整渲染请求计数，超限时在 provider dispatch 前拒绝 |
 | 输出完成 | 保留 `finish_reason`；`length` 代表未完成，不能完成 run |
@@ -32,7 +32,7 @@
 ## 2. 范围与非目标
 
 本文适用于 Fast/Deep chat、意图决策、Workflow 模型步骤、operation selection、
-conversation/final answer、direct chat、Guard、Embedding 和 Fast 图片理解调用。不经过 Model Router
+conversation/final answer、direct chat、Guard 和 Fast 图片理解调用。不经过 Model Router
 的模型适配器（例如 OCR）可以消费同一所选容量 catalog，但保留自己的 transport 与媒体限制。
 
 语音识别（ASR）不在本契约范围内：它不是 Model Router lane，其输入由音频时长与上传大小而非
@@ -176,7 +176,6 @@ Endpoint URL、credential 和所选 profile ID 仍可来自部署配置，但不
 在所有 call option 确定后始终重新检查最终请求。配置查找和预算算术来自不可变 catalog，成本很低；
 每个不同 prompt 的实际输入 token 必须重新计数。
 
-Embedding 对每个 input sequence 分别检查物理窗口，不能把 batch token 总数视为单 sequence 长度。
 多模态适配器在现有图片预处理之后提供 model-specific 的保守图片 token 贡献；原始 Base64 字节数
 不是图片 token 数。
 
@@ -187,7 +186,7 @@ Router 返回类型化 `model_input_too_long`，仅携带安全测量值。它�
 
 Message Plane 完成 normalize 并持久化 inbound message/run 边界后，在历史获取、Guard、路由、
 Workflow、resume 执行或工具前，Runtime 用 Guard 检查未经修改的 owner-authored text。（改为直接意图
-决策前还会对 Embedding 窗口检查；路由已不再调用 Embedding。）
+决策前还会对 Embedding 窗口检查；该检查已随 Embedding lane 于 2026-12-08 删除。）
 
 ```text
 guard_count(guard_system_prompt, owner_question)
@@ -234,7 +233,7 @@ ContextBuilder 必须原样保留 owner 问题。结构化 schema、resource 与
 前失败。
 
 Router API 接收类型化 operation 与 transport option；调用方 option 不含数值输出预算。Direct chat、
-image chat、stream、Guard 与 Embedding 使用相同最终边界，不能有旁路入口。
+image chat、stream 与 Guard 使用相同最终边界，不能有旁路入口。
 
 删除隐式 Fast-to-Deep fallback，因为它会改变 lane 语义、容量、延迟与输出策略，而且现状会重试
 不可重试错误。Provider adapter 只可对显式分类的瞬时 transport failure 做有界同 lane 重试。
@@ -267,13 +266,13 @@ Router 还对非流式 response bytes 和累计 stream bytes 设置 transport �
 
 - 增加中英文、代码、UUID、JSON、hash、类 Base64 和高熵文本的对抗性计数 fixture；
 - 引入保守与精确计数路径；
-- 在历史或执行工作前加入 Guard 与 Embedding 独立 owner-question 检查。
+- 在历史或执行工作前加入 Guard 独立 owner-question 检查（当时一并加入的 Embedding 检查已随该 lane 于 2026-12-08 删除）。
 
 ### 已实施：Router 边界与完成状态
 
 - 每个模型调用点必须提供类型化 operation；
 - 解析并发送所选 lane 的等级预算；
-- 对 chat、stream、image、Guard 与 Embedding 应用最终准入；
+- 对 chat、stream、image 与 Guard 应用最终准入；
 - 保留 finish reason，并限制 transport response bytes；
 - 删除隐式跨 lane fallback 与调用方选择的数值预算。
 

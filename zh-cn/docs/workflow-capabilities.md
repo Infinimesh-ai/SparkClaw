@@ -6,9 +6,9 @@
 
 ## 统一执行契约
 
-- 每个自然语言 Owner 问题都通过非对称双通道进入同一语义图。Embedding 只接收该问题；
-  Fast/Tree 接收同一问题加有界 typed context，只给候选评分，不改写请求或选择资源。
-  候选无关的 Grounding、加权 Fusion 和最终 Top-2 决策最多选择一个经 Catalog 校验的叶子。
+- 每个自然语言 Owner 问题都通过一次 Fast 直接决策进入同一语义图。Fast 接收该问题加有界
+  typed context，路由到一个可用候选、要求在两个候选之间澄清或返回 `no_route`，不改写请求，
+  也不选择资源。随后 Grounding 最多接纳一个经 Catalog 校验的叶子。
 - 每个 Workflow Profile 选择自己的执行通道。文档读取/编辑的模型调用当前使用 Fast；
   其他 Profile 保持 Deep 默认值。
 - 对话上下文、附件、ToolResult 消息、Observation 顺序、压缩、Grounding 和渠道投递继续复用原有统一 Runtime 流程。
@@ -58,7 +58,7 @@
 
 `TestCanonicalizeWebSearchQueryKeepsRequestedTimeScope` 覆盖查询规范化。
 `TestBrowserSearchWorkflowUsesCanonicalQueryInsteadOfModelRewrite` 检查持久化路由、
-工具参数、测试 Info HTTP 请求和文件存储冷启动重读。需要真实 Fast/Embedding 验收时，
+工具参数、测试 Info HTTP 请求和文件存储冷启动重读。需要真实 Fast 验收时，
 通过正常环境变量提供模型配置，在 `services/gateway` 下运行：
 
 ```sh
@@ -67,7 +67,7 @@ SPARKCLAW_RUN_REAL_SEARCH_ACCEPTANCE=1 go test ./internal/agent \
 ```
 
 真实测试使用隔离的文件存储，覆盖正例、反例、重复请求和未写入语义示例的改写句。
-路由错误、评分通道不健康或查询词被改写都会导致失败。测试不调用真实 Info 搜索或业务
+路由错误、路由模型不可用或查询词被改写都会导致失败。测试不调用真实 Info 搜索或业务
 工具；路由验收不代表最终答案质量或部署状态。
 
 ## 文档编辑操作

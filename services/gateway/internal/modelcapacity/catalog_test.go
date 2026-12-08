@@ -24,8 +24,8 @@ func TestOperationRegistryIsCompleteAndUnique(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 24 {
-		t.Fatalf("registered operations = %d, want 24", len(seen))
+	if len(seen) != 22 {
+		t.Fatalf("registered operations = %d, want 22", len(seen))
 	}
 	if !seen[OperationEmailAnalysis] || !seen[OperationPPTXVisualAssessment] || !seen[OperationPPTXVisualRepairPlan] {
 		t.Fatal("PPTX visual operations are not registered")
@@ -45,11 +45,10 @@ func TestOperationRegistryIsCompleteAndUnique(t *testing.T) {
 
 func TestRequiredClassesAreDerivedFromOperations(t *testing.T) {
 	want := map[Lane][]OutputBudgetClass{
-		LaneFast:      {OutputAnswer, OutputCompactStructured, OutputVisionStructured, OutputWorkflowStructured},
-		LaneDeep:      {OutputAnswer, OutputWorkflowStructured},
-		LaneEmbedding: {},
-		LaneGuard:     {OutputGuard},
-		LaneOCR:       {OutputOCRDocument},
+		LaneFast:  {OutputAnswer, OutputCompactStructured, OutputVisionStructured, OutputWorkflowStructured},
+		LaneDeep:  {OutputAnswer, OutputWorkflowStructured},
+		LaneGuard: {OutputGuard},
+		LaneOCR:   {OutputOCRDocument},
 	}
 	for lane, expected := range want {
 		actual := RequiredClasses(lane)

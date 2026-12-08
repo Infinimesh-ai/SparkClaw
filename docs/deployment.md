@@ -5,8 +5,8 @@
 Current source release: follow the [matched workbench release guide](workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](workbench-convergence-implementation.md) for exact validation boundaries.
 
 This document defines the two supported SparkClaw product deployments. The
-full-local deployment owns five model services on an NVIDIA GB10 host; the
-full-remote deployment uses five versioned public model endpoints. Both run
+full-local deployment owns four model services on an NVIDIA GB10 host; the
+full-remote deployment uses four versioned public model endpoints. Both run
 PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat.
 
 ## Prerequisites
@@ -86,7 +86,7 @@ The streamed bootstrap and deployment entrypoints:
    session, and sufficient free space.
 4. Create or preserve a mode-`0600` `.env.local`, accept a Hugging Face token
    without echoing it, and align bind-mounted data with the current user.
-5. Use vLLM's Hugging Face integration to download Fast, embedding, guard,
+5. Use vLLM's Hugging Face integration to download Fast, guard,
    Qwen3-ASR, and OvisOCR2 into the shared `data/models` cache.
 6. Wait for model readiness and Fast/Guard warmup, build Gateway, Sandbox
    Runner, and WebChat, then verify both Gateway and WebChat.
@@ -268,18 +268,17 @@ divergent checkouts are never overwritten.
 The versioned `docker/env/sparkclaw.product.env` owns shared business behavior,
 capacity, credential paths, ISCP defaults, and application lifecycle inputs.
 `docker/env/sparkclaw.remote.env` owns only the Remote deployment marker and
-these five public model services:
+these four public model services:
 
 | Service | Base URL |
 |---|---|
 | Fast and logical Deep | `https://sparkclaw.infinimesh.cloud/fast/v1` |
-| Embedding | `https://sparkclaw.infinimesh.cloud/embedding/v1` |
 | Guard | `https://sparkclaw.infinimesh.cloud/guard/v1` |
 | ASR | `https://sparkclaw.infinimesh.cloud/asr` |
 | OCR | `https://sparkclaw.infinimesh.cloud/ocr/v1` |
 
 Credentials, machine-specific overrides, and existing model endpoint/model ID
-overrides belong in `.env.remote`. The six `SPARKCLAW_*_BASE_URL` and matching
+overrides belong in `.env.remote`. The five `SPARKCLAW_*_BASE_URL` and matching
 `SPARKCLAW_*_MODEL` keys override the versioned defaults and pass the same URL
 and model validation. Fast and logical Deep must still share a base URL. The
 optional shared `OPENAI_API_KEY` can be entered with `--configure`; submit an
@@ -374,20 +373,20 @@ npm run start:local
 npm run start:remote
 ```
 
-Local startup owns Fast, embedding, guard, ASR, and OCR as one resident model
+Local startup owns Fast, guard, ASR, and OCR as one resident model
 group. A healthy configuration-current group is retained; if one member is
 absent, stopped, unhealthy, or drifted, the complete group is force-recreated.
 It then starts PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat and
 requires Gateway readiness with PostgreSQL state and external model adapters.
 
-Remote startup validates all six logical adapter URLs against the full-remote
+Remote startup validates all five logical adapter URLs against the full-remote
 profile, stops every local model container in the shared Compose project, and
 starts the same five application services. It never infers Fast or Deep from
 which containers happen to be running.
 
 Both modes select `sparkclaw-product-v1`: Fast and logical Deep share the
-262,144-token Remote context and output budgets, while embedding, guard, and
-OCR use 8K, 8K, and 32K context contracts. Local model serving receives the
+262,144-token Remote context and output budgets, while guard and OCR use 8K
+and 32K context contracts. Local model serving receives the
 same profile and cannot select a smaller capacity contract through private or
 ambient environment variables.
 
@@ -799,7 +798,7 @@ Both paths verify the Browser Bridge and Controller before Gateway startup,
 wait for PostgreSQL and Gotenberg, require Gateway readiness with
 `model_mode=external` and `state_backend=postgres`, run the Controller smoke,
 and prove Chromium survives client detach. Local additionally owns the
-five-model group; remote rejects local model URLs and stops that group before
+four-model group; remote rejects local model URLs and stops that group before
 application startup.
 
 ## DGX Spark Model Services
@@ -820,7 +819,6 @@ scripts/serve_models_compose.sh deep
 scripts/serve_models_compose.sh dual-light
 scripts/serve_models_compose.sh dual-light-asr
 scripts/serve_models_compose.sh dual-light-chat
-scripts/serve_models_compose.sh embedding
 scripts/serve_models_compose.sh guard
 scripts/serve_models_compose.sh asr
 scripts/serve_models_compose.sh all
@@ -829,7 +827,7 @@ scripts/serve_models_compose.sh all-with-asr
 
 With no argument, `serve_models_compose.sh` also selects `single-fast`. This is
 the current Local model startup path: it stops a previously running Deep container
-and starts Fast, embedding, guard, ASR, and OCR together from
+and starts Fast, guard, ASR, and OCR together from
 `docker/compose.models.local.yaml`. Deep and dual-light commands are explicit
 test/benchmark entrypoints. The command waits for every selected service to
 become healthy.
@@ -844,13 +842,20 @@ the current model-process start time, so a new process cannot reuse readiness
 from its predecessor. A successful warmup remains healthy if its marker cannot
 be written; if even the dedicated tmpfs is unavailable, a later probe may repeat
 the warmup. Periodic checks use the lightweight model listing endpoint after a
-marker is stored. If any member of the five-service product group is absent,
+marker is stored. If any member of the four-service product group is absent,
 stopped, unhealthy, or configuration-drifted, the shortcut force-recreates all
-five together. `SPARKCLAW_FORCE_MODEL_RECREATE=true` requests the same action
+four together. `SPARKCLAW_FORCE_MODEL_RECREATE=true` requests the same action
 for a healthy group. It never adds or recreates one model alone inside the
-resident product group. The single-Fast embedding
-endpoint admits 128 short sequences under its fixed 2 GiB KV budget so the
-110-entry startup index completes within its 20-second bound.
+resident product group.
+
+The Embedding lane (`sparkclaw-embedding`, `Qwen/Qwen3-Embedding-0.6B`, port
+`8003`) was retired on 2026-12-08. The Compose files, `serve_models_compose.sh`
+presets, capacity profiles, and Remote env no longer define it, and Gateway no
+longer reads `SPARKCLAW_EMBEDDING_*`; the private-file validator rejects those
+keys, so remove them from `.env.local` or `.env.remote` before upgrading. On a
+host that already runs it, the `sparkclaw-embedding` container is left as an
+orphan of the Compose project and stops only when the new release is deployed.
+Deploy Gateway and the SparkX/WebChat client together: an older client still reads `model.embedding` from `/api/config`.
 
 Default endpoints:
 
@@ -858,7 +863,6 @@ Default endpoints:
 |---|---|---|
 | fast | `sparkclaw-fast` | `http://127.0.0.1:8001/v1` |
 | deep | `sparkclaw-deep` | `http://127.0.0.1:8002/v1` |
-| embedding | `sparkclaw-embedding` | `http://127.0.0.1:8003/v1` |
 | guard | `sparkclaw-guard` | `http://127.0.0.1:8005/v1` |
 | asr | `sparkclaw-asr` | `http://127.0.0.1:8006` |
 | OCR adapter | `sparkclaw-ocr` | `http://127.0.0.1:8007/v1` |
@@ -867,7 +871,6 @@ Check endpoints:
 
 ```bash
 curl -fsS http://127.0.0.1:8001/v1/models
-curl -fsS http://127.0.0.1:8003/v1/models
 curl -fsS http://127.0.0.1:8005/v1/models
 curl -fsS http://127.0.0.1:8006/v1/models
 curl -fsS http://127.0.0.1:8007/v1/models
@@ -880,12 +883,11 @@ Important environment variables:
 
 - `SPARKCLAW_MODEL_CAPACITY_PROFILE` (fixed to `sparkclaw-product-v1` by both product modes; targeted benchmark helpers may select a separate measured profile)
 - `SPARKCLAW_MODEL_CAPACITY_CATALOG` (advanced host-script/catalog path override; product containers use the mounted versioned catalog. Without it, `model.capacity_catalog` resolves relative to the config file, and the built-in `configs/model.profiles.json` default resolves relative to the working directory; the gateway binary carries no baked-in path)
-- `SPARKCLAW_VLLM_IMAGE` (embedding, guard, and ASR base image)
+- `SPARKCLAW_VLLM_IMAGE` (guard and ASR base image)
 - `SPARKCLAW_CHAT_VLLM_IMAGE` (Fast/Deep chat image; defaults to vLLM 0.24.0 for NVFP4)
 - `SPARKCLAW_FORCE_MODEL_RECREATE` (`false` by default; set `true` for one explicit full model-group refresh)
 - `SPARKCLAW_FAST_MODEL_ID`, `SPARKCLAW_FAST_MODEL`, `SPARKCLAW_FAST_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_FAST_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_FAST_MAX_NUM_SEQS`, `SPARKCLAW_FAST_SPECULATIVE_CONFIG`
 - `SPARKCLAW_DEEP_MODEL_ID`, `SPARKCLAW_DEEP_MODEL`, `SPARKCLAW_DEEP_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_DEEP_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_DEEP_MAX_NUM_SEQS`, `SPARKCLAW_DEEP_SPECULATIVE_CONFIG`
-- `SPARKCLAW_EMBEDDING_MODEL_ID`, `SPARKCLAW_EMBEDDING_MODEL`, `SPARKCLAW_EMBEDDING_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_EMBEDDING_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_EMBEDDING_MAX_NUM_SEQS`
 - `SPARKCLAW_GUARD_MODEL_ID`, `SPARKCLAW_GUARD_MODEL`, `SPARKCLAW_GUARD_SERVED_NAME`, `SPARKCLAW_GUARD_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_GUARD_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_GUARD_MAX_NUM_SEQS`
 - `SPARKCLAW_ASR_MODEL_ID`, `SPARKCLAW_ASR_SERVED_NAME`, `SPARKCLAW_ASR_MAX_MODEL_LEN`, `SPARKCLAW_ASR_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_ASR_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_ASR_MAX_NUM_SEQS`, `SPARKCLAW_ASR_DTYPE`
 - `SPARKCLAW_SPEECH_ENABLED`, `SPARKCLAW_SPEECH_BASE_URL`, `SPARKCLAW_SPEECH_ALLOWED_HOSTS`, `SPARKCLAW_SPEECH_MODEL`, `SPARKCLAW_SPEECH_TIMEOUT_SECONDS`, `SPARKCLAW_SPEECH_MAX_AUDIO_SECONDS`, `SPARKCLAW_SPEECH_MAX_UPLOAD_BYTES`
@@ -895,7 +897,7 @@ Important environment variables:
 - `HF_TOKEN` or `HUGGING_FACE_HUB_TOKEN`
 
 Use `*_MODEL_ID` for the Hugging Face checkpoint loaded by the serving container and `*_MODEL` for the OpenAI-compatible served name sent by Gateway.
-Fast, Deep, Embedding, Guard, and OCR context/output capacity does not have an
+Fast, Deep, Guard, and OCR context/output capacity does not have an
 environment override. Supplying a retired `*_CONTEXT_TOKENS`,
 `*_MAX_INPUT_TOKENS`, `*_MAX_TOKENS`, or `*_MAX_MODEL_LEN` capacity variable
 fails configuration instead of changing or repairing the selected profile.
@@ -933,7 +935,7 @@ document evidence and never selects a model lane or authorizes an edit.
 The Local model service pins vLLM `0.22.1`, exposes port `8007` only on loopback, uses an
 explicit 2 GiB KV cache budget, and shares the Hugging Face cache. The default
 `single-fast` command starts OCR in the same Compose operation as Fast,
-embedding, guard, and ASR:
+guard, and ASR:
 
 ```bash
 scripts/serve_models_compose.sh single-fast
@@ -1044,7 +1046,7 @@ npm run start:local
 ```
 
 This applies the shared product contract and Local model wiring to the bounded
-services in `docker/compose.models.local.yaml`. Fast, embedding, guard, ASR,
+services in `docker/compose.models.local.yaml`. Fast, guard, ASR,
 and OCR start together.
 Gateway sends both logical chat profiles to `sparkclaw-fast`, uses
 `sparkclaw-asr` for speech transcription, and uses `sparkclaw-ocr` for document
@@ -1061,7 +1063,7 @@ scripts/serve_models_compose.sh dual-light
 python3 scripts/record_model_loading.py --profile dual-light-v1
 ```
 
-The `dual-light` shortcut applies `docker/env/sparkclaw.dual-light.env` and `docker/compose.dual-light.yaml`: fast 32K with 8G KV cache, deep 64K with 12G KV cache, embedding 8K with 2G KV cache, and guard 16K with 2G KV cache. MTP is off and sequence concurrency is low. Start this full profile before running Gateway in external mode.
+The `dual-light` shortcut applies `docker/env/sparkclaw.dual-light.env` and `docker/compose.dual-light.yaml`: fast 32K with 8G KV cache, deep 64K with 12G KV cache, and guard 16K with 2G KV cache. MTP is off and sequence concurrency is low. Start this full profile before running Gateway in external mode.
 
 Use `dual-light-chat` only when intentionally measuring chat lanes without auxiliary endpoints.
 

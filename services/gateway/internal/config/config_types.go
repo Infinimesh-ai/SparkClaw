@@ -136,7 +136,6 @@ type ModelConfig struct {
 	CapacityCatalog string       `json:"capacity_catalog"`
 	Fast            ModelProfile `json:"fast"`
 	Deep            ModelProfile `json:"deep"`
-	Embedding       ModelProfile `json:"embedding"`
 	Guard           ModelProfile `json:"guard"`
 	// Mock is resolved from the selected capacity profile; it is not a
 	// file or environment knob.

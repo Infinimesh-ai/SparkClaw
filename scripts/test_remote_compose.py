@@ -196,7 +196,6 @@ class RemoteComposeTest(unittest.TestCase):
         for service in (
             "sparkclaw-fast",
             "sparkclaw-deep",
-            "sparkclaw-embedding",
             "sparkclaw-guard",
             "sparkclaw-asr",
             "sparkclaw-ocr",
@@ -247,7 +246,7 @@ class RemoteComposeTest(unittest.TestCase):
         self.assertFalse(any("stop" in call or "up" in call or "exec" in call for call in docker_calls))
         self.assertEqual(curl_calls, [])
 
-    def test_remote_profile_versions_five_public_endpoints(self) -> None:
+    def test_remote_profile_versions_four_public_endpoints(self) -> None:
         product_values = profile_values(PRODUCT_PROFILE)
         remote_values = profile_values(REMOTE_PROFILE)
         values = product_values | remote_values
@@ -257,7 +256,7 @@ class RemoteComposeTest(unittest.TestCase):
         self.assertEqual(values["SPARKCLAW_PAIRING_REQUIRED"], "true")
         self.assertEqual(values["SPARKCLAW_FAST_BASE_URL"], "https://sparkclaw.infinimesh.cloud/fast/v1")
         self.assertEqual(values["SPARKCLAW_DEEP_BASE_URL"], values["SPARKCLAW_FAST_BASE_URL"])
-        self.assertEqual(values["SPARKCLAW_EMBEDDING_BASE_URL"], "https://sparkclaw.infinimesh.cloud/embedding/v1")
+        self.assertNotIn("SPARKCLAW_EMBEDDING_BASE_URL", values)
         self.assertEqual(values["SPARKCLAW_GUARD_BASE_URL"], "https://sparkclaw.infinimesh.cloud/guard/v1")
         self.assertEqual(values["SPARKCLAW_SPEECH_BASE_URL"], "https://sparkclaw.infinimesh.cloud/asr")
         self.assertEqual(values["SPARKCLAW_OCR_BASE_URL"], "https://sparkclaw.infinimesh.cloud/ocr/v1")
@@ -284,7 +283,7 @@ class RemoteComposeTest(unittest.TestCase):
 
     def test_private_model_settings_survive_validation_and_merge(self) -> None:
         overrides = {}
-        for name in ("FAST", "DEEP", "EMBEDDING", "GUARD", "SPEECH", "OCR"):
+        for name in ("FAST", "DEEP", "GUARD", "SPEECH", "OCR"):
             service = "fast" if name == "DEEP" else name.lower()
             suffix = "" if name == "SPEECH" else "/v1"
             overrides[f"SPARKCLAW_{name}_BASE_URL"] = f"https://models.example.com/{service}{suffix}"
@@ -309,8 +308,8 @@ class RemoteComposeTest(unittest.TestCase):
 
     def test_private_model_overrides_still_enforce_url_and_model_validation(self) -> None:
         cases = (
-            ("SPARKCLAW_EMBEDDING_BASE_URL=https://user:password@models.example.com/v1\n", "without credentials"),
-            ("SPARKCLAW_EMBEDDING_BASE_URL=https://models.example.com/v1?token=test\n", "without credentials"),
+            ("SPARKCLAW_GUARD_BASE_URL=https://user:password@models.example.com/v1\n", "without credentials"),
+            ("SPARKCLAW_GUARD_BASE_URL=https://models.example.com/v1?token=test\n", "without credentials"),
             ("SPARKCLAW_SPEECH_BASE_URL=https://models.example.com/asr/v1\n", "must be the service root"),
             ("SPARKCLAW_OCR_MODEL=invalid model\n", "missing or invalid"),
         )
@@ -341,8 +340,8 @@ class RemoteComposeTest(unittest.TestCase):
                     private_profile = Path(directory) / "private.env"
                     lines = []
                     for line in REMOTE_PROFILE.read_text(encoding="utf-8").splitlines():
-                        if line.startswith("SPARKCLAW_EMBEDDING_BASE_URL="):
-                            line = f"SPARKCLAW_EMBEDDING_BASE_URL={url}"
+                        if line.startswith("SPARKCLAW_GUARD_BASE_URL="):
+                            line = f"SPARKCLAW_GUARD_BASE_URL={url}"
                         lines.append(line)
                     mode_profile.write_text("\n".join(lines) + "\n", encoding="utf-8")
                     private_profile.write_text(
@@ -401,7 +400,6 @@ class RemoteComposeTest(unittest.TestCase):
             "SPARKCLAW_DEPLOYMENT_PROFILE",
             "SPARKCLAW_FAST_BASE_URL",
             "SPARKCLAW_DEEP_BASE_URL",
-            "SPARKCLAW_EMBEDDING_BASE_URL",
             "SPARKCLAW_GUARD_BASE_URL",
             "SPARKCLAW_SPEECH_BASE_URL",
             "SPARKCLAW_SPEECH_ALLOWED_HOSTS",

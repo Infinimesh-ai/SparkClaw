@@ -85,6 +85,16 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 - DGX Spark model-serving guidance and benchmark evidence.
 - Open-source project files: license, contribution guide, security policy, support guide, code of conduct and GitHub templates.
 
+### Removed
+
+- The Embedding model lane (`sparkclaw-embedding`, port 8003) is retired.
+  Intent routing has used one direct Fast decision since the Qwen4 switch, so
+  nothing calls Embedding any more. The lane, its operations, the
+  `SPARKCLAW_EMBEDDING_*` settings, the Compose services, the resident-service
+  row and the WebChat Settings "Embed" row are removed. The Gateway and the
+  SparkX/WebChat client must be released together: an older client still reads
+  `model.embedding` from `/api/config`.
+
 ### Changed
 
 - Dependencies follow upstream within their current major versions: Go 1.27.4

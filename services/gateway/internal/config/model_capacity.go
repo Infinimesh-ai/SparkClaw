@@ -81,7 +81,7 @@ func rejectLegacyModelCapacity(raw []byte) error {
 	if _, exists := model["disable_thinking"]; exists {
 		return errors.New("model.disable_thinking is not allowed; the thinking switch comes from the selected capacity profile")
 	}
-	for _, lane := range []string{"fast", "deep", "embedding", "guard"} {
+	for _, lane := range []string{"fast", "deep", "guard"} {
 		var profile map[string]json.RawMessage
 		if rawProfile := model[lane]; len(rawProfile) > 0 {
 			if err := json.Unmarshal(rawProfile, &profile); err != nil {
@@ -155,10 +155,9 @@ func applySelectedModelCapacity(cfg *Config, configPath string) error {
 	cfg.Model.CapacityCatalog = catalogPath
 	cfg.Model.Mock = profile.Mock
 	resolved := map[modelcapacity.Lane]ModelProfile{
-		modelcapacity.LaneFast:      cfg.Model.Fast,
-		modelcapacity.LaneDeep:      cfg.Model.Deep,
-		modelcapacity.LaneEmbedding: cfg.Model.Embedding,
-		modelcapacity.LaneGuard:     cfg.Model.Guard,
+		modelcapacity.LaneFast:  cfg.Model.Fast,
+		modelcapacity.LaneDeep:  cfg.Model.Deep,
+		modelcapacity.LaneGuard: cfg.Model.Guard,
 	}
 	for lane, current := range resolved {
 		laneSpec := profile.Lanes[string(lane)]
@@ -174,8 +173,6 @@ func applySelectedModelCapacity(cfg *Config, configPath string) error {
 			cfg.Model.Fast = current
 		case modelcapacity.LaneDeep:
 			cfg.Model.Deep = current
-		case modelcapacity.LaneEmbedding:
-			cfg.Model.Embedding = current
 		case modelcapacity.LaneGuard:
 			cfg.Model.Guard = current
 		}

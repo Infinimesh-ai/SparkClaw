@@ -581,7 +581,7 @@ const owner = { id: "owner-preview", display_name: "张伟", email: OWNER_ADDRES
 const modelProfile = (name: string, model: string) => ({ name, base_url: "http://model.invalid/v1", model, capacity_physical_model: model, context_tokens: 131072, output_budgets: { default: 4096 } });
 const config = {
   gateway: { bind: "127.0.0.1", port: 18789, pairing_required: true, remote_access: "iscp", rate_limit: { enabled: true, requests_per_minute: 120, burst: 30 } },
-  model: { capacity_profile: "standard", mock: false, http_timeout_seconds: 120, fast: modelProfile("fast", "qwen3-8b"), deep: modelProfile("deep", "qwen3-32b"), embedding: modelProfile("embedding", "bge-m3"), guard: modelProfile("guard", "qwen3-guard") },
+  model: { capacity_profile: "standard", mock: false, http_timeout_seconds: 120, fast: modelProfile("fast", "qwen3-8b"), deep: modelProfile("deep", "qwen3-32b"), guard: modelProfile("guard", "qwen3-guard") },
   speech: { enabled: false, backend: "none", model: "", default_language: "auto", max_audio_seconds: 120, max_upload_bytes: 10_485_760, retain_audio: false },
   iscp_pairing: { enabled: true, ready: true, state: "ready", domain_id: "domain-preview", authority_host: "authority.invalid", expected_ticket_type: "client" },
   workspaces: { default_root: "/srv/sparkclaw/workspace", allowlist: ["/srv/sparkclaw/workspace"] },

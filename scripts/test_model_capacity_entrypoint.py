@@ -18,7 +18,6 @@ class ModelCapacityEntrypointTests(unittest.TestCase):
         self.assertEqual(MODULE.resolve_context_tokens(str(catalog), "sparkclaw-product-v1", "fast"), 262144)
         self.assertEqual(MODULE.resolve_context_tokens(str(catalog), "sparkclaw-product-v1", "deep"), 262144)
         self.assertEqual(MODULE.resolve_context_tokens(str(catalog), "dgx-spark-dual-light-v1", "deep"), 65536)
-        self.assertEqual(MODULE.resolve_context_tokens(str(catalog), "sparkclaw-product-v1", "embedding"), 8192)
         self.assertEqual(MODULE.resolve_context_tokens(str(catalog), "sparkclaw-product-v1", "guard"), 8192)
         self.assertEqual(MODULE.resolve_context_tokens(str(catalog), "sparkclaw-product-v1", "ocr"), 32768)
 
@@ -71,8 +70,8 @@ class ModelCapacityEntrypointTests(unittest.TestCase):
             self.assertNotIn("--quantization", MODULE.serving_args(qwen4))
             self.assertEqual(MODULE.speculative_method(qwen4), "")
             self.assertEqual(MODULE.serving_env(qwen4), {"VLLM_USE_RUST_FRONTEND": "1"})
-        embedding = MODULE.resolve_physical_model(catalog, "sparkclaw-product-qwen4-v1", "embedding")
-        self.assertEqual(MODULE.serving_args(embedding), [])
+        guard = MODULE.resolve_physical_model(catalog, "sparkclaw-product-qwen4-v1", "guard")
+        self.assertEqual(MODULE.serving_args(guard), [])
 
     def test_profile_flags_cannot_be_passed_twice(self) -> None:
         profile_args = ["--quantization", "modelopt", "--reasoning-parser", "qwen3"]

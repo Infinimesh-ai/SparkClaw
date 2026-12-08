@@ -798,7 +798,6 @@ export const en = {
       mode: "Mode",
       fast: "Fast",
       deep: "Deep",
-      embed: "Embed",
       guard: "Guard",
       runtimeBoundaries: "Runtime Boundaries",
       remote: "Remote",

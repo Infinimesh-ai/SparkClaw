@@ -9,11 +9,10 @@ import (
 type Lane string
 
 const (
-	LaneFast      Lane = "fast"
-	LaneDeep      Lane = "deep"
-	LaneEmbedding Lane = "embedding"
-	LaneGuard     Lane = "guard"
-	LaneOCR       Lane = "ocr"
+	LaneFast  Lane = "fast"
+	LaneDeep  Lane = "deep"
+	LaneGuard Lane = "guard"
+	LaneOCR   Lane = "ocr"
 	// LaneASR names the speech lane in model-call records and diagnostics.
 	// It is not a capacity-catalog lane: ASR is served outside the catalog.
 	LaneASR Lane = "asr"
@@ -34,8 +33,6 @@ type Operation string
 
 const (
 	OperationGuardModeration        Operation = "guard.moderation"
-	OperationIntentCatalogEmbedding Operation = "intent.catalog_embedding"
-	OperationIntentQueryEmbedding   Operation = "intent.query_embedding"
 	OperationIntentDecision         Operation = "intent.decision"
 	OperationIntentRequestSplit     Operation = "intent.request_split"
 	OperationIntentLocationExtract  Operation = "intent.location_extract"
@@ -68,8 +65,6 @@ type OperationSpec struct {
 
 var operationSpecs = []OperationSpec{
 	{Operation: OperationGuardModeration, OutputClass: OutputGuard, AllowedLanes: []Lane{LaneGuard}, Generates: true},
-	{Operation: OperationIntentCatalogEmbedding, AllowedLanes: []Lane{LaneEmbedding}},
-	{Operation: OperationIntentQueryEmbedding, AllowedLanes: []Lane{LaneEmbedding}},
 	{Operation: OperationIntentDecision, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationIntentRequestSplit, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationIntentLocationExtract, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
@@ -113,7 +108,7 @@ func Operations() []OperationSpec {
 }
 
 func Lanes() []Lane {
-	return []Lane{LaneFast, LaneDeep, LaneEmbedding, LaneGuard, LaneOCR}
+	return []Lane{LaneFast, LaneDeep, LaneGuard, LaneOCR}
 }
 
 func Classes() []OutputBudgetClass {

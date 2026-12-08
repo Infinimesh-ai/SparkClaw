@@ -234,12 +234,10 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_DEEP_BASE_URL", doc: "Deep lane model server base URL.", apply: envString(func(c *Config) *string { return &c.Model.Deep.BaseURL })},
 	{name: "SPARKCLAW_DEEP_MODEL", doc: "Deep lane model identifier sent to the server.", apply: envString(func(c *Config) *string { return &c.Model.Deep.Model })},
 	{name: "SPARKCLAW_DEEP_SERVED_NAME", doc: "Deep lane profile name used in traces and lane matching.", apply: envString(func(c *Config) *string { return &c.Model.Deep.Name })},
-	{name: "SPARKCLAW_EMBEDDING_BASE_URL", doc: "Embedding lane model server base URL.", apply: envString(func(c *Config) *string { return &c.Model.Embedding.BaseURL })},
-	{name: "SPARKCLAW_EMBEDDING_MODEL", doc: "Embedding lane model identifier.", apply: envString(func(c *Config) *string { return &c.Model.Embedding.Model })},
 	{name: "SPARKCLAW_GUARD_BASE_URL", doc: "Guard lane model server base URL.", apply: envString(func(c *Config) *string { return &c.Model.Guard.BaseURL })},
 	{name: "SPARKCLAW_GUARD_MODEL", doc: "Guard lane model identifier.", apply: envString(func(c *Config) *string { return &c.Model.Guard.Model })},
 	{name: "SPARKCLAW_MODEL_CAPACITY_PROFILE", doc: "Capacity profile selected from the catalog; sets mock routing and token budgets.", apply: envString(func(c *Config) *string { return &c.Model.CapacityProfile })},
-	{name: "OPENAI_API_KEY", doc: "Bearer token sent to the fast, deep, embedding, and guard model servers; leave empty for unauthenticated local servers.", apply: func(cfg *Config, value string) error {
+	{name: "OPENAI_API_KEY", doc: "Bearer token sent to the fast, deep, and guard model servers; leave empty for unauthenticated local servers.", apply: func(cfg *Config, value string) error {
 		cfg.Model.APIKey = strings.TrimSpace(value)
 		return nil
 	}},

@@ -19,7 +19,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
-// Route-only acceptance: calls real Fast/embedding models, never Info or business
+// Route-only acceptance: calls the real Fast model, never Info or business
 // tools. Keep repeated failures and held-out paraphrases as assertions, not just
 // calibration logs. Every session and file-store record belongs to a temp root.
 func TestRealSearchRoutingAcceptance(t *testing.T) {

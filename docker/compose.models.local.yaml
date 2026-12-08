@@ -135,34 +135,6 @@ services:
       retries: 20
       start_period: ${SPARKCLAW_MODEL_HEALTH_START_PERIOD:-3h}
 
-  sparkclaw-embedding:
-    <<: *vllm-common
-    environment:
-      <<: *vllm-environment
-      SPARKCLAW_MODEL_CAPACITY_LANE: embedding
-    command:
-      - ${SPARKCLAW_EMBEDDING_MODEL_ID:-Qwen/Qwen3-Embedding-0.6B}
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8003"
-      - --served-model-name
-      - ${SPARKCLAW_EMBEDDING_SERVED_NAME:-sparkclaw-embedding}
-      - --gpu-memory-utilization
-      - ${SPARKCLAW_EMBEDDING_GPU_MEMORY_UTILIZATION:-0.12}
-      - --kv-cache-memory-bytes
-      - ${SPARKCLAW_EMBEDDING_KV_CACHE_MEMORY_BYTES:-2G}
-      - --max-num-seqs
-      - ${SPARKCLAW_EMBEDDING_MAX_NUM_SEQS:-128}
-    ports:
-      - "127.0.0.1:8003:8003"
-    healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/v1/models', timeout=3).read()"]
-      interval: 30s
-      timeout: 5s
-      retries: 20
-      start_period: ${SPARKCLAW_MODEL_HEALTH_START_PERIOD:-3h}
-
   sparkclaw-guard:
     <<: *vllm-common
     environment:

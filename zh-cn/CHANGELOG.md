@@ -62,6 +62,14 @@
 - DGX Spark model-serving guidance 和 benchmark evidence。
 - 开源项目文件：license、contribution guide、security policy、support guide、code of conduct 和 GitHub templates。
 
+### Removed
+
+- Embedding 模型通道（`sparkclaw-embedding`，端口 8003）退役。切换 Qwen4 后意图路由
+  只用一次 Fast 直接决策，已经没有任何地方调用 Embedding。删除了该通道及其操作、
+  `SPARKCLAW_EMBEDDING_*` 配置、Compose 服务、常驻服务状态行和 WebChat 设置里的
+  “Embed”行。Gateway 和 SparkX/WebChat 客户端必须一起发布：旧客户端仍会从
+  `/api/config` 读取 `model.embedding`。
+
 ### Changed
 
 - 依赖在当前主版本内同步上游：Go 1.27.4（Go 1.25 已退出上游支持），并更新

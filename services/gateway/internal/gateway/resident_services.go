@@ -26,7 +26,6 @@ func (s *Server) residentServiceStatuses(ctx context.Context, speechStatus speec
 	ocr := s.tools.DocumentOCRReadiness()
 	services := []residentServiceStatus{
 		modelResidentService(modelcapacity.LaneFast, s.cfg.Model.Fast, s.cfg.Model, latest),
-		modelResidentService(modelcapacity.LaneEmbedding, s.cfg.Model.Embedding, s.cfg.Model, latest),
 		modelResidentService(modelcapacity.LaneGuard, s.cfg.Model.Guard, s.cfg.Model, latest),
 		{
 			Lane: string(modelcapacity.LaneASR), Backend: firstNonEmpty(s.cfg.Speech.Backend, speechStatus.Backend),

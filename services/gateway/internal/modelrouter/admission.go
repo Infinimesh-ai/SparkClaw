@@ -18,9 +18,8 @@ import (
 )
 
 const (
-	maxModelResponseBytes   = 8 << 20
-	maxTokenizerReplyBytes  = 1 << 20
-	maxEmbeddingBatchInputs = 64
+	maxModelResponseBytes  = 8 << 20
+	maxTokenizerReplyBytes = 1 << 20
 )
 
 type InputTooLongError struct {
@@ -152,33 +151,8 @@ func (r Router) admitChat(ctx context.Context, profile config.ModelProfile, oper
 	return outputBudget, nil
 }
 
-func (r Router) admitEmbedding(ctx context.Context, profile config.ModelProfile, operation modelcapacity.Operation, inputs []string) error {
-	lane, _, err := r.laneAndBudget(profile, operation)
-	if err != nil {
-		return err
-	}
-	for _, input := range inputs {
-		upper := conservativeTextTokens(input) + 8
-		if upper <= profile.ContextTokens {
-			continue
-		}
-		if r.cfg.Model.Mock {
-			return &InputTooLongError{Operation: operation, Lane: lane, InputTokens: upper, InputBudget: profile.ContextTokens}
-		}
-		exact, countErr := r.countTextTokens(ctx, profile, input)
-		if countErr != nil {
-			return fmt.Errorf("count %s input on lane %s: %w", operation, lane, countErr)
-		}
-		if exact > profile.ContextTokens {
-			return &InputTooLongError{Operation: operation, Lane: lane, InputTokens: exact, InputBudget: profile.ContextTokens, Exact: true}
-		}
-	}
-	return nil
-}
-
 // AdmitOwnerQuestion proves the unchanged owner text against the mandatory
-// Guard request without dispatching it. Routing no longer calls Embedding, so
-// its window does not limit the question.
+// Guard request without dispatching it.
 func (r Router) AdmitOwnerQuestion(ctx context.Context, question string) error {
 	_, err := r.admitChat(ctx, r.cfg.Model.Guard, modelcapacity.OperationGuardModeration, guardSystemPrompt, question, ChatOptions{}, 0)
 	return err

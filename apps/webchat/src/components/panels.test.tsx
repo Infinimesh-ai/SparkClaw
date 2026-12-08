@@ -14,7 +14,6 @@ const settingsConfig = {
     mock: true,
     fast: { name: "fast", model: "fast", base_url: "", capacity_physical_model: "mock-chat", context_tokens: 8192, output_budgets: {} },
     deep: { name: "deep", model: "deep", base_url: "", capacity_physical_model: "mock-chat", context_tokens: 8192, output_budgets: {} },
-    embedding: { name: "embedding", model: "embedding", base_url: "", capacity_physical_model: "mock-embedding", context_tokens: 8192, output_budgets: {} },
     guard: { name: "guard", model: "guard", base_url: "", capacity_physical_model: "mock-guard", context_tokens: 8192, output_budgets: {} }
   },
   gateway: { bind: "127.0.0.1", port: 18789, remote_access: "disabled", rate_limit: { enabled: false, requests_per_minute: 0, burst: 0 } },
@@ -35,7 +34,6 @@ describe("StatusPanel resident services", () => {
       speech: { enabled: true, ready: true, state: "ready", backend: "openai-http", model: "asr" },
       resident_services: [
         { lane: "fast", backend: "openai-http", model: "fast-model", readiness: "configured", last_call_status: "completed" },
-        { lane: "embedding", backend: "openai-http", model: "embedding-model", readiness: "configured" },
         { lane: "guard", backend: "openai-http", model: "guard-model", readiness: "configured", last_call_status: "failed" },
         { lane: "asr", backend: "openai-http", model: "asr-model", readiness: "ready", last_call_status: "completed" },
         { lane: "ocr", backend: "openai-http", model: "ocr-model", readiness: "disabled" }
@@ -45,7 +43,7 @@ describe("StatusPanel resident services", () => {
       <StatusPanel ready={ready} modelCalls={[]} auditEvents={[]} text={dictionaries.en} />
     );
     expect(markup).toContain(dictionaries.en.status.residentServices);
-    for (const value of ["fast-model", "embedding-model", "guard-model", "asr-model", "ocr-model"]) {
+    for (const value of ["fast-model", "guard-model", "asr-model", "ocr-model"]) {
       expect(markup).toContain(value);
     }
     expect(markup).toContain(`${dictionaries.en.status.lastCall}: completed`);

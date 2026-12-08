@@ -1,12 +1,9 @@
 package modelrouter
 
 import (
-	"bytes"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,66 +12,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/executionevidence"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 )
-
-func TestModelCaptureCorrelatesEveryEmbeddingBatch(t *testing.T) {
-	fixture := newModelCaptureFixture(t, executionevidence.Options{})
-	actual := make(chan []byte, 2)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		actual <- raw
-		var body struct {
-			Input []string `json:"input"`
-		}
-		if err := json.Unmarshal(raw, &body); err != nil {
-			t.Error(err)
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		vectors := make([]map[string]any, len(body.Input))
-		for i, input := range body.Input {
-			value, _ := strconv.Atoi(input)
-			vectors[i] = map[string]any{"index": i, "embedding": []float64{float64(value)}}
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": vectors})
-	}))
-	defer server.Close()
-	cfg := configtest.MustLoadDefault()
-	cfg.Model.Mock = false
-	cfg.Model.Embedding.BaseURL = server.URL
-	inputs := make([]string, 65)
-	for i := range inputs {
-		inputs[i] = strconv.Itoa(i)
-	}
-	result, err := New(cfg).Embed(fixture.ctx, modelcapacity.OperationIntentCatalogEmbedding, inputs)
-	if err != nil || len(result.Vectors) != 65 || result.Vectors[64][0] != 64 || result.CaptureID == "" {
-		t.Fatalf("embedding result changed: %#v %v", result, err)
-	}
-	manifest := fixture.finish(t, "completed")
-	requests := 0
-	for _, payload := range manifest.Payloads {
-		if payload.Kind == "model_request" {
-			requests++
-			if !bytes.Equal(fixture.bytes(t, payload), <-actual) {
-				t.Fatal("captured embedding batch differs from HTTP body")
-			}
-		}
-	}
-	if requests != 2 {
-		t.Fatalf("captured %d batches, want 2", requests)
-	}
-	var attempts []int
-	for _, event := range fixture.events(t) {
-		if event.Kind == "model.http.dispatched" {
-			if event.CallID != result.CaptureID {
-				t.Fatal("embedding batch lost its parent invocation")
-			}
-			attempts = append(attempts, event.Attempt)
-		}
-	}
-	if !slices.Equal(attempts, []int{1, 2}) {
-		t.Fatalf("dispatch order missing: %v", attempts)
-	}
-}
 
 func TestModelCaptureMalformedProviderOutputMarksGapWithoutResend(t *testing.T) {
 	fixture := newModelCaptureFixture(t, executionevidence.Options{})

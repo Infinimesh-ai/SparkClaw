@@ -800,7 +800,6 @@ export const zh = {
       mode: "模式",
       fast: "Fast",
       deep: "Deep",
-      embed: "Embed",
       guard: "Guard",
       runtimeBoundaries: "运行边界",
       remote: "远程",

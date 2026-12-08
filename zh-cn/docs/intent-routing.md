@@ -230,7 +230,7 @@ Catalog 只允许该 `publish` operation 的 query 为空；普通对话 `answer
 ## 失败与降级
 
 - 拆分调用使用 `split_timeout_ms`（15000 ms），决策调用使用 `decision_timeout_ms`（10000 ms），两者都在 `routing_timeout_ms`（45000 ms）和执行总时限之内。拆分的逐字检查把中文弯引号与 ASCII `"` 视为同一字符，并从原文取片段。
-- 决策失败或输出无效时阻止路由并回复“模型暂时不可用”。路由不再使用 Embedding；Embedding 服务在确认可退役前继续部署，仅用于回滚。
+- 决策失败或输出无效时阻止路由并回复“模型暂时不可用”。没有 Embedding 兜底；Embedding lane 已于 2026-12-08 退役。
 - `clarify`、`blocked` 和 `unmatched` 都是终态，不回退到关键词路由或通用循环。签名选择是重新校验的新请求，不恢复旧执行。
 - 纯交付不依赖决策调用，但仍检查资源可读、来源、治理、交付健康及权限；上传、选择或交付 unknown 不授权新 ID 或重放。
 

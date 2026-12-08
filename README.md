@@ -4,7 +4,7 @@
 
 **Reliable personal agent runtime with explicit local and remote model deployments.**
 
-SparkClaw turns local models into a bounded, auditable personal workflow system. It is designed for a single owner on a local AI workstation, with local-first data handling, explicit tool contracts, approval-gated risky actions, traces, artifacts and repeatable evals. The current local-model shape uses one responsive `fast` MoE chat model, plus resident embedding and guard endpoints. The `deep` model is temporarily excluded from the default product runtime.
+SparkClaw turns local models into a bounded, auditable personal workflow system. It is designed for a single owner on a local AI workstation, with local-first data handling, explicit tool contracts, approval-gated risky actions, traces, artifacts and repeatable evals. The current local-model shape uses one responsive `fast` MoE chat model, plus a resident guard endpoint. The `deep` model is temporarily excluded from the default product runtime.
 
 WebChat and the SparkX desktop are supported workbenches. WebChat keeps history and files on the deployment host; desktop keeps them on its own host. Both use the execution service, while mail remains backend-authoritative. See the [implementation record](docs/workbench-convergence-implementation.md) and [matched release guide](docs/workbench-release.md) for verification and fresh-storage requirements.
 
@@ -26,8 +26,8 @@ with:
 Implemented and validated:
 
 - Go Gateway API with health, readiness, direct chat, sessions, messages, events, tools, approvals, memories, traces, artifacts, eval reports, feedback, client pairing, token auth and rate limiting.
-- Agent Runtime with a Catalog-derived semantic graph, full-candidate embedding and Fast/Tree score fusion, deterministic Top-2 and one-leaf Workflow dispatch, grounded execution, repair, and trace snapshots.
-- Shared `sparkclaw-product-v1` capacity contract for Local and Remote, with one Local `fast` chat process plus embedding, guard, Qwen3-ASR, and OvisOCR2; logical Deep routes to the same Fast endpoint. Local 262K physical-model qualification remains follow-up work.
+- Agent Runtime with a Catalog-derived semantic graph, one direct Fast intent decision over all eligible candidates, one-leaf Workflow dispatch, grounded execution, repair, and trace snapshots.
+- Shared `sparkclaw-product-v1` capacity contract for Local and Remote, with one Local `fast` chat process plus guard, Qwen3-ASR, and OvisOCR2; logical Deep routes to the same Fast endpoint. Local 262K physical-model qualification remains follow-up work.
 - ToolHub with JSON-schema-validated tools for files, memory, browser access, sandbox shell, code patching, notification and approvals.
 - Approval-first policy for reversible and dangerous actions such as file deletion, shell execution, patch application and sensitive memory writes.
 - File, browser and external adapter observations are treated as untrusted data and are summarized before being used for answers.
@@ -36,12 +36,12 @@ Implemented and validated:
 - React/Vite WebChat workbench with chat, tool timeline, approval inbox, memory editor, trace viewer, eval/status/settings panels and model telemetry.
 - Two explicit product deployments: full-local models on NVIDIA GB10 and full-remote public model endpoints, both with PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat.
 - The JingSi→SparkClaw Runtime JSON/HTTP v1 provider is implemented behind an explicit loopback-only, dedicated bearer configuration. It persists request-key bindings and irreversible negative fences before execution, exposes submit/lookup/status/cancel/event-page actions, recovers unfinished records, and dispatches accepted work into the existing Agent Runtime with request-scoped tool and budget narrowing. `return_nowhere` performs no endpoint lookup, while bounded IMMS Memory Context is persisted and supplied as data only after intent and capability admission. The repository still reads the central decision 0007 Schema/binding/fixtures directly.
-- DGX Spark validation on NVIDIA GB10 with PostgreSQL 18/pgvector, MinIO, sandbox-runner and vLLM fast/deep/embedding endpoints. The current Fast + Embedding calibration passes 15/15 labeled intents. On 2026-08-24, the restored vLLM-managed NVFP4 path passed all 47 real-model golden cases with no mock calls or model errors.
+- DGX Spark validation on NVIDIA GB10 with PostgreSQL 18/pgvector, MinIO, sandbox-runner and vLLM fast/deep endpoints. On 2026-08-24, the restored vLLM-managed NVFP4 path passed all 47 real-model golden cases with no mock calls or model errors.
 
 Known operating boundary:
 
 - On the validated GB10 machine, full 128K-context fast and deep chat lanes with MTP enabled should be treated as mutually exclusive unless context, MTP or GPU memory utilization is reduced and re-measured.
-- Both product modes select `sparkclaw-product-v1`: Fast and logical Deep share a 262K context contract and the Remote output budgets; embedding, guard, and OCR use 8K, 8K, and 32K contracts. Local serving must satisfy that contract rather than silently selecting a smaller profile. The historical `dual-light-v1` measurements remain benchmark evidence, not a product mode.
+- Both product modes select `sparkclaw-product-v1`: Fast and logical Deep share a 262K context contract and the Remote output budgets; guard and OCR use 8K and 32K contracts. Local serving must satisfy that contract rather than silently selecting a smaller profile. The historical `dual-light-v1` measurements remain benchmark evidence, not a product mode.
 - Gateway still records its logical fast/deep Workflow choice, but both chat profiles resolve to `sparkclaw-fast` in the current deployment configuration. No `sparkclaw-deep` model process is started.
 - Workflow capabilities are the only execution path; see the [Workflow capability matrix](docs/workflow-capabilities.md) for the current capability surface.
 - A development-host gate now runs PostgreSQL 18, real IMMS/SparkClaw/JingSi services and a real JingSi-Node process independently through Task Intake, Memory Context, successful Runtime result, IMMS Observation and origin notification/ACK. Production service credentials, power-loss/backup recovery, real networking and GB10 physical validation remain pending.
@@ -65,7 +65,7 @@ curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
   https://raw.githubusercontent.com/Infinimesh-ai/SparkClaw/refs/heads/main/install-remote.sh | bash
 ```
 
-The five public Fast, Embedding, Guard, ASR, and OCR endpoints are versioned in
+The four public Fast, Guard, ASR, and OCR endpoints are versioned in
 `docker/env/sparkclaw.remote.env`; the shared capacity and business contract is
 versioned in `docker/env/sparkclaw.product.env`, and Fast also serves the logical Deep lane. The
 interactive setup accepts an empty model API key when the endpoints do not
@@ -83,7 +83,7 @@ The website may mirror the repository's top-level `install.sh` and replace the
 URL above. The bootstrap installs or safely fast-forwards the repository under
 `$HOME/SparkClaw`, then reconnects stdin to the terminal so the Hugging Face
 token can be entered without echo. The deployment requires Linux/ARM64 and
-NVIDIA GB10, downloads Fast, embedding, guard, ASR, and OCR, then builds and
+NVIDIA GB10, downloads Fast, guard, ASR, and OCR, then builds and
 starts PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat. Later runs
 reuse the model cache.
 
@@ -180,7 +180,7 @@ npm run deploy:local
 npm run start:local
 ```
 
-The local entrypoint owns Fast, embedding, guard, ASR, and OCR as one model
+The local entrypoint owns Fast, guard, ASR, and OCR as one model
 group, maps both logical chat profiles to `sparkclaw-fast`, and starts the five
 application services including Gotenberg. The model helper commands below are
 only for targeted model controls and benchmarks, not additional product modes.
@@ -194,7 +194,6 @@ scripts/serve_models_compose.sh fast
 scripts/serve_models_compose.sh deep
 scripts/serve_models_compose.sh dual-light
 scripts/serve_models_compose.sh dual-light-chat
-scripts/serve_models_compose.sh embedding
 ```
 
 Default served lanes:
@@ -203,9 +202,8 @@ Default served lanes:
 |---|---|---:|---|
 | fast | `sparkclaw-fast` | 8001 | `nvidia/Qwen3.6-35B-A3B-NVFP4` |
 | deep | `sparkclaw-deep` | 8002 | `nvidia/Qwen3.6-35B-A3B-NVFP4` |
-| embedding | `sparkclaw-embedding` | 8003 | `Qwen/Qwen3-Embedding-0.6B` |
 
-The current single-machine product profile is intentionally conservative: only `fast` serves chat, both logical chat profiles use that NVFP4 endpoint, MTP is off, and embedding and guard use small explicit KV budgets. The dedicated vLLM 0.24.0 chat image interprets the checkpoint's quantization metadata and owns activation and kernel selection; SparkClaw supplies no quantization override. Deep and dual-light commands remain available for targeted controls but no longer load an FP8 chat checkpoint.
+The current single-machine product profile is intentionally conservative: only `fast` serves chat, both logical chat profiles use that NVFP4 endpoint, MTP is off, and guard uses a small explicit KV budget. The Embedding lane (`sparkclaw-embedding`, port 8003) was retired on 2026-12-08; intent routing uses the direct Fast decision. The dedicated vLLM 0.24.0 chat image interprets the checkpoint's quantization metadata and owns activation and kernel selection; SparkClaw supplies no quantization override. Deep and dual-light commands remain available for targeted controls but no longer load an FP8 chat checkpoint.
 
 Loading strategy lives in [docs/model-loading.md](docs/model-loading.md). Benchmark evidence, endpoint snapshots and operating notes live in [benchmarks/model_baseline.md](benchmarks/model_baseline.md).
 

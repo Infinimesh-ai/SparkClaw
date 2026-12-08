@@ -168,7 +168,6 @@ class LocalComposeTest(unittest.TestCase):
         model_up = next(call for call in docker_calls if "up" in call and "sparkclaw-fast" in call)
         for service in (
             "sparkclaw-fast",
-            "sparkclaw-embedding",
             "sparkclaw-guard",
             "sparkclaw-asr",
             "sparkclaw-ocr",
@@ -310,7 +309,6 @@ class LocalComposeTest(unittest.TestCase):
         self.assertEqual(product_values["SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES"], "0")
         self.assertEqual(values["SPARKCLAW_FAST_BASE_URL"], "http://sparkclaw-fast:8001/v1")
         self.assertEqual(values["SPARKCLAW_DEEP_BASE_URL"], "http://sparkclaw-fast:8001/v1")
-        self.assertEqual(values["SPARKCLAW_EMBEDDING_BASE_URL"], "http://sparkclaw-embedding:8003/v1")
         self.assertEqual(values["SPARKCLAW_GUARD_BASE_URL"], "http://sparkclaw-guard:8005/v1")
         self.assertEqual(values["SPARKCLAW_SPEECH_BASE_URL"], "http://sparkclaw-asr:8006")
         self.assertEqual(values["SPARKCLAW_OCR_BASE_URL"], "http://sparkclaw-ocr:8007/v1")
@@ -384,7 +382,6 @@ class LocalComposeTest(unittest.TestCase):
         for service in (
             "sparkclaw-fast",
             "sparkclaw-deep",
-            "sparkclaw-embedding",
             "sparkclaw-guard",
             "sparkclaw-asr",
             "sparkclaw-ocr",
@@ -418,16 +415,14 @@ class LocalComposeTest(unittest.TestCase):
                 "--tool-call-parser",
             ):
                 self.assertNotIn(argument, command)
-        embedding_command = config["services"]["sparkclaw-embedding"]["command"]
-        embedding_kv_index = embedding_command.index("--kv-cache-memory-bytes")
-        self.assertEqual(embedding_command[embedding_kv_index + 1], "2G")
+        self.assertNotIn("sparkclaw-embedding", config["services"])
 
     def test_shared_capacity_contract_uses_remote_context_and_output_budgets(self) -> None:
         catalog = json.loads((ROOT / "configs" / "model.profiles.json").read_text(encoding="utf-8"))
         profile = catalog["profiles"]["sparkclaw-product-v1"]
 
         self.assertEqual(profile["physical_models"]["product-fast"]["context_tokens"], 262144)
-        self.assertEqual(profile["physical_models"]["product-embedding"]["context_tokens"], 8192)
+        self.assertNotIn("embedding", profile["lanes"])
         self.assertEqual(profile["physical_models"]["product-guard"]["context_tokens"], 8192)
         self.assertEqual(profile["physical_models"]["product-ocr"]["context_tokens"], 32768)
         self.assertEqual(

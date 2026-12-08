@@ -172,7 +172,6 @@ class DeployRemoteTest(unittest.TestCase):
             "SPARKCLAW_DEPLOYMENT_PROFILE",
             "SPARKCLAW_MODEL_CAPACITY_PROFILE",
             "SPARKCLAW_FAST_BASE_URL",
-            "SPARKCLAW_EMBEDDING_BASE_URL",
             "SPARKCLAW_GUARD_BASE_URL",
             "SPARKCLAW_SPEECH_BASE_URL",
             "SPARKCLAW_OCR_BASE_URL",

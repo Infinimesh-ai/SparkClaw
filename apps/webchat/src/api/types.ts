@@ -315,7 +315,7 @@ export type ReadyStatus = {
 };
 
 export type ResidentServiceStatus = {
-  lane: "fast" | "embedding" | "guard" | "asr" | "ocr" | string;
+  lane: "fast" | "guard" | "asr" | "ocr" | string;
   backend: string;
   model: string;
   readiness: string;
@@ -701,7 +701,6 @@ export type PublicConfig = {
     disable_thinking?: boolean;
     fast: PublicModelProfile;
     deep: PublicModelProfile;
-    embedding: PublicModelProfile;
     guard: PublicModelProfile;
   };
   speech: {

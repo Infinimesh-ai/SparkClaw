@@ -180,8 +180,8 @@ Follow the [Engineering baseline](engineering-baseline.md) for all work and the
 
 ## Capability And Workflow Changes
 
-The current natural-language path is semantic graph -> embedding and Fast/Tree
-scores for every eligible candidate -> weighted fusion -> Top-2 decision ->
+The current natural-language path is semantic graph -> one direct Fast decision
+over the eligible candidates (route / clarify / no_route) -> grounding ->
 deterministic route assembly. Do not add keyword fallback, a second capability
 map, or a model-owned `RouteDecision`. See [Intent routing](intent-routing.md).
 
@@ -290,8 +290,9 @@ invariant requires it. The exact policy, lifecycle, and test commands are in
 ## Models And Prompts
 
 - Gateway selects model lanes; prompts do not self-route.
-- Semantic routing weights and thresholds are an embedded calibration artifact.
-  Change them only with labeled calibration/holdout evidence.
+- Semantic routing has no weights or thresholds; its calibration artifact carries
+  only the revision and call timeouts. Change routing prompts or variants only
+  with labeled routing-corpus evidence.
 - Prompt changes need malformed-output, repair, injection, multilingual, and
   ambiguity coverage appropriate to their contract.
 - Do not claim model quality from a smoke call. Record repeatable measurements

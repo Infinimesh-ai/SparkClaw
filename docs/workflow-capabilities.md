@@ -10,11 +10,10 @@ available.
 ## Shared Execution Contract
 
 - Every natural-language owner question enters the same semantic graph through
-  asymmetric channels. Embedding receives only that question. Fast/Tree receives
-  the same question plus bounded typed context and scores candidates without
-  rewriting the request or selecting resources. Candidate-neutral grounding,
-  weighted fusion, and the final Top-2 decision select at most one
-  Catalog-validated leaf.
+  one direct Fast decision. Fast receives the question plus bounded typed context
+  and routes to one eligible candidate, asks to clarify between two, or returns
+  `no_route`, without rewriting the request or selecting resources. Grounding
+  then admits at most one Catalog-validated leaf.
 - Each Workflow profile selects its execution lane. Document read/edit model
   calls currently use Fast; other profiles retain the Deep default.
 - Conversation context, attachments, ToolResult messages, observation ordering,
@@ -80,7 +79,7 @@ is passed to Info without a model rewrite.
 `TestCanonicalizeWebSearchQueryKeepsRequestedTimeScope` covers query normalization.
 `TestBrowserSearchWorkflowUsesCanonicalQueryInsteadOfModelRewrite` checks the
 persisted route, tool arguments, test Info HTTP request and file-store cold reopen.
-For opt-in real Fast/embedding acceptance, supply the model configuration through
+For opt-in real Fast acceptance, supply the model configuration through
 the normal environment and run from `services/gateway`:
 
 ```sh
@@ -89,7 +88,7 @@ SPARKCLAW_RUN_REAL_SEARCH_ACCEPTANCE=1 go test ./internal/agent \
 ```
 
 The real test checks positive, negative, repeated and held-out requests using
-isolated file storage. A wrong route, unhealthy scoring channel or changed query
+isolated file storage. A wrong route, unavailable routing model or changed query
 fails the test. It calls no live Info search or business tools; route acceptance
 does not establish final-answer quality or deployment status.
 

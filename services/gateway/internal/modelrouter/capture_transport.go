@@ -86,7 +86,7 @@ func isEventStream(resp *http.Response) bool {
 // Keep only the provider operation: arbitrary deployment/path prefixes may
 // contain private routing data or credentials just like URL query parameters.
 func captureEndpointPath(path string) string {
-	for _, suffix := range []string{"/chat/completions", "/embeddings", "/tokenize"} {
+	for _, suffix := range []string{"/chat/completions", "/tokenize"} {
 		if strings.HasSuffix(path, suffix) {
 			return suffix
 		}

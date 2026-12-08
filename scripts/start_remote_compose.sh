@@ -116,7 +116,7 @@ services=(postgres sandbox-runner gotenberg gateway webchat)
 
 if [[ "$MODE" == "check" ]]; then
   "${docker_cmd[@]}" "${compose_args[@]}" config --quiet
-  echo "SparkClaw remote configuration valid: five public model endpoints plus five application services; Browser Bridge ready"
+  echo "SparkClaw remote configuration valid: four public model endpoints plus five application services; Browser Bridge ready"
   exit 0
 fi
 
@@ -131,7 +131,6 @@ local_model_args=(
 local_model_services=(
   sparkclaw-fast
   sparkclaw-deep
-  sparkclaw-embedding
   sparkclaw-guard
   sparkclaw-asr
   sparkclaw-ocr

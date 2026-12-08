@@ -225,25 +225,6 @@ def benchmark_chat(lane, base_url, model, scenarios, repeats, timeout):
     return results
 
 
-def check_embedding(base_url, model, timeout):
-    if not base_url or not model:
-        return {"status": "skipped", "reason": "embedding endpoint or model is not configured"}
-    started = time.perf_counter()
-    decoded = request_json("POST", base_url.rstrip("/") + "/embeddings", {
-        "model": model,
-        "input": ["SparkClaw DGX Spark local agent runtime benchmark"],
-    }, timeout=timeout)
-    completed = time.perf_counter()
-    vector = decoded.get("data", [{}])[0].get("embedding", [])
-    return {
-        "status": "passed" if vector else "failed",
-        "model": model,
-        "latency_ms": round((completed - started) * 1000, 1),
-        "dimensions": len(vector),
-        "usage": decoded.get("usage") or {},
-    }
-
-
 def summarize(results):
     grouped = {}
     for item in results:
@@ -287,7 +268,6 @@ def main():
     parser.add_argument("--timeout", type=int, default=int(env("SPARKCLAW_BENCH_TIMEOUT", "180")))
     parser.add_argument("--output", default=env("SPARKCLAW_BENCH_OUTPUT", "data/eval/model-benchmark-report.json"))
     parser.add_argument("--append-markdown", default="")
-    parser.add_argument("--skip-aux-checks", action="store_true")
     args = parser.parse_args()
 
     lanes = [x.strip() for x in args.lanes.split(",") if x.strip()]
@@ -339,18 +319,8 @@ def main():
         },
         "summary": summarize(results),
         "results": results,
-        "endpoint_checks": {"embedding": None},
         "errors": errors,
     }
-    if args.skip_aux_checks:
-        report["endpoint_checks"]["embedding"] = {"status": "skipped", "reason": "auxiliary endpoint checks disabled"}
-    else:
-        try:
-            embedding_model = env("SPARKCLAW_EMBEDDING_MODEL", env("SPARKCLAW_EMBEDDING_SERVED_NAME", "sparkclaw-embedding"))
-            report["endpoint_checks"]["embedding"] = check_embedding(env("SPARKCLAW_EMBEDDING_BASE_URL", "http://127.0.0.1:8003/v1"), embedding_model, args.timeout)
-        except Exception as err:
-            report["endpoint_checks"]["embedding"] = {"status": "failed", "error": str(err)}
-
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
@@ -361,7 +331,6 @@ def main():
         "output": args.output,
         "summary_rows": len(report["summary"]),
         "errors": report["errors"],
-        "endpoint_checks": report["endpoint_checks"],
     }, indent=2))
     if errors:
         raise SystemExit(1)

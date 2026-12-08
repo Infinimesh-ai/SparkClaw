@@ -193,7 +193,7 @@ func modelConfigWarnings(model ModelConfig) []string {
 		name    string
 		profile ModelProfile
 	}{
-		{"fast", model.Fast}, {"deep", model.Deep}, {"embedding", model.Embedding}, {"guard", model.Guard},
+		{"fast", model.Fast}, {"deep", model.Deep}, {"guard", model.Guard},
 	} {
 		endpoint, err := url.Parse(strings.TrimSpace(lane.profile.BaseURL))
 		if err != nil || endpoint.Host == "" || isLocalHTTPHost(endpoint.Hostname()) {

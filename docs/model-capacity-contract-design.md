@@ -26,7 +26,7 @@ the same boundaries without changing the fixed history selection counts.
 | Effective input | `context_tokens - output_class_budget`; no duplicate profile input ceiling or profile-wide output ceiling |
 | Invalid configuration | Missing, zero, negative, unknown, incomplete, or illegally related capacity fails selected-profile loading |
 | Capacity fallback | Never repair capacity with Go defaults, legacy constants, environment defaults, provider defaults, or another class |
-| Owner question | Check the unchanged text against Guard; reject before history, routing, Workflow, or tools when it cannot be admitted. Since the 2026-12 direct intent decision, routing no longer calls Embedding and its window no longer limits the question |
+| Owner question | Check the unchanged text against Guard; reject before history, routing, Workflow, or tools when it cannot be admitted. The Embedding lane was retired on 2026-12-08, so no embedding window limits the question |
 | Semantic compression | Agent decides `full -> compact -> drop`; Router never truncates or rewrites prompt content |
 | Final boundary | Router counts the complete rendered request and rejects it before provider dispatch when it cannot fit |
 | Output completion | Preserve `finish_reason`; `length` is incomplete and cannot complete a run |
@@ -38,7 +38,7 @@ the same boundaries without changing the fixed history selection counts.
 
 This design applies to Fast and Deep chat, the intent decision, Workflow
 model steps, operation selection, conversation and final answers, direct chat,
-Guard, Embedding, and Fast image-understanding requests. A model-backed adapter
+Guard, and Fast image-understanding requests. A model-backed adapter
 outside Model Router, such as OCR, may consume the same selected capacity
 catalog while retaining its own transport and media limits.
 
@@ -219,8 +219,7 @@ the final check after every call option is known; configuration lookup and
 budget arithmetic are immutable and cheap, while actual input must be counted
 for each distinct prompt.
 
-Embedding admission checks each input sequence against its physical window;
-batch token totals are not treated as one sequence length. Multimodal adapters
+Multimodal adapters
 must supply a model-specific conservative image-token contribution after their
 existing image preprocessing. Raw Base64 request bytes are not image tokens.
 
@@ -234,7 +233,8 @@ After Message Plane normalization and persistence of the inbound message/run
 boundary, but before history acquisition, Guard, routing, Workflow,
 resume execution, or tools, Runtime checks the unchanged owner-authored text
 against Guard. (Before the direct intent decision it was also checked against
-the Embedding window; routing no longer calls Embedding.)
+the Embedding window; that check and the Embedding lane were removed on
+2026-12-08.)
 
 ```text
 guard_count(guard_system_prompt, owner_question)
@@ -287,7 +287,7 @@ semantic degradation fails before dispatch.
 
 The Router API receives a typed operation and transport options. Numeric output
 budgets are absent from caller options. Direct chat, image chat, stream calls,
-Guard, and Embedding use the same final boundary rather than bypass entry
+and Guard use the same final boundary rather than bypass entry
 points.
 
 Implicit Fast-to-Deep fallback is removed. It changes lane semantics, capacity,
@@ -331,14 +331,14 @@ belong in the model-capacity profile.
 - Add adversarial English, Chinese, code, UUID, JSON, hash, Base64-like, and
   high-entropy counting fixtures.
 - Introduce conservative and exact counting paths.
-- Add the independent Guard and Embedding owner-question checks before history
-  or execution work.
+- Add the independent Guard owner-question check before history or execution
+  work. (The Embedding check added here was removed with the lane on 2026-12-08.)
 
 ### Implemented: Router boundary and completion
 
 - Require a typed operation at every model call site.
 - Resolve and send the selected lane's class budget.
-- Apply final admission to chat, stream, image, Guard, and Embedding paths.
+- Apply final admission to chat, stream, image, and Guard paths.
 - Preserve finish reasons and bound transport response bytes.
 - Remove implicit cross-lane fallback and caller-selected numeric budgets.
 

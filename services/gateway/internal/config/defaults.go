@@ -40,11 +40,6 @@ func Default() Config {
 				BaseURL: "http://127.0.0.1:8002/v1",
 				Model:   "nvidia/Qwen3.6-35B-A3B-NVFP4",
 			},
-			Embedding: ModelProfile{
-				Name:    "sparkclaw-embedding",
-				BaseURL: "http://127.0.0.1:8003/v1",
-				Model:   "Qwen/Qwen3-Embedding-0.6B",
-			},
 			Guard: ModelProfile{
 				Name:    "sparkclaw-guard",
 				BaseURL: "http://127.0.0.1:8005/v1",

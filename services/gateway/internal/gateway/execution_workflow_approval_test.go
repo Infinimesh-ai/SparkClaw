@@ -45,7 +45,7 @@ func TestExecutionRealDocumentWorkflowWaitsForInstalledClientApproval(t *testing
 			cfg := testConfig(root)
 			cfg.Model.Mock = false
 			cfg.Model.Fast.BaseURL, cfg.Model.Deep.BaseURL = model.URL, model.URL
-			cfg.Model.Embedding.BaseURL, cfg.Model.Guard.BaseURL = model.URL, model.URL
+			cfg.Model.Guard.BaseURL = model.URL
 			cfg.Gateway.PairingRequired = true
 			cfg.Gateway.DeploymentID = "execution-real-workflow-approval"
 			cfg.Security.ApprovalRequiredTools = append(cfg.Security.ApprovalRequiredTools, "text.replace_text")
@@ -265,19 +265,6 @@ func executionDocumentApprovalModel(t *testing.T) (*httptest.Server, *executionA
 		// The expanded semantic catalog can require exact prompt token admission.
 		if r.URL.Path == "/tokenize" {
 			_ = json.NewEncoder(w).Encode(map[string]int{"count": 1000})
-			return
-		}
-		if r.URL.Path == "/embeddings" {
-			data := []map[string]any{}
-			for index, input := range request.Input {
-				vector := []float32{0, 1}
-				lower := strings.ToLower(input)
-				if (strings.Contains(lower, "notes.md") || strings.Contains(lower, "attached document")) && strings.Contains(lower, "replace") {
-					vector = []float32{1, 0}
-				}
-				data = append(data, map[string]any{"index": index, "embedding": vector})
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 			return
 		}
 		prompt := ""

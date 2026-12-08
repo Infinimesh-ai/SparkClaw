@@ -100,7 +100,6 @@ func (runtime Runtime) routeIntentOutputForTest(sessionID, runID, content string
 func TestRuntimeStartupCallsNoModel(t *testing.T) {
 	cfg := agentTestConfig()
 	cfg.Model.Mock = false
-	cfg.Model.Embedding.BaseURL = "http://127.0.0.1:1"
 	st := store.NewMemoryStore()
 	hub := toolhub.New(cfg, st)
 	defer hub.Close()

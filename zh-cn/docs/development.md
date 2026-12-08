@@ -153,8 +153,8 @@ malformed 和 authorization failure。
 
 ## Capability 与 Workflow 修改
 
-当前自然语言路径是 semantic graph -> 为所有 eligible candidate 生成 embedding/Fast Tree
-score -> weighted fusion -> Top-2 decision -> deterministic route assembly。不要增加
+当前自然语言路径是 semantic graph -> 对 eligible candidate 做一次 Fast 直接决策
+（route / clarify / no_route）-> grounding -> deterministic route assembly。不要增加
 keyword fallback、第二套 capability map 或 model-owned `RouteDecision`。
 见[意图路由](intent-routing.md)。
 
@@ -239,8 +239,8 @@ PostgreSQL 与 race evidence。完整策略、lifecycle 与测试命令见 [Stor
 ## 模型与 Prompt
 
 - Gateway 选择 model lane，prompt 不能自选。
-- semantic routing weight/threshold 是 embedded calibration artifact，只有在有 labeled
-  calibration/holdout 证据时才能修改。
+- semantic routing 没有 weight 或 threshold；calibration artifact 只包含 revision 和调用超时。
+  修改路由 prompt 或变体需要有 labeled 路由语料证据。
 - Prompt 改动需要与契约对应的 malformed-output、repair、injection、多语言和 ambiguity coverage。
 - smoke call 不能证明模型质量；可重复测量写入[模型基线](../benchmarks/model_baseline.md)。
 - 加载/容量改动遵守[模型加载](model-loading.md)。

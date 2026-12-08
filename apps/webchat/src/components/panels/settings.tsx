@@ -635,7 +635,6 @@ export function SettingsPanel({
                 <dt>{text.settings.capacityProfile}</dt><dd>{runtimeConfig.model.capacity_profile}</dd>
                 <dt>{text.settings.fast}</dt><dd>{profileLabel(runtimeConfig.model.fast, text)}</dd>
                 <dt>{text.settings.deep}</dt><dd>{profileLabel(runtimeConfig.model.deep, text)}</dd>
-                <dt>{text.settings.embed}</dt><dd>{profileLabel(runtimeConfig.model.embedding, text)}</dd>
                 <dt>{text.settings.guard}</dt><dd>{profileLabel(runtimeConfig.model.guard, text)}</dd>
               </dl>
             </article>

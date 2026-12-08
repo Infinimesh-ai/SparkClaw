@@ -4,7 +4,7 @@
 
 This document records the current model-loading strategy for SparkClaw on DGX Spark-class hardware. It complements the measured endpoint evidence in [Model baseline](../benchmarks/model_baseline.md) and the operational steps in [Deployment](deployment.md).
 
-The short version: the current single-machine product runtime loads `nvidia/Qwen3.6-35B-A3B-NVFP4` as the `fast` MoE chat model together with embedding, guard, Qwen3-ASR speech, and the OvisOCR2 document adapter. The logical Deep Workflow profile is aliased to that Fast endpoint, so no Deep model process starts. All executable chat-loading defaults now use the same NVFP4 checkpoint; the former FP8 measurements remain below only as historical evidence.
+The short version: the current single-machine product runtime loads `nvidia/Qwen3.6-35B-A3B-NVFP4` as the `fast` MoE chat model together with guard, Qwen3-ASR speech, and the OvisOCR2 document adapter. The logical Deep Workflow profile is aliased to that Fast endpoint, so no Deep model process starts. All executable chat-loading defaults now use the same NVFP4 checkpoint; the former FP8 measurements remain below only as historical evidence.
 
 ## Current NVFP4 Baseline
 
@@ -55,7 +55,7 @@ does not give SparkClaw authority to reinterpret activation precision.
 
 The chat service has a dedicated `SPARKCLAW_CHAT_VLLM_IMAGE` default because
 the former shared vLLM 0.19.2 image cannot load the official NVFP4 checkpoint.
-Embedding, guard, ASR, and OCR keep their independently validated runtimes.
+Guard, ASR, and OCR keep their independently validated runtimes.
 The derivative image adds only SparkClaw's readiness helper; it carries no
 quantization compatibility hook or activation-handling code.
 
@@ -80,9 +80,10 @@ Default single-machine operation uses the Local topology with the shared
 - Run one Fast chat endpoint for all Workflow model calls.
 - Preserve the logical fast/deep profile choice in traces, but configure both profiles with `SPARKCLAW_DEEP_BASE_URL=http://sparkclaw-fast:8001/v1` and `SPARKCLAW_DEEP_MODEL=sparkclaw-fast`.
 - Do not start the `sparkclaw-deep` container in the product startup path.
-- Keep embedding and the dedicated guard small but resident in the product
-  profile. Embedding builds the semantic routing index and scores each request;
-  guard moderates the owner prompt before routing or tool execution.
+- Keep the dedicated guard small but resident in the product profile. It
+  moderates the owner prompt before routing or tool execution. The former
+  Embedding lane was retired on 2026-12-08; routing uses the direct Fast
+  decision.
 - Keep Qwen3-ASR resident as the bounded speech-transcription adapter. It is not
   a Model Router lane and accepts only the Gateway's validated audio requests.
 - Keep OvisOCR2 resident as a document adapter. It is not a Model Router lane;
@@ -108,7 +109,7 @@ Both Local and Remote use the `sparkclaw-product-v1` capacity contract:
 - Local model startup helper: `scripts/serve_models_compose.sh single-fast`
 
 The shortcut first stops a previously running Deep container, then starts Fast,
-embedding, guard, ASR, and OCR in one Compose operation. The normal product
+guard, ASR, and OCR in one Compose operation. The normal product
 entrypoint is `npm run start:local`, which performs this model reconciliation
 and then starts PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat from
 the common product Compose. Remote starts the same application services and
@@ -127,7 +128,7 @@ runtime injection stay in the disposable container instance. Recreating the
 group discards those process-local caches and refreshes GPU device injection
 without redownloading the checkpoint. The product contract gives both logical
 chat lanes a 262,144-token context and the Remote output-class budgets;
-embedding, guard, and OCR use 8K, 8K, and 32K contracts. The local model
+guard and OCR use 8K and 32K contracts. The local model
 entrypoint receives that same profile and must satisfy it. Historical 32K/64K
 dual-residency measurements remain benchmark evidence and are not a silent
 fallback. Local KV cache and residency values remain infrastructure settings. Model
@@ -142,9 +143,7 @@ container-local tmpfs and bind it to the model, warmup shape, and current
 server-process start time. Marker persistence is best-effort after successful
 warmup; if the tmpfs is unwritable, readiness succeeds but a later probe may
 repeat the warmup. Periodic checks use the lightweight model listing only after
-the exact process is warm and its marker is stored. Embedding keeps the fixed
-2 GiB KV budget but admits up to 128 short sequences so the 110-entry semantic
-corpus can be embedded as one startup request within the 20-second index bound.
+the exact process is warm and its marker is stored.
 
 Qwen3-ASR is a speech adapter, not a Model Router lane. The Local model group
 loads `Qwen/Qwen3-ASR-0.6B` through `docker/compose.models.local.yaml` on
@@ -159,7 +158,7 @@ in 92 seconds during the complete five-service force-recreate, and a one-second
 WAV transcription smoke request completed successfully.
 
 OvisOCR2 is likewise a document adapter rather than a Model Router lane. The Local
-model group loads `ATH-MaaS/OvisOCR2` with Fast, embedding, guard, and ASR through
+model group loads `ATH-MaaS/OvisOCR2` with Fast, guard, and ASR through
 `docker/compose.models.local.yaml` on port `8007`. The service definition pins
 the model's documented vLLM `0.22.1` runtime, disables thinking,
 uses deterministic generation, assigns a fixed 2 GiB KV cache, and keeps
@@ -442,14 +441,14 @@ former full 128K/MTP profiles.
 
 Recommended first target:
 
-| Setting | `fast` | `deep` | embedding | guard | Rationale |
-|---|---:|---:|---:|---:|---|
-| Context | 32768 | 65536 | 8192 | 16384 | Preserve deep context; keep auxiliary contexts sufficient for their bounded inputs. |
-| MTP | off | off | off | off | Save memory and reduce moving parts while validating residency. |
-| KV cache budget | 8 GiB | 12 GiB | 2 GiB | 2 GiB | Cap the real pressure point instead of letting each server reserve a full lane. |
-| Output class budgets | compact 1024; workflow/answer 4096; vision 2048 | workflow/answer 8192 | n/a | guard 256 | Coarse evaluated classes, not per-request output planning. |
-| Max concurrent sequences | 4 | 2 | 1 | 1 | The product is single-user; optimize for fit and latency, not concurrency. |
-| GPU memory utilization | 0.42 | 0.36 | 0.06 | 0.04 | Explicit KV budgets bind capacity; utilization stays conservative for startup checks. |
+| Setting | `fast` | `deep` | guard | Rationale |
+|---|---:|---:|---:|---|
+| Context | 32768 | 65536 | 16384 | Preserve deep context; keep auxiliary contexts sufficient for their bounded inputs. |
+| MTP | off | off | off | Save memory and reduce moving parts while validating residency. |
+| KV cache budget | 8 GiB | 12 GiB | 2 GiB | Cap the real pressure point instead of letting each server reserve a full lane. |
+| Output class budgets | compact 1024; workflow/answer 4096; vision 2048 | workflow/answer 8192 | guard 256 | Coarse evaluated classes, not per-request output planning. |
+| Max concurrent sequences | 4 | 2 | 1 | The product is single-user; optimize for fit and latency, not concurrency. |
+| GPU memory utilization | 0.42 | 0.36 | 0.04 | Explicit KV budgets bind capacity; utilization stays conservative for startup checks. |
 
 This profile is implemented as `dgx-spark-dual-light-v1`:
 
@@ -472,9 +471,9 @@ budgets and business prompts differ.
 The historical `dual-light-v1` experiment showed that both chat lanes plus small
 auxiliary endpoints fit on one machine. Warmed `fast` ran around 48-50 tok/s and
 warmed `deep` around 7.3 tok/s. A chat-only control left `deep` throughput
-essentially unchanged. The current product profile keeps embedding and guard:
-embedding at 8K with a 2G KV cap returned warmed requests around 28.5 ms;
-Qwen3Guard at 16K with a 2G KV cap used 1.12 GiB for model weights and returned
+essentially unchanged. That run also measured embedding at 8K with a 2G KV cap
+at around 28.5 ms per warmed request; the Embedding lane was retired on
+2026-12-08. The current product profile keeps guard: Qwen3Guard at 16K with a 2G KV cap used 1.12 GiB for model weights and returned
 warmed moderation requests in about 80-110 ms. A 32K guard context was rejected
 because it needed 3.5 GiB KV.
 
@@ -496,7 +495,6 @@ scripts/serve_models_compose.sh dual-light
 
 curl -fsS http://127.0.0.1:8001/v1/models
 curl -fsS http://127.0.0.1:8002/v1/models
-curl -fsS http://127.0.0.1:8003/v1/models
 curl -fsS http://127.0.0.1:8005/v1/models
 
 set -a
@@ -504,18 +502,16 @@ set -a
 set +a
 SPARKCLAW_FAST_BASE_URL=http://127.0.0.1:8001/v1 \
 SPARKCLAW_DEEP_BASE_URL=http://127.0.0.1:8002/v1 \
-SPARKCLAW_EMBEDDING_BASE_URL=http://127.0.0.1:8003/v1 \
 python3 scripts/benchmark_models.py --append-markdown benchmarks/model_baseline.md
 
 SPARKCLAW_FAST_BASE_URL=http://127.0.0.1:8001/v1 \
 SPARKCLAW_DEEP_BASE_URL=http://127.0.0.1:8002/v1 \
-SPARKCLAW_EMBEDDING_BASE_URL=http://127.0.0.1:8003/v1 \
 python3 scripts/record_model_loading.py --profile dual-light-v1
 ```
 
 Use `scripts/serve_models_compose.sh dual-light-chat` only for chat-only controls.
-The historical `dual-light` profile includes fast, deep, embedding, and the
-dedicated guard; it is no longer the product startup default.
+The `dual-light` profile includes fast, deep, and the dedicated guard (it no
+longer includes embedding); it is no longer the product startup default.
 
 Record rejected profiles too. A failed startup with logs and GPU process state is still useful evidence.
 
@@ -536,7 +532,7 @@ When two DGX Spark systems are available, split model serving by lane rather tha
 
 | Machine | Services | Notes |
 |---|---|---|
-| DGX Spark A | `fast`, embedding, guard | Optimized for interactive latency, semantic routing and prompt moderation. |
+| DGX Spark A | `fast`, guard | Optimized for interactive latency, intent decisions and prompt moderation. |
 | DGX Spark B | `deep` | Keep memory headroom for large context and repair/review tasks. |
 
 Only after this split is stable should performance features be enabled:
@@ -555,7 +551,7 @@ Every new loading profile should record:
 - Context length, KV cache budget, GPU memory utilization and MTP/DFlash status.
 - Startup success, idle memory, first-request latency and warmed-request latency.
 - Throughput for chat, summary, email triage and coding scenarios.
-- Embedding and guard availability plus Gateway semantic-router readiness.
+- Guard availability plus Gateway semantic-router readiness.
 - ASR startup and transcription latency, plus OCR startup, page latency,
   scanned-PDF recovery, and malformed or incomplete Markdown behavior.
 - Golden eval result and any regression notes.

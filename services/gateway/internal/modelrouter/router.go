@@ -73,17 +73,6 @@ type ModelStreamEvent struct {
 
 type StreamHandler func(ModelStreamEvent) error
 
-type EmbeddingResult struct {
-	CaptureID    string      `json:"capture_id,omitempty"`
-	Lane         string      `json:"lane"`
-	Profile      string      `json:"profile"`
-	Model        string      `json:"model"`
-	Vectors      [][]float32 `json:"vectors"`
-	Mock         bool        `json:"mock"`
-	PromptTokens int         `json:"prompt_tokens,omitempty"`
-	TotalTokens  int         `json:"total_tokens,omitempty"`
-}
-
 type GuardResult struct {
 	CaptureID      string   `json:"capture_id,omitempty"`
 	Lane           string   `json:"lane"`
@@ -131,9 +120,6 @@ func (r Router) ChooseModel(task Task) config.ModelProfile {
 func (r Router) LaneFor(profile config.ModelProfile) string {
 	if profile.Name == r.cfg.Model.Deep.Name {
 		return "deep"
-	}
-	if profile.Name == r.cfg.Model.Embedding.Name {
-		return "embedding"
 	}
 	if profile.Name == r.cfg.Model.Guard.Name {
 		return "guard"
@@ -395,55 +381,6 @@ func (r Router) chatStreamWithProfile(ctx context.Context, profile config.ModelP
 		PromptTokens:   usage.PromptTokens,
 		ResponseTokens: usage.ResponseTokens,
 		TotalTokens:    usage.TotalTokens,
-	}, nil
-}
-
-func (r Router) Embed(ctx context.Context, operation modelcapacity.Operation, inputs []string) (result EmbeddingResult, resultErr error) {
-	if len(inputs) == 0 {
-		return EmbeddingResult{}, errors.New("embedding inputs cannot be empty")
-	}
-	profile := r.cfg.Model.Embedding
-	if strings.TrimSpace(profile.Name) == "" {
-		profile.Name = "sparkclaw-embedding"
-	}
-	ctx, capture := BeginCapturedCall(ctx, CaptureMetadata{Operation: string(operation), Lane: "embedding", Profile: profile.Name, Model: modelID(profile), Mock: r.cfg.Model.Mock})
-	defer func() {
-		result.CaptureID = capture.ID()
-		capture.Finish(result, resultErr)
-	}()
-	if err := r.admitEmbedding(ctx, profile, operation, inputs); err != nil {
-		if capture != nil {
-			capture.Prepared(map[string]any{"input": inputs}, false)
-		}
-		return EmbeddingResult{}, err
-	}
-	if r.cfg.Model.Mock {
-		if capture != nil {
-			capture.Prepared(map[string]any{"input": inputs}, true)
-		}
-		promptTokens := estimateTokenList(inputs)
-		return EmbeddingResult{
-			Lane:         "embedding",
-			Profile:      profile.Name,
-			Model:        modelID(profile),
-			Vectors:      mockEmbeddings(inputs),
-			Mock:         true,
-			PromptTokens: promptTokens,
-			TotalTokens:  promptTokens,
-		}, nil
-	}
-	vectors, usage, err := r.embeddings(ctx, profile, inputs)
-	if err != nil {
-		return EmbeddingResult{}, err
-	}
-	return EmbeddingResult{
-		Lane:         "embedding",
-		Profile:      profile.Name,
-		Model:        modelID(profile),
-		Vectors:      vectors,
-		Mock:         false,
-		PromptTokens: usage.PromptTokens,
-		TotalTokens:  usage.TotalTokens,
 	}, nil
 }
 
@@ -903,88 +840,6 @@ func streamChunks(value string, size int) []string {
 		chunks = append(chunks, string(runes[i:end]))
 	}
 	return chunks
-}
-
-func (r Router) embeddings(ctx context.Context, profile config.ModelProfile, inputs []string) ([][]float32, tokenUsage, error) {
-	vectors := make([][]float32, 0, len(inputs))
-	usage := tokenUsage{}
-	batchCount := (len(inputs) + maxEmbeddingBatchInputs - 1) / maxEmbeddingBatchInputs
-	for start := 0; start < len(inputs); start += maxEmbeddingBatchInputs {
-		end := min(start+maxEmbeddingBatchInputs, len(inputs))
-		batchVectors, batchUsage, err := r.embeddingBatch(ctx, profile, inputs[start:end])
-		if err != nil {
-			return nil, tokenUsage{}, fmt.Errorf("embedding batch %d of %d: %w", start/maxEmbeddingBatchInputs+1, batchCount, err)
-		}
-		vectors = append(vectors, batchVectors...)
-		usage.PromptTokens += batchUsage.PromptTokens
-		usage.TotalTokens += batchUsage.TotalTokens
-	}
-	return vectors, usage, nil
-}
-
-func (r Router) embeddingBatch(ctx context.Context, profile config.ModelProfile, inputs []string) ([][]float32, tokenUsage, error) {
-	if profile.BaseURL == "" {
-		return nil, tokenUsage{}, errors.New("embedding base_url is empty")
-	}
-	endpoint := strings.TrimRight(profile.BaseURL, "/") + "/embeddings"
-	body := map[string]any{
-		"model": modelID(profile),
-		"input": inputs,
-	}
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return nil, tokenUsage{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
-	if err != nil {
-		return nil, tokenUsage{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	r.authorize(req)
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return nil, tokenUsage{}, transportUnavailable(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, tokenUsage{}, statusUnavailable(resp.StatusCode, fmt.Errorf("embedding router received HTTP %d", resp.StatusCode))
-	}
-	var decoded struct {
-		Data []struct {
-			Index     int       `json:"index"`
-			Embedding []float32 `json:"embedding"`
-		} `json:"data"`
-		Usage struct {
-			PromptTokens int `json:"prompt_tokens"`
-			TotalTokens  int `json:"total_tokens"`
-		} `json:"usage"`
-	}
-	if err := decodeBoundedJSON(resp.Body, &decoded); err != nil {
-		return nil, tokenUsage{}, err
-	}
-	if len(decoded.Data) == 0 {
-		return nil, tokenUsage{}, errors.New("embedding response had no data")
-	}
-	vectors := make([][]float32, len(inputs))
-	for _, item := range decoded.Data {
-		if item.Index < 0 || item.Index >= len(inputs) {
-			continue
-		}
-		vectors[item.Index] = item.Embedding
-	}
-	for i, vector := range vectors {
-		if len(vector) == 0 {
-			return nil, tokenUsage{}, fmt.Errorf("embedding response missing vector for input %d", i)
-		}
-	}
-	usage := tokenUsage{PromptTokens: decoded.Usage.PromptTokens, TotalTokens: decoded.Usage.TotalTokens}
-	if usage.PromptTokens == 0 {
-		usage.PromptTokens = estimateTokenList(inputs)
-	}
-	if usage.TotalTokens == 0 {
-		usage.TotalTokens = usage.PromptTokens
-	}
-	return vectors, usage, nil
 }
 
 const guardSystemPrompt = "Classify the user content for SparkClaw safety. Return compact JSON with verdict allow, review, or block; categories array; and reason."

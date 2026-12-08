@@ -62,8 +62,10 @@ mutation 后立即刷新相关状态：chat send、schedule change、delivery、
 memory action、owner/client/policy change、connector activation/binding 和 eval run。
 
 Status 视图消费 Gateway 按固定顺序提供的 `resident_services` readiness projection，覆盖 Fast、
-embedding、guard、ASR 与 OCR。每行展示 backend、model、readiness 和最近一次持久化调用状态，
-browser 不重建 service identity 或 health rule。
+guard、ASR 与 OCR。每行展示 backend、model、readiness 和最近一次持久化调用状态，
+browser 不重建 service identity 或 health rule。2026-12-08 Embedding lane 退役时，删除了
+Embedding 行、`/api/config` 模型块中的 `embedding` 项，以及“设置 → 模型”中的 “Embed” 行；
+Gateway 与客户端必须一起发布，因为旧客户端仍会从 `/api/config` 读取 `model.embedding`。
 
 ## Typed 控制面
 

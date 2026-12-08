@@ -80,9 +80,13 @@ delivery, approval resolution, memory action, owner/client/policy
 change, connector activation or binding, and eval run.
 
 The Status view consumes Gateway's ordered `resident_services` readiness
-projection for Fast, embedding, guard, ASR, and OCR. Each row shows backend,
+projection for Fast, guard, ASR, and OCR. Each row shows backend,
 model, readiness, and the latest persisted call status without reconstructing
-service identity or health rules in the browser.
+service identity or health rules in the browser. The Embedding row, the
+`embedding` entry in the `/api/config` model block, and the Settings → Models
+"Embed" row were removed when the Embedding lane was retired on 2026-12-08;
+Gateway and the client must ship together, because an older client still reads
+`model.embedding` from `/api/config`.
 
 ## Typed Control Surfaces
 

@@ -13,14 +13,12 @@ const validCapacityCatalog = `{
       "executable": true,
       "physical_models": {
         "chat": {"context_tokens": 4096, "thinking": "off", "vision_grid_px": 28},
-        "embedding": {"context_tokens": 2048},
         "guard": {"context_tokens": 2048},
         "ocr": {"context_tokens": 4096}
       },
       "lanes": {
         "fast": {"physical_model":"chat","output_budgets":{"compact_structured":128,"workflow_structured":512,"answer":512,"vision_structured":256}},
         "deep": {"physical_model":"chat","output_budgets":{"workflow_structured":512,"answer":512}},
-        "embedding": {"physical_model":"embedding","output_budgets":{}},
         "guard": {"physical_model":"guard","output_budgets":{"guard":64}},
         "ocr": {"physical_model":"ocr","output_budgets":{"ocr_document":1024}}
       }
@@ -42,7 +40,7 @@ func TestDefaultDoesNotLoadModelCapacity(t *testing.T) {
 		t.Fatalf("default capacity catalog = %q", cfg.Model.CapacityCatalog)
 	}
 	for name, profile := range map[string]ModelProfile{
-		"fast": cfg.Model.Fast, "deep": cfg.Model.Deep, "embedding": cfg.Model.Embedding, "guard": cfg.Model.Guard,
+		"fast": cfg.Model.Fast, "deep": cfg.Model.Deep, "guard": cfg.Model.Guard,
 	} {
 		if profile.ContextTokens != 0 || profile.CapacityPhysicalModel != "" || profile.OutputBudgets != nil {
 			t.Fatalf("Default resolved %s capacity: %#v", name, profile)
@@ -67,7 +65,7 @@ func TestResolveDefaultIgnoresEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Model.Fast.ContextTokens <= 0 || cfg.Model.Embedding.ContextTokens <= 0 {
+	if cfg.Model.Fast.ContextTokens <= 0 || cfg.Model.Guard.ContextTokens <= 0 {
 		t.Fatalf("default capacity was not resolved: %#v", cfg.Model)
 	}
 }
@@ -93,7 +91,7 @@ func TestLoadResolvesCapacityCatalogRelativeToMainConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Model.CapacityCatalog != catalogPath || cfg.Model.Fast.ContextTokens != 4096 || cfg.Model.Embedding.ContextTokens != 2048 {
+	if cfg.Model.CapacityCatalog != catalogPath || cfg.Model.Fast.ContextTokens != 4096 || cfg.Model.Guard.ContextTokens != 2048 {
 		t.Fatalf("relative capacity catalog was not applied after main config: %#v", cfg.Model)
 	}
 }
@@ -114,7 +112,7 @@ func TestModelCapacityCatalogRejectsInvalidFacts(t *testing.T) {
 		{name: "budget reaches context", old: `"ocr_document":1024`, new: `"ocr_document":4096`, message: "must be less than context_tokens"},
 		{name: "unknown class", old: `"guard":64`, new: `"guard":64,"mystery":1`, message: `unknown output class "mystery"`},
 		{name: "unknown lane", old: `"ocr": {"physical_model":"ocr","output_budgets":{"ocr_document":1024}}`, new: `"ocr": {"physical_model":"ocr","output_budgets":{"ocr_document":1024}},"other":{"physical_model":"chat","output_budgets":{}}`, message: `unknown lane "other"`},
-		{name: "missing physical target", old: `"physical_model":"embedding"`, new: `"physical_model":"missing"`, message: "references missing physical model"},
+		{name: "missing physical target", old: `"physical_model":"guard"`, new: `"physical_model":"missing"`, message: "references missing physical model"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

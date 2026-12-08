@@ -217,9 +217,10 @@ projection store 或各自独立的 audit 格式。
 |---|---|
 | `fast` | 意图决策、文档读取/编辑推理与终结，以及其他有界快速推理 |
 | `deep` | 非文档 Workflow 的默认 planning、assessment、repair 和 final answer 通道 |
-| `embedding` | 仅为回滚保留部署；路由和准入不再调用 |
 | `guard` | routing 或 tool execution 前执行 prompt moderation 的专用 Qwen3Guard |
 | `mock` | 确定性本地开发/eval |
+
+原 `embedding` lane 已于 2026-12-08 退役。
 
 Gateway 选择逻辑 lane，模型输出不能自选。当前使用 `sparkclaw-product-v1` 的 Local 部署把两个逻辑 chat
 profiles 都解析到 Fast endpoint，因此不会加载 Deep 模型进程；为保持 Workflow 兼容，
@@ -481,7 +482,7 @@ Provider/UI 通过 owner package 和 public projection 消费这些契约，不�
 | JingSi LAN presentation | `<指定 RFC1918 host>:18793`（仅可选 overlay） |
 | Browser eval fixture | `127.0.0.1:18791` |
 | Sandbox runner | `127.0.0.1:18889` |
-| Fast / Deep / Embedding / Guard | `8001` / `8002` / `8003` / `8005` |
+| Fast / Deep / Guard | `8001` / `8002` / `8005` |
 | 可选 ASR / OvisOCR2 | `8006` / `8007` |
 | PostgreSQL / MinIO | `15432` / `19000`（`19001` console） |
 

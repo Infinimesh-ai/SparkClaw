@@ -29,11 +29,10 @@ func TestModelCallsMarkServiceOutagesUnavailable(t *testing.T) {
 			defer server.Close()
 			cfg := configtest.MustLoadDefault()
 			cfg.Model.Mock = false
-			cfg.Model.Fast.BaseURL, cfg.Model.Deep.BaseURL, cfg.Model.Embedding.BaseURL = server.URL, server.URL, server.URL
+			cfg.Model.Fast.BaseURL, cfg.Model.Deep.BaseURL = server.URL, server.URL
 			router := New(cfg)
 			_, chatErr := router.Chat(t.Context(), Task{Operation: modelcapacity.OperationConversationAnswer, Risk: app.RiskRead}, "system", "hello")
-			_, embedErr := router.Embed(t.Context(), modelcapacity.OperationIntentQueryEmbedding, []string{"hello"})
-			for name, err := range map[string]error{"chat": chatErr, "embedding": embedErr} {
+			for name, err := range map[string]error{"chat": chatErr} {
 				if err == nil || IsUnavailable(err) != test.unavailable {
 					t.Fatalf("%s HTTP %d: err=%v unavailable=%v, want %v", name, test.status, err, IsUnavailable(err), test.unavailable)
 				}

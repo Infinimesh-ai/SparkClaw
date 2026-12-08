@@ -33,7 +33,7 @@ func TestReadyzProjectsFiveResidentServicesAndLatestCallStatus(t *testing.T) {
 	for _, call := range []app.ModelCall{
 		{ID: "fast-old", Lane: "fast", Status: "failed", Error: errorMarker + "old", StartedAt: now.Add(-2 * time.Minute)},
 		{ID: "fast-new", Lane: "fast", Status: "completed", StartedAt: now.Add(-time.Minute)},
-		{ID: "embedding-new", Lane: "embedding", Status: "failed", Error: errorMarker + "embedding", StartedAt: now},
+		{ID: "guard-new", Lane: "guard", Status: "failed", Error: errorMarker + "guard", StartedAt: now},
 		{ID: "asr-new", Lane: "asr", Status: "completed", StartedAt: now},
 		{ID: "ocr-new", Lane: "ocr", Status: "failed", Error: errorMarker + "ocr", StartedAt: now},
 		{ID: "deep-new", Lane: "deep", Status: "completed", StartedAt: now.Add(time.Minute)},
@@ -71,7 +71,7 @@ func TestReadyzProjectsFiveResidentServicesAndLatestCallStatus(t *testing.T) {
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		t.Fatal(err)
 	}
-	wantLanes := []string{"fast", "embedding", "guard", "asr", "ocr"}
+	wantLanes := []string{"fast", "guard", "asr", "ocr"}
 	if len(payload.Services) != len(wantLanes) {
 		t.Fatalf("resident services = %#v", payload.Services)
 	}
@@ -87,7 +87,7 @@ func TestReadyzProjectsFiveResidentServicesAndLatestCallStatus(t *testing.T) {
 	if byLane["fast"].Backend != "openai-http" || byLane["fast"].Readiness != "configured" || byLane["fast"].LastCallStatus != "completed" {
 		t.Fatalf("fast projection = %#v", byLane["fast"])
 	}
-	if byLane["embedding"].LastCallStatus != "failed" || byLane["guard"].LastCallStatus != "" {
+	if byLane["guard"].LastCallStatus != "failed" {
 		t.Fatalf("model projections = %#v", byLane)
 	}
 	if byLane["asr"].Backend != "openai-http" || byLane["asr"].Model != "runtime-asr" || byLane["asr"].Readiness != speech.StateReady || byLane["asr"].LastCallStatus != "completed" {

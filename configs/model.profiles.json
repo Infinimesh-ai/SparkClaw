@@ -6,14 +6,12 @@
       "mock": true,
       "physical_models": {
         "mock-chat": { "context_tokens": 32768, "thinking": "off", "vision_grid_px": 28 },
-        "mock-embedding": { "context_tokens": 32768 },
         "mock-guard": { "context_tokens": 32768 },
         "mock-ocr": { "context_tokens": 32768 }
       },
       "lanes": {
         "fast": { "physical_model": "mock-chat", "output_budgets": { "compact_structured": 1024, "workflow_structured": 4096, "answer": 4096, "vision_structured": 2048 } },
         "deep": { "physical_model": "mock-chat", "output_budgets": { "workflow_structured": 4096, "answer": 4096 } },
-        "embedding": { "physical_model": "mock-embedding", "output_budgets": {} },
         "guard": { "physical_model": "mock-guard", "output_budgets": { "guard": 256 } },
         "ocr": { "physical_model": "mock-ocr", "output_budgets": { "ocr_document": 16384 } }
       }
@@ -40,14 +38,12 @@
             "model_args": ["--quantization", "modelopt", "--attention-backend", "flashinfer", "--moe-backend", "marlin", "--load-format", "fastsafetensors"]
           }
         },
-        "product-embedding": { "context_tokens": 8192 },
         "product-guard": { "context_tokens": 8192, "thinking": "off" },
         "product-ocr": { "context_tokens": 32768 }
       },
       "lanes": {
         "fast": { "physical_model": "product-fast", "output_budgets": { "compact_structured": 2048, "workflow_structured": 8192, "answer": 8192, "vision_structured": 4096 } },
         "deep": { "physical_model": "product-fast", "output_budgets": { "workflow_structured": 8192, "answer": 8192 } },
-        "embedding": { "physical_model": "product-embedding", "output_budgets": {} },
         "guard": { "physical_model": "product-guard", "output_budgets": { "guard": 256 } },
         "ocr": { "physical_model": "product-ocr", "output_budgets": { "ocr_document": 16384 } }
       }
@@ -71,14 +67,12 @@
             "env": { "VLLM_USE_RUST_FRONTEND": "1" }
           }
         },
-        "product-embedding": { "context_tokens": 8192 },
         "product-guard": { "context_tokens": 8192, "thinking": "off" },
         "product-ocr": { "context_tokens": 32768 }
       },
       "lanes": {
         "fast": { "physical_model": "product-qwen4", "output_budgets": { "compact_structured": 2048, "workflow_structured": 8192, "answer": 8192, "vision_structured": 4096 } },
         "deep": { "physical_model": "product-qwen4", "output_budgets": { "workflow_structured": 8192, "answer": 8192 } },
-        "embedding": { "physical_model": "product-embedding", "output_budgets": {} },
         "guard": { "physical_model": "product-guard", "output_budgets": { "guard": 256 } },
         "ocr": { "physical_model": "product-ocr", "output_budgets": { "ocr_document": 16384 } }
       }
@@ -112,14 +106,12 @@
             "model_args": ["--quantization", "modelopt", "--attention-backend", "flashinfer", "--moe-backend", "marlin", "--load-format", "fastsafetensors"]
           }
         },
-        "local-embedding": { "context_tokens": 8192 },
         "local-guard": { "context_tokens": 16384, "thinking": "off" },
         "local-ocr": { "context_tokens": 32768 }
       },
       "lanes": {
         "fast": { "physical_model": "local-fast", "output_budgets": { "compact_structured": 1024, "workflow_structured": 4096, "answer": 4096, "vision_structured": 2048 } },
         "deep": { "physical_model": "local-deep", "output_budgets": { "workflow_structured": 8192, "answer": 8192 } },
-        "embedding": { "physical_model": "local-embedding", "output_budgets": {} },
         "guard": { "physical_model": "local-guard", "output_budgets": { "guard": 256 } },
         "ocr": { "physical_model": "local-ocr", "output_budgets": { "ocr_document": 16384 } }
       }

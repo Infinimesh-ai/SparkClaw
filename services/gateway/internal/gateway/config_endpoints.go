@@ -131,7 +131,6 @@ func publicModelConfig(cfg config.ModelConfig) map[string]any {
 		"disable_thinking":     cfg.Fast.Thinking == config.ThinkingOff,
 		"fast":                 publicModelProfile(cfg.Fast),
 		"deep":                 publicModelProfile(cfg.Deep),
-		"embedding":            publicModelProfile(cfg.Embedding),
 		"guard":                publicModelProfile(cfg.Guard),
 	}
 }

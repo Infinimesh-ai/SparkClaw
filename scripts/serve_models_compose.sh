@@ -13,20 +13,20 @@ LOCAL_MODE_ENV="$ROOT/docker/env/sparkclaw.local.env"
 PRIVATE_ENV="${SPARKCLAW_LOCAL_ENV_FILE:-$ROOT/.env.local}"
 SINGLE_FAST=false
 if [[ "$LANES" == "single-fast" ]]; then
-  LANES="fast,embedding,guard,asr,ocr"
+  LANES="fast,guard,asr,ocr"
   MODEL_PROFILE="single-fast"
   SINGLE_FAST=true
 elif [[ "$LANES" == "all" ]]; then
-  LANES="fast,deep,embedding,guard"
+  LANES="fast,deep,guard"
 elif [[ "$LANES" == "all-with-asr" ]]; then
-  LANES="fast,deep,embedding,guard,asr"
+  LANES="fast,deep,guard,asr"
 elif [[ "$LANES" == "all-with-ocr" ]]; then
-  LANES="fast,deep,embedding,guard,ocr"
+  LANES="fast,deep,guard,ocr"
 elif [[ "$LANES" == "dual-light" ]]; then
-  LANES="fast,deep,embedding,guard"
+  LANES="fast,deep,guard"
   MODEL_PROFILE="dual-light"
 elif [[ "$LANES" == "dual-light-asr" ]]; then
-  LANES="fast,deep,embedding,guard,asr"
+  LANES="fast,deep,guard,asr"
   MODEL_PROFILE="dual-light"
 elif [[ "$LANES" == "dual-light-chat" ]]; then
   LANES="fast,deep"
@@ -77,7 +77,6 @@ for lane in "${requested[@]}"; do
   case "$lane" in
     fast|sparkclaw-fast) services+=(sparkclaw-fast) ;;
     deep|sparkclaw-deep) services+=(sparkclaw-deep) ;;
-    embedding|embed|sparkclaw-embedding) services+=(sparkclaw-embedding) ;;
     guard|safety|sparkclaw-guard) services+=(sparkclaw-guard) ;;
     asr|speech|sparkclaw-asr) services+=(sparkclaw-asr) ;;
     ocr|ovis|ovisocr2|sparkclaw-ocr) services+=(sparkclaw-ocr) ;;
@@ -90,7 +89,7 @@ for lane in "${requested[@]}"; do
 done
 
 if [[ "${#services[@]}" -eq 0 ]]; then
-  echo "usage: $0 single-fast|fast|deep|embedding|guard|asr|ocr|all|all-with-asr|all-with-ocr|dual-light|dual-light-asr|dual-light-chat|lane,lane" >&2
+  echo "usage: $0 single-fast|fast|deep|guard|asr|ocr|all|all-with-asr|all-with-ocr|dual-light|dual-light-asr|dual-light-chat|lane,lane" >&2
   exit 1
 fi
 

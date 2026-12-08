@@ -285,9 +285,10 @@ The current model lanes are:
 |---|---|
 | `fast` | Intent decision, document read/edit reasoning and finalization, and other bounded responsive reasoning |
 | `deep` | Default lane for non-document Workflow planning, assessment, repair, and final answers |
-| `embedding` | Deployed for rollback only; routing and admission no longer call it |
 | `guard` | Dedicated Qwen3Guard prompt moderation before routing or tool execution |
 | `mock` | Deterministic local development/eval behavior |
+
+The former `embedding` lane was retired on 2026-12-08.
 
 Gateway selects logical lanes. Model output never chooses its own lane. In the
 current Local deployment with `sparkclaw-product-v1`, both logical chat profiles resolve to the
@@ -649,7 +650,7 @@ projections. They must not maintain competing literal maps or duplicate stores.
 | JingSi LAN presentation | `<selected RFC1918 host>:18793` (optional overlay only) |
 | Browser eval fixture | `127.0.0.1:18791` |
 | Sandbox runner | `127.0.0.1:18889` |
-| Fast / Deep / Embedding / Guard | `8001` / `8002` / `8003` / `8005` |
+| Fast / Deep / Guard | `8001` / `8002` / `8005` |
 | Optional ASR / OvisOCR2 | `8006` / `8007` |
 | PostgreSQL / MinIO | `15432` / `19000` (`19001` console) |
 

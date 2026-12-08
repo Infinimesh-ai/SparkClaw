@@ -21,11 +21,11 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
-// This gate uses real Fast + embedding endpoints, synthetic requests and an
+// This gate uses a real Fast endpoint, synthetic requests and an
 // isolated file repository. It neither reads personal inventory nor calls Info.
 func TestRealMedicineRoutingAndPlans(t *testing.T) {
 	if os.Getenv("SPARKCLAW_RUN_REAL_MEDICINE") != "1" {
-		t.Skip("set SPARKCLAW_RUN_REAL_MEDICINE=1 and SPARKCLAW_MODEL_CAPACITY_PROFILE=sparkclaw-product-v1 to call configured real Fast and embedding models")
+		t.Skip("set SPARKCLAW_RUN_REAL_MEDICINE=1 and SPARKCLAW_MODEL_CAPACITY_PROFILE=sparkclaw-product-v1 to call the configured real Fast model")
 	}
 	cfg, err := config.Load(filepath.Join("..", "..", "..", "..", "configs", "sparkclaw.default.json"))
 	if err != nil {

@@ -457,16 +457,26 @@ async function start() {
     confirmUnload: () => qualification || dialog.showMessageBoxSync(window, { type: "question", buttons: ["离开", "留下"], defaultId: 0, cancelId: 1,
       noLink: true, title: "离开此网站？", message: "离开此网站？", detail: "系统可能不会保存你所做的更改。" }) === 0,
   });
+  // Controller bindings name the backend conversation and run; pages are
+  // shown and kept under the local conversation and task they map to.
+  const localBrowserBinding = binding => {
+    const identity = localIdentity();
+    if (qualification || !identity || !binding) return null;
+    try { return localStore.localBrowserBinding(identity, binding); } catch { return null; }
+  };
+  registry.localConversationID = binding => localBrowserBinding(binding)?.local_conversation_id || binding.local_conversation_id;
   registry.onHumanPage = record => {
-    if (qualification || !localIdentity() || !record.hostBinding) return;
-    try { localStore.markBrowserTaskEnded(localIdentity(), record.hostBinding); } catch { /* Journals still fence uncertain writes. */ }
+    const binding = localBrowserBinding(record.hostBinding);
+    if (!binding) return;
+    try { localStore.markBrowserTaskEnded(localIdentity(), binding); } catch { /* Journals still fence uncertain writes. */ }
     if (registry.conversationPages.get(record.hostConversationID) !== record) return;
-    try { localStore.saveBrowserView(localIdentity(), record.hostBinding, { url: record.webContents.getURL(), title: record.webContents.getTitle() }); }
+    try { localStore.saveBrowserView(localIdentity(), binding, { url: record.webContents.getURL(), title: record.webContents.getTitle() }); }
     catch { /* Bookmark persistence cannot change native page ownership. */ }
   };
   registry.onHumanPageClosed = record => {
-    if (qualification || !localIdentity() || !record.hostBinding || registry.conversationPages.get(record.hostConversationID) !== record) return;
-    try { localStore.closeBrowserView(localIdentity(), record.hostBinding); } catch { /* Preserve the live close outcome. */ }
+    const binding = localBrowserBinding(record.hostBinding);
+    if (!binding || registry.conversationPages.get(record.hostConversationID) !== record) return;
+    try { localStore.closeBrowserView(localIdentity(), binding); } catch { /* Preserve the live close outcome. */ }
   };
   scriptHost.setRegistry(registry);
   if (!qualification) {
@@ -481,10 +491,18 @@ async function start() {
     browserHost = new BrowserControllerForwarder({
       auth: desktopAuth, registry, userDataDir: app.getPath("userData"),
       runtime: controller,
-      onVerifiedPage: (binding, page) => localStore.saveBrowserPage(localIdentity(), binding, page),
+      onVerifiedPage: (binding, page) => {
+        const local = localBrowserBinding(binding);
+        if (local) localStore.saveBrowserPage(localIdentity(), local, page);
+      },
       isTaskCanceled: binding => {
         const identity = localIdentity();
-        return !identity || localStore.browserTaskEnded(identity, binding.local_task_id);
+        if (!identity) return true;
+        const local = localBrowserBinding(binding);
+        if (local) return localStore.browserTaskEnded(identity, local.local_task_id);
+        // A backend run this desktop did not start carries no local stop
+        // intent; the Gateway still fences it.
+        return typeof binding?.local_task_id !== "string";
       },
       onChange: () => {
         desktopAuth.setBrowserRuntimeAvailable(controller.snapshot().available);

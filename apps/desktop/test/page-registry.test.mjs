@@ -36,6 +36,31 @@ test("a saved conversation restores lazily as a new read-only page without Contr
   assert.notEqual(next, ref);
 });
 
+test("a Controller page belongs to the local conversation its backend binding maps to", async () => {
+  const presentation = { presented: null, add() {}, hidePresented() { this.presented = null; },
+    showTask(record) { this.presented = record; }, isPresented(record) { return this.presented === record; },
+    remove(record) { if (this.presented === record) this.presented = null; } };
+  const registry = new PageRegistry({ runtimeGeneration: "runtime", presentation, createView: () => {
+    const webContents = new EventEmitter(), debuggerTransport = new EventEmitter();
+    debuggerTransport.detach = () => {};
+    Object.assign(webContents, { debugger: debuggerTransport, getURL: () => "https://example.test", getTitle: () => "Task", loadURL: async () => {},
+      setWindowOpenHandler() {}, isDestroyed: () => false, isLoading: () => false, isCrashed: () => false, close() {} });
+    return { webContents };
+  } });
+  registry.localConversationID = binding => binding.local_conversation_id === "s_remote" ? "local-A" : binding.local_conversation_id;
+  const binding = { local_conversation_id: "s_remote", local_task_id: "run_1" };
+  registry.registerConnection({ id: "c1", binding: { session_id: "c1", session_generation: 1 }, association: { binding } });
+  registry.bindConnectionFacade("c1", new ElectronChromeAPI({ registry, connectionID: "c1", downloadRegistry: { eventFor() {}, releaseConnection() {} } }));
+  registry.selectConversation("local-A");
+  const page = registry.createTaskPage("c1");
+  assert.equal(page.hostConversationID, "local-A");
+  assert.equal(page.hostBinding, binding, "the Gateway's binding still fences the page");
+  assert.equal(registry.conversationPages.get("local-A"), page);
+  await registry.showByRef(page.pageRef, "task");
+  assert.equal(presentation.presented, page, "the selected conversation shows its task page");
+  assert.equal(registry.desktopSnapshot().find(p => p.page_ref === page.pageRef).local_conversation_id, "local-A");
+});
+
 test("Controller release keeps exactly the selected conversation view and drops the old connection authority", async () => {
   const presentation = { presented: null, add() {}, hidePresented() { this.presented = null; },
     showTask(record) { this.presented = record; }, isPresented(record) { return this.presented === record; },

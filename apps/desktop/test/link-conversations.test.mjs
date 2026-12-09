@@ -116,6 +116,36 @@ test("a task is sent with message.send, streams its preview from run events and 
   f.store.close();
 });
 
+test("a run's browser work is bound to the backend conversation and run, which map back to the local task", async () => {
+  const f = await fixture();
+  const ended = [];
+  f.conversations.onTaskTerminal = (binding, reason) => ended.push({ binding, reason });
+  const created = await f.conversations.create(scope, "Browse", true);
+  const task = f.store.enqueue(scope, created.id, "Open example.com", [], undefined, undefined, undefined, true);
+  await f.conversations.submit(scope, task.request_id);
+  const remote = f.store.linkConversation(scope, created.id).remote_id;
+  const runID = f.store.linkTask(scope, task.request_id).run_id;
+  // The Gateway's binding for this run's browser commands.
+  const gateway = { owner_id: scope.owner_id, client_id: scope.client_id, installation_id: f.store.installationID,
+    local_conversation_id: remote, local_task_id: runID, lease_id: "lease_1" };
+  const local = f.store.localBrowserBinding(scope, gateway);
+  assert.equal(local.local_conversation_id, created.id);
+  assert.equal(local.local_task_id, task.id);
+  assert.equal(local.lease_id, "lease_1");
+  assert.equal(f.store.browserTaskEnded(scope, local.local_task_id), false, "a running task's browser work continues");
+  assert.equal(f.store.localBrowserBinding(scope, { ...gateway, local_conversation_id: "s_other" }), null, "another conversation's run does not map");
+  assert.equal(f.store.localBrowserBinding(scope, { ...gateway, local_task_id: "run_elsewhere" }), null, "a run this desktop did not start does not map");
+  const localBinding = { ...gateway, local_conversation_id: created.id, local_task_id: task.id };
+  assert.equal(f.store.localBrowserBinding(scope, localBinding), localBinding, "local identifiers are kept");
+  const reply = f.backend.addMessage(remote, "assistant", "Opened.", { run_id: runID });
+  f.run(remote, runID, "final", { status: { session_id: remote, run_id: runID, state: "completed", final_message: reply } });
+  await until(() => ended.length === 1);
+  assert.deepEqual(ended[0], { reason: "task_ended", binding: { owner_id: scope.owner_id, client_id: scope.client_id,
+    installation_id: f.store.installationID, local_conversation_id: remote, local_task_id: runID } }, "the end names the run the Gateway bound");
+  assert.equal(f.store.browserTaskEnded(scope, local.local_task_id), true);
+  f.store.close();
+});
+
 test("the local schedule display is declared with the message and its client action is kept", async () => {
   const f = await fixture();
   const created = await f.conversations.create(scope, "New conversation", true);

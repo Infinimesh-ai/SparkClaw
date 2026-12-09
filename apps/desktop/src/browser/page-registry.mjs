@@ -24,6 +24,7 @@ export class PageRegistry {
     this.changeListener = null;
     this.conversationPages = new Map();
     this.selectedConversationID = "";
+    this.localConversationID = binding => binding.local_conversation_id;
     this.interactions = new PageInteractions(this);
     this.cleanups = new Set();
   }
@@ -307,7 +308,7 @@ export class PageRegistry {
       interaction_state: record.role === "personal" ? "human" : record.interaction?.state || "agent",
       control_revision: record.interaction?.revision || 1,
       capabilities: { interact: canInteract(record), navigate: canInteract(record), close: canInteract(record) },
-      local_conversation_id: record.hostBinding?.local_conversation_id || [...this.conversationPages].find(([, page]) => page === record)?.[0] || "",
+      local_conversation_id: record.hostConversationID || record.hostBinding?.local_conversation_id || [...this.conversationPages].find(([, page]) => page === record)?.[0] || "",
       page_generation: record.hostBinding?.page_generation || record.localGeneration,
       title: record.webContents.getTitle() || record.restoreTitle || "",
       url: record.restoreURL || safeURL(record.webContents),
@@ -498,7 +499,9 @@ export class PageRegistry {
 
   #bindControllerPage(record, connection) {
     const binding = connection.association.binding;
-    record.hostConversationID = binding.local_conversation_id;
+    // The binding names the conversation the Gateway knows; the page belongs
+    // to the conversation this desktop shows for it.
+    record.hostConversationID = this.localConversationID(binding);
     record.hostBinding = binding;
     record.interaction = this.interactions.group(binding);
     record.interaction.pages.add(record);

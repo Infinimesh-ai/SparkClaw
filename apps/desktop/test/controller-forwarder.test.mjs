@@ -299,6 +299,22 @@ test("durable local cancellation still refuses the same task after a fresh autho
   await f.acquireTask({ ...b, local_task_id: "fresh-B" });
 });
 
+test("a local failure before dispatch reports unavailability, not a busy profile", async t => {
+  const f = await fixture(t);
+  // A local lookup that throws before anything is sent must not read as a
+  // busy profile the Gateway would wait on.
+  f.forwarder.isTaskCanceled = () => { throw new Error("Invalid local identifier"); };
+  const response = await f.send(command("acquire", binding("A"), { wait_timeout_ms: 0, session_ttl_ms: 600000 }));
+  assert.equal(response.body.outcome, "not_dispatched");
+  assert.equal(response.body.error_code, "browser_controller_unavailable");
+  assert.equal(f.calls.length, 0);
+  f.forwarder.isTaskCanceled = () => false;
+  await f.acquireTask(binding("A"));
+  // Admission still reports a busy profile while another task holds it.
+  const busy = await f.send(command("acquire", binding("B"), { wait_timeout_ms: 0, session_ttl_ms: 600000 }));
+  assert.equal(busy.body.error_code, "browser_busy");
+});
+
 test("terminal facts are epoch-bound and late journal completion cannot publish old observations", async t => {
   const f = await fixture(t), b = binding(), lease = await f.acquireTask(b);
   let finishJournal, entered;

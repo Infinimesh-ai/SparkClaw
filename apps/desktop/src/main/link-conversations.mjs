@@ -563,8 +563,8 @@ export class LinkConversations {
     try { task = this.store.linkTask(scope, requestID); } catch { return; }
     const row = this.store.linkConversation(scope, task.conversation_id);
     if (row) this.live.delete(row.remote_id);
-    this.onTaskTerminal({ owner_id: scope.owner_id, client_id: scope.client_id, installation_id: this.store.installationID,
-      local_conversation_id: task.conversation_id, local_task_id: task.id }, task.status === "canceled" ? "task_canceled" : "task_ended");
+    const binding = browserTaskBinding(scope, this.store.installationID, row, task);
+    if (binding) this.onTaskTerminal(binding, task.status === "canceled" ? "task_canceled" : "task_ended");
   }
 
   async #refreshApprovals(scope) {
@@ -614,8 +614,8 @@ export class LinkConversations {
       const task = this.store.linkTask(scope, requestID);
       if (!task.explicitly_submitted || !["submission_pending", "accepted", "running", "approval_pending", "cancel_pending"].includes(task.status)) throw new Error("Task cannot be canceled");
       const row = this.store.linkConversation(scope, task.conversation_id);
-      this.onCancelTask({ owner_id: scope.owner_id, client_id: scope.client_id, installation_id: this.store.installationID,
-        local_conversation_id: task.conversation_id, local_task_id: task.id });
+      const binding = browserTaskBinding(scope, this.store.installationID, row, task);
+      if (binding) this.onCancelTask(binding);
       let status;
       try { status = await this.#request("run.cancel", { session_id: row.remote_id, ...(task.run_id ? { run_id: task.run_id } : {}) }); }
       catch (error) { throw userError(error, "The task could not be canceled."); }
@@ -641,4 +641,13 @@ function presentationFor(context, conversationID) {
   if (!presentation?.schedule_show) return {};
   return { client_presentation: { schema_version: presentation.schema_version, schedule_show: true, timezone: presentation.timezone,
     requested_at: presentation.requested_at, local_conversation_id: conversationID } };
+}
+
+// The Gateway binds a run's browser commands to the backend conversation and
+// run, so a task's browser work is ended under those identifiers. A task the
+// backend has not admitted has no browser work yet.
+function browserTaskBinding(scope, installationID, row, task) {
+  if (!row?.remote_id || !task.run_id) return null;
+  return { owner_id: scope.owner_id, client_id: scope.client_id, installation_id: installationID,
+    local_conversation_id: row.remote_id, local_task_id: task.run_id };
 }

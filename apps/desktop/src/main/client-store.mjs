@@ -939,6 +939,18 @@ export class ClientStore {
       !["submission_pending", "accepted", "running"].includes(task.status);
   }
 
+  // Over the link layer a browser binding names the backend conversation and
+  // run. Local browser state is kept under the conversation and task they map
+  // to. A binding of local identifiers is returned as it is; a backend run this
+  // desktop has not recorded maps to nothing.
+  localBrowserBinding(scope, binding) {
+    if (typeof binding?.local_task_id !== "string" || typeof binding.local_conversation_id !== "string") return null;
+    if (UUID.test(binding.local_task_id)) return binding;
+    const task = this.linkTaskByRun(scope, binding.local_task_id);
+    if (!task || this.linkConversation(scope, task.conversation_id)?.remote_id !== binding.local_conversation_id) return null;
+    return { ...binding, local_conversation_id: task.conversation_id, local_task_id: task.id };
+  }
+
   hasCancellation(scope, taskID) {
     uuid(taskID);
     return Boolean(this.db.prepare(`SELECT 1 FROM tasks t JOIN conversations c ON c.id=t.conversation_id

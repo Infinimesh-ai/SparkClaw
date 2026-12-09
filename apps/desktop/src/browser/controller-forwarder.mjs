@@ -360,7 +360,10 @@ export class BrowserControllerForwarder {
       if (ownsRuntime && task && !this.lease) await this.runtime.adapter?.revokeControllerTask(task.taskID);
       if (acquiredSlot && this.lease?.slot !== acquiredSlot && !this.runtime.closed) this.admission.release(acquiredSlot);
       const outcome = completed ? "completed" : dispatched && context.mutation ? "unknown" : dispatched ? "failed" : "not_dispatched";
-      return result(command, incarnation, outcome, completed ? "browser_result_unavailable" : error.code || (dispatched ? "browser_write_outcome_unknown" : "browser_busy"));
+      // Only admission reports a busy profile. Any other local failure before
+      // dispatch is unavailability, never a busy profile to wait for.
+      const undispatched = error?.message === "browser_busy" ? "browser_busy" : "browser_controller_unavailable";
+      return result(command, incarnation, outcome, completed ? "browser_result_unavailable" : (typeof error?.code === "string" && error.code) || (dispatched ? "browser_write_outcome_unknown" : undispatched));
     } finally {
       if (local?.token) local.token = "";
       if (task?.token) task.token = "";

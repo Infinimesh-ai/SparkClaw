@@ -86,7 +86,7 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 		}
 		prompt := body.Messages[len(body.Messages)-1].Content
 		response := person + "的二课学分是6，表中列名为项目获得总分值。"
-		if strings.Contains(prompt, "WORKFLOW_STEP_REQUEST") && strings.Contains(prompt, "Reading rounds completed in this node: ") {
+		if strings.Contains(prompt, "WORKFLOW_STEP_REQUEST") && strings.Contains(prompt, "Gathering rounds completed in this node: ") {
 			// Revision 13 judges the evidence after the round is read.
 			response = `{"type":"final","status":"sufficient","missing":[]}`
 		} else if strings.Contains(prompt, "WORKFLOW_STEP_REQUEST") {

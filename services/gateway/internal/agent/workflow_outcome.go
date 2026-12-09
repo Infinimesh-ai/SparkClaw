@@ -927,7 +927,7 @@ func applyWorkflowOutcome(run *app.AgentRun, outcome app.ToolOutcome, assessment
 	state.LastAssessment = &assessment
 	recordWorkflowIterationCall(&state, outcome.ToolCallID)
 	if assessment.Status == app.AssessmentComplete {
-		recordStructuralGatherVerdict(node, &state)
+		recordStructuralGatherVerdict(node, &state, selectedRefs)
 	}
 	if node.Repeat != nil && state.Iteration != nil &&
 		(assessment.Status == app.AssessmentComplete || assessment.Status == app.AssessmentBlocked) {
@@ -959,6 +959,7 @@ func applyWorkflowOutcome(run *app.AgentRun, outcome app.ToolOutcome, assessment
 	}
 	if node.Gather != nil && node.Gather.Round != nil && assessment.Status == app.AssessmentNeedsMoreEvidence && assessment.ReasonCode == gatherRoundCompleteReason {
 		applyGatherRoundComplete(node, &state)
+		restartGatherListing(run.Workflow, node, &state)
 		run.Workflow.Nodes[outcome.NodeID] = state
 		return true, nil
 	}

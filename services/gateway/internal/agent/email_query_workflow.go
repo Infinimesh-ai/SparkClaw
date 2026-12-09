@@ -23,7 +23,7 @@ const (
 )
 
 func (emailQueryProfile) ID() app.WorkflowID           { return app.WorkflowEmailQuery }
-func (emailQueryProfile) Revision() int                { return 1 }
+func (emailQueryProfile) Revision() int                { return 2 }
 func (emailQueryProfile) Capability() app.CapabilityID { return app.CapabilityEmailQuery }
 func (emailQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
@@ -43,12 +43,31 @@ func (emailQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 func (emailQueryProfile) Finalization() workflowFinalizationMode { return workflowFinalizationModel }
 
 func (p emailQueryProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	return p.ResolveRevision(route, sourceTurnID, p.Revision())
+}
+
+// ResolveRevision keeps revision 1's single filter; revision 2 lets the
+// model judge a listing and try one other filter after zero matches
+// (email_query_gather.go).
+func (p emailQueryProfile) ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	intent, plan, err := p.revision1Plan(route, sourceTurnID)
+	if err != nil {
+		return intent, plan, err
+	}
+	plan.ProfileRevision = revision
+	if revision >= 2 {
+		emailQueryGather(&plan)
+	}
+	return intent, plan, nil
+}
+
+func (p emailQueryProfile) revision1Plan(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	if route.Slots.Operation != app.RouteOperationSearch {
 		return app.IntentEnvelope{}, app.WorkflowPlan{}, errors.New("email.query only supports search")
 	}
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationRead, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
 	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(), InitialNodeIDs: []app.WorkflowNodeID{emailQueryNodeID},
+		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 1, InitialNodeIDs: []app.WorkflowNodeID{emailQueryNodeID},
 		Completion: app.CompletionEvidence, Budget: &app.WorkflowBudget{MaxToolCalls: emailQueryMaxPages + 2},
 		Nodes: []app.WorkflowNode{{
 			ID: emailQueryNodeID, InitialStage: emailQueryStage,
@@ -71,13 +90,20 @@ func (emailQueryProfile) Prepare(*app.WorkflowState) (workflowPreparation, error
 	return workflowPreparation{}, nil
 }
 
-func (emailQueryProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	return terminalGenericAssessment(outcome, "email_page_listed", "email_list_failed")
+func (emailQueryProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+	assessment := terminalGenericAssessment(outcome, "email_page_listed", "email_list_failed")
+	if emailQueryGathers(state) {
+		return assessEmailQueryListing(outcome, assessment)
+	}
+	return assessment
 }
 
 func (emailQueryProfile) StageContext(state *app.WorkflowState) workflowStageContext {
-	stage := workflowStageContextForState(state, "email_query", "local_mail_headers", "local", "",
-		"Call email.list once with query set to the sender address or name, recipient, or subject keyword the request is about; leave query empty when the request covers all mail. Runtime reads the remaining pages and counts the matches.")
+	instruction := "Call email.list once with query set to the sender address or name, recipient, or subject keyword the request is about; leave query empty when the request covers all mail. Runtime reads the remaining pages and counts the matches."
+	if emailQueryGathers(state) {
+		instruction = emailQueryGatherInstruction
+	}
+	stage := workflowStageContextForState(state, "email_query", "local_mail_headers", "local", "", instruction)
 	stage.EstimatedRisk = app.RiskRead
 	return stage
 }

@@ -56,11 +56,11 @@ func mockGatherStepResponse(user string) string {
 	return string(out)
 }
 
-// mockUnscriptedGatherStep plays an ordinary judge: once a reading round is
-// complete the evidence is sufficient; otherwise the stage's usual mock
+// mockUnscriptedGatherStep plays an ordinary judge: once a gathering round
+// is complete the evidence is sufficient; otherwise the stage's usual mock
 // action runs, and a mock final answer becomes a verdict.
 func mockUnscriptedGatherStep(user string) string {
-	if strings.Contains(user, "Reading rounds completed in this node: ") || strings.Contains(user, "Internet search. The routed query already ran") {
+	if strings.Contains(user, "Gathering rounds completed in this node: ") || strings.Contains(user, "Internet search. The routed query already ran") {
 		return `{"type":"final","status":"sufficient","missing":[]}`
 	}
 	if injected := mockInjectedResponse(user, "MOCK_STEP_RESPONSE:"); injected != "" {
@@ -68,6 +68,11 @@ func mockUnscriptedGatherStep(user string) string {
 	}
 	action := mockWorkflowStepResponse(user)
 	if strings.Contains(action, `"type":"final"`) {
+		// With a tool result in hand the ordinary judge finds it enough;
+		// without one it can only report the evidence unavailable.
+		if mockToolCallIDPattern.MatchString(user) {
+			return `{"type":"final","status":"sufficient","missing":[]}`
+		}
 		return `{"type":"final","status":"unavailable","missing":[]}`
 	}
 	return action

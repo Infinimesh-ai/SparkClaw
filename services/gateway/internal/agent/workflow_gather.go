@@ -422,7 +422,7 @@ func gatherAssessment(profile workflowProfile, state *app.WorkflowState, outcome
 		return assessment
 	}
 	if node.Gather.Round != nil {
-		if assessment.Status != app.AssessmentComplete {
+		if assessment.Status != app.AssessmentComplete || gatherPageContinues(node, outcome.Refs) {
 			return assessment
 		}
 		if roundProfile, ok := profile.(workflowGatherRoundProfile); ok && roundProfile.GatherRoundSufficient(state, outcome) {
@@ -466,8 +466,8 @@ func applyGatherRoundComplete(node app.WorkflowNode, state *app.WorkflowNodeStat
 
 // recordStructuralGatherVerdict keeps the Profile's typed completion as a
 // sufficient verdict, so coverage lines account for every gathering node.
-func recordStructuralGatherVerdict(node app.WorkflowNode, state *app.WorkflowNodeState) {
-	if node.Gather == nil {
+func recordStructuralGatherVerdict(node app.WorkflowNode, state *app.WorkflowNodeState, refs []app.ResourceRef) {
+	if node.Gather == nil || gatherPageContinues(node, refs) {
 		return
 	}
 	if state.Gather == nil {
@@ -478,10 +478,32 @@ func recordStructuralGatherVerdict(node app.WorkflowNode, state *app.WorkflowNod
 	}
 }
 
+// gatherPageContinues reports a cursor page with a next page: the listing,
+// and so the round, is not finished.
+func gatherPageContinues(node app.WorkflowNode, refs []app.ResourceRef) bool {
+	if node.Repeat == nil || node.Repeat.Source != app.NodeRepeatResultCursor {
+		return false
+	}
+	_, _, ok := workflowIterationNextCursor(*node.Repeat, refs)
+	return ok
+}
+
+// restartGatherListing starts a cursor-paged round node's next listing from
+// its first page; the earlier listing stays in the observations.
+func restartGatherListing(workflow *app.WorkflowState, node app.WorkflowNode, state *app.WorkflowNodeState) {
+	if node.Repeat == nil || node.Repeat.Source != app.NodeRepeatResultCursor {
+		return
+	}
+	state.Iteration = nil
+	state.Attempts = 0
+	freezeWorkflowNodeIteration(workflow, node, state)
+}
+
 // archiveGatherItem closes the gathering of one repeated item: its verdict
 // joins the past verdicts and the next item gathers under fresh caps.
 func archiveGatherItem(node app.WorkflowNode, state *app.WorkflowNodeState, item string) {
-	if node.Gather == nil || state.Gather == nil {
+	if node.Gather == nil || state.Gather == nil || node.Repeat != nil && node.Repeat.Source == app.NodeRepeatResultCursor {
+		// Cursor pages are one listing, gathered and judged as a whole.
 		return
 	}
 	if state.Gather.Verdict != nil {

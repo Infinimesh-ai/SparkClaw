@@ -899,7 +899,7 @@ func workflowStepContextBuilderAt(now time.Time, goal string, step int, observat
 		sections = append(sections, fixedContextSection("visible_tool_names", 1000, contextChannelUser, "Model-visible tools this workflow stage: "+strings.Join(visibleToolNames(visibleTools), ",")))
 	}
 	if stageContext.Gather != nil && stageContext.Gather.Rounds > 0 {
-		sections = append(sections, fixedContextSection("gather_rounds", 1000, contextChannelUser, fmt.Sprintf("Reading rounds completed in this node: %d. Their read text is in the observations.", stageContext.Gather.Rounds)))
+		sections = append(sections, fixedContextSection("gather_rounds", 1000, contextChannelUser, fmt.Sprintf("Gathering rounds completed in this node: %d. Their results are in the observations.", stageContext.Gather.Rounds)))
 	}
 	if stageContext.Gather != nil && len(stageContext.Gather.Exhausted) > 0 {
 		sections = append(sections, fixedContextSection("gather_limits", 1000, contextChannelUser, "Call limit reached for this run, no longer callable: "+strings.Join(stageContext.Gather.Exhausted, ",")))

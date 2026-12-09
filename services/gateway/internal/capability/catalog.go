@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-12-09.v40"
+	DefaultCatalogRevision = "2026-12-09.v41"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -176,7 +176,7 @@ func DefaultCatalog() (Catalog, error) {
 			Operations: []app.RouteOperation{app.RouteOperationSend, app.RouteOperationRead}, RequireQuery: true,
 		}),
 		branch("email", string(RootID), "Find or count mail already synchronized to this device."),
-		leaf(string(app.CapabilityEmailQuery), "email", "Find, list or count synchronized emails by sender, recipient or subject keyword from stored mail headers; Runtime reads every page and counts the matches.", RouteContract{
+		leafRevision(string(app.CapabilityEmailQuery), "email", "Find, list or count synchronized emails by sender, recipient or subject keyword from stored mail headers; Runtime reads every page and counts the matches.", 2, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSearch}, RequireQuery: true,
 		}),
 		branch("ai_chat", string(RootID), "Export existing ChatGPT, Claude, Gemini, or Grok conversations as original JSON into the workspace."),
@@ -217,7 +217,7 @@ func DefaultCatalog() (Catalog, error) {
 			Operations: []app.RouteOperation{app.RouteOperationCreate, app.RouteOperationRead, app.RouteOperationEdit, app.RouteOperationDelete}, RequireQuery: true,
 		}),
 		branch("coding", string(RootID), "Inspect and manage coding-agent tasks and sessions through configured MCP servers."),
-		leafRevision(string(app.CapabilityCodingAgentManage), "coding", "Inspect or manage the owner's coding-agent tasks, sessions, machines, and transcripts through configured MCP servers. Plan approval decisions belong only to the approval inbox.", 2, RouteContract{
+		leafRevision(string(app.CapabilityCodingAgentManage), "coding", "Inspect or manage the owner's coding-agent tasks, sessions, machines, and transcripts through configured MCP servers. Plan approval decisions belong only to the approval inbox.", 3, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationRead, app.RouteOperationInteract}, RequireQuery: true,
 		}),
 	})

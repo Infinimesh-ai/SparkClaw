@@ -331,7 +331,9 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		legacyWorkflowProfile{workflowProfile: scheduleManageProfile{}, revision: 2},
 		scheduleManageProfile{},
 		legacyWorkflowProfile{workflowProfile: codingAgentManageProfile{}, revision: 1},
+		legacyWorkflowProfile{workflowProfile: codingAgentManageProfile{}, revision: 2},
 		codingAgentManageProfile{},
+		legacyWorkflowProfile{workflowProfile: emailQueryProfile{}, revision: 1},
 		emailQueryProfile{},
 	)
 }

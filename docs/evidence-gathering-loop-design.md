@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/evidence-gathering-loop-design.md)
 
-Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2, `7ed341cf`) and G2 (Section 10.3) committed locally the same day; G3–G4 in progress. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
+Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`) and G3 (Section 10.4) committed locally the same day; G4 in progress. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
 
 ## 1. Goal and Boundaries
 
@@ -320,6 +320,22 @@ G2 is `browser.internet_search` revision 3 (Catalog `2026-12-09.v40`). Revision 
 - **Mock judge.** An unscripted mock judge ends internet search after the routed query, so existing search tests keep one query. The goal's `MOCK_GATHER_SCRIPT` line is a mock control line: like the `MOCK_*_RESPONSE` lines, routing and query canonicalization drop it.
 - **Tests.** Follow-up queries rendered in order with a judged `sufficient`; a time-scoped follow-up rejected and audited, never reaching Info; a failed follow-up keeping the first results with a `partial` verdict and the gap statement; the follow-up date canonicalization and the time-scope terms; the revision 2 plan keeping its bound query. The search-routing validation tests are unchanged.
 - **Not verified live.** The local evaluation configuration holds no Info license, so G2 ran only against a fake Info server; the follow-up real end to end is still open.
+
+### 10.4 Implementation Notes (G3, 2026-12-09)
+
+G3 is `email.query` revision 2 and `coding.agent_manage` revision 3 (Catalog `2026-12-09.v41`). Earlier revisions resume with their single call (`ResolveRevision`).
+
+- **`email.query`.** A round is one filter read to its last page; the pages stay runtime-driven and do not count against the cap. A finished listing with matches ends the node structurally: the count is the answer. After zero matches the model judges and may try one other filter, such as the person's name instead of the address. The cap is 2 filters. Two empty listings end at the cap as `partial`, with both listings kept as evidence. The floor is one finished listing (`email_query_run`, set on the last page). The count comes from the last listing only, which is exact because a new filter starts only after zero matches.
+- **Cursor pages in the loop** (generic). A page with a next cursor neither ends a round nor records a verdict. Pages are not archived as separate items: one listing is gathered and judged as a whole. When a round ends, a cursor-paged node restarts its listing from the first page (`restartGatherListing`).
+- **`coding.agent_manage` reads.** A read request gathers over the read-only coding-agent MCP tools, which come from the servers' `readOnlyHint`: the node's risks are read only, so mutating tools are never visible. Every coding-agent MCP tool shares one capability, so the read scope shows all read-only tools at once (`MaterializeAll`) instead of requiring a decision node. Revision 2 needed one when several tools were eligible. The cap is 4 calls and the floor is one completed read. A failed read after the floor does not discard the earlier reads. Create, message, stop and cancel stay single approved calls outside the loop.
+- **Shared wording.** The judge step now says "Gathering rounds completed in this node: N. Their results are in the observations." Without a script, the mock judge returns `sufficient` once a tool result is in the prompt.
+- **Tests.** Another filter after zero matches, with the count from the second listing; a listing with matches ending without a judgment; two empty listings ending at the cap; the plans of both revisions; coding reads calling two read-only tools in turn; a read that cannot reach a mutating tool or queue an approval; interact requests staying single calls.
+- **Real-model smoke** (Qwen4, the evaluation configuration, with a fake mail store and fake Happy MCP tools; there is no real mailbox or Happy server locally):
+  - "统计一下张三发给我的邮件有多少封": "张三" matched nothing, the model retried with "zhangsan", and Runtime read two pages and counted 23 (4.3 s).
+  - A subject query with matches ended after one listing without a judgment (2.7 s).
+  - "列出 Happy Team 里的编码任务，并告诉我第一个任务的计划内容": `list_tasks`, then `get_task_plan(task_7)`, then a judged `sufficient` (3.8 s).
+
+  Runs against a real mailbox and a real Happy server are still open.
 
 ## 11. Browser Interaction Merge
 

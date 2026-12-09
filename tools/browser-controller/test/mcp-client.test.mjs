@@ -148,6 +148,34 @@ test("MCP client exposes only task pages and binds actions to fresh snapshot ref
   assert.deepEqual(await fs.readdir(outputRoot), []);
 });
 
+test("a click that starts a navigation completes once the new document can be read", async t => {
+  const open = async (reads, pageInfoNavigationMS) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
+    const logPath = path.join(dir, "fake-mcp.log");
+    const factory = new PlaywrightMCPClientFactory({
+      entryPoint: fixture, cwd: dir, connectTimeoutMS: 1000, outputRoot: path.join(dir, "mcp-output"), pageInfoNavigationMS,
+      extraEnv: { FAKE_MCP_LOG: logPath, FAKE_MCP_CLICK_NAVIGATING_READS: String(reads) },
+    });
+    const client = await factory.open({ token: "test-extension-token-private", sessionID: "session-navigating-click" });
+    t.after(() => client.close());
+    await client.createTaskPage();
+    await client.execute("page.navigate", { url: "https://example.test/path" });
+    await client.execute("page.snapshot", {});
+    return { client, logPath };
+  };
+  const settled = await open(3, 5000);
+  const clicked = await settled.client.execute("page.click", { ref: "e8" });
+  assert.equal(clicked.page.url, "https://example.test/path");
+  await settled.client.close();
+  const reads = (await fs.readFile(settled.logPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line))
+    .filter((record) => record.event === "tool" && record.name === "browser_evaluate" && record.arguments.function.includes("location.href"));
+  assert.ok(reads.length >= 4, "the read waited out the navigation");
+  // A document that never settles still fails within the budget.
+  const stuck = await open(1000, 300);
+  await assert.rejects(stuck.client.execute("page.click", { ref: "e8" }), (error) => error.code === "browser_extension_unavailable");
+  await stuck.client.close();
+});
+
 test("MCP cleanup closes only the unique SparkClaw Bridge connection page", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
   const logPath = path.join(dir, "fake-mcp.log");

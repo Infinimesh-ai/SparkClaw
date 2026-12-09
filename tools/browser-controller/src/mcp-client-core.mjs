@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { ControllerError, invalidRequest } from "./errors.mjs";
 import { collectSnapshotRefs, comparePlaywrightRefs } from "./playwright-output.mjs";
 import { BACKGROUND_CLICK_FUNCTION, PAGE_READ_FUNCTION } from "./dom-actions.mjs";
-import { clientError, pageStale, clientContractError } from "./mcp-errors.mjs";
+import { clientError, pageStale, clientContractError, navigationInProgress, NAVIGATION_IN_PROGRESS } from "./mcp-errors.mjs";
 import { electronConnectionEnvironment, registerElectronConnection, observeElectronPage } from "./electron-adapter-client.mjs";
 import { MAX_MCP_RESPONSE_BYTES, StdioJSONRPC, waitForExit } from "./mcp-stdio-rpc.mjs";
 import {
@@ -79,6 +79,9 @@ export class PlaywrightMCPClientFactory {
     this.navigationTimeoutMS = options.navigationTimeoutMS ?? 30_000;
     this.connectTimeoutMS = options.connectTimeoutMS ?? 15_000;
     this.settleTimeoutMS = options.settleTimeoutMS ?? 500;
+    // How long the read that follows an action waits for a navigation the
+    // action started to replace the document.
+    this.pageInfoNavigationMS = options.pageInfoNavigationMS ?? 10_000;
     if (!Number.isInteger(this.settleTimeoutMS) || this.settleTimeoutMS < 0 || this.settleTimeoutMS > 10_000) {
       throw new TypeError("MCP settle timeout must be an integer between 0 and 10000 ms");
     }
@@ -171,6 +174,7 @@ export class PlaywrightMCPClientFactory {
       operationHandlers: this.operationHandlers,
       adoptRetainedPage: this.adoptRetainedPage,
       electronConnection,
+      pageInfoNavigationMS: this.pageInfoNavigationMS,
     });
     try {
       await rpc.request("initialize", {
@@ -192,7 +196,8 @@ export class PlaywrightMCPClientFactory {
 }
 
 export class PlaywrightMCPClient {
-  constructor(child, rpc, outputDir, { adoptTaskPopups = false, operationHandlers = {}, adoptRetainedPage = false, electronConnection = null } = {}) {
+  constructor(child, rpc, outputDir, { adoptTaskPopups = false, operationHandlers = {}, adoptRetainedPage = false, electronConnection = null,
+    pageInfoNavigationMS = 10_000 } = {}) {
     this.child = child;
     this.rpc = rpc;
     this.outputDir = outputDir;
@@ -207,6 +212,7 @@ export class PlaywrightMCPClient {
     this.adoptRetainedPage = adoptRetainedPage;
     this.lastProviderTabs = null;
     this.electronConnection = electronConnection;
+    this.pageInfoNavigationMS = pageInfoNavigationMS;
   }
 
   get closed() {
@@ -416,8 +422,20 @@ export class PlaywrightMCPClient {
 
   async #pageInfo(candidate) {
     const page = await this.#selectPage(candidate);
-    const result = await this.#evaluate(PAGE_INFO_FUNCTION);
-    return { page: { page_id: page.pageID, ...normalizePageInfo(result) } };
+    // An action can start a navigation, such as a link click or a redirect,
+    // that replaces the document while its result is read. The read changes
+    // nothing, so it waits for the new document rather than turning an action
+    // that ran into a failure whose outcome is unknown.
+    const deadline = Date.now() + this.pageInfoNavigationMS;
+    for (;;) {
+      try {
+        const result = await this.#evaluate(PAGE_INFO_FUNCTION);
+        return { page: { page_id: page.pageID, ...normalizePageInfo(result) } };
+      } catch (error) {
+        if (error?.diagnosticReason !== NAVIGATION_IN_PROGRESS || Date.now() >= deadline) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
   }
 
   async #handoff(candidate) {
@@ -703,6 +721,9 @@ export class PlaywrightMCPClient {
       const missing = staleReadRef && `Ref ${staleReadRef} not found in the current page snapshot. Try capturing new snapshot.`;
       if (missing && result.content?.some(item => item.type === "text" && typeof item.text === "string" && item.text.includes(missing))) {
         throw pageStale("observed read target is no longer available");
+      }
+      if (result.content?.some(item => item.type === "text" && typeof item.text === "string" && item.text.includes("Execution context was destroyed"))) {
+        throw navigationInProgress();
       }
       throw new ControllerError("browser_extension_unavailable", "browser extension is unavailable", {
         status: 503,

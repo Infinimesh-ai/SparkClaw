@@ -10,6 +10,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const logPath = process.env.FAKE_MCP_LOG;
+let navigatingReads = 0;
 const golden = JSON.parse(fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), "playwright-golden.json"),
   "utf8",
@@ -74,6 +75,14 @@ function callTool(name, args) {
     }
     case "browser_evaluate": {
       const tab = currentTab();
+      const pageInfo = !args.target && args.function.includes("location.href") && !args.function.includes("outerHTML");
+      // A click that follows a link replaces the document while the next
+      // page-info read runs.
+      if (pageInfo && navigatingReads > 0) {
+        navigatingReads--;
+        return { content: [{ type: "text", text: JSON.stringify({ isError: true, error: "Execution context was destroyed, most likely because of a navigation" }) }], isError: true };
+      }
+      if (args.target && args.function.includes("element.click")) navigatingReads = Number(process.env.FAKE_MCP_CLICK_NAVIGATING_READS || 0);
       const value = args.function === "() => \"sparkclaw-browser-bridge-handoff-v1\"" ?
         "sparkclaw-browser-bridge-handoff-v1" : args.target && args.function.includes("element.click") ? true : args.function.includes("outerHTML") ? {
         url: tab.url,

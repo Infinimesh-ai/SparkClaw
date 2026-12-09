@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -222,70 +221,73 @@ func TestBrowserFormDraftRequiresEveryNamedControlBeforeVisibleCompletion(t *tes
 	}
 }
 
-func TestBrowserFormDraftQueuesIndependentRedactedApprovals(t *testing.T) {
-	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
-		cfg.browser = true
-		cfg.config.Tools.BrowserAutomation.Enabled = true
-	})
-	defer closeRuntime()
+func TestBrowserFillActionsRunWithoutApprovalInsideFrozenBoundary(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		profile    workflowProfile
+		capability app.CapabilityID
+		operation  app.RouteOperation
+		stage      string
+	}{
+		{name: "interaction r4", profile: browserInteractionProfile{}, capability: app.CapabilityBrowserInteraction, operation: app.RouteOperationInteract, stage: browserStageChooseAndAct},
+		{name: "resumed form_draft", profile: browserFormDraftProfile{}, capability: app.CapabilityBrowserFormDraft, operation: app.RouteOperationDraft, stage: browserStageChooseAndDraft},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
+				cfg.browser = true
+				cfg.config.Tools.BrowserAutomation.Enabled = true
+			})
+			defer closeRuntime()
 
-	profile := browserFormDraftProfile{}
-	route := app.RouteDecision{
-		SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched,
-		CatalogRevision: runtime.capabilities.Revision(),
-		CapabilityPath:  []app.CapabilityID{"browser", app.CapabilityBrowserFormDraft},
-		Slots: app.RouteSlots{
-			Operation: app.RouteOperationDraft, Query: "Fill Name with Alice Example and Topic with Technical Support",
-			TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
-		},
-	}
-	intent, plan, err := profile.Resolve(route, "turn")
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := newWorkflowState(route, app.ReturnRoute{Mode: app.ReturnToSource}, intent, plan)
-	if _, err := profile.Prepare(state); err != nil {
-		t.Fatal(err)
-	}
-	nodeID := state.ActiveNodeIDs[0]
-	node := state.Nodes[nodeID]
-	node.Stage = browserStageChooseAndDraft
-	node.OutcomeRefs = browserFormDraftApprovalRefs()
-	node.SelectedEntries = []app.ToolDirectoryEntryID{browserFormDraftTestEntry(t, runtime, "browser.type", app.ToolCapabilityBrowserFormType)}
-	state.Nodes[nodeID] = node
-	run := app.AgentRun{
-		ID: app.NewID("run"), SessionID: session.ID, State: "executing",
-		StartedAt: time.Now().UTC(), Workflow: state,
-	}
-	testSaveRun(st, run)
+			route := app.RouteDecision{
+				SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched,
+				CatalogRevision: runtime.capabilities.Revision(),
+				CapabilityPath:  []app.CapabilityID{"browser", test.capability},
+				Slots: app.RouteSlots{
+					Operation: test.operation, Query: "Fill Name with Alice Example and Topic with Technical Support",
+					TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
+				},
+			}
+			intent, plan, err := test.profile.Resolve(route, "turn")
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := newWorkflowState(route, app.ReturnRoute{Mode: app.ReturnToSource}, intent, plan)
+			if _, err := test.profile.Prepare(state); err != nil {
+				t.Fatal(err)
+			}
+			nodeID := state.ActiveNodeIDs[0]
+			node := state.Nodes[nodeID]
+			node.Stage = test.stage
+			node.OutcomeRefs = browserFormDraftApprovalRefs()
+			node.SelectedEntries = []app.ToolDirectoryEntryID{
+				browserFormDraftTestEntry(t, runtime, "browser.type", app.ToolCapabilityBrowserFormType),
+				browserFormDraftTestEntry(t, runtime, "browser.select", app.ToolCapabilityBrowserFormSelect),
+			}
+			state.Nodes[nodeID] = node
+			run := app.AgentRun{
+				ID: app.NewID("run"), SessionID: session.ID, State: "executing",
+				StartedAt: time.Now().UTC(), Workflow: state,
+			}
+			testSaveRun(st, run)
 
-	typeCall, typeApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, run.ID, toolPlan{
-		Name: "browser.type", Args: map[string]any{"uid": "snapshot_1:e1:name", "text": "Alice Example"},
-		WorkflowID: app.WorkflowBrowserFormDraft, WorkflowNodeID: nodeID, ScopeRevision: node.ScopeRevision,
-		Capability: app.ToolCapabilityBrowserFormType,
-	})
-	stored, _ := testGetRun(st, run.ID)
-	storedNode := stored.Workflow.Nodes[nodeID]
-	storedNode.SelectedEntries = []app.ToolDirectoryEntryID{browserFormDraftTestEntry(t, runtime, "browser.select", app.ToolCapabilityBrowserFormSelect)}
-	stored.Workflow.Nodes[nodeID] = storedNode
-	testSaveRun(st, stored)
-	selectCall, selectApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, run.ID, toolPlan{
-		Name: "browser.select", Args: map[string]any{"uid": "snapshot_1:e2:topic", "value": "Technical Support"},
-		WorkflowID: app.WorkflowBrowserFormDraft, WorkflowNodeID: nodeID, ScopeRevision: node.ScopeRevision,
-		Capability: app.ToolCapabilityBrowserFormSelect,
-	})
-	if typeApproval == nil || selectApproval == nil || typeApproval.ID == selectApproval.ID ||
-		typeApproval.ToolCallID == selectApproval.ToolCallID || typeCall.Status != app.ToolCallStatusApprovalPending || selectCall.Status != app.ToolCallStatusApprovalPending {
-		t.Fatalf("draft actions did not receive independent approvals: type_call=%#v type=%#v select_call=%#v select=%#v", typeCall, typeApproval, selectCall, selectApproval)
-	}
-	for _, approval := range []*app.Approval{typeApproval, selectApproval} {
-		if strings.Contains(approval.Summary, "Alice Example") || strings.Contains(approval.Summary, "Technical Support") ||
-			!strings.Contains(approval.Summary, "value hidden") {
-			t.Fatalf("approval summary exposed a draft value: %#v", approval)
-		}
-	}
-	if typeApproval.Arguments["text"] != "Alice Example" || selectApproval.Arguments["value"] != "Technical Support" {
-		t.Fatalf("approval did not bind exact executable owner values: type=%#v select=%#v", typeApproval.Arguments, selectApproval.Arguments)
+			for _, plan := range []toolPlan{
+				{Name: "browser.type", Args: map[string]any{"uid": "snapshot_1:e1:name", "text": "Alice Example"}, Capability: app.ToolCapabilityBrowserFormType},
+				{Name: "browser.select", Args: map[string]any{"uid": "snapshot_1:e2:topic", "value": "Technical Support"}, Capability: app.ToolCapabilityBrowserFormSelect},
+			} {
+				plan.WorkflowID, plan.WorkflowNodeID, plan.ScopeRevision = state.Plan.ProfileID, nodeID, node.ScopeRevision
+				call, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, run.ID, plan)
+				if approval != nil || call.Status == app.ToolCallStatusApprovalPending || call.ApprovalID != "" {
+					t.Fatalf("%s asked for an approval the merged contract removed: call=%#v approval=%#v", plan.Name, call, approval)
+				}
+				// The fixture refs carry no live page generation, so ToolHub
+				// rejects them as stale: the action passed the workflow
+				// boundary and Policy and reached the executor.
+				if call.ErrorCode != "draft_action_stale" {
+					t.Fatalf("%s did not reach the ToolHub executor: %#v", plan.Name, call)
+				}
+			}
+		})
 	}
 }
 

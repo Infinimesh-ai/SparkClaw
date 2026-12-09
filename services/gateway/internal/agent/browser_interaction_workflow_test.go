@@ -91,8 +91,8 @@ func TestBrowserInteractionExposesOnlyActiveStageWhilePersistingFullBoundary(t *
 		t.Fatal("browser interaction workflow was not persisted")
 	}
 	node := stored.Workflow.Nodes["browser_result"]
-	if len(node.SelectedEntries) != 11 {
-		t.Fatalf("stage projection changed the fixed revision-3 business-plus-support boundary: %#v", node.SelectedEntries)
+	if len(node.SelectedEntries) != 13 {
+		t.Fatalf("stage projection changed the fixed revision-4 business-plus-support boundary: %#v", node.SelectedEntries)
 	}
 }
 
@@ -334,7 +334,7 @@ func TestBrowserInteractionMaterializesSnapshotAndExpandsFrozenElementShortRef(t
 	}}}
 	outcome := adaptBrowserSnapshotOutcome(snapshotCall, "browser_result")
 	node := stored.Workflow.Nodes["browser_result"]
-	node.Stage = "choose_and_click"
+	node.Stage = browserStageChooseAndAct
 	node.ScopeRevision = 5
 	node.OutcomeRefs = outcome.Refs
 	stored.Workflow.Nodes["browser_result"] = node
@@ -570,8 +570,8 @@ func TestBrowserInteractionHandoffResetRejectsForeignActiveNode(t *testing.T) {
 	}
 }
 
-func TestBrowserInteractionPlanKeepsBoundedFullToolScope(t *testing.T) {
-	profile := browserInteractionProfile{}
+func TestBrowserInteractionR3PlanKeepsBoundedFullToolScope(t *testing.T) {
+	profile := browserInteractionProfileR3{}
 	intent, plan, err := profile.Resolve(app.RouteDecision{
 		Slots: app.RouteSlots{
 			Operation: app.RouteOperationInteract, Query: "点击当前页面的下一步按钮",

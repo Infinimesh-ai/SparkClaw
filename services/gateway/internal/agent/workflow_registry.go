@@ -144,6 +144,27 @@ func (profile legacyWorkflowProfile) DecisionResolvedInstruction(entry app.ToolD
 	return semantic.DecisionResolvedInstruction(entry)
 }
 
+// resumeOnlyWorkflowProfile registers a retired workflow ID for resuming
+// persisted runs only: lookup by exact revision finds it, but it never enters
+// the routing graph or capability dispatch. Delete it one release after the
+// retirement.
+type resumeOnlyWorkflowProfile struct {
+	workflowProfile
+}
+
+func (profile resumeOnlyWorkflowProfile) DirectStage(state *app.WorkflowState) bool {
+	direct, ok := profile.workflowProfile.(workflowDirectStageProfile)
+	return ok && direct.DirectStage(state)
+}
+
+func (profile resumeOnlyWorkflowProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
+	direct, ok := profile.workflowProfile.(workflowDirectStageProfile)
+	if !ok {
+		return nil
+	}
+	return direct.DirectStageArguments(state)
+}
+
 type workflowFinalizationMode string
 
 const (
@@ -176,6 +197,9 @@ type workflowStageContext struct {
 	// synthesized from the completed evidence. Its step final only reports the
 	// node complete and carries no answer text.
 	FinalizedByModel bool `json:"-"`
+	// Gather is set while the active node runs a model-judged gathering
+	// loop: its final carries a verdict instead of an answer.
+	Gather *workflowGatherStage `json:"-"`
 }
 
 type workflowEvidenceSliceMode string
@@ -197,6 +221,8 @@ type workflowProfileRegistry struct {
 	byCapability map[app.CapabilityID]workflowProfile
 	byID         map[app.WorkflowID]workflowProfile
 	byContract   map[workflowProfileKey]workflowProfile
+	// capacity sizes the caps of capacity-derived plans when they are frozen.
+	capacity workflowCapacity
 }
 
 type workflowProfileKey struct {
@@ -225,6 +251,9 @@ func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegi
 			panic(fmt.Sprintf("duplicate workflow profile registration: %s r%d", profile.ID(), profile.Revision()))
 		}
 		registry.byContract[key] = profile
+		if _, resumeOnly := profile.(resumeOnlyWorkflowProfile); resumeOnly {
+			continue
+		}
 		current := registry.byID[profile.ID()]
 		if current == nil || profile.Revision() > current.Revision() {
 			if byCapability := registry.byCapability[profile.Capability()]; byCapability != nil && byCapability.ID() != profile.ID() {
@@ -260,10 +289,14 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		legacyWorkflowProfile{workflowProfile: browserAutomationProfile{}, revision: 2},
 		browserAutomationProfile{},
 		browserPageReadProfile{},
-		legacyWorkflowProfile{workflowProfile: browserInteractionProfile{}, revision: 2},
+		legacyWorkflowProfile{workflowProfile: browserInteractionProfileR3{}, revision: 2},
+		browserInteractionProfileR3{},
 		browserInteractionProfile{},
-		legacyWorkflowProfile{workflowProfile: browserFormDraftProfile{}, revision: 1},
-		browserFormDraftProfile{},
+		// browser.interaction r4 absorbed browser.form_draft. Its revisions
+		// stay registered only to resume persisted runs (a draft may still
+		// wait for approval) and never enter routing.
+		resumeOnlyWorkflowProfile{workflowProfile: legacyWorkflowProfile{workflowProfile: browserFormDraftProfile{}, revision: 1}},
+		resumeOnlyWorkflowProfile{workflowProfile: browserFormDraftProfile{}},
 		legacyWorkflowProfile{workflowProfile: browserEmailProfile{}, revision: 1},
 		browserEmailProfile{},
 		legacyWorkflowProfile{workflowProfile: documentReadProfileV5{}, revision: 4},
@@ -373,11 +406,18 @@ func (r workflowProfileRegistry) Resolve(catalog capability.Catalog, decision ap
 	if leaf.Workflow.ID != profile.ID() || leaf.Workflow.Revision != profile.Revision() {
 		return resolvedWorkflow{}, fmt.Errorf("capability %q workflow contract does not match its registry entry", leafID)
 	}
-	intent, plan, err := profile.Resolve(decision, sourceTurnID)
+	var intent app.IntentEnvelope
+	var plan app.WorkflowPlan
+	if sized, ok := profile.(workflowCapacityProfile); ok {
+		intent, plan, err = sized.ResolveWithCapacity(decision, sourceTurnID, r.capacity)
+	} else {
+		intent, plan, err = profile.Resolve(decision, sourceTurnID)
+	}
 	if err != nil {
 		return resolvedWorkflow{}, err
 	}
 	freezeWorkflowSupportRequirements(profile, &plan)
+	freezeWorkflowGatherCaps(&plan, r.capacity)
 	if err := validateWorkflowPlan(intent, profile, plan); err != nil {
 		return resolvedWorkflow{}, err
 	}

@@ -85,7 +85,7 @@ func NewRuntime(st Repository, tools *toolhub.ToolHub, policyEngine policy.Engin
 }
 
 func NewRuntimeWithContext(ctx context.Context, st Repository, tools *toolhub.ToolHub, policyEngine policy.Engine, models modelrouter.Router, traces *trace.Writer) (Runtime, error) {
-	profiles := defaultWorkflowProfileRegistry()
+	profiles := defaultWorkflowProfileRegistry().WithCapacity(workflowCapacityFromConfig(tools.Config()))
 	catalog := capability.MustDefaultCatalog()
 	graph, err := profiles.SemanticGraph(catalog)
 	if err != nil {

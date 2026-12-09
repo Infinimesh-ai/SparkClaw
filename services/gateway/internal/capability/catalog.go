@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-12-07.v37"
+	DefaultCatalogRevision = "2026-12-09.v38"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -169,11 +169,8 @@ func DefaultCatalog() (Catalog, error) {
 		leaf(string(app.CapabilityBrowserPageRead), "browser", "Read and return bounded content from one explicit URL or named public page through managed headless Chromium.", RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url", string(app.TargetKindPublicNamedTarget)}, RequireQuery: true, RequireTarget: true, TargetPolicy: RouteTargetRouteOrWorkflowPublicHTTPS,
 		}),
-		leafRevision(string(app.CapabilityBrowserInteraction), "browser", "Inspect a managed Chromium page and perform up to three verified clicks for one frozen interaction goal.", app.BrowserWorkflowRevision3, RouteContract{
+		leafRevision(string(app.CapabilityBrowserInteraction), "browser", "Inspect a managed Chromium page and complete one frozen goal with verified clicks, typing into ordinary fields and option selection, in any order.", app.BrowserWorkflowRevision4, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationInteract}, TargetKinds: []string{"url", string(app.TargetKindBrowserCurrentTab), string(app.TargetKindPublicNamedTarget)}, RequireQuery: true, RequireTarget: true, TargetPolicy: RouteTargetRouteOrWorkflowPublicHTTPS,
-		}),
-		leafRevision(string(app.CapabilityBrowserFormDraft), "browser", "Fill or select reversible form draft values without clicking, submitting, sending, uploading, or entering credentials.", 2, RouteContract{
-			Operations: []app.RouteOperation{app.RouteOperationDraft}, TargetKinds: []string{"url", string(app.TargetKindBrowserCurrentTab), string(app.TargetKindPublicNamedTarget)}, RequireQuery: true, RequireTarget: true, TargetPolicy: RouteTargetRouteOrWorkflowPublicHTTPS,
 		}),
 		leafRevision(string(app.CapabilityBrowserEmail), "browser", "Capture one email from the current synchronization interval and its attachments into the local workspace, or send one new plain-text email through a freshly validated configured QQ Mail, Outlook, or Gmail browser account.", 2, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSend, app.RouteOperationRead}, RequireQuery: true,

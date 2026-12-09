@@ -50,7 +50,7 @@ func TestWebsiteURLLookupCallsModelOnce(t *testing.T) {
 		{"country constraint", app.RouteOperationOpen, "打开 Apple 官网（不要美国站，要中国大陆站）", "打开 Apple 官网（不要美国站，要中国大陆站）", "要打开描述中指定的页面", unknown, ""},
 		{"open before click", app.RouteOperationInteract, "打开 Apple 的中国大陆官网并点击 Mac", "打开 Apple 的中国大陆官网并点击 Mac", "在点击之前，用户要求先打开的页面网址是什么", unknown, ""},
 		{"read subpage", app.RouteOperationRead, "阅读 Apple 中国大陆官网的 iPhone 产品页面", "阅读 Apple 中国大陆官网的 iPhone 产品页面", "要阅读描述中指定的页面", unknown, ""},
-		{"draft omits field value", app.RouteOperationDraft, "在 Apple 中国大陆官网的联系表单填写私人姓名", "在 Apple 中国大陆官网的联系表单", "填写表单之前", unknown, ""},
+		{"interaction omits field value", app.RouteOperationInteract, "在 Apple 中国大陆官网的联系表单填写私人姓名", "在 Apple 中国大陆官网的联系表单", "填写表单之前", unknown, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32

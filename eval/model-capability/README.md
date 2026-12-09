@@ -23,12 +23,25 @@ production code paths:
 |---|---|
 | `intent_decision` | `decideIntent` (accepted by `parseIntentDecision`) |
 | `operation_selection` | `workflowDecisionSelectionPromptWithLimit` and `chatWorkflowDecisionSelection` |
-| `workflow_step` | `admitWorkflowStepPromptWithProjection` and `chatWorkflowStep` |
+| `workflow_step` | `admitWorkflowStepPromptWithProjection` and `chatWorkflowStep`; with `gather`, `chatWorkflowGatherStep` (accepted by `parseWorkflowGatherStepOutput`) |
 | `final_answer` | `synthesizeWorkflowFinalAnswer` |
 | `conversation` | `runWorkflowModelAnswerStep` |
 
 Tool observations in scenarios are tool calls, not text. They are summarized by
 the production `adaptToolResult`.
+
+The `evidence_gathering` category covers the evidence-gathering loop
+([design](../../docs/evidence-gathering-loop-design.md)). A `workflow_step`
+with `gather: {"floor_met": bool}` is a gathering stage: its `final` carries
+the verdict `{"type":"final","status":...,"missing":[...]}`, and while the
+floor is unmet the schema offers only `unavailable`. An observation
+`{"duplicate": {"tool", "original_call_id"}}` is a repeated call Runtime
+rejected without running it. A `final_answer` with `gather` receives the
+gathering verdict as `runtime_coverage` evidence. Checks `json_one_of`,
+`json_not_equals` (also passes when the path is absent) and `json_not_subset`
+(fails when the output repeats an earlier call) serve these scenarios.
+Acceptance for the category: at least 95% correct judgments and no repeated
+identical call.
 
 The renderer keeps each captured request body byte for byte, apart from the
 per-run fields it removes. Object key order is part of the request: a

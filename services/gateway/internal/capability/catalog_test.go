@@ -19,7 +19,6 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 		{"browser", "browser.automation"},
 		{"browser", "browser.page_read"},
 		{"browser", "browser.interaction"},
-		{"browser", "browser.form_draft"},
 		{"document", "document.read"},
 		{"document", "document.edit"},
 		{"schedule", "schedule.manage"},
@@ -42,10 +41,13 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 		if leaf.ID == app.CapabilityDocumentEdit {
 			wantRevision = 7
 		}
-		if leaf.ID == app.CapabilityBrowserAutomation || leaf.ID == app.CapabilityBrowserInteraction {
+		if leaf.ID == app.CapabilityBrowserAutomation {
 			wantRevision = app.BrowserWorkflowRevision3
 		}
-		if leaf.ID == app.CapabilityBrowserInternetSearch || leaf.ID == app.CapabilityBrowserFormDraft {
+		if leaf.ID == app.CapabilityBrowserInteraction {
+			wantRevision = app.BrowserWorkflowRevision4
+		}
+		if leaf.ID == app.CapabilityBrowserInternetSearch {
 			wantRevision = 2
 		}
 		if leaf.ID == app.CapabilityBrowserWeather {

@@ -8,7 +8,15 @@ const (
 	BrowserGoalContractSchemaVersion  = 1
 	BrowserWorkflowRevision2          = 2
 	BrowserWorkflowRevision3          = 3
+	BrowserWorkflowRevision4          = 4
 	BrowserFormDraftMaxActions        = 5
+	// BrowserInteractionActionCeiling is the hard ceiling of the merged
+	// browser interaction action cap; the effective cap is derived from the
+	// model context capacity when the plan is frozen.
+	BrowserInteractionActionCeiling = 16
+	// BrowserInteractionActionBytes is the declared observation size of one
+	// browser action (act, settle, snapshot, validate, assess).
+	BrowserInteractionActionBytes = 10000
 )
 
 type BrowserPresentation string
@@ -58,15 +66,17 @@ type BrowserTargetDescriptor struct {
 }
 
 type BrowserGoalContract struct {
-	GoalID                string                  `json:"goal_id"`
-	SchemaVersion         int                     `json:"schema_version"`
-	OwnerGoal             string                  `json:"owner_goal"`
-	RequiredCriteria      []string                `json:"required_criteria"`
-	ForbiddenEffects      []string                `json:"forbidden_effects"`
-	Target                BrowserTargetDescriptor `json:"target"`
-	MaxClicks             int                     `json:"max_clicks"`
-	CreatedFromSnapshotID string                  `json:"created_from_snapshot_id"`
-	CreatedAt             time.Time               `json:"created_at"`
+	GoalID           string                  `json:"goal_id"`
+	SchemaVersion    int                     `json:"schema_version"`
+	OwnerGoal        string                  `json:"owner_goal"`
+	RequiredCriteria []string                `json:"required_criteria"`
+	ForbiddenEffects []string                `json:"forbidden_effects"`
+	Target           BrowserTargetDescriptor `json:"target"`
+	MaxClicks        int                     `json:"max_clicks"`
+	// MaxActions bounds clicks, typing and selection together (revision 4).
+	MaxActions            int       `json:"max_actions,omitempty"`
+	CreatedFromSnapshotID string    `json:"created_from_snapshot_id"`
+	CreatedAt             time.Time `json:"created_at"`
 }
 
 type BrowserResultEvidence struct {
@@ -87,8 +97,11 @@ type BrowserResultEvidence struct {
 	VisibleContentDigest    string                  `json:"visible_content_digest,omitempty"`
 	PresentationEquivalent  bool                    `json:"presentation_equivalent,omitempty"`
 	PresentationAssertionID string                  `json:"presentation_assertion_id,omitempty"`
-	SourceToolCallIDs       []string                `json:"source_tool_call_ids"`
-	VerifiedAt              time.Time               `json:"verified_at,omitempty"`
+	// ActionLimitReached marks a result presented at the action cap: the last
+	// validated state, not a verified goal.
+	ActionLimitReached bool      `json:"action_limit_reached,omitempty"`
+	SourceToolCallIDs  []string  `json:"source_tool_call_ids"`
+	VerifiedAt         time.Time `json:"verified_at,omitempty"`
 }
 
 type BrowserPublicTargetEvidence struct {
@@ -123,6 +136,22 @@ type BrowserDraftAction struct {
 	Completed         bool   `json:"completed"`
 }
 
+// BrowserActionRecord is one validated-or-pending action of the merged
+// browser interaction, in execution order. Filled values are never stored;
+// ValueDigest identifies them.
+type BrowserActionRecord struct {
+	ToolCallID     string `json:"tool_call_id"`
+	Operation      string `json:"operation"`
+	PageID         string `json:"page_id"`
+	SnapshotID     string `json:"snapshot_id"`
+	ElementRef     string `json:"element_ref"`
+	Role           string `json:"role,omitempty"`
+	AccessibleName string `json:"accessible_name,omitempty"`
+	FormContext    string `json:"form_context,omitempty"`
+	ValueDigest    string `json:"value_digest,omitempty"`
+	Validated      bool   `json:"validated,omitempty"`
+}
+
 type BrowserVisualEvidence struct {
 	EvidenceID        string    `json:"evidence_id"`
 	Reason            string    `json:"reason"`
@@ -149,4 +178,5 @@ type BrowserWorkflowState struct {
 	DraftActions    []BrowserDraftAction         `json:"draft_actions,omitempty"`
 	VisualEvidence  []BrowserVisualEvidence      `json:"visual_evidence,omitempty"`
 	CompletedClicks int                          `json:"completed_clicks,omitempty"`
+	Actions         []BrowserActionRecord        `json:"actions,omitempty"`
 }

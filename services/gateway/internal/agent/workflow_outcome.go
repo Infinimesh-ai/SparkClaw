@@ -949,6 +949,11 @@ func applyWorkflowOutcome(run *app.AgentRun, outcome app.ToolOutcome, assessment
 		run.Workflow.Status = app.WorkflowStatusBlocked
 		return false, nil
 	}
+	if node.Gather != nil && assessment.Status == app.AssessmentNeedsMoreEvidence && assessment.ReasonCode == gatherContinueReason {
+		applyGatherContinue(&state)
+		run.Workflow.Nodes[outcome.NodeID] = state
+		return true, nil
+	}
 	for _, transition := range node.Transitions {
 		if !transitionPredicateMatches(transition.On, outcome, assessment) {
 			continue

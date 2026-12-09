@@ -71,6 +71,33 @@ func parseWorkflowStepOutputFor(content string, visible []app.ToolDefinition, an
 	}
 }
 
+// parseWorkflowGatherStepOutput parses one step of a gathering stage. An
+// action parses as usual; a final must carry a verdict the floor allows.
+func parseWorkflowGatherStepOutput(content string, visible []app.ToolDefinition, gather workflowGatherStage) (workflowStepOutput, error) {
+	raw := extractJSONObject(content)
+	var envelope struct {
+		Type    string   `json:"type"`
+		Status  string   `json:"status"`
+		Missing []string `json:"missing"`
+	}
+	if raw == "" || json.Unmarshal([]byte(raw), &envelope) != nil || strings.ToLower(strings.TrimSpace(envelope.Type)) != "final" {
+		return parseWorkflowStepOutputFor(content, visible, false)
+	}
+	status := app.GatherVerdictStatus(strings.ToLower(strings.TrimSpace(envelope.Status)))
+	switch status {
+	case app.GatherSufficient, app.GatherPartial:
+		if !gather.FloorMet {
+			return workflowStepOutput{}, fmt.Errorf("gather_floor_unmet: final status %s requires the evidence floor; only unavailable is allowed before it is met", status)
+		}
+	case app.GatherUnavailable:
+	default:
+		return workflowStepOutput{}, fmt.Errorf("workflow gather final status must be sufficient, partial or unavailable")
+	}
+	return workflowStepOutput{Kind: "final", Final: workflowStepFinal{Type: "final", Verdict: &app.GatherVerdict{
+		Status: status, Missing: normalizeGatherMissing(envelope.Missing), Reason: app.GatherReasonJudged,
+	}}}, nil
+}
+
 func toolVisible(name string, visible []app.ToolDefinition) bool {
 	for _, def := range visible {
 		if def.Name == name {

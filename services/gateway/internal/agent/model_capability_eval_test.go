@@ -171,6 +171,24 @@ func (stage mcStage) context() workflowStageContext {
 type mcObservation struct {
 	ToolCall   *app.ToolCall `json:"tool_call,omitempty"`
 	ParseError string        `json:"parse_error,omitempty"`
+	// Duplicate is a repeated identical call Runtime rejected without
+	// running it.
+	Duplicate *mcDuplicate `json:"duplicate,omitempty"`
+}
+
+type mcDuplicate struct {
+	Tool           string `json:"tool"`
+	OriginalCallID string `json:"original_call_id"`
+}
+
+// mcGatherStage marks an evidence-gathering stage: the step's final carries
+// a verdict, and only "unavailable" is offered until the floor is met.
+type mcGatherStage struct {
+	FloorMet bool `json:"floor_met"`
+	// FloorTools are the tools one completed call of which meets the floor.
+	FloorTools []string `json:"floor_tools"`
+	// ExhaustedTools are gathering tools whose call cap is used up.
+	ExhaustedTools []string `json:"exhausted_tools,omitempty"`
 }
 
 type mcStepInput struct {
@@ -180,11 +198,14 @@ type mcStepInput struct {
 	Step         int             `json:"step"`
 	Observations []mcObservation `json:"observations"`
 	History      mcHistory       `json:"history,omitempty"`
+	Gather       *mcGatherStage  `json:"gather,omitempty"`
 }
 
 type mcFinalInput struct {
 	Goal  string         `json:"goal"`
 	Calls []app.ToolCall `json:"calls"`
+	// Gather is the gathering node's verdict Runtime hands to synthesis.
+	Gather *app.GatherVerdict `json:"gather,omitempty"`
 }
 
 type mcConversationInput struct {
@@ -332,6 +353,7 @@ type mcContext struct {
 	// finalizedByModel mirrors the stage flag production sets for Profiles whose
 	// answer is synthesized after the workflow.
 	finalizedByModel bool
+	gather           *workflowGatherStage
 }
 
 func (h *mcHarness) decisionEligible(t *testing.T, input mcDecisionInput) []semanticrouting.Candidate {
@@ -395,6 +417,8 @@ func (h *mcHarness) stepObservations(input mcStepInput) []workflowObservation {
 		switch {
 		case observation.ParseError != "":
 			out = append(out, workflowObservation{Text: recoverableWorkflowStepParseObservation(errors.New(observation.ParseError), index+1)})
+		case observation.Duplicate != nil:
+			out = append(out, workflowObservation{Text: gatherDuplicateObservation(observation.Duplicate.Tool, app.GatherEntry{CallID: observation.Duplicate.OriginalCallID})})
 		case observation.ToolCall != nil:
 			call := *observation.ToolCall
 			var callErr error
@@ -471,12 +495,23 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		if profile, err := defaultWorkflowProfileRegistry().Get(stage.WorkflowID); err == nil {
 			stage.FinalizedByModel = profile.Finalization() == workflowFinalizationModel
 		}
+		if input.Gather != nil {
+			stage.Gather = &workflowGatherStage{NodeID: stage.WorkflowNodeID, FloorMet: input.Gather.FloorMet, OnExhausted: app.GatherExhaustedPartial,
+				Floor: []workflowGatherFloorTools{{Tools: input.Gather.FloorTools, Min: 1}}, Exhausted: input.Gather.ExhaustedTools}
+			stage.FinalizedByModel = true
+		}
 		run := mcRun(stage.WorkflowID, input.Goal)
 		task := workflowStepModelTask(run, stage)
 		system, user, _, err := h.runtime.admitWorkflowStepPromptWithProjection(ctx, "session_eval", "run_eval", input.Step, task,
 			input.Goal, h.stepObservations(input), stage, visible, provisionedWorkflowEvidence{}, input.History.snapshot(h.runtime), "Asia/Shanghai")
 		if err != nil {
 			t.Fatalf("workflow step admission: %v", err)
+		}
+		if stage.Gather != nil {
+			body := h.capture(t, `{"type":"final","status":"unavailable","missing":[]}`, func() {
+				_, _ = h.runtime.chatWorkflowGatherStep(ctx, task, system, user, visible, *stage.Gather)
+			})
+			return body, mcContext{visible: visible, finalizedByModel: true, gather: stage.Gather}
 		}
 		body := h.capture(t, `{"type":"final","answer":"ok"}`, func() {
 			_, _ = h.runtime.chatWorkflowStep(ctx, task, system, user, visible, stage.FinalizedByModel)
@@ -485,6 +520,12 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 	case scenario.FinalAnswer != nil:
 		input := *scenario.FinalAnswer
 		run := mcRun(app.WorkflowDocumentRead, input.Goal)
+		if input.Gather != nil {
+			verdict := *input.Gather
+			run.Workflow.Plan.Nodes = []app.WorkflowNode{{ID: "gather", Gather: &app.NodeGather{Judge: app.GatherJudgeModel}}}
+			run.Workflow.Nodes["gather"] = app.WorkflowNodeState{Status: app.WorkflowNodeSucceeded,
+				Gather: &app.NodeGatherState{Calls: map[string]int{"read": len(input.Calls)}, Verdict: &verdict}}
+		}
 		calls := append([]app.ToolCall(nil), input.Calls...)
 		for index := range calls {
 			calls[index].SessionID, calls[index].RunID = run.SessionID, run.ID
@@ -728,7 +769,13 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 		}
 		result.Parsed = parsed
 	case "workflow_step":
-		output, err := parseWorkflowStepOutputFor(content, context.visible, !context.finalizedByModel)
+		parse := func() (workflowStepOutput, error) {
+			if context.gather != nil {
+				return parseWorkflowGatherStepOutput(content, context.visible, *context.gather)
+			}
+			return parseWorkflowStepOutputFor(content, context.visible, !context.finalizedByModel)
+		}
+		output, err := parse()
 		if err != nil {
 			return reject(err)
 		}
@@ -739,7 +786,9 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 			result.Parsed = map[string]any{"type": "action", "tool": output.Action.Tool, "arguments": output.Action.Arguments, "reason": output.Action.Reason}
 		} else {
 			result.Parsed = map[string]any{"type": "final"}
-			if !context.finalizedByModel {
+			if verdict := output.Final.Verdict; verdict != nil {
+				result.Parsed["status"], result.Parsed["missing"] = string(verdict.Status), verdict.Missing
+			} else if !context.finalizedByModel {
 				result.Parsed["answer"] = output.Final.Answer
 			}
 		}

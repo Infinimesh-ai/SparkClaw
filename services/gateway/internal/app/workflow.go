@@ -432,6 +432,10 @@ type WorkflowNode struct {
 	// stages from InitialStage; MaxAttempts and transition activations count
 	// per item.
 	Repeat *NodeRepeat `json:"repeat,omitempty"`
+	// Gather declares an evidence-gathering loop: the node may call its
+	// read-only capabilities several times until the judge finds the
+	// evidence sufficient or the frozen caps run out.
+	Gather *NodeGather `json:"gather,omitempty"`
 }
 
 type NodeRepeatSource string
@@ -599,6 +603,7 @@ type WorkflowNodeState struct {
 	TransitionActivations map[TransitionID]int   `json:"transition_activations,omitempty"`
 	LastAssessment        *NodeAssessment        `json:"last_assessment,omitempty"`
 	Iteration             *NodeIterationState    `json:"iteration,omitempty"`
+	Gather                *NodeGatherState       `json:"gather,omitempty"`
 }
 
 type IterationItemStatus string
@@ -650,6 +655,10 @@ type WorkflowState struct {
 	Nodes         map[WorkflowNodeID]WorkflowNodeState `json:"nodes"`
 	Browser       *BrowserWorkflowState                `json:"browser,omitempty"`
 	MCDOrder      *MCDOrderState                       `json:"mcd_order,omitempty"`
+	// Ledger records the run's calls for evidence-gathering deduplication.
+	// It is persisted with the run, so a resumed run does not replay
+	// completed calls.
+	Ledger *GatherLedger `json:"ledger,omitempty"`
 }
 
 type ToolDirectoryMetadata struct {

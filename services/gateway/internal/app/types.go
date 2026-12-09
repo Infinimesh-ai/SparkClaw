@@ -126,14 +126,18 @@ type ToolDefinition struct {
 	// ArgumentsImmutable marks a tool whose approved arguments must execute
 	// exactly as requested: the approval cannot be modified and the executor
 	// re-verifies the argument fingerprint before running the call.
-	ArgumentsImmutable bool                   `json:"arguments_immutable,omitempty"`
-	Idempotent         bool                   `json:"idempotent"`
-	TimeoutMS          int                    `json:"timeout_ms"`
-	Sandbox            string                 `json:"sandbox"`
-	Audit              string                 `json:"audit"`
-	Capabilities       []CapabilityDescriptor `json:"capabilities,omitempty"`
-	OutcomeAdapter     ToolOutcomeAdapter     `json:"outcome_adapter,omitempty"`
-	Directory          ToolDirectoryMetadata  `json:"directory,omitempty"`
+	ArgumentsImmutable bool `json:"arguments_immutable,omitempty"`
+	Idempotent         bool `json:"idempotent"`
+	// Volatile marks a read whose result changes over time even with the same
+	// arguments (status polls, browser page state). A volatile call is never
+	// deduplicated.
+	Volatile       bool                   `json:"volatile,omitempty"`
+	TimeoutMS      int                    `json:"timeout_ms"`
+	Sandbox        string                 `json:"sandbox"`
+	Audit          string                 `json:"audit"`
+	Capabilities   []CapabilityDescriptor `json:"capabilities,omitempty"`
+	OutcomeAdapter ToolOutcomeAdapter     `json:"outcome_adapter,omitempty"`
+	Directory      ToolDirectoryMetadata  `json:"directory,omitempty"`
 }
 
 type ToolCall struct {

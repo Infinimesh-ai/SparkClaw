@@ -2568,13 +2568,13 @@ func TestGroundedShellSummaryFromToolCalls(t *testing.T) {
 	}
 }
 
-func TestIntentRoutingSelectsFormDraftWithVisualReason(t *testing.T) {
+func TestIntentRoutingSelectsInteractionFillWithVisualReason(t *testing.T) {
 	runtime := Runtime{capabilities: capability.MustDefaultCatalog()}
 	content := "打开 https://www.bing.com，找到搜索框，输入 苹果，把搜索结果截图"
 	route := mustRouteIntent(t, runtime, content)
-	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 || route.CapabilityPath[1] != app.CapabilityBrowserFormDraft ||
-		route.Slots.Operation != app.RouteOperationDraft || route.Facts["browser_visual_reason"] != "owner_requested" {
-		t.Fatalf("draft plus visual request did not enter browser.form_draft with a typed visual reason: %#v", route)
+	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 || route.CapabilityPath[1] != app.CapabilityBrowserInteraction ||
+		route.Slots.Operation != app.RouteOperationInteract || route.Facts["browser_visual_reason"] != "owner_requested" {
+		t.Fatalf("fill plus visual request did not enter browser.interaction with a typed visual reason: %#v", route)
 	}
 }
 

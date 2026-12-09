@@ -42,6 +42,9 @@ func mockResponse(lane, user string) string {
 		if injected := mockInjectedResponse(user, "MOCK_WORKFLOW_FINAL_RESPONSE:"); injected != "" {
 			return injected
 		}
+		if strings.Contains(user, "gather_status=partial") || strings.Contains(user, "gather_status=unavailable") {
+			return "Mock workflow answer from partial evidence; it states what was not obtained."
+		}
 		if strings.Contains(user, "images.inspect") {
 			return "Mock image inspection completed from the workflow evidence."
 		}
@@ -85,6 +88,9 @@ func mockResponse(lane, user string) string {
 				}
 			}
 		}
+	}
+	if strings.Contains(user, "WORKFLOW_STEP_REQUEST") && strings.Contains(user, mockGatherContractMarker) {
+		return mockGatherStepResponse(user)
 	}
 	if injected := mockInjectedResponse(user, "MOCK_STEP_RESPONSE:"); injected != "" {
 		return injected
@@ -275,7 +281,7 @@ func mockBrowserInteractionStage(prompt string) string {
 	}
 	switch value {
 	case "health_check", "scan_tabs", "focus_existing", "navigate_blank", "open_new",
-		"snapshot_before_action", "choose_and_click", "snapshot_after_action",
+		"snapshot_before_action", "choose_and_click", "choose_and_act", "snapshot_after_action",
 		"assess_goal_initial", "choose_and_draft", "assess_goal_after_action", "assess_goal_visible":
 		return value
 	default:
@@ -308,6 +314,23 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 		return mockWorkflowStepAction("browser.type", map[string]any{
 			"uid": elementRef, "text": mockBrowserDraftValue(goal),
 		})
+	case "choose_and_act":
+		// Fill the first visible typable control the owner gave a value for;
+		// otherwise click.
+		if strings.Contains(prompt, "browser.type") {
+			if value := mockBrowserDraftValue(goal); value != "owner supplied value" && !strings.Contains(prompt, "Already filled controls") {
+				elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
+				return mockWorkflowStepAction("browser.type", map[string]any{"uid": elementRef, "text": value})
+			}
+		}
+		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
+		if control := mockProjectedBrowserControl(prompt, "button", "link", "tab"); control != "" {
+			elementRef = control
+		}
+		return mockWorkflowStepAction("browser.click", map[string]any{
+			"page_id": pageID, "snapshot_id": snapshotID, "uid": elementRef,
+			"expected_effect": "Advance the frozen browser interaction goal.",
+		})
 	case "choose_and_click":
 		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
 		return mockWorkflowStepAction("browser.click", map[string]any{
@@ -317,7 +340,7 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 	case "assess_goal_initial", "assess_goal_after_action", "assess_goal_visible":
 		elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox", "button", "link")
 		verdict := "satisfied"
-		if stage == "assess_goal_initial" {
+		if stage == "assess_goal_initial" || (stage == "assess_goal_after_action" && mockGoalClickTargetStillShown(goal, prompt)) {
 			verdict = "progress"
 		}
 		return mockWorkflowStepAction("browser.assess_goal", map[string]any{
@@ -328,18 +351,52 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 	return `{"type":"final","answer":"The browser interaction workflow could not select its required next action."}`
 }
 
-// The current model projection contains opaque short refs; runtime binds the
-// page/snapshot/generations. Mock fixtures must obey that same visible schema.
-func mockProjectedBrowserControl(prompt string, roles ...string) string {
+// mockGoalClickTargetStillShown reports a goal that asks to click a named
+// control which the current page still shows, so the goal is not done yet.
+func mockGoalClickTargetStillShown(goal, prompt string) bool {
+	lower := strings.ToLower(goal)
+	if !strings.Contains(lower, "点击") && !strings.Contains(lower, "click") {
+		return false
+	}
+	for _, control := range mockProjectedBrowserControls(prompt) {
+		role, _ := control["role"].(string)
+		if role != "button" && role != "link" && role != "tab" {
+			continue
+		}
+		for _, key := range []string{"name", "accessible_name"} {
+			if name, _ := control[key].(string); strings.TrimSpace(name) != "" && strings.Contains(lower, strings.ToLower(strings.TrimSpace(name))) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func mockProjectedBrowserControls(prompt string) []map[string]any {
 	var controls []map[string]any
 	for _, line := range strings.Split(prompt, "\n") {
 		var projection struct {
-			Controls []map[string]any `json:"controls"`
+			Controls   []map[string]any `json:"controls"`
+			AfterState struct {
+				Controls []map[string]any `json:"controls"`
+			} `json:"after_state"`
 		}
-		if json.Unmarshal([]byte(strings.TrimSpace(line)), &projection) == nil && len(projection.Controls) > 0 {
+		if json.Unmarshal([]byte(strings.TrimSpace(line)), &projection) != nil {
+			continue
+		}
+		if len(projection.Controls) > 0 {
 			controls = projection.Controls
+		} else if len(projection.AfterState.Controls) > 0 {
+			controls = projection.AfterState.Controls
 		}
 	}
+	return controls
+}
+
+// The current model projection contains opaque short refs; runtime binds the
+// page/snapshot/generations. Mock fixtures must obey that same visible schema.
+func mockProjectedBrowserControl(prompt string, roles ...string) string {
+	controls := mockProjectedBrowserControls(prompt)
 	for _, role := range roles {
 		for _, control := range controls {
 			if control["role"] == role {
@@ -866,16 +923,14 @@ func mockIntentCandidatePrior(query, candidateID string) float64 {
 		if readRequest && browserTarget && !contains("本地文件", "工作区", "附件", "local file", "workspace", "attached") {
 			return 0.97
 		}
-	case "browser.form_draft#draft":
-		draftAction := contains("输入", "填写", "填入", "选择", "type", "fill", "select")
-		browserContext := contains("网页", "网站", "页面", "表单", "字段", "输入框", "搜索框", "下拉", "当前标签", "http://", "https://", "browser", "web form", "website", "web page", "field", "textbox", "search box", "dropdown", "current tab")
-		commitAction := contains("提交", "发送", "发布", "购买", "付款", "支付", "登录", "验证码", "密码", "submit", "send", "publish", "purchase", "pay", "login", "password", "captcha")
-		checkboxClick := contains("勾选", "checkbox", "check the")
-		if draftAction && browserContext && !commitAction && !checkboxClick {
-			return 0.98
-		}
 	case "browser.interaction#interact":
 		if contains("点击", "点开", "按钮", "勾选", "草稿箱", "收件箱", "click", "tap", "check", "drafts", "inbox") {
+			return 0.97
+		}
+		fillAction := contains("输入", "填写", "填入", "填上", "选择", "选成", "type", "fill", "select")
+		browserContext := contains("网页", "网站", "页面", "表单", "字段", "输入框", "搜索框", "下拉", "当前标签", "http://", "https://", "browser", "web form", "website", "web page", "field", "textbox", "search box", "dropdown", "current tab")
+		credentialOrPayment := contains("购买", "付款", "支付", "登录", "验证码", "密码", "purchase", "pay", "login", "password", "captcha")
+		if fillAction && browserContext && !credentialOrPayment {
 			return 0.97
 		}
 	case "document.read#read":

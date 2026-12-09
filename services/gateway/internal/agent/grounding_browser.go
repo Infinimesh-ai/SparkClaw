@@ -86,7 +86,66 @@ func browserWorkflowResultAnswer(goal string, run app.AgentRun, calls []app.Tool
 		browserSafeResultURL(evidence.Target, cleanOptionalString(snapshot["url"])) != evidence.Target.CanonicalURL {
 		return "", false
 	}
-	return browserResultAnswer(goal, evidence.Target.CanonicalURL, snapshot, call.Result), true
+	answer := browserResultAnswer(goal, evidence.Target.CanonicalURL, snapshot, call.Result)
+	if isBrowserInteractionR4(state) {
+		answer = browserInteractionR4Answer(goal, answer, state)
+	}
+	return answer, true
+}
+
+// browserInteractionR4Answer lists the performed actions in order, with
+// filled values hidden, and says plainly when the action cap stopped the run
+// before the goal was verified.
+func browserInteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
+	cjk := containsCJK(goal)
+	if state.Browser.Result != nil && state.Browser.Result.ActionLimitReached {
+		limit := browserInteractionR4ActionCap(state)
+		completed, prefix := "浏览器操作已完成，", fmt.Sprintf("已达到本次 %d 步操作上限，目标尚未确认完成。", limit)
+		if !cjk {
+			completed, prefix = "Browser automation completed. ", fmt.Sprintf("Reached the limit of %d actions before the goal was verified. ", limit)
+		}
+		// The completion sentence must not survive a partial result; the
+		// limit sentence always leads.
+		answer = strings.TrimSpace(strings.Replace(answer, completed, "", 1))
+		if cjk && answer != "" {
+			answer = prefix + "最后一次校验通过的" + answer
+		} else if answer != "" {
+			answer = prefix + "The last validated state: " + answer
+		} else {
+			answer = strings.TrimSpace(prefix)
+		}
+	}
+	lines := []string{}
+	for index, action := range state.Browser.Actions {
+		name := strings.TrimSpace(action.AccessibleName)
+		if name == "" {
+			name = action.ElementRef
+		}
+		var line string
+		switch {
+		case cjk && action.Operation == "click":
+			line = fmt.Sprintf("%d. 点击「%s」", index+1, name)
+		case cjk && action.Operation == "select":
+			line = fmt.Sprintf("%d. 在「%s」中选择（内容已隐藏）", index+1, name)
+		case cjk:
+			line = fmt.Sprintf("%d. 在「%s」中填写（内容已隐藏）", index+1, name)
+		case action.Operation == "click":
+			line = fmt.Sprintf("%d. Clicked %q", index+1, name)
+		case action.Operation == "select":
+			line = fmt.Sprintf("%d. Selected a value in %q (value hidden)", index+1, name)
+		default:
+			line = fmt.Sprintf("%d. Filled %q (value hidden)", index+1, name)
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return answer
+	}
+	heading := "Actions performed:"
+	if cjk {
+		heading = "已执行的操作："
+	}
+	return answer + "\n\n" + heading + "\n" + strings.Join(lines, "\n")
 }
 
 // Later actions or failures invalidate an earlier result. The final goal

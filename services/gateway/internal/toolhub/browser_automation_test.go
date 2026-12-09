@@ -99,8 +99,8 @@ func TestBrowserAutomationToolSchemas(t *testing.T) {
 	}
 	for _, name := range []string{"browser.type", "browser.select"} {
 		definition, ok := hub.Definition(name)
-		if !ok || !definition.RequiresApproval || definition.Risk != app.RiskDraft {
-			t.Fatalf("%s must require an independent draft approval: %#v", name, definition)
+		if !ok || definition.RequiresApproval || definition.Risk != app.RiskDraft {
+			t.Fatalf("%s must stay a draft-risk action without approval in the merged browser interaction: %#v", name, definition)
 		}
 	}
 }

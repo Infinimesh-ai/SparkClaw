@@ -29,8 +29,8 @@ func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string,
 	if err != nil {
 		return Result{}, draftForbiddenError("browser form workflow state is unavailable")
 	}
-	if !ok || run.SessionID != sessionID || run.Workflow == nil || run.Workflow.Plan.ProfileID != app.WorkflowBrowserFormDraft {
-		return Result{}, draftForbiddenError("browser form mutation is available only inside browser.form_draft")
+	if !ok || run.SessionID != sessionID || !browserFormActionRun(run) {
+		return Result{}, draftForbiddenError("browser form mutation is available only inside browser.interaction")
 	}
 	snapshotID := strings.TrimSpace(browserAutomationStringValue(args["snapshot_id"]))
 	pageID := strings.TrimSpace(browserAutomationStringValue(args["page_id"]))
@@ -93,6 +93,18 @@ func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string,
 	output["value_digest"] = hex.EncodeToString(digest[:])
 	result.Output = output
 	return result, nil
+}
+
+// browserFormActionRun reports a run whose action stage may type and select:
+// the merged browser.interaction revision 4, or a resumed run of the retired
+// browser.form_draft.
+func browserFormActionRun(run app.AgentRun) bool {
+	return run.Workflow != nil && (run.Workflow.Plan.ProfileID == app.WorkflowBrowserFormDraft || browserInteractionMergedRun(run))
+}
+
+func browserInteractionMergedRun(run app.AgentRun) bool {
+	return run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserInteraction &&
+		run.Workflow.Plan.ProfileRevision >= app.BrowserWorkflowRevision4
 }
 
 func latestBrowserSnapshotRecord(calls []app.ToolCall, runID string) (browserSnapshotRecord, bool) {

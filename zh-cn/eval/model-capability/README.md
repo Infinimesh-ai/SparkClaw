@@ -18,11 +18,13 @@
 |---|---|
 | `intent_decision` | `decideIntent` (accepted by `parseIntentDecision`) |
 | `operation_selection` | `workflowDecisionSelectionPromptWithLimit` 与 `chatWorkflowDecisionSelection` |
-| `workflow_step` | `admitWorkflowStepPromptWithProjection` 与 `chatWorkflowStep` |
+| `workflow_step` | `admitWorkflowStepPromptWithProjection` 与 `chatWorkflowStep`；带 `gather` 时为 `chatWorkflowGatherStep`（由 `parseWorkflowGatherStepOutput` 验收） |
 | `final_answer` | `synthesizeWorkflowFinalAnswer` |
 | `conversation` | `runWorkflowModelAnswerStep` |
 
 场景中的工具 observation 是工具调用而不是文本，由生产的 `adaptToolResult` 生成摘要。
+
+`evidence_gathering` 类别覆盖取证回路（[设计](../../docs/evidence-gathering-loop-design.md)）。带 `gather: {"floor_met": bool}` 的 `workflow_step` 是取证阶段：其 `final` 携带判定 `{"type":"final","status":...,"missing":[...]}`，下限未满足时 schema 只提供 `unavailable`。observation `{"duplicate": {"tool", "original_call_id"}}` 表示 Runtime 拒绝且未执行的重复调用。带 `gather` 的 `final_answer` 会以 `runtime_coverage` 证据收到取证判定。检查项 `json_one_of`、`json_not_equals`（路径不存在时也通过）和 `json_not_subset`（输出重复先前调用时失败）服务于这些场景。该类别的验收标准：判断正确率不低于 95%，且没有完全相同的重复调用。
 
 渲染器逐字节保留捕获到的请求体，只删除每次运行才有的字段。对象的键顺序也是请求的一部分：受约束解码会按 schema 列出的顺序输出对象属性，所以渲染出的 schema 必须保持生产顺序，而不是字母序。
 

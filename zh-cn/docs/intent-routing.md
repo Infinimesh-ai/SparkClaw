@@ -49,7 +49,6 @@ conversation.answer#answer
 browser.automation#open
 browser.page_read#read
 browser.interaction#interact
-browser.form_draft#draft
 schedule.manage#create
 schedule.manage#read
 schedule.manage#edit
@@ -168,7 +167,7 @@ Runtime 可以把 owner 的命名目标冻结成 `public_named_target`；只有�
 Tool Exposure 才根据当前 Workflow node、注册 capability descriptor、
 argument binding 和 Policy 派生。
 
-系统不存在决策后的浏览器关键词 veto。search、page read、open、click 和 form draft 的
+系统不存在决策后的浏览器关键词 veto。search、page read、open 和 interaction（点击、输入、选择）的
 含义通过 Profile 语义与 hard negative 区分；route clear 后，由选定 Profile 和具体 ToolHub
 control 检查执行 effect boundary。超出范围或禁止的 effect 会在该 route 内明确 block，不会
 被重新分类为 `unmatched`。

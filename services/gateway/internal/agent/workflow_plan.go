@@ -80,6 +80,9 @@ func validateWorkflowPlan(intent app.IntentEnvelope, profile workflowProfile, pl
 		if err := validateStageCapabilityRules(node); err != nil {
 			return err
 		}
+		if err := validateNodeGather(node); err != nil {
+			return err
+		}
 		nodes[node.ID] = node
 	}
 

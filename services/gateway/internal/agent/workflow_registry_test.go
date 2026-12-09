@@ -33,7 +33,7 @@ func TestWorkflowRegistryResolvesExactlyOneContractPerLeaf(t *testing.T) {
 		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserAutomation}, Slots: app.RouteSlots{Operation: app.RouteOperationOpen, TargetKind: "url", TargetRef: "https://example.com/"}, Facts: map[string]string{"url": "https://example.com/"}}, app.WorkflowBrowserAutomation},
 		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserPageRead}, Slots: app.RouteSlots{Operation: app.RouteOperationRead, Query: "read this page", TargetKind: "url", TargetRef: "https://example.com/"}, Facts: map[string]string{"url": "https://example.com/"}}, app.WorkflowBrowserPageRead},
 		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserInteraction}, Slots: app.RouteSlots{Operation: app.RouteOperationInteract, Query: "click Next", TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected"}}, app.WorkflowBrowserInteraction},
-		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserFormDraft}, Slots: app.RouteSlots{Operation: app.RouteOperationDraft, Query: "fill the name field with Alice", TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected"}}, app.WorkflowBrowserFormDraft},
+		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserInteraction}, Slots: app.RouteSlots{Operation: app.RouteOperationInteract, Query: "fill the name field with Alice", TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected"}}, app.WorkflowBrowserInteraction},
 		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"document", app.CapabilityDocumentRead}, Slots: app.RouteSlots{Operation: app.RouteOperationRead, Query: "read test.txt", TargetKind: "workspace_path", TargetRef: "test.txt"}, Facts: map[string]string{"path": "test.txt", "document_format": app.DocumentFormatText}}, app.WorkflowDocumentRead},
 		{app.RouteDecision{CapabilityPath: []app.CapabilityID{"document", app.CapabilityDocumentEdit}, Slots: app.RouteSlots{Operation: app.RouteOperationEdit, Query: "edit test.docx", TargetKind: "workspace_path", TargetRef: "test.docx"}, Facts: map[string]string{"path": "test.docx", "output_path": "test-2.docx", "document_format": app.DocumentFormatDOCX}}, app.WorkflowDocumentEdit},
 	}
@@ -49,10 +49,13 @@ func TestWorkflowRegistryResolvesExactlyOneContractPerLeaf(t *testing.T) {
 		if test.want == app.WorkflowConversationAnswer {
 			wantRevision = 3
 		}
-		if test.want == app.WorkflowBrowserAutomation || test.want == app.WorkflowBrowserInteraction {
+		if test.want == app.WorkflowBrowserAutomation {
 			wantRevision = app.BrowserWorkflowRevision3
 		}
-		if test.want == app.WorkflowBrowserInternetSearch || test.want == app.WorkflowBrowserFormDraft {
+		if test.want == app.WorkflowBrowserInteraction {
+			wantRevision = app.BrowserWorkflowRevision4
+		}
+		if test.want == app.WorkflowBrowserInternetSearch {
 			wantRevision = 2
 		}
 		if test.want == app.WorkflowBrowserWeather {
@@ -342,5 +345,31 @@ func TestWorkflowSemanticGraphRoutesFutureRegistrationWithoutCoreSwitch(t *testi
 		CapabilityPath: candidate.CapabilityPath, Slots: app.RouteSlots{Operation: candidate.Route.Operation, Query: "translate this"}}
 	if _, err := registry.Resolve(catalog, decision, "turn"); err != nil {
 		t.Fatalf("future workflow was not resolved generically: %v", err)
+	}
+}
+
+func TestBrowserFormDraftIsResumeOnlyAfterMergeIntoInteraction(t *testing.T) {
+	registry := defaultWorkflowProfileRegistry()
+	for _, revision := range []int{1, app.BrowserWorkflowRevision2} {
+		profile, err := registry.Get(app.WorkflowBrowserFormDraft, revision)
+		if err != nil || profile.Revision() != revision {
+			t.Fatalf("form_draft r%d must stay resumable for in-flight plans: %v", revision, err)
+		}
+	}
+	if _, err := registry.Get(app.WorkflowBrowserFormDraft); err == nil {
+		t.Fatal("form_draft must not resolve as a current routing contract")
+	}
+	graph, err := registry.SemanticGraph(capability.MustDefaultCatalog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range graph.Candidates() {
+		if strings.Contains(candidate.ID, "form_draft") {
+			t.Fatalf("retired form_draft still has a routing candidate: %#v", candidate)
+		}
+	}
+	current, err := registry.Get(app.WorkflowBrowserInteraction)
+	if err != nil || current.Revision() != app.BrowserWorkflowRevision4 {
+		t.Fatalf("browser.interaction current revision = %v, %v", current, err)
 	}
 }

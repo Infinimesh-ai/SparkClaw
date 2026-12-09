@@ -56,14 +56,26 @@ func browserWorkflowEvidenceProjection(run app.AgentRun, output any, maxBytes in
 }
 
 func browserProjectedAction(refs []app.ResourceRef) map[string]any {
+	// The latest action decides the kind: a fill in the merged interaction
+	// is projected as type or select, never as a click.
 	click := app.ResourceRef{}
+	kind := "click"
 	for index := len(refs) - 1; index >= 0; index-- {
 		if refs[index].Kind == "browser_click" {
 			click = refs[index]
 			break
 		}
+		if refs[index].Kind == "browser_draft" {
+			click = refs[index]
+			if operation := strings.TrimSpace(refs[index].Attributes["operation"]); operation == "select" {
+				kind = "select"
+			} else {
+				kind = "type"
+			}
+			break
+		}
 	}
-	action := map[string]any{"kind": "click"}
+	action := map[string]any{"kind": kind}
 	if click.Ref == "" {
 		return action
 	}

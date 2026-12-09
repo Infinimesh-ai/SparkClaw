@@ -34,6 +34,41 @@ func workflowStepChatOptionsFor(visible []app.ToolDefinition, finalAnswer bool) 
 	}}
 }
 
+// workflowGatherStepChatOptions is the step contract of a gathering stage:
+// the final carries the sufficiency verdict. While the floor is unmet the
+// verdict may only be "unavailable", so the model cannot end the loop early
+// by claiming enough evidence.
+func workflowGatherStepChatOptions(visible []app.ToolDefinition, gather workflowGatherStage) modelrouter.ChatOptions {
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
+		Name:        workflowStepSchemaName,
+		Description: "One evidence-gathering step: an action on one visible tool, or final with the verdict on the gathered evidence.",
+		Schema:      workflowGatherStepSchema(visible, gather),
+	}}
+}
+
+func workflowGatherStepSchema(visible []app.ToolDefinition, gather workflowGatherStage) map[string]any {
+	schema := workflowStepSchemaFor(visible, false)
+	variants := schema["anyOf"].([]any)
+	statuses := []any{string(app.GatherUnavailable)}
+	if gather.FloorMet {
+		statuses = []any{string(app.GatherSufficient), string(app.GatherPartial), string(app.GatherUnavailable)}
+	}
+	// No maxItems or maxLength here: a grammar that blocks the model makes
+	// it emit whitespace up to max_tokens. Runtime bounds the list after
+	// parsing.
+	variants[len(variants)-1] = map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []any{"type", "status", "missing"},
+		"properties": modelrouter.OrderedProperties{
+			{Name: "type", Schema: map[string]any{"type": "string", "enum": []any{"final"}}},
+			{Name: "status", Schema: map[string]any{"type": "string", "enum": statuses}},
+			{Name: "missing", Schema: map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+		},
+	}
+	return schema
+}
+
 func workflowStepSchema(visible []app.ToolDefinition) map[string]any {
 	return workflowStepSchemaFor(visible, true)
 }

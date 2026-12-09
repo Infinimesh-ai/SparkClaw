@@ -87,7 +87,7 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 			return err
 		}
 	}
-	if plan.WorkflowID == app.WorkflowBrowserFormDraft &&
+	if (plan.WorkflowID == app.WorkflowBrowserFormDraft || plan.WorkflowID == app.WorkflowBrowserInteraction) &&
 		(plan.Capability == app.ToolCapabilityBrowserFormType || plan.Capability == app.ToolCapabilityBrowserFormSelect) {
 		if err := validateBrowserFormDraftPlan(run, plan); err != nil {
 			return err
@@ -531,6 +531,14 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 
 	for stage, limit := 0, workflowStageLimitForState(run.Workflow); stage < limit; stage++ {
 		if stop, reason := runBudget.exceeded(allObservations); stop {
+			if finalized, err := r.finalizeExhaustedGatherNode(ctx, &run, reason); err != nil {
+				latest.fail(workflowFailureStateInvalid, err)
+				latest.Halted = true
+				break
+			} else if finalized {
+				// The gathered evidence is kept: the run finalizes as partial.
+				break
+			}
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
 			latest.FinalAnswer = workflowStepBudgetLimitMessage(content, reason, allCalls, workflowObservationTexts(allObservations))
@@ -552,7 +560,47 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		}
 		allObservations = r.compactWorkflowObservationsIfNeeded(ctx, sessionID, run.ID, allObservations, runBudget)
 		stageResult := workflowExecutionResult{}
-		if runtimeProfile, ok := profile.(workflowRuntimeStageProfile); ok {
+		gatherNode, gatherState, gathering := activeModelGatherNode(run.Workflow)
+		if gathering && len(gatherRemainingCapabilities(gatherNode, gatherState)) == 0 {
+			// Every frozen cap is used up: the verdict comes from the
+			// exhaustion rule, not another model step.
+			if _, err := r.finalizeExhaustedGatherNode(ctx, &run, "gather caps exhausted"); err != nil {
+				latest.fail(workflowFailureStateInvalid, err)
+				latest.Halted = true
+				break
+			}
+			if run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked {
+				break
+			}
+			stageContext = profile.StageContext(run.Workflow)
+			var err error
+			if visibleTools, err = r.materializeActiveWorkflowTools(ctx, run, actorRef, &stageContext); err != nil {
+				latest.fail(workflowFailureToolOutsideActiveScope, err)
+				latest.Halted = true
+				break
+			}
+			continue
+		}
+		gatherExhausted := []string(nil)
+		if gathering {
+			gatherExhausted = gatherExhaustedTools(gatherNode, gatherState, visibleTools)
+			visibleTools = gatherVisibleTools(gatherNode, gatherState, visibleTools)
+		}
+		if gathering && gatherNode.Gather.FrozenFirst && gatherNodeCalls(gatherState) == 0 && len(gatherState.OutcomeRefs) == 0 {
+			// The first call uses Runtime-bound arguments and runs directly.
+			var args map[string]any
+			if directProfile, ok := profile.(workflowDirectStageProfile); ok {
+				args = directProfile.DirectStageArguments(run.Workflow)
+			}
+			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, gatherFrozenFirstTools(gatherNode, visibleTools), allObservations, args, runBudget)
+		} else if gathering {
+			stageContext.Gather = &workflowGatherStage{
+				NodeID: gatherNode.ID, FloorMet: gatherFloorMet(gatherNode, gatherState), OnExhausted: gatherNode.Gather.OnExhausted,
+				Floor: gatherStageFloor(gatherNode, r.tools.Definitions()), Exhausted: gatherExhausted,
+			}
+			stageContext.FinalizedByModel = true
+			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
+		} else if runtimeProfile, ok := profile.(workflowRuntimeStageProfile); ok {
 			stageResult = runtimeProfile.RunStage(ctx, r, run, stageContext, visibleTools, allObservations, runBudget)
 		} else if activeWorkflowNodeUsesMessageContent(run.Workflow) {
 			stageResult = r.runWorkflowMessageContentStep(ctx, run)
@@ -572,6 +620,21 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		allApprovals = append(allApprovals, stageResult.Approvals...)
 		allObservations = stageResult.Observations
 		latest = stageResult
+		if err := r.recordWorkflowGatherLedger(ctx, run.ID, stageResult.ToolCalls); err != nil {
+			latest.fail(workflowFailureStateInvalid, err)
+			latest.Halted = true
+			break
+		}
+		gatherApplied := false
+		if stageResult.GatherVerdict != nil {
+			if err := r.applyWorkflowGatherVerdict(ctx, run.ID, stageContext.WorkflowNodeID, *stageResult.GatherVerdict); err != nil {
+				latest.fail(workflowFailureStateInvalid, err)
+				latest.Halted = true
+				break
+			}
+			gatherApplied = true
+			latest.Completed = false
+		}
 		if stageResult.Halted {
 			break
 		}
@@ -627,7 +690,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 		}
 
-		transitioned := false
+		transitioned := gatherApplied
 		if stageResult.StageOutcome != nil {
 			stored, ok, err := r.store.GetRun(ctx, run.ID)
 			if err != nil || !ok || stored.Workflow == nil {
@@ -635,7 +698,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				break
 			}
 			outcome := *stageResult.StageOutcome
-			assessment := profile.Assess(stored.Workflow, outcome)
+			assessment := gatherAssessment(stored.Workflow, outcome, profile.Assess(stored.Workflow, outcome))
 			transitioned, err = applyWorkflowOutcome(&stored, outcome, assessment)
 			if err == nil {
 				_, err = r.saveRun(ctx, stored)
@@ -679,7 +742,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.state_reload_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 				break
 			}
-			assessment := profile.Assess(storedRun.Workflow, outcome)
+			assessment := gatherAssessment(storedRun.Workflow, outcome, profile.Assess(storedRun.Workflow, outcome))
 			changed, applyErr := applyWorkflowOutcome(&storedRun, outcome, assessment)
 			saved, saveErr := r.saveRun(ctx, storedRun)
 			if saveErr != nil {
@@ -842,6 +905,9 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			// Iteration items that failed are named, since the outputs alone
 			// cannot show what is missing.
 			latest.FinalAnswer = workflowIterationFailureNotice(storedRun.Workflow, chineseRequest(content))
+			if gap := workflowGatherGapStatement(storedRun.Workflow, chineseRequest(content)); gap != "" {
+				latest.FinalAnswer = strings.TrimSpace(latest.FinalAnswer + "\n\n" + gap)
+			}
 		}
 	}
 	return latest.withPublicFailureProjection()
@@ -1021,6 +1087,9 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 	if workflowIterationEvidence(run.Workflow) != "" {
 		system += "\nworkflow_iteration_evidence is computed by the runtime: state its counts, sums and failed items exactly, do not recount them from other evidence, and name any failed items."
 	}
+	if workflowGatherEvidence(run.Workflow) != "" {
+		system += "\nruntime_coverage gather lines are the runtime's verdict on the gathered evidence. When gather_status is partial or unavailable, answer only what the evidence supports and state plainly what was not obtained, naming each missing item; when gather_reason is gather_limit_reached or repeated_calls, say the gathering limit was reached. Never present a missing item as a fact."
+	}
 	inputs, evidenceErr := r.workflowFinalEvidenceInputs(ctx, run, calls)
 	if evidenceErr != nil {
 		return modelrouter.ChatResult{}, "", evidenceErr
@@ -1049,6 +1118,9 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 			}
 			if iteration := workflowIterationEvidence(run.Workflow); iteration != "" {
 				userLines = append(userLines, "", iteration)
+			}
+			if gather := workflowGatherEvidence(run.Workflow); gather != "" {
+				userLines = append(userLines, "", gather)
 			}
 			if isScopedDocumentRead(run.Workflow) && run.Workflow.Plan.ProfileRevision >= 7 && run.Workflow.Route.Facts[documentReadFactPrefix+"task_mode"] == "whole_summary" {
 				userLines = append(userLines, "", "Return to the original user task after reading the evidence:", originalGoal, "Prioritize the explicitly named sections and lists over optional broad detail. Preserve every supplied item of a specifically requested list, including its final item; do not substitute a different similarly named checklist or reconstruct new items. Keep qualifications and original section/paragraph locators. Treat source coverage separately from semantic correctness.")

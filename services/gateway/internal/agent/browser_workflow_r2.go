@@ -90,14 +90,14 @@ func (browserAutomationProfile) DirectStageArguments(state *app.WorkflowState) m
 	return browserRevision2DirectArguments(state)
 }
 
-type browserInteractionProfile struct{}
+type browserInteractionProfileR3 struct{}
 
-func (browserInteractionProfile) ID() app.WorkflowID { return app.WorkflowBrowserInteraction }
-func (browserInteractionProfile) Revision() int      { return browserWorkflowRevision3 }
-func (browserInteractionProfile) Capability() app.CapabilityID {
+func (browserInteractionProfileR3) ID() app.WorkflowID { return app.WorkflowBrowserInteraction }
+func (browserInteractionProfileR3) Revision() int      { return browserWorkflowRevision3 }
+func (browserInteractionProfileR3) Capability() app.CapabilityID {
 	return app.CapabilityBrowserInteraction
 }
-func (browserInteractionProfile) RoutingSemantics() workflowRoutingSemantics {
+func (browserInteractionProfileR3) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "interact", ClarifyLabel: workflowClarifyLabel{ZH: "在网页中执行指定点击", EN: "Perform the requested click on the page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationInteract},
 		EmbedTexts: []string{
@@ -108,10 +108,10 @@ func (browserInteractionProfile) RoutingSemantics() workflowRoutingSemantics {
 		HardNegatives:   []string{"打开这个网址", "输入用户名并登录", "查询网站上的最新价格", "点击文档里的链接", "购买这个商品", "在输入框里填上我的名字", "提交这个表单"},
 	}}}
 }
-func (browserInteractionProfile) Finalization() workflowFinalizationMode {
+func (browserInteractionProfileR3) Finalization() workflowFinalizationMode {
 	return workflowFinalizationGrounded
 }
-func (p browserInteractionProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p browserInteractionProfileR3) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	target := app.TargetRef{Kind: app.TargetKindBrowserCurrentTab, Ref: route.Slots.TargetRef}
 	if route.Slots.TargetKind == "url" {
 		target = app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}
@@ -136,23 +136,23 @@ func browserRouteIntentTarget(route app.RouteDecision) app.TargetRef {
 		return app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}
 	}
 }
-func (browserInteractionProfile) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
+func (browserInteractionProfileR3) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
 	ensureBrowserWorkflowState(state)
 	return workflowPreparation{}, nil
 }
-func (browserInteractionProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+func (browserInteractionProfileR3) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return assessBrowserRevision2(state, outcome, true)
 }
-func (browserInteractionProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (browserInteractionProfileR3) StageContext(state *app.WorkflowState) workflowStageContext {
 	return browserRevision2StageContext(state, true)
 }
-func (browserInteractionProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
+func (browserInteractionProfileR3) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
 	return browserRevision2TransitionInstruction(assessment)
 }
-func (browserInteractionProfile) DirectStage(state *app.WorkflowState) bool {
+func (browserInteractionProfileR3) DirectStage(state *app.WorkflowState) bool {
 	return browserRevision2DirectStage(state, true)
 }
-func (browserInteractionProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
+func (browserInteractionProfileR3) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	return browserRevision2DirectArguments(state)
 }
 
@@ -336,6 +336,10 @@ var browserHandoffPreservedTransitions = map[app.TransitionID]bool{
 	"draft_action_settled":      true,
 	"draft_assess_after_action": true,
 	"draft_continue":            true,
+	// browser.interaction r4 meters clicks and fills together.
+	"action_recorded": true,
+	"validate_action": true,
+	"continue_action": true,
 }
 
 func browserRevision2Transition(id, stage string, signal app.OutcomeSignal, max int, scope app.CapabilityScope) app.ScopeTransition {

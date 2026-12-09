@@ -501,8 +501,8 @@ func defaultDefinitionsAfterDocumentFormats() []app.ToolDefinition {
 			Risk: app.RiskRead, RequiresApproval: false, Idempotent: true,
 			TimeoutMS: 5000, Sandbox: "forbidden", Audit: "always",
 		},
-		browserAutomationDefinition("browser.type", "Fill one ordinary draftable field using a ref from the latest bound snapshot.", app.RiskDraft, true, []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "text"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
-		browserAutomationDefinition("browser.select", "Select one ordinary reversible value using a ref from the latest bound snapshot.", app.RiskDraft, true, []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "value"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
+		browserAutomationDefinition("browser.type", "Fill one ordinary field with an exact owner-supplied value using a ref from the latest bound snapshot.", app.RiskDraft, false, []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "text"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
+		browserAutomationDefinition("browser.select", "Select one ordinary option with an exact owner-supplied value using a ref from the latest bound snapshot.", app.RiskDraft, false, []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "value"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		{
 			Name:        "shell.exec_sandboxed",
 			Description: "Request sandboxed shell execution. MVP queues this for approval and does not execute automatically.",

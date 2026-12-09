@@ -199,6 +199,16 @@ def json_path(value, path):
     return current
 
 
+def json_subset(expected, actual):
+    if isinstance(expected, dict):
+        return isinstance(actual, dict) and all(
+            key in actual and json_subset(value, actual[key]) for key, value in expected.items()
+        )
+    if isinstance(expected, str) and isinstance(actual, str):
+        return expected.strip() == actual.strip()
+    return expected == actual
+
+
 def parse_strict_json(content):
     try:
         return json.loads(content), ""
@@ -225,6 +235,17 @@ def evaluate_check(content, parsed, parse_error, check):
             passed = isinstance(target, dict) and set(target).issubset(set(check["value"]))
         elif kind == "json_equals":
             passed = json_path(parsed, check["path"]) == check["value"]
+        elif kind == "json_one_of":
+            passed = json_path(parsed, check["path"]) in check["value"]
+        elif kind == "json_not_equals":
+            try:
+                passed = json_path(parsed, check["path"]) != check["value"]
+            except KeyError:
+                passed = isinstance(parsed, dict)
+        elif kind == "json_not_subset":
+            # Fails when the output repeats an earlier call: every key and
+            # value in the check value is present in the output.
+            passed = isinstance(parsed, dict) and not json_subset(check["value"], parsed)
         elif kind == "json_set_equals":
             target = json_path(parsed, check["path"])
             passed = isinstance(target, list) and len(target) == len(set(target)) and set(target) == set(check["value"])

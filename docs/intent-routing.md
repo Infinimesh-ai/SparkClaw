@@ -61,7 +61,6 @@ conversation.answer#answer
 browser.automation#open
 browser.page_read#read
 browser.interaction#interact
-browser.form_draft#draft
 schedule.manage#create
 schedule.manage#read
 schedule.manage#edit
@@ -217,8 +216,8 @@ The decision model never emits `RouteDecision`, and no routing stage selects a t
 Tool Exposure is derived after leaf selection from the active Workflow node,
 registered capability descriptors, argument bindings, and Policy.
 
-There is no post-decision browser keyword veto. Search, page read, open, click,
-and form-draft meaning is distinguished by Profile semantics and hard negatives;
+There is no post-decision browser keyword veto. Search, page read, open, and
+interaction (click, type, select) meaning is distinguished by Profile semantics and hard negatives;
 after a clear route, the selected Profile and concrete ToolHub control checks
 enforce effect boundaries. Unsupported or forbidden effects block within that
 route instead of being reclassified as `unmatched`.

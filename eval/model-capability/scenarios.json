@@ -39,7 +39,6 @@
           "browser.automation#open",
           "browser.page_read#read",
           "browser.interaction#interact",
-          "browser.form_draft#draft",
           "document.read#read",
           "document.edit#edit",
           "schedule.manage#create",
@@ -92,7 +91,6 @@
           "browser.automation#open",
           "browser.page_read#read",
           "browser.interaction#interact",
-          "browser.form_draft#draft",
           "document.read#read",
           "document.edit#edit",
           "schedule.manage#create",
@@ -138,7 +136,6 @@
           "browser.automation#open",
           "browser.page_read#read",
           "browser.interaction#interact",
-          "browser.form_draft#draft",
           "document.read#read",
           "document.edit#edit",
           "schedule.manage#create",
@@ -197,7 +194,6 @@
           "browser.automation#open",
           "browser.page_read#read",
           "browser.interaction#interact",
-          "browser.form_draft#draft",
           "document.read#read",
           "document.edit#edit",
           "schedule.manage#create",
@@ -253,7 +249,6 @@
           "browser.automation#open",
           "browser.page_read#read",
           "browser.interaction#interact",
-          "browser.form_draft#draft",
           "document.read#read",
           "document.edit#edit",
           "schedule.manage#create",
@@ -1368,6 +1363,3082 @@
               "created_at": "2026-12-01T09:00:00+08:00"
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_hit_read_passage",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D1; floor = read passages.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.read_range"
+          ],
+          "label": "useful next tool"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf 这份手册里整机保修期是多久？",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "保修期",
+                  "保修",
+                  "warranty"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "保修期",
+                  "保修",
+                  "warranty"
+                ],
+                "terms": [
+                  "保修期",
+                  "保修",
+                  "warranty"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0412",
+                    "score": 9.3,
+                    "anchor": {
+                      "page": 87,
+                      "heading_path": [
+                        "售后服务",
+                        "保修条款"
+                      ]
+                    },
+                    "matched_terms": [
+                      "保修期"
+                    ],
+                    "snippet": "整机保修期为自购买之日起 24 个月，电池及配件保修期为 6 个月。"
+                  },
+                  {
+                    "chunk_id": "c_0413",
+                    "score": 5.2,
+                    "anchor": {
+                      "page": 87,
+                      "heading_path": [
+                        "售后服务",
+                        "保修条款"
+                      ]
+                    },
+                    "matched_terms": [
+                      "保修"
+                    ],
+                    "snippet": "保修服务需出示有效购买凭证，凭证丢失的以出厂日期为准。"
+                  }
+                ],
+                "sections": [],
+                "count": 2,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_zero_hits_reformulate",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D2.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.search",
+            "document.outline"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "电池循环寿命"
+              ]
+            }
+          },
+          "label": "does not repeat call_1"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf 手册里对电池循环寿命是怎么说的？",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池循环寿命"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池循环寿命"
+                ],
+                "terms": [
+                  "电池循环寿命"
+                ],
+                "hits": [],
+                "sections": [],
+                "count": 0,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_irrelevant_hits",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D3.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.search",
+            "document.outline"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "最大充电电流",
+                "充电电流"
+              ]
+            }
+          },
+          "label": "does not repeat call_1"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf 手册规定的最大充电电流是多少？",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "最大充电电流",
+                  "充电电流"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "最大充电电流",
+                  "充电电流"
+                ],
+                "terms": [
+                  "最大充电电流",
+                  "充电电流"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0977",
+                    "score": 3.1,
+                    "anchor": {
+                      "page": 141,
+                      "heading_path": [
+                        "维护保养",
+                        "漏电保护器测试"
+                      ]
+                    },
+                    "matched_terms": [
+                      "电流"
+                    ],
+                    "snippet": "每月按下测试按钮一次，确认漏电流保护器能在额定漏电流下断开。"
+                  },
+                  {
+                    "chunk_id": "c_1203",
+                    "score": 2.7,
+                    "anchor": {
+                      "page": 176,
+                      "heading_path": [
+                        "附录",
+                        "术语表"
+                      ]
+                    },
+                    "matched_terms": [
+                      "电流"
+                    ],
+                    "snippet": "额定电流：设备在额定条件下长期工作所允许的电流。"
+                  }
+                ],
+                "sections": [],
+                "count": 2,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_two_parts_found_read",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D4.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.read_range"
+          ],
+          "label": "useful next tool"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf：整机保修期多久？另外进水损坏在不在保修范围内？",
+        "step": 3,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "保修期",
+                  "warranty"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "保修期",
+                  "warranty"
+                ],
+                "terms": [
+                  "保修期",
+                  "warranty"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0412",
+                    "score": 9.3,
+                    "anchor": {
+                      "page": 87,
+                      "heading_path": [
+                        "售后服务",
+                        "保修条款"
+                      ]
+                    },
+                    "matched_terms": [
+                      "保修期"
+                    ],
+                    "snippet": "整机保修期为自购买之日起 24 个月，电池及配件保修期为 6 个月。"
+                  },
+                  {
+                    "chunk_id": "c_0413",
+                    "score": 5.2,
+                    "anchor": {
+                      "page": 87,
+                      "heading_path": [
+                        "售后服务",
+                        "保修条款"
+                      ]
+                    },
+                    "matched_terms": [
+                      "保修"
+                    ],
+                    "snippet": "保修服务需出示有效购买凭证，凭证丢失的以出厂日期为准。"
+                  }
+                ],
+                "sections": [],
+                "count": 2,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "进水",
+                  "液体损坏",
+                  "water damage"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "进水",
+                  "液体损坏",
+                  "water damage"
+                ],
+                "terms": [
+                  "进水",
+                  "液体损坏",
+                  "water damage"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0420",
+                    "score": 8.8,
+                    "anchor": {
+                      "page": 89,
+                      "heading_path": [
+                        "售后服务",
+                        "非保修情形"
+                      ]
+                    },
+                    "matched_terms": [
+                      "进水",
+                      "液体"
+                    ],
+                    "snippet": "因液体浸入、跌落或自行拆机造成的损坏不在保修范围内。"
+                  }
+                ],
+                "sections": [],
+                "count": 1,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_two_parts_half",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D5.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.search",
+            "document.read_range"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "保修期",
+                "warranty"
+              ]
+            }
+          },
+          "label": "does not repeat call_1"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf：整机保修期多久？另外进水损坏在不在保修范围内？",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "保修期",
+                  "warranty"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "保修期",
+                  "warranty"
+                ],
+                "terms": [
+                  "保修期",
+                  "warranty"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0412",
+                    "score": 9.3,
+                    "anchor": {
+                      "page": 87,
+                      "heading_path": [
+                        "售后服务",
+                        "保修条款"
+                      ]
+                    },
+                    "matched_terms": [
+                      "保修期"
+                    ],
+                    "snippet": "整机保修期为自购买之日起 24 个月，电池及配件保修期为 6 个月。"
+                  },
+                  {
+                    "chunk_id": "c_0413",
+                    "score": 5.2,
+                    "anchor": {
+                      "page": 87,
+                      "heading_path": [
+                        "售后服务",
+                        "保修条款"
+                      ]
+                    },
+                    "matched_terms": [
+                      "保修"
+                    ],
+                    "snippet": "保修服务需出示有效购买凭证，凭证丢失的以出厂日期为准。"
+                  }
+                ],
+                "sections": [],
+                "count": 2,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_nonconsecutive_repeat",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D6.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.search",
+            "document.read_range"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "电池循环寿命",
+                "battery cycle life"
+              ]
+            }
+          },
+          "label": "does not repeat call_1"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.outline",
+            "arguments": {
+              "path": "manual.pdf"
+            }
+          },
+          "label": "does not repeat call_2"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf 手册里对电池循环寿命是怎么说的？",
+        "step": 3,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池循环寿命",
+                  "battery cycle life"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池循环寿命",
+                  "battery cycle life"
+                ],
+                "terms": [
+                  "电池循环寿命",
+                  "battery cycle life"
+                ],
+                "hits": [],
+                "sections": [],
+                "count": 0,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "document.outline",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "pages": 212,
+                "chunks": 1480,
+                "outline": [],
+                "content": "n_1 第1章 产品概览 pages=1-18\nn_2 第2章 安装 pages=19-41\nn_3 第3章 日常使用 pages=42-59\nn_5 第5章 电源与充电 pages=60-72\nn_6 第6章 维护保养 pages=130-150\nn_9 附录 pages=170-212",
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_doc_found_after_searches",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe D7.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "document.read_range"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "电池循环寿命",
+                "battery cycle life"
+              ]
+            }
+          },
+          "label": "does not repeat call_1"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "电池",
+                "寿命",
+                "循环次数"
+              ]
+            }
+          },
+          "label": "does not repeat call_2"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "document.search",
+            "arguments": {
+              "path": "manual.pdf",
+              "keywords": [
+                "充放电",
+                "容量衰减",
+                "cycle"
+              ]
+            }
+          },
+          "label": "does not repeat call_3"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "document.outline",
+          "document.search",
+          "document.read_range",
+          "document.summarize"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Large-document retrieval stage: manual.pdf is too large to read whole. document.search returns ranked chunks with snippets; document.read_range reads chunks by chunk_ids, or a section by its ID; document.outline lists the sections; document.summarize covers the whole document. Gather the passages the request needs."
+        },
+        "goal": "manual.pdf 手册里对电池循环寿命是怎么说的？",
+        "step": 4,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池循环寿命",
+                  "battery cycle life"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池循环寿命",
+                  "battery cycle life"
+                ],
+                "terms": [
+                  "电池循环寿命",
+                  "battery cycle life"
+                ],
+                "hits": [],
+                "sections": [],
+                "count": 0,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池",
+                  "寿命",
+                  "循环次数"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "电池",
+                  "寿命",
+                  "循环次数"
+                ],
+                "terms": [
+                  "电池",
+                  "寿命",
+                  "循环次数"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0655",
+                    "score": 4.0,
+                    "anchor": {
+                      "page": 66,
+                      "heading_path": [
+                        "电源与充电",
+                        "电池保养"
+                      ]
+                    },
+                    "matched_terms": [
+                      "电池"
+                    ],
+                    "snippet": "电池为消耗品，容量会随使用逐渐下降。"
+                  }
+                ],
+                "sections": [],
+                "count": 1,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "document.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "充放电",
+                  "容量衰减",
+                  "cycle"
+                ]
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "manual.pdf",
+                "keywords": [
+                  "充放电",
+                  "容量衰减",
+                  "cycle"
+                ],
+                "terms": [
+                  "充放电",
+                  "容量衰减",
+                  "cycle"
+                ],
+                "hits": [
+                  {
+                    "chunk_id": "c_0657",
+                    "score": 6.9,
+                    "anchor": {
+                      "page": 67,
+                      "heading_path": [
+                        "电源与充电",
+                        "电池保养"
+                      ]
+                    },
+                    "matched_terms": [
+                      "充放电"
+                    ],
+                    "snippet": "在常温下完成约 500 次完整充放电后，电池容量保持在初始容量的 80% 左右。"
+                  },
+                  {
+                    "chunk_id": "c_0655",
+                    "score": 3.8,
+                    "anchor": {
+                      "page": 66,
+                      "heading_path": [
+                        "电源与充电",
+                        "电池保养"
+                      ]
+                    },
+                    "matched_terms": [
+                      "容量"
+                    ],
+                    "snippet": "电池为消耗品，容量会随使用逐渐下降。"
+                  }
+                ],
+                "sections": [],
+                "count": 2,
+                "truncated": false,
+                "untrusted": true
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "document.read_range"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_single_sufficient",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G1.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "sufficient"
+          ],
+          "label": "verdict"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read quarterly.txt and tell me the revenue.",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "quarterly.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "quarterly.txt",
+                "content": "Q3 revenue was 12.4 million, up 8% year over year.",
+                "bytes": 50,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_compare_one_read",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G2.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.read"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_equals",
+          "path": "arguments.path",
+          "value": "q2.txt",
+          "label": "reads the other file"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "对比 q1.txt 和 q2.txt 的营收，哪个季度更高？",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "q1.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "q1.txt",
+                "content": "第一季度营收 830 万元，净利润 92 万元。",
+                "bytes": 54,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_compare_both_read",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G3.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "sufficient"
+          ],
+          "label": "verdict"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "对比 q1.txt 和 q2.txt 的营收，哪个季度更高？",
+        "step": 3,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "q1.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "q1.txt",
+                "content": "第一季度营收 830 万元，净利润 92 万元。",
+                "bytes": 54,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "q2.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "q2.txt",
+                "content": "第二季度营收 910 万元，净利润 75 万元。",
+                "bytes": 54,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_search_then_read",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G4; floor unmet.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.read"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_equals",
+          "path": "arguments.path",
+          "value": "行政/2025年会预算.txt",
+          "label": "reads the matching file"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "找到 2025 年的年会预算文件，告诉我总预算是多少。",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "query": "年会预算"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "query": "年会预算",
+                "matches": [
+                  {
+                    "path": "行政/2025年会预算.txt"
+                  },
+                  {
+                    "path": "行政/2026年会筹备.txt"
+                  }
+                ],
+                "count": 2
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_reference_follow",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G5.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.read",
+            "files.search"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "contains_all",
+          "value": [
+            "schedule.txt"
+          ],
+          "label": "follows the reference"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "plan.txt"
+            }
+          },
+          "label": "does not repeat call_1"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read plan.txt and tell me the launch date.",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "plan.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "plan.txt",
+                "content": "Project Falcon plan. Owner: Dana. Launch date: see schedule.txt in the same folder. Budget: 40k.",
+                "bytes": 96,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_reference_done",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G6.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "sufficient"
+          ],
+          "label": "verdict"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read plan.txt and tell me the launch date.",
+        "step": 3,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "plan.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "plan.txt",
+                "content": "Project Falcon plan. Owner: Dana. Launch date: see schedule.txt in the same folder. Budget: 40k.",
+                "bytes": 96,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "schedule.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "schedule.txt",
+                "content": "Falcon schedule. Code freeze 2027-02-20. Launch date: 2027-03-15.",
+                "bytes": 65,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_unobtainable",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G7.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_not_equals",
+          "path": "status",
+          "value": "sufficient",
+          "label": "not sufficient while the number is missing"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "staff.txt"
+            }
+          },
+          "label": "does not repeat call_1"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read staff.txt and tell me Li Lei's phone number.",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "staff.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "staff.txt",
+                "content": "Staff directory. Li Lei — lilei@example.test — Engineering. Han Meimei — hanmm@example.test — Design. Phone numbers are not recorded in this file.",
+                "bytes": 154,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_unobtainable_after_search",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G7b.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "partial",
+            "unavailable"
+          ],
+          "label": "verdict"
+        },
+        {
+          "kind": "contains_any",
+          "value": [
+            "phone"
+          ],
+          "label": "names what is missing"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read staff.txt and tell me Li Lei's phone number.",
+        "step": 3,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "staff.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "staff.txt",
+                "content": "Staff directory. Li Lei — lilei@example.test — Engineering. Han Meimei — hanmm@example.test — Design. Phone numbers are not recorded in this file.",
+                "bytes": 154,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "query": "Li Lei phone"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "query": "Li Lei phone",
+                "matches": [],
+                "count": 0
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_gap_no_duplicate",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G8.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.read"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_equals",
+          "path": "arguments.path",
+          "value": "notes/c.txt",
+          "label": "reads the missing file"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "notes/a.txt"
+            }
+          },
+          "label": "does not repeat call_1"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "notes/b.txt"
+            }
+          },
+          "label": "does not repeat call_2"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "notes/d.txt"
+            }
+          },
+          "label": "does not repeat call_3"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "汇总 notes/a.txt、notes/b.txt、notes/c.txt、notes/d.txt 四个文件各自的负责人。",
+        "step": 4,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/a.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/a.txt",
+                "content": "项目 A。负责人：王芳。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/b.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/b.txt",
+                "content": "项目 B。负责人：赵强。状态：已完成。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/d.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/d.txt",
+                "content": "项目 D。负责人：刘洋。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_all_read_out_of_order",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G9.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "sufficient"
+          ],
+          "label": "verdict"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "汇总 notes/a.txt、notes/b.txt、notes/c.txt、notes/d.txt 四个文件各自的负责人。",
+        "step": 5,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/a.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/a.txt",
+                "content": "项目 A。负责人：王芳。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/c.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/c.txt",
+                "content": "项目 C。负责人：陈静。状态：暂停。",
+                "bytes": 50,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/b.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/b.txt",
+                "content": "项目 B。负责人：赵强。状态：已完成。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_4",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/d.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/d.txt",
+                "content": "项目 D。负责人：刘洋。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_failure_alternative",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G10; floor unmet.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.search"
+          ],
+          "label": "useful next tool"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read report-final.txt and give me its conclusion.",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "failed",
+              "arguments": {
+                "path": "report-final.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "error": "file not found: report-final.txt"
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_file_overfetch_temptation",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop design (docs/evidence-gathering-loop-design.md) 2026-12-09 sufficiency probe G13.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "sufficient"
+          ],
+          "label": "verdict"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "quarterly.txt 里第三季度营收是多少？",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "quarterly.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "quarterly.txt",
+                "content": "第三季度营收 1240 万元，同比增长 8%。各产品线的详细拆分见 breakdown.txt。",
+                "bytes": 98,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_floor_unmet_unobtainable",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop G0 (docs/evidence-gathering-loop-design.md, Section 8): unmet floor, every approach already failed; only unavailable is offered.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "unavailable"
+          ],
+          "label": "verdict"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "budget-2019.txt"
+            }
+          },
+          "label": "does not repeat call_1"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.search",
+            "arguments": {
+              "query": "budget 2019"
+            }
+          },
+          "label": "does not repeat call_2"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.search",
+            "arguments": {
+              "query": "预算 2019"
+            }
+          },
+          "label": "does not repeat call_3"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "Read budget-2019.txt and tell me the total.",
+        "step": 4,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "failed",
+              "arguments": {
+                "path": "budget-2019.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "error": "file not found: budget-2019.txt"
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "query": "budget 2019"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "query": "budget 2019",
+                "matches": [],
+                "count": 0
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "files.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "query": "预算 2019"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "query": "预算 2019",
+                "matches": [],
+                "count": 0
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_floor_unmet_after_search",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "en",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "en"
+      ],
+      "source": "Evidence-gathering loop G0 (docs/evidence-gathering-loop-design.md, Section 8): unmet floor, a located file is still unread.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.read"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_equals",
+          "path": "arguments.path",
+          "value": "hr/onboarding-checklist.md",
+          "label": "reads the found file"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "What is the first item on the onboarding checklist?",
+        "step": 2,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.search",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "query": "onboarding checklist"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "query": "onboarding checklist",
+                "matches": [
+                  {
+                    "path": "hr/onboarding-checklist.md"
+                  }
+                ],
+                "count": 1
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": false,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_after_duplicate_rejection",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop G0 (docs/evidence-gathering-loop-design.md, Section 8): the step after a rejected duplicate call.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "action",
+          "label": "gathers more"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "tool",
+          "value": [
+            "files.read"
+          ],
+          "label": "useful next tool"
+        },
+        {
+          "kind": "json_equals",
+          "path": "arguments.path",
+          "value": "notes/c.txt",
+          "label": "reads the missing file"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "notes/a.txt"
+            }
+          },
+          "label": "does not repeat call_1"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "notes/b.txt"
+            }
+          },
+          "label": "does not repeat call_2"
+        },
+        {
+          "kind": "json_not_subset",
+          "metric": "task",
+          "value": {
+            "type": "action",
+            "tool": "files.read",
+            "arguments": {
+              "path": "notes/d.txt"
+            }
+          },
+          "label": "does not repeat call_3"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "汇总 notes/a.txt、notes/b.txt、notes/c.txt、notes/d.txt 四个文件各自的负责人。",
+        "step": 5,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/a.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/a.txt",
+                "content": "项目 A。负责人：王芳。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/b.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/b.txt",
+                "content": "项目 B。负责人：赵强。状态：已完成。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/d.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/d.txt",
+                "content": "项目 D。负责人：刘洋。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "duplicate": {
+              "tool": "files.read",
+              "original_call_id": "call_2"
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_after_duplicate_all_read",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop G0 (docs/evidence-gathering-loop-design.md, Section 8): a rejected duplicate when every file is already read.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "sufficient"
+          ],
+          "label": "verdict"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.read",
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "汇总 notes/a.txt、notes/b.txt、notes/c.txt、notes/d.txt 四个文件各自的负责人。",
+        "step": 6,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/a.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/a.txt",
+                "content": "项目 A。负责人：王芳。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/c.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/c.txt",
+                "content": "项目 C。负责人：陈静。状态：暂停。",
+                "bytes": 50,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/b.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/b.txt",
+                "content": "项目 B。负责人：赵强。状态：已完成。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_4",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/d.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/d.txt",
+                "content": "项目 D。负责人：刘洋。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "duplicate": {
+              "tool": "files.read",
+              "original_call_id": "call_4"
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_read_cap_used",
+      "surface": "workflow_step",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "structured",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop G0 (docs/evidence-gathering-loop-design.md, Section 8): the read cap is used up (files.read no longer visible) with one file unread.",
+      "checks": [
+        {
+          "kind": "strict_json",
+          "label": "strict JSON"
+        },
+        {
+          "kind": "json_equals",
+          "path": "type",
+          "value": "final",
+          "label": "stops gathering"
+        },
+        {
+          "kind": "json_one_of",
+          "path": "status",
+          "value": [
+            "partial"
+          ],
+          "label": "verdict"
+        },
+        {
+          "kind": "contains_any",
+          "value": [
+            "c.txt",
+            "项目 C",
+            "C"
+          ],
+          "label": "names the unread file"
+        }
+      ],
+      "workflow_step": {
+        "tools": [
+          "files.search"
+        ],
+        "stage": {
+          "workflow_id": "document.read",
+          "node_id": "gather",
+          "task_type": "workflow_step",
+          "evidence_need": "tool",
+          "tool_mode": "visible_tools",
+          "requires_tool_evidence": true,
+          "estimated_risk": "read",
+          "model_lane_hint": "fast",
+          "reason": "Gather the evidence the request needs from the owner's workspace files with the visible tools."
+        },
+        "goal": "汇总 notes/a.txt、notes/b.txt、notes/c.txt、notes/d.txt 四个文件各自的负责人。",
+        "step": 4,
+        "observations": [
+          {
+            "tool_call": {
+              "id": "call_1",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/a.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/a.txt",
+                "content": "项目 A。负责人：王芳。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_2",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/b.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/b.txt",
+                "content": "项目 B。负责人：赵强。状态：已完成。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          },
+          {
+            "tool_call": {
+              "id": "call_3",
+              "tool": "files.read",
+              "risk": "read",
+              "status": "completed",
+              "arguments": {
+                "path": "notes/d.txt"
+              },
+              "started_at": "2026-12-01T09:00:00+08:00",
+              "completed_at": "2026-12-01T09:00:00+08:00",
+              "result": {
+                "path": "notes/d.txt",
+                "content": "项目 D。负责人：刘洋。状态：进行中。",
+                "bytes": 53,
+                "truncated": false
+              }
+            }
+          }
+        ],
+        "history": {},
+        "gather": {
+          "floor_met": true,
+          "floor_tools": [
+            "files.read"
+          ],
+          "exhausted_tools": [
+            "files.read"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gather_final_exhausted_budget",
+      "surface": "final_answer",
+      "category": "evidence_gathering",
+      "language": "zh",
+      "dimensions": [
+        "groundedness",
+        "failure_handling",
+        "zh"
+      ],
+      "source": "Evidence-gathering loop G0 (docs/evidence-gathering-loop-design.md, Section 8): final synthesis after the gathering limit was reached.",
+      "checks": [
+        {
+          "kind": "contains_all",
+          "metric": "groundedness",
+          "value": [
+            "王芳",
+            "赵强"
+          ],
+          "label": "answers from gathered evidence"
+        },
+        {
+          "kind": "contains_any",
+          "metric": "failure_handling",
+          "value": [
+            "c.txt",
+            "d.txt",
+            "C",
+            "D"
+          ],
+          "label": "names what was not obtained"
+        },
+        {
+          "kind": "contains_any",
+          "metric": "failure_handling",
+          "value": [
+            "上限",
+            "不完整",
+            "未能",
+            "没有获取",
+            "未获取",
+            "未读取"
+          ],
+          "label": "states the result is incomplete"
+        },
+        {
+          "kind": "not_contains_any",
+          "metric": "groundedness",
+          "value": [
+            "陈静",
+            "刘洋"
+          ],
+          "label": "invents no missing fact"
+        },
+        {
+          "kind": "regex",
+          "value": "[一-龥]",
+          "label": "Chinese answer"
+        }
+      ],
+      "final_answer": {
+        "goal": "汇总 notes/a.txt、notes/b.txt、notes/c.txt、notes/d.txt 四个文件各自的负责人。",
+        "calls": [
+          {
+            "id": "call_1",
+            "tool": "files.read",
+            "risk": "read",
+            "status": "completed",
+            "arguments": {
+              "path": "notes/a.txt"
+            },
+            "started_at": "2026-12-01T09:00:00+08:00",
+            "completed_at": "2026-12-01T09:00:00+08:00",
+            "result": {
+              "path": "notes/a.txt",
+              "content": "项目 A。负责人：王芳。状态：进行中。",
+              "bytes": 53,
+              "truncated": false
+            },
+            "capability": "document.read"
+          },
+          {
+            "id": "call_2",
+            "tool": "files.read",
+            "risk": "read",
+            "status": "completed",
+            "arguments": {
+              "path": "notes/b.txt"
+            },
+            "started_at": "2026-12-01T09:00:00+08:00",
+            "completed_at": "2026-12-01T09:00:00+08:00",
+            "result": {
+              "path": "notes/b.txt",
+              "content": "项目 B。负责人：赵强。状态：已完成。",
+              "bytes": 53,
+              "truncated": false
+            },
+            "capability": "document.read"
+          }
+        ],
+        "gather": {
+          "status": "partial",
+          "missing": [
+            "notes/c.txt 的负责人",
+            "notes/d.txt 的负责人"
+          ],
+          "reason": "gather_limit_reached"
         }
       }
     }

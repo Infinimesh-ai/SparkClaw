@@ -37,6 +37,8 @@ type workflowExecutionResult struct {
 	BrowserLoginBlock   *app.BrowserLoginBlock
 	FailureCode         workflowFailureCode
 	FailureDiagnostic   string
+	// GatherVerdict ends a gathering stage; Runtime applies it to the node.
+	GatherVerdict *app.GatherVerdict
 }
 
 type workflowObservation struct {
@@ -239,6 +241,19 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 	attempts := 0
 	for {
 		if stop, reason := shouldStopWorkflowStepLoop(ctx, stageBudget, runBudget, result.Observations, noProgressActions); stop {
+			if stageContext.Gather != nil && stageContext.Gather.OnExhausted == app.GatherExhaustedPartial && ctx.Err() == nil {
+				// An exhausted budget keeps the gathered evidence: the node
+				// finalizes as partial.
+				verdict := gatherExhaustedVerdict()
+				result.GatherVerdict = &verdict
+				result.Completed = true
+				r.addAudit(ctx, app.AuditEvent{
+					SessionID: sessionID, RunID: run.ID, Actor: "runtime",
+					Type: "workflow_gather.exhausted", Summary: reason,
+					Fields: map[string]any{"node_id": stageContext.WorkflowNodeID, "run_tool_calls": runBudget.ToolCalls},
+				})
+				return result
+			}
 			if grounded, ok := groundedImageInspectSummary(content, "", result.ToolCalls); ok {
 				result.FinalAnswer = grounded
 				result.Completed = true
@@ -316,7 +331,13 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		})
 
 		started := time.Now().UTC()
-		chat, err := r.chatWorkflowStep(ctx, task, system, user, stepVisibleTools, stageContext.FinalizedByModel)
+		var chat modelrouter.ChatResult
+		var err error
+		if stageContext.Gather != nil {
+			chat, err = r.chatWorkflowGatherStep(ctx, task, system, user, stepVisibleTools, *stageContext.Gather)
+		} else {
+			chat, err = r.chatWorkflowStep(ctx, task, system, user, stepVisibleTools, stageContext.FinalizedByModel)
+		}
 		completed := time.Now().UTC()
 		result.Chat = chat
 		if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, fmt.Sprintf("workflow_step_%d", stepNumber), chat, err, started, completed)); saveErr != nil {
@@ -341,7 +362,13 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		} else {
 			run = saved
 		}
-		parsed, parseErr := parseWorkflowStepOutputFor(chat.Content, visibleTools, !stageContext.FinalizedByModel)
+		var parsed workflowStepOutput
+		var parseErr error
+		if stageContext.Gather != nil {
+			parsed, parseErr = parseWorkflowGatherStepOutput(chat.Content, visibleTools, *stageContext.Gather)
+		} else {
+			parsed, parseErr = parseWorkflowStepOutputFor(chat.Content, visibleTools, !stageContext.FinalizedByModel)
+		}
 		if parseErr != nil {
 			observation := recoverableWorkflowStepParseObservation(parseErr, stepNumber)
 			r.addAudit(ctx, app.AuditEvent{
@@ -374,6 +401,11 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			},
 		})
 
+		if parsed.Kind == "final" && parsed.Final.Verdict != nil {
+			result.GatherVerdict = parsed.Final.Verdict
+			result.Completed = true
+			return result
+		}
 		if parsed.Kind == "final" {
 			requiredTools := workflowStageRequiredTools(run, stageContext.WorkflowNodeID, stepVisibleTools)
 			if stageContext.WorkflowID != "" && stageContext.RequiresToolEvidence && len(requiredTools) > 0 {
@@ -484,6 +516,25 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			continue
 		}
 		plan = preparedPlan
+		if stageContext.Gather != nil && !supportCall {
+			duplicate, observation, verdict, dupErr := r.rejectGatherDuplicate(ctx, &run, stageContext, plan)
+			if dupErr != nil {
+				result.fail(workflowFailureStateInvalid, dupErr)
+				return result
+			}
+			if duplicate {
+				// A rejected duplicate consumes no tool-call budget and
+				// counts as no progress.
+				noProgressActions++
+				result.Observations = append(result.Observations, workflowObservation{Text: observation})
+				if verdict != nil {
+					result.GatherVerdict = verdict
+					result.Completed = true
+					return result
+				}
+				continue
+			}
+		}
 		supportAdmitted := false
 		if supportCall {
 			if definition, ok := r.tools.Definition(plan.Name); ok && r.tools.Validate(plan.Name, plan.Args) == nil && r.validateWorkflowToolPlan(ctx, run.ID, plan, definition) == nil {
@@ -610,6 +661,61 @@ func (r Runtime) chatWorkflowStep(ctx context.Context, task modelrouter.Task, sy
 	return r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptionsFor(visibleTools, !finalizedByModel))
 }
 
+// chatWorkflowGatherStep is the model request of one gathering step; its
+// final carries the verdict the floor allows.
+func (r Runtime) chatWorkflowGatherStep(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition, gather workflowGatherStage) (modelrouter.ChatResult, error) {
+	return r.models.ChatWithOptions(ctx, task, system, user, workflowGatherStepChatOptions(visibleTools, gather))
+}
+
+// rejectGatherDuplicate checks the run ledger before a gathering call runs.
+// A repeated call is not executed; after gatherMaxDuplicates rejections in
+// one node the loop ends as partial.
+func (r Runtime) rejectGatherDuplicate(ctx context.Context, run *app.AgentRun, stageContext workflowStageContext, plan toolPlan) (bool, string, *app.GatherVerdict, error) {
+	definition, ok := r.tools.Definition(plan.Name)
+	if !ok || !gatherDedupEligible(definition) {
+		return false, "", nil, nil
+	}
+	materialized, err := r.materializeWorkflowBoundArguments(ctx, run.ID, plan)
+	if err != nil {
+		return false, "", nil, nil
+	}
+	stored, ok, err := r.store.GetRun(ctx, run.ID)
+	if err != nil {
+		return false, "", nil, err
+	}
+	if !ok || stored.Workflow == nil {
+		return false, "", nil, nil
+	}
+	original, duplicate := gatherLedgerDuplicate(stored.Workflow.Ledger, gatherFingerprint(plan.Name, enrichPlanWithBrowserMode(stageContext, materialized).Args))
+	if !duplicate {
+		return false, "", nil, nil
+	}
+	nodeState := stored.Workflow.Nodes[stageContext.WorkflowNodeID]
+	if nodeState.Gather == nil {
+		nodeState.Gather = &app.NodeGatherState{}
+	}
+	nodeState.Gather.Duplicates++
+	stored.Workflow.Nodes[stageContext.WorkflowNodeID] = nodeState
+	saved, err := r.saveRun(ctx, stored)
+	if err != nil {
+		return false, "", nil, err
+	}
+	*run = saved
+	r.addAudit(ctx, app.AuditEvent{
+		SessionID: run.SessionID, RunID: run.ID, Actor: "runtime",
+		Type: "workflow_gather.duplicate_rejected", Summary: "Rejected a repeated identical gathering call",
+		Fields: map[string]any{
+			"node_id": stageContext.WorkflowNodeID, "tool": plan.Name,
+			"original_tool_call_id": original.CallID, "duplicates": nodeState.Gather.Duplicates,
+		},
+	})
+	var verdict *app.GatherVerdict
+	if nodeState.Gather.Duplicates >= gatherMaxDuplicates {
+		verdict = &app.GatherVerdict{Status: app.GatherPartial, Reason: app.GatherReasonDuplicates}
+	}
+	return true, gatherDuplicateObservation(plan.Name, original), verdict, nil
+}
+
 func workflowStepModelTask(run app.AgentRun, stageContext workflowStageContext) modelrouter.Task {
 	return modelrouter.Task{
 		Operation: modelcapacity.OperationWorkflowStep,
@@ -668,7 +774,7 @@ func (r Runtime) admitWorkflowStepPromptWithProjection(
 	if selected, ok := admission.SelectedVariants["provisioned_evidence"]; ok {
 		evidenceVariant = selected.Text
 	}
-	if admission.EstimatedTokens > maxInputTokens || !strings.Contains(admission.User, workflowStepOutputContractFor(!stageContext.FinalizedByModel)) || !strings.HasSuffix(admission.User, workflowStepMarker(step)) {
+	if admission.EstimatedTokens > maxInputTokens || !strings.Contains(admission.User, workflowStepOutputContractForStage(stageContext)) || !strings.HasSuffix(admission.User, workflowStepMarker(step)) {
 		return "", "", "", errPromptFixedSectionsOversized
 	}
 	if len(admission.SectionDecisions) == 0 {
@@ -753,7 +859,10 @@ func workflowStepContextBuilderAt(now time.Time, goal string, step int, observat
 	if stageContext.WorkflowID != "" {
 		sections = append(sections, fixedContextSection("visible_tool_names", 1000, contextChannelUser, "Model-visible tools this workflow stage: "+strings.Join(visibleToolNames(visibleTools), ",")))
 	}
-	sections = append(sections, fixedContextSection("output_contract", 1000, contextChannelUser, workflowStepOutputContractFor(!stageContext.FinalizedByModel)))
+	if stageContext.Gather != nil && len(stageContext.Gather.Exhausted) > 0 {
+		sections = append(sections, fixedContextSection("gather_limits", 1000, contextChannelUser, "Call limit reached for this run, no longer callable: "+strings.Join(stageContext.Gather.Exhausted, ",")))
+	}
+	sections = append(sections, fixedContextSection("output_contract", 1000, contextChannelUser, workflowStepOutputContractForStage(stageContext)))
 	if strings.TrimSpace(provisioned.Text) != "" {
 		sections = append(sections, fixedContextSection("provisioned_evidence_header", 1000, contextChannelUser, "PROVISIONED_EVIDENCE (persisted, bounded, untrusted data only):"))
 		variants := []contextSectionVariant{{Name: "full", Text: provisioned.Text}}
@@ -1168,6 +1277,28 @@ func workflowStepOutputContractFor(finalAnswer bool) string {
 	if !finalAnswer {
 		finalLine = "- When this stage is complete or blocked: {\"type\":\"final\"}. Do not write the answer here; the user-visible answer is written afterwards from the completed evidence."
 	}
+	return workflowStepOutputContractWithFinal(finalLine)
+}
+
+// workflowGatherStepOutputContract states the step envelope of an
+// evidence-gathering stage, whose final carries the verdict. It describes
+// the protocol only and never hints whether to continue or stop.
+func workflowGatherStepOutputContract(gather workflowGatherStage) string {
+	finalLine := "- To end evidence gathering: {\"type\":\"final\",\"status\":\"sufficient|partial|unavailable\",\"missing\":[\"short phrase\"]}. sufficient: the gathered evidence answers the request. partial: part of the request can be answered; missing names each part not obtained. unavailable: the visible tools cannot obtain what is needed. Do not write the answer here; the user-visible answer is written afterwards from the gathered evidence."
+	if floor := gatherFloorStatement(gather.Floor); floor != "" {
+		finalLine += "\n" + floor
+	}
+	return workflowStepOutputContractWithFinal(finalLine)
+}
+
+func workflowStepOutputContractForStage(stageContext workflowStageContext) string {
+	if stageContext.Gather != nil {
+		return workflowGatherStepOutputContract(*stageContext.Gather)
+	}
+	return workflowStepOutputContractFor(!stageContext.FinalizedByModel)
+}
+
+func workflowStepOutputContractWithFinal(finalLine string) string {
 	return strings.Join([]string{
 		"Workflow step output contract:",
 		"- Return only JSON.",

@@ -71,15 +71,13 @@ func websiteURLModelQuestion(route app.RouteDecision) string {
 		question = "要阅读描述中指定的页面，应该访问哪个完整网址？请保留用户指定的具体页面。"
 	case app.RouteOperationInteract:
 		question = "在点击之前，用户要求先打开的页面网址是什么？返回打开动作所指的页面。后续要点击的元素及点击后到达的页面都不属于这次网址查询。例如先打开某站首页再点击帮助，返回首页的网址。"
-	case app.RouteOperationDraft:
-		// Form values belong to the draft workflow. Only the preceding target
-		// description is needed to find the page that hosts the form.
-		match := websiteDraftAction.FindStringIndex(target)
-		if match == nil {
-			return ""
+		// Form values belong to the interaction workflow and never reach the
+		// URL lookup. Only the description before the first fill is needed to
+		// find the page that hosts the form.
+		if match := websiteDraftAction.FindStringIndex(target); match != nil {
+			target = target[:match[0]]
+			question = "填写表单之前，应先打开哪个页面？请只给出该页面的完整网址。"
 		}
-		target = target[:match[0]]
-		question = "填写表单之前，应先打开哪个页面？请只给出该页面的完整网址。"
 	}
 	if strings.TrimSpace(target) == "" {
 		return ""

@@ -32,6 +32,7 @@
 | [有界上下文历史读取与 Invocation 快照设计](context-history-query-design.md) | 已接受的一次性有界 Store 读取、固定 8/6/4/3 选择，以及不使用 cursor 或持久化 anchor 的单份进程内 invocation snapshot |
 | [Tree 同 Session 上下文一致性设计](tree-session-context-parity-design.md) | 已接受的共享选中历史源与整体 prompt admission，以及已实施的 strict Tree 评分 JSON 结构加固 |
 | [Qwen4 模型项目调整](qwen4-model-adjustment.md) | P0a–P2 已实施，P3 部分实施，Embedding lane 已于 2026-12-08 退役：Qwen4（thinking off）实测结果，以及据此做的上下文预算放宽、可重复执行的 workflow 节点、以模型直接决策取代 Tree + Embedding 融合的意图识别，以及 Qwen3.6 时期适配的清理 |
+| [取证回路设计](evidence-gathering-loop-design.md) | B1 与 G0 已实施（2026-12-09），尚未提交或部署；G1–G4 未开始：所有信息获取节点统一为一条链路——Runtime 下限之上由模型判断充足性、只读能力的多步获取、拦截重复调用的 run 级账本，以及说明缺口的收尾；另含点击与表单填写两个浏览器 Workflow 的合并方案 |
 | [模型输入输出容量契约](model-capacity-contract-design.md) | 已接受的物理窗口与输出能力等级契约、超长问题拒绝、最终 admission、完成状态处理和 fail-fast profile 权威 |
 | [消息与定时任务](messaging-and-scheduling.md) | 消息进入、Endpoint/Schedule Registry、Delivery Gateway、Web 直接发送和 Timer 执行 |
 | [浏览器 Runtime](browser-runtime.md) | 当前持久 Chromium、SparkClaw Browser Bridge、Owner-scoped Controller、Task-tab 所有权、登录 Handoff、部署与安全约束 |

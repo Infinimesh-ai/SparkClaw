@@ -10,10 +10,14 @@ import (
 )
 
 func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
-	if run.Workflow == nil || run.Workflow.Plan.ProfileID != app.WorkflowBrowserFormDraft || run.Workflow.Browser == nil {
-		return errors.New("browser form action is outside browser.form_draft")
+	if run.Workflow == nil || run.Workflow.Browser == nil || !browserFormActionWorkflow(run.Workflow) {
+		return errors.New("browser form action is outside a browser form workflow")
 	}
-	if len(run.Workflow.Browser.DraftActions) >= app.BrowserFormDraftMaxActions {
+	if isBrowserInteractionR4(run.Workflow) {
+		if browserInteractionActionCount(run.Workflow) >= browserInteractionR4ActionCap(run.Workflow) {
+			return errors.New("browser interaction action limit reached")
+		}
+	} else if len(run.Workflow.Browser.DraftActions) >= app.BrowserFormDraftMaxActions {
 		return errors.New("browser form draft action limit reached")
 	}
 	node, ok := run.Workflow.Nodes[plan.WorkflowNodeID]
@@ -53,12 +57,19 @@ func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
 	return nil
 }
 
+// browserFormActionWorkflow reports a workflow whose action stage may type
+// and select: the retired browser.form_draft (resume only) and the merged
+// browser.interaction revision 4.
+func browserFormActionWorkflow(state *app.WorkflowState) bool {
+	return state != nil && (state.Plan.ProfileID == app.WorkflowBrowserFormDraft || isBrowserInteractionR4(state))
+}
+
 func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run app.AgentRun, nodeID app.WorkflowNodeID) []app.ToolDefinition {
-	if run.Workflow == nil || run.Workflow.Plan.ProfileID != app.WorkflowBrowserFormDraft {
+	if !browserFormActionWorkflow(run.Workflow) {
 		return definitions
 	}
 	node, ok := run.Workflow.Nodes[nodeID]
-	if !ok || node.Stage != browserStageChooseAndDraft {
+	if !ok || node.Stage != browserStageChooseAndDraft && node.Stage != browserStageChooseAndAct {
 		return definitions
 	}
 	refs := currentBrowserSnapshotRefs(node.OutcomeRefs)

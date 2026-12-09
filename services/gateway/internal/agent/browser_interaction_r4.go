@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,14 @@ import (
 const browserInteractionRevision4 = app.BrowserWorkflowRevision4
 
 const browserStageChooseAndAct = "choose_and_act"
+
+// browserActionTargetCorrectionLimit bounds how often one run may choose
+// again after Runtime refused an action whose control does not accept it.
+// Nothing reaches the page on a refusal, so a correction costs one model
+// step and no browser action.
+const browserActionTargetCorrectionLimit = 2
+
+const browserActionTargetCorrectedTransition = "action_target_corrected"
 
 type browserInteractionProfile struct{}
 
@@ -117,9 +126,15 @@ func (browserInteractionProfile) StageContext(state *app.WorkflowState) workflow
 		context.EvidenceRequirements = []workflowEvidenceRequirement{{
 			ResourceKind: "browser_snapshot", Mode: workflowEvidenceStructured, MaxBytes: 8000,
 		}}
-		context.Reason += " Choose exactly one next action: browser.click for a control, browser.type for an ordinary text field, or browser.select for an option list. Copy uid exactly from the current tool schema; never invent an alias or reuse an older snapshot ref. Type or select only exact values from the frozen owner request; never enter credentials, codes or payment data."
+		context.Reason += " Choose exactly one next action: browser.click for a control, browser.type for an ordinary text field, or browser.select for an option list. Each snapshot control lists the actions it accepts; choose an action the chosen control accepts. Copy uid exactly from the current tool schema; never invent an alias or reuse an older snapshot ref. Type or select only exact values from the frozen owner request; never enter credentials, codes or payment data."
 		if completed := completedBrowserDraftControlNames(state); len(completed) > 0 {
 			context.Reason += " Already filled controls: " + strings.Join(completed, ", ") + ". Never fill a completed control again."
+		}
+		if done := validatedBrowserActionSummaries(state); len(done) > 0 {
+			context.Reason += " Actions already completed and validated in this run: " + strings.Join(done, "; ") + ". Their effects already hold; redo one only when the current snapshot shows it is needed again. A validated click on a text field means the field is focused; its next step is browser.type, not another click."
+		}
+		if rejection := browserActionRejectionSummary(state); rejection != "" {
+			context.Reason += " " + rejection
 		}
 	case browserStageAssessGoalAfterAction:
 		context.Reason += " A filled field is verified when the fresh snapshot shows the requested value."
@@ -159,6 +174,14 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 			return assessment
 		}
 		switch {
+		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalActionTargetMismatch):
+			if node.TransitionActivations[browserActionTargetCorrectedTransition] >= browserActionTargetCorrectionLimit ||
+				!browserInteractionR4HasTransition(state, browserActionTargetCorrectedTransition) {
+				assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_target_mismatch"
+				return assessment
+			}
+			recordBrowserActionRejection(state, node, outcome)
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalActionTargetMismatch, browserStageChooseAndAct, currentBrowserSnapshotRefs(node.OutcomeRefs))
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionLoopDetected):
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_loop_detected"
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalUnsafeClickTarget):
@@ -169,9 +192,11 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "snapshot_stale"
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalClickCompleted):
 			state.Browser.CompletedClicks++
+			state.Browser.LastRejection = nil
 			recordBrowserInteractionAction(state, node, outcome)
 			return browserRevision2NeedsMore(assessment, app.OutcomeSignalClickCompleted, browserStageSettleAfterAction, outcome.Refs)
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalDraftActionCompleted):
+			state.Browser.LastRejection = nil
 			recordBrowserDraftAction(state, outcome.Refs)
 			recordBrowserInteractionAction(state, node, outcome)
 			return browserRevision2NeedsMore(assessment, app.OutcomeSignalDraftActionCompleted, browserStageSettleAfterAction, outcome.Refs)
@@ -198,6 +223,9 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 		if reason != "" {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
 			return assessment
+		}
+		if page, _, ok := browserSnapshotRefs(outcome.Refs); ok {
+			recordLastBrowserActionRoute(state, page.Attributes["url"])
 		}
 		refs = browserTransitionRefs(node.OutcomeRefs, refs)
 		return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionVerificationRequired, browserStageValidateTransition, refs)
@@ -293,6 +321,7 @@ func browserInteractionR4Plan(actionCap int) app.WorkflowPlan {
 		},
 		browserRevision2Transition("action_settled", browserStageSnapshotAfterAction, app.OutcomeSignalActionTargetSettled, actionCap, scope),
 		browserRevision2Transition("action_snapshot_drifted", browserStageSettleAfterAction, app.OutcomeSignalActionSnapshotDrifted, browserSnapshotSettleRetryLimit, scope),
+		browserRevision2Transition(browserActionTargetCorrectedTransition, browserStageChooseAndAct, app.OutcomeSignalActionTargetMismatch, browserActionTargetCorrectionLimit, scope),
 		browserRevision2Transition("validate_action", browserStageValidateTransition, app.OutcomeSignalInteractionVerificationRequired, actionCap, scope),
 		browserRevision2Transition("assess_after_action", browserStageAssessGoalAfterAction, app.OutcomeSignalTargetValidated, actionCap, scope),
 		browserRevision2Transition("goal_satisfied", browserStagePresentVisible, app.OutcomeSignalInteractionGoalSatisfied, 2, scope),
@@ -454,6 +483,76 @@ func lastBrowserAction(state *app.WorkflowState) (app.BrowserActionRecord, bool)
 		return app.BrowserActionRecord{}, false
 	}
 	return state.Browser.Actions[len(state.Browser.Actions)-1], true
+}
+
+// recordBrowserActionRejection keeps the refused action for the next action
+// step, described by the control's role, name and accepted actions in the
+// snapshot the action named.
+func recordBrowserActionRejection(state *app.WorkflowState, node app.WorkflowNodeState, outcome app.ToolOutcome) {
+	rejection := app.BrowserActionRejection{Operation: strings.TrimPrefix(outcome.Tool, "browser."), Reason: string(app.ToolErrorBrowserActionTargetMismatch)}
+	for _, ref := range outcome.Refs {
+		if ref.Kind == "browser_action_rejection" {
+			rejection.ElementRef = ref.Ref
+			rejection.Operation = firstNonEmptyString(ref.Attributes["operation"], rejection.Operation)
+		}
+	}
+	for _, ref := range currentBrowserSnapshotRefs(node.OutcomeRefs) {
+		if ref.Kind == "browser_element" && ref.Ref == rejection.ElementRef {
+			rejection.Role = ref.Attributes["role"]
+			rejection.AccessibleName = ref.Attributes["name"]
+			rejection.Accepts = ref.Attributes["accepts"]
+		}
+	}
+	state.Browser.LastRejection = &rejection
+}
+
+func browserActionRejectionSummary(state *app.WorkflowState) string {
+	if state == nil || state.Browser == nil || state.Browser.LastRejection == nil {
+		return ""
+	}
+	rejection := state.Browser.LastRejection
+	control := strings.TrimSpace(rejection.Role + " " + strconv.Quote(rejection.AccessibleName))
+	text := "Runtime refused the previous choice before it reached the page: browser." + rejection.Operation + " on " + control
+	if rejection.Accepts != "" {
+		text += ", which accepts only " + rejection.Accepts
+	}
+	return text + ". Choose again from the current snapshot: pick a control whose accepts list contains the action you need."
+}
+
+// validatedBrowserActionSummaries describes each validated action by kind
+// and control, never by a filled value.
+func validatedBrowserActionSummaries(state *app.WorkflowState) []string {
+	if state == nil || state.Browser == nil {
+		return nil
+	}
+	out := []string{}
+	for _, action := range state.Browser.Actions {
+		if !action.Validated {
+			continue
+		}
+		out = append(out, strings.TrimSpace(action.Operation+" on "+strings.TrimSpace(action.Role+" "+strconv.Quote(action.AccessibleName))))
+	}
+	return out
+}
+
+func browserInteractionR4HasTransition(state *app.WorkflowState, id app.TransitionID) bool {
+	for _, node := range state.Plan.Nodes {
+		for _, transition := range node.Transitions {
+			if transition.ID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// recordLastBrowserActionRoute keeps the origin of the page the newest
+// action reached; it becomes the run's route once the action is validated.
+func recordLastBrowserActionRoute(state *app.WorkflowState, liveURL string) {
+	if state == nil || state.Browser == nil || len(state.Browser.Actions) == 0 {
+		return
+	}
+	state.Browser.Actions[len(state.Browser.Actions)-1].RouteOrigin = app.BrowserURLOrigin(liveURL)
 }
 
 func markLastBrowserActionValidated(state *app.WorkflowState) {

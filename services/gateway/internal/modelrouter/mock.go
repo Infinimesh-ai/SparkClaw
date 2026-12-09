@@ -320,6 +320,11 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 		if strings.Contains(prompt, "browser.type") {
 			if value := mockBrowserDraftValue(goal); value != "owner supplied value" && !strings.Contains(prompt, "Already filled controls") {
 				elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
+				if strings.Contains(prompt, "Runtime refused the previous choice") {
+					// After a refusal the mock follows the projected accepts
+					// lists, as the stage context asks every model to.
+					elementRef = mockProjectedBrowserControlAccepting(prompt, "type", elementRef)
+				}
 				return mockWorkflowStepAction("browser.type", map[string]any{"uid": elementRef, "text": value})
 			}
 		}
@@ -408,6 +413,20 @@ func mockProjectedBrowserControl(prompt string, roles ...string) string {
 	}
 	_, _, ref := mockLatestBrowserSnapshot(prompt)
 	return ref
+}
+
+func mockProjectedBrowserControlAccepting(prompt, action, fallback string) string {
+	for _, control := range mockProjectedBrowserControls(prompt) {
+		accepts, _ := control["accepts"].([]any)
+		for _, accepted := range accepts {
+			if accepted == action {
+				if ref, ok := control["ref"].(string); ok && ref != "" {
+					return ref
+				}
+			}
+		}
+	}
+	return fallback
 }
 
 func mockBrowserDraftValue(goal string) string {

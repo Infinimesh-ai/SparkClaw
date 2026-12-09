@@ -150,6 +150,24 @@ type BrowserActionRecord struct {
 	FormContext    string `json:"form_context,omitempty"`
 	ValueDigest    string `json:"value_digest,omitempty"`
 	Validated      bool   `json:"validated,omitempty"`
+	// RouteOrigin is the scheme://host[:port] of the page the action
+	// reached, recorded from the fresh snapshot after it. Only the origin is
+	// kept: a path or query may carry the value the owner typed. Once the
+	// action is validated, this origin counts as the run's current route.
+	RouteOrigin string `json:"route_origin,omitempty"`
+}
+
+// BrowserActionRejection is the last action Runtime refused before dispatch
+// because its target does not fit the operation, for example typing into an
+// option list or clicking a text field again after its click was validated.
+// The model may correct it within the frozen correction bound.
+type BrowserActionRejection struct {
+	Operation      string `json:"operation"`
+	ElementRef     string `json:"element_ref"`
+	Role           string `json:"role,omitempty"`
+	AccessibleName string `json:"accessible_name,omitempty"`
+	Accepts        string `json:"accepts,omitempty"`
+	Reason         string `json:"reason"`
 }
 
 type BrowserVisualEvidence struct {
@@ -179,4 +197,7 @@ type BrowserWorkflowState struct {
 	VisualEvidence  []BrowserVisualEvidence      `json:"visual_evidence,omitempty"`
 	CompletedClicks int                          `json:"completed_clicks,omitempty"`
 	Actions         []BrowserActionRecord        `json:"actions,omitempty"`
+	// LastRejection explains the most recent corrected action to the next
+	// action step; it is cleared when an action is dispatched.
+	LastRejection *BrowserActionRejection `json:"last_rejection,omitempty"`
 }

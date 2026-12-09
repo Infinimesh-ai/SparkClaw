@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -40,6 +41,10 @@ func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
 		intLikeValue(plan.Args["session_generation"]) != intLikeValue(snapshot.Attributes["session_generation"]) ||
 		intLikeValue(plan.Args["page_generation"]) != intLikeValue(snapshot.Attributes["page_generation"]) {
 		return errors.New("browser form action is not bound to the current snapshot generation")
+	}
+	if isBrowserInteractionR4(run.Workflow) && !browserElementAcceptsAction(element, plan.Name) {
+		optionCount, _ := strconv.Atoi(element.Attributes["option_count"])
+		return toolhub.BrowserActionTargetMismatchError(plan.Name, element.Attributes["short_ref"], element.Attributes["role"], element.Attributes["name"], optionCount)
 	}
 	if !toolhub.BrowserDraftControlAllowed(plan.Name, element.Attributes["role"], element.Attributes["name"], element.Attributes["container"]) {
 		return fmt.Errorf("browser form control %q is outside the reversible draft boundary", element.Attributes["name"])
@@ -82,6 +87,7 @@ func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run ap
 		allowed := []any{}
 		for _, ref := range refs {
 			if ref.Kind == "browser_element" &&
+				browserElementAcceptsAction(ref, definition.Name) &&
 				toolhub.BrowserDraftControlAllowed(definition.Name, ref.Attributes["role"], ref.Attributes["name"], ref.Attributes["container"]) &&
 				!browserDraftElementAlreadyCompleted(run.Workflow.Browser.DraftActions, ref) {
 				allowed = append(allowed, ref.Ref)
@@ -103,6 +109,21 @@ func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run ap
 		out = append(out, definition)
 	}
 	return out
+}
+
+// browserElementAcceptsAction applies the role/option-list fit recorded on a
+// snapshot element. Elements persisted before the record carried it are
+// judged by the role allowlist alone, as before.
+func browserElementAcceptsAction(element app.ResourceRef, tool string) bool {
+	raw, recorded := element.Attributes["option_count"]
+	if !recorded {
+		return true
+	}
+	optionCount, err := strconv.Atoi(raw)
+	if err != nil {
+		return true
+	}
+	return toolhub.BrowserActionFitsControl(tool, element.Attributes["role"], optionCount)
 }
 
 func currentBrowserFormDraftSnapshot(refs []app.ResourceRef) (app.ResourceRef, bool) {

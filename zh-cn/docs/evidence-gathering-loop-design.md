@@ -381,7 +381,7 @@ work2 的 Gateway 现在运行 `9f1a03b7`（镜像 `sparkclaw-gateway:gather-9f1
 | 方面 | 发现 |
 |---|---|
 | B1 后台输入 | 在隐藏的后台会话中，`browser.type` 以 `browser_extension_unavailable` 失败（维基百科搜索）。在 python.org 上，模型点了搜索框后又点了别的元素，随后等待以控制器不可用失败。点击走基于 evaluate 的后台点击，输入走 Playwright 原生输入，后者在后台标签页里大概率失败（11.5 节提到的风险）。控制器隐藏了 MCP 错误，原因尚未确认。 |
-| B1 失败回复 | 离开原站点的点击（example.com 到 iana.org）被判为 `browser_route_diverged` 并拦截，用户看到的却是“浏览器暂时不可用”。Bing 结果页等待稳定时超时。 |
+| B1 失败回复 | 离开原站点的点击（example.com 到 iana.org）被判为 `browser_route_diverged` 并拦截，用户看到的却是“浏览器暂时不可用”。Bing 结果页等待稳定时超时。已在 11.7 节修复。 |
 | 路由 | 中文的“在 example.com 上点击”会要求提供网址（`website_url_needed`），英文的能正确路由。“北京明天天气怎么样”停在日程澄清（10.6 节）。 |
 | 文档路径 | “uploads/合同-2.pdf”还会多解析出一个“-2.pdf”，预检以 `document_path_unavailable` 失败；文件名含空格和全角括号时解析不出路径，回复会问是哪个文件。 |
 | 浏览器邮件 | QQ 与 Outlook 上的 `browser.email` 读取以“Email provider page contract changed”失败（邮箱读取脚本返回 `browser_page_stale`）。 |
@@ -465,3 +465,28 @@ B1 已在 Gateway 中实施，尚未提交或部署。
 - **测试**：先填写后点击且无需审批、凭据字段被拒绝、fresh snapshot 不显示所填值时阻止后续动作、达到上限以部分结果收尾、上限随容量变化；原有点击和草稿测试迁到 r4 或明确的 r3 覆盖。
 - **尚未验证**：11.5 节的真实浏览器用例（后台执行 `browser.type`／`browser.select`、控制器 snapshot 是否显示所填值、10,000 字节声明的字节校准），以及真实模型上的 282 例路由语料。
 
+### 11.7 路由规则与动作目标（2026-12-09）
+
+链路层修复（9f4efe3c、85b82b69、5745ba59）之后的 Mac 复测走到了网关工作流层，暴露出两类问题。
+
+**被误判的路由偏离。** “打开 example.org，点击 More information”通过链接跳到 iana.org，点击和 fresh snapshot 都成功了，运行却以 `browser_route_diverged` 被拦。Bing 搜索加载出了 “SparkClaw - Search”，同样被拦。原规则把每个 snapshot 和起始目标的源比较：动作之后页面必须保持目标的 scheme、host 和端口完全一致，settle 步骤也拒绝任何其他源。于是经链接或提交搜索离开总被算作偏离，服务器从 `bing.com` 重定向到 `www.bing.com` 也一样。用户随后看到的是“浏览器暂时不可用”，与事实不符。
+
+现在的规则：
+
+- **同站。** 与目标属于同一可注册域（按公共后缀列表取 eTLD+1，所以 `a.github.io` 和 `b.github.io` 仍是不同站点）、显式端口相同、scheme 相同或从 http 升级到 https 的页面，都算在目标上。这条规则用于 settle（带 `expected_url` 的 `browser.wait`）和交互的路由检查，所以站内的服务器重定向不算偏离。换到另一个可注册域、从 https 降到 http 仍算偏离。
+- **动作的结果。** `browser.interaction` r4 每次动作之后紧接的 fresh snapshot 接受任何 http(s) 页面，因为跳转本身由这次动作引起。该页面的源记录在动作上（`BrowserActionRecord.RouteOrigin`；只记源，因为路径或查询串里可能带着输入的值）。`browser.validate_transition` 校验通过后，这个站点就是这次运行的当前路由：之后的 snapshot、在该页面上的输入以及交给用户的可见页面都可以在这个站点上。校验失败仍会阻止运行。
+- **仍算偏离的情况。** 尚未有任何动作时出现在其他站点的页面；没有新的动作却离开了最近一次已校验动作所在站点的页面；任何非 http(s) 页面。
+- **结果 URL。** 用户自己给的查询串只在用户的站点上并入记录的结果 URL；在其他站点上到达的页面不带任何查询串。
+- **带查询串页面的交接。** 记录的结果会去掉站点给出的查询串，所以搜索结果页 `/search?q=…` 被记成 `/search`，而 Mac 上的交接检查比较的是完整 URL。现在客户端交接还接受这样的页面：它正是最近一次稳定观察到的页面（同一页面、完整 URL 相同），并且 scheme、host、路径和路由片段与记录的 URL 一致。之后变化过的页面仍被拒绝。
+- **给用户的文案。** `browser_route_diverged` 现在显示“网页跳到了这次任务目标之外的网站，为避免在错误的页面上操作，已经停下，没有继续操作。浏览器本身可以正常使用。”（原因码和带有该原因的 settle 失败都用这句）。`browser_action_failed` 和 `browser_click_failed` 说明网页上的这一步没有成功，`interaction_loop_detected` 和新的 `interaction_target_mismatch` 各有自己的句子。这些情况都不使用模型故障文案“模型暂时不可用”。
+
+**选错目标与重复点击。** 在 Wikipedia 上，动作步骤往 `<select id="searchLanguage">`（带选项的 combobox）里输入，填写在浏览器里失败。在 python.org 上，点击搜索框已校验通过，下一步却又点了一次，以 `browser_interaction_loop` 结束。修复都是结构性的，与具体模型无关：
+
+- **每个控件接受什么动作。** 每个 snapshot 控件带有 `accepts`，只由角色和 snapshot 中其下是否有选项列表推出：textbox 和 searchbox 接受 `type`；带选项的 combobox（原生 `<select>`）和带选项的 listbox 接受 `select`；没有选项的 combobox 是可编辑输入框，接受 `type`；所有控件都可以点击。模型看到的投影为每个控件列出 `accepts`，`browser.type` 和 `browser.select` 的 `uid` 枚举只列出合适的控件，snapshot 元素记录 `accepts` 和 `option_count`。
+- **下发前检查。** 控件不接受该动作时，Runtime 和 ToolHub 在任何内容到达浏览器之前拒绝它，使用新错误码 `browser_action_target_mismatch`，消息写明控件、它接受的动作以及如何重新选择。对点击已校验通过的文本框再点一次，也以同一错误码拒绝，并提示使用 `browser.type`；对其他控件重复点击仍按循环结束。禁止的控件（密码、支付等）仍是终止性拒绝。
+- **有上限的纠正。** 被拒绝后通过新的冻结 transition `action_target_corrected` 回到 `choose_and_act`，每次运行至多两次（`browserActionTargetCorrectionLimit`）。下一次动作步骤会被告知哪个选择被拒绝以及原因。超过上限时以 `interaction_target_mismatch` 停止。被拒绝的动作不会发往页面，也不计入动作数。
+- **已完成的动作。** 动作步骤列出本次运行中已完成并校验通过的动作（类型和控件，从不包含值），并说明：文本框的点击校验通过即表示已聚焦，下一步应是 `browser.type`。
+
+新计划带有这条纠正 transition；已持久化的运行保留冻结的计划和原有行为。确定性的测试模型只在被拒绝后才按投影的 `accepts` 选择，所以端到端测试覆盖了拒绝和纠正。测试：同站 settle 和路由检查、已校验动作后的跨站路由、动作之前的其他站点仍算偏离、已稳定页面的无查询串交接、给用户的文案、snapshot 元素和投影中的 accepts、拒绝往选项列表输入和在文本框中选择、文本框重复点击、在已校验动作到达的站点上输入、纠正上限，以及一次从往选项列表输入中恢复的端到端用例。去掉对应修复后，每个测试都会失败。
+
+**只能上线后实测验证的**：真实 Controller 对 Wikipedia 语言 `<select>` 的 snapshot 是否带有选项（`accepts` 规则依赖这一点）；Mac 连 work2 时 iana.org 和 Bing 两个用例；真实模型需要纠正的频率；无查询串交接是否与 Controller `page.info` 返回的页面 ID 和 URL 相符。

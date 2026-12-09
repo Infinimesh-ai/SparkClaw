@@ -23,6 +23,37 @@ func sameClientPresentationURL(expected, observed string) bool {
 	return left != "" && left == right
 }
 
+// settledClientPresentationPage accepts a result page whose recorded URL
+// lacks the live query. Workflow results drop provider queries before they
+// are persisted, so a search result page (/search?q=…) is recorded as
+// /search. The page still counts as the verified result when it is exactly
+// the page of the last stable observation (same page, same full URL) and
+// its scheme, host, path and route fragment equal the recorded URL.
+func settledClientPresentationPage(settled map[string]any, expected string, page map[string]any) bool {
+	observed := firstStringValue(page, "url")
+	if settled == nil || observed == "" || firstStringValue(settled, "url") != observed ||
+		firstStringValue(page, "page_id") == "" || firstStringValue(settled, "page_id") != firstStringValue(page, "page_id") {
+		return false
+	}
+	route := func(raw string) string {
+		value, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || value.Host == "" || (value.Scheme != "http" && value.Scheme != "https") {
+			return ""
+		}
+		value.Scheme, value.Host = strings.ToLower(value.Scheme), strings.ToLower(value.Host)
+		if value.Path == "" {
+			value.Path = "/"
+		}
+		value.RawQuery, value.ForceQuery, value.User = "", false, nil
+		if !strings.HasPrefix(value.Fragment, "/") && !strings.HasPrefix(value.Fragment, "!/") {
+			value.Fragment, value.RawFragment = "", ""
+		}
+		return value.String()
+	}
+	left, right := route(expected), route(observed)
+	return left != "" && left == right
+}
+
 func sameBrowserReadURL(left, right string) bool {
 	left = strings.TrimSuffix(strings.TrimSpace(left), "/")
 	right = strings.TrimSuffix(strings.TrimSpace(right), "/")

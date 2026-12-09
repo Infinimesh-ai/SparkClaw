@@ -47,14 +47,20 @@ func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string,
 		uint64(intLikeBrowserValue(args["page_generation"])) != snapshot.PageGeneration {
 		return Result{}, draftStaleError("browser form action is not bound to the latest page snapshot generation")
 	}
-	if run.Workflow.Browser != nil && !browserDraftTargetMatches(run.Workflow.Browser.Target, snapshot.URL) {
+	if run.Workflow.Browser != nil && !browserDraftTargetMatches(run.Workflow.Browser, snapshot.URL) {
 		return Result{}, draftStaleError("browser form action target no longer matches the frozen browser target")
 	}
 	role := strings.ToLower(strings.TrimSpace(snapshot.Roles[elementRef]))
 	label := strings.TrimSpace(snapshot.Labels[elementRef])
 	container := strings.TrimSpace(snapshot.Containers[elementRef])
 	if !BrowserDraftControlAllowed(operation, role, label, container) {
+		if browserInteractionMergedRun(run) && label != "" && !forbiddenBrowserDraftControl(role, label, container) {
+			return Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
+		}
 		return Result{}, draftForbiddenError(fmt.Sprintf("browser form control %q is not an ordinary reversible draft field", label))
+	}
+	if browserInteractionMergedRun(run) && !BrowserActionFitsControl(operation, role, snapshot.OptionCounts[elementRef]) {
+		return Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
 	}
 	valueKey := "text"
 	if operation == "browser.select" {
@@ -165,17 +171,27 @@ func forbiddenBrowserDraftControl(role, label, container string) bool {
 	return false
 }
 
-func browserDraftTargetMatches(target app.BrowserTargetDescriptor, candidate string) bool {
+// browserDraftTargetMatches accepts a page on the frozen target's site or,
+// once an earlier action of the run was validated, on the site that action
+// reached (a followed link or a submitted search).
+func browserDraftTargetMatches(browser *app.BrowserWorkflowState, candidate string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(candidate))
 	if err != nil || parsed.Hostname() == "" || parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return false
 	}
+	target := browser.Target
 	if target.TargetKind == app.BrowserTargetCurrentTab || strings.TrimSpace(target.CanonicalURL) == "" {
 		return true
 	}
-	expected, err := url.Parse(strings.TrimSpace(target.CanonicalURL))
-	return err == nil && strings.EqualFold(expected.Scheme, parsed.Scheme) &&
-		strings.EqualFold(expected.Hostname(), parsed.Hostname()) && expected.Port() == parsed.Port()
+	if app.BrowserRouteStaysOnSite(target.CanonicalURL, candidate) {
+		return true
+	}
+	for index := len(browser.Actions) - 1; index >= 0; index-- {
+		if action := browser.Actions[index]; action.Validated && action.RouteOrigin != "" {
+			return app.BrowserRouteStaysOnSite(action.RouteOrigin, candidate)
+		}
+	}
+	return false
 }
 
 func draftStaleError(message string) error {

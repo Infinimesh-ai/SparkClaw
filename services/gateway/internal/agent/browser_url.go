@@ -91,8 +91,10 @@ func canonicalBrowserURL(mode browserURLMode, target app.BrowserTargetDescriptor
 		parsed.RawQuery = ""
 		parsed.ForceQuery = false
 		if mode != browserURLSafeHandoff && target.QueryProvenance == app.BrowserQueryOwnerSupplied {
+			// The owner's query belongs to the owner's site only; a page an
+			// action reached on another site never inherits it.
 			if frozen, frozenErr := url.Parse(strings.TrimSpace(target.CanonicalURL)); frozenErr == nil &&
-				frozen.Scheme != "" && frozen.Host != "" {
+				frozen.Scheme != "" && frozen.Host != "" && app.BrowserRouteStaysOnSite(target.CanonicalURL, parsed.String()) {
 				parsed.RawQuery = frozen.RawQuery
 				parsed.ForceQuery = frozen.ForceQuery
 			}

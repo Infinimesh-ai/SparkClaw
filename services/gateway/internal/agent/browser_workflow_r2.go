@@ -752,7 +752,8 @@ func browserRevision2ValidatedSnapshot(state *app.WorkflowState, outcome app.Too
 		return nil, "browser_snapshot_identity_missing"
 	}
 	liveURL := page.Attributes["url"]
-	if !browserPresentationURLMatchesRoute(state, liveURL) || !browserLoginResumeURLUsable(liveURL) {
+	if !browserLoginResumeURLUsable(liveURL) ||
+		!browserActionSnapshotRouteAllowed(state, outcome.NodeID) && !browserPresentationURLMatchesRoute(state, liveURL) {
 		return nil, "browser_route_diverged"
 	}
 	if browserSnapshotRouteChangedAfterSettle(state, outcome.NodeID, liveURL) {
@@ -967,15 +968,16 @@ func browserPresentationURLMatchesRoute(state *app.WorkflowState, candidateURL s
 	if state == nil || !browserLoginResumeURLUsable(candidateURL) {
 		return false
 	}
+	interaction := state.Plan.ProfileID == app.WorkflowBrowserInteraction || state.Plan.ProfileID == app.WorkflowBrowserFormDraft
 	switch state.Route.Slots.TargetKind {
 	case "url", string(app.TargetKindExplicitURL):
 		targetURL := state.Route.Slots.TargetRef
 		if browserTargetMatchesURL(targetURL, state.Route.Facts["browser_destination"], candidateURL) {
 			return true
 		}
-		return (state.Plan.ProfileID == app.WorkflowBrowserInteraction || state.Plan.ProfileID == app.WorkflowBrowserFormDraft) && sameBrowserOrigin(targetURL, candidateURL)
+		return interaction && (app.BrowserRouteStaysOnSite(targetURL, candidateURL) || browserValidatedActionRouteMatches(state, candidateURL))
 	case string(app.TargetKindBrowserCurrentTab):
-		return state.Plan.ProfileID == app.WorkflowBrowserInteraction || state.Plan.ProfileID == app.WorkflowBrowserFormDraft
+		return interaction
 	case string(app.TargetKindPublicNamedTarget):
 		if state.Browser == nil || state.Browser.Target.TargetKind != app.BrowserTargetInfoResolved {
 			return false
@@ -984,11 +986,41 @@ func browserPresentationURLMatchesRoute(state *app.WorkflowState, candidateURL s
 		if normalizeBrowserURL(targetURL) == normalizeBrowserURL(candidateURL) {
 			return true
 		}
-		return (state.Plan.ProfileID == app.WorkflowBrowserInteraction || state.Plan.ProfileID == app.WorkflowBrowserFormDraft) &&
-			sameBrowserOrigin(targetURL, candidateURL)
+		return interaction && (app.BrowserRouteStaysOnSite(targetURL, candidateURL) || browserValidatedActionRouteMatches(state, candidateURL))
 	default:
 		return false
 	}
+}
+
+// browserValidatedActionRouteMatches accepts the site that the newest
+// validated owner-goal action reached. Following a link to another site or
+// submitting a search is the action's verified effect, not a divergence;
+// later snapshots and the handed-off page must stay on that site.
+func browserValidatedActionRouteMatches(state *app.WorkflowState, candidateURL string) bool {
+	if state == nil || state.Browser == nil {
+		return false
+	}
+	for index := len(state.Browser.Actions) - 1; index >= 0; index-- {
+		action := state.Browser.Actions[index]
+		if !action.Validated || action.RouteOrigin == "" {
+			continue
+		}
+		return app.BrowserRouteStaysOnSite(action.RouteOrigin, candidateURL)
+	}
+	return false
+}
+
+// browserActionSnapshotRouteAllowed decides the route rule for the fresh
+// snapshot right after an action of the merged interaction. The action
+// itself caused any navigation, so every http(s) page is accepted here and
+// recorded on the action; browser.validate_transition and the goal
+// assessment then decide whether that page is the owner's progress.
+func browserActionSnapshotRouteAllowed(state *app.WorkflowState, nodeID app.WorkflowNodeID) bool {
+	if !isBrowserInteractionR4(state) || state.Browser == nil || len(state.Browser.Actions) == 0 {
+		return false
+	}
+	node, ok := state.Nodes[nodeID]
+	return ok && node.Stage == browserStageSnapshotAfterAction
 }
 
 func recordBrowserPublicTarget(state *app.WorkflowState, refs []app.ResourceRef) bool {

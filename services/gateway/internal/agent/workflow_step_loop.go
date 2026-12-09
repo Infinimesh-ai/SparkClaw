@@ -237,6 +237,9 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 	}
 	task := workflowStepModelTask(run, stageContext)
 	stageBudget := r.newWorkflowStageBudget()
+	// A structurally judged node keeps its step contract and completion
+	// rule; only the calls the model chooses are checked against the ledger.
+	structuralGather := stageContext.Gather == nil && activeStructuralGatherNode(run.Workflow, stageContext.WorkflowNodeID)
 	noProgressActions := 0
 	requiredToolFinalResponses := 0
 	semanticRepairAttempts := 0
@@ -541,7 +544,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 			plan.Args = args
 		}
-		if stageContext.Gather != nil && !supportCall {
+		if (stageContext.Gather != nil || structuralGather) && !supportCall {
 			duplicate, observation, verdict, dupErr := r.rejectGatherDuplicate(ctx, &run, stageContext, plan)
 			if dupErr != nil {
 				result.fail(workflowFailureStateInvalid, dupErr)
@@ -749,6 +752,11 @@ func (r Runtime) countGatherRejection(ctx context.Context, run *app.AgentRun, st
 		auditFields[key] = value
 	}
 	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: auditType, Summary: summary, Fields: auditFields})
+	if stageContext.Gather == nil {
+		// A structurally judged node has no partial form: its typed rule and
+		// the stage's no-progress bound still decide how it ends.
+		return nil, nil
+	}
 	if nodeState.Gather.Duplicates >= gatherMaxDuplicates {
 		return &app.GatherVerdict{Status: app.GatherPartial, Reason: app.GatherReasonDuplicates}, nil
 	}

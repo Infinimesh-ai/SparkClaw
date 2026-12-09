@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/evidence-gathering-loop-design.md)
 
-Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`) and G3 (Section 10.4) committed locally the same day; G4 in progress. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
+Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`), G3 (Section 10.4, `6f7a4fd8`) and G4 (Section 10.5) committed locally the same day, which completes every phase. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
 
 ## 1. Goal and Boundaries
 
@@ -336,6 +336,16 @@ G3 is `email.query` revision 2 and `coding.agent_manage` revision 3 (Catalog `20
   - "列出 Happy Team 里的编码任务，并告诉我第一个任务的计划内容": `list_tasks`, then `get_task_plan(task_7)`, then a judged `sufficient` (3.8 s).
 
   Runs against a real mailbox and a real Happy server are still open.
+
+### 10.5 Implementation Notes (G4, 2026-12-09)
+
+G4 lets the structurally judged nodes of Section 5.2 join the ledger and deduplication. It changes no Profile rule, so no Profile revision or Catalog revision changes. A persisted plan without the declaration resumes as before, without a ledger.
+
+- **Declaration.** Eleven Profiles name their structural nodes and the capabilities of each (`StructuralGatherNodes`, `agent/workflow_structural_gathers.go`): `browser.weather`, `medicine.box_query`, `medicine.box_edit`, `medicine.drug_info`, `schedule.manage`, `document.edit`, `browser.page_read`, `browser.email` (read), `localmind.read`, `localmind.query` and `goal.manage`. The registry applies the declaration when it resolves a plan, before the caps are frozen. It applies only to nodes the plan has and only to capabilities their scopes reach. `document.read` is not in the list, because since G1 all of its gathering nodes are model-judged. The LocalMind delegation node is not declared: it creates a task and is not a read.
+- **A structural node keeps its own contract.** It has no floor, rounds, caps, frozen first call or `MaxActions`. It keeps its risks (the schedule and goal nodes also write), its attempts and its stage budget, and it adds no judge steps to the stage limit. Its step prompt and final schema are unchanged, so the model capability request fixtures are unchanged.
+- **Deduplication.** Only calls the model chooses in an ordinary step are checked against the ledger. A Profile's direct stages keep their retries. A rejected repeat is not executed, consumes no tool-call budget, counts as no progress and is audited (`workflow_gather.duplicate_rejected`). Unlike a model-judged node, two rejections do not end the node as `partial`: a typed renderer has no partial form, so the Profile's rule and the stage's no-progress bound still decide how the node ends. An exhausted budget also ends a structural node as before.
+- **Coverage.** A typed completion records `sufficient`/`structural`, which adds no coverage line and no gap statement. LocalMind status polls are `Volatile`: the ledger records them but never deduplicates them.
+- **Tests.** Every declaration reaches a node of a resolved plan without changing its attempts or the plan's budget; a structural node completes on its typed rule with one ledger entry and no gap; a repeated identical read the model chooses runs once and the repeats are counted and audited without completing the node; validation rejects model-judged fields on a structural node.
 
 ## 11. Browser Interaction Merge
 

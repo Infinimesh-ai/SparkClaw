@@ -433,6 +433,7 @@ func (r workflowProfileRegistry) Resolve(catalog capability.Catalog, decision ap
 		return resolvedWorkflow{}, err
 	}
 	freezeWorkflowSupportRequirements(profile, &plan)
+	freezeWorkflowStructuralGathers(profile, &plan)
 	freezeWorkflowGatherCaps(&plan, r.capacity)
 	if err := validateWorkflowPlan(intent, profile, plan); err != nil {
 		return resolvedWorkflow{}, err

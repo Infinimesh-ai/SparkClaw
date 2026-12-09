@@ -476,7 +476,7 @@ func workflowStageLimitForState(state *app.WorkflowState) int {
 		for _, transition := range node.Transitions {
 			perItem += transition.MaxActivations
 		}
-		if node.Gather != nil {
+		if node.Gather != nil && node.Gather.Judge == app.GatherJudgeModel {
 			perItem += gatherJudgeSteps
 		}
 		if node.Repeat != nil {

@@ -89,7 +89,7 @@ type gatherTestHarness struct {
 	executions []string
 }
 
-func newGatherTestHarness(t *testing.T, profile gatherTestProfile, failing map[string]bool) *gatherTestHarness {
+func newGatherTestHarness(t *testing.T, profile workflowProfile, failing map[string]bool) *gatherTestHarness {
 	t.Helper()
 	cfg := agentTestConfig()
 	cfg.Model.Fast.ContextTokens = 262144
@@ -352,9 +352,9 @@ func TestValidateNodeGatherRules(t *testing.T) {
 		}
 	}
 	structural := base()
-	structural.Gather.Judge, structural.Gather.Floor = app.GatherJudgeStructural, nil
+	structural.Gather.Judge, structural.Gather.Floor, structural.Gather.Caps = app.GatherJudgeStructural, nil, nil
 	if err := validateNodeGather(structural); err != nil {
-		t.Fatalf("a structural judge needs no floor: %v", err)
+		t.Fatalf("a structural judge needs no floor or caps: %v", err)
 	}
 	// A capability reached only through a transition or the round scope is
 	// inside the loop.

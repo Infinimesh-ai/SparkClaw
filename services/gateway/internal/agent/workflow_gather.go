@@ -132,6 +132,9 @@ func validateNodeGather(node app.WorkflowNode) error {
 	if node.Goal.Completion != app.CompletionEvidence {
 		return fmt.Errorf("workflow node %q gathers evidence but does not complete on evidence", node.ID)
 	}
+	if gather.Judge == app.GatherJudgeStructural {
+		return validateStructuralGather(node)
+	}
 	if len(node.AllowedRisks) == 0 {
 		return fmt.Errorf("workflow node %q gather loop has no allowed risk", node.ID)
 	}
@@ -193,6 +196,79 @@ func validateNodeGather(node app.WorkflowNode) error {
 	return nil
 }
 
+// validateStructuralGather checks a structurally judged node. It only
+// declares which capabilities share the ledger and deduplication: the
+// Profile's typed rule still completes it, so it has no floor, rounds, caps
+// or frozen first call, and keeps its own risks and attempts.
+func validateStructuralGather(node app.WorkflowNode) error {
+	gather := node.Gather
+	if len(gather.Floor) > 0 || gather.Round != nil || gather.FrozenFirst || gather.MaxActions != 0 || len(gather.Caps) > 0 || len(gather.ActionBytes) > 0 {
+		return fmt.Errorf("workflow node %q structural gather declares model-judged fields", node.ID)
+	}
+	if len(gather.Capabilities) == 0 {
+		return fmt.Errorf("workflow node %q gather loop declares no capability", node.ID)
+	}
+	seen := map[string]bool{}
+	for _, capability := range gather.Capabilities {
+		if capability == "" || seen[capability] {
+			return fmt.Errorf("workflow node %q gather capability %q is empty or duplicated", node.ID, capability)
+		}
+		seen[capability] = true
+		if !nodeScopesRequireCapability(node, capability) {
+			return fmt.Errorf("workflow node %q gather capability %q is outside the node scope", node.ID, capability)
+		}
+	}
+	return nil
+}
+
+// workflowStructuralGatherProfile names the nodes whose typed completion
+// rule stays, and the capabilities of each that join the run ledger.
+type workflowStructuralGatherProfile interface {
+	StructuralGatherNodes() map[app.WorkflowNodeID][]string
+}
+
+// freezeWorkflowStructuralGathers declares the Profile's structurally
+// judged nodes on a freshly resolved plan. Only nodes the plan has, and
+// capabilities their scopes reach, are declared.
+func freezeWorkflowStructuralGathers(profile workflowProfile, plan *app.WorkflowPlan) {
+	declaring, ok := profile.(workflowStructuralGatherProfile)
+	if !ok || plan == nil {
+		return
+	}
+	declared := declaring.StructuralGatherNodes()
+	for index := range plan.Nodes {
+		node := &plan.Nodes[index]
+		capabilities, ok := declared[node.ID]
+		if !ok || node.Gather != nil {
+			continue
+		}
+		reached := []string{}
+		for _, capability := range capabilities {
+			if nodeScopesRequireCapability(*node, capability) {
+				reached = append(reached, capability)
+			}
+		}
+		if len(reached) == 0 {
+			continue
+		}
+		node.Gather = &app.NodeGather{Judge: app.GatherJudgeStructural, Capabilities: reached, OnExhausted: app.GatherExhaustedPartial}
+	}
+}
+
+// activeStructuralGatherNode reports that the stage's node is an active,
+// structurally judged gathering node.
+func activeStructuralGatherNode(state *app.WorkflowState, nodeID app.WorkflowNodeID) bool {
+	if state == nil || nodeID == "" {
+		return false
+	}
+	node, ok := workflowPlanNode(state.Plan, nodeID)
+	if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeStructural {
+		return false
+	}
+	nodeState, ok := state.Nodes[nodeID]
+	return ok && nodeState.Status == app.WorkflowNodeActive
+}
+
 // nodeScopesRequireCapability reports a capability the node can reach: in
 // its initial scope, a transition's scope, or its round scope.
 func nodeScopesRequireCapability(node app.WorkflowNode, capability string) bool {
@@ -230,7 +306,8 @@ func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowCapacity)
 	stages := 0
 	for index := range plan.Nodes {
 		node := &plan.Nodes[index]
-		if node.Gather == nil {
+		if node.Gather == nil || node.Gather.Judge != app.GatherJudgeModel {
+			// A structurally judged node runs its own stages, as before.
 			stages += node.MaxAttempts
 			for _, transition := range node.Transitions {
 				stages += transition.MaxActivations
@@ -664,7 +741,8 @@ func recordGatherLedger(state *app.WorkflowState, calls []app.ToolCall, definiti
 			state.Ledger.Generation++
 		}
 		node, ok := workflowPlanNode(state.Plan, call.WorkflowNodeID)
-		if !ok || node.Gather == nil || !containsString(node.Gather.Capabilities, call.Capability) {
+		if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeModel || !containsString(node.Gather.Capabilities, call.Capability) {
+			// Only a model-judged node has caps to count against.
 			continue
 		}
 		if !count || !call.Status.Failed() && call.Status != app.ToolCallStatusCompleted {

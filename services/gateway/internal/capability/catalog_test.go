@@ -48,7 +48,7 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 			wantRevision = app.BrowserWorkflowRevision4
 		}
 		if leaf.ID == app.CapabilityBrowserInternetSearch {
-			wantRevision = 2
+			wantRevision = 3
 		}
 		if leaf.ID == app.CapabilityBrowserWeather {
 			wantRevision = 4
@@ -230,7 +230,7 @@ func TestCatalogReturnsDefensiveWorkflowCopies(t *testing.T) {
 	node.Workflow.Revision = 99
 	node.Route.Operations[0] = app.RouteOperationDelete
 	again, _ := catalog.Node("browser.internet_search")
-	if again.Workflow.Revision != 2 {
+	if again.Workflow.Revision != 3 {
 		t.Fatalf("catalog workflow mutated through returned node: %#v", again.Workflow)
 	}
 	if again.Route.Operations[0] != app.RouteOperationSearch {

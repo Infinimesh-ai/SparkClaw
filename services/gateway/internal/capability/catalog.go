@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-12-09.v39"
+	DefaultCatalogRevision = "2026-12-09.v40"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -156,7 +156,7 @@ func DefaultCatalog() (Catalog, error) {
 		branch("dining", string(RootID), "Browse connected dining services with exact owner context."),
 		leaf(string(app.CapabilityMCDOrder), "dining", "Order McDonald's in one continuous flow with confirmed store and immutable wallet payment approval.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationDraft}, RequireQuery: true}),
 		branch("browser", string(RootID), "Use current Internet facts, weather cards for named locations, or a managed browser session."),
-		leafRevision(string(app.CapabilityBrowserInternetSearch), "browser", "Retrieve read-only public facts that need current or authoritative external evidence, such as gold prices, exchange rates, stock or index quotes, news, and current sports results.", 2, RouteContract{
+		leafRevision(string(app.CapabilityBrowserInternetSearch), "browser", "Retrieve read-only public facts that need current or authoritative external evidence, such as gold prices, exchange rates, stock or index quotes, news, and current sports results.", 3, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSearch}, FactScopes: []app.RouteFactScope{app.RouteFactScopeCurrentInternet}, RequireQuery: true,
 		}),
 		leafRevision(string(app.CapabilityBrowserWeather), "browser", "Query current weather through Info and render one card per explicit location (up to five places named in the request) for current conditions or a short forecast.", 4, RouteContract{

@@ -16,7 +16,7 @@ var mockToolCallIDPattern = regexp.MustCompile(`"tool_call_id":"([^"]+)"`)
 // carries "MOCK_GATHER_SCRIPT: step; step; ...", where a step is
 // "call <tool> <json arguments>" or "final <status> [missing|missing]". The
 // step index is the number of observations already in the prompt: distinct
-// tool results plus rejected duplicates.
+// tool results plus rejected duplicates and rejected queries.
 func mockGatherStepResponse(user string) string {
 	script := mockInjectedResponse(user, "MOCK_GATHER_SCRIPT:")
 	if script == "" {
@@ -27,7 +27,7 @@ func mockGatherStepResponse(user string) string {
 	for _, match := range mockToolCallIDPattern.FindAllStringSubmatch(user, -1) {
 		seen[match[1]] = true
 	}
-	index := len(seen) + strings.Count(user, "duplicate_call: tool=")
+	index := len(seen) + strings.Count(user, "duplicate_call: tool=") + strings.Count(user, "query_rejected: ")
 	if index >= len(steps) {
 		index = len(steps) - 1
 	}
@@ -60,7 +60,7 @@ func mockGatherStepResponse(user string) string {
 // complete the evidence is sufficient; otherwise the stage's usual mock
 // action runs, and a mock final answer becomes a verdict.
 func mockUnscriptedGatherStep(user string) string {
-	if strings.Contains(user, "Reading rounds completed in this node: ") {
+	if strings.Contains(user, "Reading rounds completed in this node: ") || strings.Contains(user, "Internet search. The routed query already ran") {
 		return `{"type":"final","status":"sufficient","missing":[]}`
 	}
 	if injected := mockInjectedResponse(user, "MOCK_STEP_RESPONSE:"); injected != "" {

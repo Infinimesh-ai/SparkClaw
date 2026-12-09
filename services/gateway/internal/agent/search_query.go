@@ -27,7 +27,7 @@ func mockResponseLines(content string) []string {
 	controls := make([]string, 0, len(lines))
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "MOCK_") && strings.Contains(trimmed, "_RESPONSE:") {
+		if mockControlLine(trimmed) {
 			controls = append(controls, line)
 		}
 	}

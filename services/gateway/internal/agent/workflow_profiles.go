@@ -14,7 +14,7 @@ import (
 type browserInternetSearchProfile struct{}
 
 func (browserInternetSearchProfile) ID() app.WorkflowID { return app.WorkflowBrowserInternetSearch }
-func (browserInternetSearchProfile) Revision() int      { return 2 }
+func (browserInternetSearchProfile) Revision() int      { return 3 }
 func (browserInternetSearchProfile) Capability() app.CapabilityID {
 	return app.CapabilityBrowserInternetSearch
 }
@@ -38,10 +38,25 @@ func (browserInternetSearchProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationGrounded
 }
 func (p browserInternetSearchProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	return p.ResolveRevision(route, sourceTurnID, p.Revision())
+}
+
+// ResolveRevision keeps revision 2's single frozen query; revision 3 adds
+// the gathering loop (internet_search_gather.go).
+func (p browserInternetSearchProfile) ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	intent, plan := p.revision2Plan(sourceTurnID)
+	plan.ProfileRevision = revision
+	if revision >= 3 {
+		internetSearchGather(&plan.Nodes[0])
+	}
+	return intent, plan, nil
+}
+
+func (p browserInternetSearchProfile) revision2Plan(sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan) {
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationSearch, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
 	nodeID := app.WorkflowNodeID("search_info")
 	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
+		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 2,
 		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence,
 		Nodes: []app.WorkflowNode{{
 			ID: nodeID, InitialStage: "search_info",
@@ -55,12 +70,15 @@ func (p browserInternetSearchProfile) Resolve(route app.RouteDecision, sourceTur
 			}},
 			AllowedRisks: []app.RiskLevel{app.RiskRead}, MaxAttempts: 1,
 		}},
-	}, nil
+	}
 }
 func (browserInternetSearchProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
 	return workflowPreparation{}, nil
 }
-func (browserInternetSearchProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+func (browserInternetSearchProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+	if internetSearchGathers(state) {
+		return assessInternetSearchQuery(state, outcome)
+	}
 	assessment := baseNodeAssessment(outcome)
 	if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || containsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) {
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "info_search_returned"
@@ -70,7 +88,11 @@ func (browserInternetSearchProfile) Assess(_ *app.WorkflowState, outcome app.Too
 	return assessment
 }
 func (browserInternetSearchProfile) StageContext(state *app.WorkflowState) workflowStageContext {
-	return workflowStageContextForState(state, "search", "web", "public", "", "Dispatched by the browser.internet_search workflow contract.")
+	instruction := "Dispatched by the browser.internet_search workflow contract."
+	if internetSearchGathers(state) {
+		instruction = internetSearchFollowUpInstruction
+	}
+	return workflowStageContextForState(state, "search", "web", "public", "", instruction)
 }
 func (browserInternetSearchProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""

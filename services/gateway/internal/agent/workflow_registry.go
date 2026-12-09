@@ -293,6 +293,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		conversationAnswerProfileV2{},
 		conversationAnswerProfile{},
 		legacyWorkflowProfile{workflowProfile: browserInternetSearchProfile{}, revision: 1},
+		legacyWorkflowProfile{workflowProfile: browserInternetSearchProfile{}, revision: 2},
 		browserInternetSearchProfile{},
 		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 1},
 		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 2},

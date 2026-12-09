@@ -31,6 +31,9 @@ func groundedWebSearchSummary(goal, fallback string, calls []app.ToolCall) (stri
 }
 
 func webSearchAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
+	if answer, ok := renderInfoSearchQueries(calls); ok {
+		return answer, true
+	}
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
 		if call.Tool != "web.search" || !toolCallCompleted(call) {
@@ -75,6 +78,34 @@ const (
 	infoMaxUncertaintyNotes = 2
 	infoFallbackSourceCount = 3
 )
+
+// renderInfoSearchQueries renders every completed Info query in query order
+// when a run issued several (browser.internet_search revision 3 follow-up
+// queries). Each section is the same deterministic reading view as a single
+// query; nothing is merged or rewritten.
+func renderInfoSearchQueries(calls []app.ToolCall) (string, bool) {
+	sections := []string{}
+	for _, call := range calls {
+		if call.Tool != "web.search" || !toolCallCompleted(call) {
+			continue
+		}
+		result, ok := anyMap(call.Result)
+		if !ok || strings.TrimSpace(stringValue(result["provider"])) != websearch.InfoProviderName {
+			continue
+		}
+		projection, _ := infoEvidenceProjection(call, result, websearch.MaxInfoProjectionBytes)
+		query := cleanInfoEvidenceForUser(stringValue(call.Arguments["query"]))
+		section := renderInfoSearchAnswer(projection)
+		if query != "" && query != "<nil>" {
+			section = "搜索“" + query + "”：\n" + section
+		}
+		sections = append(sections, section)
+	}
+	if len(sections) < 2 {
+		return "", false
+	}
+	return strings.Join(sections, "\n\n"), true
+}
 
 func latestCompletedWebSearchIsInfo(calls []app.ToolCall) bool {
 	for index := len(calls) - 1; index >= 0; index-- {

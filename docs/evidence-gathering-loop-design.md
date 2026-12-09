@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/evidence-gathering-loop-design.md)
 
-Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2) implemented and committed locally the same day; G2–G4 in progress. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
+Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2, `7ed341cf`) and G2 (Section 10.3) committed locally the same day; G3–G4 in progress. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
 
 ## 1. Goal and Boundaries
 
@@ -308,6 +308,18 @@ G1 is `document.read` revision 13 (Catalog `2026-12-09.v39`). Plans of revision 
   That prompt difference is now removed. When every verdict is `sufficient`, the coverage lines and their instruction are left out, so a sufficient read synthesizes from the same prompt as before the loop. The criterion of 18/20 is therefore not met by this single run; the failures are run-to-run variance that the baseline shares.
 
   No case needed a second round. Eight ended after one round with a judged `sufficient`, eight ended structurally (whole-document reads and summaries), and the four PPTX cases stopped before a verdict on the existing native-object limitation, as in the baseline. Two G1 runs (`crawler_tail`, `chapter_before_summary`) failed only the capture check. The gap was in the request-split call before `document.read`: its prompt was identical across runs (847 tokens), the slow responses were cut early, and one rerun ended in a whitespace runaway. Their answers passed.
+
+### 10.3 Implementation Notes (G2, 2026-12-09)
+
+G2 is `browser.internet_search` revision 3 (Catalog `2026-12-09.v40`). Revision 2 plans resume with their single bound query (`ResolveRevision`).
+
+- **Plan.** The node gathers with a model judge over `web.discovery`. The floor is one returned query; a query with no results counts. The cap is 3 queries: the routed query and at most two follow-ups (decision 2 in Section 9). The routed query stays frozen and runs first as a direct stage (`FrozenFirst`), with the canonicalized routed text. The argument binding moves into `DirectStageArguments`, so the model writes only the follow-ups.
+- **Assessment.** Every returned query completes the step and adds a `web_search_query` ref. A failed follow-up after the floor is met does not discard the earlier results. A failed routed query still blocks, as before.
+- **Follow-up check** (`GatherCallCheck`, a new Profile hook on gathering calls). An empty query is rejected. So is a query that adds a time scope the request does not state: a calendar date, a year (19xx/20xx), or a present-time word such as 今天, 最新, latest or this week. The rejection is an observation that names the added terms, so the model can rewrite the query. It counts with duplicate rejections, and two of them end the node as `partial`. When the routed query carries the request's date, a follow-up is canonicalized with the same date.
+- **Rendering.** With two or more completed Info queries, the answer renders each query in order under its own heading (搜索“…”：), still deterministically and with no model rewrite. A single query renders as before. The gap statement is appended after the rendering.
+- **Mock judge.** An unscripted mock judge ends internet search after the routed query, so existing search tests keep one query. The goal's `MOCK_GATHER_SCRIPT` line is a mock control line: like the `MOCK_*_RESPONSE` lines, routing and query canonicalization drop it.
+- **Tests.** Follow-up queries rendered in order with a judged `sufficient`; a time-scoped follow-up rejected and audited, never reaching Info; a failed follow-up keeping the first results with a `partial` verdict and the gap statement; the follow-up date canonicalization and the time-scope terms; the revision 2 plan keeping its bound query. The search-routing validation tests are unchanged.
+- **Not verified live.** The local evaluation configuration holds no Info license, so G2 ran only against a fake Info server; the follow-up real end to end is still open.
 
 ## 11. Browser Interaction Merge
 

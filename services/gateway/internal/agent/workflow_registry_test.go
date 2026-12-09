@@ -56,7 +56,7 @@ func TestWorkflowRegistryResolvesExactlyOneContractPerLeaf(t *testing.T) {
 			wantRevision = app.BrowserWorkflowRevision4
 		}
 		if test.want == app.WorkflowBrowserInternetSearch {
-			wantRevision = 2
+			wantRevision = 3
 		}
 		if test.want == app.WorkflowBrowserWeather {
 			wantRevision = 4

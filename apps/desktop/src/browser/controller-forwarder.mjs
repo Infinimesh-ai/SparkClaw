@@ -292,6 +292,10 @@ export class BrowserControllerForwarder {
       dispatched = true;
       const response = await this.runtime.request(action, local, { signal, timeoutMS: Math.max(1, Math.min(25000, Math.floor(context.deadline - performance.now()))) });
       if (local.token) local.token = "";
+      // A Controller answer that proves the action never reached the page
+      // stands even if this command is fenced meanwhile.
+      const rejected = action === "execute" && notAppliedFailure(response);
+      if (rejected) throw rejected;
       current();
       if (response.status < 200 || response.status >= 300) throw failure("browser_controller_unavailable");
       const payload = response.payload;
@@ -348,18 +352,22 @@ export class BrowserControllerForwarder {
       try { await abortable(previous, signal); return await work(); }
       finally { active.pending--; unlock(); }
     } catch (error) {
+      // The Controller proved the page did not take the action: the write is
+      // settled as failed, the session stays usable and the Gateway may retry
+      // with another target.
+      const notApplied = !completed && error?.notApplied === true;
       // A local timeout must revoke the adapter and stop owned execution. It
       // cannot leave a delayed write running behind a returned error.
-      if (begun && !completed) await this.journal.finish(command.command_id, dispatched ? "unknown" : "failed").catch(() => this.journal.markUncertain(command.command_id));
+      if (begun && !completed) await this.journal.finish(command.command_id, dispatched && !notApplied ? "unknown" : "failed").catch(() => this.journal.markUncertain(command.command_id));
       // Authority loss/retirement already cleans the old process. A late reply
       // must still settle its journal, but cannot tear down a replacement.
       const ownsRuntime = context.generation === this.generation && (!incarnation || incarnation === this.runtime.incarnation);
-      if (ownsRuntime && (dispatched && !completed || action === "acquire" && acquiredSlot && !completed)) {
+      if (ownsRuntime && (dispatched && !completed && !notApplied || action === "acquire" && acquiredSlot && !completed)) {
         await this.runtime.stop("controller_call_failed").catch(() => {});
       }
       if (ownsRuntime && task && !this.lease) await this.runtime.adapter?.revokeControllerTask(task.taskID);
       if (acquiredSlot && this.lease?.slot !== acquiredSlot && !this.runtime.closed) this.admission.release(acquiredSlot);
-      const outcome = completed ? "completed" : dispatched && context.mutation ? "unknown" : dispatched ? "failed" : "not_dispatched";
+      const outcome = completed ? "completed" : notApplied ? "failed" : dispatched && context.mutation ? "unknown" : dispatched ? "failed" : "not_dispatched";
       // Only admission reports a busy profile. Any other local failure before
       // dispatch is unavailability, never a busy profile to wait for.
       const undispatched = error?.message === "browser_busy" ? "browser_busy" : "browser_controller_unavailable";
@@ -404,6 +412,20 @@ function validateExecution(payload, command, lease, mutation) {
   if (payload.page_generation !== lease.page_generation + (mutation ? 1 : 0)) throw failure("browser_page_stale");
 }
 function failure(code) { return Object.assign(new Error(code), { code }); }
+// The Controller marks a failed execute it can prove never reached the page
+// with not_applied. Codes the Gateway acts on pass through; a rejected action
+// is browser_action_not_applied; an unavailable browser stays unavailable.
+const NOT_APPLIED_CODES = Object.freeze({
+  browser_action_not_applied: "browser_action_not_applied", invalid_request: "browser_action_not_applied",
+  browser_page_stale: "browser_page_stale", browser_session_stale: "browser_session_stale", browser_session_invalid: "browser_session_stale",
+  browser_session_not_found: "browser_session_stale", browser_controller_stale: "browser_session_stale",
+});
+function notAppliedFailure(response) {
+  const payload = response?.payload;
+  if (!(response.status >= 400 && response.status < 600) || payload?.not_applied !== true || typeof payload.code !== "string") return null;
+  const code = Object.hasOwn(NOT_APPLIED_CODES, payload.code) ? NOT_APPLIED_CODES[payload.code] : "browser_controller_unavailable";
+  return Object.assign(failure(code), { notApplied: true });
+}
 function rejected(status, code) {
   const wireCode = status === 413 ? "resource_limit" : status === 404 ? "not_found" : code;
   return { status, error_code: wireCode, error: "Browser Controller request is unavailable" };

@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { aiPlatformURL } from "../src/ai-platform-login.mjs";
 import { BrowserController } from "../src/controller.mjs";
+import { publicError } from "../src/errors.mjs";
+import { actionNotApplied } from "../src/mcp-errors.mjs";
 
 const token = "qualification-token-value";
 
@@ -134,6 +136,30 @@ test("execute binds operations to the active session generations", async () => {
     controller_generation: handedOffLease.controller_generation,
     session_generation: handedOffLease.session_generation,
   });
+});
+
+test("execute reports failures that never reached the browser as not applied", async () => {
+  const factory = new FakeFactory();
+  const controller = new BrowserController({ profileID: "default", clientFactory: factory, controllerGeneration: 404 });
+  const lease = await controller.acquire(acquireInput());
+  const fill = (input = lease) => controller.execute(executeInput(input, "page.fill", { ref: "e5", text: "en" }));
+  const notApplied = (code) => (error) => error.code === code && error.notApplied === true &&
+    publicError(error).not_applied === true;
+  await assert.rejects(fill({ ...lease, page_generation: lease.page_generation + 1 }), notApplied("browser_page_stale"));
+  await assert.rejects(fill({ ...lease, session_generation: lease.session_generation + 1 }), notApplied("browser_session_stale"));
+  await assert.rejects(controller.execute(executeInput(lease, "page.evaluate", {})), notApplied("browser_operation_unavailable"));
+  await assert.rejects(controller.execute({ ...executeInput(lease, "page.fill", {}), extra: true }), notApplied("invalid_request"));
+
+  // A client failure keeps its own classification and never advances the page.
+  const [client] = factory.clients;
+  client.execute = async () => { throw actionNotApplied(); };
+  await assert.rejects(fill(), notApplied("browser_action_not_applied"));
+  client.execute = async () => { throw new Error("socket hang up"); };
+  await assert.rejects(fill(), (error) => error.code === "browser_extension_unavailable" && error.notApplied !== true &&
+    !Object.hasOwn(publicError(error), "not_applied"));
+  delete client.execute;
+  const filled = await fill();
+  assert.equal(filled.page_generation, lease.page_generation + 1);
 });
 
 test("execute advances page generation for every ref-invalidating operation", async () => {

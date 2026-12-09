@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { ControllerError, invalidRequest } from "./errors.mjs";
 import { collectSnapshotRefs, comparePlaywrightRefs } from "./playwright-output.mjs";
 import { BACKGROUND_CLICK_FUNCTION, PAGE_READ_FUNCTION } from "./dom-actions.mjs";
-import { clientError, pageStale, clientContractError, navigationInProgress, NAVIGATION_IN_PROGRESS } from "./mcp-errors.mjs";
+import { clientError, pageStale, clientContractError, navigationInProgress, NAVIGATION_IN_PROGRESS, notApplied, actionNotApplied,
+  writeFailureNotApplied } from "./mcp-errors.mjs";
 import { electronConnectionEnvironment, registerElectronConnection, observeElectronPage } from "./electron-adapter-client.mjs";
 import { MAX_MCP_RESPONSE_BYTES, StdioJSONRPC, waitForExit } from "./mcp-stdio-rpc.mjs";
 import {
@@ -296,18 +297,28 @@ export class PlaywrightMCPClient {
       case "page.observe":
         exactArgs(args, ["timeout_ms", "quiet_period_ms", "poll_interval_ms", "signals"], ["page_id", "minimum_samples", "before_digest", "allow_no_change"]);
         return this.#observe(optionalPageID(args.page_id), args);
+      // Element actions take their page inside #beforeWrite, so argument
+      // errors are reported as not applied like every other pre-write failure.
       case "page.click":
-        exactArgs(args, ["ref"], ["page_id", "double_click", "button", "modifiers"]);
-        return this.#click(optionalPageID(args.page_id), args);
+        return this.#click(() => {
+          exactArgs(args, ["ref"], ["page_id", "double_click", "button", "modifiers"]);
+          return optionalPageID(args.page_id);
+        }, args);
       case "page.fill":
-        exactArgs(args, ["ref", "text"], ["page_id", "submit"]);
-        return this.#type(optionalPageID(args.page_id), args, false);
+        return this.#type(() => {
+          exactArgs(args, ["ref", "text"], ["page_id", "submit"]);
+          return optionalPageID(args.page_id);
+        }, args, false);
       case "page.type":
-        exactArgs(args, ["text"], ["page_id", "ref", "focused", "submit"]);
-        return this.#type(optionalPageID(args.page_id), args, true);
+        return this.#type(() => {
+          exactArgs(args, ["text"], ["page_id", "ref", "focused", "submit"]);
+          return optionalPageID(args.page_id);
+        }, args, true);
       case "page.select":
-        exactArgs(args, ["ref"], ["page_id", "value", "values"]);
-        return this.#selectOption(optionalPageID(args.page_id), args);
+        return this.#selectOption(() => {
+          exactArgs(args, ["ref"], ["page_id", "value", "values"]);
+          return optionalPageID(args.page_id);
+        }, args);
       case "page.wait":
         exactArgs(args, [], ["page_id", "duration_ms", "text", "text_gone"]);
         return this.#wait(optionalPageID(args.page_id), args);
@@ -534,41 +545,60 @@ export class PlaywrightMCPClient {
     return { observation: { ...observation, page_id: page.pageID } };
   }
 
-  async #click(candidate, args) {
-    const page = await this.#requireFreshRef(candidate, args.ref);
-    if (optionalBoolean(args.double_click, "double_click") ||
-        optionalEnum(args.button, "button", ["left", "right", "middle"]) ||
-        optionalStringArray(args.modifiers, "modifiers", ["Alt", "Control", "ControlOrMeta", "Meta", "Shift"])) {
-      throw invalidRequest("background click supports only an unmodified left click");
+  // Runs the part of a page action that precedes its write call. A failure
+  // here leaves the page untouched, so it is reported as not applied.
+  async #beforeWrite(prepare) {
+    try {
+      return await prepare();
+    } catch (error) {
+      throw notApplied(error);
     }
-    const result = await this.#callJSONTool("browser_evaluate", {
-      target: requiredRef(args.ref),
-      function: BACKGROUND_CLICK_FUNCTION,
+  }
+
+  async #click(pageOf, args) {
+    const { page, target } = await this.#beforeWrite(async () => {
+      const page = await this.#requireFreshRef(pageOf(), args.ref);
+      if (optionalBoolean(args.double_click, "double_click") ||
+          optionalEnum(args.button, "button", ["left", "right", "middle"]) ||
+          optionalStringArray(args.modifiers, "modifiers", ["Alt", "Control", "ControlOrMeta", "Meta", "Shift"])) {
+        throw invalidRequest("background click supports only an unmodified left click");
+      }
+      return { page, target: requiredRef(args.ref) };
     });
+    const result = await this.#callJSONTool("browser_evaluate", {
+      target,
+      function: BACKGROUND_CLICK_FUNCTION,
+    }, undefined, undefined, true);
     if (parseJSONResult(result.payload.result) !== true) throw clientContractError();
     this.#invalidateSnapshots();
     return this.#pageInfo(page.pageID);
   }
 
-  async #type(candidate, args, slowly) {
-    const focused = optionalBoolean(args.focused, "focused") === true;
-    if (focused && args.ref !== undefined) throw invalidRequest("focused typing cannot include ref");
-    if (!focused && args.ref === undefined) throw invalidRequest("page.type requires ref or focused mode");
-    const page = focused ? await this.#selectPage(candidate) : await this.#requireFreshRef(candidate, args.ref);
-    await this.#callJSONTool("browser_type", {
-      target: focused ? ":focus" : requiredRef(args.ref),
-      text: requiredText(args.text),
-      ...(optionalBoolean(args.submit, "submit") ? { submit: true } : {}),
-      ...(slowly ? { slowly: true } : {}),
+  async #type(pageOf, args, slowly) {
+    const { page, input } = await this.#beforeWrite(async () => {
+      const candidate = pageOf();
+      const focused = optionalBoolean(args.focused, "focused") === true;
+      if (focused && args.ref !== undefined) throw invalidRequest("focused typing cannot include ref");
+      if (!focused && args.ref === undefined) throw invalidRequest("page.type requires ref or focused mode");
+      const page = focused ? await this.#selectPage(candidate) : await this.#requireFreshRef(candidate, args.ref);
+      return { page, input: {
+        target: focused ? ":focus" : requiredRef(args.ref),
+        text: requiredText(args.text),
+        ...(optionalBoolean(args.submit, "submit") ? { submit: true } : {}),
+        ...(slowly ? { slowly: true } : {}),
+      } };
     });
+    await this.#callJSONTool("browser_type", input, undefined, undefined, true);
     this.#invalidateSnapshots();
     return this.#pageInfo(page.pageID);
   }
 
-  async #selectOption(candidate, args) {
-    const page = await this.#requireFreshRef(candidate, args.ref);
-    const values = selectValues(args);
-    await this.#callJSONTool("browser_select_option", { target: requiredRef(args.ref), values });
+  async #selectOption(pageOf, args) {
+    const { page, input } = await this.#beforeWrite(async () => {
+      const page = await this.#requireFreshRef(pageOf(), args.ref);
+      return { page, input: { target: requiredRef(args.ref), values: selectValues(args) } };
+    });
+    await this.#callJSONTool("browser_select_option", input, undefined, undefined, true);
     this.#invalidateSnapshots();
     return this.#pageInfo(page.pageID);
   }
@@ -694,8 +724,8 @@ export class PlaywrightMCPClient {
     for (const page of this.pages.values()) { page.refs = null; page.observation = null; page.snapshotDocument = null; }
   }
 
-  async #callJSONTool(name, args, timeoutMS, staleReadRef) {
-    const result = await this.#callTool(name, { ...args, _meta: { json: true } }, timeoutMS, staleReadRef);
+  async #callJSONTool(name, args, timeoutMS, staleReadRef, write = false) {
+    const result = await this.#callTool(name, { ...args, _meta: { json: true } }, timeoutMS, staleReadRef, write);
     const text = result?.content?.find((item) => item?.type === "text")?.text;
     if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_MCP_RESPONSE_BYTES) {
       throw clientContractError();
@@ -713,9 +743,15 @@ export class PlaywrightMCPClient {
     return { payload, images };
   }
 
-  async #callTool(name, args, timeoutMS, staleReadRef) {
+  async #callTool(name, args, timeoutMS, staleReadRef, write = false) {
     const result = await this.rpc.request("tools/call", { name, arguments: args }, timeoutMS);
     if (result?.isError) {
+      // A page action's write call that the browser rejected in a
+      // precondition check did not reach the page. Anything else, including
+      // a timeout or a lost document, leaves its effect unknown.
+      const rejected = write ? writeFailureNotApplied(result) : "";
+      if (rejected === "target_missing") throw notApplied(pageStale("action target is no longer in the page snapshot"));
+      if (rejected) throw actionNotApplied();
       // The pinned MCP resolves a snapshot ref before calling the read function.
       // A detached node therefore fails here rather than in the DOM guard above.
       const missing = staleReadRef && `Ref ${staleReadRef} not found in the current page snapshot. Try capturing new snapshot.`;

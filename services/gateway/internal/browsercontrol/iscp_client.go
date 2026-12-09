@@ -299,6 +299,8 @@ func (c *ISCPControllerClient) call(ctx context.Context, action string, fields m
 			code = CodeSessionStale
 		case "browser_page_stale":
 			code = CodePageStale
+		case "browser_action_not_applied":
+			code = CodeActionNotApplied
 		case "browser_write_outcome_unknown":
 			code = CodeWriteUnknown
 		case "browser_result_capacity":

@@ -155,6 +155,12 @@ func (f *controllerWireFixture) ControllerCall(ctx context.Context, operation st
 		case "refused":
 			reply.Outcome, reply.ErrorCode = "not_dispatched", "browser_busy"
 			return wireJSON(reply), nil
+		case "not_applied":
+			reply.Outcome, reply.ErrorCode = "failed", "browser_action_not_applied"
+			return wireJSON(reply), nil
+		case "stale_not_applied":
+			reply.Outcome, reply.ErrorCode = "failed", "browser_page_stale"
+			return wireJSON(reply), nil
 		case "wrong_digest":
 			reply.Digest = strings.Repeat("0", 64)
 			return wireJSON(reply), nil
@@ -241,7 +247,9 @@ func TestISCPControllerAssemblesOutOfOrderChunksWithoutRepeatingMutation(t *test
 }
 
 func TestISCPControllerOnlyTrustedIdentityOutcomeCanResolveMutation(t *testing.T) {
-	for _, row := range []struct{ mode, code, outcome string }{{"network_error", CodeWriteUnknown, "unknown"}, {"not_sent", CodeControllerUnavailable, "not_dispatched"}, {"refused", CodeBusy, "not_dispatched"}, {"wrong_digest", CodeWriteUnknown, "unknown"}} {
+	for _, row := range []struct{ mode, code, outcome string }{{"network_error", CodeWriteUnknown, "unknown"}, {"not_sent", CodeControllerUnavailable, "not_dispatched"}, {"refused", CodeBusy, "not_dispatched"}, {"wrong_digest", CodeWriteUnknown, "unknown"},
+		// The client proved the page did not take the action: the write settles as failed, not unknown.
+		{"not_applied", CodeActionNotApplied, "failed"}, {"stale_not_applied", CodePageStale, "failed"}} {
 		t.Run(row.mode, func(t *testing.T) {
 			f, client := newControllerWireFixture(t)
 			lease := acquireWire(t, client)

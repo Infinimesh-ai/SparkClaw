@@ -22,6 +22,9 @@ type controllerDesktop struct {
 	bindings   []Binding
 	arguments  []map[string]any
 	fail       string
+	// notApplied answers that operation as the desktop does when the page
+	// provably did not take it.
+	notApplied string
 }
 
 func (f *controllerDesktop) SessionID() string             { return f.id }
@@ -74,6 +77,10 @@ func (f *controllerDesktop) ControllerCall(_ context.Context, operation string, 
 		f.arguments = append(f.arguments, body.Arguments)
 		if f.fail == body.Operation {
 			return nil, errors.New("transport lost after send")
+		}
+		if f.notApplied == body.Operation {
+			reply["outcome"], reply["error_code"] = "failed", "browser_action_not_applied"
+			return controllerJSON(reply), nil
 		}
 		mutation, err := browsercontrol.ClientControllerOperation(body.Operation, body.Arguments)
 		if err != nil {
@@ -194,6 +201,38 @@ func TestClientControllerHostUnknownFenceSurvivesReleaseAndRestart(t *testing.T)
 		t.Fatal(err)
 	}
 }
+func TestClientControllerHostNotAppliedWriteLeavesNoFence(t *testing.T) {
+	b, desktop, adapter := controllerHostFixture(t)
+	if _, err := adapter.Call(t.Context(), "browser.navigate", map[string]any{"url": "https://example.test/"}); err != nil {
+		t.Fatal(err)
+	}
+	desktop.notApplied = "page.navigate"
+	_, err := adapter.Call(t.Context(), "browser.navigate", map[string]any{"url": "https://example.test/other"})
+	if errors.Is(err, ErrUnknown) || browsercontrol.ErrorCode(err) != browsercontrol.CodeActionNotApplied {
+		t.Fatalf("not-applied write: %v code=%s", err, browsercontrol.ErrorCode(err))
+	}
+	if fences := b.Fences(testIdentity); len(fences) != 0 {
+		t.Fatal("a write the desktop proved not applied left an unknown fence", fences)
+	}
+	// The next write in the same session proceeds without reconciliation.
+	desktop.notApplied = ""
+	acquires := 0
+	if _, err := adapter.Call(t.Context(), "browser.navigate", map[string]any{"url": "https://example.test/"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range desktop.operations {
+		if op == "browser.controller.acquire" {
+			acquires++
+		}
+	}
+	if acquires != 1 {
+		t.Fatal("the session was replaced after a not-applied write", acquires)
+	}
+	if err := adapter.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestClientControllerHostRejectsMissingPeer(t *testing.T) {
 	b := newTestBroker(t)
 	b.SetReverseRouter(controllerRouter{})

@@ -15,6 +15,7 @@ export class ControllerError extends Error {
       cause,
       diagnosticReason,
       diagnosticContext,
+      notApplied = false,
     } = {},
   ) {
     if (!Object.hasOwn(CONTROLLER_ERROR_CODES, code)) {
@@ -36,6 +37,12 @@ export class ControllerError extends Error {
         value: diagnosticContext,
         enumerable: false,
       });
+    }
+    // The Controller can prove the requested page action never reached the
+    // page: it failed before the write call was sent, or the browser rejected
+    // the call in a precondition check that runs before any input or DOM write.
+    if (notApplied === true) {
+      Object.defineProperty(this, "notApplied", { value: true, enumerable: false });
     }
   }
 }
@@ -59,5 +66,6 @@ export function publicError(error) {
     error: safe.message,
     code: safe.code,
     retryable: safe.retryable,
+    ...(safe.notApplied ? { not_applied: true } : {}),
   };
 }

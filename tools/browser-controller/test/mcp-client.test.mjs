@@ -176,6 +176,57 @@ test("a click that starts a navigation completes once the new document can be re
   await stuck.client.close();
 });
 
+test("a write the browser rejects before acting is not applied; a write that may have acted stays unknown", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
+  const logPath = path.join(dir, "fake-mcp.log");
+  const callLog = "\nCall log:\n  - waiting for locator('aria-ref=e5')\n  - navigated to \"https://example.test/\"";
+  const factory = new PlaywrightMCPClientFactory({
+    entryPoint: fixture, cwd: dir, connectTimeoutMS: 1000, outputRoot: path.join(dir, "mcp-output"),
+    extraEnv: { FAKE_MCP_LOG: logPath, FAKE_MCP_WRITE_ERRORS: JSON.stringify([
+      // Rejected in a precondition check: nothing reached the page.
+      `Error: locator.fill: Error: Element is not an <input>, <textarea> or [contenteditable] element${callLog}`,
+      "Error: Element is not a <select> element",
+      "### Error\nError: Ref e5 not found in the current page snapshot. Try capturing new snapshot.",
+      "Error: \":focus\" does not match any elements.",
+      // The call may have started: its effect stays unknown.
+      `Error: locator.fill: Timeout 5000ms exceeded.${callLog}`,
+      "Error: Element is not an <input>, <textarea> or [contenteditable] element\n\nTarget page, context or browser has been closed",
+      "Error: something the Controller does not recognise",
+    ]) },
+  });
+  const client = await factory.open({ token: "test-extension-token-private", sessionID: "session-not-applied" });
+  t.after(() => client.close());
+  await client.createTaskPage();
+  await client.execute("page.navigate", { url: "https://example.test/path" });
+  const fresh = () => client.execute("page.snapshot", {});
+  const notApplied = (code) => (error) => error.code === code && error.notApplied === true;
+  const unknown = (error) => error.code === "browser_extension_unavailable" && error.notApplied !== true;
+
+  await fresh();
+  await assert.rejects(client.execute("page.fill", { ref: "e5", text: "en" }), notApplied("browser_action_not_applied"));
+  // A rejected write leaves the snapshot usable: the model can pick another target.
+  await assert.rejects(client.execute("page.select", { ref: "e5", values: ["en"] }), notApplied("browser_action_not_applied"));
+  await assert.rejects(client.execute("page.fill", { ref: "e5", text: "en" }), notApplied("browser_page_stale"));
+  await assert.rejects(client.execute("page.type", { text: "en", focused: true }), notApplied("browser_action_not_applied"));
+  await assert.rejects(client.execute("page.fill", { ref: "e5", text: "en" }), unknown);
+  await fresh();
+  await assert.rejects(client.execute("page.fill", { ref: "e5", text: "en" }), unknown);
+  await fresh();
+  await assert.rejects(client.execute("page.click", { ref: "e8" }), unknown);
+
+  // The session still works, and failures before the write call (invalid
+  // arguments, a ref from a snapshot the last action invalidated) are not applied.
+  await fresh();
+  await assert.rejects(client.execute("page.fill", { ref: "e5", text: "en", extra: true }), notApplied("invalid_request"));
+  await assert.rejects(client.execute("page.click", { ref: "e8", button: "right" }), notApplied("invalid_request"));
+  const filled = await client.execute("page.fill", { ref: "e5", text: "en" });
+  assert.equal(filled.page.page_id, "page_1");
+  await assert.rejects(client.execute("page.fill", { ref: "e5", text: "en" }), notApplied("browser_page_stale"));
+  const writes = (await fs.readFile(logPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line))
+    .filter((record) => record.event === "tool" && ["browser_type", "browser_select_option"].includes(record.name));
+  assert.equal(writes.length, 7, "pre-write failures never sent a write call");
+});
+
 test("MCP cleanup closes only the unique SparkClaw Bridge connection page", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
   const logPath = path.join(dir, "fake-mcp.log");

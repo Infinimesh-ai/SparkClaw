@@ -94,6 +94,18 @@ func trimForWatch(text string, limit int) string {
 }
 
 func (s *Server) linkDeviceDescribe(ctx context.Context, req *link.Request) (any, error) {
+	p, err := link.DecodeParams[contract.DeviceDescribeParams](req)
+	if err != nil {
+		return nil, err
+	}
+	if p.ReverseSession != "" {
+		if req.Principal.DeviceID == "" || req.Principal.DeviceID == store.AllDevices {
+			return nil, link.Errorf(contract.CodeUnauthorized, "a device identity is required")
+		}
+		if err := s.link.setReverseSession(req.Principal.DeviceID, p.ReverseSession); err != nil {
+			return nil, err
+		}
+	}
 	return contract.DeviceDescribeResult{Principal: req.Principal.Principal, Features: s.link.service.Features(req.Principal.Conditions, req.Principal.Profile), Domains: s.linkDomainNames(), Backend: "sparkclaw", DeploymentID: s.cfg.Gateway.DeploymentID}, nil
 }
 

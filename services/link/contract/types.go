@@ -401,6 +401,15 @@ type DomainCallResult struct {
 	Result json.RawMessage `json:"result,omitempty"`
 }
 
+// DeviceDescribeParams is what a device states when it (re)starts its
+// session. ReverseSession names the device's current session for the
+// reverse operations it serves (the SparkX built-in browser binds its
+// controller commands to it); the backend uses it until the device
+// describes itself again. Devices that serve no reverse operations omit it.
+type DeviceDescribeParams struct {
+	ReverseSession string `json:"reverse_session,omitempty"`
+}
+
 // DeviceDescribeResult tells a device how the backend sees it.
 type DeviceDescribeResult struct {
 	Principal Principal `json:"principal"`

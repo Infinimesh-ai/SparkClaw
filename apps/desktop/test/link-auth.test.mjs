@@ -139,6 +139,22 @@ test("reverse calls reach the original handlers with the v2 request shape", asyn
   f.auth.close();
 });
 
+test("the reverse session is declared at device.describe and is the session reverse calls are served under", async () => {
+  const declared = [];
+  const f = await joined({ describe: (params) => { declared.push(params?.reverse_session); return { principal: { owner_id: "owner", device_id: "desktop-1", class: "desktop" }, features: [], domains: ["mail", "browser", "events", "object", "transfer"] }; } });
+  assert.equal(declared.length, 1);
+  assert.match(declared[0], /^link:[a-f0-9-]{36}$/u);
+  // The capability manifest the browser forwarder checks names the same session.
+  assert.equal(f.auth.transport.capabilities.session_id, declared[0]);
+  let received;
+  f.auth.onReverse = async (request, session) => { received = session; return { status: 200, body: { available: true } }; };
+  const before = f.helper.sent.length;
+  f.helper.reverse("s12", "browser.controller.status", { body: { schema_version: 1 } });
+  await until(() => f.helper.sent.slice(before).some(m => m.method === "reverse_response"));
+  assert.deepEqual(received, { session_id: declared[0], authorization_revision: 1 });
+  f.auth.close();
+});
+
 test("the reachable domain operations follow the domains the backend reported", async () => {
   const ops = linkDomainOperations(["mail", "settings", "clients", "execution", "events", "transfer"]);
   assert.ok(ops.includes("mail.providers.list") && ops.includes("settings.owner.get"));

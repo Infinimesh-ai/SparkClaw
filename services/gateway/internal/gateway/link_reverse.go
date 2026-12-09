@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserhost"
@@ -16,6 +17,39 @@ import (
 // hello; the Gateway's browser broker and McDonald's host reach it through
 // the same reverse routes they used before, now carried by link reverse
 // calls. Bodies and behavior are unchanged.
+
+// linkReverseSessionPattern bounds a declared reverse session: the browser
+// binding derives runtime_generation "iscp_<session>" from it, and the
+// device accepts identifiers of at most 160 characters.
+var linkReverseSessionPattern = regexp.MustCompile(`^link:[A-Za-z0-9_.:-]{1,150}$`)
+
+// setReverseSession records the session a device declared at
+// device.describe. The device checks every browser binding against its own
+// session, so the Gateway must bind with the same value; it changes each
+// time the device starts a new session.
+func (rt *linkRuntime) setReverseSession(deviceID, session string) error {
+	if !linkReverseSessionPattern.MatchString(session) {
+		return link.Errorf(contract.CodeInvalidRequest, "reverse_session is invalid")
+	}
+	rt.reverseMu.Lock()
+	defer rt.reverseMu.Unlock()
+	if rt.reverseSessions == nil {
+		rt.reverseSessions = map[string]string{}
+	}
+	rt.reverseSessions[deviceID] = session
+	return nil
+}
+
+// reverseSession is the device's declared session. A device that declared
+// none keeps the device-derived name.
+func (rt *linkRuntime) reverseSession(deviceID string) string {
+	rt.reverseMu.Lock()
+	defer rt.reverseMu.Unlock()
+	if session := rt.reverseSessions[deviceID]; session != "" {
+		return session
+	}
+	return "link:" + deviceID
+}
 
 // linkPeerRoute finds an open link connection of the device that serves
 // reverse operations for this installation.
@@ -39,7 +73,7 @@ func (s *Server) linkPeerRoute(ownerID, clientID, installationID string) (linkPe
 	if c != nil {
 		p := c.Principal
 		return linkPeer{
-			ID:                    "link:" + p.DeviceID,
+			ID:                    rt.reverseSession(p.DeviceID),
 			InstallationID:        installationID,
 			AuthorizationRevision: 1,
 			Done:                  c.Context().Done(),

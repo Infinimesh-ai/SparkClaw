@@ -168,8 +168,12 @@ export class LinkAuth {
     const run = async () => {
       if (!this.link.online) return;
       this.#set("reconnecting");
+      // The session this device serves reverse calls under. The backend
+      // binds browser commands to it, so it is declared with the describe
+      // that starts every connection, before the pipeline that uses it.
+      const reverseSession = `link:${crypto.randomUUID()}`;
       let described;
-      try { described = await this.link.request("device.describe", {}); }
+      try { described = await this.link.request("device.describe", { reverse_session: reverseSession }); }
       catch (error) {
         if (["unauthorized", "revoked"].includes(error?.code)) { this.authorizationRevoked = true; this.#set("invalid_authentication"); }
         else this.#set("service_unavailable");
@@ -185,7 +189,7 @@ export class LinkAuth {
       this.connection = Object.freeze({ schema_version: 3, transport: "link", origin: LINK_ORIGIN, ...identity, identityVerified: true, binding: this.descriptor.deviceID });
       this.descriptor = Object.freeze({ ...this.descriptor, ownerID: identity.ownerID, deploymentID });
       if (changed) { this.#saveIdentity(identity.ownerID, deploymentID); await this.onIdentity(this.identity()); }
-      await this.#startPipeline();
+      await this.#startPipeline(reverseSession);
       if (!this.link.online) { this.#set("service_unavailable"); return; }
       this.generation++;
       this.authorizationRevoked = false;
@@ -197,11 +201,11 @@ export class LinkAuth {
 
   // Business domains are reached with domain.call, one client per link
   // connection so a change of backend identity never mixes their state.
-  async #startPipeline() {
+  async #startPipeline(sessionID) {
     this.transport?.close();
     const binding = { deployment_id: this.connection.deploymentID, owner_id: this.connection.ownerID, client_id: this.connection.clientID };
     const transport = new LinkDomainClient({
-      link: this.link, origin: LINK_ORIGIN, binding, installationID: this.installationID, domains: this.domains,
+      link: this.link, origin: LINK_ORIGIN, binding, installationID: this.installationID, domains: this.domains, sessionID,
       readLocalFile: this.readLocalFile, timeoutMS: this.timeoutMS,
       canSendMailAttachments: () => this.status.capabilities?.surfaces?.mail_send_attachments?.enabled === true,
       journalRoot: path.join(this.userDataDirectory, "link-objects"), mutationProtector: this.vault,

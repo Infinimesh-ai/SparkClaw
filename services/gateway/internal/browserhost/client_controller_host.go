@@ -108,7 +108,9 @@ func (h *ClientControllerHost) Acquire(ctx context.Context, scope Scope) (Bindin
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, entry := range h.leases {
-		if entry.binding.Scope == scope && !entry.retiring && !sessionDone(entry.peer) {
+		// A device that started a new session rejects bindings of the old
+		// one, even over the same connection.
+		if entry.binding.Scope == scope && !entry.retiring && !sessionDone(entry.peer) && entry.binding.ConnectionEpoch == peer.SessionID() {
 			return entry.binding, nil
 		}
 	}

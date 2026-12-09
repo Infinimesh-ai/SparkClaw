@@ -202,3 +202,22 @@ func TestClientControllerHostRejectsMissingPeer(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestClientControllerHostRebindsWhenTheDeviceStartsANewSession(t *testing.T) {
+	b, desktop, _ := controllerHostFixture(t)
+	first, err := b.controller.Acquire(t.Context(), controllerScope)
+	if err != nil || first.ConnectionEpoch != "session_controller" {
+		t.Fatal(first, err)
+	}
+	if again, err := b.controller.Acquire(t.Context(), controllerScope); err != nil || again != first {
+		t.Fatal("the same session did not reuse its binding", again, err)
+	}
+	// Same connection, new device session: the device rejects the old
+	// binding, so the next acquisition binds to the new session.
+	desktop.id = "session_renewed"
+	next, err := b.controller.Acquire(t.Context(), controllerScope)
+	if err != nil || next.ConnectionEpoch != "session_renewed" || next.RuntimeGeneration != "iscp_session_renewed" || next.LeaseID == first.LeaseID ||
+		next.HostID != reverseHostID(testIdentity, "session_renewed") || next.AuthorizationDigest != reverseAuthorizationDigest("session_renewed", 7) {
+		t.Fatal(next, err)
+	}
+}

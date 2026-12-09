@@ -52,6 +52,10 @@ type linkRuntime struct {
 	stopOnce   sync.Once
 	clientsMu  sync.Mutex
 	clients    map[string]bool
+	// reverseSessions holds each device's declared reverse session
+	// (link_reverse.go), keyed by device ID.
+	reverseMu       sync.Mutex
+	reverseSessions map[string]string
 }
 
 // LinkService exposes the link service (tests and wiring).

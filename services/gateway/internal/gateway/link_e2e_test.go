@@ -530,4 +530,20 @@ func TestLinkReverseCallsReachTheDesktopBrowser(t *testing.T) {
 	if _, err := peer.Command(ctx, "mcd.checkout.commit", json.RawMessage(`{}`)); !errors.Is(err, errLinkPeerUnavailable) {
 		t.Fatalf("undeclared reverse op: %v", err)
 	}
+	// The browser binding follows the session the device declares when it
+	// describes itself; the device rejects bindings of any other session.
+	if peer.ID != "link:"+dev.Identity.DeviceID {
+		t.Fatalf("undeclared session %q", peer.ID)
+	}
+	var described contract.DeviceDescribeResult
+	if err := desk.Request(ctx, contract.OpDeviceDescribe, contract.DeviceDescribeParams{ReverseSession: "link:0f6c2d4e-8a1b-4c3d-9e5f-7a6b5c4d3e2f"}, &described); err != nil {
+		t.Fatal(err)
+	}
+	peer, err = b.server.browserRoutes.peerFor(app.DefaultOwnerID, linkClientID(dev.Identity.DeviceID), linkInstallationID(dev.Identity.DeviceID))
+	if err != nil || peer.ID != "link:0f6c2d4e-8a1b-4c3d-9e5f-7a6b5c4d3e2f" {
+		t.Fatalf("declared session %q %v", peer.ID, err)
+	}
+	if err := desk.Request(ctx, contract.OpDeviceDescribe, contract.DeviceDescribeParams{ReverseSession: "not a session"}, &described); err == nil {
+		t.Fatal("accepted an invalid reverse session")
+	}
 }

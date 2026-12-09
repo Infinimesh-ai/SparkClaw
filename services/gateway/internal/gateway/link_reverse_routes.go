@@ -95,9 +95,25 @@ func controllerReverseOutcome(response linkPeerResponse, err error) (json.RawMes
 	if response.Status == 200 {
 		return response.Body, nil
 	}
-	// A remote status alone cannot prove that a submitted mutation did not
-	// execute. Only an authenticated Controller envelope carries that proof.
+	// The device answers a command it executed, or may have executed, with
+	// a 200 Controller envelope. It returns these statuses only while
+	// admitting a command, before anything is dispatched: a rejected
+	// request (400), operation (403), throttle (429), or a session or
+	// binding it does not serve (503). Any other status, such as a reply
+	// too large to return after the action ran, cannot prove that a
+	// submitted mutation did not execute.
+	if controllerAdmissionRejected(response.Status) {
+		return nil, browsercontrol.ErrControllerNotSent
+	}
 	return nil, errors.New("browser Controller response outcome is unavailable")
+}
+
+func controllerAdmissionRejected(status int) bool {
+	switch status {
+	case 400, 403, 429, 503:
+		return true
+	}
+	return false
 }
 
 var _ browserhost.ReverseRouter = (*workbenchBrowserRoutes)(nil)

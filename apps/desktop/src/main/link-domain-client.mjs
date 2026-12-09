@@ -139,8 +139,11 @@ function typedRecord(request) {
 // was lost is answered from the backend's receipt with replay_only, so it
 // never runs twice. Large bodies and results travel as domain objects.
 export class LinkDomainClient {
-  constructor({ link, origin, binding, installationID, domains = [], readLocalFile, canSendMailAttachments = () => false, journalRoot, mutationProtector, timeoutMS = 30000 }) {
+  constructor({ link, origin, binding, installationID, domains = [], readLocalFile, canSendMailAttachments = () => false, journalRoot, mutationProtector, timeoutMS = 30000, sessionID }) {
     Object.assign(this, { link, origin, binding, expectedBinding: binding, installationID, domains, readLocalFile, canSendMailAttachments, journalRoot, mutationProtector, timeoutMS });
+    // The session declared to the backend at device.describe; reverse
+    // browser bindings are checked against it.
+    this.declaredSessionID = sessionID;
     this.resourceRevisions = new Map();
     this.presentationPending = new Set();
     this.mutationFlights = new Map();
@@ -161,7 +164,7 @@ export class LinkDomainClient {
 
   start() {
     this.close();
-    this.sessionID = `link:${crypto.randomUUID()}`;
+    this.sessionID = this.declaredSessionID || `link:${crypto.randomUUID()}`;
     const scope = { ...this.binding, installation_id: this.installationID };
     this.objectScopeKey = JSON.stringify({ ...scope, authorization_revision: 1 });
     if (this.journalRoot) this.mutations = new LinkMutationJournal(path.join(this.journalRoot, "mutations"), scope, this.mutationProtector);

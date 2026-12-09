@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
@@ -15,10 +16,41 @@ func TestControllerReverseOutcomeRequiresLocalNotSentProof(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	for _, response := range []linkPeerResponse{{Status: 403, Code: "permission_denied"}, {Status: 503, Code: "capability_unavailable"}, {Status: 413, Code: "resource_limit"}} {
+	// The device rejects these while admitting a command, before dispatch.
+	for _, response := range []linkPeerResponse{{Status: 400, Code: "invalid_request"}, {Status: 403, Code: "permission_denied"}, {Status: 429, Code: "throttled"}, {Status: 503, Code: "capability_unavailable"}} {
+		if _, err := controllerReverseOutcome(response, nil); !errors.Is(err, browsercontrol.ErrControllerNotSent) {
+			t.Fatal(response, err)
+		}
+	}
+	// These may follow an executed action: the outcome stays unknown.
+	for _, response := range []linkPeerResponse{{Status: 413, Code: "resource_limit"}, {Status: 500, Code: "internal_error"}} {
 		if _, err := controllerReverseOutcome(response, nil); err == nil || errors.Is(err, browsercontrol.ErrControllerNotSent) {
 			t.Fatal(response, err)
 		}
+	}
+}
+
+func TestReverseSessionFollowsTheDeviceDeclaration(t *testing.T) {
+	rt := &linkRuntime{}
+	if got := rt.reverseSession("desktop-a"); got != "link:desktop-a" {
+		t.Fatal(got)
+	}
+	if err := rt.setReverseSession("desktop-a", "link:5b0a1c8e-3f2d-4c55-9a7e-0d6f7d1e2b3c"); err != nil {
+		t.Fatal(err)
+	}
+	if got := rt.reverseSession("desktop-a"); got != "link:5b0a1c8e-3f2d-4c55-9a7e-0d6f7d1e2b3c" {
+		t.Fatal(got)
+	}
+	if got := rt.reverseSession("desktop-b"); got != "link:desktop-b" {
+		t.Fatal("another device took the declaration", got)
+	}
+	for _, bad := range []string{"5b0a1c8e", "link:", "link:a b", "link:" + strings.Repeat("a", 151)} {
+		if err := rt.setReverseSession("desktop-a", bad); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	if got := rt.reverseSession("desktop-a"); got != "link:5b0a1c8e-3f2d-4c55-9a7e-0d6f7d1e2b3c" {
+		t.Fatal("a rejected declaration replaced the session", got)
 	}
 }
 

@@ -99,6 +99,9 @@ func (documentReadProfileV5) StageContext(state *app.WorkflowState) workflowStag
 		return stageContext
 	}
 	stageContext.Reason = documentRetrievalInstruction
+	if documentReadGathers(state) {
+		stageContext.Reason = documentRetrievalRoundInstruction
+	}
 	stageContext.EvidenceRequirements = []workflowEvidenceRequirement{
 		{ResourceKind: documentOutlineResourceKind, Mode: workflowEvidenceStructured, Optional: true},
 		{ResourceKind: documentSearchResourceKind, Mode: workflowEvidenceStructured, Optional: true},
@@ -113,3 +116,12 @@ const documentRetrievalInstruction = "Large-document retrieval stage: the docume
 	"In a scanned document pages have no text until read: when search returns sections but no chunks, call document.read_range with the best section ID or a page range; its scanned pages are recognized first, at most 8 per call. " +
 	"For a request about the whole document, such as summarizing an entire book or report, call document.summarize once instead of searching. " +
 	"Use document.outline only when searches miss. Search at most three times; after that, read the best chunks you have."
+
+// documentRetrievalRoundInstruction is the revision 13 retrieval stage. It
+// describes the tools only; the caps and the judge bound the loop.
+const documentRetrievalRoundInstruction = "Large-document retrieval stage: the document is too large to read whole, and its outline and search results are provisioned below. " +
+	"document.search takes 2-6 keywords, including Chinese and English synonyms and the key terms the request names; pass section with the id of an outline node or of a search sections entry to search one chapter. " +
+	"document.read_range reads passages: chunk_ids (at most 12) from search hits, with neighbouring context added automatically, or section with the id of an outline node or of a search sections entry for a whole chapter, or a page range. section takes an id such as n0003, never a heading title or path. " +
+	"In a scanned document pages have no text until read: when search returns sections but no chunks, read the best section ID or a page range; its scanned pages are recognized first, at most 8 per call. " +
+	"For a request about the whole document, such as summarizing an entire book or report, document.summarize reads it whole. " +
+	"document.outline lists the structure. Passages read earlier are in the observations."

@@ -163,6 +163,7 @@ func advanceWorkflowNodeIteration(run *app.AgentRun, node app.WorkflowNode, stat
 	}
 	item := &it.Items[it.Current]
 	item.Attempts++
+	archiveGatherItem(node, &state, item.Value)
 	listChanged := false
 	if assessment.Status == app.AssessmentComplete {
 		item.Status = app.IterationItemSucceeded

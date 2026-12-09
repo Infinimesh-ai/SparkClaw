@@ -5,7 +5,7 @@ import "strings"
 // This deterministic fixture stands in for the step model only in mock mode.
 // Production task modes come from the model's structured action arguments.
 func mockDocumentScopedReadAction(user, goal, prompt string) (string, bool) {
-	if !strings.Contains(prompt, "structure-first reading, revision 6") || !strings.Contains(prompt, "document.search") {
+	if !strings.Contains(prompt, "structure-first reading, revision 6") && !strings.Contains(prompt, "structure-first reading in rounds") || !strings.Contains(prompt, "document.search") {
 		return "", false
 	}
 	lower := strings.ToLower(goal)

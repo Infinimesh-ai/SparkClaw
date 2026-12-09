@@ -89,8 +89,20 @@ type legacyWorkflowProfile struct {
 
 func (profile legacyWorkflowProfile) Revision() int { return profile.revision }
 
+// workflowRevisionResolver is a Profile whose older revisions resolve a
+// different plan shape, such as nodes from before the gathering loop.
+type workflowRevisionResolver interface {
+	ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error)
+}
+
 func (profile legacyWorkflowProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent, plan, err := profile.workflowProfile.Resolve(route, sourceTurnID)
+	resolve := profile.workflowProfile.Resolve
+	if resolver, ok := profile.workflowProfile.(workflowRevisionResolver); ok {
+		resolve = func(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+			return resolver.ResolveRevision(route, sourceTurnID, profile.revision)
+		}
+	}
+	intent, plan, err := resolve(route, sourceTurnID)
 	if err != nil {
 		return intent, plan, err
 	}
@@ -307,6 +319,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 9},
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 10},
 		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 11},
+		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 12},
 		documentReadProfile{},
 		legacyWorkflowProfile{workflowProfile: documentEditProfile{}, revision: 6},
 		documentEditProfile{},

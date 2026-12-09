@@ -604,6 +604,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 			}
 		}
 		run.Summary = r.applyGroundedSummary(ctx, sessionID, run.ID, executionContent, run.Summary, currentToolCalls)
+		run.Summary = appendWorkflowGatherGap(run.Summary, execution.GatherGap)
 	}
 	sendCall, sendApproval, err := r.queueExternalSendApproval(ctx, &run)
 	if err != nil {

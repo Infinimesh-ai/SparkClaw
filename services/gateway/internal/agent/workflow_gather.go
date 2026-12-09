@@ -38,6 +38,12 @@ const (
 	// gatherJudgeSteps is the stage allowance per gathering node on top of
 	// its calls: the final verdict and the duplicate rejections.
 	gatherJudgeSteps = 1 + gatherMaxDuplicates
+	// gatherRoundCompleteReason marks the assessment that ends one round of
+	// a round-gathering node; the next step judges the evidence so far.
+	gatherRoundCompleteReason = "gather_round_complete"
+	// gatherDefaultMaxStages is the default stage cap of a plan without a
+	// repeated node.
+	gatherDefaultMaxStages = 32
 )
 
 // gatherFingerprintIgnoredArguments are Runtime-owned arguments that do not
@@ -57,6 +63,17 @@ type workflowGatherStage struct {
 	// Exhausted names the gathering tools whose call cap is used up; they
 	// are no longer visible, and the step says why.
 	Exhausted []string
+	// Rounds counts the completed rounds of a round-gathering node.
+	Rounds int
+	// Check lets the Profile rewrite a gathering call's arguments or reject
+	// it with an observation; nil admits every call as is.
+	Check func(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string)
+}
+
+// workflowGatherCallProfile is a Profile that checks the gathering calls
+// its model writes.
+type workflowGatherCallProfile interface {
+	GatherCallCheck(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string)
 }
 
 type workflowGatherFloorTools struct {
@@ -74,8 +91,10 @@ func gatherStageFloor(node app.WorkflowNode, definitions []app.ToolDefinition) [
 	for _, floor := range node.Gather.Floor {
 		tools := []string{}
 		for _, definition := range definitions {
-			if toolDefinitionHasCapability(definition, floor.Capability) {
-				tools = append(tools, definition.Name)
+			for _, capability := range append([]string{floor.Capability}, floor.Alternatives...) {
+				if toolDefinitionHasCapability(definition, capability) && !containsString(tools, definition.Name) {
+					tools = append(tools, definition.Name)
+				}
 			}
 		}
 		sort.Strings(tools)
@@ -131,6 +150,19 @@ func validateNodeGather(node app.WorkflowNode) error {
 		if strings.TrimSpace(floor.RefKind) == "" || floor.Min < 1 || !containsString(gather.Capabilities, floor.Capability) {
 			return fmt.Errorf("workflow node %q gather floor is incomplete or names a capability outside the loop", node.ID)
 		}
+		for _, alternative := range floor.Alternatives {
+			if !containsString(gather.Capabilities, alternative) {
+				return fmt.Errorf("workflow node %q gather floor alternative %q is outside the loop", node.ID, alternative)
+			}
+		}
+	}
+	if round := gather.Round; round != nil {
+		if gather.Judge != app.GatherJudgeModel || strings.TrimSpace(round.Stage) == "" || len(round.Scope.Requirements) == 0 {
+			return fmt.Errorf("workflow node %q gather round needs a model judge, a stage and a scope", node.ID)
+		}
+		if gather.FrozenFirst {
+			return fmt.Errorf("workflow node %q gathers in rounds and cannot also freeze its first call", node.ID)
+		}
 	}
 	if gather.MaxActions < 0 || gather.MaxActions > app.GatherMaxActionsCeiling {
 		return fmt.Errorf("workflow node %q gather max actions %d exceeds %d", node.ID, gather.MaxActions, app.GatherMaxActionsCeiling)
@@ -143,7 +175,7 @@ func validateNodeGather(node app.WorkflowNode) error {
 			return fmt.Errorf("workflow node %q gather capability %q is empty or duplicated", node.ID, capability)
 		}
 		seen[capability] = true
-		if !scopeRequiresCapability(node.InitialScope, capability) {
+		if !nodeScopesRequireCapability(node, capability) {
 			return fmt.Errorf("workflow node %q gather capability %q is outside the node scope", node.ID, capability)
 		}
 		limit := gather.Caps[capability]
@@ -161,6 +193,25 @@ func validateNodeGather(node app.WorkflowNode) error {
 	return nil
 }
 
+// nodeScopesRequireCapability reports a capability the node can reach: in
+// its initial scope, a transition's scope, or its round scope.
+func nodeScopesRequireCapability(node app.WorkflowNode, capability string) bool {
+	if scopeRequiresCapability(node.InitialScope, capability) {
+		return true
+	}
+	for _, transition := range node.Transitions {
+		if transition.Replace != nil && scopeRequiresCapability(*transition.Replace, capability) {
+			return true
+		}
+		for _, requirement := range transition.Add {
+			if requirement.Name == capability {
+				return true
+			}
+		}
+	}
+	return node.Gather != nil && node.Gather.Round != nil && scopeRequiresCapability(node.Gather.Round.Scope, capability)
+}
+
 func gatherCeiling(gather app.NodeGather) int {
 	if gather.MaxActions > 0 {
 		return gather.MaxActions
@@ -176,16 +227,19 @@ func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowCapacity)
 		return
 	}
 	gathered := false
-	calls, stages := 0, 0
+	stages := 0
 	for index := range plan.Nodes {
 		node := &plan.Nodes[index]
 		if node.Gather == nil {
-			calls += node.MaxAttempts
 			stages += node.MaxAttempts
 			for _, transition := range node.Transitions {
 				stages += transition.MaxActivations
 			}
 			continue
+		}
+		items := 1
+		if node.Repeat != nil {
+			items = workflowRepeatMaxItems(*node.Repeat)
 		}
 		gathered = true
 		ceiling := gatherCeiling(*node.Gather)
@@ -203,23 +257,28 @@ func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowCapacity)
 		if node.MaxAttempts < nodeCalls {
 			node.MaxAttempts = nodeCalls
 		}
-		calls += nodeCalls
-		stages += nodeCalls + gatherJudgeSteps
+		// Calls a Profile runs directly, such as continuation reads of a
+		// round, count against the node's attempts but not its caps.
+		nodeStages := node.MaxAttempts + gatherJudgeSteps
 		for _, transition := range node.Transitions {
-			stages += transition.MaxActivations
+			nodeStages += transition.MaxActivations
 		}
+		stages += nodeStages * items
 	}
 	if !gathered {
 		return
 	}
-	if plan.Budget == nil {
-		plan.Budget = &app.WorkflowBudget{}
-	}
-	if plan.Budget.MaxToolCalls == 0 {
-		plan.Budget.MaxToolCalls = min(maxWorkflowStageCap, max(calls, 1))
-	}
-	if plan.Budget.MaxStages == 0 {
-		plan.Budget.MaxStages = min(maxWorkflowStageCap, max(stages, 1))
+	// The stage cap only grows past the default, so a gathering plan never
+	// runs with fewer stages than a plan without the loop. The run's
+	// tool-call budget stays the operator's: the caps bound the loop, and an
+	// exhausted run budget finalizes as partial.
+	if stages > gatherDefaultMaxStages {
+		if plan.Budget == nil {
+			plan.Budget = &app.WorkflowBudget{}
+		}
+		if plan.Budget.MaxStages == 0 {
+			plan.Budget.MaxStages = min(maxWorkflowStageCap, stages)
+		}
 	}
 }
 
@@ -343,14 +402,33 @@ func gatherVisibleTools(node app.WorkflowNode, state app.WorkflowNodeState, visi
 	return out
 }
 
+// workflowGatherRoundProfile is a Profile whose node gathers in rounds. At
+// the end of a round it may prove the request answered structurally, and
+// it prepares its own state for the next round.
+type workflowGatherRoundProfile interface {
+	GatherRoundSufficient(state *app.WorkflowState, outcome app.ToolOutcome) bool
+}
+
 // gatherAssessment keeps a model-judged gathering node active after a call.
-// A hard failure the Profile reports still blocks.
-func gatherAssessment(state *app.WorkflowState, outcome app.ToolOutcome, assessment app.NodeAssessment) app.NodeAssessment {
+// A hard failure the Profile reports still blocks. A round-gathering node
+// keeps the Profile's own transitions inside a round; the round's
+// completion returns to the judge unless the Profile proves it sufficient.
+func gatherAssessment(profile workflowProfile, state *app.WorkflowState, outcome app.ToolOutcome, assessment app.NodeAssessment) app.NodeAssessment {
 	if state == nil {
 		return assessment
 	}
 	node, ok := workflowPlanNode(state.Plan, outcome.NodeID)
 	if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeModel || assessment.Status == app.AssessmentBlocked {
+		return assessment
+	}
+	if node.Gather.Round != nil {
+		if assessment.Status != app.AssessmentComplete {
+			return assessment
+		}
+		if roundProfile, ok := profile.(workflowGatherRoundProfile); ok && roundProfile.GatherRoundSufficient(state, outcome) {
+			return assessment
+		}
+		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, gatherRoundCompleteReason
 		return assessment
 	}
 	refs := outcome.Refs
@@ -370,6 +448,50 @@ func applyGatherContinue(state *app.WorkflowNodeState) {
 	state.ScopeRevision++
 	state.LastDirectory = nil
 	state.SelectedEntries = nil
+}
+
+// applyGatherRoundComplete returns a round-gathering node to the stage and
+// scope where a round starts; the next step judges the evidence so far.
+func applyGatherRoundComplete(node app.WorkflowNode, state *app.WorkflowNodeState) {
+	state.Stage = node.Gather.Round.Stage
+	state.CurrentScope = node.Gather.Round.Scope
+	state.ScopeRevision++
+	state.LastDirectory = nil
+	state.SelectedEntries = nil
+	if state.Gather == nil {
+		state.Gather = &app.NodeGatherState{}
+	}
+	state.Gather.Rounds++
+}
+
+// recordStructuralGatherVerdict keeps the Profile's typed completion as a
+// sufficient verdict, so coverage lines account for every gathering node.
+func recordStructuralGatherVerdict(node app.WorkflowNode, state *app.WorkflowNodeState) {
+	if node.Gather == nil {
+		return
+	}
+	if state.Gather == nil {
+		state.Gather = &app.NodeGatherState{}
+	}
+	if state.Gather.Verdict == nil {
+		state.Gather.Verdict = &app.GatherVerdict{Status: app.GatherSufficient, Reason: app.GatherReasonStructural}
+	}
+}
+
+// archiveGatherItem closes the gathering of one repeated item: its verdict
+// joins the past verdicts and the next item gathers under fresh caps.
+func archiveGatherItem(node app.WorkflowNode, state *app.WorkflowNodeState, item string) {
+	if node.Gather == nil || state.Gather == nil {
+		return
+	}
+	if state.Gather.Verdict != nil {
+		state.Gather.Past = append(state.Gather.Past, app.GatherItemVerdict{Item: item, Calls: gatherNodeCalls(*state), Verdict: *state.Gather.Verdict})
+	}
+	state.Gather.Calls = nil
+	state.Gather.Duplicates = 0
+	state.Gather.Evidence = nil
+	state.Gather.Verdict = nil
+	state.Gather.Rounds = 0
 }
 
 // completeGatherNode applies a verdict to the active gathering node.
@@ -396,7 +518,20 @@ func completeGatherNode(run *app.AgentRun, nodeID app.WorkflowNodeID, verdict ap
 		state.Gather = &app.NodeGatherState{}
 	}
 	state.Gather.Verdict = &verdict
-	if verdict.Status == app.GatherUnavailable && len(state.OutcomeRefs) == 0 {
+	if node.Repeat != nil && state.Iteration != nil {
+		// A repeated node judges each item; the verdict ends the item, not
+		// the node. An item without evidence fails without a retry.
+		status, reason := app.AssessmentComplete, "gather_"+string(verdict.Status)
+		if verdict.Status == app.GatherUnavailable && !gatherFloorMet(node, state) {
+			status = app.AssessmentBlocked
+			if item, ok := currentWorkflowIterationItem(state); ok {
+				state.Iteration.Items[state.Iteration.Current].Attempts = max(item.Attempts, workflowRepeatMaxRetries(*node.Repeat))
+			}
+		}
+		_, err := advanceWorkflowNodeIteration(run, node, state, app.NodeAssessment{NodeID: nodeID, Status: status, ReasonCode: reason})
+		return err
+	}
+	if verdict.Status == app.GatherUnavailable && !gatherFloorMet(node, state) {
 		state.Status = app.WorkflowNodeBlocked
 		run.Workflow.Nodes[nodeID] = state
 		run.Workflow.Status = app.WorkflowStatusBlocked
@@ -477,7 +612,11 @@ func gatherLedgerDuplicate(ledger *app.GatherLedger, fingerprint string) (app.Ga
 // recordGatherLedger appends executed calls to the run ledger and counts
 // them against their gathering node. A non-read call advances the
 // generation, so later reads are no longer duplicates of earlier ones.
-func recordGatherLedger(state *app.WorkflowState, calls []app.ToolCall, definitions func(string) (app.ToolDefinition, bool)) bool {
+//
+// Only calls the loop chose count against the caps; a Profile's direct
+// calls, such as continuation reads inside a round, are recorded but not
+// counted.
+func recordGatherLedger(state *app.WorkflowState, calls []app.ToolCall, definitions func(string) (app.ToolDefinition, bool), count bool) bool {
 	if state == nil || (state.Ledger == nil && !workflowPlanGathers(state.Plan)) {
 		return false
 	}
@@ -506,7 +645,7 @@ func recordGatherLedger(state *app.WorkflowState, calls []app.ToolCall, definiti
 		if !ok || node.Gather == nil || !containsString(node.Gather.Capabilities, call.Capability) {
 			continue
 		}
-		if !call.Status.Failed() && call.Status != app.ToolCallStatusCompleted {
+		if !count || !call.Status.Failed() && call.Status != app.ToolCallStatusCompleted {
 			continue
 		}
 		nodeState := state.Nodes[call.WorkflowNodeID]
@@ -570,25 +709,55 @@ func normalizeGatherMissing(items []string) []string {
 
 // workflowGatherEvidence is Runtime's account of every gathering node's
 // verdict. Final synthesis receives it so the answer states what was not
-// obtained.
+// obtained. When every verdict is sufficient there is nothing to state, and
+// the synthesis prompt stays as it was without the loop.
 func workflowGatherEvidence(state *app.WorkflowState) string {
 	if state == nil {
 		return ""
 	}
 	lines := []string{}
+	incomplete := false
 	for _, node := range state.Plan.Nodes {
-		nodeState := state.Nodes[node.ID]
-		if node.Gather == nil || nodeState.Gather == nil || nodeState.Gather.Verdict == nil {
-			continue
+		for _, entry := range workflowGatherVerdicts(node, state.Nodes[node.ID]) {
+			verdict := entry.Verdict
+			line := fmt.Sprintf("runtime_coverage node=%s gather_status=%s gather_reason=%s calls=%d", node.ID, verdict.Status, verdict.Reason, entry.Calls)
+			if entry.Item != "" {
+				line = fmt.Sprintf("runtime_coverage node=%s item=%s gather_status=%s gather_reason=%s calls=%d", node.ID, entry.Item, verdict.Status, verdict.Reason, entry.Calls)
+			}
+			if len(verdict.Missing) > 0 {
+				line += " missing=" + strings.Join(verdict.Missing, " | ")
+			}
+			lines = append(lines, line)
+			incomplete = incomplete || verdict.Status != app.GatherSufficient
 		}
-		verdict := nodeState.Gather.Verdict
-		line := fmt.Sprintf("runtime_coverage node=%s gather_status=%s gather_reason=%s calls=%d", node.ID, verdict.Status, verdict.Reason, gatherNodeCalls(nodeState))
-		if len(verdict.Missing) > 0 {
-			line += " missing=" + strings.Join(verdict.Missing, " | ")
-		}
-		lines = append(lines, line)
+	}
+	if !incomplete {
+		return ""
 	}
 	return strings.Join(lines, "\n")
+}
+
+// workflowGatherVerdicts lists a node's verdicts: those of earlier repeated
+// items, then the current one.
+func workflowGatherVerdicts(node app.WorkflowNode, nodeState app.WorkflowNodeState) []app.GatherItemVerdict {
+	if node.Gather == nil || nodeState.Gather == nil {
+		return nil
+	}
+	out := append([]app.GatherItemVerdict(nil), nodeState.Gather.Past...)
+	if verdict := nodeState.Gather.Verdict; verdict != nil {
+		out = append(out, app.GatherItemVerdict{Calls: gatherNodeCalls(nodeState), Verdict: *verdict})
+	}
+	return out
+}
+
+// appendWorkflowGatherGap closes a rendered answer with the gap statement
+// once.
+func appendWorkflowGatherGap(summary, gap string) string {
+	gap = strings.TrimSpace(gap)
+	if gap == "" || strings.Contains(summary, gap) {
+		return summary
+	}
+	return strings.TrimSpace(strings.TrimSpace(summary) + "\n\n" + gap)
 }
 
 // workflowGatherGapStatement is the fixed closing sentence for a Profile
@@ -600,17 +769,15 @@ func workflowGatherGapStatement(state *app.WorkflowState, chinese bool) string {
 	missing := []string{}
 	incomplete, limited := false, false
 	for _, node := range state.Plan.Nodes {
-		nodeState := state.Nodes[node.ID]
-		if node.Gather == nil || nodeState.Gather == nil || nodeState.Gather.Verdict == nil {
-			continue
+		for _, entry := range workflowGatherVerdicts(node, state.Nodes[node.ID]) {
+			verdict := entry.Verdict
+			if verdict.Status == app.GatherSufficient {
+				continue
+			}
+			incomplete = true
+			missing = append(missing, verdict.Missing...)
+			limited = limited || verdict.Reason == app.GatherReasonExhausted || verdict.Reason == app.GatherReasonDuplicates
 		}
-		verdict := nodeState.Gather.Verdict
-		if verdict.Status == app.GatherSufficient {
-			continue
-		}
-		incomplete = true
-		missing = append(missing, verdict.Missing...)
-		limited = limited || verdict.Reason == app.GatherReasonExhausted || verdict.Reason == app.GatherReasonDuplicates
 	}
 	if !incomplete {
 		return ""

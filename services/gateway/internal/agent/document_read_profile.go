@@ -20,7 +20,7 @@ const (
 type documentReadProfile struct{}
 
 func (documentReadProfile) ID() app.WorkflowID           { return app.WorkflowDocumentRead }
-func (documentReadProfile) Revision() int                { return 12 }
+func (documentReadProfile) Revision() int                { return 13 }
 func (documentReadProfile) Capability() app.CapabilityID { return app.CapabilityDocumentRead }
 func (documentReadProfile) RoutingSemantics() workflowRoutingSemantics {
 	return documentReadRoutingSemantics()
@@ -34,11 +34,18 @@ func (documentReadProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssess
 }
 
 func (p documentReadProfile) Resolve(route app.RouteDecision, turnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	return p.ResolveRevision(route, turnID, p.Revision())
+}
+
+// ResolveRevision resolves the plan of one revision; revisions before 13
+// keep their nodes without the gathering loop.
+func (p documentReadProfile) ResolveRevision(route app.RouteDecision, turnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	intent, plan, err := (documentReadProfileV5{}).Resolve(route, turnID)
 	if err != nil {
 		return intent, plan, err
 	}
-	plan.ProfileRevision = p.Revision()
+	plan.ProfileRevision = revision
+	gathers := revision >= 13
 	if len(route.Slots.TargetRefs) > 1 {
 		// Revision 12: several files are read one after another by the same
 		// format-direct read node, each with its own path and format.
@@ -48,12 +55,115 @@ func (p documentReadProfile) Resolve(route app.RouteDecision, turnID string) (ap
 			MaxItems: documentReadMaxTargets, ItemFacts: []string{"document_format", "document_id"},
 			ScopeQualifiers: map[string]string{app.CapabilityQualifierFormat: "document_format"},
 		}
+		if gathers {
+			documentRetrievalGather(&plan.Nodes[1])
+		}
 		return intent, plan, nil
 	}
 	if route.Facts["document_format"] != app.DocumentFormatImage {
 		plan.Nodes[1] = documentScopedReadNode()
+		if gathers {
+			documentScopedReadGather(&plan.Nodes[1])
+		}
+		return intent, plan, nil
+	}
+	if gathers {
+		documentRetrievalGather(&plan.Nodes[1])
 	}
 	return intent, plan, nil
+}
+
+// Revision 13 (docs/evidence-gathering-loop-design.md, G1): document reads
+// gather in rounds. A round is one declared scope read to its end, or one
+// retrieval range read; between rounds the model judges whether the request
+// is answered or declares another round. A completed whole-document round,
+// or a direct read of a whole file, ends the loop structurally.
+const (
+	documentGatherMaxActions  = 8
+	documentSearchActionBytes = 4000
+	// documentRetrievalRoundActivations bounds the retrieval stage's query
+	// transitions; the frozen caps bound the calls themselves.
+	documentRetrievalRoundActivations = 3 * app.GatherMaxActionsCeiling
+)
+
+func documentGatherBase() *app.NodeGather {
+	return &app.NodeGather{
+		Judge: app.GatherJudgeModel,
+		Capabilities: []string{
+			app.ToolCapabilityDocumentSearch, app.ToolCapabilityDocumentReadRange, app.ToolCapabilityDocumentSummarize,
+		},
+		Floor: []app.GatherFloor{{
+			RefKind: documentRangeResourceKind, Min: 1, Capability: app.ToolCapabilityDocumentReadRange,
+			Alternatives: []string{app.ToolCapabilityDocumentSummarize},
+		}},
+		ActionBytes: map[string]int{app.ToolCapabilityDocumentSearch: documentSearchActionBytes},
+		MaxActions:  documentGatherMaxActions,
+		OnExhausted: app.GatherExhaustedPartial,
+	}
+}
+
+func documentScopedReadGather(node *app.WorkflowNode) {
+	gather := documentGatherBase()
+	gather.Round = &app.GatherRound{Stage: documentScopeStage, Scope: documentRetrievalScope()}
+	node.Gather = gather
+}
+
+func documentRetrievalGather(node *app.WorkflowNode) {
+	gather := documentGatherBase()
+	gather.Round = &app.GatherRound{Stage: documentRetrievalStage, Scope: documentRetrievalScope()}
+	node.Gather = gather
+	for index := range node.Transitions {
+		if node.Transitions[index].ID == "retrieval_query" {
+			node.Transitions[index].MaxActivations = documentRetrievalRoundActivations
+		}
+	}
+}
+
+// documentReadGathers reports a revision 13 plan.
+func documentReadGathers(state *app.WorkflowState) bool {
+	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Plan.ProfileRevision >= 13
+}
+
+// GatherRoundSufficient ends the loop when a round proves the request read
+// structurally: a direct read of a whole file, or a completed whole-document
+// scope. Otherwise the scoped read archives the round, so the next round
+// declares its own task mode and range.
+func (documentReadProfile) GatherRoundSufficient(state *app.WorkflowState, outcome app.ToolOutcome) bool {
+	if !documentReadGathers(state) {
+		return true
+	}
+	if !isScopedDocumentRead(state) {
+		return state.Nodes[outcome.NodeID].Stage == documentReadStage
+	}
+	facts := state.Route.Facts
+	if facts[documentReadFactPrefix+"scope_extent"] == "whole_document" {
+		return true
+	}
+	archiveDocumentReadRound(state)
+	return false
+}
+
+// documentReadRoundKeys are the facts one scoped round declares.
+var documentReadRoundKeys = []string{"task_mode", "scope_reason", "scope_extent", "scope_selector", "scope_selection_call_id", "coverage", "scope_status", "next_cursor", "selection_failures"}
+
+func archiveDocumentReadRound(state *app.WorkflowState) {
+	facts := state.Route.Facts
+	round := map[string]any{}
+	for _, key := range documentReadRoundKeys {
+		value := facts[documentReadFactPrefix+key]
+		var decoded any
+		if (key == "scope_selector" || key == "coverage") && json.Unmarshal([]byte(value), &decoded) == nil {
+			round[key] = decoded
+		} else if value != "" && key != "next_cursor" && key != "selection_failures" {
+			round[key] = value
+		}
+		delete(facts, documentReadFactPrefix+key)
+	}
+	var rounds []map[string]any
+	_ = json.Unmarshal([]byte(facts[documentReadFactPrefix+"rounds"]), &rounds)
+	rounds = append(rounds, round)
+	raw, _ := json.Marshal(rounds)
+	facts[documentReadFactPrefix+"rounds"] = string(raw)
 }
 
 const documentReadMaxTargets = 8
@@ -113,7 +223,11 @@ func (documentReadProfile) StageContext(state *app.WorkflowState) workflowStageC
 	if isMultiDocumentRead(state) || state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
 		return (documentReadProfileV5{}).StageContext(state)
 	}
-	stage := workflowStageContextForState(state, "inspect", "workspace", "workspace", "", documentScopedReadInstruction)
+	instruction := documentScopedReadInstruction
+	if documentReadGathers(state) {
+		instruction = documentScopedReadRoundInstruction
+	}
+	stage := workflowStageContextForState(state, "inspect", "workspace", "workspace", "", instruction)
 	if state != nil && state.Plan.ProfileRevision >= 7 {
 		stage.Reason += "\nAt the content read, declare scope_extent from the USER REQUEST: whole_document for the entire source/all records, selected_range for named sections/pages/targeted facts. Searching throughout the document does NOT make the requested reading scope whole_document. A partial outline or a search result must never narrow a whole-document request. With whole_document, omit node_ids and chunk_ids: runtime uses all=true and traverses all continuation batches."
 		stage.Reason += "\nRevision 7: whole_summary means synthesizing or summarizing a source; exhaustive means enumerating individual records or items. For a whole-source summary call document.summarize, or read_range with all=true; never enumerate hundreds of IDs from an outline. node_ids and chunk_ids accept at most 64 exact copied IDs. Runtime expands selected heading node_ids to all descendant body nodes, including nested subsections. Select the actual section heading for a complete section or list, not only matching search hits. For worksheets, select the sheet container node rather than copying many cell IDs; all=true is appropriate when all sheets are requested. If a selector fails, correct it using the actual outline or search IDs, never guessed or shortened IDs. Choose page_start/page_end directly when the request names pages or slides. For a targeted fact, search for the requested fact, its qualifications and exceptions before selecting the scope; headings are navigation, never factual answers. When the request requires every item in a named section, read that section's full body. Do not infer missing content from selected nodes or top-k results."
@@ -156,6 +270,18 @@ const documentScopedReadInstruction = "Document structure-first reading, revisio
 	"Use document.outline continuation to discover more node metadata when needed. Runtime owns source hashes, generation and continuation cursors. " +
 	"Once chosen, task_mode and the required range are frozen; continuation reads advance that same scope. read_complete describes only the selected range. " +
 	"Never claim whole-document coverage from a selected passage, or completion when remaining ranges or unrecognized pages exist. Budget exhaustion leaves an explicit partial result."
+
+// documentScopedReadRoundInstruction replaces the revision 6 text in
+// revision 13: the scope is frozen per reading round, not per run.
+const documentScopedReadRoundInstruction = "Document structure-first reading in rounds, revision 13. The structure is discovered for every document size; do not infer that a short file was read. " +
+	"A reading round declares task_mode from targeted, exhaustive, whole_summary, comparison, calculation by the user's actual objective, with scope_reason explaining the required source scope, and reads that scope to its end. This is your semantic decision, not a keyword rule. " +
+	"For targeted questions, search only to locate evidence, then read the required node_ids or typed ranges with their dependencies. A search miss cannot prove absence. " +
+	"For exhaustive extraction, comparison or calculation, select all required nodes/sides/dataset in one declared range selector (node_ids, a typed range, or all=true), then traverse every continuation; do not treat top-k hits as exhaustive. " +
+	"For whole_summary use document.summarize; a bounded read_range with all=true is also valid for a short whole-source task. " +
+	"A comparison must include each side; calculations must retain source units and typed values, deduplicate overlap, and never invent recalculation. " +
+	"Use document.outline continuation to discover more node metadata when needed. Runtime owns source hashes, generation and continuation cursors. " +
+	"Within a round task_mode and the selected range are frozen and continuation reads advance that same scope; each round declares its own task_mode and range. Earlier rounds are listed under rounds in the runtime document scope state, and their read text is in the observations. read_complete describes only the selected range. " +
+	"Never claim whole-document coverage from a selected passage, or completion when remaining ranges or unrecognized pages exist."
 
 func isScopedDocumentRead(state *app.WorkflowState) bool {
 	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Plan.ProfileRevision >= 6 && state.Route.Facts["document_format"] != app.DocumentFormatImage &&

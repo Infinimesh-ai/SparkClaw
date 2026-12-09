@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-12-09.v38"
+	DefaultCatalogRevision = "2026-12-09.v39"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -185,7 +185,7 @@ func DefaultCatalog() (Catalog, error) {
 		leaf("ai_chat.gemini", "ai_chat", "Export one existing gemini conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		leaf("ai_chat.grok", "ai_chat", "Export one existing grok conversation through RevivalStack and save original JSON into workspace. Do not send prompts or generate summaries.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"url"}, RequireTarget: true}),
 		branch("document", string(RootID), "Read one or several, or edit one, explicitly identified governed documents."),
-		leafRevision(string(app.CapabilityDocumentRead), "document", "Read one explicitly identified governed file, including an attached image, photo, or screenshot, through its structure and task-scoped ranges, with explicit coverage and optional OCR; several identified files (up to eight) are read one after another.", 12, RouteContract{
+		leafRevision(string(app.CapabilityDocumentRead), "document", "Read one explicitly identified governed file, including an attached image, photo, or screenshot, through its structure and task-scoped ranges, with explicit coverage and optional OCR; several identified files (up to eight) are read one after another.", 13, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationRead}, TargetKinds: []string{"workspace_path"}, RequireQuery: true, RequireTarget: true, RequiredFacts: []string{"path"}, MaxTargets: 8,
 		}),
 		leafRevision(string(app.CapabilityDocumentEdit), "document", "Edit a copy of one explicitly identified governed document.", 7, RouteContract{

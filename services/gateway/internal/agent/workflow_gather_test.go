@@ -261,8 +261,11 @@ func TestGatherLoopExhaustedCapsFinalizeAsPartialWithGapStatement(t *testing.T) 
 	if run.Workflow.Status != app.WorkflowStatusSucceeded || verdict == nil || verdict.Status != app.GatherPartial || verdict.Reason != app.GatherReasonExhausted {
 		t.Fatalf("exhausted caps must keep the evidence and finalize as partial: workflow=%s verdict=%#v", run.Workflow.Status, verdict)
 	}
-	if !strings.Contains(execution.FinalAnswer, "以上结果不完整：已达到本次取证上限") {
-		t.Fatalf("typed finalization lost the gap statement: %q", execution.FinalAnswer)
+	if !strings.Contains(execution.GatherGap, "以上结果不完整：已达到本次取证上限") || strings.Contains(execution.FinalAnswer, "以上结果不完整") {
+		t.Fatalf("typed finalization must carry the gap statement apart from the answer: answer=%q gap=%q", execution.FinalAnswer, execution.GatherGap)
+	}
+	if got := appendWorkflowGatherGap("渲染结果", execution.GatherGap); got != "渲染结果\n\n"+execution.GatherGap || appendWorkflowGatherGap(got, execution.GatherGap) != got {
+		t.Fatalf("gap statement was not appended once after the rendered answer: %q", got)
 	}
 }
 
@@ -328,6 +331,18 @@ func TestValidateNodeGatherRules(t *testing.T) {
 		"unknown judge":       func(n *app.WorkflowNode) { n.Gather.Judge = "vote" },
 		"unknown exhaustion":  func(n *app.WorkflowNode) { n.Gather.OnExhausted = "retry" },
 		"completion":          func(n *app.WorkflowNode) { n.Goal.Completion = app.CompletionModelAnswer },
+		"floor alternative":   func(n *app.WorkflowNode) { n.Gather.Floor[0].Alternatives = []string{"other"} },
+		"round without stage": func(n *app.WorkflowNode) {
+			n.Gather.Round = &app.GatherRound{Scope: n.InitialScope}
+		},
+		"round with structural judge": func(n *app.WorkflowNode) {
+			n.Gather.Judge = app.GatherJudgeStructural
+			n.Gather.Round = &app.GatherRound{Stage: "s", Scope: n.InitialScope}
+		},
+		"round with frozen first": func(n *app.WorkflowNode) {
+			n.Gather.FrozenFirst = true
+			n.Gather.Round = &app.GatherRound{Stage: "s", Scope: n.InitialScope}
+		},
 	}
 	for name, mutate := range cases {
 		node := base()
@@ -340,6 +355,77 @@ func TestValidateNodeGatherRules(t *testing.T) {
 	structural.Gather.Judge, structural.Gather.Floor = app.GatherJudgeStructural, nil
 	if err := validateNodeGather(structural); err != nil {
 		t.Fatalf("a structural judge needs no floor: %v", err)
+	}
+	// A capability reached only through a transition or the round scope is
+	// inside the loop.
+	later := base()
+	later.InitialScope = app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: "outline"}}}
+	later.Transitions = []app.ScopeTransition{{ID: "t", Replace: &app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: "c"}}}, MaxActivations: 1}}
+	later.Gather.Round = &app.GatherRound{Stage: "s", Scope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: "c"}}}}
+	if err := validateNodeGather(later); err != nil {
+		t.Fatalf("a capability of a later scope should be accepted: %v", err)
+	}
+}
+
+func TestGatherRoundAssessmentReturnsToTheJudge(t *testing.T) {
+	scope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: "c"}}}
+	node := app.WorkflowNode{ID: "n", InitialStage: "first", Gather: &app.NodeGather{Judge: app.GatherJudgeModel, Round: &app.GatherRound{Stage: "round", Scope: scope}}}
+	state := &app.WorkflowState{Plan: app.WorkflowPlan{Nodes: []app.WorkflowNode{node}}}
+	outcome := app.ToolOutcome{ID: "o", NodeID: "n"}
+	inside := gatherAssessment(nil, state, outcome, app.NodeAssessment{Status: app.AssessmentNeedsMoreEvidence, ReasonCode: "profile_transition"})
+	if inside.ReasonCode != "profile_transition" {
+		t.Fatalf("inside a round the Profile's transitions apply: %#v", inside)
+	}
+	end := gatherAssessment(nil, state, outcome, app.NodeAssessment{Status: app.AssessmentComplete, ReasonCode: "read"})
+	if end.Status != app.AssessmentNeedsMoreEvidence || end.ReasonCode != gatherRoundCompleteReason {
+		t.Fatalf("a round's completion should return to the judge: %#v", end)
+	}
+	if proved := gatherAssessment(roundSufficientProfile{}, state, outcome, app.NodeAssessment{Status: app.AssessmentComplete}); proved.Status != app.AssessmentComplete {
+		t.Fatalf("a round the Profile proves sufficient ends the node: %#v", proved)
+	}
+	nodeState := app.WorkflowNodeState{Stage: "deeper", CurrentScope: app.CapabilityScope{}}
+	applyGatherRoundComplete(node, &nodeState)
+	if nodeState.Stage != "round" || len(nodeState.CurrentScope.Requirements) != 1 || nodeState.Gather.Rounds != 1 || nodeState.ScopeRevision != 1 {
+		t.Fatalf("the next round should start at the round stage: %#v", nodeState)
+	}
+}
+
+type roundSufficientProfile struct{ workflowProfile }
+
+func (roundSufficientProfile) GatherRoundSufficient(*app.WorkflowState, app.ToolOutcome) bool {
+	return true
+}
+
+func TestRepeatedGatherNodeJudgesEachItem(t *testing.T) {
+	node := app.WorkflowNode{ID: "n", InitialStage: "read", MaxAttempts: 4,
+		Repeat: &app.NodeRepeat{Source: app.NodeRepeatRouteTargets, Capability: "c", Argument: "path", MaxItems: 4},
+		Gather: &app.NodeGather{Judge: app.GatherJudgeModel, Capabilities: []string{"c"}, Floor: []app.GatherFloor{{RefKind: "r", Min: 1, Capability: "c"}}, Caps: map[string]int{"c": 2}, OnExhausted: app.GatherExhaustedPartial}}
+	plan := app.WorkflowPlan{Nodes: []app.WorkflowNode{node}}
+	run := app.AgentRun{Workflow: &app.WorkflowState{Plan: plan, PlanDigest: workflowPlanDigest(plan), Status: app.WorkflowStatusRunning, ActiveNodeIDs: []app.WorkflowNodeID{"n"},
+		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{"n": {Status: app.WorkflowNodeActive, Stage: "read",
+			OutcomeRefs: []app.ResourceRef{{Kind: "r", Ref: "a"}},
+			Gather:      &app.NodeGatherState{Calls: map[string]int{"c": 2}},
+			Iteration:   &app.NodeIterationState{Items: []app.IterationItem{{Value: "a", Status: app.IterationItemPending}, {Value: "b", Status: app.IterationItemPending}}}}}}}
+	if err := completeGatherNode(&run, "n", app.GatherVerdict{Status: app.GatherPartial, Missing: []string{"page 3"}, Reason: app.GatherReasonJudged}); err != nil {
+		t.Fatal(err)
+	}
+	state := run.Workflow.Nodes["n"]
+	if state.Status != app.WorkflowNodeActive || state.Iteration.Current != 1 || state.Iteration.Items[0].Status != app.IterationItemSucceeded {
+		t.Fatalf("a verdict should end the item, not the node: %#v", state)
+	}
+	if len(state.Gather.Past) != 1 || state.Gather.Past[0].Item != "a" || state.Gather.Past[0].Calls != 2 || state.Gather.Calls != nil || state.Gather.Verdict != nil {
+		t.Fatalf("the next item should gather under fresh caps: %#v", state.Gather)
+	}
+	// The second item has no evidence: unavailable fails it without a retry.
+	if err := completeGatherNode(&run, "n", app.GatherVerdict{Status: app.GatherUnavailable, Reason: app.GatherReasonJudged}); err != nil {
+		t.Fatal(err)
+	}
+	state = run.Workflow.Nodes["n"]
+	if state.Iteration.Items[1].Status != app.IterationItemFailed || state.Status != app.WorkflowNodeSucceeded || run.Workflow.Status != app.WorkflowStatusSucceeded {
+		t.Fatalf("an item without evidence should fail while the node keeps the other: %#v", state)
+	}
+	if gap := workflowGatherGapStatement(run.Workflow, false); !strings.Contains(gap, "page 3") {
+		t.Fatalf("an earlier item's gap should reach the closing statement: %q", gap)
 	}
 }
 
@@ -358,8 +444,22 @@ func TestFreezeWorkflowGatherCapsDerivesFromCapacity(t *testing.T) {
 	if caps["fixed"] != 5 || caps["envelope"] != 12 || frozen.Nodes[0].MaxAttempts != 17 {
 		t.Fatalf("caps were not derived from the window: %#v attempts=%d", caps, frozen.Nodes[0].MaxAttempts)
 	}
-	if frozen.Budget == nil || frozen.Budget.MaxToolCalls != 17 || frozen.Budget.MaxStages != 17+gatherJudgeSteps {
-		t.Fatalf("plan budget was not sized for the derived calls: %#v", frozen.Budget)
+	if frozen.Budget != nil {
+		t.Fatalf("a plan within the default stage cap keeps Runtime's budget: %#v", frozen.Budget)
+	}
+	// Stages beyond the default raise the stage cap, never the operator's
+	// tool-call budget; a repeated node sizes it per item.
+	wide := plan(40000)
+	wide.Nodes[0].Transitions = []app.ScopeTransition{{ID: "t", MaxActivations: 20}}
+	freezeWorkflowGatherCaps(&wide, large)
+	if wide.Budget == nil || wide.Budget.MaxToolCalls != 0 || wide.Budget.MaxStages != 17+gatherJudgeSteps+20 {
+		t.Fatalf("plan stage cap was not sized for the derived calls: %#v", wide.Budget)
+	}
+	repeated := plan(40000)
+	repeated.Nodes[0].Repeat = &app.NodeRepeat{MaxItems: 8}
+	freezeWorkflowGatherCaps(&repeated, large)
+	if repeated.Budget == nil || repeated.Budget.MaxStages != maxWorkflowStageCap {
+		t.Fatalf("a repeated gathering node must size its stages per item: %#v", repeated.Budget)
 	}
 	small := plan(40000)
 	freezeWorkflowGatherCaps(&small, workflowCapacity{})
@@ -427,26 +527,26 @@ func TestGatherLedgerDeduplicationAndGenerations(t *testing.T) {
 	if fingerprint != gatherFingerprint("lookup", map[string]any{"query": "alpha", "reason": "again", "browser_mode": "visible"}) {
 		t.Fatal("Runtime-owned arguments and whitespace must not change the fingerprint")
 	}
-	recordGatherLedger(state, []app.ToolCall{read("call_1", app.ToolCallStatusFailed)}, definitions)
+	recordGatherLedger(state, []app.ToolCall{read("call_1", app.ToolCallStatusFailed)}, definitions, true)
 	if _, duplicate := gatherLedgerDuplicate(state.Ledger, fingerprint); duplicate {
 		t.Fatal("a failed call may be retried once")
 	}
-	recordGatherLedger(state, []app.ToolCall{read("call_2", app.ToolCallStatusFailed)}, definitions)
+	recordGatherLedger(state, []app.ToolCall{read("call_2", app.ToolCallStatusFailed)}, definitions, true)
 	if original, duplicate := gatherLedgerDuplicate(state.Ledger, fingerprint); !duplicate || original.CallID != "call_2" {
 		t.Fatal("a failed call retried once must then be a duplicate")
 	}
-	recordGatherLedger(state, []app.ToolCall{{ID: "call_3", Tool: "write", Status: app.ToolCallStatusCompleted}}, definitions)
+	recordGatherLedger(state, []app.ToolCall{{ID: "call_3", Tool: "write", Status: app.ToolCallStatusCompleted}}, definitions, true)
 	if state.Ledger.Generation != 1 {
 		t.Fatalf("a non-read call must advance the generation: %d", state.Ledger.Generation)
 	}
 	if _, duplicate := gatherLedgerDuplicate(state.Ledger, fingerprint); duplicate {
 		t.Fatal("entries of an earlier generation must not match")
 	}
-	recordGatherLedger(state, []app.ToolCall{read("call_4", app.ToolCallStatusCompleted)}, definitions)
+	recordGatherLedger(state, []app.ToolCall{read("call_4", app.ToolCallStatusCompleted)}, definitions, true)
 	if original, duplicate := gatherLedgerDuplicate(state.Ledger, fingerprint); !duplicate || original.CallID != "call_4" {
 		t.Fatal("a completed read in the same generation must be a duplicate")
 	}
-	recordGatherLedger(state, []app.ToolCall{read("call_4", app.ToolCallStatusCompleted)}, definitions)
+	recordGatherLedger(state, []app.ToolCall{read("call_4", app.ToolCallStatusCompleted)}, definitions, true)
 	if len(state.Ledger.Entries) != 4 || state.Nodes["n"].Gather.Calls["c"] != 3 {
 		t.Fatalf("ledger must record each call once and count gathering calls: %#v %#v", state.Ledger.Entries, state.Nodes["n"].Gather)
 	}
@@ -455,7 +555,7 @@ func TestGatherLedgerDeduplicationAndGenerations(t *testing.T) {
 		t.Fatal("only idempotent non-volatile reads are deduplicated")
 	}
 	plain := &app.WorkflowState{Plan: app.WorkflowPlan{Nodes: []app.WorkflowNode{{ID: "n"}}}}
-	if recordGatherLedger(plain, []app.ToolCall{read("call_5", app.ToolCallStatusCompleted)}, definitions) || plain.Ledger != nil {
+	if recordGatherLedger(plain, []app.ToolCall{read("call_5", app.ToolCallStatusCompleted)}, definitions, true) || plain.Ledger != nil {
 		t.Fatal("a plan without gathering nodes must not gain a ledger")
 	}
 }

@@ -535,7 +535,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				latest.fail(workflowFailureStateInvalid, err)
 				latest.Halted = true
 				break
-			} else if finalized {
+			} else if finalized && (run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked) {
 				// The gathered evidence is kept: the run finalizes as partial.
 				break
 			}
@@ -561,6 +561,11 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		allObservations = r.compactWorkflowObservationsIfNeeded(ctx, sessionID, run.ID, allObservations, runBudget)
 		stageResult := workflowExecutionResult{}
 		gatherNode, gatherState, gathering := activeModelGatherNode(run.Workflow)
+		if gathering && workflowStageRunsDirectly(profile, run.Workflow) {
+			// A Profile's direct stage inside a round, such as a continuation
+			// read, runs as before; the judge comes at the round's end.
+			gathering = false
+		}
 		if gathering && len(gatherRemainingCapabilities(gatherNode, gatherState)) == 0 {
 			// Every frozen cap is used up: the verdict comes from the
 			// exhaustion rule, not another model step.
@@ -598,6 +603,12 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				NodeID: gatherNode.ID, FloorMet: gatherFloorMet(gatherNode, gatherState), OnExhausted: gatherNode.Gather.OnExhausted,
 				Floor: gatherStageFloor(gatherNode, r.tools.Definitions()), Exhausted: gatherExhausted,
 			}
+			if gatherState.Gather != nil {
+				stageContext.Gather.Rounds = gatherState.Gather.Rounds
+			}
+			if checker, ok := profile.(workflowGatherCallProfile); ok {
+				stageContext.Gather.Check = checker.GatherCallCheck
+			}
 			stageContext.FinalizedByModel = true
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
 		} else if runtimeProfile, ok := profile.(workflowRuntimeStageProfile); ok {
@@ -620,7 +631,8 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		allApprovals = append(allApprovals, stageResult.Approvals...)
 		allObservations = stageResult.Observations
 		latest = stageResult
-		if err := r.recordWorkflowGatherLedger(ctx, run.ID, stageResult.ToolCalls); err != nil {
+		gatherCounted := gathering
+		if err := r.recordWorkflowGatherLedger(ctx, run.ID, stageResult.ToolCalls, gatherCounted); err != nil {
 			latest.fail(workflowFailureStateInvalid, err)
 			latest.Halted = true
 			break
@@ -698,7 +710,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				break
 			}
 			outcome := *stageResult.StageOutcome
-			assessment := gatherAssessment(stored.Workflow, outcome, profile.Assess(stored.Workflow, outcome))
+			assessment := gatherAssessment(profile, stored.Workflow, outcome, profile.Assess(stored.Workflow, outcome))
 			transitioned, err = applyWorkflowOutcome(&stored, outcome, assessment)
 			if err == nil {
 				_, err = r.saveRun(ctx, stored)
@@ -742,7 +754,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.state_reload_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 				break
 			}
-			assessment := gatherAssessment(storedRun.Workflow, outcome, profile.Assess(storedRun.Workflow, outcome))
+			assessment := gatherAssessment(profile, storedRun.Workflow, outcome, profile.Assess(storedRun.Workflow, outcome))
 			changed, applyErr := applyWorkflowOutcome(&storedRun, outcome, assessment)
 			saved, saveErr := r.saveRun(ctx, storedRun)
 			if saveErr != nil {
@@ -905,9 +917,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			// Iteration items that failed are named, since the outputs alone
 			// cannot show what is missing.
 			latest.FinalAnswer = workflowIterationFailureNotice(storedRun.Workflow, chineseRequest(content))
-			if gap := workflowGatherGapStatement(storedRun.Workflow, chineseRequest(content)); gap != "" {
-				latest.FinalAnswer = strings.TrimSpace(latest.FinalAnswer + "\n\n" + gap)
-			}
+			latest.GatherGap = workflowGatherGapStatement(storedRun.Workflow, chineseRequest(content))
 		}
 	}
 	return latest.withPublicFailureProjection()

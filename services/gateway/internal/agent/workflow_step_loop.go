@@ -39,6 +39,10 @@ type workflowExecutionResult struct {
 	FailureDiagnostic   string
 	// GatherVerdict ends a gathering stage; Runtime applies it to the node.
 	GatherVerdict *app.GatherVerdict
+	// GatherGap is the closing gap statement of a typed-adapter answer. It is
+	// appended after the grounded rendering, so it never replaces the
+	// rendered evidence.
+	GatherGap string
 }
 
 type workflowObservation struct {
@@ -516,6 +520,27 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			continue
 		}
 		plan = preparedPlan
+		if stageContext.Gather != nil && !supportCall && stageContext.Gather.Check != nil {
+			// A Profile may rewrite a gathering call's arguments or reject
+			// it with an observation the model can act on.
+			args, rejection := stageContext.Gather.Check(run.Workflow, plan.Name, plan.Args)
+			if rejection != "" {
+				verdict, rejectErr := r.countGatherRejection(ctx, &run, stageContext, "workflow_gather.call_rejected", "Rejected a gathering call the Profile does not admit", map[string]any{"tool": plan.Name, "reason": rejection})
+				if rejectErr != nil {
+					result.fail(workflowFailureStateInvalid, rejectErr)
+					return result
+				}
+				noProgressActions++
+				result.Observations = append(result.Observations, workflowObservation{Text: rejection})
+				if verdict != nil {
+					result.GatherVerdict = verdict
+					result.Completed = true
+					return result
+				}
+				continue
+			}
+			plan.Args = args
+		}
 		if stageContext.Gather != nil && !supportCall {
 			duplicate, observation, verdict, dupErr := r.rejectGatherDuplicate(ctx, &run, stageContext, plan)
 			if dupErr != nil {
@@ -690,6 +715,24 @@ func (r Runtime) rejectGatherDuplicate(ctx context.Context, run *app.AgentRun, s
 	if !duplicate {
 		return false, "", nil, nil
 	}
+	verdict, err := r.countGatherRejection(ctx, run, stageContext, "workflow_gather.duplicate_rejected", "Rejected a repeated identical gathering call", map[string]any{"tool": plan.Name, "original_tool_call_id": original.CallID})
+	if err != nil {
+		return false, "", nil, err
+	}
+	return true, gatherDuplicateObservation(plan.Name, original), verdict, nil
+}
+
+// countGatherRejection counts one rejected gathering call against the node.
+// Rejections consume no budget; after gatherMaxDuplicates the node ends as
+// partial.
+func (r Runtime) countGatherRejection(ctx context.Context, run *app.AgentRun, stageContext workflowStageContext, auditType, summary string, fields map[string]any) (*app.GatherVerdict, error) {
+	stored, ok, err := r.store.GetRun(ctx, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || stored.Workflow == nil {
+		return nil, nil
+	}
 	nodeState := stored.Workflow.Nodes[stageContext.WorkflowNodeID]
 	if nodeState.Gather == nil {
 		nodeState.Gather = &app.NodeGatherState{}
@@ -698,22 +741,18 @@ func (r Runtime) rejectGatherDuplicate(ctx context.Context, run *app.AgentRun, s
 	stored.Workflow.Nodes[stageContext.WorkflowNodeID] = nodeState
 	saved, err := r.saveRun(ctx, stored)
 	if err != nil {
-		return false, "", nil, err
+		return nil, err
 	}
 	*run = saved
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: run.SessionID, RunID: run.ID, Actor: "runtime",
-		Type: "workflow_gather.duplicate_rejected", Summary: "Rejected a repeated identical gathering call",
-		Fields: map[string]any{
-			"node_id": stageContext.WorkflowNodeID, "tool": plan.Name,
-			"original_tool_call_id": original.CallID, "duplicates": nodeState.Gather.Duplicates,
-		},
-	})
-	var verdict *app.GatherVerdict
-	if nodeState.Gather.Duplicates >= gatherMaxDuplicates {
-		verdict = &app.GatherVerdict{Status: app.GatherPartial, Reason: app.GatherReasonDuplicates}
+	auditFields := map[string]any{"node_id": stageContext.WorkflowNodeID, "duplicates": nodeState.Gather.Duplicates}
+	for key, value := range fields {
+		auditFields[key] = value
 	}
-	return true, gatherDuplicateObservation(plan.Name, original), verdict, nil
+	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: auditType, Summary: summary, Fields: auditFields})
+	if nodeState.Gather.Duplicates >= gatherMaxDuplicates {
+		return &app.GatherVerdict{Status: app.GatherPartial, Reason: app.GatherReasonDuplicates}, nil
+	}
+	return nil, nil
 }
 
 func workflowStepModelTask(run app.AgentRun, stageContext workflowStageContext) modelrouter.Task {
@@ -858,6 +897,9 @@ func workflowStepContextBuilderAt(now time.Time, goal string, step int, observat
 	}
 	if stageContext.WorkflowID != "" {
 		sections = append(sections, fixedContextSection("visible_tool_names", 1000, contextChannelUser, "Model-visible tools this workflow stage: "+strings.Join(visibleToolNames(visibleTools), ",")))
+	}
+	if stageContext.Gather != nil && stageContext.Gather.Rounds > 0 {
+		sections = append(sections, fixedContextSection("gather_rounds", 1000, contextChannelUser, fmt.Sprintf("Reading rounds completed in this node: %d. Their read text is in the observations.", stageContext.Gather.Rounds)))
 	}
 	if stageContext.Gather != nil && len(stageContext.Gather.Exhausted) > 0 {
 		sections = append(sections, fixedContextSection("gather_limits", 1000, contextChannelUser, "Call limit reached for this run, no longer callable: "+strings.Join(stageContext.Gather.Exhausted, ",")))

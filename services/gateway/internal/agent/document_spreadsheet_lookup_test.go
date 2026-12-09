@@ -86,7 +86,10 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 		}
 		prompt := body.Messages[len(body.Messages)-1].Content
 		response := person + "的二课学分是6，表中列名为项目获得总分值。"
-		if strings.Contains(prompt, "WORKFLOW_STEP_REQUEST") {
+		if strings.Contains(prompt, "WORKFLOW_STEP_REQUEST") && strings.Contains(prompt, "Reading rounds completed in this node: ") {
+			// Revision 13 judges the evidence after the round is read.
+			response = `{"type":"final","status":"sufficient","missing":[]}`
+		} else if strings.Contains(prompt, "WORKFLOW_STEP_REQUEST") {
 			tool, args := "document.search", map[string]any{"keywords": []string{person}, "task_mode": "targeted", "scope_reason": "Locate the student's record."}
 			if steps.Add(1) > 1 {
 				if !strings.Contains(prompt, parent) || !strings.Contains(prompt, "parent_node_id") {
@@ -125,6 +128,7 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 	if err != nil {
 		t.Fatal(err)
 	}
+	freezeWorkflowGatherCaps(&plan, runtime.profiles.capacity)
 	workflow := newWorkflowState(route, app.ReturnRoute{Mode: app.ReturnToSource}, intent, plan)
 	if err := prepareWorkflowState(profile, workflow); err != nil {
 		t.Fatal(err)

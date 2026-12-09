@@ -145,6 +145,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 			run.Summary = workflowExecution.FinalAnswer
 		}
 		run.Summary = r.applyGroundedSummary(ctx, run.SessionID, run.ID, content, run.Summary, currentToolCalls)
+		run.Summary = appendWorkflowGatherGap(run.Summary, workflowExecution.GatherGap)
 	}
 	if strings.TrimSpace(run.Summary) == "" {
 		run.Summary = "The matched workflow completed after its approved action."

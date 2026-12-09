@@ -31,6 +31,20 @@ type GatherFloor struct {
 	// this evidence. The step contract names its tools, so the model knows
 	// what meets the floor.
 	Capability string `json:"capability"`
+	// Alternatives are other gathering capabilities whose completed call
+	// yields the same evidence, such as a whole-source summary beside a
+	// range read.
+	Alternatives []string `json:"alternatives,omitempty"`
+}
+
+// GatherRound makes a model-judged node gather in rounds. A round is a
+// Profile's own sequence of stages that ends when the Profile assesses it
+// complete; the model judges only between rounds. A round the Profile
+// proves sufficient structurally ends the node without a judgment.
+type GatherRound struct {
+	// Stage and Scope are where the next round starts.
+	Stage string          `json:"stage"`
+	Scope CapabilityScope `json:"scope"`
 }
 
 type NodeGather struct {
@@ -51,6 +65,8 @@ type NodeGather struct {
 	// arguments, without a model step.
 	FrozenFirst bool             `json:"frozen_first,omitempty"`
 	OnExhausted GatherExhaustion `json:"on_exhausted"`
+	// Round is set when the node gathers in rounds.
+	Round *GatherRound `json:"round,omitempty"`
 }
 
 // GatherVerdictStatus is the judge's verdict on the gathered evidence.
@@ -67,6 +83,9 @@ const (
 	GatherReasonJudged     = "judged"
 	GatherReasonExhausted  = "gather_limit_reached"
 	GatherReasonDuplicates = "repeated_calls"
+	// GatherReasonStructural marks a node the Profile's typed result proved
+	// complete without a judgment.
+	GatherReasonStructural = "structural"
 )
 
 type GatherVerdict struct {
@@ -85,6 +104,18 @@ type NodeGatherState struct {
 	Duplicates int            `json:"duplicates,omitempty"`
 	Evidence   map[string]int `json:"evidence,omitempty"`
 	Verdict    *GatherVerdict `json:"verdict,omitempty"`
+	// Rounds counts completed rounds of a round-gathering node.
+	Rounds int `json:"rounds,omitempty"`
+	// Past keeps the verdicts of earlier items of a repeated node; each item
+	// gathers under fresh caps.
+	Past []GatherItemVerdict `json:"past,omitempty"`
+}
+
+// GatherItemVerdict is the verdict one repeated item ended with.
+type GatherItemVerdict struct {
+	Item    string        `json:"item"`
+	Calls   int           `json:"calls"`
+	Verdict GatherVerdict `json:"verdict"`
 }
 
 // GatherEntry is one ledger record.

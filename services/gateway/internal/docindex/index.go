@@ -209,6 +209,33 @@ func (index *Index) outlineNode(id string) (OutlineNode, bool) {
 			return node, true
 		}
 	}
+	return index.outlineNodeByTitle(id)
+}
+
+// outlineNodeByTitle resolves a section given as its heading instead of its
+// ID, which models do with a heading path such as "Chapter 3 > Methods". The
+// whole text or its last path segment must equal exactly one heading.
+func (index *Index) outlineNodeByTitle(text string) (OutlineNode, bool) {
+	candidates := []string{strings.TrimSpace(text)}
+	if at := strings.LastIndexAny(text, ">›/"); at >= 0 {
+		candidates = append(candidates, strings.TrimSpace(text[at+1:]))
+	}
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+		var found OutlineNode
+		matches := 0
+		for _, node := range index.Outline {
+			if strings.TrimSpace(node.Title) == candidate {
+				found = node
+				matches++
+			}
+		}
+		if matches == 1 {
+			return found, true
+		}
+	}
 	return OutlineNode{}, false
 }
 
@@ -306,12 +333,10 @@ func (index *Index) sectionRange(section string) (int, int, error) {
 	if section == "" {
 		return 0, len(index.Chunks), nil
 	}
-	for _, node := range index.Outline {
-		if node.ID == section {
-			return node.ChunkStart, node.ChunkEnd, nil
-		}
+	if node, ok := index.outlineNode(section); ok {
+		return node.ChunkStart, node.ChunkEnd, nil
 	}
-	return 0, 0, fmt.Errorf("section %q is not in this document outline", section)
+	return 0, 0, fmt.Errorf("section %q is not in this document outline; pass the id of an outline node or of a search sections entry", section)
 }
 
 // chunkOrdinal parses the stable "c00012" chunk ID format.

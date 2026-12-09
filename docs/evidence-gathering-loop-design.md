@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/evidence-gathering-loop-design.md)
 
-Status: B1 (Section 11) and G0 (Section 10) implemented in the Gateway on 2026-12-09, not committed or deployed; G1–G4 not started. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
+Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2) implemented and committed locally the same day; G2–G4 in progress. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
 
 ## 1. Goal and Boundaries
 
@@ -276,6 +276,38 @@ G0 is implemented in the Gateway; nothing is committed or deployed yet. No Profi
 - **Tests**: unit tests for validation, cap derivation, schema and parser floor, ledger deduplication, generations and the single retry, the gap statement, the contract's floor line and exhausted tools; end-to-end runs through a test Profile with a dynamic read tool cover several calls until sufficient, unavailable without evidence, duplicate rejection ending partial, exhausted caps as partial with the gap statement, `OnExhausted=block`, the failed-call retry and ledger persistence. The mock model plays a scripted judge (`MOCK_GATHER_SCRIPT`).
 - **Evaluation**: 25 `evidence_gathering` scenarios (the 19 probe cases as gathering stages, plus an unmet floor twice, the step after a duplicate rejection twice, a used-up read cap, and final synthesis after an exhausted budget). On Qwen4 (product capacity profile, 3 seeds): contract acceptance 75/75, judgments 72/75 (96%), no repeated identical call; total latency p50 0.66 s. The first run (77%) exposed two protocol gaps, fixed above: the contract did not name the floor tools, and a capped tool vanished without explanation. Remaining failures: "sufficient" when the file says the phone number is not recorded (2/3), and one more search after every approach had failed (1/3).
 - **Not yet verified**: the 282-case routing corpus on the real model (this phase changes no routing input), and real end-to-end runs, which need a Profile that declares `Gather` (G1).
+
+### 10.2 Implementation Notes (G1, 2026-12-09)
+
+G1 is `document.read` revision 13 (Catalog `2026-12-09.v39`). Plans of revision 12 and earlier resume under their old shape: the legacy wrapper resolves them through `ResolveRevision`, so they gain no gathering node.
+
+- **Rounds** (`app.GatherRound`, `agent/workflow_gather.go`). A node may gather in rounds: a round is the Profile's own sequence of stages, and the model judges only between rounds. When the Profile assesses a round complete, Runtime asks the Profile whether the round already proves sufficiency (`GatherRoundSufficient`). If it does, the node ends with the verdict `sufficient`/`structural` and no model call. Otherwise the node returns to the round's stage and scope (`gather_round_complete`), and the judge sees "Reading rounds completed in this node: N". Direct stages inside a round run without a judge and their calls do not count against the caps.
+- **Single-file scoped read.** A round starts at scope declaration. A round whose extent is `whole_document` ends the node structurally. Otherwise the round's scope facts move into `document_read_rounds` and the next round declares a new scope, so the scope is frozen per round instead of once per run. The search count no longer blocks a revision 13 read. The final manifest lists the rounds.
+- **Retrieval stage** (multi-file and image paths). A round starts at the retrieval stage. Its instruction no longer limits the model to one read or three searches.
+- **Floor and caps.** The floor is one completed `read_range`, or a whole-source `summarize` (`GatherFloor.Alternatives`). Search calls are sized at 4,000 bytes, and each capability is capped at 8.
+- **Several files.** A repeated node judges each file with fresh caps. Earlier files' verdicts stay in `NodeGatherState.Past`, and the coverage lines carry `item=`.
+- **Run budget.** Frozen plans no longer set `MaxToolCalls`; the operator's run configuration stays in charge. `MaxStages` is raised only when a plan needs more than 32 stages, up to 128.
+- **Gap statement** (G0 fix). The gap statement of a typed-adapter answer is carried apart from the answer and appended after grounded rendering. Before, a non-empty fallback replaced the rendered evidence.
+- **`section` versus `chunk_ids`.** Real `document.search` output returns `sections[].id` as outline node ids (such as `n0003`), and the model passed heading titles or paths instead. The index now resolves `section` by a unique exact title: the whole text, or its last segment after `>`, `›` or `/`. The retrieval instruction says `section` takes an id. Scoped reads do not expose `section`; they use `node_ids`.
+- **Evaluation** (2026-11-09 set, 20 questions, same model and configuration as a baseline run of `47628604` the same day):
+
+  | | Baseline (revision 12) | G1 (revision 13) |
+  |---|---|---|
+  | Expected-evidence checks | 19/20 (`crawler_section_order` blocked: remaining scope undetermined) | 20/20 |
+  | Semantic review against the sources | — | 17/20 |
+  | Model calls | 122 | 132 |
+  | Tokens | 624k | 776k (+24%) |
+  | Latency p50 | 15.4 s | 17.7 s |
+
+  The semantic review (a coding agent comparing each answer with the source, as for r9–r10b) rejected three answers. None of the three is a G1 regression, as reruns of each case show:
+
+  - `paper_summary` called the simulated transcript an interview record. This is the same failure class as r10b. Two reruns stated that it is simulated.
+  - `crawler_section_order` renumbered the document's parts. Two reruns did not. The r10b false claim that the document gives no CloakBrowser limits did not recur: the limits are cited at the right paragraphs.
+  - `risk_changed_positions` reported 95 closed and 2 open instead of 94 and 3. r9 had the same error. The case is unstable on this model under both revisions: the baseline also gave 95/2 in one of three runs. The case reads the whole table in both revisions, so G1 changes nothing on its path except the synthesis prompt.
+
+  That prompt difference is now removed. When every verdict is `sufficient`, the coverage lines and their instruction are left out, so a sufficient read synthesizes from the same prompt as before the loop. The criterion of 18/20 is therefore not met by this single run; the failures are run-to-run variance that the baseline shares.
+
+  No case needed a second round. Eight ended after one round with a judged `sufficient`, eight ended structurally (whole-document reads and summaries), and the four PPTX cases stopped before a verdict on the existing native-object limitation, as in the baseline. Two G1 runs (`crawler_tail`, `chapter_before_summary`) failed only the capture check. The gap was in the request-split call before `document.read`: its prompt was identical across runs (847 tokens), the slow responses were cut early, and one rerun ended in a whitespace runaway. Their answers passed.
 
 ## 11. Browser Interaction Merge
 

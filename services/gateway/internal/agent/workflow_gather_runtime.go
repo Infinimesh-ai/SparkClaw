@@ -9,7 +9,7 @@ import (
 // recordWorkflowGatherLedger persists the stage's executed calls in the run
 // ledger. Runs whose plan declares no gathering node and that have no ledger
 // are left untouched.
-func (r Runtime) recordWorkflowGatherLedger(ctx context.Context, runID string, calls []app.ToolCall) error {
+func (r Runtime) recordWorkflowGatherLedger(ctx context.Context, runID string, calls []app.ToolCall, count bool) error {
 	if len(calls) == 0 {
 		return nil
 	}
@@ -17,7 +17,7 @@ func (r Runtime) recordWorkflowGatherLedger(ctx context.Context, runID string, c
 	if err != nil || !ok || stored.Workflow == nil {
 		return err
 	}
-	if !recordGatherLedger(stored.Workflow, calls, r.tools.Definition) {
+	if !recordGatherLedger(stored.Workflow, calls, r.tools.Definition, count) {
 		return nil
 	}
 	_, err = r.saveRun(ctx, stored)
@@ -96,4 +96,14 @@ func gatherFrozenFirstTools(node app.WorkflowNode, visible []app.ToolDefinition)
 		}
 	}
 	return visible
+}
+
+// workflowStageRunsDirectly reports a stage Runtime runs without a model
+// step: a Profile's direct stage or a repeated node's cursor page.
+func workflowStageRunsDirectly(profile workflowProfile, state *app.WorkflowState) bool {
+	if _, ok := workflowIterationDirectArguments(state); ok {
+		return true
+	}
+	directProfile, ok := profile.(workflowDirectStageProfile)
+	return ok && directProfile.DirectStage(state)
 }

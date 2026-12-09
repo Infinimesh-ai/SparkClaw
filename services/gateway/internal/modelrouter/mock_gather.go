@@ -20,7 +20,7 @@ var mockToolCallIDPattern = regexp.MustCompile(`"tool_call_id":"([^"]+)"`)
 func mockGatherStepResponse(user string) string {
 	script := mockInjectedResponse(user, "MOCK_GATHER_SCRIPT:")
 	if script == "" {
-		return `{"type":"final","status":"unavailable","missing":[]}`
+		return mockUnscriptedGatherStep(user)
 	}
 	steps := strings.Split(script, ";")
 	seen := map[string]bool{}
@@ -54,4 +54,21 @@ func mockGatherStepResponse(user string) string {
 		Missing []string `json:"missing"`
 	}{"final", status, missing})
 	return string(out)
+}
+
+// mockUnscriptedGatherStep plays an ordinary judge: once a reading round is
+// complete the evidence is sufficient; otherwise the stage's usual mock
+// action runs, and a mock final answer becomes a verdict.
+func mockUnscriptedGatherStep(user string) string {
+	if strings.Contains(user, "Reading rounds completed in this node: ") {
+		return `{"type":"final","status":"sufficient","missing":[]}`
+	}
+	if injected := mockInjectedResponse(user, "MOCK_STEP_RESPONSE:"); injected != "" {
+		return injected
+	}
+	action := mockWorkflowStepResponse(user)
+	if strings.Contains(action, `"type":"final"`) {
+		return `{"type":"final","status":"unavailable","missing":[]}`
+	}
+	return action
 }

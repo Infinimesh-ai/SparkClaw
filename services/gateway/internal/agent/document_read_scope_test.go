@@ -35,7 +35,7 @@ func TestScopedDocumentReadStartsWithStructureForShortSource(t *testing.T) {
 		t.Fatalf("short document bypassed structure: %v", names)
 	}
 	facts := result.Run.Workflow.Route.Facts
-	if result.Run.Workflow.Plan.ProfileRevision != 12 || result.Run.Workflow.Status != app.WorkflowStatusSucceeded || facts[documentReadFactPrefix+"scope_status"] != "complete" || facts[documentReadFactPrefix+"source_sha256"] == "" || facts[documentReadFactPrefix+"scope_selector"] != `{"all":true}` {
+	if result.Run.Workflow.Plan.ProfileRevision != 13 || result.Run.Workflow.Status != app.WorkflowStatusSucceeded || facts[documentReadFactPrefix+"scope_status"] != "complete" || facts[documentReadFactPrefix+"source_sha256"] == "" || facts[documentReadFactPrefix+"scope_selector"] != `{"all":true}` {
 		t.Fatalf("declared source scope missing: %#v", result.Run.Workflow)
 	}
 }
@@ -243,7 +243,7 @@ func TestScopedDocumentReadKeepsImageFormatOnVisualAdapter(t *testing.T) {
 	profile := documentReadProfile{}
 	route := app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatImage}}
 	_, plan, err := profile.Resolve(route, "turn")
-	if err != nil || plan.ProfileRevision != 12 || plan.Nodes[1].InitialStage != documentReadStage || plan.Nodes[1].InitialScope.Requirements[0].Qualifiers[app.CapabilityQualifierFormat] != app.DocumentFormatImage {
+	if err != nil || plan.ProfileRevision != 13 || plan.Nodes[1].InitialStage != documentReadStage || plan.Nodes[1].InitialScope.Requirements[0].Qualifiers[app.CapabilityQualifierFormat] != app.DocumentFormatImage {
 		t.Fatalf("image format lost its visual capability: %#v %v", plan, err)
 	}
 }
@@ -266,10 +266,16 @@ func TestScopedDocumentReadBudgetExhaustionPersistsRemainingWork(t *testing.T) {
 		t.Fatal("budget outcome was not persisted")
 	}
 	facts := stored.Workflow.Route.Facts
-	if stored.Workflow.Status == app.WorkflowStatusSucceeded || facts[documentReadFactPrefix+"scope_status"] != "partial" || facts[documentReadFactPrefix+"next_cursor"] == "" || facts[documentReadFactPrefix+"coverage"] == "" {
+	if facts[documentReadFactPrefix+"scope_status"] != "partial" || facts[documentReadFactPrefix+"next_cursor"] == "" || facts[documentReadFactPrefix+"coverage"] == "" {
 		t.Fatalf("budget exhaustion lost remaining work: status=%s facts=%v", stored.Workflow.Status, facts)
 	}
-	if !strings.Contains(result.Message.Content, "incomplete") || !strings.Contains(result.Message.Content, "Remaining scope units") {
+	// Revision 13 keeps the evidence read so far: the node finalizes as
+	// partial and the answer states what was not obtained.
+	gather := stored.Workflow.Nodes[documentReadNodeID].Gather
+	if stored.Workflow.Status != app.WorkflowStatusSucceeded || gather == nil || gather.Verdict == nil || gather.Verdict.Status != app.GatherPartial || gather.Verdict.Reason != app.GatherReasonExhausted {
+		t.Fatalf("exhausted budget did not finalize as partial: status=%s gather=%#v", stored.Workflow.Status, gather)
+	}
+	if !strings.Contains(result.Message.Content, "partial evidence") {
 		t.Fatalf("partial result was not disclosed: %q", result.Message.Content)
 	}
 }

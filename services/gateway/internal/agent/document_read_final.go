@@ -39,7 +39,7 @@ func applyDocumentScopeToFinalProjection(run app.AgentRun, projection *workflowF
 	for _, key := range []string{"task_mode", "scope_reason", "scope_extent", "scope_status", "scope_selection_call_id", "source_sha256", "structure_generation"} {
 		manifest[key] = facts[documentReadFactPrefix+key]
 	}
-	for _, key := range []string{"scope_selector", "coverage", "structure_coverage", "structure"} {
+	for _, key := range []string{"scope_selector", "coverage", "structure_coverage", "structure", "rounds"} {
 		var value any
 		if json.Unmarshal([]byte(facts[documentReadFactPrefix+key]), &value) == nil {
 			manifest[key] = value
@@ -54,7 +54,12 @@ func applyDocumentScopeToFinalProjection(run app.AgentRun, projection *workflowF
 		manifest["selected_headings_include_descendants"] = true
 	}
 	manifest["semantic_correctness"] = "not_assessed"
-	if facts[documentReadFactPrefix+"scope_status"] != "complete" {
+	if documentReadGathers(run.Workflow) && facts[documentReadFactPrefix+"scope_status"] == "" && facts[documentReadFactPrefix+"rounds"] != "" {
+		// Every archived round was read to its end; the judge ended the loop
+		// between rounds.
+		manifest["scope_status"] = "complete"
+		manifest["continuation_remaining"] = false
+	} else if facts[documentReadFactPrefix+"scope_status"] != "complete" {
 		projection.Coverage.Claim = workflowCoveragePartial
 		projection.Coverage.CompleteForConsumer = false
 		projection.Coverage.Omissions = appendUniqueString(projection.Coverage.Omissions, "declared_task_scope_incomplete")

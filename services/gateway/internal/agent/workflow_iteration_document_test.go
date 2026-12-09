@@ -38,7 +38,7 @@ func TestDocumentReadIteratesEveryNamedFile(t *testing.T) {
 		t.Fatalf("each file should be read once in order: %q", read)
 	}
 	workflow := result.Run.Workflow
-	if workflow == nil || workflow.Status != app.WorkflowStatusSucceeded || workflow.Plan.ProfileRevision != 12 {
+	if workflow == nil || workflow.Status != app.WorkflowStatusSucceeded || workflow.Plan.ProfileRevision != 13 {
 		t.Fatalf("multi-file read should succeed: %#v", workflow)
 	}
 	it := workflow.Nodes[documentReadNodeID].Iteration

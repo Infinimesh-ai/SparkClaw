@@ -62,7 +62,7 @@ func TestWorkflowRegistryResolvesExactlyOneContractPerLeaf(t *testing.T) {
 			wantRevision = 4
 		}
 		if test.want == app.WorkflowDocumentRead {
-			wantRevision = 12
+			wantRevision = 13
 		}
 		if test.want == app.WorkflowDocumentEdit {
 			wantRevision = 7

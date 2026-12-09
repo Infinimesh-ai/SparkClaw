@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/evidence-gathering-loop-design.md)
 
-Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`), not pushed or deployed; G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`), G3 (Section 10.4, `6f7a4fd8`) and G4 (Section 10.5) committed locally the same day, which completes every phase. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
+Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`); G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`), G3 (Section 10.4, `6f7a4fd8`) and G4 (Section 10.5, `9f1a03b7`) committed locally the same day, which completes every phase. The Gateway at `9f1a03b7` was deployed to work2 the same day and verified with live requests (Section 10.6); the commits are not pushed. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
 
 ## 1. Goal and Boundaries
 
@@ -346,6 +346,23 @@ G4 lets the structurally judged nodes of Section 5.2 join the ledger and dedupli
 - **Deduplication.** Only calls the model chooses in an ordinary step are checked against the ledger. A Profile's direct stages keep their retries. A rejected repeat is not executed, consumes no tool-call budget, counts as no progress and is audited (`workflow_gather.duplicate_rejected`). Unlike a model-judged node, two rejections do not end the node as `partial`: a typed renderer has no partial form, so the Profile's rule and the stage's no-progress bound still decide how the node ends. An exhausted budget also ends a structural node as before.
 - **Coverage.** A typed completion records `sufficient`/`structural`, which adds no coverage line and no gap statement. LocalMind status polls are `Volatile`: the ledger records them but never deduplicates them.
 - **Tests.** Every declaration reaches a node of a resolved plan without changing its attempts or the plan's budget; a structural node completes on its typed rule with one ledger entry and no gap; a repeated identical read the model chooses runs once and the repeats are counted and audited without completing the node; validation rejects model-judged fields on a structural node.
+
+### 10.6 Live Verification on work2 (2026-12-09)
+
+The work2 Gateway now runs `9f1a03b7` (image `sparkclaw-gateway:gather-9f1a03b78303`, schema 27 unchanged, WebChat unchanged). The previous container is kept for rollback. Requests came from a temporary client on the real model (Qwen4); the probe sessions were deleted and the client revoked afterwards.
+
+| Request | Workflow | Result |
+|---|---|---|
+| Contract parties and amount in a 3-page workspace PDF | `document.read` r13 | Outline, one range read, judged `sufficient` after one round (3.9 s); the answer says the total amount is not stated |
+| Nobel Physics laureates of 2025 and 2026 | `browser.internet_search` r3 | The routed query, then one follow-up query for 2025, both rendered, judged `sufficient` (28.2 s) |
+| NVIDIA share price over the last week | `browser.internet_search` r3 | One query, judged `sufficient` (24.1 s) |
+| Count of mails about invoices | `email.query` r2 | One listing with 5 matches ended structurally (3.7 s) |
+| Is there ibuprofen in the medicine box | `medicine.box_query` | Structural node, one ledger entry, `sufficient`/`structural` (1.7 s) |
+| Today's weather in Shanghai | `browser.weather` r4 | Structural repeated node, lookup and card in the ledger (1.6 s) |
+| Latest version on a Python download page | `browser.page_read` | Structural node: status, open and read in the ledger (17.2 s); the page served its no-script fallback, which the answer says |
+| Running coding tasks in Happy Team | `coding.agent_manage` r3 | work2 has no Happy MCP server, so no tool was visible; the judge returned `unavailable` and the run blocked with the generic failure reply |
+
+Two findings are not caused by this design. Weather questions about tomorrow ("北京明天天气怎么样") stop at the schedule clarification "请说明执行时间…": the request split marks them as deferred work, and the routing code is unchanged by these phases. The coding read could not be exercised without a Happy server.
 
 ## 11. Browser Interaction Merge
 

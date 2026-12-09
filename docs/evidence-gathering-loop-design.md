@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/evidence-gathering-loop-design.md)
 
-Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`); G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`), G3 (Section 10.4, `6f7a4fd8`) and G4 (Section 10.5, `9f1a03b7`) committed locally the same day, which completes every phase. The Gateway at `9f1a03b7` was deployed to work2 the same day and verified with live requests (Section 10.6); the commits are not pushed. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
+Status: B1 (Section 11) and G0 (Section 10.1) committed to local `main` on 2026-12-09 (`47628604`); G1 (Section 10.2, `7ed341cf`), G2 (Section 10.3, `b41c71df`), G3 (Section 10.4, `6f7a4fd8`) and G4 (Section 10.5, `9f1a03b7`) committed locally the same day, which completes every phase. The Gateway at `9f1a03b7` was deployed to work2 the same day and verified with live requests (Sections 10.6 and 10.7); the commits are not pushed. The owner confirmed the four decisions in Section 9 as recommended on 2026-12-09, and decided the same day to merge the two browser interaction Workflows (Section 11) and to derive the caps from the model's context capacity (Section 6.1).
 
 ## 1. Goal and Boundaries
 
@@ -363,6 +363,31 @@ The work2 Gateway now runs `9f1a03b7` (image `sparkclaw-gateway:gather-9f1a03b78
 | Running coding tasks in Happy Team | `coding.agent_manage` r3 | work2 has no Happy MCP server, so no tool was visible; the judge returned `unavailable` and the run blocked with the generic failure reply |
 
 Two findings are not caused by this design. Weather questions about tomorrow ("北京明天天气怎么样") stop at the schedule clarification "请说明执行时间…": the request split marks them as deferred work, and the routing code is unchanged by these phases. The coding read could not be exercised without a Happy server.
+
+### 10.7 Broader Regression on work2 (2026-12-09)
+
+After Section 10.6 the other features were exercised on work2 with the same probe; Happy was skipped by the owner. No probe changed owner data: the document edit ran on a workspace copy that stopped at approval and was deleted.
+
+Passed:
+
+- `document.read` r13 on DOCX, PPTX and an image (via `images.inspect`); a named section after one failed `document.read_range` that the next round retried; a follow-up turn ("那保密条款呢") in the same session.
+- `email.query` r2: a zero-match sender tried one other filter and ended partial with "0 封"; "my three most recent mails" answered correctly.
+- `medicine.box_query`, `medicine.drug_info`, schedule listing, `browser.weather` and `browser.page_read` as structural nodes; `document.edit` stopped at the `docx.replace_paragraph` approval; a named goal's status answered and a bare "我的目标" asked which goal; chat and translation answered without tools.
+- `browser.interaction` r4 (B1): a click-only task on python.org passed validation and assessment and ended with the visible handoff; a GitHub password fill stopped at the login handoff.
+- The real routing corpus on Qwen4: 274/282 (97.2%), 1 misroute, 0 timeouts, p90 1.1 s (baseline 273/282). The eight misses are the seven McDonald's negatives that also failed before and "我打算以后每天早起", now routed to `goal.manage` create. All 11 `browser.interaction` cases, including the merged form-draft ones, are correct.
+
+Open findings (none caused by G0–G4):
+
+| Area | Finding |
+|---|---|
+| B1 background typing | In the hidden background session `browser.type` fails as `browser_extension_unavailable` (Wikipedia search). On python.org the model clicked the search field, then another element, and the wait failed as controller unavailable. Clicks use the evaluate-based background click; typing uses native Playwright input, which likely fails in a background tab (the risk in Section 11.5). The controller hides the MCP error, so the cause is not confirmed. |
+| B1 error replies | A click that leaves the origin (example.com to iana.org) is blocked as `browser_route_diverged`, but the user reads "浏览器暂时不可用". Bing result pages time out while settling. |
+| Routing | The Chinese "click on example.com" request asked for a website (`website_url_needed`); the English one routed. "北京明天天气怎么样" stops at the schedule clarification (Section 10.6). |
+| Document paths | "uploads/合同-2.pdf" also yields a spurious "-2.pdf", so preflight fails with `document_path_unavailable`; a filename with spaces and full-width parentheses yields no path, and the reply asks which file. |
+| Browser mail | `browser.email` reads on QQ and Outlook fail with "Email provider page contract changed" (`browser_page_stale` from the provider read script). |
+| Mail paging | `email.query` reads every page up to ten (about 8 s) even for "the three most recent mails"; this is the revision 1 counting design, not G3. |
+
+LocalMind is not configured on work2, so `localmind.*` was not exercised.
 
 ## 11. Browser Interaction Merge
 

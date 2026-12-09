@@ -2,7 +2,7 @@
 
 > 语言：[English](../../docs/evidence-gathering-loop-design.md) | 简体中文
 
-状态：B1（第 11 节）与 G0（10.1 节）已于 2026-12-09 提交到本地 `main`（`47628604`）；G1（10.2 节，`7ed341cf`）、G2（10.3 节，`b41c71df`）、G3（10.4 节，`6f7a4fd8`）与 G4（10.5 节，`9f1a03b7`）同日在本地提交，全部阶段完成。`9f1a03b7` 的 Gateway 已于同日部署到 work2，并用线上请求验证（10.6 节）；这些提交尚未推送。第 9 节的四项决定已由 owner 于 2026-12-09 按建议确认；同日决定合并两个浏览器交互 Workflow（第 11 节），并决定各类上限按模型上下文能力推导（6.1 节）。
+状态：B1（第 11 节）与 G0（10.1 节）已于 2026-12-09 提交到本地 `main`（`47628604`）；G1（10.2 节，`7ed341cf`）、G2（10.3 节，`b41c71df`）、G3（10.4 节，`6f7a4fd8`）与 G4（10.5 节，`9f1a03b7`）同日在本地提交，全部阶段完成。`9f1a03b7` 的 Gateway 已于同日部署到 work2，并用线上请求验证（10.6 与 10.7 节）；这些提交尚未推送。第 9 节的四项决定已由 owner 于 2026-12-09 按建议确认；同日决定合并两个浏览器交互 Workflow（第 11 节），并决定各类上限按模型上下文能力推导（6.1 节）。
 
 ## 1. 目标与边界
 
@@ -363,6 +363,31 @@ work2 的 Gateway 现在运行 `9f1a03b7`（镜像 `sparkclaw-gateway:gather-9f1
 | Happy Team 里正在运行的编码任务 | `coding.agent_manage` r3 | work2 没有配置 Happy MCP 服务器，看不到任何工具；判定返回 `unavailable`，运行以通用失败回复阻断 |
 
 有两项发现不是本设计引起的。关于明天的天气问题（“北京明天天气怎么样”）停在日程澄清“请说明执行时间…”：请求拆分把它判成了延后执行的工作，而这几个阶段没有改动路由代码。没有 Happy 服务器，编码读取无法在线上验证。
+
+### 10.7 work2 上的扩大回归（2026-12-09）
+
+10.6 节之后，用同一个探针在 work2 上测了其他功能；owner 决定跳过 Happy。探针没有改动 owner 数据：文档编辑在工作区副本上进行，停在审批处，副本随后删除。
+
+通过：
+
+- `document.read` r13 处理 DOCX、PPTX 和图片（经 `images.inspect`）；读取指定章节时一次 `document.read_range` 失败，下一轮重试成功；同一会话的追问（“那保密条款呢”）正常。
+- `email.query` r2：不存在的发件人换了一个过滤条件后以“0 封”部分结束；“最近三封邮件”回答正确。
+- `medicine.box_query`、`medicine.drug_info`、日程列表、`browser.weather` 与 `browser.page_read` 以结构节点运行；`document.edit` 停在 `docx.replace_paragraph` 审批；指定目标的状态能回答，只说“我的目标”时会问是哪个目标；闲聊和翻译不调用工具即回答。
+- `browser.interaction` r4（B1）：python.org 上只点击的任务通过校验与评估，以可见交接结束；GitHub 密码填写停在登录交接。
+- Qwen4 真实路由语料：274/282（97.2%），误路由 1，超时 0，p90 1.1 秒（基线 273/282）。8 个未命中是此前同样失败的 7 个麦当劳负例，以及“我打算以后每天早起”，现在路由到 `goal.manage` 创建。11 个 `browser.interaction` 用例（含合并进来的表单草稿用例）全部正确。
+
+待处理发现（都不是 G0–G4 引起的）：
+
+| 方面 | 发现 |
+|---|---|
+| B1 后台输入 | 在隐藏的后台会话中，`browser.type` 以 `browser_extension_unavailable` 失败（维基百科搜索）。在 python.org 上，模型点了搜索框后又点了别的元素，随后等待以控制器不可用失败。点击走基于 evaluate 的后台点击，输入走 Playwright 原生输入，后者在后台标签页里大概率失败（11.5 节提到的风险）。控制器隐藏了 MCP 错误，原因尚未确认。 |
+| B1 失败回复 | 离开原站点的点击（example.com 到 iana.org）被判为 `browser_route_diverged` 并拦截，用户看到的却是“浏览器暂时不可用”。Bing 结果页等待稳定时超时。 |
+| 路由 | 中文的“在 example.com 上点击”会要求提供网址（`website_url_needed`），英文的能正确路由。“北京明天天气怎么样”停在日程澄清（10.6 节）。 |
+| 文档路径 | “uploads/合同-2.pdf”还会多解析出一个“-2.pdf”，预检以 `document_path_unavailable` 失败；文件名含空格和全角括号时解析不出路径，回复会问是哪个文件。 |
+| 浏览器邮件 | QQ 与 Outlook 上的 `browser.email` 读取以“Email provider page contract changed”失败（邮箱读取脚本返回 `browser_page_stale`）。 |
+| 邮件分页 | 即使只问“最近三封邮件”，`email.query` 也会读满最多十页（约 8 秒）；这是修订 1 的计数设计，不是 G3 引入的。 |
+
+work2 没有配置 LocalMind，所以没有测 `localmind.*`。
 
 ## 11. 浏览器交互合并
 

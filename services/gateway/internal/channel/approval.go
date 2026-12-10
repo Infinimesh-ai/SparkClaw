@@ -35,7 +35,12 @@ func ParseApprovalReply(text string, vocabulary Vocabulary) (approved, ok bool) 
 }
 
 // PendingApproval returns the latest pending approval of the agent session.
+// A chat without a linked session has none: approvals that belong to no
+// session are never decided from a chat.
 func (d Dispatcher) PendingApproval(ctx context.Context, sessionID string) (app.Approval, bool, error) {
+	if strings.TrimSpace(sessionID) == "" {
+		return app.Approval{}, false, nil
+	}
 	approvals, err := d.store.ListApprovals(ctx, app.ApprovalStatusPending)
 	if err != nil {
 		return app.Approval{}, false, err
@@ -108,7 +113,7 @@ type ApprovalReplies interface {
 
 // ResolveApproval applies the user's decision on pending, made in chat, and
 // answers through replies. The decision only applies to approvals of the
-// chat's own conversation.
+// chat's own conversation; a chat without one decides nothing.
 func (d Dispatcher) ResolveApproval(ctx context.Context, chat app.ExternalChatSession, pending app.Approval, approved bool, notes ApprovalNotes, replies ApprovalReplies) error {
 	approvals, err := d.Approvals()
 	if err != nil {
@@ -119,7 +124,7 @@ func (d Dispatcher) ResolveApproval(ctx context.Context, chat app.ExternalChatSe
 		decision.Status, decision.Note = app.ApprovalStatusApproved, notes.Approved
 	}
 	outcome, err := approvals.Decide(ctx, decision, func(candidate app.Approval) bool {
-		return candidate.SessionID == chat.LinkedSessionID
+		return strings.TrimSpace(chat.LinkedSessionID) != "" && candidate.SessionID == chat.LinkedSessionID
 	})
 	notice := func(kind NoticeKind, cause error) error {
 		return replies.Notice(ctx, Notice{Kind: kind, Cause: cause, Outcome: outcome}, pending.RunID)

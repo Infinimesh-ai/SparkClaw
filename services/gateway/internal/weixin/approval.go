@@ -13,7 +13,7 @@ import (
 )
 
 func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, externalID, retryID, text string, receivedAt time.Time) (bool, error) {
-	pending, ok, err := d.pendingApprovalForChatSession(ctx, chatSession)
+	pending, ok, err := d.core.PendingApproval(ctx, chatSession.LinkedSessionID)
 	if err != nil {
 		return true, fmt.Errorf("load pending approval: %w", err)
 	}
@@ -97,13 +97,6 @@ func (r weixinApprovalReplies) Deliver(ctx context.Context, result agent.Result)
 	ingress := weixinIngress(r.inbound, r.chatSession, "approval:"+r.pending.ID)
 	_, err := r.dispatcher.finishWorkflowReply(ctx, r.record, result, ingress)
 	return err
-}
-
-func (d *Dispatcher) pendingApprovalForChatSession(ctx context.Context, chatSession app.ExternalChatSession) (app.Approval, bool, error) {
-	if strings.TrimSpace(chatSession.LinkedSessionID) == "" {
-		return app.Approval{}, false, nil
-	}
-	return d.core.PendingApproval(ctx, chatSession.LinkedSessionID)
 }
 
 func weixinApprovalPrompt(approval app.Approval) string {

@@ -148,6 +148,17 @@ func TestRecordOutboundKeepsTheSendFailure(t *testing.T) {
 	}
 }
 
+func TestChatWithoutLinkedSessionMatchesNoApproval(t *testing.T) {
+	st := store.NewMemoryStore()
+	storetest.MustSaveApproval(t, st, app.Approval{ID: "appr_unscoped", RunID: "run_1", Tool: "file.delete", Status: app.ApprovalStatusPending})
+	d := New(st, nil, Profile{Channel: "telegram", Name: "telegram"})
+	for _, sessionID := range []string{"", " "} {
+		if _, ok, err := d.PendingApproval(t.Context(), sessionID); err != nil || ok {
+			t.Fatalf("PendingApproval(%q) = %v, %v; want none", sessionID, ok, err)
+		}
+	}
+}
+
 func TestResolveApprovalWithoutServiceNamesTheChannel(t *testing.T) {
 	d := New(store.NewMemoryStore(), nil, Profile{Channel: "telegram", Name: "telegram"})
 	err := d.ResolveApproval(t.Context(), app.ExternalChatSession{}, app.Approval{ID: "a"}, true, ApprovalNotes{}, nil)

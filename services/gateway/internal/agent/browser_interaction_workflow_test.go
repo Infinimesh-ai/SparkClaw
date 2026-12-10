@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -498,7 +499,7 @@ func TestAuthenticatedSnapshotUsesStructuredPageEvidence(t *testing.T) {
 		}},
 	}
 	assessment := assessBrowserAuthentication(call, browserLoginToolFields(call))
-	if assessment.State != browserAuthAuthenticated || assessment.Confidence != "application_continuity" {
+	if assessment.State != browserauth.Authenticated || assessment.Confidence != "application_continuity" {
 		t.Fatalf("authenticated application shell was not recognized from structured snapshot evidence: %#v", assessment)
 	}
 }

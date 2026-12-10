@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -198,7 +199,7 @@ func normalizeBrowserLoginFieldsFromObservation(call app.ToolCall, fields map[st
 	}
 	assessment := assessBrowserAuthentication(call, fields)
 	addBrowserAuthAssessmentFields(fields, assessment)
-	if assessment.State != browserAuthChallenged {
+	if assessment.State != browserauth.Challenged {
 		return
 	}
 	fields["auth_challenge_detected"] = true
@@ -300,34 +301,6 @@ func toolResultMessageFromSummary(summary string) *toolResultMessage {
 		return nil
 	}
 	return &message
-}
-
-func browserLoginObservationLooksLikeAuthGate(text string) bool {
-	text = strings.ToLower(strings.TrimSpace(text))
-	if text == "" {
-		return false
-	}
-	for _, marker := range []string{
-		"please sign in", "sign in to continue", "login required", "log in to view", "authentication required",
-		"captcha", "verification code", "sms code", "two-factor", "2fa", "sso login", "cas login",
-		"access denied", "members only", "paywall", "subscribe to continue",
-		"请登录", "登录后查看", "未登录", "验证码", "短信验证码", "扫码登录", "账号密码",
-		"访问受限", "vpn登录", "cas登录", "cas认证",
-	} {
-		if strings.Contains(text, marker) {
-			return true
-		}
-	}
-	limitedResource := containsAny(text, "本资源仅限内网访问", "仅限内网", "内网访问", "restricted resource")
-	authInstruction := containsAny(text,
-		"请您使用校园网", "请使用校园网", "登录 sslvpn", "登录sslvpn", "login with vpn", "connect to vpn",
-	)
-	if limitedResource && authInstruction {
-		return true
-	}
-	credentialField := containsAny(text, "password", "密码") &&
-		containsAny(text, "enter", "input", "textbox", "username", "account", "请输入", "输入", "用户名", "账号")
-	return credentialField
 }
 
 func browserLoginSurfaceFromFields(fields map[string]any) string {
@@ -763,14 +736,14 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	})
 
 	visibleEvidence, evidenceReason := browserHandoffVisibleEvidence(run.Workflow, block, snapshotCall)
-	if visibleAssessment.State != browserAuthAuthenticated || evidenceReason != "" {
+	if visibleAssessment.State != browserauth.Authenticated || evidenceReason != "" {
 		block = updateBrowserLoginBlockFromResumeCall(block, snapshotCall)
 		block.Status = app.BrowserHandoffStatusWaitingOwner
 		if block.LastError == "" {
 			switch {
 			case evidenceReason != "":
 				block.LastError = evidenceReason
-			case visibleAssessment.State == browserAuthUnknown:
+			case visibleAssessment.State == browserauth.Unknown:
 				block.LastError = "browser_login_auth_evidence_inconclusive"
 			default:
 				block.LastError = "browser_login_block_still_unauthenticated"

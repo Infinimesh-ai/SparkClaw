@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -619,19 +620,19 @@ func TestAuthenticatedBrowserSnapshotDoesNotCreateLoginBlockFromResourceLabel(t 
 }
 
 func TestBrowserAuthGateInferenceRequiresStrongOrCompoundEvidence(t *testing.T) {
-	if browserLoginObservationLooksLikeAuthGate("软件正版化（激活需登录SSLVPN）") {
+	if browserauth.ObservationChallenge("软件正版化（激活需登录SSLVPN）") {
 		t.Fatal("a resource label mentioning SSLVPN is not a login wall")
 	}
-	if browserLoginObservationLooksLikeAuthGate("统一身份认证服务入口") {
+	if browserauth.ObservationChallenge("统一身份认证服务入口") {
 		t.Fatal("an authentication navigation label alone is not a login wall")
 	}
-	if browserLoginObservationLooksLikeAuthGate("密码管理服务与 single sign-on 使用指南") {
+	if browserauth.ObservationChallenge("密码管理服务与 single sign-on 使用指南") {
 		t.Fatal("credential-related navigation or documentation labels alone are not a login wall")
 	}
-	if !browserLoginObservationLooksLikeAuthGate("本资源仅限内网访问，请您使用校园网或登录 SSLVPN 后访问。") {
+	if !browserauth.ObservationChallenge("本资源仅限内网访问，请您使用校园网或登录 SSLVPN 后访问。") {
 		t.Fatal("an explicit restricted-resource instruction should require login handoff")
 	}
-	if !browserLoginObservationLooksLikeAuthGate("请输入用户名和密码") {
+	if !browserauth.ObservationChallenge("请输入用户名和密码") {
 		t.Fatal("visible credential prompts should require login handoff")
 	}
 }
@@ -648,7 +649,7 @@ func TestBrowserAuthAssessmentUsesEvidencePriority(t *testing.T) {
 		},
 	}
 	assessment := assessBrowserAuthentication(profileVerified, browserLoginToolFields(profileVerified))
-	if assessment.State != browserAuthAuthenticated || assessment.Confidence != "provider" {
+	if assessment.State != browserauth.Authenticated || assessment.Confidence != "provider" {
 		t.Fatalf("structured profile verification must outrank weak page text: %#v", assessment)
 	}
 
@@ -664,7 +665,7 @@ func TestBrowserAuthAssessmentUsesEvidencePriority(t *testing.T) {
 		},
 	}
 	assessment = assessBrowserAuthentication(structuredApp, browserLoginToolFields(structuredApp))
-	if assessment.State != browserAuthAuthenticated || assessment.Confidence != "application_continuity" {
+	if assessment.State != browserauth.Authenticated || assessment.Confidence != "application_continuity" {
 		t.Fatalf("structured application continuity must outrank unrelated login text: %#v", assessment)
 	}
 
@@ -680,7 +681,7 @@ func TestBrowserAuthAssessmentUsesEvidencePriority(t *testing.T) {
 		},
 	}
 	assessment = assessBrowserAuthentication(structuredUnknown, browserLoginToolFields(structuredUnknown))
-	if assessment.State != browserAuthUnknown || assessment.Confidence != "insufficient" {
+	if assessment.State != browserauth.Unknown || assessment.Confidence != "insufficient" {
 		t.Fatalf("structured unknown must not be upgraded by a negative Boolean: %#v", assessment)
 	}
 
@@ -692,13 +693,13 @@ func TestBrowserAuthAssessmentUsesEvidencePriority(t *testing.T) {
 		},
 	}
 	assessment = assessBrowserAuthentication(conflicting, browserLoginToolFields(conflicting))
-	if assessment.State != browserAuthUnknown || assessment.Confidence != "conflicting" {
+	if assessment.State != browserauth.Unknown || assessment.Confidence != "conflicting" {
 		t.Fatalf("conflicting visible evidence must remain unknown: %#v", assessment)
 	}
 
 	insufficient := app.ToolCall{Tool: "browser.snapshot", Status: app.ToolCallStatusCompleted, Result: map[string]any{"text": "欢迎访问"}}
 	assessment = assessBrowserAuthentication(insufficient, browserLoginToolFields(insufficient))
-	if assessment.State != browserAuthUnknown || assessment.Confidence != "insufficient" {
+	if assessment.State != browserauth.Unknown || assessment.Confidence != "insufficient" {
 		t.Fatalf("insufficient evidence must not be treated as authenticated: %#v", assessment)
 	}
 }

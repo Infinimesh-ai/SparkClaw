@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
@@ -598,10 +599,10 @@ func adaptBrowserNavigateOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 
 func browserToolOutcomeRequiresAuthBlock(call app.ToolCall) bool {
 	assessment := assessBrowserAuthentication(call, browserLoginToolFields(call))
-	if assessment.State == browserAuthChallenged {
+	if assessment.State == browserauth.Challenged {
 		return true
 	}
-	return assessment.State == browserAuthUnknown && containsString(assessment.Signals, "untrusted_auth_text")
+	return assessment.State == browserauth.Unknown && containsString(assessment.Signals, "untrusted_auth_text")
 }
 
 func adaptBrowserWaitOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {

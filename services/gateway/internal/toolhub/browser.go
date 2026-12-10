@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 )
 
@@ -357,8 +358,8 @@ func (h *ToolHub) browserReadDirect(ctx context.Context, parsed *url.URL, maxByt
 	snapshotObject, snapshotErr := h.archiveBrowserSnapshot(ctx, parsed, contentType, raw, sessionID, runID)
 	rawText := string(raw)
 	title, text, extraction := h.extractBrowserText(ctx, rawText, contentType, resp.Request.URL.String())
-	authAssessment := browserReadAssessAuthText(title + "\n" + text)
-	authChallengeDetected := authAssessment.State == "challenged"
+	authAssessment := browserauth.ClassifyPageText(title + "\n" + text)
+	authChallengeDetected := authAssessment.State == browserauth.Challenged
 	output := map[string]any{
 		"url":                          parsed.String(),
 		"final_url":                    resp.Request.URL.String(),
@@ -375,7 +376,7 @@ func (h *ToolHub) browserReadDirect(ctx context.Context, parsed *url.URL, maxByt
 		"presentation":                 metadata.Presentation,
 		"surface_visible":              metadata.SurfaceVisible,
 		"rendered":                     false,
-		"browser_page_auth_state":      authAssessment.State,
+		"browser_page_auth_state":      string(authAssessment.State),
 		"browser_page_auth_confidence": authAssessment.Confidence,
 		"browser_page_auth_signals":    append([]string{}, authAssessment.Signals...),
 		"auth_challenge_detected":      authChallengeDetected,
@@ -452,25 +453,25 @@ func (h *ToolHub) browserReadViaSession(ctx context.Context, parsed *url.URL, ar
 	if text == "" && page.SnapshotText != "" {
 		text = compactWhitespace(page.SnapshotText)
 	}
-	authAssessment := browserPageAuthAssessment{
-		State:      strings.ToLower(strings.TrimSpace(page.AuthState)),
+	authAssessment := browserauth.Assessment{
+		State:      browserauth.State(strings.ToLower(strings.TrimSpace(page.AuthState))),
 		Confidence: strings.TrimSpace(page.AuthConfidence),
 		Signals:    append([]string(nil), page.AuthSignals...),
 	}
-	if authAssessment.State == "" || authAssessment.State == "unknown" && len(authAssessment.Signals) == 0 {
-		fallbackAssessment := browserReadAssessAuthText(title + "\n" + page.Text)
-		if fallbackAssessment.State != "unknown" {
+	if authAssessment.State == "" || authAssessment.State == browserauth.Unknown && len(authAssessment.Signals) == 0 {
+		fallbackAssessment := browserauth.ClassifyPageText(title + "\n" + page.Text)
+		if fallbackAssessment.State != browserauth.Unknown {
 			authAssessment = fallbackAssessment
 		}
 	}
-	if authAssessment.State == "unknown" && page.AuthChallengeDetected {
-		authAssessment = browserPageAuthAssessment{
-			State:      "challenged",
+	if authAssessment.State == browserauth.Unknown && page.AuthChallengeDetected {
+		authAssessment = browserauth.Assessment{
+			State:      browserauth.Challenged,
 			Confidence: "legacy_provider",
 			Signals:    []string{"legacy_auth_challenge"},
 		}
 	}
-	authChallengeDetected := authAssessment.State == "challenged" || page.AuthChallengeDetected
+	authChallengeDetected := authAssessment.State == browserauth.Challenged || page.AuthChallengeDetected
 	output := map[string]any{
 		"url":                          parsed.String(),
 		"final_url":                    finalURL,
@@ -499,7 +500,7 @@ func (h *ToolHub) browserReadViaSession(ctx context.Context, parsed *url.URL, ar
 		"browser_text_length":          page.TextLength,
 		"browser_text_truncated":       page.TextTruncated,
 		"browser_scroll_height":        page.ScrollHeight,
-		"browser_page_auth_state":      authAssessment.State,
+		"browser_page_auth_state":      string(authAssessment.State),
 		"browser_page_auth_confidence": authAssessment.Confidence,
 		"browser_page_auth_signals":    append([]string{}, authAssessment.Signals...),
 		"auth_challenge_detected":      authChallengeDetected,
@@ -646,12 +647,6 @@ func browserReadHasInteractiveAffordance(text string) bool {
 	return false
 }
 
-type browserPageAuthAssessment struct {
-	State      string
-	Confidence string
-	Signals    []string
-}
-
 func browserAuthHasSignal(value any, want string) bool {
 	for _, signal := range stringList(value) {
 		if signal == want {
@@ -661,40 +656,8 @@ func browserAuthHasSignal(value any, want string) bool {
 	return false
 }
 
-func browserReadAssessAuthText(text string) browserPageAuthAssessment {
-	text = strings.ToLower(text)
-	for _, marker := range []string{
-		"sign out", "log out", "退出登录", "安全退出", "注销登录",
-	} {
-		if strings.Contains(text, marker) {
-			return browserPageAuthAssessment{
-				State:      "authenticated",
-				Confidence: "explicit_text",
-				Signals:    []string{"visible_sign_out_text"},
-			}
-		}
-	}
-	for _, marker := range []string{
-		"please sign in", "sign in to continue", "login required", "log in to view", "log in to continue",
-		"enter your password", "password required",
-		"captcha", "verification code", "sms code", "two-factor", "2fa",
-		"paywall", "subscribe to continue", "members only", "access denied",
-		"请登录", "请先登录", "登录后查看", "登录后访问", "未登录", "重新登录",
-		"账号登录", "密码登录", "扫码登录", "登录qq邮箱", "验证码", "短信验证码", "付费墙",
-	} {
-		if strings.Contains(text, marker) {
-			return browserPageAuthAssessment{
-				State:      "challenged",
-				Confidence: "explicit_text",
-				Signals:    []string{"explicit_login_instruction"},
-			}
-		}
-	}
-	return browserPageAuthAssessment{State: "unknown", Confidence: "insufficient", Signals: []string{}}
-}
-
 func browserReadDetectAuthChallenge(text string) bool {
-	return browserReadAssessAuthText(text).State == "challenged"
+	return browserauth.ClassifyPageText(text).State == browserauth.Challenged
 }
 
 func browserReadLooksLikeDynamicShell(text string) bool {

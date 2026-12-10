@@ -521,9 +521,9 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 	runBudget := r.newWorkflowRunBudgetForRun(run, seedCalls)
 
 	for stage, limit := 0, workflowStageLimitForState(run.Workflow); stage < limit; stage++ {
-		if stop, reason := runBudget.exceeded(allObservations); stop {
+		if stop, reason := runBudget.Exceeded(allObservations); stop {
 			if finalized, err := r.finalizeExhaustedGatherNode(ctx, &run, reason); err != nil {
-				latest.fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowFailureStateInvalid, err)
 				latest.Halted = true
 				break
 			} else if finalized && (run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked) {
@@ -532,7 +532,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
-			latest.setBlockedAnswer(workflowStepBudgetLimitMessage(content, reason, allCalls, workflowObservationTexts(allObservations)))
+			latest.SetBlockedAnswer(workflowStepBudgetLimitMessage(content, reason, allCalls, workflowObservationTexts(allObservations)))
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: sessionID,
 				RunID:     run.ID,
@@ -561,7 +561,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			// Every frozen cap is used up: the verdict comes from the
 			// exhaustion rule, not another model step.
 			if _, err := r.finalizeExhaustedGatherNode(ctx, &run, "gather caps exhausted"); err != nil {
-				latest.fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowFailureStateInvalid, err)
 				latest.Halted = true
 				break
 			}
@@ -571,7 +571,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			stageContext = profile.StageContext(run.Workflow)
 			var err error
 			if visibleTools, err = r.materializeActiveWorkflowTools(ctx, run, actorRef, &stageContext); err != nil {
-				latest.fail(workflowFailureToolOutsideActiveScope, err)
+				latest.Fail(workflowFailureToolOutsideActiveScope, err)
 				latest.Halted = true
 				break
 			}
@@ -604,6 +604,8 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
 		} else if runtimeProfile, ok := profile.(workflowRuntimeStageProfile); ok {
 			stageResult = runtimeProfile.RunStage(ctx, r, run, stageContext, visibleTools, allObservations, runBudget)
+		} else if domainProfile, ok := profile.(workflowDomainStageProfile); ok {
+			stageResult = domainProfile.RunStage(ctx, r, run, stageContext, visibleTools, allObservations, runBudget)
 		} else if activeWorkflowNodeUsesMessageContent(run.Workflow) {
 			stageResult = r.runWorkflowMessageContentStep(ctx, run)
 		} else if activeWorkflowNodeUsesModelAnswer(run.Workflow) {
@@ -624,14 +626,14 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		latest = stageResult
 		gatherCounted := gathering
 		if err := r.recordWorkflowGatherLedger(ctx, run.ID, stageResult.ToolCalls, gatherCounted); err != nil {
-			latest.fail(workflowFailureStateInvalid, err)
+			latest.Fail(workflowFailureStateInvalid, err)
 			latest.Halted = true
 			break
 		}
 		gatherApplied := false
 		if stageResult.GatherVerdict != nil {
 			if err := r.applyWorkflowGatherVerdict(ctx, run.ID, stageContext.WorkflowNodeID, *stageResult.GatherVerdict); err != nil {
-				latest.fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowFailureStateInvalid, err)
 				latest.Halted = true
 				break
 			}
@@ -643,7 +645,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		}
 		if stageResult.FailureCode != "" {
 			if err := r.blockActiveWorkflowNodeForProtocolFailure(ctx, &run, stageResult.FailureCode); err != nil {
-				latest.fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowFailureStateInvalid, err)
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.protocol_block_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 			} else {
 				latest.FinalAnswer, latest.BlockedAnswer = "", false
@@ -657,7 +659,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if stageResult.Completed && strings.TrimSpace(stageResult.FinalAnswer) != "" {
 			storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 			if loadErr != nil {
-				latest.fail(workflowFailureStateInvalid, loadErr)
+				latest.Fail(workflowFailureStateInvalid, loadErr)
 				latest.Halted = true
 				break
 			}
@@ -671,14 +673,14 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 					auditSummary = "Completed a normalized multipart message workflow"
 				}
 				if err := completeActiveNoToolNode(&storedRun, completion); err != nil {
-					latest.fail(workflowFailureStateInvalid, err)
+					latest.Fail(workflowFailureStateInvalid, err)
 					latest.Halted = true
 					r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.no_tool_completion_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 					break
 				}
 				saved, saveErr := r.saveRun(ctx, storedRun)
 				if saveErr != nil {
-					latest.fail(workflowFailureStateInvalid, saveErr)
+					latest.Fail(workflowFailureStateInvalid, saveErr)
 					latest.Halted = true
 					break
 				}
@@ -697,7 +699,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if stageResult.StageOutcome != nil {
 			stored, ok, err := r.store.GetRun(ctx, run.ID)
 			if err != nil || !ok || stored.Workflow == nil {
-				latest.fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowFailureStateInvalid, err)
 				break
 			}
 			outcome := *stageResult.StageOutcome
@@ -707,7 +709,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				_, err = r.saveRun(ctx, stored)
 			}
 			if err != nil {
-				latest.fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowFailureStateInvalid, err)
 				break
 			}
 			r.auditWorkflowOutcome(ctx, stored, outcome, assessment, transitioned, nil)
@@ -728,19 +730,19 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 			outcome, err := adaptWorkflowOutcome(definition, call)
 			if err != nil {
-				latest.fail(workflowFailureOutcomeInvalid, err)
+				latest.Fail(workflowFailureOutcomeInvalid, err)
 				latest.Halted = true
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.outcome_adaptation_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{"tool_call_id": call.ID})
 				break
 			}
 			storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 			if loadErr != nil {
-				latest.fail(workflowFailureStateInvalid, loadErr)
+				latest.Fail(workflowFailureStateInvalid, loadErr)
 				latest.Halted = true
 				break
 			}
 			if !ok || storedRun.Workflow == nil {
-				latest.fail(workflowFailureStateInvalid, errors.New("workflow state was not available after tool execution"))
+				latest.Fail(workflowFailureStateInvalid, errors.New("workflow state was not available after tool execution"))
 				latest.Halted = true
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.state_reload_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 				break
@@ -749,7 +751,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			changed, applyErr := applyWorkflowOutcome(&storedRun, outcome, assessment)
 			saved, saveErr := r.saveRun(ctx, storedRun)
 			if saveErr != nil {
-				latest.fail(workflowFailureStateInvalid, saveErr)
+				latest.Fail(workflowFailureStateInvalid, saveErr)
 				latest.Halted = true
 				break
 			}
@@ -771,7 +773,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 
 			}
 			if applyErr != nil && assessment.Status != app.AssessmentBlocked {
-				latest.fail(workflowFailureTransitionFailed, applyErr)
+				latest.Fail(workflowFailureTransitionFailed, applyErr)
 				latest.Halted = true
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.outcome_application_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{"tool_call_id": call.ID})
 				break
@@ -789,12 +791,12 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 
 		storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 		if loadErr != nil {
-			latest.fail(workflowFailureStateInvalid, loadErr)
+			latest.Fail(workflowFailureStateInvalid, loadErr)
 			latest.Halted = true
 			break
 		}
 		if !ok || storedRun.Workflow == nil {
-			latest.fail(workflowFailureStateInvalid, errors.New("workflow state could not be reloaded"))
+			latest.Fail(workflowFailureStateInvalid, errors.New("workflow state could not be reloaded"))
 			latest.Halted = true
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.state_reload_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 			break
@@ -805,7 +807,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		}
 		decisionObservation, decisionChanged, decisionErr := r.resolveActiveWorkflowDecisions(ctx, &run, profile)
 		if decisionErr != nil {
-			latest.fail(workflowFailureTransitionFailed, decisionErr)
+			latest.Fail(workflowFailureTransitionFailed, decisionErr)
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.decision_resolution_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
@@ -827,7 +829,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		var err error
 		visibleTools, err = r.materializeActiveWorkflowTools(ctx, run, actorRef, &stageContext)
 		if err != nil {
-			latest.fail(workflowFailureToolOutsideActiveScope, err)
+			latest.Fail(workflowFailureToolOutsideActiveScope, err)
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.tool_materialization_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{
@@ -837,7 +839,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			break
 		}
 		if refreshed, ok, loadErr := r.store.GetRun(ctx, run.ID); loadErr != nil {
-			latest.fail(workflowFailureStateInvalid, loadErr)
+			latest.Fail(workflowFailureStateInvalid, loadErr)
 			latest.Halted = true
 			break
 		} else if ok {
@@ -853,18 +855,18 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if latest.FailureCode == "" && isScopedDocumentRead(run.Workflow) && run.Workflow.Route.Facts[documentReadFactPrefix+"scope_status"] == "partial" {
 			latest.FinalAnswer = documentScopedReadMessage(run.Workflow, content)
 		}
-		return latest.withPublicFailureProjection()
+		return withPublicFailureProjection(latest)
 	}
 	storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 	if loadErr != nil {
-		latest.fail(workflowFailureStateInvalid, loadErr)
-		return latest.withPublicFailureProjection()
+		latest.Fail(workflowFailureStateInvalid, loadErr)
+		return withPublicFailureProjection(latest)
 	}
 	if ok && storedRun.Workflow != nil {
 		switch {
 		case storedRun.Workflow.Status == app.WorkflowStatusRunning && latest.BrowserLoginBlock == nil && len(latest.Approvals) == 0:
 			latest.Completed = false
-			latest.setBlockedAnswer(ownerIncomplete(textlang.IsChinese(content), blockedReasonFallback))
+			latest.SetBlockedAnswer(ownerIncomplete(textlang.IsChinese(content), blockedReasonFallback))
 			if message := documentScopedReadMessage(storedRun.Workflow, content); message != "" {
 				// The partial-coverage notice is not an incomplete-task answer;
 				// the run stays failed as before.
@@ -872,7 +874,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 		case storedRun.Workflow.Status == app.WorkflowStatusBlocked && strings.TrimSpace(latest.FinalAnswer) == "":
 			latest.Completed = false
-			latest.setBlockedAnswer(ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls))
+			latest.SetBlockedAnswer(ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls))
 			if documentCanPresentPartialEvidence(storedRun, allCalls) {
 				chat, answer, err := r.synthesizeWorkflowFinalAnswer(ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations), documentWorkflowModelLane, nil)
 				if err == nil && strings.TrimSpace(answer) != "" {
@@ -893,7 +895,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			} else {
 				latest.Chat.Content = ""
 				latest.Halted = true
-				latest.fail(workflowFailureFinalizationFailed, err)
+				latest.Fail(workflowFailureFinalizationFailed, err)
 				r.addAudit(ctx, app.AuditEvent{
 					SessionID: storedRun.SessionID,
 					RunID:     storedRun.ID,
@@ -913,7 +915,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			latest.GatherGap = workflowGatherGapStatement(storedRun.Workflow, textlang.IsChinese(content))
 		}
 	}
-	return latest.withPublicFailureProjection()
+	return withPublicFailureProjection(latest)
 }
 
 func workflowToolCallUsesSupportCapability(state *app.WorkflowState, call app.ToolCall) bool {
@@ -947,17 +949,17 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	result := workflowExecutionResult{Observations: append([]workflowObservation(nil), observations...)}
 	if run.Workflow == nil || len(run.Workflow.ActiveNodeIDs) != 1 || len(visibleTools) != 1 ||
 		stageContext.WorkflowID != run.Workflow.Plan.ProfileID || stageContext.WorkflowNodeID != run.Workflow.ActiveNodeIDs[0] || stageContext.ScopeRevision <= 0 {
-		result.fail(workflowFailureDirectToolInvocationInvalid, nil)
+		result.Fail(workflowFailureDirectToolInvocationInvalid, nil)
 		return result
 	}
 	node, ok := workflowPlanNode(run.Workflow.Plan, stageContext.WorkflowNodeID)
 	if !ok || requireDirectOnce && node.InvocationMode != app.WorkflowInvocationDirectOnce {
-		result.fail(workflowFailureDirectToolInvocationInvalid, nil)
+		result.Fail(workflowFailureDirectToolInvocationInvalid, nil)
 		return result
 	}
 	capability, err := r.materializedWorkflowCapability(ctx, run.ID, stageContext.WorkflowNodeID, stageContext.ScopeRevision, visibleTools[0].Name)
 	if err != nil {
-		result.fail(workflowFailureToolOutsideActiveScope, err)
+		result.Fail(workflowFailureToolOutsideActiveScope, err)
 		r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.direct_tool_scope_rejected", result.FailureCode, result.FailureDiagnostic, map[string]any{"tool": visibleTools[0].Name})
 		return result
 	}
@@ -972,10 +974,10 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	plan = enrichPlanWithBrowserMode(stageContext, plan)
 	call, approval, observation, persistErr := r.runToolPlan(ctx, sessionID, run.ID, plan)
 	if persistErr != nil {
-		result.fail(workflowFailureStateInvalid, persistErr)
+		result.Fail(workflowFailureStateInvalid, persistErr)
 		return result
 	}
-	runBudget.observeToolCall(call)
+	runBudget.ObserveToolCall(call)
 	result.ToolCalls = []app.ToolCall{call}
 	if approval != nil {
 		result.Approvals = []app.Approval{*approval}
@@ -990,7 +992,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 		}
 		block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, sessionID, run.ID, goal, plan, call)
 		if err != nil {
-			result.fail(workflowFailureStateInvalid, err)
+			result.Fail(workflowFailureStateInvalid, err)
 			return result
 		}
 		if ok {

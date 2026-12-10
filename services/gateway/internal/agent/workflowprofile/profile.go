@@ -6,7 +6,9 @@
 // they need. The agent package registers those Profiles in its profile
 // registry and keeps the Runtime glue (model calls, store access). The agent
 // package names these types through aliases, so its stage loop and the
-// Profiles it still holds itself are unchanged. workflowprofile imports no
+// Profiles it still holds itself are unchanged. A domain Profile whose
+// stages run on its own stage machine implements RuntimeStageProfile and
+// reaches the Runtime only through StageRuntime. workflowprofile imports no
 // domain package.
 package workflowprofile
 

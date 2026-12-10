@@ -1195,41 +1195,7 @@ func hasWorkflowStepModelCall(calls []app.ModelCall) bool {
 	return false
 }
 
-func modelCallFromChat(sessionID, runID, operation string, chat modelrouter.ChatResult, err error, started, completed time.Time) app.ModelCall {
-	status := app.ModelCallStatusCompleted
-	errorText := ""
-	if err != nil {
-		status = app.ModelCallStatusFailed
-		errorText = err.Error()
-	}
-	if chat.Lane == "" {
-		chat.Lane = "unknown"
-	}
-	if chat.Profile == "" {
-		chat.Profile = "unknown"
-	}
-	if chat.Model == "" {
-		chat.Model = "unknown"
-	}
-	return app.ModelCall{
-		ID:             firstNonEmptyString(chat.CaptureID, app.NewID("mcall")),
-		SessionID:      sessionID,
-		RunID:          runID,
-		Lane:           chat.Lane,
-		Profile:        chat.Profile,
-		Model:          chat.Model,
-		Operation:      operation,
-		Mock:           chat.Mock,
-		Status:         status,
-		PromptTokens:   chat.PromptTokens,
-		ResponseTokens: chat.ResponseTokens,
-		TotalTokens:    chat.TotalTokens,
-		LatencyMS:      completed.Sub(started).Milliseconds(),
-		Error:          errorText,
-		StartedAt:      started,
-		CompletedAt:    &completed,
-	}
-}
+var modelCallFromChat = workflowprofile.ModelCallFromChat
 
 func modelCallFromGuard(sessionID, runID string, guard modelrouter.GuardResult, err error, started, completed time.Time) app.ModelCall {
 	status := app.ModelCallStatusCompleted

@@ -53,10 +53,10 @@ func TestWorkflowFailureProjectionKeepsDiagnosticsOutOfPublicResults(t *testing.
 				},
 			}
 			execution := workflowExecutionResult{}
-			execution.fail(code, errors.New(sentinel))
+			execution.Fail(code, errors.New(sentinel))
 			runtime := Runtime{store: st}
 			runtime.auditWorkflowExecutionFailure(t.Context(), session.ID, run.ID, "workflow.test_failure", execution.FailureCode, execution.FailureDiagnostic, nil)
-			execution = execution.withPublicFailureProjection()
+			execution = withPublicFailureProjection(execution)
 			run.Summary = publicWorkflowFailureMessage(execution.FailureCode)
 			testSaveRun(st, run)
 			workflowResult := mustWorkflowResultForRun(t, runtime, run, route, app.ReturnRoute{Mode: app.ReturnToSource}, run.Summary, execution.FailureCode)

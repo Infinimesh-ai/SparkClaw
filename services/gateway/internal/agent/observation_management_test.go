@@ -329,7 +329,7 @@ func TestRollingObservationCompactionDoesNotTrustTextMarker(t *testing.T) {
 func TestRunObservationHardLimitIsDistinctFromCompactionThreshold(t *testing.T) {
 	observations := workflowObservationsFromText([]string{strings.Repeat("a", 100), strings.Repeat("b", 100), strings.Repeat("c", 100)})
 	budget := &workflowRunBudget{ObservationCompactionBytes: 200, MaxObservationBytes: observationsBytes(observations)}
-	if stop, _ := budget.exceeded(observations); !stop {
+	if stop, _ := budget.Exceeded(observations); !stop {
 		t.Fatal("hard observation maximum did not stop the run before another compaction attempt")
 	}
 }

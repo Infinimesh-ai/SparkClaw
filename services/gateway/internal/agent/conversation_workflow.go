@@ -107,7 +107,7 @@ func (conversationAnswerProfile) TransitionInstruction(app.ToolOutcome, app.Node
 func (r Runtime) runWorkflowMessageContentStep(ctx context.Context, run app.AgentRun) workflowExecutionResult {
 	if run.Workflow == nil || run.Workflow.Route.Slots.Operation != app.RouteOperationPublish || run.MessageContext == nil {
 		result := workflowExecutionResult{Halted: true}
-		result.fail(workflowFailureMessageContentInvalid, errors.New("ordinary message workflow lost its normalized request content"))
+		result.Fail(workflowFailureMessageContentInvalid, errors.New("ordinary message workflow lost its normalized request content"))
 		r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.message_content_failed", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}
@@ -176,7 +176,7 @@ func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID strin
 	admission, contextErr := r.admitConversationAnswerPrompt(ctx, run, system, content, contextSnapshot)
 	if contextErr != nil {
 		result := workflowExecutionResult{}
-		result.fail(workflowFailurePromptFixedOversized, contextErr)
+		result.Fail(workflowFailurePromptFixedOversized, contextErr)
 		return result
 	}
 	r.auditConversationPromptCompression(ctx, run, admission)
@@ -185,19 +185,19 @@ func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID strin
 	completed := time.Now().UTC()
 	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, "workflow_answer", chat, err, started, completed)); saveErr != nil {
 		result := workflowExecutionResult{Chat: chat, Halted: true}
-		result.fail(workflowFailureStateInvalid, saveErr)
+		result.Fail(workflowFailureStateInvalid, saveErr)
 		return result
 	}
 	if err != nil {
 		result := workflowExecutionResult{Chat: chat, Halted: true}
-		result.fail(workflowFailureModelUnavailable, err)
+		result.Fail(workflowFailureModelUnavailable, err)
 		r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.model_answer_failed", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}
 	answer, answerErr := finalAnswerContent(chat.Content, finalAnswerFormatFromContext(ctx))
 	if answerErr != nil {
 		result := workflowExecutionResult{Chat: chat, Halted: true}
-		result.fail(workflowFailureConversationOutputInvalid, answerErr)
+		result.Fail(workflowFailureConversationOutputInvalid, answerErr)
 		r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.model_answer_invalid", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}

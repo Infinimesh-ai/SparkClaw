@@ -24,19 +24,19 @@ func TestFinalizeWorkflowRunStateReadsTypedOutcome(t *testing.T) {
 		{"model answer opening with I could not continue", succeeded(), workflowExecutionResult{FinalAnswer: "I could not continue reading after page 3 in the original, but the summary is complete.", Completed: true}, "completed"},
 		{"runtime blocked answer", &app.AgentRun{Workflow: &app.WorkflowState{Status: app.WorkflowStatusRunning}}, func() workflowExecutionResult {
 			var result workflowExecutionResult
-			result.setBlockedAnswer(ownerIncomplete(true, blockedReasonFallback))
+			result.SetBlockedAnswer(ownerIncomplete(true, blockedReasonFallback))
 			return result
 		}(), "blocked"},
 		{"halted budget answer", &app.AgentRun{Workflow: &app.WorkflowState{Status: app.WorkflowStatusRunning}}, func() workflowExecutionResult {
 			result := workflowExecutionResult{Halted: true}
-			result.setBlockedAnswer(workflowStepBudgetLimitMessage("summarize", "step budget", nil, nil))
+			result.SetBlockedAnswer(workflowStepBudgetLimitMessage("summarize", "step budget", nil, nil))
 			return result
 		}(), "blocked"},
 		{"failure clears blocked flag", &app.AgentRun{Workflow: &app.WorkflowState{Status: app.WorkflowStatusRunning}}, func() workflowExecutionResult {
 			var result workflowExecutionResult
-			result.setBlockedAnswer("任务没有完成：test")
-			result.fail(workflowFailureStateInvalid, nil)
-			return result.withPublicFailureProjection()
+			result.SetBlockedAnswer("任务没有完成：test")
+			result.Fail(workflowFailureStateInvalid, nil)
+			return withPublicFailureProjection(result)
 		}(), "failed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

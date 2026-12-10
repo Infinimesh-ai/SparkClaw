@@ -54,7 +54,7 @@ func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candi
 	if err != nil {
 		return err
 	}
-	s.budget.observeToolCall(call)
+	s.budget.ObserveToolCall(call)
 	s.result.ToolCalls = append(s.result.ToolCalls, call)
 	s.result.Approvals = append(s.result.Approvals, approval)
 	return nil

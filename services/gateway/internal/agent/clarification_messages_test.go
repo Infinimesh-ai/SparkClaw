@@ -268,11 +268,11 @@ func TestOwnerQuestionAdmissionOutageSaysTheModelIsUnavailable(t *testing.T) {
 func TestModelOutagesOverrideTheStageFailure(t *testing.T) {
 	outage := &modelrouter.UnavailableError{Err: errors.New("connection refused")}
 	var result workflowExecutionResult
-	result.fail(workflowFailureSemanticPreflight, fmt.Errorf("plan edit: %w", outage))
+	result.Fail(workflowFailureSemanticPreflight, fmt.Errorf("plan edit: %w", outage))
 	if result.FailureCode != workflowFailureModelUnavailable {
 		t.Fatalf("model outage during preflight kept code %q", result.FailureCode)
 	}
-	result.fail(workflowFailureSemanticPreflight, errors.New("plan is invalid"))
+	result.Fail(workflowFailureSemanticPreflight, errors.New("plan is invalid"))
 	if result.FailureCode != workflowFailureSemanticPreflight {
 		t.Fatalf("ordinary preflight failure became %q", result.FailureCode)
 	}

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
 func temporalContextForTimezone(now time.Time, timezone string) string {
@@ -34,11 +36,4 @@ func temporalContextForTimezone(now time.Time, timezone string) string {
 	}, "\n")
 }
 
-func clientTimeLocation(timezone string) *time.Location {
-	if timezone = strings.TrimSpace(timezone); timezone != "" {
-		if location, err := time.LoadLocation(timezone); err == nil {
-			return location
-		}
-	}
-	return time.Local
-}
+var clientTimeLocation = workflowprofile.ClientTimeLocation

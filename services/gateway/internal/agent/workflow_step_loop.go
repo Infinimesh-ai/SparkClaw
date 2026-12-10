@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -24,38 +24,18 @@ const (
 	maxRequiredToolFinalResponses    = 2
 )
 
-type workflowExecutionResult struct {
-	// Runtime stages can aggregate several bounded operations into one node
-	// outcome. Individual calls remain persisted and budgeted, not transitions.
-	StageOutcome *app.ToolOutcome
-	Chat         modelrouter.ChatResult
-	ToolCalls    []app.ToolCall
-	Approvals    []app.Approval
-	Observations []workflowObservation
-	FinalAnswer  string
-	// BlockedAnswer marks FinalAnswer as a runtime-built incomplete-task
-	// answer. Run state reads this flag, never the answer text, so a model
-	// answer that happens to start with "无法完成" stays a completed run.
-	BlockedAnswer       bool
-	FinalAnswerStreamed bool
-	Completed           bool
-	Halted              bool
-	Cancelled           bool
-	BrowserLoginBlock   *app.BrowserLoginBlock
-	FailureCode         workflowFailureCode
-	FailureDiagnostic   string
-	// GatherVerdict ends a gathering stage; Runtime applies it to the node.
-	GatherVerdict *app.GatherVerdict
-	// GatherGap is the closing gap statement of a typed-adapter answer. It is
-	// appended after the grounded rendering, so it never replaces the
-	// rendered evidence.
-	GatherGap string
-}
+type workflowExecutionResult = workflowprofile.StageResult
 
-type workflowObservation struct {
-	Text      string
-	Compacted bool
-}
+type workflowObservation = workflowprofile.Observation
+
+type workflowRunBudget = workflowprofile.RunBudget
+
+type repeatedToolCallRun = workflowprofile.RepeatedToolCallRun
+
+var (
+	observationsBytes          = workflowprofile.ObservationsBytes
+	advanceRepeatedToolCallRun = workflowprofile.AdvanceRepeatedToolCallRun
+)
 
 // workflowStageBudget bounds one stage invocation of the step loop: a stage
 // starts fresh wall-clock and no-progress allowances every time the workflow
@@ -66,31 +46,6 @@ type workflowStageBudget struct {
 	MaxNoProgressActions int
 	MaxObservationReads  int
 	ObservationReads     int
-}
-
-// workflowRunBudget bounds one whole workflow run. A single instance is
-// created per run and threaded through every stage (including direct tool
-// invocations), so tool-call count and the repeated-call fingerprint survive
-// the per-tool-call stage boundary; observations accumulate across stages by
-// construction. On resume after an approval, seed calls are replayed into a
-// fresh budget so the resumed segment keeps counting from the approved work,
-// while the wall clock deliberately restarts (the owner's decision time must
-// not consume the run budget).
-type workflowRunBudget struct {
-	StartedAt                  time.Time
-	MaxDuration                time.Duration
-	MaxToolCalls               int
-	ObservationCompactionBytes int
-	MaxObservationBytes        int
-	MaxRepeatedToolCalls       int
-	ToolCalls                  int
-	RepeatedRun                repeatedToolCallRun
-}
-
-type repeatedToolCallRun struct {
-	Tool        string
-	Fingerprint string
-	Count       int
 }
 
 func (r Runtime) newWorkflowStageBudget() workflowStageBudget {
@@ -155,7 +110,7 @@ func (r Runtime) newWorkflowRunBudgetForRun(run app.AgentRun, seedCalls []app.To
 		MaxRepeatedToolCalls:       maxRepeatedToolCalls,
 	}
 	for _, call := range seedCalls {
-		budget.observeToolCall(call)
+		budget.ObserveToolCall(call)
 	}
 	return budget
 }
@@ -169,37 +124,6 @@ func jingsiRuntimeMaxToolCalls(run app.AgentRun) (int, bool) {
 		return 0, false
 	}
 	return grant.MaxToolCalls, true
-}
-
-// observeToolCall accounts one executed tool call against the run budget.
-// Only executed calls advance or reset the repeated-call streak; parse
-// failures and rejected finals between two identical calls do not launder
-// the repetition.
-func (b *workflowRunBudget) observeToolCall(call app.ToolCall) {
-	if b == nil || call.Capability == app.ToolCapabilityObservationRead || call.Capability == app.ToolCapabilityLocalMindTaskStatus {
-		return
-	}
-	b.ToolCalls++
-	b.RepeatedRun = advanceRepeatedToolCallRun(b.RepeatedRun, call)
-}
-
-func (b *workflowRunBudget) exceeded(observations []workflowObservation) (bool, string) {
-	if b == nil {
-		return false, ""
-	}
-	if b.MaxDuration > 0 && time.Since(b.StartedAt) >= b.MaxDuration {
-		return true, "本轮运行超过时间预算。"
-	}
-	if b.MaxToolCalls > 0 && b.ToolCalls >= b.MaxToolCalls {
-		return true, "本轮工具调用已达到运行预算。"
-	}
-	if b.MaxObservationBytes > 0 && observationsBytes(observations) >= b.MaxObservationBytes {
-		return true, "本轮工具结果上下文已接近预算上限。"
-	}
-	if b.MaxRepeatedToolCalls > 0 && b.RepeatedRun.Count >= b.MaxRepeatedToolCalls && b.RepeatedRun.Tool != "" {
-		return true, fmt.Sprintf("连续重复调用 %s，缺少后续推进动作。", b.RepeatedRun.Tool)
-	}
-	return false, ""
 }
 
 func (r Runtime) runWorkflowModelStep(ctx context.Context, sessionID string, run app.AgentRun, content string, stageContext workflowStageContext, visibleTools []app.ToolDefinition, seedCalls []app.ToolCall, seedObservations []workflowObservation, runBudget *workflowRunBudget, contextSnapshot agentContextSnapshot) workflowExecutionResult {
@@ -236,7 +160,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			},
 		})
 
-		result.fail(workflowFailureEvidenceUnavailable, provisionErr)
+		result.Fail(workflowFailureEvidenceUnavailable, provisionErr)
 		return result
 	}
 	if runBudget == nil {
@@ -275,7 +199,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 			result.Halted = true
 			result.Cancelled = ctx.Err() != nil
-			result.setBlockedAnswer(workflowStepBudgetLimitMessage(content, reason, result.ToolCalls, workflowObservationTexts(result.Observations)))
+			result.SetBlockedAnswer(workflowStepBudgetLimitMessage(content, reason, result.ToolCalls, workflowObservationTexts(result.Observations)))
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: sessionID,
 				RunID:     run.ID,
@@ -299,7 +223,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		stepNumber := attempts
 		run.State = "workflow_step"
 		if saved, saveErr := r.saveRun(ctx, run); saveErr != nil {
-			result.fail(workflowFailureStateInvalid, saveErr)
+			result.Fail(workflowFailureStateInvalid, saveErr)
 			return result
 		} else {
 			run = saved
@@ -314,7 +238,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		)
 		if admissionErr != nil {
 			result.Halted = true
-			result.fail(workflowFailurePromptFixedOversized, admissionErr)
+			result.Fail(workflowFailurePromptFixedOversized, admissionErr)
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: sessionID, RunID: run.ID, Actor: "runtime",
 				Type: "workflow_step.prompt_admission_failed", Summary: admissionErr.Error(),
@@ -355,23 +279,23 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		completed := time.Now().UTC()
 		result.Chat = chat
 		if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, fmt.Sprintf("workflow_step_%d", stepNumber), chat, err, started, completed)); saveErr != nil {
-			result.fail(workflowFailureStateInvalid, saveErr)
+			result.Fail(workflowFailureStateInvalid, saveErr)
 			return result
 		}
 		if err != nil {
 			result.Halted = true
 			result.Cancelled = ctx.Err() != nil
 			if result.Cancelled {
-				result.setBlockedAnswer(workflowStepBudgetLimitMessage(content, "运行已被取消或请求上下文已结束。", result.ToolCalls, workflowObservationTexts(result.Observations)))
+				result.SetBlockedAnswer(workflowStepBudgetLimitMessage(content, "运行已被取消或请求上下文已结束。", result.ToolCalls, workflowObservationTexts(result.Observations)))
 			} else {
-				result.fail(workflowFailureModelUnavailable, err)
+				result.Fail(workflowFailureModelUnavailable, err)
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow_step.model_failed", result.FailureCode, result.FailureDiagnostic, map[string]any{"step": stepNumber})
 			}
 			return result
 		}
 		run.ModelLane = chat.Lane
 		if saved, saveErr := r.saveRun(ctx, run); saveErr != nil {
-			result.fail(workflowFailureStateInvalid, saveErr)
+			result.Fail(workflowFailureStateInvalid, saveErr)
 			return result
 		} else {
 			run = saved
@@ -443,7 +367,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 				})
 
 				if requiredToolFinalResponses >= maxRequiredToolFinalResponses {
-					result.fail(workflowFailureRequiredToolNotCalled, nil)
+					result.Fail(workflowFailureRequiredToolNotCalled, nil)
 					return result
 				}
 				continue
@@ -463,7 +387,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		if stageContext.WorkflowID != "" {
 			capability, err := r.materializedWorkflowCapability(ctx, run.ID, stageContext.WorkflowNodeID, stageContext.ScopeRevision, parsed.Action.Tool)
 			if err != nil {
-				result.fail(workflowFailureToolOutsideActiveScope, err)
+				result.Fail(workflowFailureToolOutsideActiveScope, err)
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow_step.tool_scope_rejected", result.FailureCode, result.FailureDiagnostic, map[string]any{
 					"workflow_id": stageContext.WorkflowID, "node_id": stageContext.WorkflowNodeID, "tool": parsed.Action.Tool,
 				})
@@ -490,7 +414,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			})
 
 			if observationReadLimitViolations > 1 {
-				result.fail(workflowFailureObservationReadLimit, nil)
+				result.Fail(workflowFailureObservationReadLimit, nil)
 				return result
 			}
 			continue
@@ -498,7 +422,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		plan = enrichPlanWithBrowserMode(stageContext, plan)
 		preparedPlan, semanticErr, prepareErr := r.prepareWorkflowSemanticPlan(ctx, run.ID, plan)
 		if prepareErr != nil {
-			result.fail(workflowFailureSemanticPreflight, prepareErr)
+			result.Fail(workflowFailureSemanticPreflight, prepareErr)
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: sessionID, RunID: run.ID, Actor: "runtime",
 				Type: "workflow.semantic_preflight.failed", Summary: prepareErr.Error(),
@@ -520,7 +444,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			})
 
 			if semanticRepairAttempts >= 1 {
-				result.fail(workflowFailureSemanticOutputInvalid, semanticErr)
+				result.Fail(workflowFailureSemanticOutputInvalid, semanticErr)
 				return result
 			}
 			semanticRepairAttempts++
@@ -537,7 +461,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			if rejection != "" {
 				verdict, rejectErr := r.countGatherRejection(ctx, &run, stageContext, "workflow_gather.call_rejected", "Rejected a gathering call the Profile does not admit", map[string]any{"tool": plan.Name, "reason": rejection})
 				if rejectErr != nil {
-					result.fail(workflowFailureStateInvalid, rejectErr)
+					result.Fail(workflowFailureStateInvalid, rejectErr)
 					return result
 				}
 				noProgressActions++
@@ -554,7 +478,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		if (stageContext.Gather != nil || structuralGather) && !supportCall {
 			duplicate, observation, verdict, dupErr := r.rejectGatherDuplicate(ctx, &run, stageContext, plan)
 			if dupErr != nil {
-				result.fail(workflowFailureStateInvalid, dupErr)
+				result.Fail(workflowFailureStateInvalid, dupErr)
 				return result
 			}
 			if duplicate {
@@ -578,11 +502,11 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		}
 		call, approval, observation, persistErr := r.runToolPlan(ctx, sessionID, run.ID, plan)
 		if persistErr != nil {
-			result.fail(workflowFailureStateInvalid, persistErr)
+			result.Fail(workflowFailureStateInvalid, persistErr)
 			return result
 		}
 		result.ToolCalls = append(result.ToolCalls, call)
-		runBudget.observeToolCall(call)
+		runBudget.ObserveToolCall(call)
 		if supportCall && workflowSupportCallExecuted(call, supportAdmitted) {
 			stageBudget.ObservationReads++
 		}
@@ -602,7 +526,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		if browserworkflow.IsManagedBrowserWorkflow(stageContext.WorkflowID) {
 			block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, sessionID, run.ID, content, plan, call)
 			if err != nil {
-				result.fail(workflowFailureStateInvalid, err)
+				result.Fail(workflowFailureStateInvalid, err)
 				return result
 			}
 			if ok {
@@ -613,7 +537,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 		}
 		if approval != nil {
-			result.setBlockedAnswer(fmt.Sprintf("%s is %s.", call.Tool, blockedAnswerWaitingApproval))
+			result.SetBlockedAnswer(fmt.Sprintf("%s is %s.", call.Tool, blockedAnswerWaitingApproval))
 			return result
 		}
 		if supportCall {
@@ -642,7 +566,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 		}
 		if repeatedFailedToolCall(result.ToolCalls, 2) {
-			result.setBlockedAnswer(repeatedToolFailureMessage(content, result.ToolCalls))
+			result.SetBlockedAnswer(repeatedToolFailureMessage(content, result.ToolCalls))
 			return result
 		}
 	}
@@ -962,12 +886,7 @@ func workflowStepContextBuilderAt(now time.Time, goal string, step int, observat
 	return contextBuilder{Sections: sections, SystemJoiner: "\n\n", UserJoiner: "\n\n"}
 }
 
-func workflowClientTimezone(run app.AgentRun) string {
-	if run.MessageContext == nil {
-		return ""
-	}
-	return strings.TrimSpace(run.MessageContext.ClientTimezone)
-}
+var workflowClientTimezone = workflowprofile.ClientTimezone
 
 func workflowToolDefinitionContextSection(visibleTools []app.ToolDefinition) contextSection {
 	fullPayload := make([]map[string]any, 0, len(visibleTools))
@@ -1045,7 +964,7 @@ func shouldStopWorkflowStepLoop(ctx context.Context, stageBudget workflowStageBu
 	if err := ctx.Err(); err != nil {
 		return true, "运行已被取消或请求上下文已结束。"
 	}
-	if stop, reason := runBudget.exceeded(observations); stop {
+	if stop, reason := runBudget.Exceeded(observations); stop {
 		return true, reason
 	}
 	if stageBudget.MaxDuration > 0 && time.Since(stageBudget.StartedAt) >= stageBudget.MaxDuration {
@@ -1055,14 +974,6 @@ func shouldStopWorkflowStepLoop(ctx context.Context, stageBudget workflowStageBu
 		return true, "连续工具调用没有产生新的可推进信息。"
 	}
 	return false, ""
-}
-
-func observationsBytes(observations []workflowObservation) int {
-	total := 0
-	for _, observation := range observations {
-		total += len(observation.Text)
-	}
-	return total
 }
 
 func workflowObservationsFromText(observations []string) []workflowObservation {
@@ -1182,84 +1093,6 @@ func repeatedCompletedToolCall(calls []app.ToolCall, threshold int) bool {
 	return count >= threshold
 }
 
-func advanceRepeatedToolCallRun(run repeatedToolCallRun, call app.ToolCall) repeatedToolCallRun {
-	fingerprint := repeatedToolCallFingerprint(call)
-	tool := strings.TrimSpace(call.Tool)
-	if fingerprint == "" || tool == "" {
-		return repeatedToolCallRun{}
-	}
-	if run.Tool == tool && run.Fingerprint == fingerprint {
-		run.Count++
-		return run
-	}
-	return repeatedToolCallRun{Tool: tool, Fingerprint: fingerprint, Count: 1}
-}
-
-func repeatedToolCallFingerprint(call app.ToolCall) string {
-	tool := strings.TrimSpace(call.Tool)
-	if tool == "" {
-		return ""
-	}
-	payload := map[string]any{
-		"tool":      tool,
-		"arguments": call.Arguments,
-		"status":    call.Status,
-		"result":    stableToolFingerprintValue(call.Result),
-		"error":     call.Error,
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Sprint(payload)
-	}
-	sum := sha256.Sum256(raw)
-	return fmt.Sprintf("%x", sum[:])
-}
-
-func stableToolFingerprintValue(value any) any {
-	switch typed := value.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, child := range typed {
-			if volatileToolFingerprintKey(key) {
-				continue
-			}
-			out[key] = stableToolFingerprintValue(child)
-		}
-		return out
-	case []any:
-		out := make([]any, len(typed))
-		for i, child := range typed {
-			out[i] = stableToolFingerprintValue(child)
-		}
-		return out
-	default:
-		return typed
-	}
-}
-
-func volatileToolFingerprintKey(key string) bool {
-	switch strings.ToLower(strings.TrimSpace(key)) {
-	case "artifact_uri",
-		"artifact_url",
-		"created_at",
-		"completed_at",
-		"fetched_at",
-		"id",
-		"object_key",
-		"observation_ref",
-		"run_id",
-		"session_id",
-		"snapshot_object_key",
-		"snapshot_ref",
-		"started_at",
-		"tool_call_id",
-		"updated_at":
-		return true
-	default:
-		return false
-	}
-}
-
 func repeatedToolFailureMessage(goal string, calls []app.ToolCall) string {
 	chinese := textlang.IsChinese(goal)
 	if len(calls) == 0 {
@@ -1275,13 +1108,7 @@ func repeatedToolFailureMessage(goal string, calls []app.ToolCall) string {
 	return ownerIncomplete(chinese, ownerToolFailureReason(last))
 }
 
-func compactToolArgsFingerprint(args map[string]any) string {
-	raw, err := json.Marshal(args)
-	if err != nil {
-		return fmt.Sprint(args)
-	}
-	return string(raw)
-}
+var compactToolArgsFingerprint = workflowprofile.CompactToolArgsFingerprint
 
 // Current-run observations are execution state and must stay uncompressed,
 // so the user prompt takes no compaction options.

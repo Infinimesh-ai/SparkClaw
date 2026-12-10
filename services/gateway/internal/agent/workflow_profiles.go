@@ -439,6 +439,9 @@ func workflowStageUsesModel(profile workflowProfile, workflow *app.WorkflowState
 	if _, ok := profile.(workflowRuntimeStageProfile); ok {
 		return false
 	}
+	if _, ok := profile.(workflowDomainStageProfile); ok {
+		return false
+	}
 	if node.Goal.Completion != app.CompletionEvidence || node.InvocationMode == app.WorkflowInvocationDirectOnce {
 		return false
 	}

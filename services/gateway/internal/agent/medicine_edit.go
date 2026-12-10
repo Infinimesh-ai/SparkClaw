@@ -188,22 +188,22 @@ func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, 
 		}
 	}
 	if def == nil {
-		result.fail(workflowFailureToolOutsideActiveScope, errors.New("input capability unavailable"))
+		result.Fail(workflowFailureToolOutsideActiveScope, errors.New("input capability unavailable"))
 		return result
 	}
 	if decision := r.policy.MayExpose(*def); !decision.Allowed {
-		result.fail(workflowFailureToolOutsideActiveScope, errors.New(decision.Reason))
+		result.Fail(workflowFailureToolOutsideActiveScope, errors.New(decision.Reason))
 		return result
 	}
 	capability, err := r.materializedWorkflowCapability(ctx, run.ID, stage.WorkflowNodeID, stage.ScopeRevision, def.Name)
 	if err != nil {
-		result.fail(workflowFailureToolOutsideActiveScope, err)
+		result.Fail(workflowFailureToolOutsideActiveScope, err)
 		return result
 	}
 	summary := fmt.Sprintf("请补全药品信息，确认后写入 %d 条", len(draft.Items))
 	args := map[string]any{"summary": summary, "reason": "药品字段缺失或不明确", "input_context": map[string]any{"medicine_draft": draft}}
 	if err = r.tools.Validate(def.Name, args); err != nil {
-		result.fail(workflowFailureStateInvalid, err)
+		result.Fail(workflowFailureStateInvalid, err)
 		return result
 	}
 	now := time.Now().UTC()
@@ -212,15 +212,15 @@ func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, 
 	call.ApprovalID = approval.ID
 	call.ObservationSummary = summary
 	if _, err = r.saveToolCall(ctx, call); err != nil {
-		result.fail(workflowFailureStateInvalid, err)
+		result.Fail(workflowFailureStateInvalid, err)
 		return result
 	}
 	approval, err = r.saveApproval(ctx, approval)
 	if err != nil {
-		result.fail(workflowFailureStateInvalid, err)
+		result.Fail(workflowFailureStateInvalid, err)
 		return result
 	}
-	budget.observeToolCall(call)
+	budget.ObserveToolCall(call)
 	result.ToolCalls = []app.ToolCall{call}
 	result.Approvals = []app.Approval{approval}
 	result.Observations = append(result.Observations, workflowObservation{Text: summary})

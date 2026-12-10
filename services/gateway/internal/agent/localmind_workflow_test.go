@@ -335,7 +335,7 @@ func TestLocalMindDelegationPreservesFailedCancelledAndTimeout(t *testing.T) {
 func TestLocalMindStatusPollingDoesNotConsumeGenericRepetitionBudget(t *testing.T) {
 	budget := &workflowRunBudget{MaxToolCalls: 32, MaxRepeatedToolCalls: 3}
 	for index := 0; index < 25; index++ {
-		budget.observeToolCall(app.ToolCall{
+		budget.ObserveToolCall(app.ToolCall{
 			Tool: "localmind.task.get", Capability: app.ToolCapabilityLocalMindTaskStatus,
 			Status: app.ToolCallStatusCompleted, Arguments: map[string]any{"task_id": "task-1", "wait_ms": 30000},
 		})

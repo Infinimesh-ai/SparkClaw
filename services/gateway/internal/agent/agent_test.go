@@ -2334,13 +2334,13 @@ func TestRunBudgetSurvivesStageBoundaries(t *testing.T) {
 		Result:    map[string]any{"status_code": 200, "text": "same page body"},
 	}
 	for i := 0; i < 2; i++ {
-		runBudget.observeToolCall(call)
-		if stop, _ := runBudget.exceeded(nil); stop {
+		runBudget.ObserveToolCall(call)
+		if stop, _ := runBudget.Exceeded(nil); stop {
 			t.Fatalf("run budget stopped before the repeated threshold at call %d: %#v", i+1, runBudget)
 		}
 	}
-	runBudget.observeToolCall(call)
-	stop, reason := runBudget.exceeded(nil)
+	runBudget.ObserveToolCall(call)
+	stop, reason := runBudget.Exceeded(nil)
 	if !stop || !strings.Contains(reason, "browser.read") {
 		t.Fatalf("three identical calls across stages should stop the run, got stop=%v reason=%q", stop, reason)
 	}
@@ -2353,7 +2353,7 @@ func TestRunBudgetStopsAtRunToolCallCap(t *testing.T) {
 	stage, runBudget := testWorkflowBudgets()
 	runBudget.MaxToolCalls = 4
 	for i := 0; i < 4; i++ {
-		runBudget.observeToolCall(app.ToolCall{
+		runBudget.ObserveToolCall(app.ToolCall{
 			Tool:      "files.read",
 			Status:    app.ToolCallStatusCompleted,
 			Arguments: map[string]any{"path": fmt.Sprintf("note-%d.txt", i)},

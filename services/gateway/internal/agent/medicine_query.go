@@ -37,7 +37,7 @@ func (medicineBoxQueryProfile) RunStage(ctx context.Context, r Runtime, run app.
 	}
 	raw, _ := json.Marshal(result.ToolCalls[0].Result)
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
-		result.fail(workflowFailureStateInvalid, err)
+		result.Fail(workflowFailureStateInvalid, err)
 		return result
 	}
 	today := currentSearchDateForTimezone(time.Now(), workflowClientTimezone(run))
@@ -52,11 +52,11 @@ func (medicineBoxQueryProfile) RunStage(ctx context.Context, r Runtime, run app.
 	chat, answer, err := r.medicineQueryAnswer(ctx, run, system, payload)
 	ended := time.Now().UTC()
 	if _, e := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "medicine.box_answer", chat, err, started, ended)); e != nil {
-		result.fail(workflowFailureStateInvalid, e)
+		result.Fail(workflowFailureStateInvalid, e)
 		return result
 	}
 	if err != nil {
-		result.fail(workflowFailureFinalizationFailed, err)
+		result.Fail(workflowFailureFinalizationFailed, err)
 		return result
 	}
 	if advise && !strings.HasSuffix(answer, toolmedicine.MedicineClosing) {

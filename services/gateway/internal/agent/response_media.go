@@ -389,7 +389,7 @@ func (r Runtime) runConversationResponseContentStep(ctx context.Context, run app
 		run.MessageContext.ResponseContent = content
 		if _, err := r.saveRun(ctx, run); err != nil {
 			result := workflowExecutionResult{Halted: true}
-			result.fail(workflowFailureStateInvalid, err)
+			result.Fail(workflowFailureStateInvalid, err)
 			return result
 		}
 		return workflowExecutionResult{FinalAnswer: publishedMessageSummary(content), Completed: true}

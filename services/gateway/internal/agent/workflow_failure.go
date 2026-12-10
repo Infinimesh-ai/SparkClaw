@@ -4,50 +4,32 @@ import (
 	"context"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
-type workflowFailureCode string
+type workflowFailureCode = workflowprofile.FailureCode
 
 const (
-	workflowFailureRequiredToolNotCalled       workflowFailureCode = "required_tool_not_called"
-	workflowFailureEvidenceUnavailable         workflowFailureCode = "required_evidence_unavailable"
-	workflowFailureToolOutsideActiveScope      workflowFailureCode = "tool_outside_active_scope"
-	workflowFailureSemanticPreflight           workflowFailureCode = "semantic_preflight_failed"
-	workflowFailureSemanticOutputInvalid       workflowFailureCode = "semantic_output_invalid"
-	workflowFailurePromptFixedOversized        workflowFailureCode = "workflow_prompt_fixed_sections_oversized"
-	workflowFailureObservationReadLimit        workflowFailureCode = "observation_read_limit_exceeded"
-	workflowFailureDirectToolInvocationInvalid workflowFailureCode = "direct_tool_invocation_invalid"
-	workflowFailureSetup                       workflowFailureCode = "workflow_setup_failed"
-	workflowFailureModelUnavailable            workflowFailureCode = "workflow_model_unavailable"
-	workflowFailureStateInvalid                workflowFailureCode = "workflow_state_invalid"
-	workflowFailureOutcomeInvalid              workflowFailureCode = "workflow_outcome_invalid"
-	workflowFailureTransitionFailed            workflowFailureCode = "workflow_transition_failed"
-	workflowFailureFinalizationFailed          workflowFailureCode = "workflow_finalization_failed"
-	workflowFailureMessageContentInvalid       workflowFailureCode = "message_content_invalid"
-	workflowFailureConversationOutputInvalid   workflowFailureCode = "conversation_output_invalid"
+	workflowFailureRequiredToolNotCalled       = workflowprofile.FailureRequiredToolNotCalled
+	workflowFailureEvidenceUnavailable         = workflowprofile.FailureEvidenceUnavailable
+	workflowFailureToolOutsideActiveScope      = workflowprofile.FailureToolOutsideActiveScope
+	workflowFailureSemanticPreflight           = workflowprofile.FailureSemanticPreflight
+	workflowFailureSemanticOutputInvalid       = workflowprofile.FailureSemanticOutputInvalid
+	workflowFailurePromptFixedOversized        = workflowprofile.FailurePromptFixedOversized
+	workflowFailureObservationReadLimit        = workflowprofile.FailureObservationReadLimit
+	workflowFailureDirectToolInvocationInvalid = workflowprofile.FailureDirectToolInvocationInvalid
+	workflowFailureSetup                       = workflowprofile.FailureSetup
+	workflowFailureModelUnavailable            = workflowprofile.FailureModelUnavailable
+	workflowFailureStateInvalid                = workflowprofile.FailureStateInvalid
+	workflowFailureOutcomeInvalid              = workflowprofile.FailureOutcomeInvalid
+	workflowFailureTransitionFailed            = workflowprofile.FailureTransitionFailed
+	workflowFailureFinalizationFailed          = workflowprofile.FailureFinalizationFailed
+	workflowFailureMessageContentInvalid       = workflowprofile.FailureMessageContentInvalid
+	workflowFailureConversationOutputInvalid   = workflowprofile.FailureConversationOutputInvalid
 )
 
-func (result *workflowExecutionResult) fail(code workflowFailureCode, diagnostic error) {
-	// Whatever stage the call served, a model outage is reported as one.
-	if modelrouter.IsUnavailable(diagnostic) {
-		code = workflowFailureModelUnavailable
-	}
-	result.FailureCode = code
-	result.FailureDiagnostic = workflowFailureDiagnostic(diagnostic)
-	result.FinalAnswer = ""
-	result.BlockedAnswer = false
-	result.Completed = false
-}
-
-// setBlockedAnswer sets a runtime-built incomplete-task answer.
-func (result *workflowExecutionResult) setBlockedAnswer(answer string) {
-	result.FinalAnswer = answer
-	result.BlockedAnswer = true
-}
-
-func (result workflowExecutionResult) withPublicFailureProjection() workflowExecutionResult {
+func withPublicFailureProjection(result workflowExecutionResult) workflowExecutionResult {
 	if result.FailureCode == "" {
 		return result
 	}
@@ -58,12 +40,7 @@ func (result workflowExecutionResult) withPublicFailureProjection() workflowExec
 	return result
 }
 
-func workflowFailureDiagnostic(err error) string {
-	if err == nil {
-		return ""
-	}
-	return strings.TrimSpace(err.Error())
-}
+var workflowFailureDiagnostic = workflowprofile.FailureDiagnostic
 
 func publicWorkflowFailureMessage(code workflowFailureCode) string {
 	switch code {

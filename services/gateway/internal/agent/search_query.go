@@ -4,9 +4,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -212,9 +212,4 @@ func foldFullWidth(text string) string {
 	}, text)
 }
 
-func currentSearchDateForTimezone(now time.Time, timezone string) string {
-	if now.IsZero() {
-		now = time.Now()
-	}
-	return now.In(clientTimeLocation(timezone)).Format("2006-01-02")
-}
+var currentSearchDateForTimezone = workflowprofile.CurrentDateForTimezone

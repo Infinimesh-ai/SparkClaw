@@ -64,7 +64,7 @@ func (r Runtime) runMCDOrderStage(ctx context.Context, run app.AgentRun, stage w
 		}
 	}
 	if saveErr := s.save(); saveErr != nil {
-		s.result.fail(workflowFailureStateInvalid, saveErr)
+		s.result.Fail(workflowFailureStateInvalid, saveErr)
 		return s.result
 	}
 	if len(s.result.Approvals) > 0 {
@@ -108,7 +108,7 @@ func (s *mcdOrderStage) tool(name string, args map[string]any) (map[string]any, 
 	if s.ctx.Err() != nil {
 		return nil, s.ctx.Err()
 	}
-	if stop, _ := s.budget.exceeded(s.result.Observations); stop {
+	if stop, _ := s.budget.Exceeded(s.result.Observations); stop {
 		return nil, errors.New("mcd_execution_budget")
 	}
 	var defs []app.ToolDefinition

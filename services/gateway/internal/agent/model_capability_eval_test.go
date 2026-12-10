@@ -300,7 +300,8 @@ func newModelCapabilityHarness(t *testing.T) *mcHarness {
 	}
 	h.cfg = cfg
 	catalog := capability.MustDefaultCatalog()
-	graph, err := defaultWorkflowProfileRegistry().SemanticGraph(catalog)
+	profiles := defaultWorkflowProfileRegistry()
+	graph, err := profiles.SemanticGraph(catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +309,7 @@ func newModelCapabilityHarness(t *testing.T) *mcHarness {
 	st := store.NewMemoryStore()
 	h.tools = toolhub.New(cfg, st)
 	h.runtime = Runtime{
-		store: st, models: modelrouter.New(cfg), tools: h.tools,
+		store: st, models: modelrouter.New(cfg), tools: h.tools, profiles: profiles,
 		semanticRouter: newSemanticIntentRouter(catalog.Revision(), graph),
 	}
 	return h

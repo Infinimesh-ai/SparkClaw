@@ -123,3 +123,30 @@ type GatherFloorTools struct {
 	Tools []string
 	Min   int
 }
+
+// RoutingRuleSection places a Profile's rule in the shared intent decision
+// prompt.
+type RoutingRuleSection int
+
+const (
+	// RoutingRuleResolution rules follow the shared rule on resolving
+	// follow-up references from current-turn resources and recent context.
+	RoutingRuleResolution RoutingRuleSection = iota + 1
+	// RoutingRuleBoundary rules follow the shared rule on external evidence
+	// and settle which candidate owns a cross-domain request.
+	RoutingRuleBoundary
+)
+
+// RoutingRule is one line a Profile contributes to the shared intent
+// decision prompt.
+type RoutingRule struct {
+	Section RoutingRuleSection
+	Text    string
+}
+
+// RoutingRuleProfile is a Profile that contributes domain rules to the
+// shared intent decision prompt. The prompt renders the rules of the
+// registered Profiles in Profile ID order, each Profile's rules in order.
+type RoutingRuleProfile interface {
+	RoutingRules() []RoutingRule
+}

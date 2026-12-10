@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -28,6 +29,15 @@ func (documentReadProfile) RoutingSemantics() workflowRoutingSemantics {
 func (documentReadProfile) Finalization() workflowFinalizationMode { return workflowFinalizationModel }
 func (documentReadProfile) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
 	return documentTargetPreparation(state)
+}
+
+// RoutingRules lets a governed document from context serve as the target and
+// keeps its inspection off conversation.answer.
+func (documentReadProfile) RoutingRules() []workflowprofile.RoutingRule {
+	return []workflowprofile.RoutingRule{
+		{Section: workflowprofile.RoutingRuleResolution, Text: "A uniquely resolved governed document from the current turn or recent context can supply an omitted target; do not require it to be attached again."},
+		{Section: workflowprofile.RoutingRuleResolution, Text: "When the owner asks to inspect that governed document, document.read is compatible and conversation.answer is incompatible because conversation.answer cannot use governed resources."},
+	}
 }
 func (documentReadProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""

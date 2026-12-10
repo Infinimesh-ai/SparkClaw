@@ -209,6 +209,24 @@ func (r workflowProfileRegistry) SemanticGraph(catalog capability.Catalog) (*sem
 	return semanticrouting.Compile(catalog, registrations)
 }
 
+// routingRules are the registered Profiles' rules for one section of the
+// shared intent decision prompt, in Profile ID order.
+func (r workflowProfileRegistry) routingRules(section workflowprofile.RoutingRuleSection) []string {
+	var out []string
+	for _, profile := range r.sortedProfiles() {
+		contributing, ok := profile.(workflowprofile.RoutingRuleProfile)
+		if !ok {
+			continue
+		}
+		for _, rule := range contributing.RoutingRules() {
+			if rule.Section == section {
+				out = append(out, rule.Text)
+			}
+		}
+	}
+	return out
+}
+
 func (r workflowProfileRegistry) sortedProfiles() []workflowProfile {
 	profiles := make([]workflowProfile, 0, len(r.byID))
 	for _, profile := range r.byID {

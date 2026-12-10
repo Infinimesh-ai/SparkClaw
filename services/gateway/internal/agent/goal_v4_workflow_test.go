@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
@@ -119,9 +120,9 @@ func TestGoalReviewTriggeringAndDigest(t *testing.T) {
 	if len(after.ModelRecords()) != 0 {
 		t.Fatalf("the model still reads summarised records: %#v", after.ModelRecords())
 	}
-	exec := goalExecution{r: runtime, doc: after, op: goal.OperationDiscuss, trigger: goal.TriggerDiscuss,
-		in: goalRunInput{run: app.AgentRun{ID: "r", SessionID: session.ID}, ownerID: app.DefaultOwnerID}}
-	if raw := string(exec.request(t.Context(), nil, false)); !strings.Contains(raw, `"latest_digest"`) {
+	exec := goalworkflow.NewExecution(runtime, runtime.goals, goalworkflow.RunInput{Run: app.AgentRun{ID: "r", SessionID: session.ID}, OwnerID: app.DefaultOwnerID},
+		after, goal.OperationDiscuss, goal.TriggerDiscuss, time.Time{})
+	if raw := string(exec.Request(t.Context(), nil, false)); !strings.Contains(raw, `"latest_digest"`) {
 		t.Fatalf("request lacks the digest: %s", raw)
 	}
 }
@@ -201,11 +202,6 @@ func TestGoalLazyMigration(t *testing.T) {
 // style, even when the model copies English wording (work2, 2026-12-03:
 // 黄金价格监控 got the prompt's English example as its boundary).
 func TestGoalMigrationKeepsGoalLanguage(t *testing.T) {
-	for _, system := range []string{goalMigrateSystem, goalWorkflowSystem} {
-		if strings.Contains(system, "never trade, buy, send or book for the owner") {
-			t.Fatal("a prompt still carries a literal English boundary the model can copy")
-		}
-	}
 	runtime, backend, session, doc := newGoalRuntime(t)
 	english := `{"reply":"ok","requirements":{"title":"","brief":"","done_criteria":"","change_boundaries":true,"boundaries":["never trade, buy, send or book for the owner"],"report_style":"Short report","change_focus_rules":false,"focus_rules":[],"change_cadence":false,"cadence":{"kind":"","n":0,"weekdays":[],"time":""}},"watch_items":[{"id":"","op":"upsert","name":"金价","need":"今日国际金价","source":"external","freshness":"","value":"","target_value":0,"target_unit":"","target_period":"","focus_rule":""}],"plan":{"change":false,"stages":[],"current_actions":[]}}`
 	c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
@@ -273,25 +269,6 @@ func TestGoalSetupTurnAlwaysHasACard(t *testing.T) {
 	})
 	if card := cardOf(plain); !strings.Contains(card, `"kind":"confirm"`) {
 		t.Fatalf("complete setup turn card = %s", card)
-	}
-}
-
-// The default boundary is the server's own wording; a model's version of
-// it (owner → 房主) is replaced.
-func TestGoalDefaultBoundaryWording(t *testing.T) {
-	for _, b := range append(goal.DefaultBoundaries(true), *goal.MigrationFallback(goal.Doc{Goal: goal.Goal{Language: "zh"}}).Requirements.Boundaries...) {
-		if strings.Contains(b, "房主") || b != "只整理信息，从不替你交易、购买、发送或预订" {
-			t.Fatalf("default boundary = %q", b)
-		}
-	}
-	e := goalExecution{doc: goal.Doc{Goal: goal.Goal{Language: "zh"}}, op: goal.OperationCreate}
-	var out goalModelOutput
-	out.Requirements.ChangeBoundaries = true
-	out.Requirements.Boundaries = []string{"静思仅整理信息，从不交易、购买、发送或为房主预订任何内容", "周末不要提醒", "never trade for the owner"}
-	u := e.sanitize(out)
-	got := strings.Join(*u.Requirements.Boundaries, "|")
-	if got != "只整理信息，从不替你交易、购买、发送或预订|周末不要提醒" {
-		t.Fatalf("boundaries = %q", got)
 	}
 }
 
@@ -443,29 +420,7 @@ func TestGoalRunCompletesAfterReplyAndCard(t *testing.T) {
 // fill first stalled it on whitespace): the create schema has none, and
 // the card's cadence question gets the server's recommended rhythm.
 func TestGoalSurveyCadenceDefaultIsServers(t *testing.T) {
-	raw, _ := json.Marshal(goalOutputSchemaFor(goal.OperationCreate))
-	var schema struct {
-		Properties struct {
-			Survey struct {
-				Properties struct {
-					Questions struct {
-						Items struct {
-							Properties map[string]any `json:"properties"`
-							Required   []string       `json:"required"`
-						} `json:"items"`
-					} `json:"questions"`
-				} `json:"properties"`
-			} `json:"survey"`
-		} `json:"properties"`
-	}
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		t.Fatal(err)
-	}
-	items := schema.Properties.Survey.Properties.Questions.Items
-	if len(items.Properties) == 0 || items.Properties["default"] != nil || containsString(items.Required, "default") {
-		t.Fatalf("survey question schema = %+v", items)
-	}
-
+	// The survey question schema half is TestGoalSurveyQuestionSchemaHasNoDefault in agent/goals.
 	runtime, backend, session, doc := newGoalRuntime(t)
 	c := goal.Base(goalDoc(t, backend, doc.Goal.ID), time.Now())
 	c.Goal.State, c.Goal.Cadence = goal.StateSettingUp, goal.Cadence{}

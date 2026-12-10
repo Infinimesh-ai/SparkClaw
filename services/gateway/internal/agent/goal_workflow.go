@@ -11,29 +11,22 @@ import (
 	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
 // GoalRunTimeout is the time budget of one goal run: the scheduler's job
 // timeout, unchanged this phase (design 5.4). Tests shorten it.
 var GoalRunTimeout = 5 * time.Minute
 
-// GoalAction is a typed goal operation that skips intent routing: requests
-// from the 目标 tab, daily checks and setup (design 5.3). The goal must
-// belong to the message's owner.
-type GoalAction struct {
-	GoalID    string `json:"goal_id"`
-	Operation string `json:"operation"`
-	Trigger   string `json:"trigger"`
-	// QuestionID and Answer bind an answer operation to its question.
-	QuestionID string `json:"question_id,omitempty"`
-	Answer     string `json:"answer,omitempty"`
-	// Review is the kind of a review operation: auto, manual or close.
-	Review string `json:"review,omitempty"`
-}
+// GoalAction is a typed goal operation that skips intent routing (agent/goals).
+type GoalAction = goalworkflow.Action
+
+// GoalBackend gives the goal workflow its document store, Info search and
+// the conversation side of creating a goal from the main chat (agent/goals).
+type GoalBackend = goalworkflow.Backend
+
+var pickText = goalworkflow.PickText
 
 type goalActionKey struct{}
 
@@ -48,20 +41,6 @@ func goalActionFrom(ctx context.Context) (GoalAction, bool) {
 	return action, ok && action.GoalID != ""
 }
 
-// GoalBackend gives the goal workflow its document store, Info search and
-// the conversation side of creating a goal from the main chat.
-type GoalBackend interface {
-	store.GoalRepository
-	SearchInfo(ctx context.Context, query string) (websearch.Result, error)
-	// CreateGoalFromChat creates a goal in setup on the device of the main
-	// chat conversation sessionID, with its own conversation, and starts
-	// the setup questionnaire there.
-	CreateGoalFromChat(ctx context.Context, ownerID, sessionID, category, request string) (goal.Doc, error)
-	// QueueGoalReview queues one hidden review run of the goal (design
-	// 5.6); trigger is auto, manual or close.
-	QueueGoalReview(ctx context.Context, ownerID, goalID, trigger string) error
-}
-
 // WithGoals enables the 目标 workflow.
 func (r Runtime) WithGoals(backend GoalBackend) Runtime {
 	r.goals = backend
@@ -73,23 +52,6 @@ func (r Runtime) WithGoals(backend GoalBackend) Runtime {
 func (r Runtime) HandleGoalAction(ctx context.Context, sessionID, messageID, runID, content string, action GoalAction, ingress *app.MessageIngressContext, emit StreamHandler) (Result, error) {
 	return r.handleMessage(WithGoalAction(ctx, action), sessionID, content, nil, emit, messageID, runID, ingress, nil)
 }
-
-// IsInfoQuotaError reports an Info answer that the search quota is used up.
-func IsInfoQuotaError(err error) bool {
-	var api *infinimeshinfo.APIError
-	if errors.As(err, &api) {
-		code := strings.ToUpper(api.Code)
-		return api.StatusCode == 402 || strings.Contains(code, "QUOTA") || strings.Contains(code, "CREDIT") || strings.Contains(code, "INSUFFICIENT") || strings.Contains(code, "BALANCE")
-	}
-	text := strings.ToLower(fmt.Sprint(err))
-	return err != nil && (strings.Contains(text, "quota_exceeded") || strings.Contains(text, "insufficient credit") || strings.Contains(text, "quota exhausted"))
-}
-
-// ---------- profile ----------
-
-// goalProfile is the goal.manage Profile of agent/goals; agent adds the
-// structural gather declaration.
-type goalProfile struct{ goalworkflow.Profile }
 
 // ---------- entry ----------
 
@@ -160,11 +122,11 @@ func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, er
 	}
 	timed, cancel := context.WithTimeout(ctx, GoalRunTimeout)
 	defer cancel()
-	exec := goalExecution{r: r, in: in, doc: doc, op: op, trigger: trigger, started: in.run.StartedAt}
+	exec := goalworkflow.NewExecution(r, r.goals, goalworkflow.RunInput{Run: in.run, OwnerID: in.ownerID, Action: in.action, Content: in.content, MainChat: in.mainChat}, doc, op, trigger, in.run.StartedAt)
 	live := doc.Goal.State == goal.StateActive || doc.Goal.State == goal.StatePaused
 	if live && !doc.Goal.Flags.V4Migrated && op != goal.OperationCreate {
 		// A version 3 goal is split at its first run (design 5.8).
-		exec.migrate(timed)
+		exec.Migrate(timed)
 	}
 	if op == goal.OperationUpdate && trigger == goal.TriggerSchedule {
 		// A new check point: open asks expire (design 4.13).
@@ -178,7 +140,7 @@ func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, er
 			return change, nil
 		})
 		if expired {
-			exec.reload(timed)
+			exec.Reload(timed)
 		}
 	}
 	var reply, state string
@@ -188,24 +150,17 @@ func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, er
 		if kind == "" {
 			kind = goal.ReviewManual
 		}
-		reply, state = exec.review(timed, kind)
+		reply, state = exec.Review(timed, kind)
 	} else {
-		reply, card, state = exec.run(timed)
+		reply, card, state = exec.Run(timed)
 	}
 	if timed.Err() != nil && op == goal.OperationUpdate && state != "completed" {
 		// A check that ran out of time records a failure (design 5.4).
-		reply = exec.recordFailure(context.WithoutCancel(ctx), true, "timeout")
+		reply = exec.RecordFailure(context.WithoutCancel(ctx), true, "timeout")
 		state = "failed"
 	}
-	exec.maybeQueueReview(context.WithoutCancel(ctx))
+	exec.MaybeQueueReview(context.WithoutCancel(ctx))
 	return r.finishGoalRun(ctx, in, route, state, reply, card)
-}
-
-func pickText(zh bool, chinese, english string) string {
-	if zh {
-		return chinese
-	}
-	return english
 }
 
 // finishGoalRun persists the reply, attaches any goal card and completes
@@ -268,30 +223,32 @@ func (r Runtime) applyGoalChange(ctx context.Context, ownerID, goalID string, co
 // UpdateGoal reads the goal, computes a change and writes it; a write
 // that lost a race to another writer is recomputed (at most 4 times).
 func UpdateGoal(ctx context.Context, repo store.GoalRepository, ownerID, goalID string, compute func(goal.Doc) (goal.Change, error)) error {
-	_, err := UpdateGoalDoc(ctx, repo, ownerID, goalID, compute)
-	return err
+	return goalworkflow.UpdateGoal(ctx, repo, ownerID, goalID, compute)
 }
 
 // UpdateGoalDoc is UpdateGoal returning the written document.
 func UpdateGoalDoc(ctx context.Context, repo store.GoalRepository, ownerID, goalID string, compute func(goal.Doc) (goal.Change, error)) (goal.Doc, error) {
-	for attempt := 0; ; attempt++ {
-		doc, found, err := repo.GetGoal(ctx, ownerID, goalID, 10)
-		if err != nil {
-			return goal.Doc{}, err
-		}
-		if !found {
-			return goal.Doc{}, goal.ErrNotFound
-		}
-		change, err := compute(doc)
-		if err != nil {
-			return goal.Doc{}, err
-		}
-		written, err := repo.ApplyGoalChange(ctx, ownerID, change)
-		if errors.Is(err, goal.ErrConflict) && attempt < 3 {
-			continue
-		}
-		return written, err
+	return goalworkflow.UpdateGoalDoc(ctx, repo, ownerID, goalID, compute)
+}
+
+// AnswerGoalProposal answers a proposal without the model and returns the
+// reply. An accepted end proposal begins closing the goal; the caller
+// queues the closing review.
+func AnswerGoalProposal(ctx context.Context, repo store.GoalRepository, queue func(ctx context.Context, ownerID, goalID, trigger string) error, ownerID, goalID, questionID, answer, sessionID string) (string, error) {
+	return goalworkflow.AnswerGoalProposal(ctx, repo, queue, ownerID, goalID, questionID, answer, sessionID)
+}
+
+// RunGoalNote takes the points of a goal conversation into the goal's notes
+// before the conversation is archived or deleted (design 5.5). It skips the
+// model when nothing was said since the last note taking. It never searches
+// and is bounded by GoalRunTimeout.
+func (r Runtime) RunGoalNote(ctx context.Context, ownerID, goalID, sessionID string) error {
+	if r.goals == nil {
+		return errors.New("goals are unavailable")
 	}
+	ctx, cancel := context.WithTimeout(ctx, GoalRunTimeout)
+	defer cancel()
+	return goalworkflow.RunNote(ctx, r, r.goals, ownerID, goalID, sessionID)
 }
 
 // ---------- main chat ----------

@@ -1,6 +1,8 @@
 package goals
 
 import (
+	"slices"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
@@ -24,4 +26,6 @@ var (
 	singleObjectiveIntent        = workflowprofile.SingleObjectiveIntent
 	terminalGenericAssessment    = workflowprofile.TerminalGenericAssessment
 	workflowStageContextForState = workflowprofile.StageContextForState
+	modelCallFromChat            = workflowprofile.ModelCallFromChat
+	containsString               = slices.Contains[[]string, string]
 )

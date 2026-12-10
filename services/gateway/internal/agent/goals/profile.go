@@ -88,3 +88,11 @@ func GoalOperationForRoute(op app.RouteOperation) string {
 		return goal.OperationDiscuss
 	}
 }
+
+// StructuralGatherNodes declares the structurally judged goal node (design
+// Section 5.2): its document reads and searches join the run ledger, so a
+// repeated identical read is rejected. The declaration changes no Profile
+// rule and so no Profile revision.
+func (Profile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
+	return map[app.WorkflowNodeID][]string{"goal_workflow": {app.ToolCapabilityGoalDocRead, app.ToolCapabilityGoalWebSearch}}
+}

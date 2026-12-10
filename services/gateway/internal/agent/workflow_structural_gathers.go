@@ -30,7 +30,3 @@ func (localMindReadProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]str
 func (localMindQueryProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
 	return map[app.WorkflowNodeID][]string{"query_localmind_task": {app.ToolCapabilityLocalMindTaskStatus}}
 }
-
-func (goalProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"goal_workflow": {app.ToolCapabilityGoalDocRead, app.ToolCapabilityGoalWebSearch}}
-}

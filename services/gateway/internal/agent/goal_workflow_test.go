@@ -2,13 +2,13 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
@@ -346,55 +346,6 @@ func TestGoalMainChatCreateAndAmbiguity(t *testing.T) {
 	_ = doc
 }
 
-func TestIsInfoQuotaError(t *testing.T) {
-	if !IsInfoQuotaError(&infinimeshinfo.APIError{StatusCode: 402}) || !IsInfoQuotaError(&infinimeshinfo.APIError{StatusCode: 429, Code: "INSUFFICIENT_CREDITS"}) {
-		t.Fatal("quota not recognised")
-	}
-	if IsInfoQuotaError(&infinimeshinfo.APIError{StatusCode: 500, Code: "INTERNAL"}) || IsInfoQuotaError(errors.New("timeout")) || IsInfoQuotaError(nil) {
-		t.Fatal("non-quota error recognised as quota")
-	}
-}
-
-func TestSanitizeGoalUpdatePerOperation(t *testing.T) {
-	doc := goal.Doc{Goal: goal.Goal{ID: "g", State: goal.StateActive}, WatchItems: []goal.WatchItem{
-		{ID: "ext", Name: "大盘", Need: "收盘", Source: goal.SourceExternal}, {ID: "usr", Name: "体重", Need: "体重", Source: goal.SourceUser}}}
-	var out goalModelOutput
-	out.Status.Headline = "h"
-	out.Record = goal.RecordDraft{Outcome: goal.OutcomeChanged, Headline: "r"}
-	out.Requirements.Title = "新名字"
-	out.WatchItems = []goalWatchOut{{ID: "ext", Op: goal.WatchUpsert, Name: "改名", Value: "3,200"}, {Op: goal.WatchUpsert, Name: "新项", Need: "新", Source: goal.SourceExternal}}
-	out.Asks = []goal.AskDraft{{ItemID: "usr", Text: "体重多少？"}, {ItemID: "ext", Text: "不该问"}}
-	out.Notes.Add = []goal.NoteDraft{{Text: "n", Kind: "bogus"}}
-	sanitize := func(op string) goal.Update {
-		e := goalExecution{doc: doc, op: op}
-		return e.sanitize(out)
-	}
-	for _, op := range []string{goal.OperationView, goal.OperationNote, goal.OperationCreate} {
-		u := sanitize(op)
-		if u.Status != nil || u.Record != nil {
-			t.Fatalf("%s kept status or record: %#v", op, u)
-		}
-		if err := goal.ValidateUpdate(op, u); err != nil {
-			t.Fatalf("%s sanitized update invalid: %v", op, err)
-		}
-	}
-	if u := sanitize(goal.OperationNote); len(u.Notes.Add) != 1 || u.Notes.Add[0].Kind != goal.NoteFact {
-		t.Fatalf("note kind = %#v", u.Notes.Add)
-	}
-	u := sanitize(goal.OperationDiscuss)
-	if u.Status != nil || u.Record == nil || u.Record.Outcome != goal.OutcomeAdjusted || goal.ValidateUpdate(goal.OperationDiscuss, u) != nil {
-		t.Fatalf("discuss = %#v", u)
-	}
-	u = sanitize(goal.OperationUpdate)
-	if u.Status == nil || u.Requirements != nil || goal.ValidateUpdate(goal.OperationUpdate, u) != nil {
-		t.Fatalf("update = %#v", u)
-	}
-	// A check writes values only, of known items, and asks only user items.
-	if len(u.WatchItems) != 1 || u.WatchItems[0].ID != "ext" || u.WatchItems[0].Name != "" || *u.WatchItems[0].Value != "3,200" || len(u.Asks) != 1 || u.Asks[0].ItemID != "usr" {
-		t.Fatalf("update parts = %#v %#v", u.WatchItems, u.Asks)
-	}
-}
-
 func TestGoalWorkflowInputIsIsolatedPerGoal(t *testing.T) {
 	runtime, backend, sessionA, docA := newGoalRuntime(t)
 	ctx := t.Context()
@@ -411,9 +362,9 @@ func TestGoalWorkflowInputIsIsolatedPerGoal(t *testing.T) {
 	g.State = goal.StateActive
 	docB, _ := backend.MemoryStore.ApplyGoalChange(ctx, app.DefaultOwnerID, goal.Change{Create: true, Goal: g})
 	docB, _ = backend.MemoryStore.ApplyGoalChange(ctx, app.DefaultOwnerID, goal.LinkSession(docB, sessionB.ID, time.Now()))
-	exec := goalExecution{r: runtime, doc: docB, op: goal.OperationUpdate, trigger: goal.TriggerSchedule,
-		in: goalRunInput{run: app.AgentRun{ID: "run_b", SessionID: sessionB.ID}, ownerID: app.DefaultOwnerID, action: GoalAction{GoalID: docB.Goal.ID}}}
-	raw := string(exec.request(ctx, nil, false))
+	exec := goalworkflow.NewExecution(runtime, runtime.goals, goalworkflow.RunInput{Run: app.AgentRun{ID: "run_b", SessionID: sessionB.ID}, OwnerID: app.DefaultOwnerID, Action: GoalAction{GoalID: docB.Goal.ID}},
+		docB, goal.OperationUpdate, goal.TriggerSchedule, time.Time{})
+	raw := string(exec.Request(ctx, nil, false))
 	_ = backend
 	if strings.Contains(raw, "秘密偏好") || strings.Contains(raw, docA.Goal.Title) {
 		t.Fatalf("goal B's workflow input carries goal A's content: %s", raw)

@@ -121,14 +121,3 @@ func boolLikeValue(v any) bool {
 		return false
 	}
 }
-
-func toolArgsSummary(args map[string]any) string {
-	if len(args) == 0 {
-		return "{}"
-	}
-	raw, err := json.Marshal(args)
-	if err != nil {
-		return "{unserializable}"
-	}
-	return trimForEpisode(string(raw), 600)
-}

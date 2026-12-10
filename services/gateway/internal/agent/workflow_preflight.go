@@ -62,18 +62,6 @@ func preflightExternalMCPDocumentPath(requestedPath string, edit bool) (document
 	return documentPreflight{InputRef: cleaned, Format: format}, nil
 }
 
-func attachedWorkspaceImageCanFinalize(resources []app.MessagePart, content string) bool {
-	if !imageInspectCanFinalize(content) {
-		return false
-	}
-	for _, resource := range resources {
-		if resource.Kind == app.MessagePartImage && resource.Resource != nil && resource.Resource.Kind == "workspace_file" && strings.TrimSpace(resource.Resource.Ref) != "" {
-			return true
-		}
-	}
-	return false
-}
-
 var structuredDocumentLocator = regexp.MustCompile(`\bdocument\.[A-Za-z_][A-Za-z0-9_]*\[[0-9]+\]`)
 
 func documentRoutePaths(content string) []string {

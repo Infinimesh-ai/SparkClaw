@@ -53,15 +53,3 @@ func isDocumentMutationTool(tool string) bool {
 func isTerminalApprovedActionTool(tool string) bool {
 	return isDocumentMutationTool(tool)
 }
-
-func hasMutatingOrPendingNonReadTool(calls []app.ToolCall) bool {
-	for _, call := range calls {
-		if call.Status == app.ToolCallStatusApprovalPending || isDocumentMutationTool(call.Tool) {
-			return true
-		}
-		if !isReadOnlyEvidenceTool(call.Tool) && call.Tool != "" {
-			return true
-		}
-	}
-	return false
-}

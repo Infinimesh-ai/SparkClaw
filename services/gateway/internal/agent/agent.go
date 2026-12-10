@@ -123,12 +123,6 @@ func (r Runtime) WithArtifactStore(artifacts artifact.Store) Runtime {
 // PolicyEngine returns the live policy shared by all execution scopes.
 func (r Runtime) PolicyEngine() policy.Engine { return r.policy }
 
-func (r Runtime) WithPolicy(policyEngine policy.Engine) Runtime {
-	r.policy = policyEngine
-	r.exposure = newToolExposureEngine(r.store, r.tools, policyEngine)
-	return r
-}
-
 func (r Runtime) WithIntegrationRuns(registry *integrationrun.Registry) Runtime {
 	r.integrationRuns = registry
 	return r
@@ -175,10 +169,6 @@ func (r Runtime) HandleMessageWithIngressAndContext(ctx context.Context, session
 
 func (r Runtime) HandleMCPConversation(ctx context.Context, sessionID, messageID, runID string, request app.MCPConversationRequest, ingress app.MessageIngressContext) (Result, error) {
 	return r.handleMessageWithMediaLocators(ctx, sessionID, request.Text, nil, nil, messageID, runID, &ingress, nil, request.Media, &request.Invocation, "")
-}
-
-func (r Runtime) HandleScheduleAction(ctx context.Context, sessionID, content string, action ScheduleAction) (Result, error) {
-	return r.handleMessage(ctx, sessionID, content, nil, nil, "", "", nil, &action)
 }
 
 func (r Runtime) HandleScheduleActionWithIngress(ctx context.Context, sessionID, content string, action ScheduleAction, ingress app.MessageIngressContext) (Result, error) {

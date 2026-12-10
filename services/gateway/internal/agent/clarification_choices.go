@@ -132,13 +132,7 @@ func compatibleClarificationTargets(g intentGroundingProjection, kinds []string)
 	}
 	return out
 }
-func routeOperationMutates(operation app.RouteOperation) bool {
-	switch operation {
-	case app.RouteOperationCreate, app.RouteOperationEdit, app.RouteOperationTransform, app.RouteOperationDelete, app.RouteOperationPublish:
-		return true
-	}
-	return false
-}
+
 func (r Runtime) routeBinding(ctx context.Context, candidate semanticrouting.Candidate, g intentGroundingProjection, delivery DeliveryDirective) (string, string, error) {
 	type targetBinding struct {
 		Kind    string `json:"kind"`

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"

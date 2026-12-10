@@ -22,18 +22,6 @@ func materializeRoutedQuery(capability app.CapabilityID, content, date string) s
 	}
 }
 
-func mockResponseLines(content string) []string {
-	lines := strings.Split(content, "\n")
-	controls := make([]string, 0, len(lines))
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if mockControlLine(trimmed) {
-			controls = append(controls, line)
-		}
-	}
-	return controls
-}
-
 // canonicalizeWebSearchQuery resolves only the owner's own relative present-time
 // wording to the client date. Search need and requested time scope are separate:
 // topic words such as weather, price, or policy never add freshness, and an

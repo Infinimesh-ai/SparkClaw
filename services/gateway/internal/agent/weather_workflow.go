@@ -1,8 +1,6 @@
 package agent
 
 import (
-	"strings"
-
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -28,27 +26,6 @@ func (browserWeatherProfile) RoutingSemantics() workflowRoutingSemantics {
 }
 func (browserWeatherProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationGrounded
-}
-
-func ordinaryWeatherRequest(content string) bool {
-	lower := strings.ToLower(strings.TrimSpace(content))
-	if lower == "" || len(extractURLs(content)) != 0 || !weatherIntent(lower) {
-		return false
-	}
-	if weatherResearchRequest(lower) {
-		return false
-	}
-	if containsEnglishSemanticTerm(lower, "text only", "plain text", "no image", "no card") ||
-		containsAny(lower, "只要文字", "纯文字", "不要图片", "不要卡片") {
-		return false
-	}
-	return true
-}
-
-func weatherResearchRequest(lower string) bool {
-	environmentalData := containsEnglishSemanticTerm(lower, "air quality", "aqi") || containsAny(lower, "空气质量", "污染指数")
-	return environmentalData || weatherIntent(lower) && (containsEnglishSemanticTerm(lower, "warning", "alert", "news", "source", "sources", "compare", "comparison", "website", "websites", "official") ||
-		containsAny(lower, "预警", "警报", "新闻", "来源", "出处", "对比", "比较", "网站", "网页", "官方"))
 }
 
 func weatherIntent(lower string) bool {

@@ -100,21 +100,6 @@ func (scheduleManageProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationModel
 }
 
-func temporalChineseReminderCreateIntent(lower string) bool {
-	reminderIndex := strings.Index(lower, "提醒")
-	if reminderIndex <= 0 {
-		return false
-	}
-	prefix := lower[:reminderIndex]
-	if containsAny(prefix, "查看", "列出", "当前", "有哪些", "查询") {
-		return false
-	}
-	return containsAny(prefix,
-		"秒后", "分钟后", "小时后", "天后", "周后", "个月后", "以后", "一会", "稍后", "到时候",
-		"今天", "今晚", "明天", "后天", "早上", "上午", "中午", "下午", "晚上", "凌晨", "每",
-	)
-}
-
 func (p scheduleManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	operation := route.Slots.Operation
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainSchedule, app.IntentOperation(operation), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)

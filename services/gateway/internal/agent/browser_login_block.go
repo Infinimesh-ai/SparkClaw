@@ -1029,23 +1029,6 @@ func (r Runtime) finishBrowserLoginCanceledRun(ctx context.Context, run app.Agen
 	return Result{Run: run, Message: assistant, ToolCalls: toolCalls, Approvals: approvals, WorkflowResult: workflowResult}, nil
 }
 
-func (r Runtime) bindPersistedWorkflowToolPlan(ctx context.Context, run app.AgentRun, plan toolPlan) (toolPlan, error) {
-	if run.Workflow == nil || len(run.Workflow.ActiveNodeIDs) != 1 {
-		return toolPlan{}, errors.New("browser resume requires one active persisted workflow node")
-	}
-	nodeID := run.Workflow.ActiveNodeIDs[0]
-	state := run.Workflow.Nodes[nodeID]
-	capability, err := r.materializedWorkflowCapability(ctx, run.ID, nodeID, state.ScopeRevision, plan.Name)
-	if err != nil {
-		return toolPlan{}, err
-	}
-	plan.WorkflowID = run.Workflow.Plan.ProfileID
-	plan.WorkflowNodeID = nodeID
-	plan.ScopeRevision = state.ScopeRevision
-	plan.Capability = capability
-	return plan, nil
-}
-
 func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall) (*app.BrowserResultEvidence, string) {
 	if !toolCallCompleted(call) {
 		return nil, "browser_login_visible_snapshot_failed"
@@ -1475,30 +1458,6 @@ func visibleBrowserResumeArgs(block app.BrowserLoginBlock, reason string) map[st
 	return args
 }
 
-func browserLoginResumeArgs(block app.BrowserLoginBlock) map[string]any {
-	args := clonePlanArgs(block.ResumeArgs)
-	if firstNonEmptyString(args["url"]) == "" {
-		args["url"] = firstNonEmptyString(block.LoginHandoffURL, block.SiteOrigin)
-	}
-	args["login_handoff_completed"] = true
-	args["browser_mode"] = "autonomous"
-	args["presentation"] = "hidden"
-	args["surface_visible"] = false
-	if block.OwnerID != "" {
-		args["owner_id"] = block.OwnerID
-	}
-	if block.BrowserProfileID != "" {
-		args["browser_profile_id"] = block.BrowserProfileID
-	}
-	if block.SiteRealm != "" {
-		args["site_realm"] = block.SiteRealm
-	}
-	if block.AccountHint != "" {
-		args["account_hint"] = block.AccountHint
-	}
-	return args
-}
-
 func updateBrowserLoginBlockFromResumeCall(block app.BrowserLoginBlock, call app.ToolCall) app.BrowserLoginBlock {
 	block.LastToolCallID = call.ID
 	if call.Error != "" {
@@ -1690,5 +1649,3 @@ func browserLoginResumeURLUsable(raw string) bool {
 	}
 	return parsed.Scheme == "http" || parsed.Scheme == "https"
 }
-
-var errBrowserLoginResumeBlocked = errors.New("browser login block is still waiting")

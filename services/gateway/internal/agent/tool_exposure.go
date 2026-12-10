@@ -25,11 +25,6 @@ var (
 	errExposureEntryInvalid     = errors.New("tool directory entry was not returned by the latest view")
 )
 
-type ToolExposure interface {
-	Search(context.Context, app.ExposureRequest) (app.DirectoryView, error)
-	Materialize(context.Context, app.MaterializeRequest) (app.ExposureView, error)
-}
-
 type exposureViewState struct {
 	view      app.DirectoryView
 	toolNames map[app.ToolDirectoryEntryID]string

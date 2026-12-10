@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
@@ -354,23 +353,6 @@ func (r Runtime) routeCapability(ctx context.Context, sessionID, runID, content 
 	return decision.Route, err
 }
 
-func normalizedGroundingText(value string) string {
-	var normalized strings.Builder
-	space := true
-	for _, char := range strings.ToLower(strings.TrimSpace(value)) {
-		if unicode.IsLetter(char) || unicode.IsDigit(char) {
-			normalized.WriteRune(char)
-			space = false
-			continue
-		}
-		if !space {
-			normalized.WriteByte(' ')
-			space = true
-		}
-	}
-	return strings.TrimSpace(normalized.String())
-}
-
 // mockControlLine reports a mock-model control line of a test goal, which
 // is never part of the request itself.
 func mockControlLine(trimmed string) bool {
@@ -430,18 +412,4 @@ func containsEnglishSemanticTerm(content string, terms ...string) bool {
 
 func isSemanticWordByte(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_'
-}
-
-func modelCallStatus(err error) string {
-	if err != nil {
-		return app.ModelCallStatusFailed
-	}
-	return app.ModelCallStatusCompleted
-}
-
-func modelCallError(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
 }

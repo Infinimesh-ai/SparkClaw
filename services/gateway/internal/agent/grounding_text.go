@@ -16,14 +16,6 @@ func indentBlock(value string) string {
 	return strings.Join(lines, "\n")
 }
 
-func sortStrings(values []string) {
-	for i := 1; i < len(values); i++ {
-		for j := i; j > 0 && values[j] < values[j-1]; j-- {
-			values[j], values[j-1] = values[j-1], values[j]
-		}
-	}
-}
-
 func cleanOptionalString(value any) string {
 	text := strings.TrimSpace(stringValue(value))
 	if text == "<nil>" {

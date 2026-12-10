@@ -204,10 +204,6 @@ func documentTaskBatchPayload(batch []documentTaskCandidate, lookup map[string]m
 
 type documentTaskPayloadRenderer func([]documentTaskCandidate, map[string]map[string]any) (string, error)
 
-func documentTaskBatches(candidates []documentTaskCandidate, lookup map[string]map[string]any, budget int) ([][]documentTaskCandidate, error) {
-	return documentTaskBatchesWith(candidates, lookup, budget, documentTaskBatchPayload)
-}
-
 // documentTaskBatchViewPayload gives the selection model the source it must
 // classify: required headings/context once, then one aliased line per
 // candidate. Node IDs and dependency lists stay with the runtime lookup.

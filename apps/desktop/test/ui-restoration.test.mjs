@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,8 +7,8 @@ import { ClientStore, CLIENT_SCHEMA_VERSION } from '../src/main/client-store.mjs
 import { ClientStoreCapability } from '../src/main/client-store-capability.mjs';
 import { ScheduleClient } from '../src/main/schedule-client.mjs';
 import { calendarMissed, nextCalendarTime, parseScheduleRequest, recurrenceSpec, zonedTime } from '../src/main/local-schedule-time.mjs';
+import { legacyDelivery } from './legacy-delivery.mjs';
 const scope = { deployment_id: 'deployment', owner_id: 'owner', client_id: 'client' };
-const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sparkclaw-original-ui-'));
   let store = new ClientStore(root);
@@ -39,9 +38,7 @@ test('input and output attachments retain their exact message association throug
   const task = f.store.enqueue(scope, conversation.id, 'task one', [input.id]);
   f.store.markSubmitted(scope, task.request_id);
   f.store.enqueue(scope, conversation.id, 'task two');
-  const bytes = Buffer.from('output bytes'), manifest = { id: 'out', name: 'output.png', size: bytes.length, sha256: hash(bytes) };
-  const payload = JSON.stringify({ content: 'result one', files: [manifest] });
-  f.store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: hash(payload), payload }, new Map([['out', bytes]]));
+  legacyDelivery(f.store, scope, task.request_id, { content: 'result one', files: [{ name: 'output.png', bytes: Buffer.from('output bytes') }] });
   const original = f.store.read(scope, conversation.id);
   assert.equal(original.messages[0].attachments[0].content_type, 'image/png');
   assert.equal(original.messages[1].attachments.length, 0);
@@ -133,10 +130,9 @@ test('calendar schedules skip missed offline rounds and dispatch the next distin
   assert.deepEqual(calls, [future.id]);
   assert.notEqual(future.id, first.request_id);
   assert.equal(f.store.listSchedules(scope).find(row => row.status === 'pending').due_time, '2026-10-14T09:00:00.000Z');
-  const payload = JSON.stringify({ content: 'completed round', files: [] }), digest = hash(payload);
-  f.store.commitDelivery(scope, { request_id: future.id, sequence: 1, digest, payload }, new Map());
+  const receipt = legacyDelivery(f.store, scope, future.id, { content: 'completed round' });
   assert.equal(f.store.listSchedules(scope).find(row => row.id === future.id).local_state, 'completed');
-  f.store.acknowledge(scope, future.id, 1, digest);
+  f.store.acknowledge(scope, future.id, receipt.sequence, receipt.digest);
   assert.equal(f.store.listSchedules(scope).some(row => row.id === future.id), false);
   assert.equal(f.store.listSchedules(scope).filter(row => row.status === 'pending').length, 1);
 });

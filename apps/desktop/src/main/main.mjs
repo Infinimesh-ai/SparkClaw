@@ -272,8 +272,6 @@ async function start() {
   const mcdMaintenance=setInterval(()=>{if(!suspended)void mcdSession.maintain().catch(()=>{});},60000);mcdMaintenance.unref?.();
   trustedHandler("sparkclaw-local-backend:status", () => desktopAuth.status);
   trustedHandler("sparkclaw-local-backend:retry", () => desktopAuth.retry());
-  trustedHandler("sparkclaw-local-backend:configure", (descriptor) => desktopAuth.configure(descriptor));
-  trustedHandler("sparkclaw-local-backend:login", (token) => desktopAuth.login(token));
   trustedHandler("sparkclaw-local-backend:enroll", (credential) => desktopAuth.enroll(credential));
   trustedHandler("sparkclaw-local-backend:connection-credential", (token) => desktopAuth.connectionCredential(token));
   trustedHandler("sparkclaw-local-backend:check-new-authorization", () => desktopAuth.checkNewAuthorization());

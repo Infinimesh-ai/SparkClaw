@@ -311,8 +311,6 @@ export class LinkAuth {
   }
 
   // The link layer has no separate sign-in; a joined device is unlocked.
-  login() { return this.retry(); }
-  configure() { throw new Error("This desktop joins its backend with a SparkClaw access credential"); }
   connectionCredential() { throw new Error("Access credentials are issued on the SparkClaw console"); }
   deleteAuthorization() { throw new Error("Devices are removed on the SparkClaw console"); }
   checkNewAuthorization() { return this.retry(); }

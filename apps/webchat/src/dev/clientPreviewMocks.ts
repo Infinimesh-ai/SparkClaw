@@ -71,8 +71,6 @@ const desktop: SparkClawDesktop = {
   windowChrome: "inset",
   localConnection: async () => clone(connection),
   retryLocalConnection: async () => clone(connection),
-  configureBackend: async () => clone(connection),
-  login: async () => clone(connection),
   enroll: async () => clone(connection),
   connectionCredential: async () => "preview-connection-credential",
   checkNewAuthorization: async () => clone(connection),

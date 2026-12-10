@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ClientStore, parseResultPayload } from '../src/main/client-store.mjs';
+import { ClientStore } from '../src/main/client-store.mjs';
 import { ClientStoreCapability } from '../src/main/client-store-capability.mjs';
 import { filterLocalSchedules } from '../src/main/schedule-presentation.mjs';
 
@@ -21,13 +21,13 @@ function fixture(t) {
   const action = { schema_version: 1, type: 'schedule.show', action_id: task.request_id, request_id: task.request_id,
     local_conversation_id: conversation.id, timezone: context.client_presentation.timezone,
     date_start: '', date_end: '', expires_at: new Date(Date.now() + 300000).toISOString() };
-  const payload = JSON.stringify({ content: '正在打开本机日程。', files: [], client_action: action });
-  const delivery = { request_id: task.request_id, sequence: 1, digest: hash(payload), payload };
   store.markSubmitted(scope, task.request_id);
-  return { get store() { return store; }, conversation, task, context, action, delivery,
+  return { get store() { return store; }, conversation, task, context, action,
     restart() { store.close(); store = new ClientStore(root); },
-    deliver(value = action) { const payload = JSON.stringify({ content: '正在打开本机日程。', files: [], client_action: value });
-      return store.commitDelivery(scope, { ...delivery, payload, digest: hash(payload) }, new Map()); } };
+    // The backend's final answer for the run carries the action, as over the link layer.
+    deliver(value = action) {
+      return store.setLinkRunState(scope, task.request_id, 'completed', { finalMessage: { id: `final-${task.request_id}`, seq: 2,
+        role: 'assistant', content: '正在打开本机日程。', extra: { client_action: value } } }); } };
 }
 
 test('original input and presentation capability enter the immutable backend envelope; action delivery is atomic and replay stable', t => {
@@ -48,20 +48,19 @@ test('original input and presentation capability enter the immutable backend env
   assert.deepEqual(f.store.clientActions.pending(scope), [{ action_id: f.task.request_id, status: 'shown' }]);
 });
 
-test('unnegotiated, cross-request, cross-conversation and malformed actions do not commit a message or receipt', t => {
+test('unnegotiated, cross-request, cross-conversation and malformed actions do not commit a message or action', t => {
   const f = fixture(t);
-  for (const action of [null, { ...f.action, type: 'schedule.delete' }, { ...f.action, action_id: crypto.randomUUID() },
+  for (const action of [{ ...f.action, type: 'schedule.delete' }, { ...f.action, action_id: crypto.randomUUID() },
     { ...f.action, local_conversation_id: crypto.randomUUID() }, { ...f.action, timezone: 'Bad/Zone' },
     { ...f.action, date_start: '2026-02-30', date_end: '2026-03-01' }, { ...f.action, extra: 'ignored?' }]) {
     assert.throws(() => f.deliver(action));
-    assert.equal(f.store.receipt(scope, f.task.request_id), null);
     assert.equal(f.store.read(scope, f.conversation.id).messages.length, 1);
+    assert.equal(f.store.read(scope, f.conversation.id).client_actions.length, 0);
   }
   const context = { ...f.context }; delete context.client_presentation;
   const raw = JSON.stringify(context);
   f.store.db.prepare('UPDATE tasks SET context_json=?,input_digest=? WHERE request_id=?').run(raw, hash(raw), f.task.request_id);
   assert.throws(() => f.deliver(), /original request/);
-  assert.throws(() => parseResultPayload(JSON.stringify({ content: 'text', files: [], client_action: null })));
 });
 
 test('restart after a claim and expired actions cannot navigate again or claim success', t => {

@@ -1,8 +1,6 @@
 import crypto from "node:crypto";
-import { approvalInputs } from "./approval-input.mjs";
-import { parseStrictJSON } from "./strict-json.mjs";
 import { clarificationRecordDigest, clarificationSelection, conversationContextDigest, validateClarificationRecord } from "./conversation-context.mjs";
-import { CLIENT_ACTIONS_SCHEMA, SchedulePresentations, validateScheduleAction } from "./schedule-presentation.mjs";
+import { CLIENT_ACTIONS_SCHEMA, SchedulePresentations } from "./schedule-presentation.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -739,130 +737,16 @@ export class ClientStore {
     return task;
   }
 
-  claimHandleUpload(scope, requestID, manifest) {
-    const task = this.request(scope, requestID);
-    const envelope = JSON.parse(task.context_json);
-    const declared = (envelope.messages ?? []).flatMap(message => message.files ?? []).find(file => file.id === manifest.file_id);
-    if (!declared || declared.sha256 !== manifest.sha256 || declared.size !== manifest.size ||
-        (envelope.input_files ?? []).some(file => file.id === declared.id)) throw new Error("Undeclared conversation file request");
-    return this.#transaction(() => {
-      let row = this.db.prepare("SELECT * FROM handle_upload_intents WHERE request_id=? AND file_id=?").get(requestID, declared.id);
-      if (row && row.sha256 !== declared.sha256) throw new Error("Conversation file upload binding changed");
-      if (!row) {
-        this.db.prepare("INSERT INTO handle_upload_intents VALUES(?,?,?,?,?)").run(requestID, declared.id, declared.sha256, crypto.randomUUID(), "ready");
-        row = this.db.prepare("SELECT * FROM handle_upload_intents WHERE request_id=? AND file_id=?").get(requestID, declared.id);
-      }
-      if (row.state !== "ready") return null;
-      this.db.prepare("UPDATE handle_upload_intents SET state='unknown' WHERE request_id=? AND file_id=? AND state='ready'").run(requestID, declared.id);
-      return { ...row, state: "unknown" };
-    });
-  }
-
-  finishHandleUpload(scope, requestID, fileID, operationID, state) {
-    this.request(scope, requestID);
-    if (!UUID.test(fileID) || !UUID.test(operationID) || !["ready", "done"].includes(state)) throw new Error("Invalid file upload receipt");
-    const result = this.db.prepare("UPDATE handle_upload_intents SET state=? WHERE request_id=? AND file_id=? AND operation_id=? AND state='unknown'")
-      .run(state, requestID, fileID, operationID);
-    if (result.changes !== 1) throw new Error("Conversation file upload receipt conflict");
-  }
-
   executionProjection(scope, requestID) {
     this.request(scope, requestID);
     const row = this.db.prepare("SELECT revision,termination_reason,approval_receipts,event_state FROM execution_projection WHERE request_id=?").get(requestID);
     return row ? { ...row, approval_receipts: JSON.parse(row.approval_receipts) } : { revision: 0, termination_reason: "", approval_receipts: [], event_state: "" };
   }
 
-  acceptExecutionProjection(scope, event) {
-    this.request(scope, event.request_id);
-    if (event.revision === undefined) return true; // Existing HTTP/v1 servers.
-    if (!Number.isSafeInteger(event.revision) || event.revision < 1 ||
-        (event.termination_reason !== undefined && !["gateway_restarted_awaiting_approval", "gateway_restarted_after_approval"].includes(event.termination_reason)) ||
-        !Array.isArray(event.approval_receipts ?? []) || (event.approval_receipts ?? []).length > 32) throw new Error("Invalid execution revision");
-    const receipts = event.approval_receipts ?? [];
-    for (const receipt of receipts) if (!receipt || !ID.test(receipt.approval_id) || !/^[a-f0-9]{64}$/u.test(receipt.digest) ||
-      !["approve", "reject"].includes(receipt.decision) || !["decided", "decision_unknown"].includes(receipt.state) || !Number.isSafeInteger(receipt.revision) || receipt.revision < 1) throw new Error("Invalid approval receipt");
-    return this.#transaction(() => {
-      const previous = this.executionProjection(scope, event.request_id);
-      if (event.revision < previous.revision) return false;
-      if (event.revision === previous.revision && (previous.event_state !== event.state || previous.termination_reason !== (event.termination_reason ?? "") || JSON.stringify(previous.approval_receipts) !== JSON.stringify(receipts))) throw new Error("Execution revision conflict");
-      if (["completed", "failed", "canceled", "unknown", "delivery_expired", "delivered"].includes(previous.event_state) && ["accepted", "running", "approval_pending", "browser_login_blocked"].includes(event.state)) throw new Error("Terminal execution cannot return to running");
-      this.db.prepare(`INSERT INTO execution_projection VALUES(?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET
-        revision=excluded.revision,termination_reason=excluded.termination_reason,approval_receipts=excluded.approval_receipts,event_state=excluded.event_state`)
-        .run(event.request_id, event.revision, event.termination_reason ?? "", JSON.stringify(receipts), event.state);
-      for (const receipt of receipts) {
-        const cached = this.db.prepare("SELECT digest,decision,inputs_digest FROM execution_approvals WHERE request_id=? AND approval_id=?").get(event.request_id, receipt.approval_id);
-        if (cached && (cached.digest !== receipt.digest || cached.decision && (cached.decision !== receipt.decision || cached.inputs_digest !== (receipt.inputs_digest ?? "")))) throw new Error("Approval receipt conflicts with local decision");
-        this.db.prepare("UPDATE execution_approvals SET state=?,decision=? WHERE request_id=? AND approval_id=?")
-          .run(receipt.state === "decision_unknown" ? "decision_unknown" : receipt.decision === "approve" ? "approved" : "rejected", receipt.decision, event.request_id, receipt.approval_id);
-      }
-      return true;
-    });
-  }
-
-  eventProjection(scope) {
-    const row = this.db.prepare("SELECT cursor,revision,snapshot,epoch FROM event_projection WHERE scope=?").get(scopeKey(scope));
-    return row ? { ...row, snapshot: JSON.parse(row.snapshot) } : { cursor: "", revision: 0, snapshot: {}, epoch: "" };
-  }
-
-  commitEventProjection(scope, { previous_cursor, cursor, revision, snapshot, epoch = "", reset = false }) {
-    if (typeof epoch !== "string" || epoch.length > 160 || typeof reset !== "boolean" || typeof cursor !== "string" || cursor.length > 4096 || !Number.isSafeInteger(revision) || revision < 1 ||
-        !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) || Buffer.byteLength(JSON.stringify(snapshot)) > CLIENT_LIMITS.resultBytes) throw new Error("Invalid event projection");
-    return this.#transaction(() => {
-      const previous = this.eventProjection(scope);
-      if (previous.cursor !== previous_cursor || (!reset && (epoch !== previous.epoch || revision < previous.revision))) throw new Error("Event cursor conflict; obtain an authoritative snapshot");
-      this.db.prepare(`INSERT INTO event_projection VALUES(?,?,?,?,?) ON CONFLICT(scope) DO UPDATE SET
-        cursor=excluded.cursor,revision=excluded.revision,snapshot=excluded.snapshot,epoch=excluded.epoch`).run(scopeKey(scope), cursor, revision, JSON.stringify(snapshot), epoch);
-      return this.eventProjection(scope);
-    });
-  }
-
   approvals(scope, requestID) {
     this.request(scope, requestID);
     return this.db.prepare("SELECT approval_id,digest,tool,summary,arguments_json,state,decision,expires_at,input_form_json,input_values_json,inputs_digest FROM execution_approvals WHERE request_id=? ORDER BY rowid")
       .all(requestID).map(({ arguments_json, input_form_json, input_values_json, ...row }) => ({ ...row, arguments: JSON.parse(arguments_json), ...(input_form_json ? { input_form: JSON.parse(input_form_json) } : {}), ...(input_values_json ? { input_values: JSON.parse(input_values_json) } : {}) }));
-  }
-
-  syncApprovals(scope, requestID, pending, executionState, expiresAt) {
-    this.request(scope, requestID);
-    if (!Array.isArray(pending) || pending.length > 32 || (pending.length && executionState !== "running")) throw new Error("Invalid active approval state");
-    if (pending.length && (typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt)))) throw new Error("Invalid approval deadline");
-    const seen = new Set();
-    for (const row of pending) {
-      if (!row || Object.keys(row).sort().join(",") !== (Object.hasOwn(row, "input_form") ? "approval_id,arguments,digest,input_form,summary,tool" : "approval_id,arguments,digest,summary,tool") ||
-          typeof row.approval_id !== "string" || !ID.test(row.approval_id) || seen.has(row.approval_id) ||
-          typeof row.digest !== "string" || !/^[a-f0-9]{64}$/u.test(row.digest) || typeof row.tool !== "string" || !ID.test(row.tool) ||
-          typeof row.summary !== "string" || row.summary.includes("\u0000") || !row.arguments ||
-          typeof row.arguments !== "object" || Array.isArray(row.arguments) || Buffer.byteLength(JSON.stringify(row)) > 64 * 1024) throw new Error("Invalid approval snapshot");
-      seen.add(row.approval_id);
-    }
-    this.#transaction(() => {
-      for (const row of pending) {
-        const prior = this.db.prepare("SELECT * FROM execution_approvals WHERE request_id=? AND approval_id=?").get(requestID, row.approval_id);
-        const argumentsJSON = JSON.stringify(row.arguments);
-        const formJSON = row.input_form ? JSON.stringify(row.input_form) : "";
-        if (prior) {
-          if (prior.digest !== row.digest || prior.tool !== row.tool || prior.arguments_json !== argumentsJSON || prior.summary !== row.summary || prior.expires_at !== expiresAt || prior.input_form_json !== formJSON) throw new Error("Approval replay changed content or deadline");
-        } else this.db.prepare("INSERT INTO execution_approvals(request_id,approval_id,digest,tool,summary,arguments_json,state,decision,expires_at,input_form_json) VALUES(?,?,?,?,?,?,'pending',NULL,?,?)")
-          .run(requestID, row.approval_id, row.digest, row.tool, row.summary, argumentsJSON, expiresAt, formJSON);
-      }
-      for (const prior of this.db.prepare("SELECT approval_id,state,decision FROM execution_approvals WHERE request_id=?").all(requestID)) {
-        if (seen.has(prior.approval_id) || !["pending", "decision_pending"].includes(prior.state)) continue;
-        const state = prior.decision ? "decision_unknown" : executionState === "running" ? "resolved" : "expired";
-        this.db.prepare("UPDATE execution_approvals SET state=? WHERE request_id=? AND approval_id=?").run(state, requestID, prior.approval_id);
-      }
-    });
-  }
-
-  approvalDecision(scope, requestID, approvalID, digest, decision, resolved = false, inputs) {
-    const row = this.approvals(scope, requestID).find((approval) => approval.approval_id === approvalID);
-    if (!row || row.digest !== digest || !["approve", "reject"].includes(decision)) throw new Error("Approval identity or digest mismatch");
-    const checked = approvalInputs(row.input_form, decision, inputs);
-    if (row.decision && (row.decision !== decision || row.inputs_digest !== checked.digest)) throw new Error("Approval decision or inputs cannot be changed");
-    if (!["pending", "decision_pending", "approved", "rejected"].includes(row.state)) throw new Error("Approval is no longer actionable");
-    const state = resolved ? (decision === "approve" ? "approved" : "rejected") : "decision_pending";
-    this.db.prepare("UPDATE execution_approvals SET state=?,decision=?,input_values_json=?,inputs_digest=? WHERE request_id=? AND approval_id=?")
-      .run(state, decision, checked.json, checked.digest, requestID, approvalID);
-    return { resolved };
   }
 
   markSubmitted(scope, requestID, scheduleClaim) {
@@ -900,32 +784,6 @@ export class ClientStore {
         this.db.prepare("UPDATE tasks SET explicitly_submitted=0,status='awaiting_runtime',updated_at=? WHERE request_id=?")
           .run(new Date().toISOString(), requestID);
       }
-    });
-  }
-
-  setExecutionState(scope, requestID, state) {
-    const task = this.request(scope, requestID);
-    if (!task.explicitly_submitted) throw new Error("Task has not been explicitly submitted");
-    if (!["submission_pending", "accepted", "running", "cancel_pending", "failed", "canceled", "unknown", "delivery_expired", "delivery_too_large", "delivered"].includes(state)) {
-      throw new Error("Invalid execution state");
-    }
-    // A durable delivery remains retryable for ACK after a lost response or expiry.
-    const receipt = this.db.prepare("SELECT acknowledged FROM deliveries WHERE request_id=? ORDER BY sequence DESC LIMIT 1").get(requestID);
-    if (receipt) state = receipt.acknowledged ? "delivered" : "saved";
-    this.db.prepare("UPDATE tasks SET status=?,updated_at=? WHERE request_id=?")
-      .run(state, new Date().toISOString(), requestID);
-    this.db.prepare("UPDATE schedules SET state=? WHERE request_id=? AND state NOT IN ('run_now','missed')")
-      .run(state === "saved" ? "completed" : state, requestID);
-    return this.request(scope, requestID);
-  }
-
-  requestCancellation(scope, requestID) {
-    return this.#transaction(() => {
-      const task = this.setExecutionState(scope, requestID, "cancel_pending");
-      // A later lookup can still report running after a lost cancel request.
-      // Keep the user's local stop intent independently of server projections.
-      this.db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES(?, '1')").run(`execution_cancel:${task.id}`);
-      return task;
     });
   }
 
@@ -974,69 +832,6 @@ export class ClientStore {
       this.db.prepare("UPDATE tasks SET status='delivered',updated_at=? WHERE request_id=?").run(new Date().toISOString(), requestID);
       this.db.prepare("UPDATE schedules SET state='delivered' WHERE request_id=?").run(requestID);
     });
-  }
-
-  // Bytes are staged and fsynced before the single SQLite text/manifest/receipt
-  // commit. Crash leftovers are reclaimed on restart; no receipt exists until
-  // every output is durably owned by this installation.
-  commitDelivery(scope, { request_id, sequence, digest, payload }, fileContents) {
-    uuid(request_id);
-    if (!Number.isSafeInteger(sequence) || sequence < 1 || !/^[a-f0-9]{64}$/u.test(digest) ||
-        typeof payload !== "string" || Buffer.byteLength(payload) > CLIENT_LIMITS.resultBytes || hash(payload) !== digest) {
-      throw new Error("Invalid delivery envelope");
-    }
-    const result = parseResultPayload(payload);
-    const task = this.request(scope, request_id);
-    if (!task.explicitly_submitted) throw new Error("Task has not been explicitly submitted");
-    if (result.clarification) {
-      const record = result.clarification, context = JSON.parse(task.context_json);
-      const source = context.messages.find(message => message.id === record.source_message_id);
-      if (record.request_id !== request_id || !source || source.role !== "user" || hash(source.content) !== record.source_text_sha256 ||
-          conversationContextDigest(context.messages.slice(0, context.messages.indexOf(source) + 1), source === context.messages.at(-1) ? context.input_files : []) !== record.context_sha256) throw new Error("Clarification request binding changed");
-    }
-    const prior = this.receipt(scope, request_id);
-    if (prior) {
-      if (prior.sequence !== sequence || prior.digest !== digest) throw new Error("Delivery replay changed content");
-      return prior;
-    }
-    if (sequence !== 1) throw new Error("Delivery sequence gap");
-    if (!(fileContents instanceof Map) || fileContents.size !== result.files.length) throw new Error("Missing delivered files");
-    let total = Buffer.byteLength(payload);
-    const staged = [];
-    let committed = false;
-    try {
-      for (const manifest of result.files) {
-        const bytes = fileContents.get(manifest.id);
-        if (!(bytes instanceof Uint8Array) || bytes.byteLength !== manifest.size || hash(bytes) !== manifest.sha256) throw new Error("Delivered file verification failed");
-        total += bytes.byteLength;
-        if (total > CLIENT_LIMITS.resultBytes) throw new Error("Delivery exceeds result budget");
-        const record = this.#writeFile(manifest.name, bytes);
-        staged.push({ ...record, remote_id: manifest.id });
-      }
-      this.#transaction(() => {
-        const now = new Date().toISOString();
-        const messageID = crypto.randomUUID();
-        this.db.prepare("INSERT INTO messages VALUES(?,?,?,?,?)")
-          .run(messageID, task.conversation_id, "assistant", result.content, now);
-        if (result.clarification) this.db.prepare("INSERT INTO message_clarifications VALUES(?,?)").run(messageID, JSON.stringify(result.clarification));
-        this.db.prepare("INSERT INTO deliveries(request_id,sequence,digest) VALUES(?,?,?)").run(request_id, sequence, digest);
-        if (result.client_action) this.clientActions.insert(task, result.client_action);
-        this.db.prepare("INSERT INTO message_deliveries(message_id,request_id,sequence) VALUES(?,?,?)").run(messageID, request_id, sequence);
-        for (const record of staged) {
-          this.#fileManifest(task.conversation_id, record);
-          this.db.prepare("INSERT INTO message_files VALUES(?,?)").run(messageID, record.id);
-          this.db.prepare("INSERT INTO delivery_files VALUES(?,?,?,?)").run(request_id, sequence, record.id, record.remote_id);
-        }
-        this.db.prepare("UPDATE tasks SET status='saved',updated_at=? WHERE request_id=?").run(now, request_id);
-        this.db.prepare("UPDATE schedules SET state='completed' WHERE request_id=?").run(request_id);
-        this.db.prepare("UPDATE conversations SET updated_at=? WHERE id=?").run(now, task.conversation_id);
-      });
-      committed = true;
-      return this.receipt(scope, request_id);
-    } catch (error) {
-      if (!committed) for (const record of staged) fs.rmSync(path.join(this.filesRoot, record.id), { force: true });
-      throw error;
-    }
   }
 
   saveFile(scope, conversationID, name, value) {
@@ -1203,13 +998,6 @@ export class ClientStore {
   markLinkRename(scope, conversationID, pending) {
     this.#conversation(scope, conversationID);
     this.db.prepare("UPDATE link_conversations SET rename_pending=? WHERE conversation_id=?").run(pending ? 1 : 0, conversationID);
-  }
-
-  // Removes a conversation the backend deleted, whatever its local tasks.
-  removeLinkConversation(scope, conversationID) {
-    this.#conversation(scope, conversationID);
-    const files = this.#transaction(() => this.#dropConversation(conversationID));
-    for (const file of files) fs.rmSync(path.join(this.filesRoot, file.id), { force: true });
   }
 
   #dropConversation(conversationID) {
@@ -1429,26 +1217,6 @@ export function boundedContext(history, byteLimit = CLIENT_LIMITS.contextBytes) 
   return result;
 }
 
-export function parseResultPayload(payload) {
-  const value = parseStrictJSON(payload);
-  if (!value || Object.keys(value).some(key => !["client_action", "clarification", "content", "files"].includes(key)) ||
-      typeof value.content !== "string" || value.content.includes("\u0000") || !Array.isArray(value.files) ||
-      value.files.length > CLIENT_LIMITS.resultFiles) throw new Error("Invalid result payload");
-  if (Object.hasOwn(value, "client_action")) validateScheduleAction(value.client_action);
-  if (Object.hasOwn(value, "clarification")) {
-    validateClarificationRecord(value.clarification);
-    if (value.clarification.prompt_sha256 !== hash(value.content)) throw new Error("Clarification text binding changed");
-  }
-  const ids = new Set();
-  for (const file of value.files) {
-    if (!file || Object.keys(file).sort().join(",") !== "id,name,sha256,size" || typeof file.id !== "string" ||
-        !ID.test(file.id) || ids.has(file.id) || !Number.isSafeInteger(file.size) || file.size < 0 ||
-        file.size > CLIENT_LIMITS.resultBytes || typeof file.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(file.sha256)) throw new Error("Invalid result file manifest");
-    validFileName(file.name);
-    ids.add(file.id);
-  }
-  return value;
-}
 function validFileName(name) {
   boundedText(name, 240, "File name");
   if (!name || name === "." || name === ".." || /[\/\\\u0000-\u001f\u007f]/u.test(name)) throw new Error("Invalid file name");

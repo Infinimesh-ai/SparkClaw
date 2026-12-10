@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { ClientStore, CLIENT_SCHEMA_VERSION, CLIENT_LIMITS, parseResultPayload } from '../src/main/client-store.mjs';
+import { ClientStore, CLIENT_SCHEMA_VERSION, CLIENT_LIMITS } from '../src/main/client-store.mjs';
 import { canonicalContextJSON, clarificationSelection, conversationContextDigest, validateClarificationRecord } from '../src/main/conversation-context.mjs';
+import { legacyDelivery } from './legacy-delivery.mjs';
 
 const scope = { deployment_id: 'deployment_test', owner_id: 'owner_test', client_id: 'client_test' };
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -27,9 +28,8 @@ function recordFor(store, task, prompt, overrides = {}) {
 }
 function deliver(store, task, prompt, record) {
   store.markSubmitted(scope, task.request_id);
-  const payload = JSON.stringify({ content: prompt, files: [], ...(record ? { clarification: record } : {}) });
-  store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: hash(payload), payload }, new Map());
-  store.acknowledge(scope, task.request_id, 1, hash(payload));
+  const receipt = legacyDelivery(store, scope, task.request_id, { content: prompt, ...(record ? { clarification: record } : {}) });
+  store.acknowledge(scope, task.request_id, receipt.sequence, receipt.digest);
 }
 
 test('canonical context has stable Unicode/control encoding and input-handle promotion preserves its digest', () => {
@@ -54,9 +54,6 @@ test('clarification payload rejects missing, duplicate, mismatched and invalid o
     { options: [{ ...record.options[0], delivery_mode: 'current_route' }] },
     { options: [...record.options, { n: 2, kind: 'file', file_id: 'file_2', binding_sha256: 'b'.repeat(64) }] }];
   for (const changed of changes) assert.throws(() => validateClarificationRecord({ ...record, ...changed }), /Invalid clarification/);
-  const raw = JSON.stringify({ content: prompt, files: [], clarification: record });
-  assert.throws(() => parseResultPayload(raw.replace('"schema_version":2', '"schema_version":1,"schema_version":2')), /JSON object key/);
-  assert.throws(() => parseResultPayload(JSON.stringify({ content: 'changed displayed target', files: [], clarification: record })), /text binding/);
   assert.equal(clarificationSelection('Read the document', record, prompt), 1);
   assert.equal(clarificationSelection('1, but send it elsewhere', record, prompt), 0);
 });

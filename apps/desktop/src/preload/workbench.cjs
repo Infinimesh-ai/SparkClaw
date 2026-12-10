@@ -140,8 +140,6 @@ contextBridge.exposeInMainWorld("sparkclawDesktop", Object.freeze({
   mcdDisconnect: () => ipcRenderer.invoke("sparkclaw-mcd:disconnect"),
   localConnection: () => ipcRenderer.invoke("sparkclaw-local-backend:status"),
   retryLocalConnection: () => ipcRenderer.invoke("sparkclaw-local-backend:retry"),
-  configureBackend: (descriptor) => ipcRenderer.invoke("sparkclaw-local-backend:configure", descriptor),
-  login: (token) => ipcRenderer.invoke("sparkclaw-local-backend:login", token),
   enroll: (credential) => ipcRenderer.invoke("sparkclaw-local-backend:enroll", credential),
   connectionCredential: (token) => ipcRenderer.invoke("sparkclaw-local-backend:connection-credential", token),
   checkNewAuthorization: () => ipcRenderer.invoke("sparkclaw-local-backend:check-new-authorization"),

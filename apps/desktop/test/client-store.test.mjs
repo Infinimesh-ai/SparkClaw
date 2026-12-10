@@ -7,6 +7,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { conversationContextDigest } from "../src/main/conversation-context.mjs";
 import { ClientStore, CLIENT_SCHEMA_VERSION, CLIENT_LIMITS, boundedContext } from "../src/main/client-store.mjs";
+import { legacyDelivery } from "./legacy-delivery.mjs";
 
 const scope = { deployment_id: "deployment_test", owner_id: "owner_test", client_id: "client_test" };
 function fixture(t) {
@@ -29,9 +30,8 @@ test("verified browser result survives restart within its original task scope an
   store.saveBrowserPage(scope, binding, page);
   assert.equal(store.browserPage(scope, conversation.id), null, "unfinished tasks do not restore a result");
   store.markSubmitted(scope, task.request_id);
-  const payload = JSON.stringify({ content: "Done", files: [] });
-  store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: digest(payload), payload }, new Map());
-  store.acknowledge(scope, task.request_id, 1, digest(payload));
+  const receipt = legacyDelivery(store, scope, task.request_id, { content: "Done" });
+  store.acknowledge(scope, task.request_id, receipt.sequence, receipt.digest);
   store.close(); store = new ClientStore(root);
   assert.equal(store.browserPage(scope, conversation.id).url, page.url);
   assert.equal(store.browserPage(scope, other.id), null);
@@ -77,11 +77,8 @@ test("conversation deletion removes its owned records and bytes durably while pr
   store.saveDraft(scope, "", "welcome draft", [], 0);
   const task = store.enqueue(scope, target.id, "delete history", [file.id]);
   store.markSubmitted(scope, task.request_id);
-  const output = Buffer.from("output bytes");
-  const remoteFile = { id: "output", name: "output.txt", sha256: digest(output), size: output.length };
-  const payload = JSON.stringify({ content: "delete response", files: [remoteFile] });
-  store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: digest(payload), payload }, new Map([[remoteFile.id, output]]));
-  store.acknowledge(scope, task.request_id, 1, digest(payload));
+  const receipt = legacyDelivery(store, scope, task.request_id, { content: "delete response", files: [{ name: "output.txt", bytes: Buffer.from("output bytes") }] });
+  store.acknowledge(scope, task.request_id, receipt.sequence, receipt.digest);
   store.db.prepare("INSERT INTO execution_projection VALUES(?,1,'','[]','completed')").run(task.request_id);
   store.schedule(scope, target.id, "delete recurrence", new Date(Date.now() + 60000).toISOString(), Date.now(), 3600000);
   store.schedule(scope, other.id, "keep recurrence", new Date(Date.now() + 60000).toISOString(), Date.now(), 3600000);
@@ -113,10 +110,8 @@ test("conversation deletion rejects active, uncertain and unacknowledged request
     const conversation = store.create(scope, status);
     const task = store.enqueue(scope, conversation.id, "preserve original request");
     store.markSubmitted(scope, task.request_id);
-    if (status === "saved") {
-      const payload = JSON.stringify({ content: "pending ACK", files: [] });
-      store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: digest(payload), payload }, new Map());
-    } else store.setExecutionState(scope, task.request_id, status);
+    if (status === "saved") legacyDelivery(store, scope, task.request_id, { content: "pending ACK" });
+    else store.db.prepare("UPDATE tasks SET status=? WHERE request_id=?").run(status, task.request_id);
     const before = store.read(scope, conversation.id);
     assert.deepEqual(store.remove(scope, conversation.id), { deleted: false, reason: "pending_execution" });
     assert.deepEqual(store.read(scope, conversation.id), before);
@@ -218,26 +213,6 @@ test("context is bounded by bytes/count and cannot carry authorization roles", (
   store.close();
 });
 
-test("durable result receipt deduplicates, rejects gaps/drift and returns no ACK on transaction failure", (t) => {
-  const store = new ClientStore(fixture(t));
-  const conversation = store.create(scope, "test");
-  const task = store.enqueue(scope, conversation.id, "input");
-  store.markSubmitted(scope, task.request_id);
-  const payload = JSON.stringify({ content: "answer", files: [] });
-  const result = { request_id: task.request_id, sequence: 1, digest: digest(payload), payload };
-  store.db.exec("CREATE TRIGGER fail_delivery BEFORE INSERT ON deliveries BEGIN SELECT RAISE(ABORT,'disk full'); END;");
-  assert.throws(() => store.commitDelivery(scope, result, new Map()), /disk full/);
-  assert.equal(store.read(scope, conversation.id).messages.length, 1);
-  store.db.exec("DROP TRIGGER fail_delivery");
-  const ack = store.commitDelivery(scope, result, new Map());
-  assert.equal(ack.durable, true);
-  assert.deepEqual(store.commitDelivery(scope, result, new Map()), ack);
-  assert.equal(store.read(scope, conversation.id).messages.length, 2);
-  assert.throws(() => store.commitDelivery(scope, { ...result, sequence: 3 }, new Map()), /gap|replay/);
-  assert.throws(() => store.commitDelivery(scope, { ...result, payload: JSON.stringify({ content: "changed", files: [] }), digest: digest(JSON.stringify({ content: "changed", files: [] })) }, new Map()), /replay/);
-  store.close();
-});
-
 test("local files are atomic, hash verified, owner scoped, and never expose arbitrary paths", (t) => {
   const root = fixture(t);
   const store = new ClientStore(root);
@@ -296,8 +271,7 @@ test("large assistant output is bounded safely in future context without changin
   const task = store.enqueue(scope, conversation.id, "first input");
   store.markSubmitted(scope, task.request_id);
   const answer = "🐾".repeat(20000);
-  const payload = JSON.stringify({ content: answer, files: [] });
-  store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: digest(payload), payload }, new Map());
+  legacyDelivery(store, scope, task.request_id, { content: answer });
   const next = store.enqueue(scope, conversation.id, "follow up");
   const context = store.context(scope, next.request_id);
   assert.equal(store.read(scope, conversation.id).messages[1].content, answer);
@@ -341,14 +315,13 @@ test('ISCP schema upgrades preserve existing installations, history, drafts and 
  }
 });
 
-test("v10 migration adds only reliable future message links and preserves every historical row and identity", t => {
+test("v10 migration preserves every historical row and identity without inventing message links", t => {
   const root = fixture(t); let store = new ClientStore(root);
   const conversation = store.create(scope, "old history"), task = store.enqueue(scope, conversation.id, "original input");
   const file = store.saveFile(scope, conversation.id, "old.txt", Buffer.from("private old file"));
   store.saveDraft(scope, conversation.id, "private draft", [file.id], 0); store.markSubmitted(scope, task.request_id);
-  const payload = JSON.stringify({ content: "historical answer", files: [] });
-  store.commitDelivery(scope, { request_id: task.request_id, sequence: 1, digest: digest(payload), payload }, new Map());
-  store.acknowledge(scope, task.request_id, 1, digest(payload));
+  const receipt = legacyDelivery(store, scope, task.request_id, { content: "historical answer" });
+  store.acknowledge(scope, task.request_id, receipt.sequence, receipt.digest);
   store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE clarification_selections; DROP TABLE message_clarifications; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; PRAGMA user_version=10;");
   const tables = store.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(row => row.name);
   const original = Object.fromEntries(tables.map(table => [table, store.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
@@ -358,33 +331,7 @@ test("v10 migration adds only reliable future message links and preserves every 
   assert.equal(store.db.prepare("SELECT count(*) AS n FROM message_deliveries").get().n, 0);
   assert.ok(store.read(scope, conversation.id).messages.every(message => !Object.hasOwn(message, "request_id")));
   assert.equal(store.file(scope, file.id).content.toString(), "private old file");
-  const next = store.enqueue(scope, conversation.id, "new input"); store.markSubmitted(scope, next.request_id);
-  const delivery = { request_id: next.request_id, sequence: 1, digest: digest(payload), payload };
-  store.commitDelivery(scope, delivery, new Map());
-  const final = store.read(scope, conversation.id).messages.at(-1); assert.equal(final.request_id, next.request_id);
-  store.commitDelivery(scope, delivery, new Map()); assert.equal(store.read(scope, conversation.id).messages.at(-1).id, final.id);
-  store.close(); store = new ClientStore(root); assert.deepEqual(store.read(scope, conversation.id).messages.at(-1), final); store.close();
-});
-
-test("message linkage failure rolls back text, receipt and output files together; retry preserves one final identity", t => {
-  const store = new ClientStore(fixture(t)); t.after(() => store.close());
-  const conversation = store.create(scope, "atomic link"), task = store.enqueue(scope, conversation.id, "input"); store.markSubmitted(scope, task.request_id);
-  const content = Buffer.from("generated"), remote = { id: "remote", name: "generated.txt", size: content.length, sha256: digest(content) };
-  const payload = JSON.stringify({ content: "final answer", files: [remote] });
-  const delivery = { request_id: task.request_id, sequence: 1, digest: digest(payload), payload };
-  store.db.exec("CREATE TRIGGER fail_message_link BEFORE INSERT ON message_deliveries BEGIN SELECT RAISE(ABORT,'link storage failed'); END;");
-  assert.throws(() => store.commitDelivery(scope, delivery, new Map([[remote.id, content]])), /link storage failed/);
-  assert.equal(store.receipt(scope, task.request_id), null); assert.equal(store.read(scope, conversation.id).messages.length, 1);
-  assert.deepEqual(fs.readdirSync(store.filesRoot), []);
-  assert.equal(store.db.prepare("SELECT count(*) AS n FROM message_deliveries").get().n, 0);
-  store.db.exec("DROP TRIGGER fail_message_link;");
-  store.commitDelivery(scope, delivery, new Map([[remote.id, content]]));
-  const final = store.read(scope, conversation.id).messages.at(-1);
-  assert.equal(final.request_id, task.request_id); assert.ok(final.id); assert.notEqual(final.id, task.request_id);
-  store.commitDelivery(scope, delivery, new Map([[remote.id, content]])); assert.deepEqual(store.read(scope, conversation.id).messages.at(-1), final);
-  assert.equal(store.db.prepare("SELECT count(*) AS n FROM message_deliveries").get().n, 1);
-  assert.throws(() => store.db.prepare("INSERT INTO message_deliveries VALUES(?,?,?)").run(crypto.randomUUID(), task.request_id, 1), /UNIQUE|FOREIGN KEY/);
-  assert.deepEqual(store.db.prepare("PRAGMA foreign_key_check").all(), []);
+  store.close();
 });
 
 test("failed v11 schema migration leaves v10 rows and version intact", t => {
@@ -419,7 +366,7 @@ test('v13 context migration preserves existing data and rolls back a conflicting
   assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, CLIENT_SCHEMA_VERSION);
 });
 
-test('clarification record commits with its assistant message and reappears only as history data', t => {
+test('a stored clarification record reappears with its assistant message only as history data', t => {
   const root = fixture(t); let store = new ClientStore(root);
   const conversation = store.create(scope, 'clarification'), original = store.enqueue(scope, conversation.id, 'what should happen');
   store.markSubmitted(scope, original.request_id);
@@ -430,9 +377,8 @@ test('clarification record commits with its assistant message and reappears only
     expires_at: new Date(Math.floor(Date.now() / 1000) * 1000 + 3600000).toISOString().replace('.000Z', 'Z'),
     graph_revision: 'graph.1', catalog_revision: 'catalog.1', calibration_revision: 'calibration.1',
     options: [{ n: 1, kind: 'route', candidate_id: 'document.read#read', binding_sha256: 'b'.repeat(64) }], mac: 'a'.repeat(64) };
-  const payload = JSON.stringify({ content: '请选择处理方式', files: [], clarification: record });
-  store.commitDelivery(scope, { request_id: original.request_id, sequence: 1, digest: digest(payload), payload }, new Map());
-  store.acknowledge(scope, original.request_id, 1, digest(payload)); store.close(); store = new ClientStore(root);
+  const receipt = legacyDelivery(store, scope, original.request_id, { content: '请选择处理方式', clarification: record });
+  store.acknowledge(scope, original.request_id, receipt.sequence, receipt.digest); store.close(); store = new ClientStore(root);
   const next = store.enqueue(scope, conversation.id, '1');
   const messages = JSON.parse(store.request(scope, next.request_id).context_json).messages;
   assert.deepEqual(messages.at(-2).clarification, record);

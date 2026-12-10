@@ -98,8 +98,6 @@ export type SparkClawDesktop = {
   windowChrome?: "inset" | "native";
   localConnection(): Promise<DesktopConnectionStatus>;
   retryLocalConnection(): Promise<DesktopConnectionStatus>;
-  configureBackend?(descriptor: DesktopBackendDescriptor): Promise<DesktopConnectionStatus>;
-  login?(token: string): Promise<DesktopConnectionStatus>;
   enroll?(credential: string): Promise<DesktopConnectionStatus>;
   connectionCredential?(token: string): Promise<string>;
   checkNewAuthorization?(): Promise<DesktopConnectionStatus>;

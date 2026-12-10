@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 )
@@ -238,4 +240,15 @@ func validatePPTXEditArguments(operation string, args map[string]any) error {
 func pptxArray(value any) []any {
 	items, _ := arrayItems(value)
 	return items
+}
+
+// runPPTXSlideModule runs a pptx_slide visual module for toolhub/pptxvisual.
+func runPPTXSlideModule(ctx context.Context, module pptxvisual.AdapterModule, request map[string]any) (map[string]any, error) {
+	name := pptxVisualQAAdapterModule
+	if module == pptxvisual.RepairAdapterModule {
+		name = pptxVisualRepairAdapterModule
+	} else if module != pptxvisual.QAAdapterModule {
+		return nil, fmt.Errorf("unknown pptx_slide visual module %q", module)
+	}
+	return runPythonPackageModuleAdapter(ctx, pptxSlideAdapterPackage, pptxSlideAdapterPackageRoot, pptxSlideAdapterPackageName, name, request)
 }

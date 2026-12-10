@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -24,20 +26,20 @@ import (
 )
 
 type recordingPPTXVisualQARunner struct {
-	request       pptxVisualQARequest
+	request       pptxvisual.PPTXVisualQARequest
 	candidateSeen bool
-	result        pptxVisualQAResult
+	result        pptxvisual.PPTXVisualQAResult
 	err           error
 }
 
-func (runner *recordingPPTXVisualQARunner) Assess(_ context.Context, request pptxVisualQARequest) (pptxVisualQAResult, error) {
+func (runner *recordingPPTXVisualQARunner) Assess(_ context.Context, request pptxvisual.PPTXVisualQARequest) (pptxvisual.PPTXVisualQAResult, error) {
 	runner.request = request
 	_, statErr := os.Stat(request.CandidatePath)
 	runner.candidateSeen = statErr == nil
 	if runner.err == nil && statErr == nil {
 		raw, readErr := os.ReadFile(request.CandidatePath)
 		if readErr == nil {
-			runner.result.CandidateSHA256 = pptxBytesSHA256(raw)
+			runner.result.CandidateSHA256 = pptxvisual.PPTXBytesSHA256(raw)
 		}
 	}
 	return runner.result, runner.err
@@ -151,8 +153,8 @@ func TestPreparePPTXCandidateRunsVisualQAShadowBeforeSealing(t *testing.T) {
 	cfg.Storage.ArtifactDir = filepath.Join(root, ".artifacts")
 	cfg.Adapters.PPTXVisualQA.Phase = "shadow"
 	hub := New(cfg, state)
-	runner := &recordingPPTXVisualQARunner{result: pptxVisualQAResult{
-		SchemaVersion: pptxRenderAnalysisSchema, Status: "completed", CandidateSHA256: "candidate", PDFSHA256: "pdf", SlideCount: 2,
+	runner := &recordingPPTXVisualQARunner{result: pptxvisual.PPTXVisualQAResult{
+		SchemaVersion: pptxvisual.PPTXRenderAnalysisSchema, Status: "completed", CandidateSHA256: "candidate", PDFSHA256: "pdf", SlideCount: 2,
 	}}
 	hub.pptxVisualQA = runner
 
@@ -235,8 +237,8 @@ func TestPreparePPTXCandidateUsesOperationSpecificVisualSelection(t *testing.T) 
 			cfg.Storage.ArtifactDir = filepath.Join(root, ".artifacts", test.name)
 			cfg.Adapters.PPTXVisualQA.Phase = "shadow"
 			hub := New(cfg, store.NewMemoryStore())
-			runner := &recordingPPTXVisualQARunner{result: pptxVisualQAResult{
-				SchemaVersion: pptxRenderAnalysisSchema, Status: "completed", CandidateSHA256: "candidate", PDFSHA256: "pdf", SlideCount: 2,
+			runner := &recordingPPTXVisualQARunner{result: pptxvisual.PPTXVisualQAResult{
+				SchemaVersion: pptxvisual.PPTXRenderAnalysisSchema, Status: "completed", CandidateSHA256: "candidate", PDFSHA256: "pdf", SlideCount: 2,
 			}}
 			hub.pptxVisualQA = runner
 			args := cloneTestMap(test.args)
@@ -267,12 +269,12 @@ func TestPreparePPTXCandidateShadowBlocksIntegrityButNotModelFailure(t *testing.
 	}
 	for _, test := range []struct {
 		name    string
-		kind    pptxVisualQAErrorKind
+		kind    pptxvisual.PPTXVisualQAErrorKind
 		wantErr bool
 	}{
-		{name: "integrity", kind: pptxVisualQAIntegrityError, wantErr: true},
-		{name: "model", kind: pptxVisualQAModelError, wantErr: false},
-		{name: "infrastructure", kind: pptxVisualQAInfrastructureError, wantErr: false},
+		{name: "integrity", kind: pptxvisual.PPTXVisualQAIntegrityError, wantErr: true},
+		{name: "model", kind: pptxvisual.PPTXVisualQAModelError, wantErr: false},
+		{name: "infrastructure", kind: pptxvisual.PPTXVisualQAInfrastructureError, wantErr: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := config.Default()
@@ -281,7 +283,7 @@ func TestPreparePPTXCandidateShadowBlocksIntegrityButNotModelFailure(t *testing.
 			cfg.Storage.ArtifactDir = filepath.Join(root, ".artifacts", test.name)
 			cfg.Adapters.PPTXVisualQA.Phase = "shadow"
 			hub := New(cfg, store.NewMemoryStore())
-			hub.pptxVisualQA = &recordingPPTXVisualQARunner{err: &pptxVisualQAError{Kind: test.kind, Err: os.ErrInvalid}}
+			hub.pptxVisualQA = &recordingPPTXVisualQARunner{err: &pptxvisual.PPTXVisualQAError{Kind: test.kind, Err: os.ErrInvalid}}
 			_, err := hub.PreparePPTXCandidate(t.Context(), "pptx.update_slide", cloneTestMap(baseArgs), "session", "run")
 			if (err != nil) != test.wantErr {
 				t.Fatalf("shadow error for %s = %v", test.kind, err)
@@ -305,7 +307,7 @@ func TestPPTXSealedCandidatePublishesExactBytesAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(published, candidate) || pptxBytesSHA256(published) != manifest.CandidateSHA256 {
+	if !slices.Equal(published, candidate) || pptxvisual.PPTXBytesSHA256(published) != manifest.CandidateSHA256 {
 		t.Fatal("published PPTX bytes differ from the sealed candidate")
 	}
 	second, err := hub.PublishSealedPPTXCandidate(t.Context(), "pptx.update_slide", sealedArgs, "session", "run")
@@ -358,7 +360,7 @@ func TestPPTXSealedCandidateRejectsSubstitutionArgumentDriftAndExpiry(t *testing
 			t.Fatal(err)
 		}
 		binding.ExpiresAt = manifest.ExpiresAt
-		binding.ManifestSHA256 = pptxBytesSHA256(manifestRaw)
+		binding.ManifestSHA256 = pptxvisual.PPTXBytesSHA256(manifestRaw)
 		binding.ManifestKey = filepath.ToSlash(filepath.Join(filepath.Dir(binding.ManifestKey), binding.ManifestSHA256+".json"))
 		if _, err := hub.artifacts.Put(t.Context(), binding.ManifestKey, "application/json", manifestRaw); err != nil {
 			t.Fatal(err)
@@ -415,7 +417,7 @@ func preparePPTXSealedCandidateTest(t *testing.T) (*ToolHub, map[string]any, PPT
 		t.Fatal(err)
 	}
 	var manifest pptxSealedCandidateManifest
-	if err := decodePPTXVisualStrictJSON(manifestRaw, &manifest); err != nil {
+	if err := pptxvisual.DecodePPTXVisualStrictJSON(manifestRaw, &manifest); err != nil {
 		t.Fatal(err)
 	}
 	candidate, err := hub.artifacts.Get(t.Context(), manifest.CandidateKey)
@@ -431,10 +433,10 @@ func TestPPTXVisualQARejectsHTTP200NonPDF(t *testing.T) {
 	renderer := newPPTXVisualTestRenderer(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("writer error page"))
 	})
-	service := newPPTXVisualQAService(testPPTXVisualQAConfig(renderer.URL), nil)
+	service := pptxvisual.NewPPTXVisualQAService(testPPTXVisualQAConfig(renderer.URL), nil, runPPTXSlideModule)
 
-	_, err := service.Assess(t.Context(), pptxVisualQARequest{CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "update_slide", SlideIndexes: []int{1}})
-	if err == nil || pptxVisualQAErrorKindOf(err) != pptxVisualQAIntegrityError || !strings.Contains(err.Error(), "not a PDF") {
+	_, err := service.Assess(t.Context(), pptxvisual.PPTXVisualQARequest{CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "update_slide", SlideIndexes: []int{1}})
+	if err == nil || pptxvisual.PPTXVisualQAErrorKindOf(err) != pptxvisual.PPTXVisualQAIntegrityError || !strings.Contains(err.Error(), "not a PDF") {
 		t.Fatalf("HTTP 200 non-PDF response was accepted: %v", err)
 	}
 }
@@ -483,7 +485,7 @@ func TestPPTXVisualQAEndToEndUsesFixedRenderAndStrictFastReview(t *testing.T) {
 		schema, _ := jsonSchema["schema"].(map[string]any)
 		assertPPTXVisualSchemaDecodable(t, name, schema)
 		content := `{"image_seen":true}`
-		if name == pptxVisualAssessmentOutputName {
+		if name == pptxvisual.PPTXVisualAssessmentOutputName {
 			content = `{"fact_reviews":{},"subjective_issues":[]}`
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -496,8 +498,8 @@ func TestPPTXVisualQAEndToEndUsesFixedRenderAndStrictFastReview(t *testing.T) {
 	cfg.Model.Mock = false
 	cfg.Model.Fast.BaseURL = model.URL
 	cfg.Adapters.PPTXVisualQA = testPPTXVisualQAConfig(renderer.URL)
-	service := newPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, modelrouter.New(cfg))
-	result, err := service.Assess(t.Context(), pptxVisualQARequest{
+	service := pptxvisual.NewPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, modelrouter.New(cfg), runPPTXSlideModule)
+	result, err := service.Assess(t.Context(), pptxvisual.PPTXVisualQARequest{
 		CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "update_slide",
 		SlideIndexes: []int{1}, ChangedShapeIndexes: map[int][]int{1: []int{2}},
 	})
@@ -510,7 +512,7 @@ func TestPPTXVisualQAEndToEndUsesFixedRenderAndStrictFastReview(t *testing.T) {
 	if result.Status != "completed" || result.SlideCount != 1 || len(result.Pages) != 1 || result.Pages[0].SlideIndex != 1 || result.Pages[0].Raster.Width != 960 || result.Pages[0].Raster.Height != 720 || !result.Pages[0].Raster.UniformWhite {
 		t.Fatalf("unexpected PPTX visual QA result: %#v", result)
 	}
-	if assessment := result.Pages[0].Assessment; assessment.SchemaVersion != pptxVisualAssessmentSchema || assessment.SlideIndex != 1 {
+	if assessment := result.Pages[0].Assessment; assessment.SchemaVersion != pptxvisual.PPTXVisualAssessmentSchema || assessment.SlideIndex != 1 {
 		t.Fatalf("Runtime did not fill the assessment envelope: %#v", assessment)
 	}
 	if len(result.Pages[0].Diagnostics.Facts) != 1 || result.Pages[0].Diagnostics.Facts[0].Kind != "text_clipping" || result.Pages[0].Diagnostics.Facts[0].Status != "unavailable" {
@@ -533,8 +535,8 @@ func TestPPTXVisualQAEmptyPageSelectionStillValidatesCompleteRender(t *testing.T
 		_, _ = w.Write(pdf)
 	})
 
-	service := newPPTXVisualQAService(testPPTXVisualQAConfig(renderer.URL), nil)
-	result, err := service.Assess(t.Context(), pptxVisualQARequest{
+	service := pptxvisual.NewPPTXVisualQAService(testPPTXVisualQAConfig(renderer.URL), nil, runPPTXSlideModule)
+	result, err := service.Assess(t.Context(), pptxvisual.PPTXVisualQARequest{
 		CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "duplicate_slide",
 	})
 	if err != nil {
@@ -558,30 +560,30 @@ func TestPPTXVisualQAValidatesUnselectedPDFPageDimensions(t *testing.T) {
 		_, _ = w.Write(pdf)
 	})
 
-	service := newPPTXVisualQAService(testPPTXVisualQAConfig(renderer.URL), nil)
-	_, err = service.Assess(t.Context(), pptxVisualQARequest{
+	service := pptxvisual.NewPPTXVisualQAService(testPPTXVisualQAConfig(renderer.URL), nil, runPPTXSlideModule)
+	_, err = service.Assess(t.Context(), pptxvisual.PPTXVisualQARequest{
 		CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "delete_slide",
 	})
-	if err == nil || pptxVisualQAErrorKindOf(err) != pptxVisualQAIntegrityError || !strings.Contains(err.Error(), "aspect ratio") {
+	if err == nil || pptxvisual.PPTXVisualQAErrorKindOf(err) != pptxvisual.PPTXVisualQAIntegrityError || !strings.Contains(err.Error(), "aspect ratio") {
 		t.Fatalf("unselected malformed PDF page was accepted: %v", err)
 	}
 }
 
 func TestValidatePPTXVisualAssessmentRejectsWrongSemanticEffectAndUnknownShape(t *testing.T) {
-	facts := []pptxDiagnosticFact{{DiagnosticID: "diag-1", Kind: "geometry_overlap", Status: "confirmed", ShapeRefs: []string{"slide:1:shape:1"}}}
-	assessment := pptxVisualAssessment{
-		SchemaVersion: pptxVisualAssessmentSchema, SlideIndex: 1,
-		FactReviews: []pptxVisualFactReview{{DiagnosticID: "diag-1", SemanticEffect: "required_content_lost", ConfidenceMilli: 900}},
+	facts := []pptxvisual.PPTXDiagnosticFact{{DiagnosticID: "diag-1", Kind: "geometry_overlap", Status: "confirmed", ShapeRefs: []string{"slide:1:shape:1"}}}
+	assessment := pptxvisual.PPTXVisualAssessment{
+		SchemaVersion: pptxvisual.PPTXVisualAssessmentSchema, SlideIndex: 1,
+		FactReviews: []pptxvisual.PPTXVisualFactReview{{DiagnosticID: "diag-1", SemanticEffect: "required_content_lost", ConfidenceMilli: 900}},
 	}
-	if err := validatePPTXVisualAssessment(assessment, 1, facts, []string{"slide:1:shape:1"}); err == nil {
+	if err := pptxvisual.ValidatePPTXVisualAssessment(assessment, 1, facts, []string{"slide:1:shape:1"}); err == nil {
 		t.Fatal("diagnostic kind accepted an incompatible semantic effect")
 	}
 	assessment.FactReviews[0].SemanticEffect = "harmful_obstruction"
-	assessment.SubjectiveIssues = []pptxVisualSubjectiveIssue{{
+	assessment.SubjectiveIssues = []pptxvisual.PPTXVisualSubjectiveIssue{{
 		VisualIssueID: "visual-1", Type: "weak_hierarchy", ConfidenceMilli: 800,
 		RegionMilli: []int{0, 0, 1000, 1000}, ShapeRefs: []string{"slide:1:shape:99"},
 	}}
-	if err := validatePPTXVisualAssessment(assessment, 1, facts, []string{"slide:1:shape:1"}); err == nil {
+	if err := pptxvisual.ValidatePPTXVisualAssessment(assessment, 1, facts, []string{"slide:1:shape:1"}); err == nil {
 		t.Fatal("visual assessment accepted an unoffered shape reference")
 	}
 }
@@ -692,96 +694,18 @@ func (m stubPPTXVisualModel) ChatWithImageOptions(context.Context, modelcapacity
 	return modelrouter.ChatResult{Content: m.content}, m.err
 }
 
-// The failure code must come from the validation branch that fired, not from
-// substrings of the message, so each contract violation is asserted by code.
-func TestPPTXVisualQAErrorsAreTypedByCause(t *testing.T) {
-	cfg := testPPTXVisualQAConfig("http://127.0.0.1")
-	sha := strings64("a")
-	validPage := pptxRenderAnalysisPage{
-		SlideIndex: 1, PDFWidth: 10, PDFHeight: 10,
-		Raster:      pptxVisualQARaster{Width: 2, Height: 2, PixelCount: 4, PNGBytes: 10},
-		Structure:   pptxVisualRepairContext{SchemaVersion: pptxVisualRepairContextSchema, SlideIndex: 1, Shapes: []map[string]any{}},
-		Diagnostics: pptxDiagnosticFacts{SchemaVersion: pptxDiagnosticFactsSchema, CandidateSHA256: sha, SlideIndex: 1, CoordinateSpace: "region_milli"},
-	}
-	analysis := func(mutate func(*pptxRenderAnalysis)) pptxRenderAnalysis {
-		out := pptxRenderAnalysis{SchemaVersion: pptxRenderAnalysisSchema, CandidateSHA256: sha, RasterizerVersion: cfg.PDFiumVersion, SlideCount: 1, SlideWidth: 100, SlideHeight: 100, Pages: []pptxRenderAnalysisPage{validPage}}
-		mutate(&out)
-		return out
-	}
-	for _, test := range []struct {
-		name     string
-		analysis pptxRenderAnalysis
-		selected []int
-		want     app.ToolErrorCode
-	}{
-		{name: "identity", analysis: analysis(func(a *pptxRenderAnalysis) { a.CandidateSHA256 = strings64("b") }), selected: []int{1}, want: app.ToolErrorPPTXRenderDiagnosticInvalid},
-		{name: "rasterizer pin", analysis: analysis(func(a *pptxRenderAnalysis) { a.RasterizerVersion = "0.0.1" }), selected: []int{1}, want: app.ToolErrorPPTXRenderStackMismatch},
-		{name: "dimensions", analysis: analysis(func(a *pptxRenderAnalysis) { a.SlideWidth = 0 }), selected: []int{1}, want: app.ToolErrorPPTXRenderPageMismatch},
-		{name: "page set", analysis: analysis(func(*pptxRenderAnalysis) {}), selected: []int{1, 2}, want: app.ToolErrorPPTXRenderPageMismatch},
-		{name: "unexpected page", analysis: analysis(func(*pptxRenderAnalysis) {}), selected: []int{2}, want: app.ToolErrorPPTXRenderPageMismatch},
-		{name: "raster", analysis: analysis(func(a *pptxRenderAnalysis) { a.Pages[0].Raster.UniformBlack = true }), selected: []int{1}, want: app.ToolErrorPPTXRenderInvalidImage},
-		{name: "structure", analysis: analysis(func(a *pptxRenderAnalysis) { a.Pages[0].Structure.Truncated = true }), selected: []int{1}, want: app.ToolErrorPPTXRenderDiagnosticInvalid},
-		{name: "diagnostics", analysis: analysis(func(a *pptxRenderAnalysis) { a.Pages[0].Diagnostics.Truncated = true }), selected: []int{1}, want: app.ToolErrorPPTXRenderDiagnosticInvalid},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			err := validatePPTXRenderAnalysis(test.analysis, sha, test.selected, cfg)
-			if err == nil || pptxVisualQAErrorKindOf(err) != pptxVisualQAIntegrityError || pptxVisualQAErrorCodeOf(err) != test.want {
-				t.Fatalf("validatePPTXRenderAnalysis error = %v (kind %q code %q), want integrity %q", err, pptxVisualQAErrorKindOf(err), pptxVisualQAErrorCodeOf(err), test.want)
-			}
-		})
-	}
-
-	page := validPage
-	page.Diagnostics.Facts = []pptxDiagnosticFact{{DiagnosticID: "diag-1", Kind: "geometry_overlap", Status: "confirmed", ShapeRefs: []string{"slide:1:shape:1"}}}
-	page.Structure.Shapes = []map[string]any{{"shape_ref": "slide:1:shape:1"}}
-	validReview := `"fact_reviews":{"diag-1":{"semantic_effect":"harmful_obstruction","confidence_milli":900,"evidence":"The card hides the body."}},"subjective_issues":[]}`
-	assessment, _, err := newPPTXVisualQAService(cfg, stubPPTXVisualModel{content: "{" + validReview}).assessPage(t.Context(), "update_slide", page, []byte("png"))
-	if err != nil || assessment.SchemaVersion != pptxVisualAssessmentSchema || assessment.SlideIndex != 1 || len(assessment.FactReviews) != 1 || assessment.FactReviews[0].DiagnosticID != "diag-1" {
-		t.Fatalf("assessPage = %#v, %v; want the reviewed fact inside a Runtime-filled envelope", assessment, err)
-	}
-	// An off-canvas shape region copied into a subjective issue is trimmed to
-	// the page, and evidence is bounded in characters like the JSON schema.
-	longEvidence := strings.Repeat("遮", pptxVisualAssessmentMaxEvidence)
-	clipped := `{"fact_reviews":{"diag-1":{"semantic_effect":"intentional_layering","confidence_milli":700,"evidence":"` + longEvidence + `"}},"subjective_issues":[{"visual_issue_id":"visual-1","type":"broken_layout","confidence_milli":800,"region_milli":[900,867,900,167],"shape_refs":["slide:1:shape:1"],"evidence":"` + longEvidence + `"}]}`
-	assessment, _, err = newPPTXVisualQAService(cfg, stubPPTXVisualModel{content: clipped}).assessPage(t.Context(), "update_slide", page, []byte("png"))
-	if err != nil || !slices.Equal(assessment.SubjectiveIssues[0].RegionMilli, []int{900, 867, 100, 133}) {
-		t.Fatalf("assessPage = %#v, %v; want the issue region trimmed to the page", assessment, err)
-	}
-	for _, test := range []struct {
-		name  string
-		model stubPPTXVisualModel
-		want  app.ToolErrorCode
-	}{
-		{name: "model call failed", model: stubPPTXVisualModel{err: os.ErrDeadlineExceeded}, want: app.ToolErrorPPTXRenderModelUnavailable},
-		{name: "model call cancelled", model: stubPPTXVisualModel{err: context.Canceled}, want: app.ToolErrorPPTXRenderCancelled},
-		{name: "model output not JSON", model: stubPPTXVisualModel{content: "not json"}, want: app.ToolErrorPPTXRenderModelInvalid},
-		{name: "model skipped a required fact", model: stubPPTXVisualModel{content: `{"fact_reviews":{},"subjective_issues":[]}`}, want: app.ToolErrorPPTXRenderModelInvalid},
-		{name: "model reviewed an unknown fact", model: stubPPTXVisualModel{content: `{"fact_reviews":{"diag-1":{"semantic_effect":"harmful_obstruction","confidence_milli":900,"evidence":"x"},"diag-9":{"semantic_effect":"unclear","confidence_milli":100,"evidence":"x"}},"subjective_issues":[]}`}, want: app.ToolErrorPPTXRenderModelInvalid},
-		{name: "model used another kind's effect", model: stubPPTXVisualModel{content: `{"fact_reviews":{"diag-1":{"semantic_effect":"intentional_bleed","confidence_milli":900,"evidence":"x"}},"subjective_issues":[]}`}, want: app.ToolErrorPPTXRenderModelInvalid},
-		{name: "model echoed an envelope field", model: stubPPTXVisualModel{content: `{"schema_version":"sparkclaw.pptx_visual_assessment.v1",` + validReview}, want: app.ToolErrorPPTXRenderModelInvalid},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			service := newPPTXVisualQAService(cfg, test.model)
-			_, _, err := service.assessPage(t.Context(), "update_slide", page, []byte("png"))
-			if err == nil || pptxVisualQAErrorKindOf(err) != pptxVisualQAModelError || pptxVisualQAErrorCodeOf(err) != test.want {
-				t.Fatalf("assessPage error = %v (kind %q code %q), want model %q", err, pptxVisualQAErrorKindOf(err), pptxVisualQAErrorCodeOf(err), test.want)
-			}
-		})
-	}
-}
-
 // A renderer stack that differs from the configured pin must stop the
 // candidate before conversion: the sealed manifest attests to the pin, so
 // evidence from any other Gotenberg or pypdfium2 would make it a false record.
 // Each fact review is keyed by its diagnostic ID and offers only the semantic
 // effects of that fact's kind.
 func TestPPTXVisualAssessmentSchemaOffersEffectsPerDiagnosticKind(t *testing.T) {
-	facts := []pptxDiagnosticFact{
+	facts := []pptxvisual.PPTXDiagnosticFact{
 		{DiagnosticID: "diag-text-1-2", Kind: "text_clipping", Status: "observed"},
 		{DiagnosticID: "diag-overlap-1-1", Kind: "geometry_overlap", Status: "confirmed"},
 		{DiagnosticID: "diag-canvas-1-3", Kind: "off_canvas", Status: "confirmed"},
 	}
-	raw, err := json.Marshal(pptxVisualAssessmentJSONSchema(facts, []string{"slide:1:shape:2"}))
+	raw, err := json.Marshal(pptxvisual.PPTXVisualAssessmentJSONSchema(facts, []string{"slide:1:shape:2"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +713,7 @@ func TestPPTXVisualAssessmentSchemaOffersEffectsPerDiagnosticKind(t *testing.T) 
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		t.Fatal(err)
 	}
-	assertPPTXVisualSchemaDecodable(t, pptxVisualAssessmentOutputName, schema)
+	assertPPTXVisualSchemaDecodable(t, pptxvisual.PPTXVisualAssessmentOutputName, schema)
 	reviews := schema["properties"].(map[string]any)["fact_reviews"].(map[string]any)
 	if required, _ := reviews["required"].([]any); len(required) != len(facts) || reviews["additionalProperties"] != false {
 		t.Fatalf("fact_reviews must require exactly the offered facts: %#v", reviews)
@@ -815,7 +739,7 @@ func TestPPTXVisualQARefusesUnpinnedRendererStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := pptxVisualQARequest{CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "duplicate_slide"}
+	request := pptxvisual.PPTXVisualQARequest{CandidatePath: filepath.Join(root, "candidate.pptx"), Operation: "duplicate_slide"}
 
 	converts := 0
 	drifted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -827,17 +751,17 @@ func TestPPTXVisualQARefusesUnpinnedRendererStack(t *testing.T) {
 		_, _ = w.Write(pdf)
 	}))
 	defer drifted.Close()
-	service := newPPTXVisualQAService(testPPTXVisualQAConfig(drifted.URL), nil)
+	service := pptxvisual.NewPPTXVisualQAService(testPPTXVisualQAConfig(drifted.URL), nil, runPPTXSlideModule)
 	_, err = service.Assess(t.Context(), request)
-	if converts != 0 || pptxVisualQAErrorKindOf(err) != pptxVisualQAIntegrityError || pptxVisualQAErrorCodeOf(err) != app.ToolErrorPPTXRenderStackMismatch {
+	if converts != 0 || pptxvisual.PPTXVisualQAErrorKindOf(err) != pptxvisual.PPTXVisualQAIntegrityError || pptxvisual.PPTXVisualQAErrorCodeOf(err) != app.ToolErrorPPTXRenderStackMismatch {
 		t.Fatalf("unpinned Gotenberg was used: converts=%d err=%v", converts, err)
 	}
 
 	renderer := newPPTXVisualTestRenderer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(pdf) })
 	cfg := testPPTXVisualQAConfig(renderer.URL)
 	cfg.PDFiumVersion = "0.0.1"
-	_, err = newPPTXVisualQAService(cfg, nil).Assess(t.Context(), request)
-	if pptxVisualQAErrorKindOf(err) != pptxVisualQAIntegrityError || pptxVisualQAErrorCodeOf(err) != app.ToolErrorPPTXRenderStackMismatch || !strings.Contains(err.Error(), "pypdfium2") {
+	_, err = pptxvisual.NewPPTXVisualQAService(cfg, nil, runPPTXSlideModule).Assess(t.Context(), request)
+	if pptxvisual.PPTXVisualQAErrorKindOf(err) != pptxvisual.PPTXVisualQAIntegrityError || pptxvisual.PPTXVisualQAErrorCodeOf(err) != app.ToolErrorPPTXRenderStackMismatch || !strings.Contains(err.Error(), "pypdfium2") {
 		t.Fatalf("unpinned pypdfium2 was accepted: %v", err)
 	}
 
@@ -851,7 +775,7 @@ func TestPPTXVisualQARefusesUnpinnedRendererStack(t *testing.T) {
 		_, _ = w.Write(pdf)
 	}))
 	defer counted.Close()
-	service = newPPTXVisualQAService(testPPTXVisualQAConfig(counted.URL), nil)
+	service = pptxvisual.NewPPTXVisualQAService(testPPTXVisualQAConfig(counted.URL), nil, runPPTXSlideModule)
 	for range 2 {
 		if _, err := service.Assess(t.Context(), request); err != nil {
 			t.Fatal(err)

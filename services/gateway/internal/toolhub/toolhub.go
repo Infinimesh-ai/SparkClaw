@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
@@ -50,7 +52,7 @@ type ToolHub struct {
 	managedBrowserWindows *managedBrowserWindowRegistry
 	ocr                   *documentOCRProvider
 	ocrRuntime            *documentOCRRuntime
-	pptxVisualQA          pptxVisualQARunner
+	pptxVisualQA          pptxvisual.PPTXVisualQARunner
 	documents             *document.Pipeline
 	documentIndex         *docindex.Service
 	lifecycle             *toolHubLifecycle
@@ -181,7 +183,7 @@ func New(cfg config.Config, st Repository) *ToolHub {
 		ocrRuntime:            newDocumentOCRRuntime(cfg.Adapters.DocumentOCR, ocrAdapter, ocrConstructorErr),
 		lifecycle:             &toolHubLifecycle{},
 	}
-	h.pptxVisualQA = newPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, h.models)
+	h.pptxVisualQA = pptxvisual.NewPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, h.models, runPPTXSlideModule)
 	h.documents = newDocumentPipeline(h)
 	h.documentIndex = docindex.NewService(documentIndexExtractor{})
 	for _, def := range defaultDefinitions() {

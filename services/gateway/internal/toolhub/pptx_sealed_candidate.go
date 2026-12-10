@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
@@ -60,7 +62,7 @@ type pptxSealedCandidateManifest struct {
 	CandidateSHA256    string                       `json:"candidate_sha256"`
 	CandidateBytes     int                          `json:"candidate_bytes"`
 	MutationOutput     map[string]any               `json:"mutation_output"`
-	VisualReport       PPTXVisualReport             `json:"visual_report"`
+	VisualReport       pptxvisual.PPTXVisualReport  `json:"visual_report"`
 	VisualReportSHA256 string                       `json:"visual_report_sha256"`
 	Attempts           []pptxSealedCandidateAttempt `json:"attempts"`
 	RolloutPhase       string                       `json:"rollout_phase"`
@@ -110,11 +112,11 @@ func PPTXSealedCandidateFromArguments(args map[string]any) (PPTXSealedCandidateB
 		return PPTXSealedCandidateBinding{}, true, errors.New("PPTX sealed candidate binding is not serializable")
 	}
 	var binding PPTXSealedCandidateBinding
-	if err := decodePPTXVisualStrictJSON(raw, &binding); err != nil {
+	if err := pptxvisual.DecodePPTXVisualStrictJSON(raw, &binding); err != nil {
 		return PPTXSealedCandidateBinding{}, true, fmt.Errorf("decode PPTX sealed candidate binding: %w", err)
 	}
 	if binding.SchemaVersion != pptxSealedCandidateBindingSchema || strings.TrimSpace(binding.ManifestKey) == "" ||
-		!validPPTXSHA256(binding.ManifestSHA256) || !validPPTXSHA256(binding.CandidateSHA256) || binding.ExpiresAt.IsZero() {
+		!pptxvisual.ValidPPTXSHA256(binding.ManifestSHA256) || !pptxvisual.ValidPPTXSHA256(binding.CandidateSHA256) || binding.ExpiresAt.IsZero() {
 		return PPTXSealedCandidateBinding{}, true, errors.New("PPTX sealed candidate binding is invalid")
 	}
 	return binding, true, nil
@@ -188,7 +190,7 @@ func (h *ToolHub) PreparePPTXCandidate(ctx context.Context, name string, args ma
 	selectedSlides, changedShapeIndexes, changedAllSlides, selectionErr := pptxVisualQASelection(operation, preflightArgs, mutationOutput)
 	if selectionErr != nil {
 		code := app.ToolErrorPPTXRenderPageMismatch
-		scoped.auditPPTXVisualQAFailure(preflightCtx, sessionID, runID, operation, nil, pptxVisualQAIntegrityError, code, "Recorded PPTX final-render visual QA selection failure")
+		scoped.auditPPTXVisualQAFailure(preflightCtx, sessionID, runID, operation, nil, pptxvisual.PPTXVisualQAIntegrityError, code, "Recorded PPTX final-render visual QA selection failure")
 		return PPTXSealedCandidateBinding{}, &app.CodedToolError{Code: code, Err: fmt.Errorf("derive PPTX final-render page selection: %w", selectionErr)}
 	}
 	visualPreparation, err := scoped.preparePPTXVisualCandidate(
@@ -212,11 +214,11 @@ func (h *ToolHub) PreparePPTXCandidate(ctx context.Context, name string, args ma
 	if err != nil {
 		return PPTXSealedCandidateBinding{}, fmt.Errorf("encode PPTX visual report: %w", err)
 	}
-	candidateSHA := pptxBytesSHA256(candidate)
+	candidateSHA := pptxvisual.PPTXBytesSHA256(candidate)
 	acceptedAttempt := false
 	for index := range visualPreparation.Attempts {
 		attempt := &visualPreparation.Attempts[index]
-		if attempt.CandidateSHA256 == candidateSHA && attempt.VisualReportSHA256 == pptxBytesSHA256(visualRaw) {
+		if attempt.CandidateSHA256 == candidateSHA && attempt.VisualReportSHA256 == pptxvisual.PPTXBytesSHA256(visualRaw) {
 			attempt.Accepted = true
 			acceptedAttempt = true
 		}
@@ -238,11 +240,11 @@ func (h *ToolHub) PreparePPTXCandidate(ctx context.Context, name string, args ma
 	}
 	createdAt := time.Now().UTC().Truncate(time.Microsecond)
 	expiresAt := createdAt.Add(pptxSealedCandidateTTL)
-	policyConfigSHA, err := pptxVisualPolicyConfigSHA256(scoped.cfg.Adapters.PPTXVisualQA)
+	policyConfigSHA, err := pptxvisual.PPTXVisualPolicyConfigSHA256(scoped.cfg.Adapters.PPTXVisualQA)
 	if err != nil {
 		return PPTXSealedCandidateBinding{}, fmt.Errorf("encode PPTX visual policy configuration: %w", err)
 	}
-	scopeKey := pptxBytesSHA256([]byte(ownerID + "\x00" + sessionID + "\x00" + runID))[:24]
+	scopeKey := pptxvisual.PPTXBytesSHA256([]byte(ownerID + "\x00" + sessionID + "\x00" + runID))[:24]
 	candidateKey := pptxSealedCandidateKey(scopeKey, candidateSHA)
 	sealedOutput, err := clonePPTXMap(mutationOutput)
 	if err != nil {
@@ -258,7 +260,7 @@ func (h *ToolHub) PreparePPTXCandidate(ctx context.Context, name string, args ma
 		SourcePath: strings.TrimSpace(stringArg(publicArgs, "path", "")), SourceSHA256: strings.TrimSpace(stringArg(publicArgs, app.DocumentSourceSHA256Argument, "")),
 		OutputPath: strings.TrimSpace(stringArg(publicArgs, "output_path", "")), ArgumentSHA256: argumentSHA,
 		CandidateKey: candidateKey, CandidateSHA256: candidateSHA, CandidateBytes: len(candidate), MutationOutput: sealedOutput,
-		VisualReport: visualReport, VisualReportSHA256: pptxBytesSHA256(visualRaw), Attempts: visualPreparation.Attempts,
+		VisualReport: visualReport, VisualReportSHA256: pptxvisual.PPTXBytesSHA256(visualRaw), Attempts: visualPreparation.Attempts,
 		RolloutPhase: strings.ToLower(strings.TrimSpace(scoped.cfg.Adapters.PPTXVisualQA.Phase)), PolicyVersion: pptxVisualQAPolicyVersion, PolicyConfigSHA256: policyConfigSHA,
 		GotenbergVersion: scoped.cfg.Adapters.PPTXVisualQA.GotenbergVersion, LibreOfficeVersion: scoped.cfg.Adapters.PPTXVisualQA.LibreOfficeVersion, PDFiumVersion: scoped.cfg.Adapters.PPTXVisualQA.PDFiumVersion,
 		CreatedAt: createdAt, ExpiresAt: expiresAt,
@@ -267,7 +269,7 @@ func (h *ToolHub) PreparePPTXCandidate(ctx context.Context, name string, args ma
 	if err != nil {
 		return PPTXSealedCandidateBinding{}, fmt.Errorf("encode PPTX sealed candidate manifest: %w", err)
 	}
-	manifestSHA := pptxBytesSHA256(manifestRaw)
+	manifestSHA := pptxvisual.PPTXBytesSHA256(manifestRaw)
 	manifestKey := path.Join(pptxSealedCandidateNamespace, scopeKey, manifestSHA+".json")
 	if _, err := scoped.artifacts.Put(preflightCtx, candidateKey, "application/vnd.openxmlformats-officedocument.presentationml.presentation", candidate); err != nil {
 		return PPTXSealedCandidateBinding{}, fmt.Errorf("seal PPTX candidate: %w", err)
@@ -337,11 +339,11 @@ func (h *ToolHub) PublishSealedPPTXCandidate(ctx context.Context, name string, a
 	if err != nil {
 		return Result{}, fmt.Errorf("read PPTX sealed candidate manifest: %w", err)
 	}
-	if pptxBytesSHA256(manifestRaw) != binding.ManifestSHA256 {
+	if pptxvisual.PPTXBytesSHA256(manifestRaw) != binding.ManifestSHA256 {
 		return Result{}, errors.New("PPTX sealed candidate manifest digest mismatch")
 	}
 	var manifest pptxSealedCandidateManifest
-	if err := decodePPTXVisualStrictJSON(manifestRaw, &manifest); err != nil {
+	if err := pptxvisual.DecodePPTXVisualStrictJSON(manifestRaw, &manifest); err != nil {
 		return Result{}, fmt.Errorf("decode PPTX sealed candidate manifest: %w", err)
 	}
 	if err := scoped.validatePPTXSealedManifest(ctx, manifest, binding, name, operation, publicArgs, sessionID, runID); err != nil {
@@ -351,7 +353,7 @@ func (h *ToolHub) PublishSealedPPTXCandidate(ctx context.Context, name string, a
 	if err != nil {
 		return Result{}, fmt.Errorf("read PPTX sealed candidate: %w", err)
 	}
-	if len(candidate) != manifest.CandidateBytes || pptxBytesSHA256(candidate) != manifest.CandidateSHA256 || manifest.CandidateSHA256 != binding.CandidateSHA256 {
+	if len(candidate) != manifest.CandidateBytes || pptxvisual.PPTXBytesSHA256(candidate) != manifest.CandidateSHA256 || manifest.CandidateSHA256 != binding.CandidateSHA256 {
 		return Result{}, errors.New("PPTX sealed candidate bytes do not match the approved manifest")
 	}
 	outputPath, err := scoped.resolveNewOutputPath(stringArg(publicArgs, "output_path", ""))
@@ -487,24 +489,24 @@ func (h *ToolHub) validatePPTXSealedManifest(ctx context.Context, manifest pptxS
 	if manifest.SchemaVersion != pptxSealedCandidateManifestSchema || manifest.Tool != name || manifest.Operation != operation ||
 		manifest.SessionID != sessionID || manifest.RunID != runID || manifest.CandidateSHA256 != binding.CandidateSHA256 ||
 		manifest.ExpiresAt.IsZero() || !manifest.ExpiresAt.Equal(binding.ExpiresAt) || manifest.CreatedAt.IsZero() ||
-		manifest.PolicyVersion != pptxVisualQAPolicyVersion || !validPPTXSHA256(manifest.CandidateSHA256) ||
-		!validPPTXSHA256(manifest.PolicyConfigSHA256) || !validPPTXSHA256(manifest.ArgumentSHA256) || !validPPTXSHA256(manifest.VisualReportSHA256) || manifest.CandidateBytes <= 0 ||
-		manifest.VisualReport.SchemaVersion != pptxVisualReportSchema || len(manifest.Attempts) == 0 {
+		manifest.PolicyVersion != pptxVisualQAPolicyVersion || !pptxvisual.ValidPPTXSHA256(manifest.CandidateSHA256) ||
+		!pptxvisual.ValidPPTXSHA256(manifest.PolicyConfigSHA256) || !pptxvisual.ValidPPTXSHA256(manifest.ArgumentSHA256) || !pptxvisual.ValidPPTXSHA256(manifest.VisualReportSHA256) || manifest.CandidateBytes <= 0 ||
+		manifest.VisualReport.SchemaVersion != pptxvisual.PPTXVisualReportSchema || len(manifest.Attempts) == 0 {
 		return errors.New("PPTX sealed candidate manifest is invalid or belongs to a different operation")
 	}
 	visualReportRaw, err := json.Marshal(manifest.VisualReport)
-	if err != nil || pptxBytesSHA256(visualReportRaw) != manifest.VisualReportSHA256 {
+	if err != nil || pptxvisual.PPTXBytesSHA256(visualReportRaw) != manifest.VisualReportSHA256 {
 		return errors.New("PPTX sealed candidate visual report digest is invalid")
 	}
 	acceptedAttempts := 0
 	previousCandidateSHA := ""
 	for index, attempt := range manifest.Attempts {
-		if attempt.Attempt != index || !validPPTXSHA256(attempt.CandidateSHA256) || !validPPTXSHA256(attempt.VisualReportSHA256) ||
+		if attempt.Attempt != index || !pptxvisual.ValidPPTXSHA256(attempt.CandidateSHA256) || !pptxvisual.ValidPPTXSHA256(attempt.VisualReportSHA256) ||
 			(index > 0 && attempt.InputCandidateSHA256 != previousCandidateSHA) || (index == 0 && attempt.InputCandidateSHA256 != "") {
 			return errors.New("PPTX sealed candidate attempt chain is invalid")
 		}
 		for _, planSHA := range attempt.RepairPlanSHA256 {
-			if !validPPTXSHA256(planSHA) {
+			if !pptxvisual.ValidPPTXSHA256(planSHA) {
 				return errors.New("PPTX sealed candidate repair plan digest is invalid")
 			}
 		}
@@ -522,7 +524,7 @@ func (h *ToolHub) validatePPTXSealedManifest(ctx context.Context, manifest pptxS
 	if time.Now().UTC().After(manifest.ExpiresAt) {
 		return errors.New("PPTX sealed candidate approval expired; prepare a new candidate")
 	}
-	currentPolicySHA, err := pptxVisualPolicyConfigSHA256(h.cfg.Adapters.PPTXVisualQA)
+	currentPolicySHA, err := pptxvisual.PPTXVisualPolicyConfigSHA256(h.cfg.Adapters.PPTXVisualQA)
 	if err != nil {
 		return err
 	}
@@ -577,21 +579,21 @@ func (h *ToolHub) PPTXSealedCandidateWarningSummary(ctx context.Context, args ma
 	if err != nil {
 		return "", err
 	}
-	if pptxBytesSHA256(raw) != binding.ManifestSHA256 {
+	if pptxvisual.PPTXBytesSHA256(raw) != binding.ManifestSHA256 {
 		return "", errors.New("PPTX sealed candidate manifest digest mismatch")
 	}
 	var manifest pptxSealedCandidateManifest
-	if err := decodePPTXVisualStrictJSON(raw, &manifest); err != nil {
+	if err := pptxvisual.DecodePPTXVisualStrictJSON(raw, &manifest); err != nil {
 		return "", err
 	}
 	reportRaw, err := json.Marshal(manifest.VisualReport)
-	if err != nil || pptxBytesSHA256(reportRaw) != manifest.VisualReportSHA256 {
+	if err != nil || pptxvisual.PPTXBytesSHA256(reportRaw) != manifest.VisualReportSHA256 {
 		return "", errors.New("PPTX sealed candidate visual report digest mismatch")
 	}
-	return pptxVisualWarningSummary(manifest.VisualReport, h.cfg.Adapters.PPTXVisualQA), nil
+	return pptxvisual.PPTXVisualWarningSummary(manifest.VisualReport, h.cfg.Adapters.PPTXVisualQA), nil
 }
 
-func (h *ToolHub) auditPPTXVisualQAFailure(ctx context.Context, sessionID, runID, operation string, slides []int, kind pptxVisualQAErrorKind, code app.ToolErrorCode, summary string) {
+func (h *ToolHub) auditPPTXVisualQAFailure(ctx context.Context, sessionID, runID, operation string, slides []int, kind pptxvisual.PPTXVisualQAErrorKind, code app.ToolErrorCode, summary string) {
 	h.addAudit(ctx, app.AuditEvent{
 		ID: app.NewID("audit"), Time: time.Now().UTC(), SessionID: sessionID, RunID: runID, Actor: "toolhub",
 		Type: "document.pptx.visual_qa", Summary: summary,
@@ -644,20 +646,7 @@ func pptxMutationArgumentSHA256(args map[string]any) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode PPTX mutation arguments: %w", err)
 	}
-	return pptxBytesSHA256(raw), nil
-}
-
-func pptxBytesSHA256(raw []byte) string {
-	digest := sha256.Sum256(raw)
-	return hex.EncodeToString(digest[:])
-}
-
-func validPPTXSHA256(value string) bool {
-	if len(value) != sha256.Size*2 {
-		return false
-	}
-	_, err := hex.DecodeString(value)
-	return err == nil
+	return pptxvisual.PPTXBytesSHA256(raw), nil
 }
 
 func clonePPTXMap(input map[string]any) (map[string]any, error) {

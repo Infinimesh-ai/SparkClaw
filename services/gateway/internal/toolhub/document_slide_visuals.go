@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
@@ -48,7 +50,7 @@ func (h *ToolHub) addDocumentSlideVisuals(ctx context.Context, args map[string]a
 		coverage["reason"] = "invalid_slide_renderer_configuration: " + err.Error()
 		return nil
 	}
-	service := newPPTXVisualQAService(renderConfig, h.models)
+	service := pptxvisual.NewPPTXVisualQAService(renderConfig, h.models, runPPTXSlideModule)
 	pageLimit := min(documentVisualPageLimit, renderConfig.MaxChangedPages)
 	selected := pages[:min(len(pages), pageLimit)]
 	target := h.documentIndexTarget(metadata)
@@ -59,10 +61,10 @@ func (h *ToolHub) addDocumentSlideVisuals(ctx context.Context, args map[string]a
 			return err
 		}
 		defer os.RemoveAll(jobDir)
-		if err = service.ensureRendererPinned(ctx); err != nil {
+		if err = service.EnsureRendererPinned(ctx); err != nil {
 			return err
 		}
-		pdf, err := service.convertCandidate(ctx, snapshot)
+		pdf, err := service.ConvertCandidate(ctx, snapshot)
 		if err != nil {
 			return err
 		}
@@ -71,12 +73,12 @@ func (h *ToolHub) addDocumentSlideVisuals(ctx context.Context, args map[string]a
 		if err = os.WriteFile(pdfPath, pdf, 0600); err != nil {
 			return err
 		}
-		analysis, err := service.analyzeRender(ctx, pptxVisualQARequest{CandidatePath: snapshot, Operation: "document.read", SlideIndexes: selected}, target.SourceSHA256, pdfPath, jobDir)
+		analysis, err := service.AnalyzeRender(ctx, pptxvisual.PPTXVisualQARequest{CandidatePath: snapshot, Operation: "document.read", SlideIndexes: selected}, target.SourceSHA256, pdfPath, jobDir)
 		if err != nil {
 			return err
 		}
 		for _, page := range analysis.Pages {
-			png, err := service.readValidatedPNG(jobDir, page.Raster)
+			png, err := service.ReadValidatedPNG(jobDir, page.Raster)
 			if err != nil {
 				return err
 			}
@@ -101,8 +103,8 @@ func (h *ToolHub) addDocumentSlideVisuals(ctx context.Context, args map[string]a
 	if err != nil {
 		// Source changes and render integrity mismatches cannot become a
 		// successful partial observation. Infrastructure failure remains visible.
-		var renderErr *pptxVisualQAError
-		if !errors.As(err, &renderErr) || renderErr.Kind == pptxVisualQAIntegrityError || ctx.Err() != nil {
+		var renderErr *pptxvisual.PPTXVisualQAError
+		if !errors.As(err, &renderErr) || renderErr.Kind == pptxvisual.PPTXVisualQAIntegrityError || ctx.Err() != nil {
 			return err
 		}
 		coverage["reason"] = err.Error()

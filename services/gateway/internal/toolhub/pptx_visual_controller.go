@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -26,14 +28,14 @@ type pptxSealedCandidateAttempt struct {
 
 type pptxVisualCandidatePreparation struct {
 	CandidatePath string
-	Report        PPTXVisualReport
+	Report        pptxvisual.PPTXVisualReport
 	Attempts      []pptxSealedCandidateAttempt
 }
 
 type pptxVisualRollbackState struct {
 	CandidatePath  string
-	Report         PPTXVisualReport
-	Decision       pptxVisualPolicyDecision
+	Report         pptxvisual.PPTXVisualReport
+	Decision       pptxvisual.PPTXVisualPolicyDecision
 	PixelHashes    map[int]string
 	RepairedSlides []int
 }
@@ -47,20 +49,20 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 ) (pptxVisualCandidatePreparation, error) {
 	phase := strings.ToLower(strings.TrimSpace(h.cfg.Adapters.PPTXVisualQA.Phase))
 	if phase == "disabled" || h.pptxVisualQA == nil {
-		candidateSHA, err := pptxVisualFileSHA256(ctx, candidatePath)
+		candidateSHA, err := pptxvisual.PPTXVisualFileSHA256(ctx, candidatePath)
 		if err != nil {
 			return pptxVisualCandidatePreparation{}, &app.CodedToolError{Code: app.ToolErrorPPTXRenderInvalidInput, Err: err}
 		}
-		report := PPTXVisualReport{
-			SchemaVersion: pptxVisualReportSchema, Status: "disabled", CandidateSHA256: candidateSHA,
-			Infrastructure: PPTXVisualInfrastructure{Renderer: "not_required", Diagnostics: "not_required", Model: "not_required"},
-			Pages:          []PPTXVisualReportPage{}, Issues: []PPTXVisualRuntimeIssue{},
+		report := pptxvisual.PPTXVisualReport{
+			SchemaVersion: pptxvisual.PPTXVisualReportSchema, Status: "disabled", CandidateSHA256: candidateSHA,
+			Infrastructure: pptxvisual.PPTXVisualInfrastructure{Renderer: "not_required", Diagnostics: "not_required", Model: "not_required"},
+			Pages:          []pptxvisual.PPTXVisualReportPage{}, Issues: []pptxvisual.PPTXVisualRuntimeIssue{},
 		}
 		return pptxVisualCandidatePreparation{CandidatePath: candidatePath, Report: report, Attempts: []pptxSealedCandidateAttempt{pptxVisualAttemptRecord(0, "", nil, report)}}, nil
 	}
 
 	authority := h.pptxVisualRepairAuthority(ctx, runID)
-	request := pptxVisualQARequest{
+	request := pptxvisual.PPTXVisualQARequest{
 		CandidatePath: candidatePath, Operation: operation, SlideIndexes: slices.Clone(selectedSlides),
 		ChangedShapeIndexes: clonePPTXChangedShapes(changedShapeIndexes), ChangedAllSlides: slices.Clone(changedAllSlides),
 	}
@@ -76,22 +78,22 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 		request.CandidatePath = currentPath
 		visualResult, visualErr := h.pptxVisualQA.Assess(ctx, request)
 		if visualErr != nil {
-			kind := pptxVisualQAErrorKindOf(visualErr)
-			code := pptxVisualQAErrorCodeOf(visualErr)
+			kind := pptxvisual.PPTXVisualQAErrorKindOf(visualErr)
+			code := pptxvisual.PPTXVisualQAErrorCodeOf(visualErr)
 			h.auditPPTXVisualQAFailure(ctx, sessionID, runID, operation, request.SlideIndexes, kind, code, "Recorded PPTX final-render visual QA failure")
-			if kind == pptxVisualQAIntegrityError || phase == "qualified_blocking" || phase == "default_on" {
+			if kind == pptxvisual.PPTXVisualQAIntegrityError || phase == "qualified_blocking" || phase == "default_on" {
 				return pptxVisualCandidatePreparation{}, &app.CodedToolError{Code: code, Err: fmt.Errorf("PPTX final-render visual QA failed: %w", visualErr)}
 			}
-			candidateSHA, hashErr := pptxVisualFileSHA256(ctx, currentPath)
+			candidateSHA, hashErr := pptxvisual.PPTXVisualFileSHA256(ctx, currentPath)
 			if hashErr != nil {
 				return pptxVisualCandidatePreparation{}, hashErr
 			}
-			report := unavailablePPTXVisualReport(code, kind, request.SlideIndexes)
+			report := pptxvisual.UnavailablePPTXVisualReport(code, kind, request.SlideIndexes)
 			report.CandidateSHA256 = candidateSHA
 			attempts = append(attempts, pptxVisualAttemptRecord(repairAttempt, inputCandidateSHA, pendingPlanHashes, report))
 			return pptxVisualCandidatePreparation{CandidatePath: currentPath, Report: report, Attempts: attempts}, nil
 		}
-		actualCandidateSHA, hashErr := pptxVisualFileSHA256(ctx, currentPath)
+		actualCandidateSHA, hashErr := pptxvisual.PPTXVisualFileSHA256(ctx, currentPath)
 		if hashErr != nil {
 			return pptxVisualCandidatePreparation{}, &app.CodedToolError{Code: app.ToolErrorPPTXRenderInvalidInput, Err: hashErr}
 		}
@@ -99,8 +101,8 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 			return pptxVisualCandidatePreparation{}, &app.CodedToolError{Code: app.ToolErrorPPTXRenderDiagnosticInvalid, Err: errors.New("PPTX visual report does not match the candidate bytes")}
 		}
 
-		report := buildPPTXVisualReport(visualResult, h.cfg.Adapters.PPTXVisualQA)
-		decision := applyPPTXVisualPolicy(report, h.cfg.Adapters.PPTXVisualQA)
+		report := pptxvisual.BuildPPTXVisualReport(visualResult, h.cfg.Adapters.PPTXVisualQA)
+		decision := pptxvisual.ApplyPPTXVisualPolicy(report, h.cfg.Adapters.PPTXVisualQA)
 		attemptRecord := pptxVisualAttemptRecord(repairAttempt, inputCandidateSHA, pendingPlanHashes, report)
 		attempts = append(attempts, attemptRecord)
 		h.auditPPTXVisualReport(ctx, sessionID, runID, operation, request.SlideIndexes, report, repairAttempt)
@@ -150,7 +152,7 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 			return pptxVisualCandidatePreparation{CandidatePath: currentPath, Report: report, Attempts: attempts}, nil
 		}
 
-		planner, ok := h.pptxVisualQA.(pptxVisualRepairPlanner)
+		planner, ok := h.pptxVisualQA.(pptxvisual.PPTXVisualRepairPlanner)
 		if !ok {
 			return pptxVisualCandidatePreparation{}, &app.CodedToolError{Code: app.ToolErrorPPTXRenderBackendUnavailable, Err: errors.New("PPTX visual repair planner is unavailable")}
 		}
@@ -159,8 +161,8 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 			slideIndexes = append(slideIndexes, slideIndex)
 		}
 		slices.Sort(slideIndexes)
-		plans := make([]pptxVisualRepairPlan, 0, len(slideIndexes))
-		planPages := make([]pptxVisualQAPageResult, 0, len(slideIndexes))
+		plans := make([]pptxvisual.PPTXVisualRepairPlan, 0, len(slideIndexes))
+		planPages := make([]pptxvisual.PPTXVisualQAPageResult, 0, len(slideIndexes))
 		planHashes := make([]string, 0, len(slideIndexes))
 		planFailed := false
 		var planErr error
@@ -170,20 +172,20 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 				planFailed, planErr = true, errors.New("PPTX visual repair page evidence is unavailable")
 				break
 			}
-			plan, _, err := planner.PlanRepair(ctx, pptxVisualRepairRequest{
+			plan, _, err := planner.PlanRepair(ctx, pptxvisual.PPTXVisualRepairRequest{
 				Attempt: repairAttempt + 1, Operation: operation, Authority: authority, Page: page, Issues: actionableBySlide[slideIndex],
 			})
 			if err != nil {
 				planFailed, planErr = true, err
 				break
 			}
-			if err := validatePPTXVisualRepairPlan(plan, pptxVisualRepairRequest{
+			if err := pptxvisual.ValidatePPTXVisualRepairPlan(plan, pptxvisual.PPTXVisualRepairRequest{
 				Attempt: repairAttempt + 1, Operation: operation, Authority: authority, Page: page, Issues: actionableBySlide[slideIndex],
 			}, h.cfg.Adapters.PPTXVisualQA.RepairQualifiedOperations); err != nil {
 				planFailed, planErr = true, &app.CodedToolError{Code: app.ToolErrorPPTXRenderRepairInvalid, Err: err}
 				break
 			}
-			planSHA, err := pptxVisualRepairPlanSHA256(plan)
+			planSHA, err := pptxvisual.PPTXVisualRepairPlanSHA256(plan)
 			if err != nil {
 				planFailed, planErr = true, err
 				break
@@ -211,7 +213,7 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 		currentSHA := report.CandidateSHA256
 		for index, plan := range plans {
 			outputPath := filepath.Join(jobDir, fmt.Sprintf("candidate-repair-%d-%d.pptx", repairAttempt+1, plan.SlideIndex))
-			result, err := applyPPTXVisualRepair(ctx, nextPath, outputPath, currentSHA, planPages[index], plan)
+			result, err := pptxvisual.ApplyPPTXVisualRepair(ctx, runPPTXSlideModule, nextPath, outputPath, currentSHA, planPages[index], plan)
 			if err != nil {
 				h.auditPPTXVisualRepairFailure(ctx, sessionID, runID, operation, repairAttempt+1, err)
 				if len(decision.Blocking) == 0 || phase == "warning" {
@@ -230,7 +232,7 @@ func (h *ToolHub) preparePPTXVisualCandidate(
 		// Re-review the whole authorized selection, not only the repaired
 		// slides: a blocking issue on a slide that had no actionable repair
 		// must stay in the decision, or the next attempt would seal it away.
-		request = pptxVisualQARequest{
+		request = pptxvisual.PPTXVisualQARequest{
 			CandidatePath: currentPath, Operation: operation, SlideIndexes: slices.Clone(selectedSlides),
 			ChangedShapeIndexes: mergePPTXChangedShapes(request.ChangedShapeIndexes, nextChangedShapes), ChangedAllSlides: slices.Clone(changedAllSlides),
 		}
@@ -245,16 +247,16 @@ func mergePPTXChangedShapes(base, additions map[int][]int) map[int][]int {
 	return out
 }
 
-func pptxVisualAttemptRecord(attempt int, inputSHA string, planHashes []string, report PPTXVisualReport) pptxSealedCandidateAttempt {
+func pptxVisualAttemptRecord(attempt int, inputSHA string, planHashes []string, report pptxvisual.PPTXVisualReport) pptxSealedCandidateAttempt {
 	raw, _ := json.Marshal(report)
 	return pptxSealedCandidateAttempt{
 		Attempt: attempt, InputCandidateSHA256: inputSHA, CandidateSHA256: report.CandidateSHA256,
-		RepairPlanSHA256: slices.Clone(planHashes), VisualReportSHA256: pptxBytesSHA256(raw), FailureCode: report.FailureCode,
+		RepairPlanSHA256: slices.Clone(planHashes), VisualReportSHA256: pptxvisual.PPTXBytesSHA256(raw), FailureCode: report.FailureCode,
 	}
 }
 
-func (h *ToolHub) auditPPTXVisualReport(ctx context.Context, sessionID, runID, operation string, slides []int, report PPTXVisualReport, attempt int) {
-	fields, err := pptxVisualReportMap(report)
+func (h *ToolHub) auditPPTXVisualReport(ctx context.Context, sessionID, runID, operation string, slides []int, report pptxvisual.PPTXVisualReport, attempt int) {
+	fields, err := pptxvisual.PPTXVisualReportMap(report)
 	if err != nil {
 		fields = map[string]any{"schema_version": report.SchemaVersion, "status": "audit_projection_failed"}
 	}
@@ -276,10 +278,10 @@ func (h *ToolHub) auditPPTXVisualRepairFailure(ctx context.Context, sessionID, r
 	})
 }
 
-func pptxActionableIssuesBySlide(issues []PPTXVisualRuntimeIssue, result pptxVisualQAResult, authority pptxVisualRepairAuthority) map[int][]PPTXVisualRuntimeIssue {
-	out := map[int][]PPTXVisualRuntimeIssue{}
+func pptxActionableIssuesBySlide(issues []pptxvisual.PPTXVisualRuntimeIssue, result pptxvisual.PPTXVisualQAResult, authority pptxvisual.PPTXVisualRepairAuthority) map[int][]pptxvisual.PPTXVisualRuntimeIssue {
+	out := map[int][]pptxvisual.PPTXVisualRuntimeIssue{}
 	for _, page := range result.Pages {
-		filtered := filterPPTXRepairIssues(issues, page, authority)
+		filtered := pptxvisual.FilterPPTXRepairIssues(issues, page, authority)
 		if len(filtered) > 0 {
 			out[page.SlideIndex] = filtered
 		}
@@ -287,16 +289,16 @@ func pptxActionableIssuesBySlide(issues []PPTXVisualRuntimeIssue, result pptxVis
 	return out
 }
 
-func pptxVisualResultPage(result pptxVisualQAResult, slideIndex int) (pptxVisualQAPageResult, bool) {
+func pptxVisualResultPage(result pptxvisual.PPTXVisualQAResult, slideIndex int) (pptxvisual.PPTXVisualQAPageResult, bool) {
 	for _, page := range result.Pages {
 		if page.SlideIndex == slideIndex {
 			return page, true
 		}
 	}
-	return pptxVisualQAPageResult{}, false
+	return pptxvisual.PPTXVisualQAPageResult{}, false
 }
 
-func pptxVisualPixelHashes(result pptxVisualQAResult) map[int]string {
+func pptxVisualPixelHashes(result pptxvisual.PPTXVisualQAResult) map[int]string {
 	out := make(map[int]string, len(result.Pages))
 	for _, page := range result.Pages {
 		out[page.SlideIndex] = page.Raster.PNGSHA256
@@ -329,4 +331,25 @@ func appendUniquePPTXInts(values []int, additions ...int) []int {
 	}
 	slices.Sort(values)
 	return values
+}
+
+func (h *ToolHub) pptxVisualRepairAuthority(ctx context.Context, runID string) pptxvisual.PPTXVisualRepairAuthority {
+	authority := pptxvisual.PPTXVisualRepairAuthority{Class: "exact"}
+	if h == nil || h.store == nil || strings.TrimSpace(runID) == "" {
+		return authority
+	}
+	run, found, err := h.store.GetRun(ctx, runID)
+	if err != nil || !found || run.Workflow == nil {
+		return authority
+	}
+	request := strings.TrimSpace(run.Workflow.Route.Slots.Query)
+	if marker := strings.Index(request, "\nMOCK_"); marker >= 0 {
+		request = strings.TrimSpace(request[:marker])
+	}
+	if len([]rune(request)) > 2000 {
+		request = string([]rune(request)[:2000])
+	}
+	authority.Request = request
+	authority.Class = pptxvisual.ClassifyPPTXVisualRepairAuthority(request)
+	return authority
 }

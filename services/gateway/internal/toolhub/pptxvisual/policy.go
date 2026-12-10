@@ -1,6 +1,8 @@
-package toolhub
+package pptxvisual
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -10,7 +12,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 )
 
-const pptxVisualReportSchema = "sparkclaw.pptx_visual_report.v1"
+const PPTXVisualReportSchema = "sparkclaw.pptx_visual_report.v1"
 
 // PPTXVisualReport is the Runtime-owned, typed projection of render,
 // diagnostic, and model evidence used by rollout policy and sealed manifests.
@@ -90,16 +92,16 @@ type PPTXVisualUnavailableProof struct {
 	ShapeRefs    []string `json:"shape_refs"`
 }
 
-type pptxVisualPolicyDecision struct {
+type PPTXVisualPolicyDecision struct {
 	Repairable []PPTXVisualRuntimeIssue
 	Warnings   []PPTXVisualRuntimeIssue
 	Blocking   []PPTXVisualRuntimeIssue
 	Failure    app.ToolErrorCode
 }
 
-func buildPPTXVisualReport(result pptxVisualQAResult, cfg config.PPTXVisualQAAdapterConfig) PPTXVisualReport {
+func BuildPPTXVisualReport(result PPTXVisualQAResult, cfg config.PPTXVisualQAAdapterConfig) PPTXVisualReport {
 	report := PPTXVisualReport{
-		SchemaVersion:   pptxVisualReportSchema,
+		SchemaVersion:   PPTXVisualReportSchema,
 		Status:          result.Status,
 		CandidateSHA256: result.CandidateSHA256,
 		PDFSHA256:       result.PDFSHA256,
@@ -119,7 +121,7 @@ func buildPPTXVisualReport(result pptxVisualQAResult, cfg config.PPTXVisualQAAda
 			SubjectiveIssues: make([]PPTXVisualReportSubjectiveIssue, 0, len(page.Assessment.SubjectiveIssues)),
 			ModelProfile:     page.Model.Profile, Model: page.Model.Model,
 		}
-		facts := make(map[string]pptxDiagnosticFact, len(page.Diagnostics.Facts))
+		facts := make(map[string]PPTXDiagnosticFact, len(page.Diagnostics.Facts))
 		for _, fact := range page.Diagnostics.Facts {
 			facts[fact.DiagnosticID] = fact
 			projected.Facts = append(projected.Facts, PPTXVisualReportFact{
@@ -166,13 +168,13 @@ func buildPPTXVisualReport(result pptxVisualQAResult, cfg config.PPTXVisualQAAda
 	return report
 }
 
-func unavailablePPTXVisualReport(code app.ToolErrorCode, kind pptxVisualQAErrorKind, selected []int) PPTXVisualReport {
+func UnavailablePPTXVisualReport(code app.ToolErrorCode, kind PPTXVisualQAErrorKind, selected []int) PPTXVisualReport {
 	report := PPTXVisualReport{
-		SchemaVersion: pptxVisualReportSchema, Status: "unavailable", FailureCode: code,
+		SchemaVersion: PPTXVisualReportSchema, Status: "unavailable", FailureCode: code,
 		Infrastructure: PPTXVisualInfrastructure{Renderer: "unavailable", Diagnostics: "unavailable", Model: "unavailable"},
 		Pages:          []PPTXVisualReportPage{}, Issues: []PPTXVisualRuntimeIssue{},
 	}
-	if kind == pptxVisualQAModelError {
+	if kind == PPTXVisualQAModelError {
 		report.Infrastructure.Renderer = "completed"
 		report.Infrastructure.Diagnostics = "completed"
 	}
@@ -188,9 +190,9 @@ func qualifiedPPTXRuntimeIssue(cfg config.PPTXVisualQAAdapterConfig, issue PPTXV
 	return issue
 }
 
-func applyPPTXVisualPolicy(report PPTXVisualReport, cfg config.PPTXVisualQAAdapterConfig) pptxVisualPolicyDecision {
+func ApplyPPTXVisualPolicy(report PPTXVisualReport, cfg config.PPTXVisualQAAdapterConfig) PPTXVisualPolicyDecision {
 	phase := strings.ToLower(strings.TrimSpace(cfg.Phase))
-	decision := pptxVisualPolicyDecision{}
+	decision := PPTXVisualPolicyDecision{}
 	if phase == "disabled" || phase == "shadow" {
 		return decision
 	}
@@ -214,7 +216,7 @@ func applyPPTXVisualPolicy(report PPTXVisualReport, cfg config.PPTXVisualQAAdapt
 	return decision
 }
 
-func pptxVisualReportMap(report PPTXVisualReport) (map[string]any, error) {
+func PPTXVisualReportMap(report PPTXVisualReport) (map[string]any, error) {
 	raw, err := json.Marshal(report)
 	if err != nil {
 		return nil, err
@@ -226,8 +228,8 @@ func pptxVisualReportMap(report PPTXVisualReport) (map[string]any, error) {
 	return out, nil
 }
 
-func pptxVisualWarningSummary(report PPTXVisualReport, cfg config.PPTXVisualQAAdapterConfig) string {
-	decision := applyPPTXVisualPolicy(report, cfg)
+func PPTXVisualWarningSummary(report PPTXVisualReport, cfg config.PPTXVisualQAAdapterConfig) string {
+	decision := ApplyPPTXVisualPolicy(report, cfg)
 	if len(decision.Warnings) == 0 {
 		return ""
 	}
@@ -254,7 +256,7 @@ func joinPPTXInts(values []int) string {
 	return strings.Join(parts, ",")
 }
 
-func pptxVisualPolicyConfigSHA256(cfg config.PPTXVisualQAAdapterConfig) (string, error) {
+func PPTXVisualPolicyConfigSHA256(cfg config.PPTXVisualQAAdapterConfig) (string, error) {
 	policy := struct {
 		Phase                     string   `json:"phase"`
 		RepairQualifiedClasses    []string `json:"repair_qualified_classes"`
@@ -274,5 +276,18 @@ func pptxVisualPolicyConfigSHA256(cfg config.PPTXVisualQAAdapterConfig) (string,
 	if err != nil {
 		return "", err
 	}
-	return pptxBytesSHA256(raw), nil
+	return PPTXBytesSHA256(raw), nil
+}
+
+func PPTXBytesSHA256(raw []byte) string {
+	digest := sha256.Sum256(raw)
+	return hex.EncodeToString(digest[:])
+}
+
+func ValidPPTXSHA256(value string) bool {
+	if len(value) != sha256.Size*2 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }

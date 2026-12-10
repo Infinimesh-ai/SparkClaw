@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 type textReplacement struct {
@@ -19,21 +21,10 @@ type textReplacement struct {
 	Replace string `json:"replace"`
 }
 
-type documentAdapterError struct {
-	Code string
-	Err  error
-}
+// The subprocess adapter error lives in core so domain packages read its code.
+type documentAdapterError = core.AdapterError
 
-func (e *documentAdapterError) Error() string { return e.Err.Error() }
-func (e *documentAdapterError) Unwrap() error { return e.Err }
-
-func documentAdapterErrorCode(err error) string {
-	var adapterErr *documentAdapterError
-	if errors.As(err, &adapterErr) {
-		return adapterErr.Code
-	}
-	return ""
-}
+var documentAdapterErrorCode = core.AdapterErrorCode
 
 func (h *ToolHub) resolveNewOutputPath(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {

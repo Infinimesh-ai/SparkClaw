@@ -84,11 +84,10 @@ func (d *Dispatcher) approvalService() (*approval.Service, error) {
 // standaloneApprovals gives dispatchers built outside the gateway (tests,
 // tools) their own service; the gateway shares one through WithApprovals.
 func standaloneApprovals(st DispatcherRepository, runtime connectorruntime.AgentRuntime) *approval.Service {
-	repository, ok := st.(approval.Repository)
-	if !ok || runtime == nil {
+	if runtime == nil {
 		return nil
 	}
-	return approval.NewService(repository, runtime)
+	return approval.NewService(st, runtime)
 }
 
 func (d *Dispatcher) WithResultDeliverer(deliverer connectorruntime.ResultDeliverer) *Dispatcher {

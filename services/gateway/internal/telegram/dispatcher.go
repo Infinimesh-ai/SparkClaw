@@ -83,8 +83,8 @@ func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntim
 	}
 	// Standalone dispatchers (tests, tools) get their own service; the
 	// gateway replaces it with the shared one through WithApprovals.
-	if repository, ok := st.(approval.Repository); ok && runtime != nil {
-		dispatcher.approvals = approval.NewService(repository, runtime)
+	if runtime != nil {
+		dispatcher.approvals = approval.NewService(st, runtime)
 	}
 	return dispatcher
 }

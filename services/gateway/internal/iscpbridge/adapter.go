@@ -50,6 +50,7 @@ type Repository interface {
 	store.ApprovalRepository
 	store.AuditRepository
 	store.PassiveNotificationRepository
+	GetMCPOperation(context.Context, string) (app.MCPOperation, bool, error)
 }
 
 type GatewayAdapter struct {
@@ -154,9 +155,7 @@ func NewGatewayAdapter(st Repository, runtime RuntimeProvider) *GatewayAdapter {
 	}
 	// A standalone adapter gets its own service; the gateway shares one
 	// through ConfigureApprovals.
-	if repository, ok := st.(approvalsvc.Repository); ok {
-		adapter.approvals = approvalsvc.NewService(repository, providedRuntime{provider: adapter.runtime})
-	}
+	adapter.approvals = approvalsvc.NewService(st, providedRuntime{provider: adapter.runtime})
 	return adapter
 }
 

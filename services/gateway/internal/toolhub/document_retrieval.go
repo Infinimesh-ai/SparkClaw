@@ -11,6 +11,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 // documentIndexProgress is shown on the running call only while a request
@@ -46,7 +47,7 @@ func (h *ToolHub) ensureDocumentIndex(ctx context.Context, path string) (*docind
 	started := time.Now()
 	target := h.documentIndexTarget(metadata)
 	target.StructureVersion = docindex.StructureVersionFromContext(ctx)
-	index, err := h.documentIndex.Ensure(ctx, target, func() { reportToolProgress(ctx, documentIndexProgress) })
+	index, err := h.documents.Index().Ensure(ctx, target, func() { reportToolProgress(ctx, documentIndexProgress) })
 	elapsed := time.Since(started)
 	if err != nil {
 		h.recordDocumentEvidenceSource(ctx, metadata)
@@ -144,7 +145,7 @@ func (h *ToolHub) documentOutline(ctx context.Context, args map[string]any, _, _
 
 func (h *ToolHub) documentSearch(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
 	ctx = documentStructureContext(ctx, args)
-	ctx = withDocumentOCRExecution(ctx, sessionID, runID)
+	ctx = documents.WithOCRExecution(ctx, sessionID, runID)
 	path, err := h.resolveReadPath(ctx, stringArg(args, "path", ""))
 	if err != nil {
 		return Result{}, err
@@ -182,7 +183,7 @@ func (h *ToolHub) documentSearch(ctx context.Context, args map[string]any, sessi
 
 func (h *ToolHub) documentReadRange(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
 	ctx = documentStructureContext(ctx, args)
-	ctx = withDocumentOCRExecution(ctx, sessionID, runID)
+	ctx = documents.WithOCRExecution(ctx, sessionID, runID)
 	path, err := h.resolveReadPath(ctx, stringArg(args, "path", ""))
 	if err != nil {
 		return Result{}, err

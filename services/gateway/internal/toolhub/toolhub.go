@@ -18,8 +18,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
@@ -29,6 +27,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/sandbox"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -50,11 +49,8 @@ type ToolHub struct {
 	info                  *infoRuntime
 	browser               browserautomation.Adapter
 	managedBrowserWindows *managedBrowserWindowRegistry
-	ocr                   *documentOCRProvider
-	ocrRuntime            *documentOCRRuntime
 	pptxVisualQA          pptxvisual.PPTXVisualQARunner
-	documents             *document.Pipeline
-	documentIndex         *docindex.Service
+	documents             *documents.Service
 	lifecycle             *toolHubLifecycle
 	ownsProviders         bool
 	resources             *ExecutionResources
@@ -157,12 +153,6 @@ func New(cfg config.Config, st Repository) *ToolHub {
 			searchInfo = adapter
 		}
 	}
-	ocrAdapter, err := documentocr.New(cfg.Adapters.DocumentOCR)
-	ocrConstructorErr := err
-	if err != nil {
-		slog.Warn("document OCR adapter unavailable; continuing with OCR disabled", "error", err)
-		ocrAdapter = documentocr.Disabled()
-	}
 	h := &ToolHub{
 		cfg:   cfg,
 		store: st,
@@ -178,14 +168,11 @@ func New(cfg config.Config, st Repository) *ToolHub {
 		reminders:             remindertarget.NewResolver(st),
 		info:                  newInfoRuntime(searchInfo, weatherInfo),
 		managedBrowserWindows: newManagedBrowserWindowRegistry(),
-		ocr:                   newDocumentOCRProvider(ocrAdapter),
 		ownsProviders:         true,
-		ocrRuntime:            newDocumentOCRRuntime(cfg.Adapters.DocumentOCR, ocrAdapter, ocrConstructorErr),
 		lifecycle:             &toolHubLifecycle{},
 	}
+	h.documents = documents.New(h, cfg.Adapters.DocumentOCR, newDocumentPipeline(h), documentIndexExtractor{})
 	h.pptxVisualQA = pptxvisual.NewPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, h.models, runPPTXSlideModule)
-	h.documents = newDocumentPipeline(h)
-	h.documentIndex = docindex.NewService(documentIndexExtractor{})
 	for _, def := range defaultDefinitions() {
 		reg, ok := toolRegistry[def.Name]
 		if !ok {
@@ -216,18 +203,15 @@ func (h *ToolHub) Close() error {
 	}
 	h.lifecycle.closeOnce.Do(func() {
 		if h.resources != nil {
-			h.ocrRuntime.clearContentCache()
+			h.documents.ClearContentCache()
 		}
 		var errs []error
 		errs = append(errs, h.closeManagedBrowserWindows())
 		if h.browser != nil {
 			errs = append(errs, h.browser.Close())
 		}
-		if h.ownsProviders && h.ocr != nil {
-			errs = append(errs, h.ocr.Close())
-		}
-		if h.ownsProviders && h.documentIndex != nil {
-			h.documentIndex.Close()
+		if h.ownsProviders {
+			errs = append(errs, h.documents.Close())
 		}
 		h.lifecycle.closeErr = errors.Join(errs...)
 	})
@@ -263,27 +247,24 @@ func (h *ToolHub) WithWeatherInfoAdapter(adapter WeatherInfoAdapter) *ToolHub {
 }
 
 func (h *ToolHub) WithDocumentOCRAdapter(adapter documentocr.Adapter) *ToolHub {
-	h.ocr.replace(adapter)
-	if h.ocrRuntime == nil {
-		h.ocrRuntime = newDocumentOCRRuntime(h.cfg.Adapters.DocumentOCR, adapter, nil)
-	} else {
-		h.ocrRuntime.setAdapter(adapter)
-	}
+	h.documents.SetOCRAdapter(adapter)
 	return h
 }
 
 func (h *ToolHub) DocumentOCRReadiness() documentocr.RuntimeReadiness {
-	if h == nil || h.ocrRuntime == nil {
-		return documentocr.RuntimeReadiness{RuntimeStatus: "disabled", ReasonCode: "runtime_unavailable"}
-	}
-	return h.ocrRuntime.readinessSnapshot()
+	return h.documentService().Readiness()
 }
 
 func (h *ToolHub) DocumentMetrics() []string {
-	if h == nil || h.ocrRuntime == nil {
+	return h.documentService().Metrics()
+}
+
+// documentService is the hub's document service; nil on a nil hub.
+func (h *ToolHub) documentService() *documents.Service {
+	if h == nil {
 		return nil
 	}
-	return h.ocrRuntime.prometheusLines()
+	return h.documents
 }
 
 func (h *ToolHub) Definitions() []app.ToolDefinition {

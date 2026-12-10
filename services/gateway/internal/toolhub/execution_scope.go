@@ -90,8 +90,7 @@ func (h *ToolHub) WithExecutionScope(st Repository, resources ExecutionResources
 	scoped.managedBrowserWindows = newManagedBrowserWindowRegistry()
 	scoped.lifecycle = &toolHubLifecycle{}
 	scoped.ownsProviders = false
-	scoped.ocrRuntime = newDocumentOCRRuntime(h.cfg.Adapters.DocumentOCR, h.ocr, nil)
-	scoped.documents = newDocumentPipeline(&scoped)
+	scoped.documents = h.documents.ForScope(&scoped, newDocumentPipeline(&scoped))
 	// These services have no admitted durable repository/browser binding in this
 	// scope. The registry's resource requirement keeps them out of exposure and
 	// rejects explicit invocation rather than returning an empty/ephemeral result.

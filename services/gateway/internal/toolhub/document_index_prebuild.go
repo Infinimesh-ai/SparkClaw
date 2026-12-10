@@ -12,14 +12,14 @@ import (
 // never blocks, shows nothing to the owner and ignores failures: a document
 // keeps its reusable structure, and a read builds any missing index on demand.
 func (h *ToolHub) PrebuildDocumentIndex(path string) {
-	if h == nil || h.documentIndex == nil {
+	if h == nil || h.documents.Index() == nil {
 		return
 	}
 	metadata, err := document.InspectFile(context.Background(), h.cfg.Workspaces.DefaultRoot, path)
 	if err != nil || !documentIndexFormatSupported(metadata.Format) {
 		return
 	}
-	h.documentIndex.Enqueue(docindex.Prebuild{
+	h.documents.Index().Enqueue(docindex.Prebuild{
 		Target: func() docindex.Target {
 			target := h.documentIndexTarget(metadata)
 			target.StructureVersion = document.StructureSchemaVersion

@@ -74,8 +74,8 @@ func TestNewDegradesInvalidDocumentOCRConfiguration(t *testing.T) {
 	cfg.Adapters.DocumentOCR.AllowedHosts = []string{"invalid"}
 
 	hub := New(cfg, store.NewMemoryStore())
-	if hub.ocr == nil || hub.ocr.Enabled() {
-		t.Fatalf("invalid OCR configuration did not degrade to the disabled adapter: %#v", hub.ocr)
+	if hub.documents == nil || hub.documents.OCREnabled() {
+		t.Fatalf("invalid OCR configuration did not degrade to the disabled adapter: %#v", hub.documents)
 	}
 	if readiness := hub.DocumentOCRReadiness(); !readiness.ConfiguredEnabled || readiness.AdapterReady || readiness.RuntimeStatus != "degraded" || readiness.ReasonCode != "constructor_failed" {
 		t.Fatalf("constructor failure was not exposed as degraded readiness: %#v", readiness)

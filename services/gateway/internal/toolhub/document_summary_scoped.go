@@ -9,13 +9,14 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 // Version 2 keeps the previous summarizer available to persisted workflows.
 // Every section is visited; per-section bounds include the late part and expose
 // every omitted part rather than silently claiming whole-source coverage.
 func (h *ToolHub) documentSummarizeScoped(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
-	ctx = withDocumentOCRExecution(ctx, sessionID, runID)
+	ctx = documents.WithOCRExecution(ctx, sessionID, runID)
 	path, err := h.resolveReadPath(ctx, stringArg(args, "path", ""))
 	if err != nil {
 		return Result{}, err

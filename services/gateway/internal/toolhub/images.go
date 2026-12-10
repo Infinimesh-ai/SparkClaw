@@ -19,6 +19,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -71,7 +72,7 @@ func (h *ToolHub) imageInspect(ctx context.Context, args map[string]any, session
 	if err != nil {
 		return Result{}, err
 	}
-	ocrEnabled := h.ocr != nil && h.ocr.Enabled()
+	ocrEnabled := h.documents.OCREnabled()
 	question := strings.TrimSpace(stringArg(args, "question", ""))
 	if question == "" {
 		if ocrEnabled {
@@ -107,7 +108,7 @@ func (h *ToolHub) imageInspect(ctx context.Context, args map[string]any, session
 		results := make(chan imageOCRResult, 1)
 		ocrResult = results
 		go func() {
-			invocation := h.parseDocumentOCR(modelCtx, documentocr.Request{Content: imageForModel.Content, ContentType: imageForModel.ContentType}, documentOCRCallMetadata{
+			invocation := h.documents.ParseOCR(modelCtx, documentocr.Request{Content: imageForModel.Content, ContentType: imageForModel.ContentType}, documents.OCRCallMetadata{
 				SessionID: sessionID, OwnerID: ownerID, RunID: runID, PreprocessingVersion: "image_inspect_prepare_v1",
 			})
 			results <- imageOCRResult{result: invocation.Result, err: invocation.Err}

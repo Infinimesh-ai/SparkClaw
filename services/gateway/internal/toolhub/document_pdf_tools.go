@@ -10,6 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 func (h *ToolHub) pdfExtractText(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
@@ -18,11 +19,11 @@ func (h *ToolHub) pdfExtractText(ctx context.Context, args map[string]any, sessi
 		return Result{}, err
 	}
 	maxBytes := h.documentReadMaxBytes(args)
-	read, err := h.readDocumentWorkflow(withDocumentOCRExecution(ctx, sessionID, runID), path, maxBytes)
+	read, err := h.readDocumentWorkflow(documents.WithOCRExecution(ctx, sessionID, runID), path, maxBytes)
 	if err != nil {
 		output, largeErr := h.largeDocumentRead(ctx, path, err)
 		if largeErr != nil {
-			h.recordPDFReadMetrics(ctx, sessionID, runID, "unavailable", nil, nil)
+			h.documents.RecordPDFReadMetrics(ctx, sessionID, runID, "unavailable", nil, nil)
 			return Result{}, largeErr
 		}
 		return Result{Output: output}, nil
@@ -49,7 +50,7 @@ func (h *ToolHub) pdfExtractText(ctx context.Context, args map[string]any, sessi
 			coverageStatus = "unavailable"
 		}
 	}
-	h.recordPDFReadMetrics(ctx, sessionID, runID, coverageStatus, documentAnySlice(structured["pages"]), documentAnySlice(structuredStats["missing_page_indexes"]))
+	h.documents.RecordPDFReadMetrics(ctx, sessionID, runID, coverageStatus, documentAnySlice(structured["pages"]), documentAnySlice(structuredStats["missing_page_indexes"]))
 	return Result{Output: map[string]any{
 		"path":                 path,
 		"content":              read.Content,
@@ -71,7 +72,7 @@ func (h *ToolHub) pdfExtractText(ctx context.Context, args map[string]any, sessi
 func (h *ToolHub) scannedPDFRetrieval(ctx context.Context, path string, structured map[string]any) (map[string]any, bool, error) {
 	stats, _ := documentAnyMap(structured["stats"])
 	counts, _ := documentAnyMap(stats["page_status_counts"])
-	if documentIntValue(counts[document.PDFPageTextBudgetOmitted]) == 0 || h.ocr == nil || !h.ocr.Enabled() {
+	if documentIntValue(counts[document.PDFPageTextBudgetOmitted]) == 0 || !h.documents.OCREnabled() {
 		// Without OCR, retrieval could not recognize the omitted pages either,
 		// so the partial read stands.
 		return nil, false, nil
@@ -94,9 +95,9 @@ func (h *ToolHub) scannedPDFRetrieval(ctx context.Context, path string, structur
 	var index *docindex.Index
 	if len(recognized) > 0 {
 		waiting()
-		index, err = h.documentIndex.RecognizedPages(ctx, target, recognized)
+		index, err = h.documents.Index().RecognizedPages(ctx, target, recognized)
 	} else {
-		index, err = h.documentIndex.Ensure(ctx, target, waiting)
+		index, err = h.documents.Index().Ensure(ctx, target, waiting)
 	}
 	if err != nil {
 		return nil, true, fmt.Errorf("document index is unavailable: %w", err)

@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 const (
@@ -48,7 +49,7 @@ func (h *ToolHub) documentSummarize(ctx context.Context, args map[string]any, se
 	if version := intArg(args, "contract_version", 1); version >= 2 && version <= 5 {
 		return h.documentSummarizeScoped(ctx, args, sessionID, runID)
 	}
-	ctx = withDocumentOCRExecution(ctx, sessionID, runID)
+	ctx = documents.WithOCRExecution(ctx, sessionID, runID)
 	path, err := h.resolveReadPath(ctx, stringArg(args, "path", ""))
 	if err != nil {
 		return Result{}, err
@@ -160,7 +161,7 @@ func (h *ToolHub) cachedSectionSummary(ctx context.Context, sessionID, runID str
 func (h *ToolHub) cachedSectionSummaryVersion(ctx context.Context, sessionID, runID string, metadata document.Metadata, index *docindex.Index, title, text, promptVersion, system string, splitText bool) (string, error) {
 	target := docindex.Target{WorkspaceRoot: h.cfg.Workspaces.DefaultRoot, RelPath: metadata.Relative, Format: metadata.Format}
 	key := docindex.SummaryKey(promptVersion, title, text)
-	if summary, ok := h.documentIndex.CachedSummary(target, index, key); ok {
+	if summary, ok := h.documents.Index().CachedSummary(target, index, key); ok {
 		h.addAudit(ctx, app.AuditEvent{SessionID: sessionID, RunID: runID, Actor: "runtime", Type: "document.summary.cache_hit", Summary: "Reused a source-bound section summary", Fields: map[string]any{"cache_key": key, "source_sha256": index.Manifest.SourceSHA256, "structure_generation": index.Manifest.StructureGeneration, "prompt_version": promptVersion, "title": title, "summary": summary, "model_dispatched": false}})
 		return summary, nil
 	}
@@ -190,7 +191,7 @@ func (h *ToolHub) cachedSectionSummaryVersion(ctx context.Context, sessionID, ru
 	if summary == "" {
 		return "", fmt.Errorf("summarize %q: the model returned no summary", title)
 	}
-	if err := h.documentIndex.StoreSummary(target, index, key, summary); err != nil {
+	if err := h.documents.Index().StoreSummary(target, index, key, summary); err != nil {
 		return "", err
 	}
 	return summary, nil

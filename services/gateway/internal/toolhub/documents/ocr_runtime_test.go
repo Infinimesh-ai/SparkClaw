@@ -1,4 +1,4 @@
-package toolhub
+package documents
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 type runtimeOCRAdapter struct {
@@ -28,7 +29,7 @@ type runtimeOCRAdapter struct {
 }
 
 type documentOCRSessionFailureStore struct {
-	Repository
+	core.Repository
 	err error
 }
 
@@ -64,9 +65,9 @@ func TestDocumentOCRCacheIsOwnerScopedAndPersistsOnlyFreshModelCalls(t *testing.
 	hub := newDocumentOCRRuntimeTestHub(state, adapter)
 	input := documentocr.Request{Content: []byte("prepared-page"), ContentType: "image/jpeg"}
 
-	first := hub.parseDocumentOCR(context.Background(), input, documentOCRCallMetadata{SessionID: ownerAFirst.ID, RunID: "run-a1", PageIndex: 1, PreprocessingVersion: "pdf_page_render_v1"})
-	hit := hub.parseDocumentOCR(context.Background(), input, documentOCRCallMetadata{SessionID: ownerASecond.ID, RunID: "run-a2", PageIndex: 1, PreprocessingVersion: "pdf_page_render_v1"})
-	isolated := hub.parseDocumentOCR(context.Background(), input, documentOCRCallMetadata{SessionID: ownerB.ID, RunID: "run-b", PageIndex: 1, PreprocessingVersion: "pdf_page_render_v1"})
+	first := hub.ParseOCR(context.Background(), input, OCRCallMetadata{SessionID: ownerAFirst.ID, RunID: "run-a1", PageIndex: 1, PreprocessingVersion: "pdf_page_render_v1"})
+	hit := hub.ParseOCR(context.Background(), input, OCRCallMetadata{SessionID: ownerASecond.ID, RunID: "run-a2", PageIndex: 1, PreprocessingVersion: "pdf_page_render_v1"})
+	isolated := hub.ParseOCR(context.Background(), input, OCRCallMetadata{SessionID: ownerB.ID, RunID: "run-b", PageIndex: 1, PreprocessingVersion: "pdf_page_render_v1"})
 
 	if first.CacheResult != "miss" || hit.CacheResult != "hit" || isolated.CacheResult != "miss" {
 		t.Fatalf("unexpected owner-scoped cache results: first=%#v hit=%#v isolated=%#v", first, hit, isolated)
@@ -77,7 +78,7 @@ func TestDocumentOCRCacheIsOwnerScopedAndPersistsOnlyFreshModelCalls(t *testing.
 	if adapter.calls.Load() != 2 {
 		t.Fatalf("owner isolation should require two fresh calls, got %d", adapter.calls.Load())
 	}
-	calls := testListModelCalls(state, "", "")
+	calls := storetest.ListModelCalls(state, "", "")
 	if len(calls) != 2 {
 		t.Fatalf("cache hit created a fake model call: %#v", calls)
 	}
@@ -86,21 +87,21 @@ func TestDocumentOCRCacheIsOwnerScopedAndPersistsOnlyFreshModelCalls(t *testing.
 			t.Fatalf("fresh OCR call provenance is incomplete: %#v", call)
 		}
 	}
-	auditJSON, err := json.Marshal(append(mustToolHubListAudit(t, state, ownerAFirst.ID), mustToolHubListAudit(t, state, ownerASecond.ID)...))
+	auditJSON, err := json.Marshal(append(storetest.MustListAudit(t, state, ownerAFirst.ID), storetest.MustListAudit(t, state, ownerASecond.ID)...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(auditJSON), "sensitive OCR marker") {
 		t.Fatalf("OCR text leaked into audit fields: %s", auditJSON)
 	}
-	if !hasDocumentOCRAudit(mustToolHubListAudit(t, state, ownerASecond.ID), "hit", first.ModelCallID) {
-		t.Fatalf("cache-hit audit omitted provenance: %#v", mustToolHubListAudit(t, state, ownerASecond.ID))
+	if !hasDocumentOCRAudit(storetest.MustListAudit(t, state, ownerASecond.ID), "hit", first.ModelCallID) {
+		t.Fatalf("cache-hit audit omitted provenance: %#v", storetest.MustListAudit(t, state, ownerASecond.ID))
 	}
-	readiness := hub.DocumentOCRReadiness()
+	readiness := hub.Readiness()
 	if !readiness.ConfiguredEnabled || !readiness.AdapterReady || readiness.RuntimeStatus != "ready" || readiness.LastCallStatus != "succeeded" {
 		t.Fatalf("runtime readiness did not retain configured and last-call state: %#v", readiness)
 	}
-	metrics := strings.Join(hub.DocumentMetrics(), "\n")
+	metrics := strings.Join(hub.Metrics(), "\n")
 	for _, want := range []string{
 		`sparkclaw_document_ocr_pages_total{status="succeeded",cache_result="hit"} 1`,
 		`sparkclaw_document_ocr_pages_total{status="succeeded",cache_result="miss"} 2`,
@@ -122,7 +123,7 @@ func TestDocumentOCRSessionStoreFailureStopsBeforeAdapterExecution(t *testing.T)
 	}}
 	adapter := &runtimeOCRAdapter{result: documentocr.Result{Markdown: "must not execute"}}
 	hub := newDocumentOCRRuntimeTestHub(failing, adapter)
-	invocation := hub.parseDocumentOCR(t.Context(), documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}, documentOCRCallMetadata{
+	invocation := hub.ParseOCR(t.Context(), documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}, OCRCallMetadata{
 		SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1",
 	})
 	if invocation.ReasonCode != "session_store_failed" || !errors.Is(invocation.Err, rawCause) || adapter.calls.Load() != 0 {
@@ -139,12 +140,12 @@ func TestDocumentOCRSingleflightCoalescesConcurrentOwnerMisses(t *testing.T) {
 	}
 	hub := newDocumentOCRRuntimeTestHub(state, adapter)
 	input := documentocr.Request{Content: []byte("same-page"), ContentType: "image/jpeg"}
-	metadata := documentOCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
-	results := make(chan documentOCRInvocation, 2)
+	metadata := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
+	results := make(chan OCRInvocation, 2)
 
-	go func() { results <- hub.parseDocumentOCR(context.Background(), input, metadata) }()
+	go func() { results <- hub.ParseOCR(context.Background(), input, metadata) }()
 	<-adapter.started
-	go func() { results <- hub.parseDocumentOCR(context.Background(), input, metadata) }()
+	go func() { results <- hub.ParseOCR(context.Background(), input, metadata) }()
 	waitForDocumentOCRWaiter(t, hub.ocrRuntime)
 	close(adapter.release)
 	first, second := <-results, <-results
@@ -154,7 +155,7 @@ func TestDocumentOCRSingleflightCoalescesConcurrentOwnerMisses(t *testing.T) {
 	if cacheResults["miss"] != 1 || cacheResults["coalesced"] != 1 || adapter.calls.Load() != 1 {
 		t.Fatalf("singleflight did not coalesce the miss: first=%#v second=%#v calls=%d", first, second, adapter.calls.Load())
 	}
-	if first.ModelCallID == "" || first.ModelCallID != second.ModelCallID || len(testListModelCalls(state, "", "")) != 1 {
+	if first.ModelCallID == "" || first.ModelCallID != second.ModelCallID || len(storetest.ListModelCalls(state, "", "")) != 1 {
 		t.Fatalf("coalesced result did not share one real model call: first=%#v second=%#v", first, second)
 	}
 }
@@ -165,17 +166,17 @@ func TestDocumentOCRCacheValidationAndVersionInvalidation(t *testing.T) {
 		session := storetest.MustCreateSessionWithScope(t, state, "owner", "owner-a", "", "webchat", false)
 		adapter := &runtimeOCRAdapter{err: errors.New("document OCR inference timed out")}
 		hub := newDocumentOCRRuntimeTestHub(state, adapter)
-		metadata := documentOCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
+		metadata := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
 		for range 2 {
-			result := hub.parseDocumentOCR(context.Background(), documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}, metadata)
+			result := hub.ParseOCR(context.Background(), documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}, metadata)
 			if result.CacheResult != "miss" || result.Status != "timeout" || result.ReasonCode != "provider_timeout" {
 				t.Fatalf("transient failure classification changed: %#v", result)
 			}
 		}
-		if adapter.calls.Load() != 2 || len(testListModelCalls(state, "", "")) != 2 {
-			t.Fatalf("transient failure was cached or not recorded: calls=%d model_calls=%d", adapter.calls.Load(), len(testListModelCalls(state, "", "")))
+		if adapter.calls.Load() != 2 || len(storetest.ListModelCalls(state, "", "")) != 2 {
+			t.Fatalf("transient failure was cached or not recorded: calls=%d model_calls=%d", adapter.calls.Load(), len(storetest.ListModelCalls(state, "", "")))
 		}
-		if readiness := hub.DocumentOCRReadiness(); readiness.RuntimeStatus != "ready" || readiness.LastCallStatus != "timeout" {
+		if readiness := hub.Readiness(); readiness.RuntimeStatus != "ready" || readiness.LastCallStatus != "timeout" {
 			t.Fatalf("request failure rewrote configured runtime state: %#v", readiness)
 		}
 	})
@@ -185,9 +186,9 @@ func TestDocumentOCRCacheValidationAndVersionInvalidation(t *testing.T) {
 		session := storetest.MustCreateSessionWithScope(t, state, "owner", "owner-a", "", "webchat", false)
 		adapter := &runtimeOCRAdapter{err: errors.New("document OCR service is busy")}
 		hub := newDocumentOCRRuntimeTestHub(state, adapter)
-		metadata := documentOCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
+		metadata := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
 		for range 2 {
-			result := hub.parseDocumentOCR(context.Background(), documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}, metadata)
+			result := hub.ParseOCR(context.Background(), documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}, metadata)
 			if result.Status != "busy" || result.ReasonCode != "provider_busy" || result.CacheResult != "miss" {
 				t.Fatalf("busy OCR result lost its bounded status: %#v", result)
 			}
@@ -203,11 +204,11 @@ func TestDocumentOCRCacheValidationAndVersionInvalidation(t *testing.T) {
 		adapter := &runtimeOCRAdapter{result: documentocr.Result{Model: "ATH-MaaS/OvisOCR2"}}
 		hub := newDocumentOCRRuntimeTestHub(state, adapter)
 		input := documentocr.Request{Content: []byte("page"), ContentType: "image/jpeg"}
-		v1 := documentOCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "render-v1"}
-		v2 := documentOCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "render-v2"}
-		first := hub.parseDocumentOCR(context.Background(), input, v1)
-		hit := hub.parseDocumentOCR(context.Background(), input, v1)
-		invalidated := hub.parseDocumentOCR(context.Background(), input, v2)
+		v1 := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "render-v1"}
+		v2 := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "render-v2"}
+		first := hub.ParseOCR(context.Background(), input, v1)
+		hit := hub.ParseOCR(context.Background(), input, v1)
+		invalidated := hub.ParseOCR(context.Background(), input, v2)
 		if first.Status != "no_text" || first.CacheResult != "miss" || hit.Status != "no_text" || hit.CacheResult != "hit" || invalidated.CacheResult != "miss" || adapter.calls.Load() != 2 {
 			t.Fatalf("validated no-text/version behavior changed: first=%#v hit=%#v invalidated=%#v calls=%d", first, hit, invalidated, adapter.calls.Load())
 		}
@@ -235,9 +236,9 @@ func TestDocumentOCRCacheIsBounded(t *testing.T) {
 	session := storetest.MustCreateSessionWithScope(t, state, "owner", "owner-a", "", "webchat", false)
 	adapter := &runtimeOCRAdapter{result: documentocr.Result{Markdown: "bounded", Model: "ATH-MaaS/OvisOCR2"}}
 	hub := newDocumentOCRRuntimeTestHub(state, adapter)
-	metadata := documentOCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
+	metadata := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
 	for index := 0; index < documentOCRCacheMaxEntries+2; index++ {
-		hub.parseDocumentOCR(context.Background(), documentocr.Request{Content: []byte(fmt.Sprintf("page-%d", index)), ContentType: "image/jpeg"}, metadata)
+		hub.ParseOCR(context.Background(), documentocr.Request{Content: []byte(fmt.Sprintf("page-%d", index)), ContentType: "image/jpeg"}, metadata)
 	}
 	hub.ocrRuntime.mu.Lock()
 	entries, bytes := len(hub.ocrRuntime.cache), hub.ocrRuntime.cacheBytes
@@ -247,14 +248,45 @@ func TestDocumentOCRCacheIsBounded(t *testing.T) {
 	}
 }
 
-func newDocumentOCRRuntimeTestHub(state Repository, adapter documentocr.Adapter) *ToolHub {
-	cfg := config.Default()
-	cfg.Adapters.DocumentOCR.Enabled = true
-	cfg.Adapters.DocumentOCR.Provider = "openai-http"
-	cfg.Adapters.DocumentOCR.BaseURL = "https://ocr.example.test/v1"
-	cfg.Adapters.DocumentOCR.AllowedHosts = []string{"ocr.example.test"}
-	cfg.Adapters.DocumentOCR.Model = "ATH-MaaS/OvisOCR2"
-	return New(cfg, state).WithDocumentOCRAdapter(adapter)
+// testHost is the Host of a service under test: a store and its audit log.
+type testHost struct {
+	store core.Repository
+}
+
+func (h testHost) Repository() core.Repository { return h.store }
+
+func (h testHost) RecordAudit(ctx context.Context, event app.AuditEvent) {
+	_ = h.store.AddAudit(ctx, event)
+}
+
+func (h testHost) OwnerIDForSession(ctx context.Context, sessionID string) (string, error) {
+	if strings.TrimSpace(sessionID) == "" {
+		return app.DefaultOwnerID, nil
+	}
+	session, ok, err := h.store.GetSession(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("resolve session owner: %w", err)
+	}
+	if ok && strings.TrimSpace(session.OwnerID) != "" {
+		return strings.TrimSpace(session.OwnerID), nil
+	}
+	return app.DefaultOwnerID, nil
+}
+
+func testOCRConfig() config.DocumentOCRAdapterConfig {
+	cfg := config.Default().Adapters.DocumentOCR
+	cfg.Enabled = true
+	cfg.Provider = "openai-http"
+	cfg.BaseURL = "https://ocr.example.test/v1"
+	cfg.AllowedHosts = []string{"ocr.example.test"}
+	cfg.Model = "ATH-MaaS/OvisOCR2"
+	return cfg
+}
+
+func newDocumentOCRRuntimeTestHub(state core.Repository, adapter documentocr.Adapter) *Service {
+	service := New(testHost{store: state}, testOCRConfig(), nil, nil)
+	service.SetOCRAdapter(adapter)
+	return service
 }
 
 func hasDocumentOCRAudit(events []app.AuditEvent, cacheResult, modelCallID string) bool {

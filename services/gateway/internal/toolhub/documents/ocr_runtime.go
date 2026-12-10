@@ -1,4 +1,4 @@
-package toolhub
+package documents
 
 import (
 	"container/list"
@@ -15,17 +15,18 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 const (
-	documentOCRPromptContractVersion       = "ovisocr2_markdown_v1"
-	documentOCROutputNormalizationVersion  = "ovisocr2_output_normalization_v1"
-	documentOCRDefaultPreprocessingVersion = "document_image_prepare_v1"
-	documentOCRCacheMaxEntries             = 128
-	documentOCRCacheMaxBytes               = 32 << 20
+	OCRPromptContractVersion       = "ovisocr2_markdown_v1"
+	OCROutputNormalizationVersion  = "ovisocr2_output_normalization_v1"
+	DefaultOCRPreprocessingVersion = "document_image_prepare_v1"
+	documentOCRCacheMaxEntries     = 128
+	documentOCRCacheMaxBytes       = 32 << 20
 )
 
-type documentOCRCallMetadata struct {
+type OCRCallMetadata struct {
 	SessionID            string
 	OwnerID              string
 	RunID                string
@@ -35,23 +36,23 @@ type documentOCRCallMetadata struct {
 	SourceSHA256         string
 }
 
-type documentOCRExecution struct {
+type OCRExecution struct {
 	SessionID string
 	RunID     string
 }
 
-type documentOCRExecutionContextKey struct{}
+type ocrExecutionContextKey struct{}
 
-func withDocumentOCRExecution(ctx context.Context, sessionID, runID string) context.Context {
-	return context.WithValue(ctx, documentOCRExecutionContextKey{}, documentOCRExecution{SessionID: sessionID, RunID: runID})
+func WithOCRExecution(ctx context.Context, sessionID, runID string) context.Context {
+	return context.WithValue(ctx, ocrExecutionContextKey{}, OCRExecution{SessionID: sessionID, RunID: runID})
 }
 
-func documentOCRExecutionFromContext(ctx context.Context) documentOCRExecution {
-	execution, _ := ctx.Value(documentOCRExecutionContextKey{}).(documentOCRExecution)
+func OCRExecutionFromContext(ctx context.Context) OCRExecution {
+	execution, _ := ctx.Value(ocrExecutionContextKey{}).(OCRExecution)
 	return execution
 }
 
-type documentOCRInvocation struct {
+type OCRInvocation struct {
 	Result         documentocr.Result
 	Err            error
 	Status         string
@@ -76,7 +77,7 @@ type documentOCRCacheEntry struct {
 
 type documentOCRFlight struct {
 	done       chan struct{}
-	invocation documentOCRInvocation
+	invocation OCRInvocation
 	waiters    int
 }
 
@@ -170,69 +171,69 @@ func (r *documentOCRRuntime) readinessSnapshot() documentocr.RuntimeReadiness {
 	return r.readiness
 }
 
-func (h *ToolHub) parseDocumentOCR(ctx context.Context, input documentocr.Request, metadata documentOCRCallMetadata) documentOCRInvocation {
+func (s *Service) ParseOCR(ctx context.Context, input documentocr.Request, metadata OCRCallMetadata) OCRInvocation {
 	if metadata.PreprocessingVersion == "" {
-		metadata.PreprocessingVersion = documentOCRDefaultPreprocessingVersion
+		metadata.PreprocessingVersion = DefaultOCRPreprocessingVersion
 	}
-	if h == nil || h.ocrRuntime == nil || h.ocr == nil || !h.ocr.Enabled() {
-		return h.recordDocumentOCRBypass(ctx, metadata, "disabled", "ocr_adapter_disabled")
+	if s == nil || s.ocrRuntime == nil || s.ocr == nil || !s.ocr.Enabled() {
+		return s.RecordOCRBypass(ctx, metadata, "disabled", "ocr_adapter_disabled")
 	}
-	lease := h.ocr.begin(ctx)
+	lease := s.ocr.begin(ctx)
 	defer lease.finish()
 	ctx = lease.ctx
 	if err := context.Cause(ctx); err != nil {
-		return documentOCRInvocation{Err: err, Status: "cancelled", ReasonCode: "provider_changed"}
+		return OCRInvocation{Err: err, Status: "cancelled", ReasonCode: "provider_changed"}
 	}
 	ownerID := strings.TrimSpace(metadata.OwnerID)
 	if ownerID == "" {
 		var err error
-		ownerID, err = h.ownerIDForSession(ctx, metadata.SessionID)
+		ownerID, err = s.host.OwnerIDForSession(ctx, metadata.SessionID)
 		if err != nil {
-			return documentOCRInvocation{Err: err, Status: "failed", ReasonCode: "session_store_failed"}
+			return OCRInvocation{Err: err, Status: "failed", ReasonCode: "session_store_failed"}
 		}
 	}
 	logicalKey, preparedSHA := documentOCRLogicalKey(
 		input.Content,
-		h.ocrRuntime.cfg.Provider,
-		h.ocrRuntime.cfg.Model,
-		documentOCRPromptContractVersion,
+		s.ocrRuntime.cfg.Provider,
+		s.ocrRuntime.cfg.Model,
+		OCRPromptContractVersion,
 		metadata.PreprocessingVersion,
-		documentOCROutputNormalizationVersion,
+		OCROutputNormalizationVersion,
 	)
 	flightKey := ownerID + "\x00" + strconv.FormatUint(lease.generation, 10) + "\x00" + logicalKey
 
-	h.ocrRuntime.mu.Lock()
-	if entry, ok := h.ocrRuntime.cache[flightKey]; ok {
-		h.ocrRuntime.cacheOrder.MoveToFront(entry.element)
-		invocation := documentOCRInvocation{
+	s.ocrRuntime.mu.Lock()
+	if entry, ok := s.ocrRuntime.cache[flightKey]; ok {
+		s.ocrRuntime.cacheOrder.MoveToFront(entry.element)
+		invocation := OCRInvocation{
 			Result: entry.result, Status: documentOCRResultStatus(entry.result, nil), ReasonCode: documentOCRReasonCode(entry.result, nil),
 			CacheResult: "hit", ModelCallID: entry.modelCallID, CacheRecordID: entry.recordID, PreparedSHA256: entry.preparedSHA256,
 		}
-		h.ocrRuntime.recordInvocationLocked(invocation, false)
-		h.ocrRuntime.mu.Unlock()
-		h.addDocumentOCRAudit(ctx, metadata, invocation)
+		s.ocrRuntime.recordInvocationLocked(invocation, false)
+		s.ocrRuntime.mu.Unlock()
+		s.addOCRAudit(ctx, metadata, invocation)
 		return invocation
 	}
-	if flight, ok := h.ocrRuntime.flights[flightKey]; ok {
+	if flight, ok := s.ocrRuntime.flights[flightKey]; ok {
 		flight.waiters++
-		h.ocrRuntime.mu.Unlock()
+		s.ocrRuntime.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			invocation := documentOCRInvocation{Err: ctx.Err(), Status: "cancelled", ReasonCode: "request_cancelled", CacheResult: "coalesced", PreparedSHA256: preparedSHA}
-			h.ocrRuntime.recordInvocation(invocation, false)
-			h.addDocumentOCRAudit(ctx, metadata, invocation)
+			invocation := OCRInvocation{Err: ctx.Err(), Status: "cancelled", ReasonCode: "request_cancelled", CacheResult: "coalesced", PreparedSHA256: preparedSHA}
+			s.ocrRuntime.recordInvocation(invocation, false)
+			s.addOCRAudit(ctx, metadata, invocation)
 			return invocation
 		case <-flight.done:
 			invocation := flight.invocation
 			invocation.CacheResult = "coalesced"
-			h.ocrRuntime.recordInvocation(invocation, false)
-			h.addDocumentOCRAudit(ctx, metadata, invocation)
+			s.ocrRuntime.recordInvocation(invocation, false)
+			s.addOCRAudit(ctx, metadata, invocation)
 			return invocation
 		}
 	}
 	flight := &documentOCRFlight{done: make(chan struct{})}
-	h.ocrRuntime.flights[flightKey] = flight
-	h.ocrRuntime.mu.Unlock()
+	s.ocrRuntime.flights[flightKey] = flight
+	s.ocrRuntime.mu.Unlock()
 
 	started := time.Now().UTC()
 	modelCallID := app.NewID("mcall")
@@ -245,12 +246,12 @@ func (h *ToolHub) parseDocumentOCR(ctx context.Context, input documentocr.Reques
 	reasonCode := documentOCRReasonCode(result, callErr)
 	model := strings.TrimSpace(result.Model)
 	if model == "" {
-		model = strings.TrimSpace(h.ocrRuntime.cfg.Model)
+		model = strings.TrimSpace(s.ocrRuntime.cfg.Model)
 	}
 	if model == "" {
 		model = "unknown"
 	}
-	provider := strings.TrimSpace(h.ocrRuntime.cfg.Provider)
+	provider := strings.TrimSpace(s.ocrRuntime.cfg.Provider)
 	if provider == "" || provider == "disabled" {
 		provider = "document-ocr"
 	}
@@ -260,8 +261,8 @@ func (h *ToolHub) parseDocumentOCR(ctx context.Context, input documentocr.Reques
 		modelStatus = "failed"
 		errorText = callErr.Error()
 	}
-	if h.store != nil {
-		if _, err := h.store.SaveModelCall(context.WithoutCancel(ctx), app.ModelCall{
+	if s.host.Repository() != nil {
+		if _, err := s.host.Repository().SaveModelCall(context.WithoutCancel(ctx), app.ModelCall{
 			ID: modelCallID, SessionID: metadata.SessionID, RunID: metadata.RunID,
 			Lane: "ocr", Profile: provider, Model: model, Operation: "document_ocr", Status: modelStatus,
 			LatencyMS: completed.Sub(started).Milliseconds(), Error: errorText, StartedAt: started, CompletedAt: &completed,
@@ -271,23 +272,23 @@ func (h *ToolHub) parseDocumentOCR(ctx context.Context, input documentocr.Reques
 			reasonCode = documentOCRReasonCode(result, callErr)
 		}
 	}
-	invocation := documentOCRInvocation{
+	invocation := OCRInvocation{
 		Result: result, Err: callErr, Status: status, ReasonCode: reasonCode, CacheResult: "miss", ModelCallID: modelCallID,
 		PreparedSHA256: preparedSHA, DurationMS: completed.Sub(started).Milliseconds(), QueueWaitMS: result.QueueWaitMS,
 	}
 
-	h.ocrRuntime.mu.Lock()
+	s.ocrRuntime.mu.Lock()
 	if callErr == nil {
-		entry := h.ocrRuntime.addCacheEntryLocked(flightKey, result, modelCallID, preparedSHA)
+		entry := s.ocrRuntime.addCacheEntryLocked(flightKey, result, modelCallID, preparedSHA)
 		invocation.CacheRecordID = entry.recordID
 	}
 	flight.invocation = invocation
-	delete(h.ocrRuntime.flights, flightKey)
+	delete(s.ocrRuntime.flights, flightKey)
 	close(flight.done)
-	h.ocrRuntime.updateLastCallLocked(status, reasonCode, completed)
-	h.ocrRuntime.recordInvocationLocked(invocation, true)
-	h.ocrRuntime.mu.Unlock()
-	h.addDocumentOCRAudit(ctx, metadata, invocation)
+	s.ocrRuntime.updateLastCallLocked(status, reasonCode, completed)
+	s.ocrRuntime.recordInvocationLocked(invocation, true)
+	s.ocrRuntime.mu.Unlock()
+	s.addOCRAudit(ctx, metadata, invocation)
 	return invocation
 }
 
@@ -363,13 +364,13 @@ func (r *documentOCRRuntime) updateLastCallLocked(status, reason string, at time
 	r.readiness.LastCallAt = at.Format(time.RFC3339Nano)
 }
 
-func (r *documentOCRRuntime) recordInvocation(invocation documentOCRInvocation, freshCall bool) {
+func (r *documentOCRRuntime) recordInvocation(invocation OCRInvocation, freshCall bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.recordInvocationLocked(invocation, freshCall)
 }
 
-func (r *documentOCRRuntime) recordInvocationLocked(invocation documentOCRInvocation, freshCall bool) {
+func (r *documentOCRRuntime) recordInvocationLocked(invocation OCRInvocation, freshCall bool) {
 	r.pageMetrics[documentOCRPageMetricKey{Status: invocation.Status, CacheResult: invocation.CacheResult}]++
 	r.cacheMetrics[invocation.CacheResult]++
 	if freshCall {
@@ -379,28 +380,28 @@ func (r *documentOCRRuntime) recordInvocationLocked(invocation documentOCRInvoca
 	}
 }
 
-func (h *ToolHub) recordAdditionalDocumentOCRPages(invocation documentOCRInvocation, count int) {
-	if h == nil || h.ocrRuntime == nil || count <= 0 {
+func (s *Service) RecordAdditionalOCRPages(invocation OCRInvocation, count int) {
+	if s == nil || s.ocrRuntime == nil || count <= 0 {
 		return
 	}
-	h.ocrRuntime.mu.Lock()
-	h.ocrRuntime.pageMetrics[documentOCRPageMetricKey{Status: invocation.Status, CacheResult: invocation.CacheResult}] += uint64(count)
-	h.ocrRuntime.mu.Unlock()
+	s.ocrRuntime.mu.Lock()
+	s.ocrRuntime.pageMetrics[documentOCRPageMetricKey{Status: invocation.Status, CacheResult: invocation.CacheResult}] += uint64(count)
+	s.ocrRuntime.mu.Unlock()
 }
 
-func (h *ToolHub) recordDocumentOCRBypass(ctx context.Context, metadata documentOCRCallMetadata, status, reasonCode string) documentOCRInvocation {
-	invocation := documentOCRInvocation{Status: status, ReasonCode: reasonCode, CacheResult: "bypass", PreparedSHA256: metadata.SourceSHA256}
-	if h != nil && h.ocrRuntime != nil {
-		h.ocrRuntime.recordInvocation(invocation, false)
+func (s *Service) RecordOCRBypass(ctx context.Context, metadata OCRCallMetadata, status, reasonCode string) OCRInvocation {
+	invocation := OCRInvocation{Status: status, ReasonCode: reasonCode, CacheResult: "bypass", PreparedSHA256: metadata.SourceSHA256}
+	if s != nil && s.ocrRuntime != nil {
+		s.ocrRuntime.recordInvocation(invocation, false)
 	}
-	if h != nil {
-		h.addDocumentOCRAudit(ctx, metadata, invocation)
+	if s != nil {
+		s.addOCRAudit(ctx, metadata, invocation)
 	}
 	return invocation
 }
 
-func (h *ToolHub) addDocumentOCRAudit(ctx context.Context, metadata documentOCRCallMetadata, invocation documentOCRInvocation) {
-	if h == nil || h.store == nil {
+func (s *Service) addOCRAudit(ctx context.Context, metadata OCRCallMetadata, invocation OCRInvocation) {
+	if s == nil || s.host.Repository() == nil {
 		return
 	}
 	fields := map[string]any{
@@ -419,31 +420,31 @@ func (h *ToolHub) addDocumentOCRAudit(ctx context.Context, metadata documentOCRC
 	if metadata.PageIndex > 0 {
 		fields["page_index"] = metadata.PageIndex
 	}
-	h.addAudit(ctx, app.AuditEvent{
+	s.host.RecordAudit(ctx, app.AuditEvent{
 		ID: app.NewID("audit"), Time: time.Now().UTC(), SessionID: metadata.SessionID, RunID: metadata.RunID,
 		Actor: "toolhub", Type: "document.ocr.page", Summary: "Recorded bounded document OCR page outcome", Fields: fields,
 	})
 }
 
-func (h *ToolHub) recordPDFReadMetrics(ctx context.Context, sessionID, runID, coverage string, pages []any, missing []any) {
-	if h == nil || h.ocrRuntime == nil {
+func (s *Service) RecordPDFReadMetrics(ctx context.Context, sessionID, runID, coverage string, pages []any, missing []any) {
+	if s == nil || s.ocrRuntime == nil {
 		return
 	}
 	coverage = metricValue(coverage, "unavailable")
-	h.ocrRuntime.mu.Lock()
-	h.ocrRuntime.pdfReadCoverage[coverage]++
+	s.ocrRuntime.mu.Lock()
+	s.ocrRuntime.pdfReadCoverage[coverage]++
 	for _, raw := range pages {
 		page, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
 		quality, _ := page["native_text_quality"].(map[string]any)
-		classification := metricValue(stringArg(quality, "classification", ""), "unknown")
-		h.ocrRuntime.pdfClassifications[classification]++
+		classification := metricValue(core.StringArg(quality, "classification", ""), "unknown")
+		s.ocrRuntime.pdfClassifications[classification]++
 	}
-	h.ocrRuntime.mu.Unlock()
-	if h.store != nil {
-		h.addAudit(ctx, app.AuditEvent{
+	s.ocrRuntime.mu.Unlock()
+	if s.host.Repository() != nil {
+		s.host.RecordAudit(ctx, app.AuditEvent{
 			ID: app.NewID("audit"), Time: time.Now().UTC(), SessionID: sessionID, RunID: runID, Actor: "toolhub",
 			Type: "document.pdf.read.coverage", Summary: "Recorded PDF page-read coverage",
 			Fields: map[string]any{"coverage": coverage, "page_count": len(pages), "missing_page_indexes": missing},

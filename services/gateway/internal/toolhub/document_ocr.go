@@ -9,6 +9,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 type ovisDocumentOCREnricher struct {
@@ -18,12 +19,12 @@ type ovisDocumentOCREnricher struct {
 type documentOCRTask struct {
 	hash     string
 	resource document.Resource
-	metadata documentOCRCallMetadata
+	metadata documents.OCRCallMetadata
 }
 
 type documentOCRResult struct {
 	hash       string
-	invocation documentOCRInvocation
+	invocation documents.OCRInvocation
 }
 
 func (e *ovisDocumentOCREnricher) Name() string { return "ovisocr2_page_parsing" }
@@ -36,7 +37,7 @@ func (e *ovisDocumentOCREnricher) Supports(format string, category string) bool 
 	case "pdf":
 		return true
 	case "docx", "xlsx", "pptx":
-		return e.hub.ocr != nil && e.hub.ocr.Enabled()
+		return e.hub.documents.OCREnabled()
 	default:
 		return false
 	}
@@ -64,10 +65,10 @@ func (e *ovisDocumentOCREnricher) Enrich(ctx context.Context, request document.E
 		return document.EnrichmentResult{}, fmt.Errorf("unsupported image_analysis mode %q", mode)
 	}
 	scannedPDF := request.Metadata.Format == "pdf" && boolArg(request.Document.Stats, "scanned_unsupported", false)
-	execution := documentOCRExecutionFromContext(ctx)
+	execution := documents.OCRExecutionFromContext(ctx)
 	if scannedPDF {
 		mode = "all"
-		if e.hub.ocr == nil || !e.hub.ocr.Enabled() {
+		if !e.hub.documents.OCREnabled() {
 			for _, value := range imageValues {
 				record, ok := documentAnyMap(value)
 				if ok && stringArg(record, "kind", "") == "page_image" {
@@ -76,7 +77,7 @@ func (e *ovisDocumentOCREnricher) Enrich(ctx context.Context, request document.E
 					if resource, exists := resources[strings.TrimSpace(stringArg(record, "resource_key", ""))]; exists {
 						metadata.SourceSHA256 = resource.SHA256
 					}
-					e.hub.recordDocumentOCRBypass(ctx, metadata, "disabled", "ocr_adapter_disabled")
+					e.hub.documents.RecordOCRBypass(ctx, metadata, "disabled", "ocr_adapter_disabled")
 				}
 			}
 			return document.EnrichmentResult{Enrichment: enrichment}, nil
@@ -99,7 +100,7 @@ func (e *ovisDocumentOCREnricher) Enrich(ctx context.Context, request document.E
 		if !exists || len(resource.Content) == 0 {
 			record["ocr"] = skippedDocumentOCR("unsupported", "image bytes were not exposed by the document parser")
 			if scannedPDF && stringArg(record, "kind", "") == "page_image" {
-				e.hub.recordDocumentOCRBypass(ctx, documentOCRMetadataForRecord(request.Document, record, execution), "render_failed", "ocr_page_resource_unavailable")
+				e.hub.documents.RecordOCRBypass(ctx, documentOCRMetadataForRecord(request.Document, record, execution), "render_failed", "ocr_page_resource_unavailable")
 			}
 			continue
 		}
@@ -142,8 +143,8 @@ func (e *ovisDocumentOCREnricher) Enrich(ctx context.Context, request document.E
 	for _, hash := range hashes {
 		if len(tasks) >= limit {
 			setOCRForRecords(recordsByHash[hash], skippedDocumentOCR("skipped", "OCR page budget was exhausted"))
-			invocation := e.hub.recordDocumentOCRBypass(ctx, representative[hash].metadata, "budget_omitted", "ocr_page_budget_exhausted")
-			e.hub.recordAdditionalDocumentOCRPages(invocation, len(recordsByHash[hash])-1)
+			invocation := e.hub.documents.RecordOCRBypass(ctx, representative[hash].metadata, "budget_omitted", "ocr_page_budget_exhausted")
+			e.hub.documents.RecordAdditionalOCRPages(invocation, len(recordsByHash[hash])-1)
 			warnings = append(warnings, "OvisOCR2 page budget was exhausted before all relevant images were parsed")
 			continue
 		}
@@ -161,7 +162,7 @@ func (e *ovisDocumentOCREnricher) Enrich(ctx context.Context, request document.E
 
 	for _, result := range e.parseImages(ctx, tasks) {
 		invocation := result.invocation
-		e.hub.recordAdditionalDocumentOCRPages(invocation, len(recordsByHash[result.hash])-1)
+		e.hub.documents.RecordAdditionalOCRPages(invocation, len(recordsByHash[result.hash])-1)
 		if invocation.Err != nil {
 			ocr := documentOCRProvenance(invocation, result.hash)
 			ocr["status"] = "failed"
@@ -211,7 +212,7 @@ func (e *ovisDocumentOCREnricher) parseImages(ctx context.Context, tasks []docum
 			select {
 			case semaphore <- struct{}{}:
 			case <-ctx.Done():
-				invocation := e.hub.recordDocumentOCRBypass(ctx, task.metadata, "cancelled", "request_cancelled")
+				invocation := e.hub.documents.RecordOCRBypass(ctx, task.metadata, "cancelled", "request_cancelled")
 				invocation.Err = ctx.Err()
 				results <- documentOCRResult{hash: task.hash, invocation: invocation}
 				return
@@ -219,12 +220,12 @@ func (e *ovisDocumentOCREnricher) parseImages(ctx context.Context, tasks []docum
 			defer func() { <-semaphore }()
 			prepared, err := prepareImageForModel(task.resource.Content, task.resource.ContentType)
 			if err != nil {
-				invocation := e.hub.recordDocumentOCRBypass(ctx, task.metadata, "render_failed", "ocr_image_preparation_failed")
+				invocation := e.hub.documents.RecordOCRBypass(ctx, task.metadata, "render_failed", "ocr_image_preparation_failed")
 				invocation.Err = err
 				results <- documentOCRResult{hash: task.hash, invocation: invocation}
 				return
 			}
-			invocation := e.hub.parseDocumentOCR(ctx, documentocr.Request{Content: prepared.Content, ContentType: prepared.ContentType}, task.metadata)
+			invocation := e.hub.documents.ParseOCR(ctx, documentocr.Request{Content: prepared.Content, ContentType: prepared.ContentType}, task.metadata)
 			results <- documentOCRResult{hash: task.hash, invocation: invocation}
 		}()
 	}
@@ -247,12 +248,12 @@ func skippedDocumentOCR(status, reason string) map[string]any {
 	return map[string]any{"status": status, "provider": "ovisocr2", "reason": reason, "untrusted": true}
 }
 
-func documentOCRMetadataForRecord(documentValue document.Representation, record map[string]any, execution documentOCRExecution) documentOCRCallMetadata {
+func documentOCRMetadataForRecord(documentValue document.Representation, record map[string]any, execution documents.OCRExecution) documents.OCRCallMetadata {
 	location, _ := documentAnyMap(record["location"])
 	pageIndex := intArg(location, "page_index", 0)
-	metadata := documentOCRCallMetadata{
+	metadata := documents.OCRCallMetadata{
 		SessionID: execution.SessionID, RunID: execution.RunID, PageIndex: pageIndex,
-		SourceSHA256: stringArg(record, "sha256", ""), PreprocessingVersion: documentOCRDefaultPreprocessingVersion,
+		SourceSHA256: stringArg(record, "sha256", ""), PreprocessingVersion: documents.DefaultOCRPreprocessingVersion,
 	}
 	for _, pageValue := range documentValue.Pages {
 		if intArg(pageValue, "index", 0) != pageIndex {
@@ -266,7 +267,7 @@ func documentOCRMetadataForRecord(documentValue document.Representation, record 
 	return metadata
 }
 
-func documentOCRProvenance(invocation documentOCRInvocation, sourceSHA string) map[string]any {
+func documentOCRProvenance(invocation documents.OCRInvocation, sourceSHA string) map[string]any {
 	out := map[string]any{
 		"model_call_id": invocation.ModelCallID, "source_sha256": sourceSHA, "prepared_sha256": invocation.PreparedSHA256,
 		"cache_result": invocation.CacheResult, "cache_record_id": invocation.CacheRecordID,

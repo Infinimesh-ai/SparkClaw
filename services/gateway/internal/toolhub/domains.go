@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
@@ -157,4 +158,7 @@ func (h *ToolHub) WebSearch(ctx context.Context, args map[string]any, sessionID,
 	return h.webSearchTool(ctx, args, sessionID, runID)
 }
 
-var _ core.Host = (*ToolHub)(nil)
+var (
+	_ core.Host      = (*ToolHub)(nil)
+	_ documents.Host = (*ToolHub)(nil)
+)

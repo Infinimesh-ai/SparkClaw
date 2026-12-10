@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
 )
 
@@ -55,7 +56,7 @@ func (h *ToolHub) filesRead(ctx context.Context, args map[string]any, sessionID,
 		return Result{}, err
 	}
 	maxBytes := h.documentReadMaxBytes(args)
-	read, err := h.readDocumentWorkflow(withDocumentOCRExecution(ctx, sessionID, runID), path, maxBytes, document.EnrichmentOptions{
+	read, err := h.readDocumentWorkflow(documents.WithOCRExecution(ctx, sessionID, runID), path, maxBytes, document.EnrichmentOptions{
 		ImageAnalysis: stringArg(args, "image_analysis", "targeted"),
 		TargetPaths:   outputStringArray(args["image_target_paths"]),
 		Question:      stringArg(args, "image_question", ""),

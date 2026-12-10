@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 const (
@@ -31,13 +32,13 @@ const (
 // pages that stay unrecognized. Without an enabled OCR adapter every page
 // stays unrecognized and the index is unchanged.
 func (h *ToolHub) recognizeDocumentPages(ctx context.Context, metadata document.Metadata, index *docindex.Index, pages []int) (*docindex.Index, []int, error) {
-	if len(pages) == 0 || h.ocr == nil || !h.ocr.Enabled() {
+	if len(pages) == 0 || !h.documents.OCREnabled() {
 		return index, pages, nil
 	}
 	target := h.documentIndexTarget(metadata)
 	target.SourceSHA256 = index.Manifest.SourceSHA256
 	target.StructureVersion = index.Structure.SchemaVersion
-	execution := documentOCRExecutionFromContext(ctx)
+	execution := documents.OCRExecutionFromContext(ctx)
 	ownerID, err := h.ownerIDForSession(ctx, execution.SessionID)
 	if err != nil {
 		return index, pages, err
@@ -51,7 +52,7 @@ func (h *ToolHub) recognizeDocumentPages(ctx context.Context, metadata document.
 		if err != nil {
 			return index, pages, err
 		}
-		if err := h.documentIndex.CacheRecognizedPages(target, texts); err != nil {
+		if err := h.documents.Index().CacheRecognizedPages(target, texts); err != nil {
 			return index, pages, err
 		}
 		for page := range texts {
@@ -69,7 +70,7 @@ func (h *ToolHub) recognizeDocumentPages(ctx context.Context, metadata document.
 		return index, unrecognized, nil
 	}
 	started := time.Now()
-	rebuilt, err := h.documentIndex.RecognizedPages(ctx, target, nil)
+	rebuilt, err := h.documents.Index().RecognizedPages(ctx, target, nil)
 	elapsed := time.Since(started)
 	if err != nil {
 		return index, pages, err
@@ -93,7 +94,7 @@ func (h *ToolHub) recognizePageBatch(ctx context.Context, metadata document.Meta
 	if err != nil {
 		return nil, fmt.Errorf("render scanned pages: %w", err)
 	}
-	execution := documentOCRExecutionFromContext(ctx)
+	execution := documents.OCRExecutionFromContext(ctx)
 	texts := map[int]string{}
 	var mu sync.Mutex
 	var wait sync.WaitGroup
@@ -118,7 +119,7 @@ func (h *ToolHub) recognizePageBatch(ctx context.Context, metadata document.Meta
 			if err != nil {
 				return
 			}
-			invocation := h.parseDocumentOCR(ctx, documentocr.Request{Content: prepared.Content, ContentType: prepared.ContentType}, documentOCRCallMetadata{
+			invocation := h.documents.ParseOCR(ctx, documentocr.Request{Content: prepared.Content, ContentType: prepared.ContentType}, documents.OCRCallMetadata{
 				SessionID: execution.SessionID, OwnerID: ownerID, RunID: execution.RunID, PageIndex: page,
 				PreprocessingVersion: documentIndexOCRPreprocessing, SourceSHA256: sourceSHA256,
 			})
@@ -136,7 +137,7 @@ func (h *ToolHub) recognizePageBatch(ctx context.Context, metadata document.Meta
 
 func (h *ToolHub) documentIndexTarget(metadata document.Metadata) docindex.Target {
 	cfg := h.cfg.Adapters.DocumentOCR
-	raw, _ := json.Marshal([]any{cfg.Enabled, cfg.Provider, cfg.Model, cfg.BaseURL, documentOCRPromptContractVersion, documentIndexOCRPreprocessing, documentOCROutputNormalizationVersion})
+	raw, _ := json.Marshal([]any{cfg.Enabled, cfg.Provider, cfg.Model, cfg.BaseURL, documents.OCRPromptContractVersion, documentIndexOCRPreprocessing, documents.OCROutputNormalizationVersion})
 	digest := sha256.Sum256(raw)
 	return docindex.Target{WorkspaceRoot: h.cfg.Workspaces.DefaultRoot, RelPath: metadata.Relative, Format: metadata.Format, SourceSHA256: metadata.SHA256, EnrichmentVersion: hex.EncodeToString(digest[:])}
 }

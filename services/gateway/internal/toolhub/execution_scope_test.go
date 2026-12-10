@@ -3,6 +3,7 @@ package toolhub
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 func executionScopeFixture(t *testing.T, parent *ToolHub, browser browserautomation.Adapter) (*ToolHub, *store.MemoryStore, app.Session) {
@@ -34,17 +36,49 @@ func executionScopeFixture(t *testing.T, parent *ToolHub, browser browserautomat
 	return scoped, local, session
 }
 
+// ownedOCRFixture is an OCR adapter that counts its calls and closes.
 type ownedOCRFixture struct {
-	runtimeOCRAdapter
-	closes atomic.Int32
+	result  documentocr.Result
+	calls   atomic.Int32
+	closes  atomic.Int32
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (*ownedOCRFixture) Enabled() bool { return true }
+
+func (a *ownedOCRFixture) Parse(ctx context.Context, _ documentocr.Request) (documentocr.Result, error) {
+	a.calls.Add(1)
+	if a.started != nil {
+		a.once.Do(func() { close(a.started) })
+	}
+	if a.release != nil {
+		select {
+		case <-a.release:
+		case <-ctx.Done():
+			return documentocr.Result{}, ctx.Err()
+		}
+	}
+	return a.result, nil
 }
 
 func (a *ownedOCRFixture) Close() error { a.closes.Add(1); return nil }
 
+func newOCRTestHub(state Repository, adapter documentocr.Adapter) *ToolHub {
+	cfg := config.Default()
+	cfg.Adapters.DocumentOCR.Enabled = true
+	cfg.Adapters.DocumentOCR.Provider = "openai-http"
+	cfg.Adapters.DocumentOCR.BaseURL = "https://ocr.example.test/v1"
+	cfg.Adapters.DocumentOCR.AllowedHosts = []string{"ocr.example.test"}
+	cfg.Adapters.DocumentOCR.Model = "ATH-MaaS/OvisOCR2"
+	return New(cfg, state).WithDocumentOCRAdapter(adapter)
+}
+
 func TestExecutionScopeSharesLiveOCRWithoutSharingContentOrProviderOwnership(t *testing.T) {
 	parentStore := store.NewMemoryStore()
-	first := &ownedOCRFixture{runtimeOCRAdapter: runtimeOCRAdapter{result: documentocr.Result{Markdown: "first credential result"}}}
-	parent := newDocumentOCRRuntimeTestHub(parentStore, first)
+	first := &ownedOCRFixture{result: documentocr.Result{Markdown: "first credential result"}}
+	parent := newOCRTestHub(parentStore, first)
 	t.Cleanup(func() { _ = parent.Close() })
 	browser := &managedBrowserAdapter{}
 	scoped, local, session := executionScopeFixture(t, parent, browser)
@@ -52,19 +86,23 @@ func TestExecutionScopeSharesLiveOCRWithoutSharingContentOrProviderOwnership(t *
 		t.Fatal("scope constructed a second tool registry")
 	}
 	input := documentocr.Request{Content: []byte("scope-private-image")}
-	metadata := documentOCRCallMetadata{SessionID: session.ID, RunID: "scope-run"}
-	if got := scoped.parseDocumentOCR(t.Context(), input, metadata); got.Err != nil || got.Result.Markdown != first.result.Markdown {
+	metadata := documents.OCRCallMetadata{SessionID: session.ID, RunID: "scope-run"}
+	if got := scoped.documents.ParseOCR(t.Context(), input, metadata); got.Err != nil || got.Result.Markdown != first.result.Markdown {
 		t.Fatalf("first OCR: %+v", got)
 	}
-	if len(parent.ocrRuntime.cache) != 0 || len(testListModelCalls(parentStore, "", "")) != 0 {
-		t.Fatal("execution OCR content or provenance leaked into the service repository/cache")
+	if len(testListModelCalls(parentStore, "", "")) != 0 {
+		t.Fatal("execution OCR provenance leaked into the service repository")
 	}
-	second := &ownedOCRFixture{runtimeOCRAdapter: runtimeOCRAdapter{result: documentocr.Result{Markdown: "current credential result"}}}
+	parentMetadata := documents.OCRCallMetadata{OwnerID: "scope-owner", RunID: "parent-run"}
+	if got := parent.documents.ParseOCR(t.Context(), input, parentMetadata); got.Err != nil || got.CacheResult != "miss" {
+		t.Fatalf("execution OCR content leaked into the service cache: %+v", got)
+	}
+	second := &ownedOCRFixture{result: documentocr.Result{Markdown: "current credential result"}}
 	parent.WithDocumentOCRAdapter(second)
 	if first.closes.Load() != 1 {
 		t.Fatal("replaced OCR provider was not released")
 	}
-	got := scoped.parseDocumentOCR(t.Context(), input, metadata)
+	got := scoped.documents.ParseOCR(t.Context(), input, metadata)
 	if got.Err != nil || got.Result.Markdown != second.result.Markdown || got.CacheResult != "miss" || second.calls.Load() != 1 {
 		t.Fatalf("scope reused a stale provider or credential cache: %+v", got)
 	}
@@ -74,14 +112,14 @@ func TestExecutionScopeSharesLiveOCRWithoutSharingContentOrProviderOwnership(t *
 	if err := scoped.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if len(scoped.ocrRuntime.cache) != 0 {
-		t.Fatal("closed execution retained OCR content")
+	if got := scoped.documents.ParseOCR(t.Context(), input, metadata); got.Err != nil || got.CacheResult != "miss" {
+		t.Fatalf("closed execution retained OCR content: %+v", got)
 	}
 	if second.closes.Load() != 0 || browser.closeCalls != 1 {
 		t.Fatalf("wrong scope ownership: OCR closes=%d browser=%d", second.closes.Load(), browser.closeCalls)
 	}
-	if _, err := parent.ocr.Parse(t.Context(), input); err != nil {
-		t.Fatal(err)
+	if got := parent.documents.ParseOCR(t.Context(), input, parentMetadata); got.Err != nil {
+		t.Fatal(got.Err)
 	}
 	if err := parent.Close(); err != nil {
 		t.Fatal(err)
@@ -92,21 +130,21 @@ func TestExecutionScopeSharesLiveOCRWithoutSharingContentOrProviderOwnership(t *
 }
 
 func TestExecutionScopeOCRReplacementCancelsOldProviderCall(t *testing.T) {
-	blocked := &ownedOCRFixture{runtimeOCRAdapter: runtimeOCRAdapter{started: make(chan struct{}), release: make(chan struct{})}}
-	parent := newDocumentOCRRuntimeTestHub(store.NewMemoryStore(), blocked)
+	blocked := &ownedOCRFixture{started: make(chan struct{}), release: make(chan struct{})}
+	parent := newOCRTestHub(store.NewMemoryStore(), blocked)
 	t.Cleanup(func() { _ = parent.Close() })
 	scoped, _, session := executionScopeFixture(t, parent, nil)
-	done := make(chan documentOCRInvocation, 1)
+	done := make(chan documents.OCRInvocation, 1)
 	go func() {
-		done <- scoped.parseDocumentOCR(t.Context(), documentocr.Request{Content: []byte("image")}, documentOCRCallMetadata{SessionID: session.ID})
+		done <- scoped.documents.ParseOCR(t.Context(), documentocr.Request{Content: []byte("image")}, documents.OCRCallMetadata{SessionID: session.ID})
 	}()
 	<-blocked.started
-	parent.WithDocumentOCRAdapter(&runtimeOCRAdapter{result: documentocr.Result{Markdown: "new"}})
+	parent.WithDocumentOCRAdapter(&ownedOCRFixture{result: documentocr.Result{Markdown: "new"}})
 	if result := <-done; result.Err == nil || !strings.Contains(result.Err.Error(), "provider changed") {
 		t.Fatalf("old call not cancelled: %+v", result)
 	}
-	if len(scoped.ocrRuntime.cache) != 0 {
-		t.Fatal("cancelled provider output was cached")
+	if got := scoped.documents.ParseOCR(t.Context(), documentocr.Request{Content: []byte("image")}, documents.OCRCallMetadata{SessionID: session.ID}); got.CacheResult != "miss" {
+		t.Fatalf("cancelled provider output was cached: %+v", got)
 	}
 }
 

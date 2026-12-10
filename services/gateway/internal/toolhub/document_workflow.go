@@ -154,12 +154,12 @@ func (h *ToolHub) readDocumentWorkflow(ctx context.Context, path string, maxByte
 	if len(enrichment) > 0 {
 		options = enrichment[0]
 	}
-	return h.documents.Read(ctx, document.ReadRequest{Root: h.cfg.Workspaces.DefaultRoot, Path: path, MaxBytes: maxBytes, Enrichment: options})
+	return h.documents.Pipeline().Read(ctx, document.ReadRequest{Root: h.cfg.Workspaces.DefaultRoot, Path: path, MaxBytes: maxBytes, Enrichment: options})
 }
 
 func (h *ToolHub) editDocumentWorkflow(ctx context.Context, request document.EditRequest) (document.EditResult, error) {
 	request.Root = h.cfg.Workspaces.DefaultRoot
-	return h.documents.Edit(ctx, request)
+	return h.documents.Pipeline().Edit(ctx, request)
 }
 
 func documentReadOutput(read document.ReadResult, maxBytes int) (map[string]any, error) {

@@ -62,7 +62,7 @@ Consumers depend on only the repositories they use; there is no broad
   `DeliveryRecordRepository`, `ExternalChatRepository`, and
   `PassiveNotificationRepository`;
 - execution and governance: `RunRepository`, `ApprovalRepository`,
-  `AuditRepository`, `MCPRepository`, and `ISCPOnboardingRepository`;
+  `AuditRepository`, and `MCPRepository`;
 - owner data: `DocumentRepository`, `MemoryRepository`,
   `ScheduleRepository`, and `EmailRepository`;
 - support records: `EvaluationRepository`, `ArtifactMetadataRepository`, and
@@ -193,8 +193,6 @@ a smaller value would break deduplication.
 | `channel_inbox_updates` | `completed`, `canceled`, `failed` | `updated_at` | 7 days | Telegram's 24-hour redelivery; `pending`, `processing` and `retry_wait` rows are live work and are kept |
 | `message_delivery_records` | `sent`, `partially_sent`, `failed` | `updated_at` | 30 days | an idempotency key repeats only while one send is retried; `outcome_unknown` and in-flight rows are kept for reconciliation |
 | `medicine_operation_receipts` | all | `created_at` (migration 0029) | 90 days | the desktop reconciles a pending mutation through `medicine.operations.get` on its next sync, which may follow a long time offline; the tool path reconciles in the same call. Pruning also lowers `receipt_count`, which returns capacity under the 65536-receipt cap |
-| `iscp_onboardings` | all | `created_at` | 30 days | in-process reconciliation while the ticket is valid (at most 30 minutes) |
-| `pairing_codes` | all | `expires_at` | 7 days | a code lives five minutes and is reconciled only until it expires |
 | `eval_runs` | all | `completed_at`, else `started_at` | 90 days | history only; nothing reconciles against it |
 
 Once a key is pruned, a request that repeats it is treated as new.

@@ -25,7 +25,7 @@ with:
 
 Implemented and validated:
 
-- Go Gateway API with health, readiness, direct chat, sessions, messages, events, tools, approvals, memories, traces, artifacts, eval reports, feedback, client pairing, token auth and rate limiting.
+- Go Gateway API with health, readiness, direct chat, sessions, messages, events, tools, approvals, memories, traces, artifacts, eval reports, feedback, per-client token auth and rate limiting.
 - Agent Runtime with a Catalog-derived semantic graph, one direct Fast intent decision over all eligible candidates, one-leaf Workflow dispatch, grounded execution, repair, and trace snapshots.
 - Shared `sparkclaw-product-v1` capacity contract for Local and Remote, with one Local `fast` chat process plus guard, Qwen3-ASR, and OvisOCR2; logical Deep routes to the same Fast endpoint. Local 262K physical-model qualification remains follow-up work.
 - ToolHub with JSON-schema-validated tools for files, memory, browser access, sandbox shell, code patching, notification and approvals.
@@ -88,9 +88,10 @@ starts PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat. Later runs
 reuse the model cache.
 
 Open [http://127.0.0.1:18790](http://127.0.0.1:18790) locally, or use
-`http://<host-lan-ip>:18790` from another device on the same LAN. Complete the
-first self-pairing from the SparkClaw host; LAN browsers require a previously
-provisioned Gateway client token.
+`http://<host-lan-ip>:18790` from another device on the same LAN. The installed
+desktop signs in with the client provisioned at install time; LAN browsers
+require a previously provisioned Gateway client token. Devices and services join
+through the SparkClaw console; there is no local pairing.
 
 Run the project health check and golden eval:
 

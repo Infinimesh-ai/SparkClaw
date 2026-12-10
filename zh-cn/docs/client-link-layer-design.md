@@ -71,7 +71,7 @@
 
 ### 3.1 连接层契约
 
-以现有 Bridge 的 `agent.*.v1` 为起点（`iscpbridge/contract.go`）。它已经具备会话列表、发消息、取消、带游标的事件与续传、审批、操作状态、幂等键、能力清单。需要补的是分页读历史、变更游标、设备投影和双向帧。
+起点是 Bridge 的 `agent.*.v1`（`iscpbridge/contract.go`，已在 2.5 删除）。它已经具备会话列表、发消息、取消、带游标的事件与续传、审批、操作状态、幂等键、能力清单。需要补的是分页读历史、变更游标、设备投影和双向帧。
 
 帧只有五种：`hello`、`request`、`response`、`event`、`cancel`。每帧带 `id` 和 `type`。
 
@@ -345,7 +345,7 @@ Gateway 升级时连接器不重启，远程连接只表现为短暂的请求重
 
 自建官网的排期见配套文档。它的 C1 阶段完成后，P1 就可以开始联调。
 
-旧 Bridge 的 `agent.*.v1` 入口目前还被 JingSi 和 LocalMind 的 MCP 接入使用。本方案不动它们；新连接器是另一个二进制，只共用 Relay 收发代码。
+旧 Bridge 的 `agent.*.v1` 入口在本方案编写时被 JingSi 和 LocalMind 的 MCP 接入使用，已在[整体架构重构方案](architecture-refactor-plan.md) 2.5 步删除。LocalMind 现在作为 `service` 设备经 `mcp.dispatch` 访问 MCP；JingSi App 暂无连接层入口（D9）。
 
 ## 7. 风险与代价
 

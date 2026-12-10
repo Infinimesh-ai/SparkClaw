@@ -7,6 +7,14 @@
 > active worktree. Production ISCP authority integration, a deployable external
 > Access Gateway, live Relay validation, LocalMind cutover, and legacy removal
 > remain rollout work.
+>
+> Update 2026-12-10: the transport described here is superseded. Local ISCP
+> pairing (ISCP Pairing Tickets issued by SparkClaw), the Bridge MCP dispatch and
+> the LAN-direct `POST /mcp` entry were removed in step 2.5 of the
+> [refactoring plan](../architecture-refactor-plan.md). A service now joins
+> through the SparkClaw console as a `service` device and sends MCP over
+> `mcp.dispatch` ([link contract](../link-contract.md)). MCP Access Tickets,
+> Bindings, the conversation tool and the result provider are unchanged.
 
 ## Decision
 

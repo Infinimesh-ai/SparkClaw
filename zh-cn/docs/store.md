@@ -48,7 +48,7 @@ repository；代码中已不存在宽泛的 `store.Store` interface。当前 rep
   `DeliveryRecordRepository`、`ExternalChatRepository`、
   `PassiveNotificationRepository`；
 - execution 与 governance：`RunRepository`、`ApprovalRepository`、
-  `AuditRepository`、`MCPRepository`、`ISCPOnboardingRepository`；
+  `AuditRepository`、`MCPRepository`；
 - owner data：`DocumentRepository`、`MemoryRepository`、`ScheduleRepository` 和 `EmailRepository`；
 - support record：`EvaluationRepository`、`ArtifactMetadataRepository`、
   `BrowserStateRepository`。
@@ -154,8 +154,6 @@ Gateway 的每小时保留协调器在两个 backend 上调用 `LedgerRetentionR
 | `channel_inbox_updates` | `completed`、`canceled`、`failed` | `updated_at` | 7 天 | Telegram 的 24 小时重投；`pending`、`processing` 与 `retry_wait` 是进行中的工作，保留 |
 | `message_delivery_records` | `sent`、`partially_sent`、`failed` | `updated_at` | 30 天 | 幂等键只在同一次发送重试期间重复；`outcome_unknown` 与进行中的行留给 reconciliation |
 | `medicine_operation_receipts` | 全部 | `created_at`（migration 0029） | 90 天 | 桌面端在下次同步时通过 `medicine.operations.get` 对挂起的修改做 reconciliation，之前可能长时间离线；工具路径在同一次调用内完成。清理同时减少 `receipt_count`，归还 65536 条回执上限内的容量 |
-| `iscp_onboardings` | 全部 | `created_at` | 30 天 | 在进程内、票据有效期内（最多 30 分钟）完成 reconciliation |
-| `pairing_codes` | 全部 | `expires_at` | 7 天 | 配对码有效 5 分钟，只在过期前做 reconciliation |
 | `eval_runs` | 全部 | `completed_at`，否则 `started_at` | 90 天 | 仅为历史，没有 reconciliation |
 
 某个键被清理后，重复该键的请求按新请求处理。

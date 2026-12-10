@@ -58,7 +58,7 @@ request type 的使用。
 
 远程 workspace 和 file 的授权及上传/下载合约尚未端到端实现，因此不会声明。版本化 JSON
 Schema 位于
-[`packages/protocol/iscp-bridge.v1.schema.json`](../../../packages/protocol/iscp-bridge.v1.schema.json)。
+`packages/protocol/iscp-bridge.v1.schema.json`（`iscp-bridge.v1.schema.json`，已删除）。
 
 ## 安全边界
 
@@ -178,7 +178,7 @@ install -m 600 /dev/null data/iscp-bridge/gateway.token
 }
 ```
 
-以 [`configs/iscp-bridge.example.json`](../../../configs/iscp-bridge.example.json) 为无密钥配置样例，
+以 `configs/iscp-bridge.example.json`（`iscp-bridge.example.json`，已删除） 为无密钥配置样例，
 分别启动 Gateway 和 Bridge：
 
 ```bash

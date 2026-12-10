@@ -71,7 +71,7 @@ Three terms:
 
 ### 3.1 Link contract
 
-The starting point is the existing Bridge `agent.*.v1` contract (`iscpbridge/contract.go`). It already has conversation listing, message send, cancel, cursor-based events with resume, approvals, operation status, idempotency keys and a capability manifest. It still needs paged history reads, a change cursor, device projections and duplex frames.
+The starting point was the Bridge `agent.*.v1` contract (`iscpbridge/contract.go`, removed in 2.5). It already has conversation listing, message send, cancel, cursor-based events with resume, approvals, operation status, idempotency keys and a capability manifest. It still needs paged history reads, a change cursor, device projections and duplex frames.
 
 There are five frame kinds: `hello`, `request`, `response`, `event` and `cancel`. Each frame carries an `id` and a `type`.
 
@@ -345,7 +345,7 @@ The watch gets its own conversation cache; that design is still open. Until then
 
 The self-hosted console's schedule is in its own document. P1 integration can start once its phase C1 is complete.
 
-The old Bridge `agent.*.v1` entry is still used by JingSi and by LocalMind's MCP access. This design leaves them alone; the new connector is a different binary that shares only the Relay send and receive code.
+The old Bridge `agent.*.v1` entry, used by JingSi and by LocalMind's MCP access when this design was written, was removed in step 2.5 of the [refactoring plan](architecture-refactor-plan.md). LocalMind now reaches MCP as a `service` device through `mcp.dispatch`; JingSi App has no link entry yet (D9).
 
 ## 7. Risks and costs
 

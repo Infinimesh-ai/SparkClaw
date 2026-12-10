@@ -80,8 +80,9 @@ ISCP 连接器进程终结。每个客户端的 `LinkClient` 同时探测两条�
 
 旧工作台传输（Gateway 内的 ISCP 响应端、其操作表和各业务域适配器）已于 2026-11-20 退役，
 详见 [Workbench 退役迁移](workbench-retirement-migration.md)。节点签发器及其控制转发器已停止。
-旧 ISCP Bridge、局域网直连入口 `POST /mcp` 和本地 ISCP 配对仍在源码中，供 LocalMind 的 MCP
-访问使用，将在[整体架构重构方案](architecture-refactor-plan.md)阶段 2 删除。已退役组件的记录见
+旧 ISCP Bridge 整套、局域网直连入口 `POST /mcp`、本地 ISCP 配对（`/api/iscp-pairing/*`）和
+`/api/pairing/*` 引导已在[整体架构重构方案](architecture-refactor-plan.md) 2.5 步删除。所有传输
+都经三端连接层，设备和服务只通过控制台加入（D1、D7）。已退役组件的记录见
 [归档](archive/index.md)。
 
 ## 产品边界
@@ -349,24 +350,19 @@ delegation/cancel 审批。delegation 使用冻结 endpoint/contract snapshot �
 observation/artifact 路径，不声称在本地 sandbox 执行。external-AI principal 不能选择这些 route。
 详见 [LocalMind Workflow](localmind-task-workflow-design.md)。
 
-当前旧反向链路使用 ISCP：通过认证的 LocalMind peer 可通过
-`agent.notification.deliver.v1` 提交结构化提及。Gateway 校验不可信 deep link，并在确认前
-按 peer 和 idempotency key 持久去重。这条被动路径进入 owner-scoped 全局 WebChat 收件箱与
-SSE stream，不创建 conversation 或 Agent Runtime state。旧的 session/message 请求对只在目标
-切换前临时向 LocalMind 开放；切换时删除 LocalMind 对两条路径的访问。JingSi 仍需要的共享
-request type 在其当前 Bridge path 保留期间保持不变。JingSi 局域网 presentation port 已删除；
-JingSi 客户端经[三端连接层](client-link-layer-design.md)访问 Gateway。原设计见
+旧反向链路（LocalMind peer 经旧 Bridge 的 `agent.notification.deliver.v1` 提交结构化提及）
+已随 Bridge 在 2.5 删除。owner-scoped 被动通知收件箱与其 SSE stream 仍在，但在设计出连接层
+发送方之前没有写入方。JingSi 局域网 presentation port 已删除；JingSi 客户端经
+[三端连接层](client-link-layer-design.md)访问 Gateway。原设计见
 [归档](archive/jingsi-lan-connection-design.md)。
 
 Telegram、微信、speech、Infinimesh Info 和 LocalMind 是共享 connector、delivery、
 transcription、search 或 MCP contract 后的可选 adapter。见[外部集成](integrations.md)。
 
-JingSi App 与 LocalMind 当前通过独立部署的 [ISCP Bridge](archive/iscp-bridge.md) 接入。Bridge 终止 ISCP
-transport，并调用一个 loopback Gateway API；session state、execution、Policy、approval、
-被动通知、event cursor 和 audit 仍由 Gateway 负责。Gateway 启用 auth 时要求 bearer；默认
-无 auth Gateway 也只接受 loopback Bridge dispatch。LocalMind 使用该 path 属于旧链路；其
-bootstrap 等待外部 LocalMind controller 返回 SparkClaw Bridge 使用的 bundle，凭证权威方向与
-LocalMind 目标方案相反。JingSi direct-LAN Web surface 已删除；JingSi 客户端改用三端连接层。
+JingSi App 与 LocalMind 原先通过独立部署的 [ISCP Bridge](archive/iscp-bridge.md) 接入，该 Bridge
+已在 2.5 删除。LocalMind 现在作为经控制台加入的 `service` 设备，通过三端连接层访问 MCP（见下文）。
+JingSi App 没有连接层入口（D9）：其运行时代码保留，入口之后在连接层上设计。JingSi direct-LAN
+Web surface 已删除；JingSi 客户端改用三端连接层。
 
 ### 统一第三方接入（SparkClaw 管理表面已实现）
 
@@ -378,7 +374,7 @@ Runtime、Policy、approval 和 audit 核心执行。
 
 JingSi 不在本设计范围内，因为它是 WebChat 移动客户端，而非第三方 MCP caller。它不接收 MCP
 enrollment、tool projection、第三方 endpoint 或 sender。原 direct-LAN surface 已删除，
-JingSi 客户端改用三端连接层。本项目在验证前保持 JingSi 当前所需最小 Bridge path 不变。
+JingSi 客户端改用三端连接层。在连接层上设计出入口之前，JingSi App 没有入站入口（D9）。
 
 MCP protocol negotiation 与 capability listing 保留在专用 adapter 中，但 MCP business call
 进入统一受管理的第三方链路。`tools/call` 创建 `third_party_device` `MessageEnvelope`、
@@ -392,25 +388,21 @@ waiting 与 terminal result 都成为普通 `WorkflowResult` 和 `DeliveryReques
 endpoint/provider 管理，但不必复用 polling 等不适用的 connector 内部实现。这样业务接收、
 运行和发送 lifecycle 保持一致，同时不会把 MCP control traffic 伪装成 chat message。
 
-SparkClaw 在本地发起 ISCP pairing flow，并向 owner 展示由此生成的一次性 Pairing Ticket。
-owner 将其一次性交给 external Access Gateway；该 gateway 连接 ISCP，通过标准
-PairingTicket/Provisioning 兑换凭证，加入 SparkClaw 所在的同一个 ISCP Domain。ticket 的定义、
-签名、校验和消费，以及 Device Proof 校验、Trust Grant 与 Relay credential 签发、加密 session
-建立、credential 轮换和 transport revocation 均由 ISCP authority 负责，SparkClaw 不重复实现
-这些协议服务。认证 ISCP session ready 后，SparkClaw 独立签发短期、单次使用 MCP Access
-Ticket。已入网 external device 只能通过该 session 兑换，SparkClaw 原子消费后激活本地 owner
-批准的持久 conversation-scoped MCP Binding。普通 MCP 使用依赖 session identity
-加 Binding，不复用任一 ticket。外部 device 保留为 requester/source provenance，SparkClaw 仍是
-Workflow executor。两个 gateway role 都通过出站连接访问 Relay，因此 ISCP 不开放公网入站端口。
-Owner 可以独立开启局域网直连 MCP，使其使用 WebChat `18790` 入口的 `/mcp` route；WebChat
-把该精确路由代理到 Docker 内部 Gateway，该开关关闭时 route 不存在。
+第三方通过 SparkClaw 控制台加入，而不是通过 SparkClaw 本身。owner 在控制台签发 `service`
+接入凭证；服务所在机器用它运行 `link-helper mcp-join`，成为该 domain 中的一台设备。其 MCP
+client 随后把 `link-helper mcp` 当作普通本地 stdio MCP server 启动，每条 JSON-RPC 消息原样放在
+一次 `mcp.dispatch` 调用中，经局域网或 ISCP Relay（哪条可用走哪条）发送（见
+[连接层契约](link-contract.md)）。Gateway 把已认证的连接层 principal 映射为 MCP peer identity，
+再交给唯一的 MCP 访问入口。SparkClaw 另行签发短期、单次使用的 MCP Access Ticket；服务只兑换一次
+（`link-helper mcp-redeem`），SparkClaw 原子消费后激活持久的 conversation-scoped MCP Binding。
+普通 MCP 使用依赖设备身份加 Binding，不复用任一凭证。外部设备保留为 requester/source
+provenance，SparkClaw 仍是 Workflow executor。设置中的“通过 ISCP 连接”和“允许局域网访问”开关分别
+控制 `mcp.dispatch` 的 Relay 与局域网路径；在控制台撤销设备会立即关闭其连接。
 
 完整 trust、对话能力、调用、LocalMind 迁移和验收 contract 见
 [统一第三方 ISCP MCP 接入](designs/unified-third-party-access-design.md)。Owner-facing External MCP
-设置表面与可配置 authority adapter 已实现。adapter 只通过一个带认证和边界的出站请求获取
-`iscp.pairing_ticket.v2`，从不持有 Trust Root 签名材料。memory、file 或 PostgreSQL 只保留
-非秘密 onboarding receipt；签名 ticket 仅返回一次。本地可以列出或撤销 MCP Access Ticket 与
-conversation-scoped Binding，其中不包含 Catalog grant。
+设置表面可以列出或撤销 MCP Access Ticket 与 conversation-scoped Binding，其中不包含 Catalog
+grant；原 ISCP 配对区块现在只说明经控制台加入的方式。
 
 SparkClaw 自身负责的本地
 runtime 已实现：严格 MCP `2025-06-18`、只存 hash 的单次 MCP Access Ticket、持久 peer
@@ -425,15 +417,8 @@ session-scoped 执行记录，只保留幂等 operation result 与脱敏 lifecyc
 授权仍只绑定冻结的 tool argument 与 authenticated policy context。Approval resolution 在
 decision 持久化后立即返回；脱离 HTTP request 的 Gateway work 让 MCP operation 从
 `approval_required` 经 `running` 进入独立的 execution 或 delivery 结果，同时仍受 operation
-cancel、Binding revoke、invocation deadline 与 Gateway shutdown 约束。加密 Bridge 测试已在建立好的 ISCP session
-中传输 MCP 请求和响应。生产 external onboarding 仍需真实 ISCP authority 实现已配置的
-PairingTicket endpoint、可部署 external Access Gateway 和真实 Relay 验证，因此
-现有 `agent.*.v1` Bridge 只临时保持可执行。LocalMind 使用新的 ISCP PairingTicket/Provisioning
-加入 SparkClaw Domain、随后兑换 SparkClaw MCP Access Ticket 并通过新链路后，必须删除其外部
-enrollment bundle flow、manifest entry、dispatch branch、fallback、config、test 和 guidance。
-JingSi 仍需要的共享 Bridge
-component 冻结保留，直到其共享 Web 客户端连接实现并通过验证；其中不得隐藏保留 LocalMind
-fallback。
+cancel、Binding revoke、invocation deadline 与 Gateway shutdown 约束。旧 `agent.*.v1` Bridge、其外部 enrollment bundle flow、局域网直连入口
+`POST /mcp` 和本地 ISCP 配对已在 2.5 删除，不保留隐藏 fallback。
 SparkClaw 主动访问 LocalMind workspace 的出站 MCP client 属于独立方向，保持不变。
 
 ## State 与 Artifact

@@ -110,11 +110,12 @@ availability window.
 The former workbench transport (the in-Gateway ISCP responder, its operation table
 and per-domain adapters) was retired on 2026-11-20; see the
 [workbench retirement migration](workbench-retirement-migration.md). The node
-issuer and its control forwarder are stopped. The legacy ISCP Bridge, the LAN-direct
-`POST /mcp` entry and local ISCP pairing still exist in source for LocalMind's MCP
-access and are removed in phase 2 of the
-[refactoring plan](architecture-refactor-plan.md). Records of the retired
-components are in the [archive](archive/index.md).
+issuer and its control forwarder are stopped. The legacy ISCP Bridge stack, the
+LAN-direct `POST /mcp` entry, local ISCP pairing (`/api/iscp-pairing/*`) and the
+`/api/pairing/*` bootstrap were removed in step 2.5 of the
+[refactoring plan](architecture-refactor-plan.md). Every transport now goes
+through the link layer, and devices and services join only through the console
+(D1, D7). Records of the retired components are in the [archive](archive/index.md).
 
 ## Product Boundary
 
@@ -471,33 +472,24 @@ is success. Task results enter the bounded untrusted observation and artifact
 path without claiming local sandbox execution. External-AI principals cannot
 select these routes. See [LocalMind Workflows](localmind-task-workflow-design.md).
 
-The current legacy reverse direction uses ISCP: an authenticated LocalMind peer
-can submit a structured mention through `agent.notification.deliver.v1`.
-Gateway validates the untrusted deep link and durably deduplicates the record by
-peer and idempotency key before acknowledging it. This passive path feeds an
-owner-scoped global WebChat inbox and SSE stream without creating conversation
-or Agent Runtime state. The older session/message request pair remains available
-to LocalMind only inside that legacy chain until target cutover; LocalMind access
-through both paths is then deleted. Shared request types still required by
-JingSi remain unchanged while its current Bridge path is retained. The JingSi
-LAN presentation port is removed; JingSi clients reach the Gateway through the
-[client link layer](client-link-layer-design.md). The former design is in the
-[archive](archive/jingsi-lan-connection-design.md).
+The legacy reverse direction, a LocalMind peer submitting a structured mention
+through the old Bridge's `agent.notification.deliver.v1`, was removed with the
+Bridge in 2.5. The owner-scoped passive notification inbox and its SSE stream
+remain, but nothing writes to them until a link-layer sender is designed. The
+JingSi LAN presentation port is removed; JingSi clients reach the Gateway through
+the [client link layer](client-link-layer-design.md). The former design is in
+the [archive](archive/jingsi-lan-connection-design.md).
 
 Telegram, Weixin, speech, Infinimesh Info, and LocalMind are optional adapters
 behind shared connector, delivery, transcription, search, or MCP contracts. See
 [External integrations](integrations.md).
 
-JingSi App and LocalMind currently connect through the separately deployed
-[ISCP Bridge](archive/iscp-bridge.md). The Bridge terminates ISCP transport and calls one
-loopback Gateway API; session state, execution, Policy, approvals, passive
-notifications, event cursors, and audit remain owned by Gateway. Bearer auth is
-required when Gateway auth is enabled; the default no-auth Gateway still accepts
-only loopback Bridge dispatch. LocalMind's use of this path is legacy and its
-bootstrap expects the external LocalMind controller to return the bundle used by
-SparkClaw's Bridge, which reverses the target LocalMind authority direction.
-The JingSi direct-LAN Web surface is removed; JingSi clients use the client link
-layer.
+JingSi App and LocalMind used to connect through the separately deployed
+[ISCP Bridge](archive/iscp-bridge.md); it was removed in 2.5. LocalMind now
+reaches MCP access as a console-joined `service` device over the link layer
+(below). JingSi App has no link entry (D9): its runtime code stays, and its
+entry will be designed on the link layer. The JingSi direct-LAN Web surface is
+removed; JingSi clients use the client link layer.
 
 ### Unified Third-Party Access (SparkClaw Surface Implemented)
 
@@ -513,8 +505,8 @@ and audit core.
 JingSi is out of scope because it is a WebChat mobile client rather than a
 third-party MCP caller. It receives no MCP enrollment, tool projection,
 third-party endpoint, or sender. Its former direct-LAN surface is removed, and
-JingSi clients use the client link layer. This project leaves the minimum
-current JingSi Bridge path unchanged until validation.
+JingSi clients use the client link layer. JingSi App has no inbound entry
+until one is designed on the link layer (D9).
 
 MCP protocol negotiation and capability listing remain in its dedicated
 adapter, but MCP business calls join the managed third-party chain. A
@@ -534,33 +526,28 @@ MCP also reuses provider-neutral third-party enable/suspend, endpoint visibility
 and provider-availability management; polling and other inapplicable connector
 internals remain adapter-specific.
 
-SparkClaw locally starts the ISCP pairing flow and presents the resulting
-one-time ISCP Pairing Ticket to the owner. The owner transfers it once to the
-external Access Gateway, which connects to ISCP and redeems it through standard
-PairingTicket/Provisioning to join the same ISCP Domain as SparkClaw. ISCP
-defines, signs, verifies, and consumes the ticket; verifies device proof; issues
-Trust Grants and Relay credentials; establishes encrypted sessions; rotates
-credentials; and enforces transport revocation. SparkClaw does not duplicate
-those protocol services. Once the authenticated ISCP session is ready,
-SparkClaw separately issues a short-lived, single-use MCP Access Ticket. The
-enrolled external device redeems it only through that session, and SparkClaw
+A third party joins through the SparkClaw console, not through SparkClaw
+itself. The owner issues a `service` access credential on the console; the
+service's machine runs `link-helper mcp-join` with it and becomes a device in the
+domain. Its MCP client then starts `link-helper mcp` as an ordinary local stdio
+MCP server, and each JSON-RPC message travels unchanged in one `mcp.dispatch`
+call over the LAN or the ISCP Relay, whichever is up (see the
+[link contract](link-contract.md)). The Gateway maps the authenticated link
+principal to the MCP peer identity and hands the message to the single MCP
+access entry. SparkClaw separately issues a short-lived, single-use MCP Access
+Ticket; the service redeems it once (`link-helper mcp-redeem`), and SparkClaw
 atomically consumes it to activate a durable conversation-scoped MCP Binding.
-Ordinary MCP use relies on the session identity plus the Binding and reuses
-neither ticket. The external device
-remains requester/source provenance while SparkClaw remains the Workflow
-executor. Both gateway roles connect outbound to the Relay, so ISCP opens no
-public inbound port. The owner may independently enable direct LAN MCP through
-the WebChat `18790` `/mcp` ingress; WebChat proxies that exact route to the
-Docker-internal Gateway, and the route is absent while the switch is off.
+Ordinary MCP use relies on the device identity plus the Binding and reuses
+neither credential. The external device remains requester/source provenance
+while SparkClaw remains the Workflow executor. The **Connect through ISCP** and
+**Allow LAN access** switches in Settings gate the Relay and LAN paths of `mcp.dispatch`;
+revoking the device on the console closes its connections at once.
 
 The full trust, conversation capability, invocation, LocalMind migration, and
 acceptance contract is in [Unified third-party ISCP MCP access](designs/unified-third-party-access-design.md).
-The owner-facing External MCP settings surface and configured authority adapter
-are implemented. The adapter makes one authenticated, bounded outbound request
-for `iscp.pairing_ticket.v2`; it never owns Trust Root signing material. Only
-the non-secret onboarding receipt survives in memory, file, or PostgreSQL. The
-signed ticket is returned once. MCP Access Tickets and conversation-scoped
-Bindings can be listed or revoked locally; they contain no Catalog grants.
+The owner-facing External MCP settings surface lists and revokes MCP Access
+Tickets and conversation-scoped Bindings; they contain no Catalog grants. Its
+former ISCP pairing section now only points to the console join path.
 
 The SparkClaw-owned local runtime is implemented: strict MCP `2025-06-18`,
 hash-only single-use MCP Access Tickets, durable peer Bindings with schema-v2
@@ -582,18 +569,9 @@ Gateway work advances the MCP operation from `approval_required` through
 `running` to a distinct execution or delivery outcome while remaining bound to
 operation cancellation, Binding revocation, the invocation deadline, and
 Gateway shutdown.
-Encrypted Bridge tests carry the MCP request and response through an established
-ISCP session. Production external onboarding is not active until the configured
-ISCP authority implementing the configured PairingTicket endpoint, a deployable external
-Access Gateway, and live Relay validation are completed. The current
-`agent.*.v1` Bridge therefore remains temporarily executable. Once LocalMind
-passes the new path after fresh
-ISCP PairingTicket/Provisioning into SparkClaw's Domain followed by SparkClaw
-MCP Access Ticket redemption, its external enrollment bundle flow, manifest
-entries, dispatch branches, fallbacks, configuration,
-tests, and guidance must be deleted. Shared Bridge components still required by
-JingSi remain frozen until its shared Web client connection is implemented and
-validated; they must not retain a hidden LocalMind fallback. The outbound
+The old `agent.*.v1` Bridge, its external enrollment bundle flow, the
+LAN-direct `POST /mcp` entry and local ISCP pairing were removed in 2.5; no
+hidden fallback remains. The outbound
 workspace-scoped SparkClaw-to-LocalMind MCP
 client is a separate direction and remains unchanged.
 

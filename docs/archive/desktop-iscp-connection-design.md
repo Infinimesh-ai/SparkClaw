@@ -122,7 +122,7 @@ The pinned reference Relay is a queue-drain receiver: every WebSocket authentica
 
 ### 3.2 Local test issuer and Relay lifetime
 
-Use the existing [SDK-backed issuer](../../services/gateway/internal/iscplocalissuer/issuer.go) with `trust.SignGrant`/`trust.VerifyGrant`, a dedicated test signing key, a random loopback management credential, fixed peers/permission/Relay, and a default thirty-minute grant. Its audit journal retains grant IDs and fingerprints rather than full credentials or business content. Files are mode `0600` inside mode `0700` directories outside the repository and application package.
+Use the existing SDK-backed issuer (`issuer.go`, since removed) with `trust.SignGrant`/`trust.VerifyGrant`, a dedicated test signing key, a random loopback management credential, fixed peers/permission/Relay, and a default thirty-minute grant. Its audit journal retains grant IDs and fingerprints rather than full credentials or business content. Files are mode `0600` inside mode `0700` directories outside the repository and application package.
 
 Relay access and session grants are separate: the reference Relay issues access for fifteen minutes and refresh for twenty-four hours; the peers validate the independently signed session grant. An expired access token may refresh while its enrollment and refresh remain valid. Local grants are renewed through the separately pinned local issuer, not a hosted service. Stopping the issuer or revoking renewal authorization prevents later issuance without invalidating a currently valid Grant before its own expiry. Gateway Client binding revocation separately cancels sessions and delivery.
 
@@ -132,7 +132,7 @@ See the pinned [Relay source](https://github.com/Infinimesh-ai/ISCP/blob/fa1d493
 
 ### 3.3 Automatic grant renewal
 
-The [grant lifecycle client](../../services/gateway/internal/iscpbridge/grant_lifecycle_client.go), [local issuer lifecycle](../../services/gateway/internal/iscplocalissuer/renewal.go), and endpoint worker (`grant_lifecycle.go`, since removed) implement device-owned renewal. SparkX, the Grant subject, sends the standard `POST /v2/relay/devices/auto-renew-grant` request to the pinned issuer using SDK device PoP and `Idempotency-Key`. The request carries device identity and `identity_proof`; it uses neither the Relay access token nor the issuer's management token. Only the configured subject can renew. The responder obtains the pair's current signed Grant through `POST /v1/grants/current`, also with device PoP and an idempotency key. Current is a supplementary local-issuer interface, not an existing reference Relay endpoint, and does not mint a Grant.
+The grant lifecycle client (`grant_lifecycle_client.go`, since removed), local issuer lifecycle (`renewal.go`, since removed), and endpoint worker (`grant_lifecycle.go`, since removed) implement device-owned renewal. SparkX, the Grant subject, sends the standard `POST /v2/relay/devices/auto-renew-grant` request to the pinned issuer using SDK device PoP and `Idempotency-Key`. The request carries device identity and `identity_proof`; it uses neither the Relay access token nor the issuer's management token. Only the configured subject can renew. The responder obtains the pair's current signed Grant through `POST /v1/grants/current`, also with device PoP and an idempotency key. Current is a supplementary local-issuer interface, not an existing reference Relay endpoint, and does not mint a Grant.
 
 Before these calls, `GET /v1/renewal-capability` must return an actual SDK `SignedDescriptor` (`iscp.signed_descriptor.v2`) containing a `TrustRootDescriptor` (`iscp.trust_root.descriptor.v2`). The client verifies its signature with the pinned issuer key, a descriptor lifetime of at most five minutes, and fixed Domain, issuer/key, Relay, subject/audience pair and `sparkclaw.workbench.v1` permission. Separate Grant continuity checks retain the confirmation key, prevent revocation-epoch rollback and reject TTL expansion. Signed metadata declares the renewal purpose, `grant_renewal=true`, and absolute `authorization_expires_at`; an ad hoc capability object or a wider scope is rejected.
 
@@ -159,7 +159,7 @@ The optional private helper setting is:
 | Area | Implementation |
 |---|---|
 | Desktop auth/profile | Explicit private ISCP profile, fixed initiator role, separate credential schema and public identity binding; first import exposes workbench scope only after identity/installation verification |
-| Local test issuer | [SDK-backed issuer](../../services/gateway/internal/iscplocalissuer/issuer.go) and [CLI](../../services/gateway/cmd/iscp-local-issuer/main.go); fixed pair, signed renewal capability, PoP/idempotent lifecycle, absolute authorization deadline and redacted issuance journal |
+| Local test issuer | SDK-backed issuer (`issuer.go`, since removed) and CLI (`main.go`, since removed); fixed pair, signed renewal capability, PoP/idempotent lifecycle, absolute authorization deadline and redacted issuance journal |
 | Desktop transport | Private helper pipes and fixed operation mapping (`iscp-transport.mjs`, since removed); deadlines, version/capability/identity validation, bounded calls, generation fencing, sleep/exit cleanup |
 | Go helper | Initiator executable (`main.go`, since removed) and encrypted endpoint (`endpoint.go`, since removed); fixed development/package path, SDK Hello/Ready, manifest, replay checks, liveness timeout and fresh-session reconnect |
 | Gateway responder | Authenticated operation adapter (`workbench_iscp.go`, since removed); pinned peer mapped to an active issued Client, deployment/Owner/installation checks, revocation cancellation, existing in-process service handlers |
@@ -288,7 +288,7 @@ npm run build:webchat
 npm run build:iscp-helper
 ```
 
-Copy [the input example](../../configs/iscp-local-lab.input.example.json) to an absolute private file outside the repository, set mode `0600`, and select deployment/Client IDs. The initial lab Owner is fixed to `owner`. The schema is:
+Copy the input example (`iscp-local-lab.input.example.json`, since removed) to an absolute private file outside the repository, set mode `0600`, and select deployment/Client IDs. The initial lab Owner is fixed to `owner`. The schema is:
 
 ```json
 {

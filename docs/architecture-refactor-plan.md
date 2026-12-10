@@ -158,11 +158,11 @@ Deleted as a result:
 - Issue, list, revoke and delete under `/api/clients`, and the client list in the host WebChat's Settings (D8).
 - The second Relay client outside `services/link/relay`.
 
-Done when `internal/gateway` imports no `iscp*` package and the repository has one Relay client and one pairing flow.
+Done when `internal/gateway` imports no `iscp*` package and the repository has one Relay client and one pairing flow. Reached in 2.5 (2026-12-10).
 
 Scope:
 
-- The host WebChat is the local management surface on the same machine as the Gateway and keeps loopback HTTP. It is not a device transport. Its own sign-in does not change. Checked for 2.7: it presents a bearer credential (`SPARKCLAW_API_TOKEN`, the provisioned Desktop Client or an already issued Client token) and never calls `/api/clients`; whether it depends on `/api/pairing/*` is checked before 2.5.
+- The host WebChat is the local management surface on the same machine as the Gateway and keeps loopback HTTP. It is not a device transport. Its own sign-in does not change. Checked for 2.7: it presents a bearer credential (`SPARKCLAW_API_TOKEN`, the provisioned Desktop Client or an already issued Client token) and never calls `/api/clients`. Checked for 2.5: it never calls `/api/pairing/*` either, and the pairing start already refused anything but loopback or a proxy header Nginx no longer sets. `gateway.pairing_required` stays as the switch that makes protected HTTP routes need a per-client credential; only the pairing bootstrap handling was removed.
 - Telegram, WeChat and APNs are protocol adapters for external platforms and are outside the link layer.
 - The Gateway's own calls to LocalMind's MCP service (outbound) stay on HTTP (D10). They are calls to an external service, not device access.
 
@@ -246,7 +246,7 @@ Items 0.1, 0.2 and 0.3 change externally visible behavior. Following the playboo
 | 2.6 | The ISCP pairing entry in Settings keeps its place and shows how to join through the console (D7). |
 | 2.7 | Delete `/api/clients` and the client list in the host WebChat's Settings (D8). First confirm that the host WebChat's own sign-in does not depend on it. |
 
-Item 2.5 runs only after 2.3 is verified.
+Item 2.5 was to run only after 2.3 is verified. On 2026-12-10 the owner decided not to wait for 2.3; 2.5 and 2.6 are implemented, and 2.3 remains to be verified on work2.
 
 ### Phase 3: single source of truth
 

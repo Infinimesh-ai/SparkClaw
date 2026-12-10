@@ -24,7 +24,7 @@ SparkClaw 将本地模型变成一个有边界、可审计的个人工作流系�
 
 已实现并验证：
 
-- Go Gateway API：健康检查、ready 检查、direct chat、sessions、messages、events、tools、approvals、memories、traces、artifacts、eval reports、feedback、client pairing、token auth 和 rate limiting。
+- Go Gateway API：健康检查、ready 检查、direct chat、sessions、messages、events、tools、approvals、memories、traces、artifacts、eval reports、feedback、逐客户端 token auth 和 rate limiting。
 - Agent Runtime：Catalog 派生语义图、对全部 eligible 候选做一次 Fast 直接意图决策、单叶子 Workflow 分发、grounded execution、repair 和 trace snapshot。
 - Local 与 Remote 统一使用 `sparkclaw-product-v1` 容量契约；Local 运行一个 `fast` chat 进程，加 guard、Qwen3-ASR 与 OvisOCR2，逻辑 Deep 路由到同一个 Fast endpoint。本地 262K 物理模型资格验证仍是后续工作。
 - ToolHub：为文件、memory、browser access、sandbox shell、code patch、notification 和 approval 提供 JSON Schema 校验工具。
@@ -80,8 +80,8 @@ guard、ASR 和 OCR，再构建并启动 PostgreSQL、Sandbox Runner、Gotenberg
 Gateway 与 WebChat；后续运行复用模型缓存。
 
 本机打开 [http://127.0.0.1:18790](http://127.0.0.1:18790)；同一局域网的其他设备
-使用 `http://<主机局域网-IP>:18790`。首次自配对必须从 SparkClaw 宿主完成；局域网浏览器
-需要使用已预先提供的 Gateway client token。
+使用 `http://<主机局域网-IP>:18790`。已安装的桌面端使用安装时预置的 client 登录；局域网浏览器
+需要使用已预先提供的 Gateway client token。设备和服务经 SparkClaw 控制台加入，没有本地配对。
 
 运行健康检查和 golden eval：
 

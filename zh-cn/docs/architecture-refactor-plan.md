@@ -158,11 +158,11 @@ LocalMind 调用 SparkClaw 的 MCP 接入（6.1.1 为细节）：
 - `/api/clients` 的签发、列表、吊销和删除，以及主机 WebChat 设置页的客户端列表（D8）。
 - `services/link/relay` 之外的第二个 Relay 客户端。
 
-完成标准：`internal/gateway` 不导入任何 `iscp*` 包；仓库里只有一个 Relay 客户端和一套配对流程。
+完成标准：`internal/gateway` 不导入任何 `iscp*` 包；仓库里只有一个 Relay 客户端和一套配对流程。已在 2.5 达成（2026-12-10）。
 
 范围说明：
 
-- 主机 WebChat 是与 Gateway 同机的本地管理界面，继续用回环 HTTP。它不是设备传输。它自己的登录方式不变。2.7 已核实：它出示 bearer 凭据（`SPARKCLAW_API_TOKEN`、预置 Desktop Client 或已签发的 Client token），不调用 `/api/clients`；是否依赖 `/api/pairing/*` 在 2.5 前确认。
+- 主机 WebChat 是与 Gateway 同机的本地管理界面，继续用回环 HTTP。它不是设备传输。它自己的登录方式不变。2.7 已核实：它出示 bearer 凭据（`SPARKCLAW_API_TOKEN`、预置 Desktop Client 或已签发的 Client token），不调用 `/api/clients`。2.5 已核实：它也不调用 `/api/pairing/*`，且配对发起原本就只接受回环请求或 Nginx 已不再设置的代理头。`gateway.pairing_required` 保留，作为让受保护 HTTP 路由要求逐客户端凭据的开关；只删除了配对引导的处理。
 - Telegram、微信、APNs 是外部平台的协议适配，不属于 link 层。
 - Gateway 主动调用 LocalMind 的 MCP 服务（出站）保持 HTTP（D10）。它是对外部服务的调用，不是设备接入。
 
@@ -246,7 +246,7 @@ LocalMind 调用 SparkClaw 的 MCP 接入（6.1.1 为细节）：
 | 2.6 | 设置页的 ISCP 配对入口保留位置，改为给出官网加入的指引（D7）。 |
 | 2.7 | 删除 `/api/clients` 和主机 WebChat 设置页的客户端列表（D8）。先确认主机 WebChat 自己的登录不依赖它。 |
 
-2.5 必须在 2.3 验证通过之后执行。
+2.5 原定在 2.3 验证通过之后执行。2026-12-10 项目负责人决定不等 2.3；2.5 与 2.6 已实现，2.3 仍待在 work2 上验证。
 
 ### 阶段 3：单一事实来源
 

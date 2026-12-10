@@ -122,7 +122,7 @@ reference Relay 提供签名 Relay descriptor，但没有 Trust Root discovery �
 
 ### 3.2 本地签发服务与 Relay 生命周期
 
-使用既有 [SDK 签发服务](../../../services/gateway/internal/iscplocalissuer/issuer.go) 的 `trust.SignGrant`／`trust.VerifyGrant`，独立测试签名密钥、随机 loopback 管理凭据、固定设备／permission／Relay，默认 Grant 三十分钟。审计日志只保留 Grant ID 和指纹，不记录完整凭据或业务内容。仓库及应用包外的目录为 `0700`，文件为 `0600`。
+使用既有 SDK 签发服务（`issuer.go`，已删除） 的 `trust.SignGrant`／`trust.VerifyGrant`，独立测试签名密钥、随机 loopback 管理凭据、固定设备／permission／Relay，默认 Grant 三十分钟。审计日志只保留 Grant ID 和指纹，不记录完整凭据或业务内容。仓库及应用包外的目录为 `0700`，文件为 `0600`。
 
 Relay access 与会话 Grant 独立：reference Relay 签发十五分钟 access 和二十四小时 refresh，双方另行验证本地签名的会话 Grant。enrollment 和 refresh 有效时，过期 access 可刷新。本地 Grant 通过独立钉住的本地 issuer 续签，不请求托管服务。停止 issuer 或撤销续签授权会阻止后续签发，已有有效 Grant 仍到自己的有效期才失效；Gateway Client binding 撤销则另行取消会话和交付。
 
@@ -132,7 +132,7 @@ Relay access 与会话 Grant 独立：reference Relay 签发十五分钟 access 
 
 ### 3.3 自动 Grant 续签
 
-[Grant lifecycle client](../../../services/gateway/internal/iscpbridge/grant_lifecycle_client.go)、[本地 issuer lifecycle](../../../services/gateway/internal/iscplocalissuer/renewal.go)和 Endpoint worker（`grant_lifecycle.go`，已删除）实现设备自行续签。Grant subject SparkX 使用 SDK device PoP 与 `Idempotency-Key`，向钉住的 issuer 调用标准 `POST /v2/relay/devices/auto-renew-grant`。请求携带设备 identity 与 `identity_proof`，不使用 Relay access token 或 issuer 管理 token；只有固定 subject 可续签。Responder 同样用设备 PoP 和幂等键调用 `POST /v1/grants/current` 获取该 pair 的当前签名 Grant。Current 是本地 issuer 补充接口，不是 reference Relay 已有接口，也不签发新 Grant。
+Grant lifecycle client（`grant_lifecycle_client.go`，已删除）、本地 issuer lifecycle（`renewal.go`，已删除）和 Endpoint worker（`grant_lifecycle.go`，已删除）实现设备自行续签。Grant subject SparkX 使用 SDK device PoP 与 `Idempotency-Key`，向钉住的 issuer 调用标准 `POST /v2/relay/devices/auto-renew-grant`。请求携带设备 identity 与 `identity_proof`，不使用 Relay access token 或 issuer 管理 token；只有固定 subject 可续签。Responder 同样用设备 PoP 和幂等键调用 `POST /v1/grants/current` 获取该 pair 的当前签名 Grant。Current 是本地 issuer 补充接口，不是 reference Relay 已有接口，也不签发新 Grant。
 
 调用前，`GET /v1/renewal-capability` 必须返回真实 SDK `SignedDescriptor`（`iscp.signed_descriptor.v2`），内部是 `TrustRootDescriptor`（`iscp.trust_root.descriptor.v2`）。客户端使用钉住的 issuer 公钥验证签名、最长五分钟的 descriptor 有效期，以及固定 Domain、issuer／key、Relay、subject／audience pair 和 `sparkclaw.workbench.v1` permission。独立的 Grant 连续性检查固定 confirmation key、禁止 revocation epoch 回退，并拒绝扩大 TTL。签名 metadata 明确续签 purpose、`grant_renewal=true` 和绝对 `authorization_expires_at`；自定义 capability 对象或扩大的范围会被拒绝。
 
@@ -159,7 +159,7 @@ Relay access 与会话 Grant 独立：reference Relay 签发十五分钟 access 
 | 位置 | 实现 |
 |---|---|
 | 桌面认证与 profile | 显式私有 ISCP 配置、固定 initiator、独立凭据 schema 和公开身份绑定；首次导入仅在 identity／installation 验证通过后公开工作台 scope |
-| 本地测试签发服务 | [SDK 签发器](../../../services/gateway/internal/iscplocalissuer/issuer.go)和 [CLI](../../../services/gateway/cmd/iscp-local-issuer/main.go)；固定 pair、签名续签 capability、PoP／幂等 lifecycle、绝对授权截止及脱敏签发 journal |
+| 本地测试签发服务 | SDK 签发器（`issuer.go`，已删除）和 CLI（`main.go`，已删除）；固定 pair、签名续签 capability、PoP／幂等 lifecycle、绝对授权截止及脱敏签发 journal |
 | 桌面 transport | 私有 helper 管道与固定操作映射（`iscp-transport.mjs`，已删除）；期限、版本／能力／身份校验、有界调用、generation 隔离、休眠／退出清理 |
 | Go helper | Initiator 入口（`main.go`，已删除）和加密 endpoint（`endpoint.go`，已删除）；固定开发／安装包路径、SDK Hello／Ready、manifest、重放校验、存活超时与新会话重连 |
 | Gateway responder | 认证操作适配器（`workbench_iscp.go`，已删除）；固定 peer 映射到有效已签发 Client，校验 deployment／Owner／installation，撤销时取消会话，调用现有进程内业务 handler |
@@ -288,7 +288,7 @@ npm run build:webchat
 npm run build:iscp-helper
 ```
 
-将[输入示例](../../../configs/iscp-local-lab.input.example.json)复制到仓库外的绝对路径私有文件，权限设为 `0600`，选择 deployment／Client ID。初始 lab Owner 固定为 `owner`。schema 如下：
+将输入示例（`iscp-local-lab.input.example.json`，已删除）复制到仓库外的绝对路径私有文件，权限设为 `0600`，选择 deployment／Client ID。初始 lab Owner 固定为 `owner`。schema 如下：
 
 ```json
 {

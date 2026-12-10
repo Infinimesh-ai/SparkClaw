@@ -5,6 +5,12 @@
 > 状态：SparkClaw 自身负责的本地 Runtime、owner 管理面、Binding schema、conversation tool 与
 > MCP result provider 已在当前工作树实现。生产 ISCP authority 接入、可部署 external Access
 > Gateway、真实 Relay 验证、LocalMind 切换和旧链路删除仍属于上线工作。
+>
+> 2026-12-10 更新：本文描述的传输方式已被取代。本地 ISCP 配对（由 SparkClaw 签发 ISCP
+> Pairing Ticket）、Bridge MCP dispatch 和局域网直连 `POST /mcp` 已在
+> [整体架构重构方案](../architecture-refactor-plan.md) 2.5 步删除。服务现在经 SparkClaw 控制台以
+> `service` 设备加入，并通过 `mcp.dispatch` 发送 MCP（见[连接层契约](../link-contract.md)）。
+> MCP Access Ticket、Binding、conversation tool 和 result provider 不变。
 
 ## 决策
 

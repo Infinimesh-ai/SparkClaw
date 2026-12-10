@@ -301,55 +301,28 @@ attestation, and license proof environment variables are not accepted. The key
 must embed the configured license ID and must never appear in public config,
 logs, traces, or artifacts.
 
-## ISCP Bridge
+## Inbound MCP Over The Link Layer
 
-The optional ISCP Bridge is the current legacy inbound process between JingSi App and the
-loopback Gateway. It uses the ISCP v0.1.0 Core SDK for device identity, Trust
-Grants, Session Hello/Ready, proof of possession, and SecureEnvelope. The Bridge
-maps encrypted `agent.*.v1` requests to one loopback Gateway endpoint. Gateway
-remains authoritative for sessions, runs, policy, approvals, events, the passive
-notification inbox, and audit. The endpoint uses bearer authentication when
-Gateway auth is enabled and explicitly supports token-free loopback dispatch
-when it is disabled.
+External MCP clients such as LocalMind reach SparkClaw only through the
+[client link layer](client-link-layer-design.md). The service joins the domain
+through the SparkClaw console as a `service` device, starts `link-helper mcp` as
+an ordinary local stdio MCP server, and each JSON-RPC message travels unchanged
+in one `mcp.dispatch` call (see the [link contract](link-contract.md)). Behind
+the default-off generic `mcp` connector, SparkClaw keeps its own MCP runtime:
+strict MCP `2025-06-18`, hash-only single-use MCP Access Ticket redemption
+bound to the device identity, durable schema-v2 conversation Binding and
+operation recovery, the single `sparkclaw.conversation.send` business tool,
+ordinary message routing, bounded workspace filename resolution and shared
+Delivery. Setup steps are in [Deployment](deployment.md#external-mcp-connections).
 
-The Bridge never accepts an ITES token and never exposes an unauthenticated LAN
-listener. Its production identity key lives in the operating-system keyring,
-Relay credentials rotate independently, and unsupported Gateway capabilities
-are absent from the manifest. `agent.notification.deliver.v1` stores LocalMind
-document/comment mentions without starting Agent Runtime; the existing
-conversation delivery remains only as a temporary legacy fallback before target
-cutover. Gateway exposes the owner-scoped inbox through list/read APIs and a
-global authenticated SSE stream. See [ISCP Bridge](archive/iscp-bridge.md) for
-enrollment, the versioned schema, current LocalMind DeviceProof/Trust Grant
-renewal limits, App CI mock, and GB10 operation.
-
-LocalMind's external-controller enrollment direction is not retained by the
-target design. LocalMind's Access Gateway instead joins SparkClaw's ISCP Domain
-using a one-time ISCP Pairing Ticket presented locally by SparkClaw. LocalMind
-connects to ISCP and redeems it through standard Provisioning. ISCP owns the
-ticket and protocol admission, Trust Grants, Relay credentials, secure sessions,
-rotation, and transport revocation. Once that authenticated channel is ready,
-SparkClaw issues a separate single-use MCP Access Ticket; LocalMind redeems it
-through ISCP to activate the local owner-approved conversation-scoped MCP
-Binding. Neither
-ticket is reused during ordinary MCP calls. After LocalMind is newly enrolled and
-validated through the generic ISCP MCP gateway, its Bridge manifest entries, grants,
-dispatch branches, passive/conversation fallbacks, configuration, and tests are
-deleted. Shared Bridge components still required by JingSi remain frozen; JingSi
-does not join MCP and will receive a separate binding design later. The LocalMind
-Workspace MCP section above is the opposite, outbound direction and remains
-supported.
-
-The SparkClaw-owned inbound MCP phase is now implemented behind the
-default-off generic `mcp` connector: strict MCP `2025-06-18`, hash-only
-single-use MCP Access Ticket redemption over authenticated ISCP identity,
-durable schema-v2 conversation Binding and operation recovery, the single
-`sparkclaw.conversation.send` business tool, ordinary message routing, bounded
-workspace filename resolution, shared Delivery, and encrypted Bridge
-request/response dispatch. This is not yet a
-production LocalMind connection: standard ISCP PairingTicket/Provisioning
-integration, a deployable external Access Gateway, and live Relay validation
-remain required before cutover and legacy deletion.
+The former inbound paths, the separate ISCP Bridge process with its
+`agent.*.v1` dispatch, local ISCP pairing and the LAN-direct `POST /mcp` entry,
+were removed in step 2.5 of the [refactoring plan](architecture-refactor-plan.md);
+the record is in the [archive](archive/iscp-bridge.md). With the Bridge went
+`agent.notification.deliver.v1`, the only writer of the passive notification
+inbox: the inbox APIs and SSE stream remain, empty, until a link-layer sender
+is designed. JingSi App has no link entry yet (D9). The LocalMind Workspace MCP
+section above is the opposite, outbound direction and remains supported.
 
 ## MCP And Happy
 

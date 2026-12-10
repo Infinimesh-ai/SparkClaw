@@ -204,8 +204,10 @@ already issued earlier. Existing Client tokens stay valid until revoked; a
 link device is revoked when it is removed on the console. Never copy the
 preprovisioned Desktop Token to another device. Existing browser storage is
 namespaced by service origin and deployment. Gateway client tokens, MCP Access
-Tickets, ISCP pairing tickets, and the Browser Controller credential remain
-separate authorities.
+Tickets, and the Browser Controller credential remain separate authorities.
+There is no local pairing flow: `/api/pairing/*` and `/api/iscp-pairing/*` were
+removed (D7), and `gateway.pairing_required` now only means that protected HTTP
+routes need a per-client credential.
 
 ### Local management files
 
@@ -483,78 +485,51 @@ to the loopback-only Gateway. Set `SPARKCLAW_API_TOKEN` and
 
 ## External MCP Connections
 
-The owner-facing External MCP surface is installed but disabled by default. It
-becomes ready only when SparkClaw can ask the actual ISCP Domain authority for
-a standard `iscp.pairing_ticket.v2` object:
+The owner-facing External MCP surface is installed but disabled by default.
+External MCP clients such as LocalMind reach it only through the link layer, as
+a `service` device that joined through the SparkClaw console (D1, D7):
 
-```dotenv
-SPARKCLAW_ISCP_PAIRING_ENABLED=true
-SPARKCLAW_ISCP_DOMAIN_ID=<sparkclaw-domain-id>
-SPARKCLAW_ISCP_AUTHORITY_URL=https://authority.example/v1/pairing-tickets
-SPARKCLAW_ISCP_AUTHORITY_TOKEN_ENV=SPARKCLAW_ISCP_AUTHORITY_TOKEN
-SPARKCLAW_ISCP_AUTHORITY_TOKEN=<authority-client-token>
-```
+1. In WebChat **Settings → External MCP**, enable the MCP connector and at least
+   one path: **Connect through ISCP** for the ISCP Relay, **Allow LAN access**
+   for the LAN. Each switch gates `mcp.dispatch` calls arriving on its path.
+2. On the console, issue a `service` access credential.
+3. On the service's machine, join the domain and bind the device:
 
-Use `SPARKCLAW_ISCP_AUTHORITY_TOKEN_FILE` instead of `TOKEN_ENV` when the secret
-is mounted as a mode-`0600` file. Configure exactly one token source. The
-authority URL must be HTTPS except for loopback/private development services,
-and requests are bounded to 15 seconds and 64 KiB by default.
+   ```bash
+   link-helper -state <dir> -name <service-name> mcp-join   # access credential on stdin
+   link-helper -state <dir> mcp-redeem                      # MCP Access Ticket on stdin
+   ```
 
-This is a SparkClaw authority-adapter contract, not an HTTP endpoint currently
-defined by ISCP v0.1.0. SparkClaw sends an authenticated `POST` with type
-`sparkclaw.iscp_pairing.request.v1`, a stable `request_ref`, the configured
-`domain_id`, `max_uses: 1`, and `ttl_seconds`. The authority response contains
-only `authority_ref` and a signed standard `ticket` object. The authority still
-owns signing, consumption, Device Proof, Provisioning, Trust Grants, and Relay
-credentials; SparkClaw neither stores the signed ticket nor exposes a claim
-endpoint.
+   Issue the MCP Access Ticket in the same Settings section. It is valid for 24
+   hours and single-use; redeeming it activates a durable conversation-scoped
+   MCP Binding.
+4. Configure the MCP client to start `link-helper -state <dir> mcp` as a local
+   stdio MCP server. Each JSON-RPC message goes out unchanged in one
+   `mcp.dispatch` call over the LAN or the Relay, whichever is up.
 
-After configuration, enable the generic MCP connector and **Connect through
-ISCP** in WebChat Settings. Issue and transfer the copy-once ISCP Pairing Ticket,
-complete enrollment in the external Access Gateway, then issue the separate MCP
-Access Ticket with the fixed conversation scope. Disabling the ISCP switch
-immediately rejects MCP Bridge ingress without deleting existing onboarding,
-ticket, or binding records. A real authority implementation, external Access
-Gateway, and live Relay path are still required for production end-to-end
-access.
+Tickets are issued for `mcp_access.local_domain_id`
+(`SPARKCLAW_MCP_LOCAL_DOMAIN_ID`, `sparkclaw-local` by default). Revoking the
+device on the console closes its connections at once; revoking its Binding in
+Settings refuses its calls at once. MCP calls do not use `SPARKCLAW_API_TOKEN`.
+The operation contract is in the [link contract](link-contract.md).
 
-### Direct LAN MCP
+The former ways in, a local ISCP pairing flow against a configured authority
+(`SPARKCLAW_ISCP_*`), the LAN-direct `POST /mcp` entry on WebChat `18790` and
+the separate ISCP Bridge process, were removed in step 2.5 of the
+[refactoring plan](architecture-refactor-plan.md). When upgrading a deployment
+that used them:
 
-Direct MCP uses the existing WebChat ingress instead of publishing Gateway or
-adding a separate port. Enable **Allow LAN access** in WebChat Settings, then
-connect to:
+- stop and disable any `sparkclaw-iscp-bridge` or `iscp-local-issuer` process or
+  container; the Gateway image no longer ships the `iscp-bridge` binary;
+- leftover `SPARKCLAW_ISCP_*` and `SPARKCLAW_WEBCHAT_PROXY_TOKEN` keys in a
+  private env file are still accepted and ignored; remove them when convenient;
+- existing LAN-direct or Bridge MCP Bindings cannot be used any more: join the
+  service through the console and redeem a new MCP Access Ticket;
+- PostgreSQL migrations 0030 and 0031 drop the `iscp_onboardings` and
+  `pairing_codes` tables. Clients created by earlier pairings stay valid.
 
-```text
-URL: http://<sparkclaw-lan-ip>:18790/mcp
-Initial Authorization: Bearer <SPARKCLAW_MCP_ACCESS_TICKET>
-MCP-Protocol-Version: 2025-06-18
-```
-
-WebChat always listens on `18790`, but Nginx forwards only the exact `/mcp`
-route to the internal Gateway. The switch is an application authorization gate:
-when it is off, `/mcp` returns 404. Gateway `18789` has no host port publication.
-When no ISCP Domain is configured, direct access uses
-`SPARKCLAW_MCP_LOCAL_DOMAIN_ID` (`sparkclaw-local` by default); a configured
-ISCP Domain takes precedence so both transports share one access-ticket domain.
-
-MCP Access Tickets are valid for 24 hours and remain single-use. The first
-`initialize` consumes the ticket and returns `Mcp-Session-Id`; the client keeps
-that header for `notifications/initialized`, `tools/list`, and `tools/call`.
-The session ID is a bearer credential and must not be logged or persisted in
-source code; SparkClaw stores only its SHA-256-derived identity. Direct LAN MCP
-uses plain HTTP and provides no ISCP encryption, Device Proof, Relay, or Trust
-Grant. Limit it to a trusted LAN and revoke unused MCP Bindings. MCP calls use
-the independent MCP Access Ticket and do not require `SPARKCLAW_API_TOKEN`;
-that setting, when used, protects the separate owner WebChat/Gateway API.
-
-`/mcp` validates the browser `Origin` header as a DNS-rebinding defense.
-Requests without an `Origin` header (curl, native MCP clients such as
-LocalMind) are unaffected. When the header is present it must name a loopback
-origin, the gateway's own bind-address origin, or an entry in
-`mcp_access.allowed_origins` (also settable as a comma-separated
-`SPARKCLAW_MCP_ALLOWED_ORIGINS`); anything else receives 403. The list is
-empty by default — add exact origins such as `https://panel.example.com` only
-for a trusted browser-based MCP client served from another origin.
+JingSi App has no link entry yet (D9). Records of the removed components are in
+the [archive](archive/iscp-bridge.md).
 
 ## LocalMind MCP
 
@@ -580,28 +555,6 @@ with `host.docker.internal`. A LocalMind service attached to
 HTTPS; private or container HTTP additionally requires
 `allow_private_http: true`. The endpoint path must remain exactly
 `/api/workspaces/<workspace-id>/mcp`.
-
-## ISCP Bridge Process
-
-The JingSi App integration runs as a separate host process so it can use the GB10
-operating-system keyring and reach only the loopback Gateway. Enable Gateway token
-auth, provision the identity and Cloud-issued enrollment bundle, then run:
-
-```bash
-cd services/gateway
-mkdir -p ../../bin
-go build -o ../../bin/sparkclaw-iscp-bridge ./cmd/iscp-bridge
-../../bin/sparkclaw-iscp-bridge run -config ../../configs/iscp-bridge.example.json
-```
-
-The same Gateway bearer value, or a dedicated paired-client token, must be stored
-in the Bridge `gateway.token` file with mode `0600`. The enrollment bundle is also
-`0600`; the production Ed25519 identity key stays in the system keyring. Install
-the binary under a service manager with restart-on-failure, but do not restart on
-an explicit device-revocation error until a new enrollment bundle is installed.
-
-See [ISCP Bridge](archive/iscp-bridge.md) for enrollment, schema, credential rotation,
-mock mode, and the exact security boundary.
 
 ## State Backends
 
@@ -1127,11 +1080,12 @@ For filesystem state, stop Gateway before copying state files if possible.
 
 ## Secure Defaults
 
-- Keep **Allow LAN access** off unless a direct MCP client needs it. Gateway is
-  private to the Docker network in the shipped Compose topology.
+- Keep **Allow LAN access** off unless a service device needs MCP over the LAN.
+  Gateway is private to the Docker network in the shipped Compose topology.
 - Restrict WebChat `18790` to an owner-trusted LAN. Per-client Gateway tokens
-  authenticate the owner API, and MCP Access Tickets separately protect
-  `/mcp`. No workbench pairing listener is published.
+  authenticate the owner API. MCP access is reachable only through the link
+  layer, by a console-joined `service` device bound with an MCP Access Ticket.
+  No workbench pairing listener is published.
 - Keep dangerous and reversible tools approval-gated.
 - Keep shell execution sandboxed and network-disabled.
 - Treat browser/email/file observations as untrusted.

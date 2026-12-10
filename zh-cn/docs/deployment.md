@@ -160,8 +160,9 @@ launcher 配置。产品不再监听 `18795`，普通工作台也不再使用 pa
 主机 WebChat 使用 Gateway bearer 凭据登录：已配置的 `SPARKCLAW_API_TOKEN`、预置 Desktop
 Client token，或此前已签发的 Client token。已有 Client token 在撤销前继续有效；链路设备在控制台
 被移除时撤销。不能复制预置 Desktop Token 到其他设备。现有浏览器存储按 service origin 和
-deployment 隔离。Gateway client token、MCP Access Ticket、ISCP pairing ticket 与 Browser
-Controller credential 仍是彼此独立的 authority。
+deployment 隔离。Gateway client token、MCP Access Ticket 与 Browser Controller credential
+仍是彼此独立的 authority。不再有本地配对流程：`/api/pairing/*` 和 `/api/iscp-pairing/*`
+已删除（D7），`gateway.pairing_required` 现在只表示受保护的 HTTP 路由需要逐客户端凭据。
 
 ### 本机管理文件
 
@@ -393,65 +394,43 @@ loopback 的 Gateway。受保护的宿主进程运行态应把 `SPARKCLAW_API_TO
 
 ## 外部 MCP 连接
 
-Owner-facing External MCP 表面已安装但默认关闭。只有 SparkClaw 可以向真实 ISCP Domain
-authority 请求标准 `iscp.pairing_ticket.v2` 对象时才会 ready：
+Owner-facing External MCP 表面已安装但默认关闭。LocalMind 等外部 MCP client 只能经三端
+连接层访问它，身份是经 SparkClaw 控制台加入的 `service` 设备（D1、D7）：
 
-```dotenv
-SPARKCLAW_ISCP_PAIRING_ENABLED=true
-SPARKCLAW_ISCP_DOMAIN_ID=<sparkclaw-domain-id>
-SPARKCLAW_ISCP_AUTHORITY_URL=https://authority.example/v1/pairing-tickets
-SPARKCLAW_ISCP_AUTHORITY_TOKEN_ENV=SPARKCLAW_ISCP_AUTHORITY_TOKEN
-SPARKCLAW_ISCP_AUTHORITY_TOKEN=<authority-client-token>
-```
+1. 在 WebChat **设置 → 外部 MCP** 中开启 MCP connector，并至少开启一条路径：
+   “通过 ISCP 连接”对应 ISCP Relay，“允许局域网访问”对应局域网。每个开关控制从对应路径
+   到达的 `mcp.dispatch` 调用。
+2. 在控制台签发 `service` 接入凭证。
+3. 在服务所在机器上加入 domain 并绑定设备：
 
-若 secret 以 mode `0600` 文件挂载，则用 `SPARKCLAW_ISCP_AUTHORITY_TOKEN_FILE` 替代
-`TOKEN_ENV`。必须且只能配置一种 token 来源。authority URL 除 loopback/private 开发服务外
-必须为 HTTPS；默认请求边界为 15 秒和 64 KiB。
+   ```bash
+   link-helper -state <dir> -name <service-name> mcp-join   # 接入凭证从 stdin 读入
+   link-helper -state <dir> mcp-redeem                      # MCP Access Ticket 从 stdin 读入
+   ```
 
-这是 SparkClaw authority adapter contract，不是 ISCP v0.1.0 当前定义的 HTTP endpoint。
-SparkClaw 发送带认证的 `POST`，包含 `sparkclaw.iscp_pairing.request.v1` type、稳定
-`request_ref`、配置的 `domain_id`、`max_uses: 1` 和 `ttl_seconds`。authority 响应只包含
-`authority_ref` 与签名标准 `ticket` 对象。签名、消费、Device Proof、Provisioning、Trust
-Grant 和 Relay credential 仍由 authority 负责；SparkClaw 不存储签名 ticket，也不暴露 claim
-endpoint。
+   MCP Access Ticket 在同一设置区块签发，有效期 24 小时且只能使用一次；兑换后激活持久的
+   conversation-scoped MCP Binding。
+4. 让 MCP client 把 `link-helper -state <dir> mcp` 当作本地 stdio MCP server 启动。每条
+   JSON-RPC 消息原样放在一次 `mcp.dispatch` 调用中，经局域网或 Relay（哪条可用走哪条）发送。
 
-配置完成后，在 WebChat 设置中开启通用 MCP connector 与“通过 ISCP 连接”，签发并传递
-单次展示的 ISCP Pairing Ticket，让 external Access Gateway 完成 enrollment，然后按固定
-conversation scope 签发独立 MCP Access Ticket。关闭 ISCP 开关会立即拒绝 MCP Bridge ingress，
-但不会删除已有 onboarding、ticket 或 binding record。生产端到端访问仍需要真实 authority
-实现、external Access Gateway 和 Relay 实机链路。
+ticket 按 `mcp_access.local_domain_id`（`SPARKCLAW_MCP_LOCAL_DOMAIN_ID`，默认
+`sparkclaw-local`）签发。在控制台撤销设备会立即关闭其连接；在设置中撤销其 Binding 会立即
+拒绝其调用。MCP 调用不使用 `SPARKCLAW_API_TOKEN`。操作契约见[连接层契约](link-contract.md)。
 
-### 局域网直连 MCP
+原有入口——针对已配置 authority 的本地 ISCP 配对流程（`SPARKCLAW_ISCP_*`）、WebChat `18790`
+上的局域网直连 `POST /mcp`、以及独立的 ISCP Bridge 进程——已在
+[整体架构重构方案](architecture-refactor-plan.md) 2.5 步删除。升级曾使用它们的部署时：
 
-直连 MCP 复用现有 WebChat 入口，不发布 Gateway，也不增加单独端口。在 WebChat 设置中开启
-“允许局域网访问”，然后连接：
+- 停止并禁用所有 `sparkclaw-iscp-bridge` 或 `iscp-local-issuer` 进程或容器；Gateway 镜像不再
+  包含 `iscp-bridge` 二进制；
+- 私有 env 文件中残留的 `SPARKCLAW_ISCP_*` 和 `SPARKCLAW_WEBCHAT_PROXY_TOKEN` 仍被接受并忽略，
+  方便时删除；
+- 已有的局域网直连或 Bridge MCP Binding 不能再使用：经控制台加入服务并兑换新的
+  MCP Access Ticket；
+- PostgreSQL 迁移 0030 与 0031 删除 `iscp_onboardings` 和 `pairing_codes` 表。此前配对创建的
+  Client 仍然有效。
 
-```text
-URL: http://<sparkclaw-lan-ip>:18790/mcp
-Initial Authorization: Bearer <SPARKCLAW_MCP_ACCESS_TICKET>
-MCP-Protocol-Version: 2025-06-18
-```
-
-WebChat 始终监听 `18790`，但 Nginx 只把精确的 `/mcp` 路由代理到内部 Gateway。该开关是
-应用授权门：关闭时 `/mcp` 返回 404。Gateway `18789` 没有 host port 映射。未配置 ISCP
-Domain 时，直连使用 `SPARKCLAW_MCP_LOCAL_DOMAIN_ID`，默认值为
-`sparkclaw-local`；已配置的 ISCP Domain 优先，因此两种 transport 共用同一个 access-ticket
-domain。
-
-MCP Access Ticket 有效期为 24 小时且只能使用一次。首次 `initialize` 会消费 ticket 并返回
-`Mcp-Session-Id`；client 应在 `notifications/initialized`、`tools/list` 与 `tools/call` 中继续
-携带该 header。session ID 是 bearer credential，不得写入日志或源码；SparkClaw 只存储其
-SHA-256 派生身份。局域网直连使用明文 HTTP，不提供 ISCP encryption、Device Proof、Relay
-或 Trust Grant。必须限制在可信局域网内，并撤销不再使用的 MCP Binding。MCP 调用使用独立
-MCP Access Ticket，不需要 `SPARKCLAW_API_TOKEN`；后者启用时保护的是另一条 owner
-WebChat/Gateway API。
-
-`/mcp` 会校验浏览器 `Origin` header，作为 DNS-rebinding 防御。不携带 `Origin` 的请求
-（curl、LocalMind 等原生 MCP client）不受影响。携带该 header 时，其值必须是 loopback
-origin、Gateway 自身 bind 地址对应的 origin，或 `mcp_access.allowed_origins` 中的条目
-（也可通过逗号分隔的 `SPARKCLAW_MCP_ALLOWED_ORIGINS` 设置）；否则返回 403。该列表默认为
-空——仅当存在部署在其他 origin 的可信浏览器 MCP client 时，才加入形如
-`https://panel.example.com` 的精确 origin。
+JingSi App 暂无连接层入口（D9）。已删除组件的记录见[归档](archive/iscp-bridge.md)。
 
 ## LocalMind MCP
 
@@ -472,26 +451,6 @@ server identity 与精确三工具 task contract，之后按配置间隔重复�
 service name。公网 endpoint 必须使用 HTTPS；private/container HTTP 还必须设置
 `allow_private_http: true`。endpoint path 必须严格保持为
 `/api/workspaces/<workspace-id>/mcp`。
-
-## ISCP Bridge 进程
-
-JingSi App 集成以独立 host 进程运行，从而使用 GB10 的操作系统 keyring，并且只访问 loopback
-Gateway。启用 Gateway token 认证，安装设备身份和 Cloud 签发的 enrollment bundle 后运行：
-
-```bash
-cd services/gateway
-mkdir -p ../../bin
-go build -o ../../bin/sparkclaw-iscp-bridge ./cmd/iscp-bridge
-../../bin/sparkclaw-iscp-bridge run -config ../../configs/iscp-bridge.example.json
-```
-
-相同 Gateway bearer 值或专用 paired-client token 必须写入 mode `0600` 的 Bridge
-`gateway.token` 文件。enrollment bundle 同样为 `0600`；生产 Ed25519 设备身份密钥保留在系统
-keyring。应由 service manager 执行失败重启，但显式设备撤销错误发生后，在安装新 enrollment
-bundle 前不要重启。
-
-注册、schema、credential rotation、mock mode 和完整安全边界见
-[ISCP Bridge](archive/iscp-bridge.md)。
 
 ## State Backends
 
@@ -966,10 +925,11 @@ filesystem state 最好在 Gateway 停止后复制。
 
 ## Secure Defaults
 
-- 除非局域网 MCP client 确实需要直连，否则保持“允许局域网访问”关闭；出厂 Compose 中
-  Gateway 仅在 Docker 私有网络可达。
-- 把 WebChat `18790` 限制在 Owner 可信局域网。逐客户端 Gateway token 认证 Owner API，
-  MCP Access Ticket 独立保护 `/mcp`；不发布工作台 pairing listener。
+- 除非 service 设备确实需要经局域网访问 MCP，否则保持“允许局域网访问”关闭；出厂 Compose
+  中 Gateway 仅在 Docker 私有网络可达。
+- 把 WebChat `18790` 限制在 Owner 可信局域网。逐客户端 Gateway token 认证 Owner API。
+  MCP 访问只能经三端连接层，由经控制台加入、并用 MCP Access Ticket 绑定的 `service` 设备
+  发起；不发布工作台 pairing listener。
 - dangerous 和 reversible tools 保持 approval-gated。
 - shell execution 保持 sandboxed 且 network-disabled。
 - browser/email/file observations 视为 untrusted。

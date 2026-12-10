@@ -77,7 +77,7 @@ it does not remove JingSi's current use of shared request types.
 Workspace and file capabilities are intentionally absent until their remote
 authorization and upload/download contracts are implemented end to end. The
 versioned JSON Schema is
-[`packages/protocol/iscp-bridge.v1.schema.json`](../../packages/protocol/iscp-bridge.v1.schema.json).
+`packages/protocol/iscp-bridge.v1.schema.json` (`iscp-bridge.v1.schema.json`, since removed).
 
 ## Security Boundaries
 
@@ -234,7 +234,7 @@ install -m 600 /dev/null data/iscp-bridge/gateway.token
 }
 ```
 
-Use [`configs/iscp-bridge.example.json`](../../configs/iscp-bridge.example.json) as
+Use `configs/iscp-bridge.example.json` (`iscp-bridge.example.json`, since removed) as
 the non-secret configuration. Start Gateway and Bridge separately:
 
 ```bash

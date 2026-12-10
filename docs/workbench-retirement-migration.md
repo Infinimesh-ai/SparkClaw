@@ -86,7 +86,7 @@ These were found by reading code on 2026-11-20. They were not reproduced on a ru
 - Events, large objects and idempotency receipts each have one mechanism, the link layer's.
 - The desktop main process calls `link.request` directly. No ISCP pipeline and no imitated helper remain.
 - The phone and the watch do not use the business domains yet (decision 7.3). Typed domain methods let them join later by adding vectors and a device projection for the domain they need, without reworking the Gateway.
-- `internal/gateway` imports no `iscp*` package for the client path. The packages that serve JingSi and LocalMind (`iscpbridge` and what it needs) are outside this plan.
+- `internal/gateway` imports no `iscp*` package for the client path. The packages that served JingSi and LocalMind (`iscpbridge` and what it needed) were outside this plan; they were removed in step 2.5 of the [refactoring plan](architecture-refactor-plan.md).
 
 ## 3. Rules during the migration
 
@@ -224,7 +224,7 @@ The user decided these on 2026-11-20.
 
 ## 8. Out of scope
 
-- The Bridge `agent.*.v1` entry used by JingSi and LocalMind.
+- The Bridge `agent.*.v1` entry used by JingSi and LocalMind (removed later, in step 2.5 of the refactoring plan).
 - The host WebChat's HTTP interface.
 - The self-hosted console and the console adapter.
 - Any change to pages, menus, layout or interactions.

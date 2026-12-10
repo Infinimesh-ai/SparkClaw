@@ -86,7 +86,7 @@
 - 事件、大对象、幂等回执各只有一套机制，即连接层的那一套。
 - 桌面主进程直接调用 `link.request`，不再有 ISCP 管线和模仿的 helper。
 - 手机和手表暂不使用业务域（决定 7.3）。域方法是有类型的，以后它们要接入某个域时，只需为那个域补向量和设备投影，不必返工 Gateway。
-- `internal/gateway` 的客户端路径不再引用任何 `iscp*` 包。服务于 JingSi 和 LocalMind 的包（`iscpbridge` 及其依赖）不在本计划内。
+- `internal/gateway` 的客户端路径不再引用任何 `iscp*` 包。服务于 JingSi 和 LocalMind 的包（`iscpbridge` 及其依赖）不在本计划内；它们后来在[整体架构重构方案](architecture-refactor-plan.md) 2.5 步删除。
 
 ## 3. 迁移期间的规则
 
@@ -224,7 +224,7 @@
 
 ## 8. 不在范围内
 
-- JingSi 和 LocalMind 使用的 Bridge `agent.*.v1` 入口。
+- JingSi 和 LocalMind 使用的 Bridge `agent.*.v1` 入口（后来在整体架构重构方案 2.5 步删除）。
 - 宿主 WebChat 的 HTTP 接口。
 - 自建官网和官网适配器。
 - 页面、菜单、布局或交互的任何改动。

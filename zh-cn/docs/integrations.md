@@ -231,40 +231,21 @@ Workflow control 或用户回答。
 和 license proof 环境变量不再接受。key 内嵌的 license ID 必须与配置一致，且 key 绝不能进入
 public config、log、trace 或 artifact。
 
-## ISCP Bridge
+## 经三端连接层的入站 MCP
 
-可选 ISCP Bridge 是当前位于 JingSi App 与 loopback Gateway 之间的旧入站进程。它使用 ISCP v0.1.0
-Core SDK 处理设备身份、Trust Grant、Session Hello/Ready、proof-of-possession 和
-SecureEnvelope。Bridge 把加密的 `agent.*.v1` 请求映射到一个 loopback Gateway 端点；
-session、run、policy、approval、event、被动通知收件箱和 audit 仍由 Gateway 统一负责。
-Gateway 启用 auth 时该端点使用 bearer 认证；关闭 auth 时明确支持无 token 的 loopback
-dispatch。
+LocalMind 等外部 MCP client 只能经[三端连接层](client-link-layer-design.md)访问 SparkClaw。服务
+经 SparkClaw 控制台以 `service` 设备加入 domain，把 `link-helper mcp` 当作普通本地 stdio MCP
+server 启动，每条 JSON-RPC 消息原样放在一次 `mcp.dispatch` 调用中（见[连接层契约](link-contract.md)）。
+在默认关闭的通用 `mcp` connector 后，SparkClaw 保留自己的 MCP runtime：严格 MCP
+`2025-06-18`、绑定设备身份兑换只存 hash 的单次 MCP Access Ticket、持久 schema-v2 conversation
+Binding 与 operation 恢复、唯一业务工具 `sparkclaw.conversation.send`、普通消息路由、有界
+workspace 文件名解析和共享 Delivery。配置步骤见[部署](deployment.md#外部-mcp-连接)。
 
-Bridge 不接收 ITES token，也不暴露无认证的局域网 listener。生产设备身份密钥保存在操作系统
-keyring，Relay credential 独立轮换，Gateway 不支持的能力不会进入 manifest。注册、版本化
-`agent.notification.deliver.v1` 可在不启动 Agent Runtime 的情况下保存 LocalMind 文档/评论
-提及；原有 conversation 投递只在目标切换前作为临时 legacy fallback。Gateway 通过 list/read
-API 和全局、带认证 SSE stream 暴露 owner-scoped 收件箱。注册、版本化 schema、当前
-LocalMind DeviceProof/Trust Grant 续期限制、App CI mock 和 GB10 运维见
-[ISCP Bridge](archive/iscp-bridge.md)。
-
-目标设计不保留 LocalMind 的 external-controller enrollment 方向。SparkClaw 在本地展示由 ISCP
-pairing 能力生成的一次性 Pairing Ticket；LocalMind Access Gateway 连接 ISCP，通过标准
-Provisioning 兑换该凭证并加入 SparkClaw ISCP Domain。ticket 与 protocol admission、Trust
-Grant、Relay credential、secure session、rotation 和 transport revocation 由 ISCP 负责；
-该认证通道 ready 后，SparkClaw 独立签发单次使用 MCP Access Ticket；LocalMind 通过 ISCP 兑换
-它，以激活本地 owner 批准的 conversation-scoped MCP Binding。普通 MCP call 不复用任一 ticket。LocalMind
-新入网并通过通用 ISCP MCP gateway 验证后，删除其 Bridge manifest entry、grant、dispatch branch、
-passive/conversation fallback、config 和 test。JingSi 仍需要的共享 Bridge component 冻结保留；
-JingSi 不接入 MCP，后续另行设计绑定方式。上文 LocalMind Workspace MCP 属于相反的出站方向，
-继续保留。
-
-SparkClaw 自身负责的入站 MCP 阶段已在默认关闭的通用 `mcp` connector 后实现：严格 MCP
-`2025-06-18`、结合认证 ISCP identity 兑换只存 hash 的单次 MCP Access Ticket、持久 Binding 与
-operation 恢复、唯一业务工具 `sparkclaw.conversation.send`、普通消息路由、有界 workspace 文件名
-解析、共享 Delivery，以及加密 Bridge 请求/响应 dispatch。
-这还不是可供 LocalMind 使用的生产连接：完成标准 ISCP PairingTicket/Provisioning 集成、可部署
-external Access Gateway 和真实 Relay 验证后，才能切换并删除旧链路。
+原有入站路径——独立 ISCP Bridge 进程及其 `agent.*.v1` dispatch、本地 ISCP 配对和局域网直连
+`POST /mcp`——已在[整体架构重构方案](architecture-refactor-plan.md) 2.5 步删除，记录见
+[归档](archive/iscp-bridge.md)。随 Bridge 一起删除的还有被动通知收件箱唯一的写入方
+`agent.notification.deliver.v1`：收件箱 API 和 SSE stream 保留但为空，直到设计出连接层发送方。
+JingSi App 暂无连接层入口（D9）。上文 LocalMind Workspace MCP 属于相反的出站方向，继续保留。
 
 ## MCP 与 Happy
 

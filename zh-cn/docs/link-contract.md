@@ -145,7 +145,7 @@
 | `notifications` | `notifications.list` `{limit?, after?}`（带密封的 `watermark`）、`.read` `{id}`、`.read_all` `{watermark}` |
 | `speech`（条件 `microphone`） | `speech.status`、`.transcribe` `{session_id, request_id, language, audio_object}`、`.cancel`、`.session.open`、`.session.frame`、`.session.events`、`.session.finish`、`.session.cancel` |
 | `browser`、`mcd`（条件 `browser_surface`） | `browser.receipt`、`browser.reconcile`；`mcd.session.provision`、`.revoke`、`.status` |
-| `settings` | `settings.owner.get`/`.patch`、`.connectors.list`/`.patch`、`.integrations.list`、`.credentials.add`/`.activate`/`.check`/`.delete`、`.bindings.list`/`.start`/`.get`/`.poll`/`.revoke`/`.login`、`.browser.get`/`.save`/`.check`/`.delete`、`.mcp.catalog`/`.transports`/`.tickets.*`/`.bindings.*`/`.records.delete`/`.pairing.*` |
+| `settings` | `settings.owner.get`/`.patch`、`.connectors.list`/`.patch`、`.integrations.list`、`.credentials.add`/`.activate`/`.check`/`.delete`、`.bindings.list`/`.start`/`.get`/`.poll`/`.revoke`/`.login`、`.browser.get`/`.save`/`.check`/`.delete`、`.mcp.catalog`/`.transports`/`.tickets.*`/`.bindings.*`/`.records.delete` |
 | `mail` | `mail.providers.*`、`.intake.update`、`.intake.reconcile`、`.mailboxes`、`.sync`、`.attachment`、`.message`、`.conversations.*`、`.pending`、`.notifications`、`.interaction`、`.sent_sources`、`.sender_rules.*`、`.verification`、`.render_preview`、`.file`、`.presentations.*`、`.compose.capabilities`、`.sync.*`、`.drafts.*`、`.send`、`.replies.polish`、`.source.cleanup`、`.classification`、`.assignment`、`.viewed`、`.reanalyze` |
 | `presentation` | `presentation.config`、`.owner`、`.ready` |
 

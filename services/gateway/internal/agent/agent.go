@@ -11,6 +11,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
@@ -1834,7 +1835,7 @@ func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string,
 	case toolspec.ComposerMCDPayment:
 		run, ok, err := r.store.GetRun(ctx, runID)
 		if err == nil && ok && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowMCDOrder && run.Workflow.MCDOrder != nil {
-			return mcdPaymentSummary(args, run.Workflow.MCDOrder.Quote)
+			return mcdworkflow.McdPaymentSummary(args, run.Workflow.MCDOrder.Quote)
 		}
 	}
 	return approvalSummary(name, args)

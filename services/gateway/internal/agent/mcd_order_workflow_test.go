@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
@@ -75,7 +76,7 @@ func (f *mcdFlowFixture) Read(_ context.Context, _ mcdintegration.Envelope, _ mc
 		out = map[string]any{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []string{f.pickup}}}}}}
 	case "pickup_methods":
 		out = map[string]any{"methods": []map[string]any{{"code": "locker-in", "name": "取餐柜", "checkout_supported": true}, {"code": "take-in-store", "name": "到店取餐", "checkout_supported": true}}}
-		if f.unsupported || f.unsupportedStores[mcdText(mcdMap(a["request"])["store_code"])] {
+		if f.unsupported || f.unsupportedStores[mcdworkflow.McdText(mcdworkflow.McdMap(a["request"])["store_code"])] {
 			out["methods"] = []map[string]any{{"code": "eat-in", "name": "堂食", "checkout_supported": false}}
 		}
 	case "menu_list":
@@ -105,13 +106,13 @@ func (f *mcdFlowFixture) Cart(_ context.Context, _ mcdintegration.Envelope, _ mc
 		out["original_clear_verified"] = true
 	case "cart_add_configured":
 		f.cart = []map[string]any{}
-		for _, selected := range mcdRows(args["items"]) {
+		for _, selected := range mcdworkflow.McdRows(args["items"]) {
 			// Match the pinned provider's public cart_items projection, rather
 			// than echoing request selections into an unrealistic receipt.
 			components := []map[string]any{}
-			for _, group := range mcdRows(selected["combo"]) {
+			for _, group := range mcdworkflow.McdRows(selected["combo"]) {
 				parts := []map[string]any{}
-				for _, part := range mcdRows(group["items"]) {
+				for _, part := range mcdworkflow.McdRows(group["items"]) {
 					parts = append(parts, map[string]any{"code": part["product_code"], "name": "可乐", "quantity": part["quantity"], "customization": map[string]any{"options": []any{}, "items": []any{}}})
 				}
 				components = append(components, map[string]any{"round": group["round"], "comboProducts": parts})
@@ -142,7 +143,7 @@ func (f *mcdFlowFixture) Quote(_ context.Context, _ mcdintegration.Envelope, x m
 	names := []string{}
 	items := []map[string]any{}
 	for _, item := range f.cart {
-		items = append(items, mcdClone(item))
+		items = append(items, mcdworkflow.McdClone(item))
 		if item["coupon_fingerprint"] != nil {
 			amount = 1500
 			discount = 300
@@ -216,9 +217,9 @@ func (f *mcdFlowFixture) Orders(context.Context, mcdintegration.QuoteScope) (map
 func newMCDFlowRuntime(t *testing.T, f *mcdFlowFixture, enabled bool) (Runtime, *store.MemoryStore, app.Session) {
 	t.Helper()
 	// Keep the production three-query schedule, only shortened for the suite.
-	delays := mcdSettleDelays
-	mcdSettleDelays = []time.Duration{0, time.Millisecond, 2 * time.Millisecond}
-	t.Cleanup(func() { mcdSettleDelays = delays })
+	delays := mcdworkflow.McdSettleDelays
+	mcdworkflow.McdSettleDelays = []time.Duration{0, time.Millisecond, 2 * time.Millisecond}
+	t.Cleanup(func() { mcdworkflow.McdSettleDelays = delays })
 	f.pickup = time.Now().Add(2 * time.Hour).In(time.FixedZone("CST", 8*3600)).Format(time.RFC3339)
 	if f.cart == nil {
 		f.cart = []map[string]any{}
@@ -272,7 +273,7 @@ func newMCDFlowRuntime(t *testing.T, f *mcdFlowFixture, enabled bool) (Runtime, 
 		f.models++
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		schema := mcdMap(mcdMap(body["response_format"])["json_schema"])
+		schema := mcdworkflow.McdMap(mcdworkflow.McdMap(body["response_format"])["json_schema"])
 		var content string
 		if schema["name"] == "mcd_order_intent_v1" {
 			content = `{"items":[{"text":"麦辣鸡腿堡套餐","quantity":null,"notes":""}],"store_text":"","pickup_method_text":"","pickup_time_text":"","max_amount_text":""}`
@@ -384,7 +385,7 @@ func TestMCDOrderEntireFlowKeepsOriginalExecutionAndNoCartApprovals(t *testing.T
 	}
 	answerMCD(t, r, st, result2.Run, config, app.ApprovalInputValues{"item_1": {"group_1_0": "2001"}}, false)
 	payment := mcdPending(t, st, run.ID)
-	if payment.Tool != "mcd.purchase.commit" || !payment.ArgumentsImmutable || mcdInt(payment.Arguments["amount_cents"]) != 1500 {
+	if payment.Tool != "mcd.purchase.commit" || !payment.ArgumentsImmutable || mcdworkflow.McdInt(payment.Arguments["amount_cents"]) != 1500 {
 		t.Fatalf("payment %+v calls=%v", payment, f.calls)
 	}
 	for _, text := range []string{"测试店", "取餐柜", "套餐优惠", "3.00", "15.00", "ARCHCARD", "× 1"} {
@@ -411,7 +412,7 @@ func TestMCDOrderUnavailableAndNonFormNeverCallModel(t *testing.T) {
 		enabled bool
 		source  app.MessageSourceKind
 		want    string
-	}{{false, app.MessageSourceWeb, mcdUnavailable}, {true, app.MessageSourceKind("wechat"), "请在 SparkX 客户端点餐"}} {
+	}{{false, app.MessageSourceWeb, mcdworkflow.McdUnavailable}, {true, app.MessageSourceKind("wechat"), "请在 SparkX 客户端点餐"}} {
 		t.Run(tc.want, func(t *testing.T) {
 			f := &mcdFlowFixture{}
 			r, st, session := newMCDFlowRuntime(t, f, tc.enabled)

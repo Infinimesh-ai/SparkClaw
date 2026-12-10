@@ -2,9 +2,9 @@ package agent
 
 import (
 	"errors"
-	"strings"
 	"time"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -19,43 +19,35 @@ func (s *mcdOrderStage) guard() error {
 		if err != nil {
 			s.state.StopReply = "上一单付款结果尚未确认，暂不能再次下单"
 			if err.Error() == "mcd_status_unavailable_without_pending_purchase" {
-				s.state.StopReply = mcdUnavailable
+				s.state.StopReply = mcdworkflow.McdUnavailable
 			}
 			return nil
 		}
-		state := mcdText(status["state"])
+		state := mcdworkflow.McdText(status["state"])
 		if state != "" {
-			if reply, verified := mcdTerminalReply(status); verified {
+			if reply, verified := mcdworkflow.McdTerminalReply(status); verified {
 				s.state.PriorReply = "上一单已确认：" + reply
 			} else if status["non_dispatch_proven"] != true {
 				s.state.StopReply = "上一单付款结果尚未确认，暂不能再次下单"
 				return nil
 			}
 		}
-		policy := mcdMap(status["policy"])
+		policy := mcdworkflow.McdMap(status["policy"])
 		if len(policy) == 0 {
 			snapshot, err := s.tool(toolspec.MCDPurchaseStatus, map[string]any{"operation": "policy"})
 			if err != nil {
-				s.state.StopReply = mcdUnavailable
+				s.state.StopReply = mcdworkflow.McdUnavailable
 				return nil
 			}
-			policy = mcdMap(snapshot["policy"])
+			policy = mcdworkflow.McdMap(snapshot["policy"])
 		}
-		s.state.MaxOrderCents = mcdInt(policy["max_order_cents"])
+		s.state.MaxOrderCents = mcdworkflow.McdInt(policy["max_order_cents"])
 	}
 	if !s.runtime.tools.MCDOrderingAvailable() || s.state.MaxOrderCents <= 0 {
-		s.state.StopReply = mcdUnavailable
+		s.state.StopReply = mcdworkflow.McdUnavailable
 	}
 	return nil
 }
-
-// mcdMaxPaymentApprovals is the original approval plus one new approval for
-// each of the two allowed changed expiry refreshes.
-const mcdMaxPaymentApprovals = 3
-
-// mcdSettleDelays spaces the bounded receipt queries: at most three, within
-// the remaining execution deadline. Tests shorten it.
-var mcdSettleDelays = []time.Duration{0, 3 * time.Second, 8 * time.Second}
 
 func (s *mcdOrderStage) lastPaymentCall() (*app.ToolCall, int, error) {
 	calls, err := s.runtime.store.ListToolCalls(s.ctx, s.run.SessionID)
@@ -75,6 +67,7 @@ func (s *mcdOrderStage) lastPaymentCall() (*app.ToolCall, int, error) {
 	}
 	return last, count, nil
 }
+
 func (s *mcdOrderStage) pay() error {
 	if s.state.PaymentQueued {
 		last, count, err := s.lastPaymentCall()
@@ -93,14 +86,14 @@ func (s *mcdOrderStage) pay() error {
 				return errors.New("mcd_payment_approval_missing")
 			}
 			if approval.Status == app.ApprovalStatusRejected {
-				s.state.StopReply = mcdCancelled
+				s.state.StopReply = mcdworkflow.McdCancelled
 				return nil
 			}
 			if approval.Status == app.ApprovalStatusPending {
 				return errors.New("mcd_payment_pending")
 			}
 		}
-		if last.Error == "mcd_changed_quote_requires_new_approval" && count < mcdMaxPaymentApprovals {
+		if last.Error == "mcd_changed_quote_requires_new_approval" && count < mcdworkflow.McdMaxPaymentApprovals {
 			// Refresh has aborted the old epoch and changed the immutable review. Only
 			// a newly displayed approval can authorize this new content.
 			s.state.PaymentQueued = false
@@ -114,19 +107,20 @@ func (s *mcdOrderStage) pay() error {
 		return err
 	}
 	quote, err := s.runtime.tools.MCDPreparedQuote()
-	if err != nil || !mcdQuoteMatchesPlan(s.state, quote) || !mcdCouponQuoteValid(s.state.Lines, quote, s.state.LimitCents) {
+	if err != nil || !mcdworkflow.McdQuoteMatchesPlan(s.state, quote) || !mcdworkflow.McdCouponQuoteValid(s.state.Lines, quote, s.state.LimitCents) {
 		return errors.New("mcd_payment_quote_changed")
 	}
 	s.state.Quote = quote
-	if args["payment_method"] != "ARCHCARD" || mcdInt(args["amount_cents"]) > s.state.LimitCents {
+	if args["payment_method"] != "ARCHCARD" || mcdworkflow.McdInt(args["amount_cents"]) > s.state.LimitCents {
 		return errors.New("mcd_payment_limit_changed")
 	}
 	s.state.PaymentQueued = true
 	_, err = s.tool(toolspec.MCDPurchaseCommit, args)
 	return err
 }
+
 func (s *mcdOrderStage) settle() error {
-	if !s.state.PaymentQueued || s.state.StopReply == mcdCancelled {
+	if !s.state.PaymentQueued || s.state.StopReply == mcdworkflow.McdCancelled {
 		if s.state.QuoteCount > 0 {
 			result, err := s.tool(toolspec.MCDQuotePrepare, map[string]any{"operation": "checkout_abort"})
 			if err != nil || result["non_dispatch_proven"] != true {
@@ -135,7 +129,7 @@ func (s *mcdOrderStage) settle() error {
 			}
 		}
 		if s.state.StopReply == "" {
-			s.state.StopReply = mcdCancelled
+			s.state.StopReply = mcdworkflow.McdCancelled
 		}
 		return nil
 	}
@@ -144,7 +138,7 @@ func (s *mcdOrderStage) settle() error {
 		return err
 	}
 	var paid map[string]any
-	for i, delay := range mcdSettleDelays {
+	for i, delay := range mcdworkflow.McdSettleDelays {
 		if i > 0 {
 			if deadline, ok := s.ctx.Deadline(); ok && time.Until(deadline) <= delay {
 				break
@@ -153,7 +147,7 @@ func (s *mcdOrderStage) settle() error {
 			select {
 			case <-s.ctx.Done():
 				timer.Stop()
-				s.state.StopReply = mcdUnknown
+				s.state.StopReply = mcdworkflow.McdUnknown
 				return nil
 			case <-timer.C:
 			}
@@ -163,11 +157,11 @@ func (s *mcdOrderStage) settle() error {
 			continue
 		}
 		if status["non_dispatch_proven"] == true {
-			s.state.StopReply = mcdUserActionReason(mcdText(status["stop_reason"]))
+			s.state.StopReply = mcdworkflow.McdUserActionReason(mcdworkflow.McdText(status["stop_reason"]))
 			return nil
 		}
-		if reply, verified := mcdTerminalReply(status); verified {
-			if status["state"] == "CANCELLED" || mcdText(status["pickup_code"]) != "" {
+		if reply, verified := mcdworkflow.McdTerminalReply(status); verified {
+			if status["state"] == "CANCELLED" || mcdworkflow.McdText(status["pickup_code"]) != "" {
 				s.state.StopReply = reply
 				return nil
 			}
@@ -175,9 +169,9 @@ func (s *mcdOrderStage) settle() error {
 		}
 	}
 	if paid != nil {
-		s.state.StopReply, _ = mcdTerminalReply(paid)
+		s.state.StopReply, _ = mcdworkflow.McdTerminalReply(paid)
 	} else {
-		s.state.StopReply = mcdUnknown
+		s.state.StopReply = mcdworkflow.McdUnknown
 	}
 	return nil
 }
@@ -204,43 +198,4 @@ func (s *mcdOrderStage) settleUndispatchedPayment() (string, bool, error) {
 		return "未下单：报价已变化，请重新点餐", true, nil
 	}
 	return "未下单：付款未发起，请重新点餐", true, nil
-}
-func mcdTerminalReply(status map[string]any) (string, bool) {
-	if status["terminal_verified"] != true {
-		return "", false
-	}
-	if status["state"] == "CANCELLED" {
-		return "订单已取消，未扣款", true
-	}
-	if status["state"] != "PAID" {
-		return "", false
-	}
-	if code := mcdSafeReceiptText(status["pickup_code"]); code != "" {
-		return "已下单，取餐码：" + code, true
-	}
-	if order := mcdSafeReceiptText(status["order_no"]); order != "" {
-		return "已下单，订单号：" + order + "，取餐码生成后可在麦当劳 App 查看", true
-	}
-	// A verified PAID receipt is final even before the official order number or
-	// pickup code appears; never report a paid order as unconfirmed.
-	return "已下单，取餐码生成后可在麦当劳 App 查看", true
-}
-func mcdSafeReceiptText(value any) string {
-	text := mcdText(value)
-	if len(text) > 128 || strings.ContainsAny(text, "\r\n\x00") {
-		return ""
-	}
-	return text
-}
-func mcdUserActionReason(code string) string {
-	switch code {
-	case "wallet_insufficient_balance", "insufficient_wallet_balance", "insufficient_balance", "wallet_balance_insufficient":
-		return "未下单：麦钱包余额不足，请充值后重试"
-	case "order_outside_authorized_policy", "policy_order_amount_exceeded", "daily_budget_exceeded", "daily_order_limit_exceeded", "checkout_disabled_by_policy":
-		return "未下单：超出账号的下单限额，请检查麦当劳账号授权"
-	case "account_revoked_reconnect_locally", "account_session_expired", "session_expired":
-		return "未下单：请在 SparkX 重新连接麦当劳账号"
-	default:
-		return "未下单：请在麦当劳 App 检查账号状态后重试"
-	}
 }

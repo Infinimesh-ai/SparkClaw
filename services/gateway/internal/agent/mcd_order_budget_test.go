@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -47,7 +48,7 @@ func TestMCDOrderBudgetPrechecksFavoritesWithinRoomForCoupons(t *testing.T) {
 	result := answerMCD(t, r, st, run, first.Approvals[0], app.ApprovalInputValues{"context": {"store": "3330613"}}, false)
 	answerMCD(t, r, st, result.Run, mcdPending(t, st, run.ID), app.ApprovalInputValues{"item_1": {"group_1_0": "2001"}}, false)
 	payment := mcdPending(t, st, run.ID)
-	if payment.Tool != "mcd.purchase.commit" || mcdInt(payment.Arguments["amount_cents"]) != 1500 {
+	if payment.Tool != "mcd.purchase.commit" || mcdworkflow.McdInt(payment.Arguments["amount_cents"]) != 1500 {
 		t.Fatalf("coupon lost to favorite pre-checks: %+v calls=%v", payment.Arguments, f.calls)
 	}
 	if final := answerMCD(t, r, st, run, payment, nil, false); final.Message.Content != "已下单，取餐码：A123" {
@@ -61,7 +62,7 @@ func TestMCDOrderUncheckedFavoriteIsCheckedAfterSelection(t *testing.T) {
 	f := &mcdFlowFixture{favorites: 3, unsupportedStores: map[string]bool{"fav-3": true}}
 	r, st, session := newMCDFlowRuntime(t, f, true)
 	run, first := dispatchMCDTest(t, r, st, session, app.MessageSourceWeb)
-	if options := mcdStoreOptions(first.Approvals[0]); !slices.Contains(options, "fav-3") || !slices.Contains(options, mcdOtherStoreOption) {
+	if options := mcdStoreOptions(first.Approvals[0]); !slices.Contains(options, "fav-3") || !slices.Contains(options, mcdworkflow.McdOtherStoreOption) {
 		t.Fatalf("unchecked favorite not offered: %v", options)
 	}
 	answerMCD(t, r, st, run, first.Approvals[0], app.ApprovalInputValues{"context": {"store": "fav-3"}}, false)
@@ -83,7 +84,7 @@ func TestMCDOrderBudgetStopsOversizedOrderBeforeQuestions(t *testing.T) {
 	f := &mcdFlowFixture{items: 12}
 	r, st, session := newMCDFlowRuntime(t, f, true)
 	_, result := dispatchMCDTest(t, r, st, session, app.MessageSourceWeb)
-	if result.FinalAnswer != mcdBudgetExceeded || len(result.Approvals) != 0 || len(f.calls) != 0 || f.models != 1 {
+	if result.FinalAnswer != mcdworkflow.McdBudgetExceeded || len(result.Approvals) != 0 || len(f.calls) != 0 || f.models != 1 {
 		t.Fatalf("reply=%s calls=%v models=%d", result.FinalAnswer, f.calls, f.models)
 	}
 }
@@ -94,7 +95,7 @@ func TestMCDOrderBudgetStopsOversizedOrderBeforeQuestions(t *testing.T) {
 func TestMCDOrderStaleDefaultPickupIsReReadBeforeCart(t *testing.T) {
 	f := &mcdFlowFixture{}
 	r, st, session := newMCDFlowRuntime(t, f, true)
-	f.pickup = time.Now().Add(mcdPickupLead + 1500*time.Millisecond).Format(time.RFC3339)
+	f.pickup = time.Now().Add(mcdworkflow.McdPickupLead + 1500*time.Millisecond).Format(time.RFC3339)
 	run, first := dispatchMCDTest(t, r, st, session, app.MessageSourceWeb)
 	answerMCD(t, r, st, run, first.Approvals[0], app.ApprovalInputValues{"context": {"store": "3330613"}}, false)
 	config := mcdPending(t, st, run.ID)
@@ -147,7 +148,7 @@ func TestMCDTerminalReplyKeepsVerifiedPaidWithoutIdentifiers(t *testing.T) {
 		{map[string]any{"state": "PAID", "pickup_code": "A1"}, "", false},
 		{map[string]any{"terminal_verified": true, "state": "UNKNOWN"}, "", false},
 	} {
-		if got, ok := mcdTerminalReply(tc.status); got != tc.want || ok != tc.ok {
+		if got, ok := mcdworkflow.McdTerminalReply(tc.status); got != tc.want || ok != tc.ok {
 			t.Errorf("mcdTerminalReply(%v) = %q/%t; want %q/%t", tc.status, got, ok, tc.want, tc.ok)
 		}
 	}

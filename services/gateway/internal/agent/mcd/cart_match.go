@@ -1,4 +1,4 @@
-package agent
+package mcd
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ var (
 	mcdCartModifierKey  = regexp.MustCompile(`^[0-9]{1,4}-[0-9]{1,4}$`)
 )
 
-func mcdCartMatches(lines []app.MCDOrderLine, items []map[string]any) bool {
+func McdCartMatches(lines []app.MCDOrderLine, items []map[string]any) bool {
 	if len(lines) == 0 || items == nil {
 		return false
 	}
@@ -29,7 +29,7 @@ func mcdCartMatches(lines []app.MCDOrderLine, items []map[string]any) bool {
 		quantity := int64(1) // ItemSelection's public default.
 		if q, exists := line.Selection["quantity"]; exists {
 			var ok bool
-			quantity, ok = mcdCartInteger(q)
+			quantity, ok = McdCartInteger(q)
 			if !ok {
 				return false
 			}
@@ -44,7 +44,7 @@ func mcdCartMatches(lines []app.MCDOrderLine, items []map[string]any) bool {
 	}
 	for _, item := range items {
 		key, ok := mcdSimpleCartKey(item, false)
-		quantity, quantityOK := mcdCartInteger(item["quantity"])
+		quantity, quantityOK := McdCartInteger(item["quantity"])
 		if !ok || !quantityOK || !mcdCartAddQuantity(actual, key, quantity) {
 			return false
 		}
@@ -66,7 +66,7 @@ func mcdSimpleCartKey(item map[string]any, planned bool) (string, bool) {
 		return "", false
 	}
 	item = normalized
-	code, ok := mcdCandidateID(item["product_code"])
+	code, ok := McdCandidateID(item["product_code"])
 	if !ok {
 		return "", false
 	}
@@ -118,7 +118,7 @@ func mcdCartComponents(groups []map[string]any, planned bool) (map[string]map[st
 	rounds := map[string]map[string]int64{}
 	seen := map[int64]bool{}
 	for _, group := range groups {
-		round, ok := mcdCartInteger(group["round"])
+		round, ok := McdCartInteger(group["round"])
 		if !ok || round < 0 || seen[round] {
 			return nil, false
 		}
@@ -143,8 +143,8 @@ func mcdCartComponents(groups []map[string]any, planned bool) (map[string]map[st
 		}
 		quantities := map[string]int64{}
 		for _, part := range parts {
-			code, codeOK := mcdCandidateID(part[codeField])
-			quantity, quantityOK := mcdCartInteger(part["quantity"])
+			code, codeOK := McdCandidateID(part[codeField])
+			quantity, quantityOK := McdCartInteger(part["quantity"])
 			if !codeOK || !quantityOK || !mcdCartNoCoupon(part) {
 				return nil, false
 			}
@@ -192,7 +192,7 @@ func mcdCartModifiers(item map[string]any, planned bool) (map[string]string, boo
 			if !mcdCartKnownFields(modifier, "code", "quantity", "key") {
 				return nil, false
 			}
-			quantity, ok := mcdCartInteger(modifier["quantity"])
+			quantity, ok := McdCartInteger(modifier["quantity"])
 			if !ok || quantity < 0 || quantity > 1 {
 				return nil, false
 			}
@@ -229,7 +229,7 @@ func mcdCartModifiers(item map[string]any, planned bool) (map[string]string, boo
 	}
 	modernKeys := map[string]string{}
 	for _, row := range modernRows {
-		q, ok := mcdCartInteger(row["quantity"])
+		q, ok := McdCartInteger(row["quantity"])
 		if !ok || q != 1 || !mcdCartKnownFields(row, "code", "quantity", "key", "name", "price", "displayText") || !mcdCartAddModifier(modernKeys, row["code"], row["key"]) {
 			return nil, false
 		}
@@ -249,7 +249,7 @@ func mcdCartModifiers(item map[string]any, planned bool) (map[string]string, boo
 			return nil, false
 		}
 		if q, exists := row["quantity"]; exists {
-			quantity, ok := mcdCartInteger(q)
+			quantity, ok := McdCartInteger(q)
 			if !ok || quantity != 1 {
 				return nil, false
 			}
@@ -263,7 +263,7 @@ func mcdCartModifiers(item map[string]any, planned bool) (map[string]string, boo
 		if !ok || len(values) != 1 || !mcdCartKnownFields(row, "code", "name", "key", "displayText", "values") || !mcdCartKnownFields(values[0], "code", "name", "price", "quantity") {
 			return nil, false
 		}
-		quantity, ok := mcdCartInteger(values[0]["quantity"])
+		quantity, ok := McdCartInteger(values[0]["quantity"])
 		if !ok || quantity < 0 || quantity > 1 || quantity == 0 && row["key"] != "0-0" || !mcdCartAddModifier(legacyKeys, row["code"], row["key"]) {
 			return nil, false
 		}
@@ -295,7 +295,7 @@ func mcdCartAddModifier(keys map[string]string, rawCode, rawKey any) bool {
 	return true
 }
 
-func mcdCartInteger(value any) (int64, bool) {
+func McdCartInteger(value any) (int64, bool) {
 	raw, err := json.Marshal(value)
 	var number *int64
 	if err != nil || json.Unmarshal(raw, &number) != nil || number == nil {

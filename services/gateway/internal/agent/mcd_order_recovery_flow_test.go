@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -33,7 +34,7 @@ func TestMCDOrderExpiredQuoteReapprovesChangedPriceOnly(t *testing.T) {
 					t.Fatal("changed price reused original approval")
 				}
 				next := mcdPending(t, st, ready.Run.ID)
-				if mcdInt(next.Arguments["amount_cents"]) != 1400 || next.Arguments["purchase_digest"] == approval.Arguments["purchase_digest"] || !strings.Contains(next.Summary, "4.00") {
+				if mcdworkflow.McdInt(next.Arguments["amount_cents"]) != 1400 || next.Arguments["purchase_digest"] == approval.Arguments["purchase_digest"] || !strings.Contains(next.Summary, "4.00") {
 					t.Fatalf("fresh quote not bound to renewed approval: %+v", next)
 				}
 				result = answerMCD(t, r, st, result.Run, next, nil, false)
@@ -62,10 +63,10 @@ func TestMCDOrderCouponFallbackAndOwnerLimit(t *testing.T) {
 			}
 			if tc.pay {
 				approval := mcdPending(t, st, result.Run.ID)
-				if approval.Tool != "mcd.purchase.commit" || mcdInt(approval.Arguments["amount_cents"]) != tc.amount {
+				if approval.Tool != "mcd.purchase.commit" || mcdworkflow.McdInt(approval.Arguments["amount_cents"]) != tc.amount {
 					t.Fatalf("wrong fallback approval: %+v", approval)
 				}
-			} else if !strings.Contains(result.Message.Content, mcdYuan(tc.amount)) || !strings.Contains(result.Message.Content, "超出上限") || f.aborts != tc.quotes {
+			} else if !strings.Contains(result.Message.Content, mcdworkflow.McdYuan(tc.amount)) || !strings.Contains(result.Message.Content, "超出上限") || f.aborts != tc.quotes {
 				t.Fatalf("amount refusal/abort mismatch: %s aborts=%d", result.Message.Content, f.aborts)
 			}
 		})
@@ -78,7 +79,7 @@ func TestMCDOrderPaymentSettlementIsBoundedAndNeverRetries(t *testing.T) {
 		f       mcdFlowFixture
 		want    string
 		queries int
-	}{{"unknown", mcdFlowFixture{unknown: true}, mcdUnknown, 3}, {"paid awaiting code", mcdFlowFixture{noPickupCode: true}, "已下单，订单号：order-1，取餐码生成后可在麦当劳 App 查看", 3}, {"cancelled", mcdFlowFixture{cancelled: true}, "订单已取消，未扣款", 1}} {
+	}{{"unknown", mcdFlowFixture{unknown: true}, mcdworkflow.McdUnknown, 3}, {"paid awaiting code", mcdFlowFixture{noPickupCode: true}, "已下单，订单号：order-1，取餐码生成后可在麦当劳 App 查看", 3}, {"cancelled", mcdFlowFixture{cancelled: true}, "订单已取消，未扣款", 1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &tc.f
 			r, st, session := newMCDFlowRuntime(t, f, true)
@@ -109,7 +110,7 @@ func TestMCDOrderRejectFormOrPayment(t *testing.T) {
 				run, _ = dispatchMCDTest(t, r, st, session, app.MessageSourceWeb)
 			}
 			final := answerMCD(t, r, st, run, mcdPending(t, st, run.ID), nil, true)
-			if final.Message.Content != mcdCancelled || f.commits != 0 || payment && f.aborts != 1 || !payment && len(f.cart) != 0 {
+			if final.Message.Content != mcdworkflow.McdCancelled || f.commits != 0 || payment && f.aborts != 1 || !payment && len(f.cart) != 0 {
 				t.Fatalf("reject=%v reply=%s commits=%d aborts=%d", payment, final.Message.Content, f.commits, f.aborts)
 			}
 		})
@@ -152,7 +153,7 @@ func TestMCDOrderOfflineWithoutOriginalPurchaseStopsBeforeModel(t *testing.T) {
 	f := &mcdFlowFixture{offline: true}
 	r, st, session := newMCDFlowRuntime(t, f, true)
 	_, result := dispatchMCDTest(t, r, st, session, app.MessageSourceWeb)
-	if result.FinalAnswer != mcdUnavailable || f.models != 0 || len(f.calls) != 0 || f.commits != 0 {
+	if result.FinalAnswer != mcdworkflow.McdUnavailable || f.models != 0 || len(f.calls) != 0 || f.commits != 0 {
 		t.Fatalf("offline entry=%s models=%d calls=%v", result.FinalAnswer, f.models, f.calls)
 	}
 }
@@ -200,7 +201,7 @@ func TestMCDOrderStoreSearchHasThreeSearchLimit(t *testing.T) {
 	var result Result
 	for i := 0; i < 3; i++ {
 		result = answerMCD(t, r, st, run, mcdPending(t, st, run.ID), app.ApprovalInputValues{"context": {"city": "330100", "store_keyword": "测试路"}}, false)
-		result = answerMCD(t, r, st, result.Run, mcdPending(t, st, run.ID), app.ApprovalInputValues{"context": {"store": mcdOtherStoreOption}}, false)
+		result = answerMCD(t, r, st, result.Run, mcdPending(t, st, run.ID), app.ApprovalInputValues{"context": {"store": mcdworkflow.McdOtherStoreOption}}, false)
 		run = result.Run
 	}
 	searches := 0

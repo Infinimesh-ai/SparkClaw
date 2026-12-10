@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -18,7 +19,7 @@ import (
 const mcdLogicIntent = `{"items":[{"text":"麦辣鸡腿堡","quantity":null,"notes":"不要酱"},{"text":"可乐","quantity":2,"notes":""}],"store_text":"公司楼下","pickup_method_text":"","pickup_time_text":"","max_amount_text":""}`
 
 func TestMCDLogicIntentSchemaRejectsInventedIdentifiersAndMalformedFields(t *testing.T) {
-	intent, err := decodeMCDIntent(mcdLogicIntent)
+	intent, err := mcdworkflow.DecodeMCDIntent(mcdLogicIntent)
 	if err != nil || len(intent.Items) != 2 || intent.Items[0].Quantity != nil || intent.Items[1].Quantity == nil || *intent.Items[1].Quantity != 2 {
 		t.Fatalf("owner intent changed: %+v, %v", intent, err)
 	}
@@ -37,7 +38,7 @@ func TestMCDLogicIntentSchemaRejectsInventedIdentifiersAndMalformedFields(t *tes
 		"oversize store text":   strings.Replace(mcdLogicIntent, `"store_text":"公司楼下"`, `"store_text":"`+strings.Repeat("店", 501)+`"`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := decodeMCDIntent(raw); err == nil {
+			if _, err := mcdworkflow.DecodeMCDIntent(raw); err == nil {
 				t.Fatal("strict intent accepted invalid model output")
 			}
 		})
@@ -61,7 +62,7 @@ func TestMCDLogicIntentAppliesQuantityAndAccountLimitAfterParsing(t *testing.T) 
 				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 					t.Error(err)
 				}
-				if len(mcdRows(request["tools"])) != 0 {
+				if len(mcdworkflow.McdRows(request["tools"])) != 0 {
 					t.Error("intent parser received executable tools")
 				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": response}}}})
@@ -91,12 +92,12 @@ func TestMCDLogicIntentAppliesQuantityAndAccountLimitAfterParsing(t *testing.T) 
 
 func TestMCDLogicMoneyPreservesCentsAndRejectsAmbiguity(t *testing.T) {
 	for text, want := range map[string]int64{"0.01": 1, "12.34元": 1234, "不超过 30 元": 3000, "20.5": 2050, "1000000.00": 100000000} {
-		if got, ok := mcdAmount(text); !ok || got != want {
+		if got, ok := mcdworkflow.McdAmount(text); !ok || got != want {
 			t.Errorf("mcdAmount(%q) = %d/%t; want %d", text, got, ok, want)
 		}
 	}
 	for _, text := range []string{"", "0", "-1", "12.345", "10-20", "10至20元", "10到20元", "1e3", "1000001", "999999999999999999999", ".50", "20."} {
-		if got, ok := mcdAmount(text); ok {
+		if got, ok := mcdworkflow.McdAmount(text); ok {
 			t.Errorf("ambiguous amount %q accepted as %d cents", text, got)
 		}
 	}
@@ -105,7 +106,7 @@ func TestMCDLogicMoneyPreservesCentsAndRejectsAmbiguity(t *testing.T) {
 		want  int64
 		valid bool
 	}{{0.01, 1, true}, {12.34, 1234, true}, {19.99, 1999, true}, {20, 2000, true}, {1.001, 0, false}, {0.001, 0, false}, {-1.0, 0, false}, {math.NaN(), 0, false}, {math.Inf(1), 0, false}, {"12.34", 0, false}} {
-		got, ok := mcdAmountNumberValue(test.value)
+		got, ok := mcdworkflow.McdAmountNumberValue(test.value)
 		if ok != test.valid || ok && got != test.want {
 			t.Errorf("form amount %v = %d/%t; want %d/%t", test.value, got, ok, test.want, test.valid)
 		}
@@ -114,7 +115,7 @@ func TestMCDLogicMoneyPreservesCentsAndRejectsAmbiguity(t *testing.T) {
 
 func TestMCDLogicRankingBindsOnlySuppliedUniqueCandidates(t *testing.T) {
 	byID := map[string]map[string]any{"official-a": {"offer_id": "official-a", "product_code": "a"}, "official-b": {"offer_id": "official-b", "product_code": "b"}}
-	ranked, unique, err := decodeMCDRanking(`{"ranked_ids":["official-b","official-a"],"unique_match":false}`, byID)
+	ranked, unique, err := mcdworkflow.DecodeMCDRanking(`{"ranked_ids":["official-b","official-a"],"unique_match":false}`, byID)
 	if err != nil || unique || len(ranked) != 2 || ranked[0]["product_code"] != "b" {
 		t.Fatalf("valid ranking = %v/%t/%v", ranked, unique, err)
 	}
@@ -127,29 +128,29 @@ func TestMCDLogicRankingBindsOnlySuppliedUniqueCandidates(t *testing.T) {
 		"null uniqueness":    `{"ranked_ids":["official-a"],"unique_match":null}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, _, err := decodeMCDRanking(raw, byID); err == nil {
+			if _, _, err := mcdworkflow.DecodeMCDRanking(raw, byID); err == nil {
 				t.Fatal("invalid ranking accepted")
 			}
 		})
 	}
-	if ranked, unique, err := decodeMCDRanking(`{"ranked_ids":[],"unique_match":false}`, byID); err != nil || unique || len(ranked) != 0 {
+	if ranked, unique, err := mcdworkflow.DecodeMCDRanking(`{"ranked_ids":[],"unique_match":false}`, byID); err != nil || unique || len(ranked) != 0 {
 		t.Fatal("no-match result was not preserved", ranked, unique, err)
 	}
 }
 
 func mcdLogicLine(code string, quantity int, price int64) app.MCDOrderLine {
 	selection := map[string]any{"product_code": code, "offer_id": "menu-" + code, "quantity": quantity}
-	return app.MCDOrderLine{Text: code, Quantity: quantity, MenuCents: price, Product: map[string]any{"product_code": code}, Selection: mcdClone(selection), RegularSelection: selection}
+	return app.MCDOrderLine{Text: code, Quantity: quantity, MenuCents: price, Product: map[string]any{"product_code": code}, Selection: mcdworkflow.McdClone(selection), RegularSelection: selection}
 }
 
 func TestMCDLogicCouponAllocationUsesLargestSavingsAndRemainingUses(t *testing.T) {
 	lines := []app.MCDOrderLine{mcdLogicLine("a", 2, 2000), mcdLogicLine("b", 2, 1500)}
-	choices := []mcdCouponChoice{
-		{line: 0, ref: "shared", name: "共享券", price: 1000, max: 2, product: map[string]any{"offer_id": "coupon-a"}},
-		{line: 1, ref: "shared", name: "共享券", price: 100, max: 2, product: map[string]any{"offer_id": "coupon-b"}},
+	choices := []mcdworkflow.McdCouponChoice{
+		{Line: 0, Ref: "shared", Name: "共享券", Price: 1000, Max: 2, Product: map[string]any{"offer_id": "coupon-a"}},
+		{Line: 1, Ref: "shared", Name: "共享券", Price: 100, Max: 2, Product: map[string]any{"offer_id": "coupon-b"}},
 	}
 	uses := map[string]int{"shared": 2}
-	got := mcdAllocateCoupons(lines, choices, uses)
+	got := mcdworkflow.McdAllocateCoupons(lines, choices, uses)
 	if len(got) != 2 || got[0].CouponName != "" || got[0].Quantity != 2 || got[1].CouponName != "共享券" || got[1].Quantity != 2 || got[1].Selection["offer_id"] != "coupon-b" || uses["shared"] != 0 {
 		t.Fatalf("remaining uses did not go to greatest savings: %+v, %v", got, uses)
 	}
@@ -158,9 +159,9 @@ func TestMCDLogicCouponAllocationUsesLargestSavingsAndRemainingUses(t *testing.T
 	}
 	line := mcdLogicLine("a", 4, 2000)
 	uses = map[string]int{"best": 1, "next": 5}
-	got = mcdAllocateCoupons([]app.MCDOrderLine{line}, []mcdCouponChoice{
-		{line: 0, ref: "next", name: "次优券", price: 1800, max: 1, product: map[string]any{"offer_id": "next-offer"}},
-		{line: 0, ref: "best", name: "最优券", price: 1000, max: 4, product: map[string]any{"offer_id": "best-offer"}},
+	got = mcdworkflow.McdAllocateCoupons([]app.MCDOrderLine{line}, []mcdworkflow.McdCouponChoice{
+		{Line: 0, Ref: "next", Name: "次优券", Price: 1800, Max: 1, Product: map[string]any{"offer_id": "next-offer"}},
+		{Line: 0, Ref: "best", Name: "最优券", Price: 1000, Max: 4, Product: map[string]any{"offer_id": "best-offer"}},
 	}, uses)
 	if len(got) != 3 || got[0].CouponName != "最优券" || got[0].Quantity != 1 || got[1].CouponName != "次优券" || got[1].Quantity != 1 || got[2].CouponName != "" || got[2].Quantity != 2 || uses["best"] != 0 || uses["next"] != 4 {
 		t.Fatalf("allocation exceeded coupon/product limits or lost quantity: %+v, %v", got, uses)
@@ -201,41 +202,41 @@ func TestMCDLogicCouponQuoteRequiresBoundCouponLinesSavingsAndAmountLimit(t *tes
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			quote := map[string]any{"amount_cents": test.amount, "discount_cents": test.discount, "discount_names": test.names, "items": test.items}
-			if got := mcdCouponQuoteValid(lines, quote, test.limit); got != test.valid {
+			if got := mcdworkflow.McdCouponQuoteValid(lines, quote, test.limit); got != test.valid {
 				t.Fatalf("quote verification = %t; want %t", got, test.valid)
 			}
 		})
 	}
 	plain := []app.MCDOrderLine{mcdLogicLine("a", 1, 1000)}
-	if !mcdCouponQuoteValid(plain, map[string]any{"amount_cents": 1000}, 1000) || mcdCouponQuoteValid(plain, map[string]any{"amount_cents": 1001}, 1000) {
+	if !mcdworkflow.McdCouponQuoteValid(plain, map[string]any{"amount_cents": 1000}, 1000) || mcdworkflow.McdCouponQuoteValid(plain, map[string]any{"amount_cents": 1001}, 1000) {
 		t.Fatal("no-coupon quote ignored the final amount limit")
 	}
 }
 
 func TestMCDLogicCouponKeepsConfigurationAndQuoteKeepsOrderBinding(t *testing.T) {
 	detail := map[string]any{"product_type": "7", "standard_configuration_supported": true, "groups": []any{map[string]any{"round": 1, "min_quantity": 1}}, "modifiers": map[string]any{"supported": true}}
-	coupon := mcdClone(detail)
-	if !mcdSameConfiguration(detail, coupon) {
+	coupon := mcdworkflow.McdClone(detail)
+	if !mcdworkflow.McdSameConfiguration(detail, coupon) {
 		t.Fatal("identical official configuration was rejected")
 	}
 	coupon["groups"] = []any{map[string]any{"round": 1, "min_quantity": 2}}
-	if mcdSameConfiguration(detail, coupon) {
+	if mcdworkflow.McdSameConfiguration(detail, coupon) {
 		t.Fatal("coupon silently added a required component")
 	}
-	coupon = mcdClone(detail)
+	coupon = mcdworkflow.McdClone(detail)
 	coupon["configuration_issues"] = []string{"official_app_required"}
-	if mcdSameConfiguration(detail, coupon) {
+	if mcdworkflow.McdSameConfiguration(detail, coupon) {
 		t.Fatal("coupon requiring official App configuration was admitted")
 	}
 	state := &app.MCDOrderState{Store: map[string]any{"store_code": "confirmed-store"}, PickupAt: "2090-01-01T12:00:00+08:00", EatType: "locker-in", Lines: []app.MCDOrderLine{mcdLogicLine("a", 2, 1000)}}
 	quote := map[string]any{"store_code": "confirmed-store", "pickup_at": state.PickupAt, "eat_type": "locker-in", "items": []any{map[string]any{"product_code": "a", "quantity": 2}}}
-	if !mcdQuoteMatchesPlan(state, quote) {
+	if !mcdworkflow.McdQuoteMatchesPlan(state, quote) {
 		t.Fatal("matching official order was rejected")
 	}
 	for key, value := range map[string]any{"store_code": "another-store", "pickup_at": "2090-01-01T12:30:00+08:00", "eat_type": "take-in-store", "items": []any{map[string]any{"product_code": "a", "quantity": 1}}} {
-		changed := mcdClone(quote)
+		changed := mcdworkflow.McdClone(quote)
 		changed[key] = value
-		if mcdQuoteMatchesPlan(state, changed) {
+		if mcdworkflow.McdQuoteMatchesPlan(state, changed) {
 			t.Errorf("changed quote %s crossed order-to-payment boundary", key)
 		}
 	}
@@ -243,7 +244,7 @@ func TestMCDLogicCouponKeepsConfigurationAndQuoteKeepsOrderBinding(t *testing.T)
 
 func TestMCDLogicPickupDefaultsAndExactTimeBinding(t *testing.T) {
 	first, second := "2090-01-01T12:00:00+08:00", "2090-01-01T12:30:00+08:00"
-	times := mcdPickupSlots(map[string]any{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []string{second, "bad", first, first, "2000-01-01T12:00:00+08:00"}}}}}})
+	times := mcdworkflow.McdPickupSlots(map[string]any{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []string{second, "bad", first, first, "2000-01-01T12:00:00+08:00"}}}}}})
 	if !slices.Equal(times, []string{first, second}) {
 		t.Fatalf("pickup slots not ordered, future-only and unique: %v", times)
 	}
@@ -252,15 +253,15 @@ func TestMCDLogicPickupDefaultsAndExactTimeBinding(t *testing.T) {
 		t.Fatalf("unstated pickup did not choose qualified method/earliest slot: %+v, %v", s.state, err)
 	}
 	for text, want := range map[string]string{"12:00": first, "12点": first, "2090-01-01 12:30": second, second: second, "中午": "", "12:15": ""} {
-		if got := mcdMatchTime(text, times); got != want {
+		if got := mcdworkflow.McdMatchTime(text, times); got != want {
 			t.Errorf("time %q bound to %q; want %q", text, got, want)
 		}
 	}
-	if got := mcdMatchTime("12:00", []string{first, "2090-01-02T12:00:00+08:00"}); got != "" {
+	if got := mcdworkflow.McdMatchTime("12:00", []string{first, "2090-01-02T12:00:00+08:00"}); got != "" {
 		t.Fatal("ambiguous multi-day time silently selected", got)
 	}
 	methods := []map[string]any{{"code": "locker-in", "name": "取餐柜"}, {"code": "take-in-store", "name": "到店取餐"}}
-	if mcdUniqueText("取餐柜", methods, "code") != "locker-in" || mcdUniqueText("take-in-store", methods, "code") != "take-in-store" || mcdUniqueText("取餐", methods, "code") != "" {
+	if mcdworkflow.McdUniqueText("取餐柜", methods, "code") != "locker-in" || mcdworkflow.McdUniqueText("take-in-store", methods, "code") != "take-in-store" || mcdworkflow.McdUniqueText("取餐", methods, "code") != "" {
 		t.Fatal("pickup method guessed beyond an exact candidate")
 	}
 }
@@ -269,7 +270,7 @@ func TestMCDLogicPickupSlotsUseChronologicalOrderAcrossOffsets(t *testing.T) {
 	// RFC3339 offsets are accepted by the provider boundary; textual ordering
 	// must not turn the later UTC instant into the default pickup.
 	earlier, later := "2090-01-01T10:00:00+08:00", "2090-01-01T03:00:00Z"
-	got := mcdPickupSlots(map[string]any{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []string{later, earlier}}}}}})
+	got := mcdworkflow.McdPickupSlots(map[string]any{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []string{later, earlier}}}}}})
 	if !slices.Equal(got, []string{earlier, later}) {
 		t.Fatalf("earliest available pickup ordered by text: %v", got)
 	}
@@ -292,11 +293,11 @@ func TestMCDLogicExplicitPickupMethodIsNotSilentlyReplaced(t *testing.T) {
 
 func TestMCDLogicFormsAcceptOnlyFrozenCandidatesAndCancel(t *testing.T) {
 	rows := []map[string]any{{"offer_id": "official", "label": "官方餐品"}}
-	form := &app.ApprovalInputForm{SchemaVersion: app.ApprovalInputSchemaVersion, Entries: []app.ApprovalInputEntry{mcdEntry("item_1", "餐品", mcdSelect("product", "确认餐品", rows, "offer_id"))}}
+	form := &app.ApprovalInputForm{SchemaVersion: app.ApprovalInputSchemaVersion, Entries: []app.ApprovalInputEntry{mcdworkflow.McdEntry("item_1", "餐品", mcdworkflow.McdSelect("product", "确认餐品", rows, "offer_id"))}}
 	if err := app.ValidateApprovalInputForm(form); err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{"official", mcdCancelOption} {
+	for _, value := range []string{"official", mcdworkflow.McdCancelOption} {
 		if err := app.ValidateApprovalInputs(form, app.ApprovalInputValues{"item_1": {"product": value}}); err != nil {
 			t.Fatal(err)
 		}
@@ -315,21 +316,21 @@ func TestMCDLogicFormsAcceptOnlyFrozenCandidatesAndCancel(t *testing.T) {
 func TestMCDLogicConfigurationRequiresOfficialChoicesAndKeepsFallback(t *testing.T) {
 	line := mcdLogicLine("meal", 1, 2000)
 	line.Detail = map[string]any{"standard_configuration_supported": true, "groups": []any{map[string]any{"round": 1, "name": "饮料", "min_quantity": 1, "max_quantity": 1, "choices": []any{map[string]any{"product_code": "cola", "name": "可乐", "available": true, "max_quantity": 1, "extra_cny": "0.00"}, map[string]any{"product_code": "sold-out", "name": "售罄饮料", "available": false, "max_quantity": 1}}}}}
-	fields, choices, err := mcdConfiguration(&line, "item_1")
+	fields, choices, err := mcdworkflow.McdConfiguration(&line, "item_1")
 	if err != nil || len(fields) != 1 || len(choices) != 1 || choices["item_1:group_1_0:cola"] == nil {
 		t.Fatalf("required official group = %v %v %v", fields, choices, err)
 	}
-	if err := mcdApplyChoice(&line, choices["item_1:group_1_0:cola"]); err != nil {
+	if err := mcdworkflow.McdApplyChoice(&line, choices["item_1:group_1_0:cola"]); err != nil {
 		t.Fatal(err)
 	}
-	if err := mcdApplyChoice(&line, choices["item_1:group_1_0:cola"]); err == nil {
+	if err := mcdworkflow.McdApplyChoice(&line, choices["item_1:group_1_0:cola"]); err == nil {
 		t.Fatal("repeated choice inflated quantity")
 	}
-	public := mcdCartSelection(line.Selection)
-	if public["_answered"] != nil || len(mcdRows(public["combo"])) != 1 || line.RegularSelection["combo"] != nil {
+	public := mcdworkflow.McdCartSelection(line.Selection)
+	if public["_answered"] != nil || len(mcdworkflow.McdRows(public["combo"])) != 1 || line.RegularSelection["combo"] != nil {
 		t.Fatal("configuration leaked bookkeeping or mutated fallback", public)
 	}
-	if got := mcdMentionChoice("可乐或橙汁都行", []map[string]any{{"name": "可乐"}, {"name": "橙汁"}}); got != nil {
+	if got := mcdworkflow.McdMentionChoice("可乐或橙汁都行", []map[string]any{{"name": "可乐"}, {"name": "橙汁"}}); got != nil {
 		t.Fatal("ambiguous customization was chosen silently", got)
 	}
 }
@@ -353,16 +354,16 @@ func TestMCDLogicResultSummariesNeverContainPickupEvidence(t *testing.T) {
 func TestMCDLogicOfficialCandidateSchemaRequiresOriginalStringKeys(t *testing.T) {
 	for _, key := range []string{"code", "city_code"} {
 		valid := map[string]any{key: "official", "name": "官方名称", "provider_metadata": map[string]any{"kept": true}}
-		if rows, err := mcdNamedCandidates([]any{valid}, key); err != nil || len(rows) != 1 || rows[0][key] != "official" {
+		if rows, err := mcdworkflow.McdNamedCandidates([]any{valid}, key); err != nil || len(rows) != 1 || rows[0][key] != "official" {
 			t.Fatalf("valid %s candidate rejected: %v, %v", key, rows, err)
 		}
 		invalid := []any{nil, map[string]any{"unexpected": "object"}, []any{nil}, []any{valid, valid}}
-		for _, id := range []any{nil, 123, "", " official ", "official\n", mcdCancelOption, mcdOtherStoreOption} {
+		for _, id := range []any{nil, 123, "", " official ", "official\n", mcdworkflow.McdCancelOption, mcdworkflow.McdOtherStoreOption} {
 			invalid = append(invalid, []any{map[string]any{key: id, "name": "官方名称"}})
 		}
 		invalid = append(invalid, []any{map[string]any{key: "official", "name": 123}})
 		for _, value := range invalid {
-			if rows, err := mcdNamedCandidates(value, key); err == nil {
+			if rows, err := mcdworkflow.McdNamedCandidates(value, key); err == nil {
 				t.Errorf("malformed %s candidates accepted: %#v => %#v", key, value, rows)
 			}
 		}
@@ -386,7 +387,7 @@ func TestMCDLogicStoreAliasesAndPickupSchemasFailClosed(t *testing.T) {
 		{"list": []any{map[string]any{"storeCode": "3330613", "storeName": "官方门店", "storeAddress": "测试路"}}},
 		{"stores": []any{map[string]any{"store_code": "3330613", "name": "官方门店", "address": "测试路"}}},
 	} {
-		rows, err := mcdStores(input)
+		rows, err := mcdworkflow.McdStores(input)
 		if err != nil || len(rows) != 1 || rows[0]["store_code"] != "3330613" || rows[0]["name"] != "官方门店" || rows[0]["address"] != "测试路" {
 			t.Fatalf("documented store shape rejected: %v, %v", rows, err)
 		}
@@ -397,7 +398,7 @@ func TestMCDLogicStoreAliasesAndPickupSchemasFailClosed(t *testing.T) {
 		{"stores": nil, "list": []any{map[string]any{"storeCode": "3330613", "storeName": "门店"}}},
 		{"stores": []any{nil}},
 	} {
-		if rows, err := mcdStores(input); err == nil {
+		if rows, err := mcdworkflow.McdStores(input); err == nil {
 			t.Fatalf("invalid official store shape silently defaulted: %v", rows)
 		}
 	}
@@ -407,11 +408,11 @@ func TestMCDLogicStoreAliasesAndPickupSchemasFailClosed(t *testing.T) {
 		{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []any{nil}}}}}},
 		{"dates": []any{map[string]any{"periods": []any{map[string]any{"pickup_times": []any{123}}}}}},
 	} {
-		if got := mcdPickupSlots(input); got != nil {
+		if got := mcdworkflow.McdPickupSlots(input); got != nil {
 			t.Fatalf("invalid pickup schema became ordinary availability: %v", got)
 		}
 	}
-	if got := mcdPickupSlots(map[string]any{"dates": []any{}}); got == nil || len(got) != 0 {
+	if got := mcdworkflow.McdPickupSlots(map[string]any{"dates": []any{}}); got == nil || len(got) != 0 {
 		t.Fatal("valid empty availability must remain distinct from invalid data", got)
 	}
 }

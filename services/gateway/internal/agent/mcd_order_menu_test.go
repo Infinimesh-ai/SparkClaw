@@ -8,17 +8,18 @@ import (
 	"strings"
 	"testing"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
 func TestMCDMenuOptionalRoundKeepsEmptyArrayAtCartBoundary(t *testing.T) {
 	line := app.MCDOrderLine{Selection: map[string]any{"product_code": "1001", "quantity": 1}, Detail: map[string]any{"standard_configuration_supported": true, "modifiers": map[string]any{"supported": true, "groups": []any{}}, "groups": []map[string]any{{"round": 1, "min_quantity": 0, "max_quantity": 1, "choices": []any{}}}}}
-	fields, _, err := mcdConfiguration(&line, "item_1")
+	fields, _, err := mcdworkflow.McdConfiguration(&line, "item_1")
 	if err != nil || len(fields) != 0 {
 		t.Fatalf("optional group prompted: %v %v", fields, err)
 	}
-	raw, _ := json.Marshal(mcdCartSelection(line.Selection))
+	raw, _ := json.Marshal(mcdworkflow.McdCartSelection(line.Selection))
 	var wire struct {
 		Combo []struct {
 			Items json.RawMessage `json:"items"`
@@ -47,16 +48,16 @@ func TestMCDMenuNotesRequireExplicitOfficialChoices(t *testing.T) {
 	for _, note := range []string{"不要可乐", "可乐和橙汁", "可乐，不加冰", "no cola", "可乐; no cheese"} {
 		t.Run(note, func(t *testing.T) {
 			line := mcdMenuNoteFixture(note)
-			fields, choices, err := mcdConfiguration(&line, "item_1")
-			if err != nil || len(fields) != 1 || len(choices) != 2 || len(mcdRows(line.Selection["combo"])) != 0 {
+			fields, choices, err := mcdworkflow.McdConfiguration(&line, "item_1")
+			if err != nil || len(fields) != 1 || len(choices) != 2 || len(mcdworkflow.McdRows(line.Selection["combo"])) != 0 {
 				t.Fatalf("ambiguous/negated note was silently chosen or discarded: %v, %v, %#v", fields, err, line.Selection)
 			}
 			// Merely selecting a value internally is insufficient. Only the
 			// displayed configuration form's approved answer resolves the note.
-			if err := mcdApplyChoice(&line, choices["item_1:group_1_0:juice"]); err != nil {
+			if err := mcdworkflow.McdApplyChoice(&line, choices["item_1:group_1_0:juice"]); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := mcdConfiguration(&line, "item_1"); !errors.Is(err, errMCDNotesUnresolved) {
+			if _, _, err := mcdworkflow.McdConfiguration(&line, "item_1"); !errors.Is(err, mcdworkflow.ErrMCDNotesUnresolved) {
 				t.Fatalf("unconfirmed note disappeared: %v", err)
 			}
 		})
@@ -65,22 +66,22 @@ func TestMCDMenuNotesRequireExplicitOfficialChoices(t *testing.T) {
 
 func TestMCDMenuNotesAllowOnlyWholeUniqueChoiceNames(t *testing.T) {
 	line := mcdMenuNoteFixture(" 可乐 ")
-	fields, _, err := mcdConfiguration(&line, "item_1")
-	if err != nil || len(fields) != 0 || !mcdHasChoice(line.Selection, "_notes_matched") {
+	fields, _, err := mcdworkflow.McdConfiguration(&line, "item_1")
+	if err != nil || len(fields) != 0 || !mcdworkflow.McdHasChoice(line.Selection, "_notes_matched") {
 		t.Fatalf("exact official note was not bound: %v, %v", fields, err)
 	}
-	public := mcdCartSelection(line.Selection)
+	public := mcdworkflow.McdCartSelection(line.Selection)
 	if public["_notes_matched"] != nil || public["_notes_confirmed"] != nil || public["_answered"] != nil {
 		t.Fatal("note bookkeeping leaked to cart schema", public)
 	}
 
 	line = mcdMenuNoteFixture("可乐")
-	groups := mcdRows(line.Detail["groups"])
-	other := mcdClone(groups[0])
+	groups := mcdworkflow.McdRows(line.Detail["groups"])
+	other := mcdworkflow.McdClone(groups[0])
 	other["round"] = 2
 	line.Detail["groups"] = append(groups, other)
-	fields, _, err = mcdConfiguration(&line, "item_1")
-	if err != nil || len(fields) != 2 || len(mcdRows(line.Selection["combo"])) != 0 {
+	fields, _, err = mcdworkflow.McdConfiguration(&line, "item_1")
+	if err != nil || len(fields) != 2 || len(mcdworkflow.McdRows(line.Selection["combo"])) != 0 {
 		t.Fatalf("same name in two official targets was treated as unique: %v, %v", fields, err)
 	}
 }
@@ -89,7 +90,7 @@ func TestMCDMenuUnsupportedNotesStopWithoutCartMutation(t *testing.T) {
 	line := mcdMenuNoteFixture("不要芝士，也不要酱")
 	line.Detail["groups"] = []any{}
 	s := mcdOrderStage{state: &app.MCDOrderState{Lines: []app.MCDOrderLine{line}}}
-	if err := s.menu(); !errors.Is(err, errMCDNotesUnresolved) || !strings.Contains(s.state.StopReply, "无法按官方选项确认定制备注") {
+	if err := s.menu(); !errors.Is(err, mcdworkflow.ErrMCDNotesUnresolved) || !strings.Contains(s.state.StopReply, "无法按官方选项确认定制备注") {
 		t.Fatalf("unsupported notes silently continued: %v, %q", err, s.state.StopReply)
 	}
 	if len(s.result.ToolCalls) != 0 || s.state.Lines[0].RegularSelection != nil {
@@ -104,7 +105,7 @@ func TestMCDMenuNotesAreShownAndResolvedByOriginalConfigurationForm(t *testing.T
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&request)
-		name := mcdMap(mcdMap(request["response_format"])["json_schema"])["name"]
+		name := mcdworkflow.McdMap(mcdworkflow.McdMap(request["response_format"])["json_schema"])["name"]
 		response := `{"ranked_ids":["menu-1"],"unique_match":true}`
 		if name == "mcd_order_intent_v1" {
 			response = `{"items":[{"text":"麦辣鸡腿堡套餐","quantity":null,"notes":"` + note + `"}],"store_text":"","pickup_method_text":"","pickup_time_text":"","max_amount_text":""}`
@@ -130,12 +131,12 @@ func TestMCDMenuNotesAreShownAndResolvedByOriginalConfigurationForm(t *testing.T
 	// The user can explicitly accept an official option despite the earlier
 	// note, or choose the unchanged cancellation option shown beside it.
 	confirmed := answerMCD(t, runtime, st, configured.Run, configured.Approvals[0], app.ApprovalInputValues{"item_1": {"group_1_0": "2001"}}, false)
-	if len(confirmed.Approvals) != 1 || confirmed.Approvals[0].Tool != "mcd.purchase.commit" || !mcdHasChoice(confirmed.Run.Workflow.MCDOrder.Lines[0].Selection, "_notes_confirmed") {
+	if len(confirmed.Approvals) != 1 || confirmed.Approvals[0].Tool != "mcd.purchase.commit" || !mcdworkflow.McdHasChoice(confirmed.Run.Workflow.MCDOrder.Lines[0].Selection, "_notes_confirmed") {
 		t.Fatal("explicit configuration did not resume the original order", confirmed.Run.Summary)
 	}
 	for _, call := range confirmed.ToolCalls {
 		if call.Tool == "mcd.cart.write" && call.Arguments["operation"] == "cart_add_configured" {
-			for _, item := range mcdRows(call.Arguments["items"]) {
+			for _, item := range mcdworkflow.McdRows(call.Arguments["items"]) {
 				if item["_notes_confirmed"] != nil || item["_notes_matched"] != nil {
 					t.Fatal("private note binding leaked into cart write", item)
 				}
@@ -170,7 +171,7 @@ func mcdMenuPriceFixture() app.MCDOrderLine {
 
 func TestMCDMenuPriceIncludesSelectedExtrasOnceAcrossResumes(t *testing.T) {
 	line := mcdMenuPriceFixture()
-	extra, err := mcdSelectionExtraCents(&line)
+	extra, err := mcdworkflow.McdSelectionExtraCents(&line)
 	if err != nil || extra != 650 { // 200 + 2 * (150 + 75), per meal.
 		t.Fatalf("configured surcharge = %d, %v", extra, err)
 	}
@@ -182,7 +183,7 @@ func TestMCDMenuPriceIncludesSelectedExtrasOnceAcrossResumes(t *testing.T) {
 	}
 	line = mcdMenuPriceFixture()
 	line.Selection["modifiers"] = []map[string]any{{"code": "10", "quantity": 0}}
-	if extra, err := mcdSelectionExtraCents(&line); err != nil || extra != 450 {
+	if extra, err := mcdworkflow.McdSelectionExtraCents(&line); err != nil || extra != 450 {
 		t.Fatalf("unselected optional modifier was charged: %d, %v", extra, err)
 	}
 }
@@ -200,15 +201,15 @@ func TestMCDMenuPriceRejectsUnknownOrMalformedSelectionEvidence(t *testing.T) {
 		},
 		"missing component": func(line *app.MCDOrderLine) { line.Selection["combo"] = []any{} },
 		"unknown choice key": func(line *app.MCDOrderLine) {
-			groups := mcdRows(line.Selection["combo"])
-			parts := mcdRows(groups[0]["items"])
+			groups := mcdworkflow.McdRows(line.Selection["combo"])
+			parts := mcdworkflow.McdRows(groups[0]["items"])
 			parts[0]["modifiers"] = []map[string]any{{"code": "20", "key": "invented", "quantity": 1}}
 			groups[0]["items"] = parts
 			line.Selection["combo"] = groups
 		},
 		"missing component price": func(line *app.MCDOrderLine) {
-			groups := mcdRows(line.Detail["groups"])
-			choices := mcdRows(groups[0]["choices"])
+			groups := mcdworkflow.McdRows(line.Detail["groups"])
+			choices := mcdworkflow.McdRows(groups[0]["choices"])
 			choices[0]["extra_cny"] = nil
 			groups[0]["choices"] = choices
 			line.Detail["groups"] = groups
@@ -217,13 +218,13 @@ func TestMCDMenuPriceRejectsUnknownOrMalformedSelectionEvidence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			line := mcdMenuPriceFixture()
 			mutate(&line)
-			if _, err := mcdSelectionExtraCents(&line); err == nil {
+			if _, err := mcdworkflow.McdSelectionExtraCents(&line); err == nil {
 				t.Fatal("unverified selection price accepted")
 			}
 		})
 	}
 	for _, price := range []any{nil, 0.75, "-1.00", "0.001", "1 元", "", "NaN"} {
-		if _, err := mcdExtraPrice(price); err == nil {
+		if _, err := mcdworkflow.McdExtraPrice(price); err == nil {
 			t.Fatalf("invalid extra price accepted: %#v", price)
 		}
 	}

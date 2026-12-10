@@ -1,4 +1,4 @@
-package agent
+package mcd
 
 import (
 	"encoding/json"
@@ -26,22 +26,22 @@ func TestMCDCartMatchesOfficialPlainCart(t *testing.T) {
 	selection := mcdCartMatchObject(t, mcdCartPlainSelection)
 	item := mcdCartMatchObject(t, mcdCartPlainSnapshot)
 	lines := []app.MCDOrderLine{{Quantity: 2, Selection: selection}}
-	if !mcdCartMatches(lines, []map[string]any{item}) {
+	if !McdCartMatches(lines, []map[string]any{item}) {
 		t.Fatal("an identical ordinary cart would incorrectly ask the user to clear it")
 	}
 	item["name"], item["amount_cents"] = "新的展示名", 4000
-	if !mcdCartMatches(lines, []map[string]any{item}) {
+	if !McdCartMatches(lines, []map[string]any{item}) {
 		t.Fatal("display name or price incorrectly changed the selected configuration")
 	}
 	item["quantity"] = 1
 	other := mcdCartMatchObject(t, mcdCartPlainSnapshot)
 	other["quantity"] = 1
-	if !mcdCartMatches(lines, []map[string]any{item, other}) {
+	if !McdCartMatches(lines, []map[string]any{item, other}) {
 		t.Fatal("identical configurations were not aggregated across cart rows")
 	}
 	selection["quantity"] = 1
 	lines = []app.MCDOrderLine{{Quantity: 1, Selection: selection}, {Quantity: 1, Selection: selection}}
-	if !mcdCartMatches(lines, []map[string]any{mcdCartMatchObject(t, mcdCartPlainSnapshot)}) {
+	if !McdCartMatches(lines, []map[string]any{mcdCartMatchObject(t, mcdCartPlainSnapshot)}) {
 		t.Fatal("server-merged identical line quantities were not recognized")
 	}
 }
@@ -63,7 +63,7 @@ func TestMCDCartMatchesOfficialModifierRepresentations(t *testing.T) {
 			selection := mcdCartMatchObject(t, mcdCartModifierSelection)
 			item := mcdCartMatchObject(t, mcdCartPlainSnapshot)
 			item["configuration"] = mcdCartMatchObject(t, tc.configuration)
-			if !mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+			if !McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 				t.Fatal("identical official modifiers would incorrectly require cart clearing")
 			}
 		})
@@ -74,7 +74,7 @@ func TestMCDCartMatchesOfficialModifierRepresentations(t *testing.T) {
 		configuration := mcdCartMatchObject(t, mcdCartModernConfiguration)
 		configuration["customization"] = mcdCartMatchObject(t, mcdCartLegacyConfiguration)["customization"]
 		item["configuration"] = configuration
-		if !mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+		if !McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 			t.Fatal("consistent simultaneous modern/legacy echoes were not recognized")
 		}
 	})
@@ -86,7 +86,7 @@ func TestMCDCartMatchesOfficialModifierRepresentations(t *testing.T) {
 		modifier["name"], modifier["displayText"] = "其他展示名称", "新的价格展示"
 		modifier["values"].([]any)[0].(map[string]any)["price"] = 300
 		item["configuration"] = configuration
-		if !mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+		if !McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 			t.Fatal("display metadata was used instead of exact modifier code/key")
 		}
 	})
@@ -94,7 +94,7 @@ func TestMCDCartMatchesOfficialModifierRepresentations(t *testing.T) {
 		selection := mcdCartMatchObject(t, `{"product_code":"1001","quantity":2,"modifiers":[{"code":"8001","quantity":0}]}`)
 		item := mcdCartMatchObject(t, mcdCartPlainSnapshot)
 		item["configuration"] = mcdCartMatchObject(t, `{"customization":{"options":[],"items":[{"code":"8001","key":"0-0","values":[{"code":"1","name":"不换","price":200,"quantity":0}]}]}}`)
-		if !mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+		if !McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 			t.Fatal("unselected optional replacement was confused with a selected paid add-on")
 		}
 	})
@@ -156,7 +156,7 @@ func TestMCDCartMatchesRejectsChangedOrUnprovenModifiers(t *testing.T) {
 			tc.change(selection, configuration)
 			item := mcdCartMatchObject(t, mcdCartPlainSnapshot)
 			item["configuration"] = configuration
-			if mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+			if McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 				t.Fatal("a changed or unsupported configuration was treated as the requested cart")
 			}
 		})
@@ -170,7 +170,7 @@ const mcdCartComboSnapshot = `{"product_code":"7001","name":"套餐","quantity":
 func TestMCDCartMatchesOfficialComboRoundsAndConfiguration(t *testing.T) {
 	selection := mcdCartMatchObject(t, mcdCartComboSelection)
 	item := mcdCartMatchObject(t, mcdCartComboSnapshot)
-	if !mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+	if !McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 		t.Fatal("equivalent combo with reordered and omitted empty optional rounds was rejected")
 	}
 	for _, tc := range []struct {
@@ -204,7 +204,7 @@ func TestMCDCartMatchesOfficialComboRoundsAndConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			item := mcdCartMatchObject(t, mcdCartComboSnapshot)
 			tc.change(item)
-			if mcdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
+			if McdCartMatches([]app.MCDOrderLine{{Quantity: 2, Selection: selection}}, []map[string]any{item}) {
 				t.Fatal("a different or unverified combo was accepted")
 			}
 		})
@@ -253,12 +253,12 @@ func TestMCDCartMatchesFailsClosedForMalformedOrCouponCart(t *testing.T) {
 			line := app.MCDOrderLine{Quantity: 2, Selection: mcdCartMatchObject(t, mcdCartPlainSelection)}
 			item := mcdCartMatchObject(t, mcdCartPlainSnapshot)
 			tc.change(&line, item)
-			if mcdCartMatches([]app.MCDOrderLine{line}, []map[string]any{item}) {
+			if McdCartMatches([]app.MCDOrderLine{line}, []map[string]any{item}) {
 				t.Fatal("unsupported cart equivalence was guessed")
 			}
 		})
 	}
-	if mcdCartMatches(nil, nil) {
+	if McdCartMatches(nil, nil) {
 		t.Fatal("absent evidence was treated as cart equivalence")
 	}
 }

@@ -2,18 +2,12 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"strings"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
-
-const mcdUnavailable = "麦当劳点餐暂不可用，请在 SparkX 连接设置中连接麦当劳账号"
-const mcdCancelled = "已取消，未下单"
-const mcdUnknown = "付款结果未确认，未重复下单；下次点餐前会自动核对"
 
 type mcdOrderStage struct {
 	ctx     context.Context
@@ -66,7 +60,7 @@ func (r Runtime) runMCDOrderStage(ctx context.Context, run app.AgentRun, stage w
 			s.state.StopReply = "未下单：点餐信息暂时无法核实，请稍后重试"
 		}
 		if s.state.PaymentQueued {
-			s.state.StopReply = mcdUnknown
+			s.state.StopReply = mcdworkflow.McdUnknown
 		}
 	}
 	if saveErr := s.save(); saveErr != nil {
@@ -86,6 +80,7 @@ func (r Runtime) runMCDOrderStage(ctx context.Context, run app.AgentRun, stage w
 	}
 	return s.result
 }
+
 func (s *mcdOrderStage) save() error {
 	current, ok, err := s.runtime.store.GetRun(s.ctx, s.run.ID)
 	if err != nil {
@@ -105,6 +100,7 @@ func (s *mcdOrderStage) save() error {
 	_, err = s.runtime.saveRun(s.ctx, current)
 	return err
 }
+
 func (s *mcdOrderStage) tool(name string, args map[string]any) (map[string]any, error) {
 	if err := s.save(); err != nil {
 		return nil, err
@@ -142,6 +138,7 @@ func (s *mcdOrderStage) tool(name string, args map[string]any) (map[string]any, 
 	}
 	return out, nil
 }
+
 func (s *mcdOrderStage) read(op string, extra map[string]any) (map[string]any, error) {
 	args := s.contextArgs()
 	args["operation"] = op
@@ -158,9 +155,10 @@ func (s *mcdOrderStage) read(op string, extra map[string]any) (map[string]any, e
 	}
 	return value, nil
 }
+
 func (s *mcdOrderStage) contextArgs() map[string]any {
 	args := map[string]any{}
-	if code := mcdText(s.state.Store["store_code"]); code != "" {
+	if code := mcdworkflow.McdText(s.state.Store["store_code"]); code != "" {
 		args["store_code"] = code
 	}
 	if s.state.PickupAt != "" {
@@ -172,38 +170,7 @@ func (s *mcdOrderStage) contextArgs() map[string]any {
 	if s.state.MaxOrderCents > 0 {
 		// Read quotes within the unchanged account Policy ceiling; enforce the
 		// owner's tighter ceiling before creating any payment approval.
-		args["max_amount_cny"] = mcdYuan(s.state.MaxOrderCents)
+		args["max_amount_cny"] = mcdworkflow.McdYuan(s.state.MaxOrderCents)
 	}
 	return args
-}
-func mcdText(v any) string { s, _ := v.(string); return strings.TrimSpace(s) }
-func mcdInt(v any) int64 {
-	switch x := v.(type) {
-	case int:
-		return int64(x)
-	case int64:
-		return x
-	case float64:
-		if x == float64(int64(x)) {
-			return int64(x)
-		}
-	case json.Number:
-		i, _ := x.Int64()
-		return i
-	}
-	return 0
-}
-func mcdRows(v any) []map[string]any {
-	raw, _ := json.Marshal(v)
-	var rows []map[string]any
-	_ = json.Unmarshal(raw, &rows)
-	return rows
-}
-func mcdMap(v any) map[string]any { m, _ := anyMap(v); return m }
-func mcdYuan(c int64) string      { return fmt.Sprintf("%d.%02d", c/100, c%100) }
-func mcdClone(m map[string]any) map[string]any {
-	raw, _ := json.Marshal(m)
-	var out map[string]any
-	_ = json.Unmarshal(raw, &out)
-	return out
 }

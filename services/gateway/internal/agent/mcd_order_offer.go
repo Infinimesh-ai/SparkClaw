@@ -1,22 +1,11 @@
 package agent
 
 import (
-	"encoding/json"
 	"errors"
-	"maps"
-	"sort"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
-
-type mcdCouponChoice struct {
-	line            int
-	ref, name       string
-	price           int64
-	max             int
-	product, detail map[string]any
-}
 
 func (s *mcdOrderStage) offer() error {
 	// Coupons are optional savings. Every coupon read must still leave room for
@@ -32,17 +21,17 @@ func (s *mcdOrderStage) offer() error {
 	if err != nil {
 		return err
 	}
-	choices := []mcdCouponChoice{}
+	choices := []mcdworkflow.McdCouponChoice{}
 	uses := map[string]int{}
-	for _, coupon := range mcdRows(out["coupons"]) {
+	for _, coupon := range mcdworkflow.McdRows(out["coupons"]) {
 		if coupon["available_for_request"] != true || coupon["configuration_path"] != "coupon_products" {
 			continue
 		}
-		ref, name := mcdText(coupon["coupon_ref"]), mcdText(coupon["name"])
+		ref, name := mcdworkflow.McdText(coupon["coupon_ref"]), mcdworkflow.McdText(coupon["name"])
 		if ref == "" || name == "" {
 			return errors.New("mcd_coupon_identity_missing")
 		}
-		remaining := int(min(mcdInt(coupon["remaining_today"]), mcdInt(coupon["remaining_total"])))
+		remaining := int(min(mcdworkflow.McdInt(coupon["remaining_today"]), mcdworkflow.McdInt(coupon["remaining_total"])))
 		if remaining <= 0 {
 			continue
 		}
@@ -58,11 +47,11 @@ func (s *mcdOrderStage) offer() error {
 		if err != nil {
 			return err
 		}
-		for _, product := range mcdRows(products["products"]) {
+		for _, product := range mcdworkflow.McdRows(products["products"]) {
 			if product["cart_configuration_supported"] != true {
 				continue
 			}
-			cents, priceErr := mcdExtraPrice(product["display_price_cny"])
+			cents, priceErr := mcdworkflow.McdExtraPrice(product["display_price_cny"])
 			if priceErr != nil {
 				continue
 			}
@@ -70,7 +59,7 @@ func (s *mcdOrderStage) offer() error {
 				if product["product_code"] != line.Product["product_code"] {
 					continue
 				}
-				extra, err := mcdSelectionExtraCents(&line)
+				extra, err := mcdworkflow.McdSelectionExtraCents(&line)
 				if err != nil {
 					return err
 				}
@@ -89,18 +78,18 @@ func (s *mcdOrderStage) offer() error {
 				if err != nil {
 					return err
 				}
-				if detail["product_code"] != line.Product["product_code"] || detail["offer_id"] != product["offer_id"] || !mcdSameConfiguration(line.Detail, detail) {
+				if detail["product_code"] != line.Product["product_code"] || detail["offer_id"] != product["offer_id"] || !mcdworkflow.McdSameConfiguration(line.Detail, detail) {
 					continue
 				}
-				maxQuantity := int(min(mcdInt(product["max_quantity_before_detail_check"]), mcdInt(detail["max_quantity"])))
+				maxQuantity := int(min(mcdworkflow.McdInt(product["max_quantity_before_detail_check"]), mcdworkflow.McdInt(detail["max_quantity"])))
 				if maxQuantity > 0 {
-					choices = append(choices, mcdCouponChoice{i, ref, name, price, maxQuantity, product, detail})
+					choices = append(choices, mcdworkflow.McdCouponChoice{Line: i, Ref: ref, Name: name, Price: price, Max: maxQuantity, Product: product, Detail: detail})
 				}
 			}
 		}
 	}
 	regular := s.state.Lines
-	s.state.Lines = mcdAllocateCoupons(s.state.Lines, choices, uses)
+	s.state.Lines = mcdworkflow.McdAllocateCoupons(s.state.Lines, choices, uses)
 	affordable, err = s.mcdAffords(0, 0)
 	if err != nil {
 		return err
@@ -111,93 +100,7 @@ func (s *mcdOrderStage) offer() error {
 	}
 	return nil
 }
-func mcdSameConfiguration(a, b map[string]any) bool {
-	if len(mcdStrings(b["configuration_issues"])) > 0 {
-		return false
-	}
-	for _, key := range []string{"product_type", "groups", "modifiers", "standard_configuration_supported"} {
-		x, _ := json.Marshal(a[key])
-		y, _ := json.Marshal(b[key])
-		if string(x) != string(y) {
-			return false
-		}
-	}
-	return true
-}
-func mcdAllocateCoupons(lines []app.MCDOrderLine, choices []mcdCouponChoice, uses map[string]int) []app.MCDOrderLine {
-	sort.SliceStable(choices, func(i, j int) bool {
-		return lines[choices[i].line].MenuCents-choices[i].price > lines[choices[j].line].MenuCents-choices[j].price
-	})
-	remaining := make([]int, len(lines))
-	for i, l := range lines {
-		remaining[i] = l.Quantity
-	}
-	selected := map[int][]app.MCDOrderLine{}
-	for _, choice := range choices {
-		q := min(remaining[choice.line], uses[choice.ref], choice.max)
-		if q <= 0 {
-			continue
-		}
-		line := lines[choice.line]
-		line.Quantity = q
-		line.Selection = mcdClone(line.RegularSelection)
-		line.Selection["quantity"] = q
-		line.Selection["offer_id"] = choice.product["offer_id"]
-		line.Selection["coupon_ref"] = choice.ref
-		line.CouponName = choice.name
-		line.CouponCents = choice.price
-		line.RegularSelection = mcdClone(line.RegularSelection)
-		line.RegularSelection["quantity"] = q
-		selected[choice.line] = append(selected[choice.line], line)
-		remaining[choice.line] -= q
-		uses[choice.ref] -= q
-	}
-	result := []app.MCDOrderLine{}
-	for i, line := range lines {
-		result = append(result, selected[i]...)
-		if remaining[i] > 0 {
-			line.Quantity = remaining[i]
-			line.Selection = mcdClone(line.RegularSelection)
-			line.Selection["quantity"] = line.Quantity
-			line.RegularSelection = mcdClone(line.Selection)
-			result = append(result, line)
-		}
-	}
-	return result
-}
 
-// mcdCouponQuoteValid checks the official quote against the frozen plan.
-// Coupon list titles and quote coupon names are different upstream fields, so
-// names are display-only. The pinned quote binds each coupon to its cart line
-// and exposes that as coupon_fingerprint; the planned coupon lines must match
-// those quote lines by product and quantity, and the coupons must save money.
-func mcdCouponQuoteValid(lines []app.MCDOrderLine, quote map[string]any, limit int64) bool {
-	amount := mcdInt(quote["amount_cents"])
-	regular := int64(0)
-	expected, actual := map[string]int64{}, map[string]int64{}
-	for _, line := range lines {
-		regular += line.MenuCents * int64(line.Quantity)
-		if line.CouponName != "" {
-			expected[mcdText(line.Selection["product_code"])] += int64(line.Quantity)
-		}
-	}
-	for _, item := range mcdRows(quote["items"]) {
-		switch fingerprint := item["coupon_fingerprint"].(type) {
-		case nil:
-		case string:
-			if fingerprint == "" {
-				return false
-			}
-			actual[mcdText(item["product_code"])] += mcdInt(item["quantity"])
-		default:
-			return false
-		}
-	}
-	if !maps.Equal(expected, actual) {
-		return false
-	}
-	return amount > 0 && amount <= limit && (len(expected) == 0 || mcdInt(quote["discount_cents"]) > 0 && amount < regular)
-}
 func (s *mcdOrderStage) quote() error {
 	for attempt := 0; attempt < 2; attempt++ {
 		args := s.contextArgs()
@@ -211,14 +114,14 @@ func (s *mcdOrderStage) quote() error {
 		if out["state"] != "prepared" {
 			return errors.New("mcd_quote_not_prepared")
 		}
-		quote := mcdMap(out["quote"])
+		quote := mcdworkflow.McdMap(out["quote"])
 		s.state.Quote = quote
-		if !mcdQuoteMatchesPlan(s.state, quote) {
+		if !mcdworkflow.McdQuoteMatchesPlan(s.state, quote) {
 			return errors.New("mcd_quote_plan_mismatch")
 		}
-		if mcdCouponQuoteValid(s.state.Lines, quote, s.state.MaxOrderCents) {
-			if amount := mcdInt(quote["amount_cents"]); amount > s.state.LimitCents {
-				s.state.StopReply = "按当前餐单最低需 " + mcdYuan(amount) + " 元，超出上限 " + mcdYuan(s.state.LimitCents) + " 元，未下单"
+		if mcdworkflow.McdCouponQuoteValid(s.state.Lines, quote, s.state.MaxOrderCents) {
+			if amount := mcdworkflow.McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
+				s.state.StopReply = "按当前餐单最低需 " + mcdworkflow.McdYuan(amount) + " 元，超出上限 " + mcdworkflow.McdYuan(s.state.LimitCents) + " 元，未下单"
 			}
 			return nil
 		}
@@ -234,7 +137,7 @@ func (s *mcdOrderStage) quote() error {
 			s.state.Quote = nil
 			for i := range s.state.Lines {
 				l := &s.state.Lines[i]
-				l.Selection = mcdClone(l.RegularSelection)
+				l.Selection = mcdworkflow.McdClone(l.RegularSelection)
 				l.CouponName = ""
 				l.CouponCents = 0
 			}
@@ -243,52 +146,11 @@ func (s *mcdOrderStage) quote() error {
 			}
 			continue
 		}
-		if amount := mcdInt(quote["amount_cents"]); amount > s.state.LimitCents {
-			s.state.StopReply = "按当前餐单最低需 " + mcdYuan(amount) + " 元，超出上限 " + mcdYuan(s.state.LimitCents) + " 元，未下单"
+		if amount := mcdworkflow.McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
+			s.state.StopReply = "按当前餐单最低需 " + mcdworkflow.McdYuan(amount) + " 元，超出上限 " + mcdworkflow.McdYuan(s.state.LimitCents) + " 元，未下单"
 			return nil
 		}
 		return errors.New("mcd_quote_discount_unverified")
 	}
 	return errors.New("mcd_quote_limit")
-}
-func mcdQuoteMatchesPlan(state *app.MCDOrderState, quote map[string]any) bool {
-	if state.CartItems != nil && !mcdSameCartConfiguration(state.CartItems, mcdRows(quote["items"])) {
-		return false
-	}
-	if quote["store_code"] != state.Store["store_code"] || quote["pickup_at"] != state.PickupAt || quote["eat_type"] != state.EatType {
-		return false
-	}
-	// Upstream already compares exact configured cart and quote. Also keep an
-	// independent product/quantity fence at the Workflow-to-approval boundary.
-	expected := map[string]int64{}
-	actual := map[string]int64{}
-	for _, l := range state.Lines {
-		expected[mcdText(l.Selection["product_code"])] += int64(l.Quantity)
-	}
-	for _, item := range mcdRows(quote["items"]) {
-		code := mcdText(item["product_code"])
-		if code == "" || mcdInt(item["quantity"]) <= 0 {
-			return false
-		}
-		actual[code] += mcdInt(item["quantity"])
-	}
-	x, _ := json.Marshal(expected)
-	y, _ := json.Marshal(actual)
-	return string(x) == string(y)
-}
-
-func mcdSameCartConfiguration(a, b []map[string]any) bool {
-	withoutAmounts := func(items []map[string]any) []map[string]any {
-		if items == nil {
-			return nil
-		}
-		out := make([]map[string]any, 0, len(items))
-		for _, item := range items {
-			copy := mcdClone(item)
-			delete(copy, "amount_cents")
-			out = append(out, copy)
-		}
-		return out
-	}
-	return mcdSameCartItems(withoutAmounts(a), withoutAmounts(b))
 }

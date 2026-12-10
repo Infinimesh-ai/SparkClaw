@@ -1,17 +1,5 @@
 package agent
 
-import "time"
-
-const mcdBudgetExceeded = "未下单：本单所需查询超出单次点餐额度，请减少餐品后重试"
-
-// Favorites may be checked before the store question; mcdAffordsStorePrefetch
-// decides how many fit, and this is only an outer bound.
-const mcdMaxFavoriteChecks = 5
-
-// A defaulted pickup slot must still be comfortably in the future when the cart
-// is written, so the quote and a slow payment approval do not race its start.
-const mcdPickupLead = 3 * time.Minute
-
 // mcdRequiredRequests returns the provider-request reservations the remaining
 // required path still needs. extraCouponLines models coupon lines not yet in
 // the plan; they add the no-coupon requote reserve, and a coupon can split only
@@ -58,11 +46,6 @@ func (s *mcdOrderStage) mcdRequiredRequests(extraCouponLines int, storeChecked b
 	return total
 }
 
-func mcdCartPathRequests(s *mcdOrderStage, items, coupons int) int {
-	c := s.runtime.tools.MCDRequestCosts()
-	return 2*c.Cart("cart_snapshot", 0, 0) + c.Cart("cart_clear", 0, 0) + c.Cart("cart_add_configured", max(items, 1), coupons) + c.Cart("checkout_quote_pickup", 0, 0) + c.Quote(true)
-}
-
 // mcdAffords reports whether an optional read costing cost requests still
 // leaves room for the required remainder. It reads the durable aggregate and
 // never reserves, so a false answer has no side effect.
@@ -86,4 +69,9 @@ func (s *mcdOrderStage) mcdAffordsStorePrefetch() (bool, error) {
 	check := c.Read("pickup_slots", false) + c.Read("pickup_methods", false)
 	probe := c.Read("coupons_list", false) + c.Read("coupon_products", false) + c.Read("product_detail", true)
 	return remaining >= check+probe+s.mcdRequiredRequests(1, true), nil
+}
+
+func mcdCartPathRequests(s *mcdOrderStage, items, coupons int) int {
+	c := s.runtime.tools.MCDRequestCosts()
+	return 2*c.Cart("cart_snapshot", 0, 0) + c.Cart("cart_clear", 0, 0) + c.Cart("cart_add_configured", max(items, 1), coupons) + c.Cart("checkout_quote_pickup", 0, 0) + c.Quote(true)
 }

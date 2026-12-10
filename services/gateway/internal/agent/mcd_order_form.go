@@ -1,33 +1,16 @@
 package agent
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"time"
 
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-const mcdCancelOption = "__cancel_order__"
-const mcdOtherStoreOption = "__search_stores__"
-
-func mcdSelect(name, label string, rows []map[string]any, key string) app.ApprovalInputField {
-	field := app.ApprovalInputField{Name: name, Label: label, Type: app.ApprovalInputSelect, Required: true}
-	for _, row := range rows {
-		value := mcdText(row[key])
-		if value != "" {
-			field.Options = append(field.Options, app.ApprovalInputOption{Value: value, Label: mcdText(row["label"])})
-		}
-	}
-	field.Options = append(field.Options, app.ApprovalInputOption{Value: mcdCancelOption, Label: "都不符合，取消点餐"})
-	return field
-}
 func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candidates map[string]map[string]any) error {
 	if s.run.MessageContext == nil || s.run.MessageContext.Source.Kind != app.MessageSourceWeb || s.runtime.tools.ExecutionTextOnly() {
 		s.state.StopReply = "请在 SparkX 客户端点餐"
@@ -54,7 +37,7 @@ func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candi
 	s.state.PendingKind = kind
 	s.state.Candidates = candidates
 	s.state.Answers = nil
-	snapshotDigest, err := mcdStateDigest(s.state)
+	snapshotDigest, err := mcdworkflow.McdStateDigest(s.state)
 	if err != nil {
 		return err
 	}
@@ -76,6 +59,7 @@ func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candi
 	s.result.Approvals = append(s.result.Approvals, approval)
 	return nil
 }
+
 func (s *mcdOrderStage) resumeForm() error {
 	if s.state.PendingApproval == "" {
 		return nil
@@ -88,7 +72,7 @@ func (s *mcdOrderStage) resumeForm() error {
 		return errors.New("mcd_original_form_missing")
 	}
 	if approval.Status == app.ApprovalStatusRejected {
-		s.state.StopReply = mcdCancelled
+		s.state.StopReply = mcdworkflow.McdCancelled
 		s.state.PendingApproval = ""
 		return nil
 	}
@@ -109,48 +93,28 @@ func (s *mcdOrderStage) resumeForm() error {
 	if err != nil || digest != approval.InputsDigest {
 		return errors.New("mcd_answers_changed")
 	}
-	stateDigest, err := mcdStateDigest(s.state)
-	if err != nil || stateDigest != mcdText(mcdMap(approval.Arguments["input_context"])["mcd_state_digest"]) {
+	stateDigest, err := mcdworkflow.McdStateDigest(s.state)
+	if err != nil || stateDigest != mcdworkflow.McdText(mcdworkflow.McdMap(approval.Arguments["input_context"])["mcd_state_digest"]) {
 		return errors.New("mcd_form_snapshot_changed")
 	}
 	s.state.PendingApproval = ""
 	s.state.Answers = approval.InputValues
 	for _, entry := range approval.InputValues {
 		for _, value := range entry {
-			if value == mcdCancelOption {
-				s.state.StopReply = mcdCancelled
+			if value == mcdworkflow.McdCancelOption {
+				s.state.StopReply = mcdworkflow.McdCancelled
 			}
 		}
 	}
 	return nil
 }
-func mcdEntry(id, label string, fields ...app.ApprovalInputField) app.ApprovalInputEntry {
-	return app.ApprovalInputEntry{ID: id, Label: label, Summary: "", Fields: fields}
-}
+
 func (s *mcdOrderStage) answer(entry, field string) string {
-	return mcdText(s.state.Answers[entry][field])
+	return mcdworkflow.McdText(s.state.Answers[entry][field])
 }
+
 func (s *mcdOrderStage) consumeAnswers() {
 	s.state.PendingKind = ""
 	s.state.Answers = nil
 	s.state.Candidates = nil
-}
-func mcdCandidates(rows []map[string]any, key string) map[string]map[string]any {
-	out := map[string]map[string]any{}
-	for _, r := range rows {
-		if id := mcdText(r[key]); id != "" {
-			out[id] = r
-		}
-	}
-	return out
-}
-func mcdQuestionID(i int) string { return fmt.Sprintf("item_%d", i+1) }
-
-func mcdStateDigest(state *app.MCDOrderState) (string, error) {
-	raw, err := json.Marshal(state)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
 }

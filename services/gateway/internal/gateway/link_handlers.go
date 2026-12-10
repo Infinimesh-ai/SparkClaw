@@ -107,7 +107,7 @@ func (s *Server) linkDeviceDescribe(ctx context.Context, req *link.Request) (any
 			return nil, err
 		}
 	}
-	return contract.DeviceDescribeResult{Principal: req.Principal.Principal, Features: s.link.service.Features(req.Principal.Conditions, req.Principal.Profile), Domains: s.linkDomainNames(), Backend: "sparkclaw", DeploymentID: s.cfg.Gateway.DeploymentID}, nil
+	return contract.DeviceDescribeResult{Principal: req.Principal.Principal, Features: s.link.service.Features(req.Principal.Class, req.Principal.Conditions, req.Principal.Profile), Domains: s.linkDomainNames(), Backend: "sparkclaw", DeploymentID: s.cfg.Gateway.DeploymentID}, nil
 }
 
 func (s *Server) linkSyncChanges(ctx context.Context, req *link.Request) (any, error) {

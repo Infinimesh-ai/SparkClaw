@@ -163,6 +163,23 @@ func TestPages(t *testing.T) {
 		t.Fatal("revoked device still offers revocation")
 	}
 
+	// A service device is issued and listed like the clients.
+	st, page = b.get(domPath + "/pairing?issue=1&type=service")
+	mustContain(t, page, `value="service" selected`, "服务（service）")
+	st, page, _ = b.post(domPath+"/pairing", url.Values{"csrf": {csrf}, "device_type": {"service"}, "expiry": {"600"}})
+	mustContain(t, page, "SparkClaw 接入凭据已签发", "service / owner_device")
+	svcText := regexp.MustCompile(`data-credential>(` + regexp.QuoteMeta(consoleapi.CredentialPrefix) + `[A-Za-z0-9_-]+)<`).FindStringSubmatch(page)
+	if svcText == nil {
+		t.Fatal("service credential not shown")
+	}
+	svcCred, err := consoleapi.ParseCredential(svcText[1])
+	if err != nil || svcCred.Type != consoleapi.TypeService {
+		t.Fatalf("service credential %+v %v", svcCred, err)
+	}
+	h.join(svcCred, "LocalMind", nil)
+	st, page = b.get(domPath + "/devices")
+	mustContain(t, page, "LocalMind", "service / owner_device")
+
 	st, page = b.get(domPath + "/audit")
 	mustContain(t, page, "时间", "动作", "结果", "操作者", "资源", "access_credential.issue", "device.join", "device.revoke", "允许")
 

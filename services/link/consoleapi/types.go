@@ -20,6 +20,9 @@ const (
 	TypeDesktop   = "desktop"
 	TypePhone     = "phone"
 	TypeWatch     = "watch"
+	// TypeService is a non-interactive owner device, such as an MCP client
+	// (LocalMind) reaching the backend through link-helper.
+	TypeService = "service"
 
 	RoleDomainHost  = "domain_host"
 	RoleOwnerDevice = "owner_device"
@@ -37,7 +40,7 @@ const (
 // ValidDeviceType reports whether t can be issued a credential.
 func ValidDeviceType(t string) bool {
 	switch t {
-	case TypeSparkClaw, TypeDesktop, TypePhone, TypeWatch:
+	case TypeSparkClaw, TypeDesktop, TypePhone, TypeWatch, TypeService:
 		return true
 	}
 	return false

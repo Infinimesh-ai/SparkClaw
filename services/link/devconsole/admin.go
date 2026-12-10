@@ -337,7 +337,7 @@ const (
 
 func (s *Server) issueCredential(domainID, deviceType string, ttl time.Duration, actor string) (*issuedCredential, *apiError) {
 	if !consoleapi.ValidDeviceType(deviceType) {
-		return nil, errf(http.StatusBadRequest, codeInvalidRequest, "target_device_type must be sparkclaw, desktop, phone or watch")
+		return nil, errf(http.StatusBadRequest, codeInvalidRequest, "target_device_type must be sparkclaw, desktop, phone, watch or service")
 	}
 	if ttl == 0 {
 		ttl = defaultCredentialTTL

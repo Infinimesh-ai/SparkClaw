@@ -18,10 +18,13 @@ type vectors struct {
 		Invalid []json.RawMessage `json:"invalid"`
 	} `json:"frames"`
 	Availability []struct {
+		Class      string              `json:"class"`
 		Conditions contract.Conditions `json:"conditions"`
 		Profile    string              `json:"profile"`
 		Includes   []string            `json:"includes"`
 		Excludes   []string            `json:"excludes"`
+		// Only: Includes is the whole set.
+		Only bool `json:"only"`
 	} `json:"availability"`
 	Reverse []struct {
 		Op         string              `json:"op"`
@@ -76,7 +79,10 @@ func TestConformanceVectors(t *testing.T) {
 		}
 	}
 	for i, a := range v.Availability {
-		got := contract.Available(a.Conditions, a.Profile)
+		got := contract.Available(a.Class, a.Conditions, a.Profile)
+		if a.Only && !slices.Equal(sorted(got), sorted(a.Includes)) {
+			t.Errorf("availability %d: got %v, want exactly %v", i, got, a.Includes)
+		}
 		for _, op := range a.Includes {
 			if !slices.Contains(got, op) {
 				t.Errorf("availability %d: %s missing", i, op)
@@ -116,4 +122,10 @@ func TestConformanceVectors(t *testing.T) {
 	if v.LAN.Path != contract.LANPath || v.LAN.Subprotocol != contract.LANProtocol || v.LAN.ChallengePrefix != contract.LANChallengePrefix {
 		t.Fatalf("LAN constants %+v", v.LAN)
 	}
+}
+
+func sorted(in []string) []string {
+	out := slices.Clone(in)
+	slices.Sort(out)
+	return out
 }

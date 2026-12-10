@@ -2,6 +2,8 @@ package link
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -87,13 +89,13 @@ func (s *Service) OnClose(fn func(*Conn)) {
 	s.mu.Unlock()
 }
 
-// Features lists the operations available to a device: the contract rule
-// intersected with what the Gateway implements.
-func (s *Service) Features(c contract.Conditions, profile string) []string {
+// Features lists the operations available to a device of class: the
+// contract rule intersected with what the Gateway implements.
+func (s *Service) Features(class string, c contract.Conditions, profile string) []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var out []string
-	for _, op := range contract.Available(c, profile) {
+	for _, op := range contract.Available(class, c, profile) {
 		if _, ok := s.handlers[op]; ok {
 			out = append(out, op)
 		}
@@ -105,6 +107,10 @@ func (s *Service) check(p Principal, op string) (Handler, *contract.Error) {
 	def, ok := contract.LookupOperation(op)
 	if !ok {
 		return nil, contract.Errorf(contract.CodeUnsupportedCapability, "operation %s is not part of %s", op, contract.Version)
+	}
+	// The class rule runs here, at the Gateway, whatever the device claims.
+	if !def.AllowsClass(p.Class) {
+		return nil, ClassRefusal(p.Class, op)
 	}
 	if !def.Requires.Satisfied(p.Conditions) {
 		return nil, contract.Errorf(contract.CodeUnsupportedCapability, "this device cannot use %s", op)
@@ -119,6 +125,15 @@ func (s *Service) check(p Principal, op string) (Handler, *contract.Error) {
 		return nil, contract.Errorf(contract.CodeUnsupportedCapability, "this backend does not provide %s", op)
 	}
 	return h, nil
+}
+
+// ClassRefusal is the structured failure for an operation or domain method
+// the device's class may not use.
+func ClassRefusal(class, what string) *contract.Error {
+	if class == "" {
+		class = "unclassified"
+	}
+	return &contract.Error{Code: contract.CodeUnsupportedCapability, Message: fmt.Sprintf("a %s device cannot use %s", class, what), Reason: contract.ReasonClassNotAllowed}
 }
 
 // Dispatch serves one request without a connection (pull access).
@@ -155,8 +170,11 @@ func (s *Service) invoke(ctx context.Context, h Handler, req *Request, id string
 
 // Conn is one open device connection.
 type Conn struct {
-	s         *Service
-	stream    FrameStream
+	s      *Service
+	stream FrameStream
+	// ID identifies this connection; it is new for every connection,
+	// including a reconnection of the same device.
+	ID        string
 	Principal Principal
 	Reverse   []string
 
@@ -304,26 +322,29 @@ func (s *Service) Serve(ctx context.Context, p Principal, stream FrameStream) er
 		}
 	}
 	// The class bounds what a device may claim: only a desktop has the
-	// built-in browser surface; a watch shows file names only.
+	// built-in browser surface; a watch shows file names only; a service
+	// has no device conditions at all.
 	switch p.Class {
 	case contract.ClassPhone:
 		p.Conditions.BrowserSurface = false
 	case contract.ClassWatch:
 		p.Conditions.BrowserSurface = false
 		p.Conditions.Attachments = false
+	case contract.ClassService:
+		p.Conditions = contract.Conditions{}
 	}
 	p.Profile = h.Profile
 	if p.Profile != contract.ProfilePull {
 		p.Profile = contract.ProfileDuplex
 	}
-	conn := &Conn{s: s, stream: stream, Principal: p, ctx: ctx, cancel: cancel, inflight: map[string]context.CancelFunc{}, reverse: map[string]chan contract.Frame{}}
+	conn := &Conn{s: s, stream: stream, ID: newConnID(), Principal: p, ctx: ctx, cancel: cancel, inflight: map[string]context.CancelFunc{}, reverse: map[string]chan contract.Frame{}}
 	for _, op := range h.Reverse {
 		if contract.ReverseAllowed(op, p.Conditions) {
 			conn.Reverse = append(conn.Reverse, op)
 		}
 	}
 	pr := p.Principal
-	hello := contract.Frame{Type: contract.FrameHello, ID: first.ID, Hello: &contract.Hello{Version: contract.Version, Profile: p.Profile, Features: s.Features(p.Conditions, p.Profile), Principal: &pr, ServerTime: time.Now().UTC().Format(time.RFC3339), Reverse: conn.Reverse}}
+	hello := contract.Frame{Type: contract.FrameHello, ID: first.ID, Hello: &contract.Hello{Version: contract.Version, Profile: p.Profile, Features: s.Features(p.Class, p.Conditions, p.Profile), Principal: &pr, ServerTime: time.Now().UTC().Format(time.RFC3339), Reverse: conn.Reverse}}
 	if s.LAN != nil {
 		hello.Hello.LAN = s.LAN()
 	}
@@ -494,10 +515,11 @@ func (s *Service) Connections(deviceID string) []*Conn {
 	return out
 }
 
-// Broadcast emits an event on every open duplex connection of the owner.
+// Broadcast emits an event on every open duplex connection of the owner's
+// clients; a service hears none of their invalidations.
 func (s *Service) Broadcast(ownerID, topic string, data any) {
 	for _, c := range s.Connections("") {
-		if c.Principal.OwnerID != ownerID || c.Principal.Profile == contract.ProfilePull {
+		if c.Principal.OwnerID != ownerID || c.Principal.Profile == contract.ProfilePull || !contract.ClientClass(c.Principal.Class) {
 			continue
 		}
 		_ = c.Emit("", topic, data)
@@ -513,6 +535,13 @@ func (s *Service) BroadcastDevice(ownerID, deviceID, topic string, data any) {
 		}
 		_ = c.Emit("", topic, data)
 	}
+}
+
+// newConnID returns a random connection identifier.
+func newConnID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails
+	return "lc_" + hex.EncodeToString(b[:])
 }
 
 // DecodeParams is a convenience for handlers.

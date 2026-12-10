@@ -445,3 +445,59 @@ const (
 type SyncEvent struct {
 	Cursor int64 `json:"cursor"`
 }
+
+// MCPDispatchParams carries one MCP JSON-RPC message from a service device
+// to the backend's MCP access. The message travels unchanged; tickets,
+// bindings and approvals stay those of the MCP access itself.
+type MCPDispatchParams struct {
+	// Message is the MCP JSON-RPC request or notification, unchanged.
+	Message json.RawMessage `json:"message,omitempty"`
+	// DeadlineMS is how long the backend has for the message, counted from
+	// when it receives the request; at most MCPMaxDeadlineMS. Zero means
+	// the MCP access's own default. A relative deadline keeps the two
+	// clocks out of it.
+	DeadlineMS int64 `json:"deadline_ms,omitempty"`
+	// IdempotencyKey identifies a tools/call across retries: the same key
+	// returns the original operation. Absent, the backend derives one from
+	// the connection and the JSON-RPC id.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// Continue reads the next piece of a response that did not fit one
+	// frame. Message is absent then.
+	Continue *MCPContinue `json:"continue,omitempty"`
+}
+
+// MCPContinue asks for the piece of a large response at Offset.
+type MCPContinue struct {
+	ResponseID string `json:"response_id"`
+	Offset     int64  `json:"offset"`
+}
+
+// MCPDispatchResult answers mcp.dispatch. A notification has neither
+// field. A response up to MCPInlineBytes is Message; a larger one comes as
+// Part, read on with Continue until EOF.
+type MCPDispatchResult struct {
+	// Message is the JSON-RPC response, unchanged.
+	Message json.RawMessage  `json:"message,omitempty"`
+	Part    *MCPResponsePart `json:"part,omitempty"`
+}
+
+// MCPResponsePart is one piece of a JSON-RPC response larger than a frame.
+type MCPResponsePart struct {
+	ResponseID string `json:"response_id"`
+	// Size and SHA256 (hex) are those of the whole response.
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+	Offset int64  `json:"offset"`
+	// Data is base64 of at most MaxChunkBytes raw bytes.
+	Data string `json:"data"`
+	EOF  bool   `json:"eof"`
+}
+
+// MCP dispatch bounds.
+const (
+	// MCPInlineBytes is the largest response carried whole in Message.
+	MCPInlineBytes = 512 * 1024
+	// MCPMaxDeadlineMS bounds DeadlineMS (15 minutes, the MCP access's own
+	// limit for an operation).
+	MCPMaxDeadlineMS = 15 * 60 * 1000
+)

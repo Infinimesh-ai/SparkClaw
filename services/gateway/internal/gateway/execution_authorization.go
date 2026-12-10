@@ -87,13 +87,13 @@ func (a executionAuthorization) grants() map[app.ToolGrant]bool {
 }
 
 // linkDeviceTrusted reports whether the device is still in the directory
-// with a known class.
+// with a client class (desktop, phone or watch).
 func (s *Server) linkDeviceTrusted(deviceID string) bool {
 	if s.link == nil {
 		return false
 	}
 	rec, ok := s.link.directory.Lookup(deviceID)
-	return ok && contract.ValidClass(rec.Type)
+	return ok && contract.ClientClass(rec.Type)
 }
 
 // linkDeviceReverse lists the reverse operations the device serves on its

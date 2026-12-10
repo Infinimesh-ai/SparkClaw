@@ -686,3 +686,37 @@ func TestAdminAPIAuth(t *testing.T) {
 		t.Fatalf("healthz %d", res.StatusCode)
 	}
 }
+
+// A service device (an MCP client such as LocalMind) is issued, joins and
+// is listed like the clients: an owner device with a Grant to the backend.
+func TestServiceDeviceIssuance(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	dom := h.createDomain("服务")
+	hostM, hostKey := h.join(h.issue(dom, consoleapi.TypeSparkClaw), "后端", nil)
+	cred := h.issue(dom, consoleapi.TypeService)
+	m, key := h.join(cred, "LocalMind", nil)
+	if m.Device.Type != consoleapi.TypeService || m.Device.Role != consoleapi.RoleOwnerDevice || m.Device.State != consoleapi.StateTrusted || m.Device.Fingerprint == "" {
+		t.Fatalf("service device %+v", m.Device)
+	}
+	h.verifyGrant(m.Grant, m.Signer, key, hostKey.Identity.DeviceID)
+	if m.RenewalExpiresAt == nil {
+		t.Fatal("service device has no renewal authorization")
+	}
+	dir, err := h.client.Directory(ctx, hostKey, hostM.ConsoleID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed bool
+	for _, d := range dir.Devices {
+		if d.DeviceID == key.Identity.DeviceID {
+			listed = d.Type == consoleapi.TypeService && d.Role == consoleapi.RoleOwnerDevice && d.Fingerprint == m.Device.Fingerprint
+		}
+	}
+	if !listed {
+		t.Fatalf("directory does not list the service device: %+v", dir.Devices)
+	}
+	if st := h.adminDo("POST", "/v1/domains/"+dom+"/access-credentials", map[string]any{"target_device_type": "server", "expires_in_seconds": 900}, nil); st != http.StatusBadRequest {
+		t.Fatalf("unknown type: HTTP %d", st)
+	}
+}

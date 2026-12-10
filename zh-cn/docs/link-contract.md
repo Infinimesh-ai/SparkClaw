@@ -50,7 +50,7 @@
 设备类别以官网的设备记录为准：
 
 - hello 中的类别与记录不符时，后端拒绝。
-- 设备类别还限定了设备能声明的条件：只有电脑端保留内置浏览器界面，手表没有附件传输。
+- 设备类别还限定了设备能声明的条件：只有电脑端保留内置浏览器界面，手表没有附件传输，服务不保留任何条件。
 - 重复发送 hello，得到相同的应答。
 
 ## 3. 访问方式
@@ -65,6 +65,19 @@
 目前的客户端在 pull 方式下，应用处于前台时仍会保持一条连接。后端在这条连接上不推送事件，也不接受订阅。
 
 ## 4. 操作
+
+### 设备类别
+
+类别就是官网的设备类型：`desktop`、`phone`、`watch` 或 `service`。`service` 是非交互的主人设备，例如 LocalMind 这样的 MCP 客户端。
+
+每个操作都写明可以调用它的类别：
+
+| 类别 | 操作 |
+|---|---|
+| `desktop`、`phone`、`watch` | 除 `mcp.dispatch` 外的全部操作 |
+| `service` | 只有 `ping`、`device.describe` 和 `mcp.dispatch` |
+
+后端对每个请求都执行这条规则，不看设备自己声明什么。其他请求一律返回 `unsupported_capability`，带 `reason: class_not_allowed`，连接保持。hello 应答和 `device.describe` 中的 `features` 只列出该类别可以调用的操作。
 
 ### 核心
 
@@ -119,6 +132,7 @@
 - 超过一帧的参数先作为用途 `domain_args` 的业务域对象上传，用 `args_object` 指名，代替 `args`。调用及其回执都按参数内容计算。
 - 修改类操作必须带 `idempotency_key`（UUID）。后端在执行前记下这次尝试；用同一键重试，得到原结果、`conflict`（同一键但内容不同）或 `outcome_unknown`（尝试开始后没有结束），绝不会执行两次。
 - `replay_only: true` 只返回修改类操作的原结果，从不启动它；带 `not_sent` 的 `not_found` 表示它从未执行。
+- 每个方法都写明可以调用它的设备类别。目前所有方法都只对 `desktop`、`phone` 和 `watch` 开放。调用方类别不允许调用的方法返回 `unsupported_capability`，带 `reason: class_not_allowed`。`device.describe` 只列出含有该类别可调用方法的业务域。
 
 结果有两种形态：
 
@@ -138,6 +152,43 @@
 设置中的主人资料、连接器和集成的值以 `{revision, value}` 返回；修改时带上它所依据的 `expected_revision`，版本已过期则返回 `409 revision_conflict`。
 
 收信设置的修改（`mail.intake.update`）若回复丢失且结果未知，用 `mail.intake.reconcile` `{idempotency_key, original}` 了结，其中 `original` 是该修改自己的参数：由邮箱判断修改是否生效，这个答复随即成为该修改的回执（`{state: "completed", idempotency_key, response}`）。邮箱登录（`mail.providers.login`）在服务商失败时保持 `outcome_unknown`，因为登录窗口可能已经打开。
+
+### MCP 访问（类别 `service`）
+
+`service` 设备通过一个操作访问 SparkClaw 的 MCP 访问服务。每个请求携带一条 MCP JSON-RPC 消息，两个方向都原样传递。
+
+| 操作 | 参数 → 结果 |
+|---|---|
+| `mcp.dispatch` | `{message, deadline_ms?, idempotency_key?}` → `{message?}` 或 `{part}`；`{continue: {response_id, offset}}` → `{part}` |
+
+请求：
+
+- `message` 是一个 JSON-RPC 2.0 对象，即一个请求或一条通知。批量消息或其他内容返回 `invalid_request`。
+- `deadline_ms` 是后端处理这条消息的时限，从后端收到请求时起算，不超过 900000（15 分钟）。不带时由 MCP 访问服务使用自己的默认值。用相对时限，两端的时钟就不相干。
+- `idempotency_key` 在重试之间标识一次 `tools/call`：同一键返回原来的操作，绝不启动第二个。不带时后端用连接和 JSON-RPC id 派生一个键，所以换了连接再重试必须带键。
+
+结果：
+
+- `message` 是 JSON-RPC 响应，原样返回。通知得到 `{}`。
+- 超过 512 KiB 的响应分段返回。`part` 为 `{response_id, size, sha256, offset, data, eof}`：`size` 和 `sha256`（十六进制）是整个响应的，`data` 是不超过 256 KiB 的 base64 数据。设备用下一个偏移发送 `{continue: {response_id, offset}}`，直到 `eof`，然后核对大小和摘要。
+- 后端在最后一次读取后为大响应保留 2 分钟，每台设备最多 4 个；只有收到它的设备能读。未知或已过期的 `response_id` 返回 `not_found`。
+
+MCP 自身的失败是 `message` 里的 JSON-RPC 错误：没有绑定、票据无效、方法或工具未知。链路错误只用于调用本身：
+
+- 调用方不是 `service` 时返回 `unsupported_capability`，带 `reason: class_not_allowed`；
+- 消息不是一个 JSON-RPC 对象，或 `deadline_ms` 超出范围时返回 `invalid_request`；
+- 调用所经路径在设置中的开关关闭时返回 `unauthorized`，带 `reason: mcp_path_disabled`（Relay 对应“ISCP 接入”，局域网对应“局域网接入”）；
+- 设备已不是官网目录中受信任的 `service` 时返回 `unauthorized`；
+- MCP 访问服务没有运行时返回 `backend_unavailable`。
+
+后端把调用方映射为 MCP 对端身份：
+
+- 域：设置中签发票据所用的 MCP 域（没有配置时用官网的域）；
+- 设备：设备 ID；
+- 密钥指纹：设备在官网目录中的指纹；
+- 会话：连接层连接的标识。
+
+票据、绑定、执行和审批都沿用 MCP 访问服务。设备用 JSON-RPC 方法 `sparkclaw/access/redeem` `{ticket}` 兑换设置中签发的票据，完成绑定。在官网撤销设备，它的连接立即断开；在设置中撤销绑定，它的调用立即被拒绝。
 
 ### 投影
 
@@ -184,7 +235,7 @@
 
 ## 6. 错误
 
-`error` 的格式是 `{code, message, retryable, not_sent?, reason?}`。`not_sent` 表示请求从未到达处理方（没有可用路径、帧没能写出，或后端在执行前拒绝）：它没有产生任何效果，可以再次发送。`reason` 是业务域自己的原因。错误码如下：
+`error` 的格式是 `{code, message, retryable, not_sent?, reason?}`。`not_sent` 表示请求从未到达处理方（没有可用路径、帧没能写出，或后端在执行前拒绝）：它没有产生任何效果，可以再次发送。`reason` 是业务域自己的原因，或连接层的原因：`class_not_allowed`（第 4 节“设备类别”）和 `mcp_path_disabled`（“MCP 访问”）。错误码如下：
 
 - `unsupported_capability`
 - `invalid_request`

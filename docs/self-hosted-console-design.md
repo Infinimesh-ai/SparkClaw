@@ -71,6 +71,7 @@ This follows the official console's "type / role" notation.
 | Desktop | `desktop` | `owner_device` | Unlimited |
 | Phone | `phone` | `owner_device` | Unlimited |
 | Watch | `watch` | `owner_device` | Unlimited |
+| Service (an MCP client such as LocalMind) | `service` | `owner_device` | Unlimited |
 
 Rules:
 
@@ -79,7 +80,7 @@ Rules:
 - There is one Grant permission name: `sparkclaw.link`. Feature availability is not expressed through permissions.
 - The link layer uses the type as the device class, which decides projections and available features.
 
-`phone / owner_device` matches what the official console already uses. `sparkclaw / domain_host` is defined by this design; if the real console uses other names, only the adapter maps them.
+`phone / owner_device` matches what the official console already uses. `sparkclaw / domain_host` and `service / owner_device` are defined by this design; if the real console uses other names, only the adapter maps them. A `service` reaches only the MCP access ([link contract](link-contract.md) section 4).
 
 ### 3.3 Data
 

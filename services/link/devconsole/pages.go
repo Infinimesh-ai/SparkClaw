@@ -159,6 +159,7 @@ var typeLabels = map[string]string{
 	consoleapi.TypeDesktop:   "桌面端",
 	consoleapi.TypePhone:     "手机",
 	consoleapi.TypeWatch:     "手表",
+	consoleapi.TypeService:   "服务",
 }
 
 func (s *Server) funcs() template.FuncMap {
@@ -511,7 +512,7 @@ func (s *Server) loadCredentials(p *pageData) {
 
 func deviceTypeOptions(selected string) []deviceTypeOption {
 	var out []deviceTypeOption
-	for _, t := range []string{consoleapi.TypeDesktop, consoleapi.TypePhone, consoleapi.TypeWatch, consoleapi.TypeSparkClaw} {
+	for _, t := range []string{consoleapi.TypeDesktop, consoleapi.TypePhone, consoleapi.TypeWatch, consoleapi.TypeService, consoleapi.TypeSparkClaw} {
 		out = append(out, deviceTypeOption{Value: t, Label: typeLabels[t] + "（" + t + "）", Selected: t == selected})
 	}
 	return out

@@ -71,6 +71,7 @@
 | 电脑 | `desktop` | `owner_device` | 不限 |
 | 手机 | `phone` | `owner_device` | 不限 |
 | 手表 | `watch` | `owner_device` | 不限 |
+| 服务（LocalMind 这类 MCP 客户端） | `service` | `owner_device` | 不限 |
 
 规则：
 
@@ -79,7 +80,7 @@
 - 授权的权限名只有一个：`sparkclaw.link`。功能开放不靠权限区分。
 - 连接层用"类型"作为设备类别，决定投影和可用功能。
 
-`phone / owner_device` 与官网现有的写法一致。`sparkclaw / domain_host` 是本设计自定的；接入真实官网时如果官网用别的名称，只在适配器里做映射。
+`phone / owner_device` 与官网现有的写法一致。`sparkclaw / domain_host` 和 `service / owner_device` 是本设计自定的；接入真实官网时如果官网用别的名称，只在适配器里做映射。`service` 只能访问 MCP 访问服务（[连接契约](link-contract.md)第 4 节）。
 
 ### 3.3 数据
 

@@ -102,10 +102,24 @@ const (
 	ClassDesktop = "desktop"
 	ClassPhone   = "phone"
 	ClassWatch   = "watch"
+	// ClassService is a non-interactive owner device that reaches the
+	// backend's MCP access (for example LocalMind through link-helper). It
+	// calls only ping, device.describe and mcp.dispatch.
+	ClassService = "service"
 )
 
-// ValidClass reports whether c is one of the three client classes.
+// ClientClasses are the three interactive clients. An operation that
+// names no classes is open to them and to no one else.
+var ClientClasses = []string{ClassDesktop, ClassPhone, ClassWatch}
+
+// ValidClass reports whether c is a device class the link layer accepts:
+// one of the three clients or a service.
 func ValidClass(c string) bool {
+	return ClientClass(c) || c == ClassService
+}
+
+// ClientClass reports whether c is one of the three client classes.
+func ClientClass(c string) bool {
 	return c == ClassDesktop || c == ClassPhone || c == ClassWatch
 }
 
@@ -157,6 +171,11 @@ const (
 	// business state.
 	CodeOutcomeUnknown = "outcome_unknown"
 )
+
+// ReasonClassNotAllowed marks an operation or domain method refused
+// because the calling device's class may not use it (code
+// unsupported_capability).
+const ReasonClassNotAllowed = "class_not_allowed"
 
 // Errorf builds an Error.
 func Errorf(code, format string, args ...any) *Error {

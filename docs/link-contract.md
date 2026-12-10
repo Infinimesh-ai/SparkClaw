@@ -47,7 +47,8 @@ The reply does not depend on the transport: the same device gets the same `featu
 Device class comes from the console record. A hello whose class differs from that record is refused. Class also bounds what a device may claim:
 
 - only a desktop keeps the browser surface;
-- a watch gets no attachment transfer.
+- a watch gets no attachment transfer;
+- a service keeps no conditions at all.
 
 A repeated hello gets the same reply.
 
@@ -63,6 +64,19 @@ Events only accelerate. Everything an event delivers can also be read with `sync
 In the current clients the pull profile still opens one connection while the app is in the foreground. The backend neither pushes nor accepts subscriptions on it.
 
 ## 4. Operations
+
+### Device classes
+
+The class is the console device type: `desktop`, `phone`, `watch` or `service`. A `service` is a non-interactive owner device, an MCP client such as LocalMind.
+
+Every operation names the classes that may call it:
+
+| Class | Operations |
+|---|---|
+| `desktop`, `phone`, `watch` | Every operation except `mcp.dispatch` |
+| `service` | `ping`, `device.describe` and `mcp.dispatch` only |
+
+The backend applies this rule to every request, whatever the device claims. Any other request is answered with `unsupported_capability` and `reason: class_not_allowed`, and the connection stays open. `features` in the hello reply and in `device.describe` list only the operations the class may call.
 
 ### Core
 
@@ -116,6 +130,7 @@ Quotas:
 - Arguments larger than one frame are uploaded first as a domain object of purpose `domain_args`; `args_object` names it instead of `args`. The call and its receipt are those of the arguments.
 - Mutations need `idempotency_key`, a UUID. The backend records the attempt before it runs, and a retry with the same key gets the original result, `conflict` (the same key with other content) or `outcome_unknown` (the attempt started and never finished). It never runs twice.
 - `replay_only: true` answers only the original outcome of a mutation and never starts it: `not_found` with `not_sent` means it never ran.
+- Each method names the device classes that may call it. Today every method is open to `desktop`, `phone` and `watch` only. A method the caller's class may not call answers `unsupported_capability` with `reason: class_not_allowed`. `device.describe` lists only the domains that have a method the class may call.
 
 Two result shapes:
 
@@ -136,6 +151,43 @@ Two result shapes:
 The settings owner, connector and integration values come as `{revision, value}`; a change carries the `expected_revision` it was made against and a stale one answers `409 revision_conflict`.
 
 A receiving change (`mail.intake.update`) whose reply was lost and whose attempt is unknown is settled with `mail.intake.reconcile` `{idempotency_key, original}`, where `original` is the change's own arguments: the mailbox tells whether it was applied, and that answer becomes the change's receipt (`{state: "completed", idempotency_key, response}`). A login attempt whose provider failed (`mail.providers.login`) stays `outcome_unknown`, since the login window may have opened.
+
+### MCP access (class `service`)
+
+A `service` device reaches SparkClaw's MCP access with one operation. It carries one MCP JSON-RPC message per request, unchanged in both directions.
+
+| Operation | Params → result |
+|---|---|
+| `mcp.dispatch` | `{message, deadline_ms?, idempotency_key?}` → `{message?}` or `{part}`; `{continue: {response_id, offset}}` → `{part}` |
+
+The request:
+
+- `message` is one JSON-RPC 2.0 object, a request or a notification. A batch, or anything else, answers `invalid_request`.
+- `deadline_ms` is how long the backend has for the message, counted from when it receives the request. It is at most 900000 (15 minutes). Absent, the MCP access applies its own default. A relative deadline keeps the two clocks out of it.
+- `idempotency_key` names a `tools/call` across retries: the same key returns the original operation and never starts a second one. Absent, the backend derives a key from the link connection and the JSON-RPC id, so a retry on a new connection needs the key.
+
+The result:
+
+- `message` is the JSON-RPC response, unchanged. A notification gets `{}`.
+- A response larger than 512 KiB comes in pieces. `part` is `{response_id, size, sha256, offset, data, eof}`: `size` and `sha256` (hex) are those of the whole response, and `data` is base64 of at most 256 KiB. The device asks `{continue: {response_id, offset}}` with the next offset until `eof`, then checks the size and the digest.
+- The backend holds a large response for 2 minutes after its last read, at most 4 per device; only the device that received it reads it. An unknown or expired `response_id` answers `not_found`.
+
+MCP's own failures are JSON-RPC errors inside `message`: no binding, an invalid ticket, an unknown method or tool. Link errors are only for the call itself:
+
+- `unsupported_capability` with `reason: class_not_allowed` when the caller is not a `service`;
+- `invalid_request` for a message that is not one JSON-RPC object, or a `deadline_ms` out of range;
+- `unauthorized` with `reason: mcp_path_disabled` when the Settings switch for the path the call came on is off ("ISCP access" for the Relay, "LAN access" for the LAN);
+- `unauthorized` when the device is no longer a trusted `service` in the console directory;
+- `backend_unavailable` when the MCP access is not running.
+
+The backend maps the caller to the MCP peer identity:
+
+- domain: the MCP domain that Settings issues tickets for (the console domain when none is configured);
+- device: the device ID;
+- key thumbprint: the device's fingerprint in the console directory;
+- session: the identifier of the link connection.
+
+Tickets, bindings, execution and approvals stay those of the MCP access. A device binds by redeeming a ticket issued in Settings with the JSON-RPC method `sparkclaw/access/redeem` `{ticket}`. Revoking the device in the console closes its connections at once; revoking the binding in Settings refuses its calls at once.
 
 ### Projections
 
@@ -181,7 +233,7 @@ If the device registered a Live Activity for the conversation, the backend also 
 
 ## 6. Errors
 
-`error` is `{code, message, retryable, not_sent?, reason?}`. `not_sent` means the request never reached a handler (no path was up, the frame could not be written, or the backend refused it before running it): it had no effect and may be sent again. `reason` is a business domain's own reason. The codes are:
+`error` is `{code, message, retryable, not_sent?, reason?}`. `not_sent` means the request never reached a handler (no path was up, the frame could not be written, or the backend refused it before running it): it had no effect and may be sent again. `reason` is a business domain's own reason, or one of the link's: `class_not_allowed` (section 4, Device classes) and `mcp_path_disabled` (MCP access). The codes are:
 
 - `unsupported_capability`
 - `invalid_request`

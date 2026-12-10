@@ -11,6 +11,10 @@
       {"type": "response", "id": "c4", "ok": false, "error": {"code": "backend_unavailable", "message": "request not sent", "retryable": true, "not_sent": true}},
       {"type": "response", "id": "c5", "ok": false, "error": {"code": "outcome_unknown", "message": "the original attempt did not finish"}},
       {"type": "request", "id": "c6", "op": "domain.call", "params": {"domain": "mail", "method": "mail.drafts.send", "idempotency_key": "6f1c2d4e-8a9b-4c3d-9e8f-0a1b2c3d4e5f", "replay_only": true}},
+      {"type": "request", "id": "c7", "op": "mcp.dispatch", "params": {"message": {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, "deadline_ms": 30000}},
+      {"type": "response", "id": "c7", "ok": true, "result": {"message": {"jsonrpc": "2.0", "id": 1, "result": {"tools": []}}}},
+      {"type": "response", "id": "c8", "ok": true, "result": {}},
+      {"type": "response", "id": "c9", "ok": false, "error": {"code": "unsupported_capability", "message": "a service device cannot use message.send", "reason": "class_not_allowed"}},
       {"type": "cancel", "id": "c3"}
     ],
     "invalid": [
@@ -24,9 +28,10 @@
     ]
   },
   "availability": [
-    {"conditions": {"browser_surface": true, "attachments": true, "microphone": true, "screen": "large"}, "profile": "duplex", "includes": ["message.send", "run.subscribe", "object.read", "object.upload.begin", "domain.call"], "excludes": []},
-    {"conditions": {"attachments": true, "microphone": true, "screen": "small"}, "profile": "duplex", "includes": ["message.send", "run.subscribe", "object.read"], "excludes": []},
-    {"conditions": {"microphone": true, "screen": "tiny"}, "profile": "pull", "includes": ["message.send", "run.status", "approval.resolve", "domain.call", "sync.changes", "session.messages"], "excludes": ["run.subscribe", "run.unsubscribe", "object.read", "object.upload.begin", "object.upload.chunk", "object.upload.commit"]}
+    {"class": "desktop", "conditions": {"browser_surface": true, "attachments": true, "microphone": true, "screen": "large"}, "profile": "duplex", "includes": ["message.send", "run.subscribe", "object.read", "object.upload.begin", "domain.call"], "excludes": ["mcp.dispatch"]},
+    {"class": "phone", "conditions": {"attachments": true, "microphone": true, "screen": "small"}, "profile": "duplex", "includes": ["message.send", "run.subscribe", "object.read"], "excludes": ["mcp.dispatch"]},
+    {"class": "service", "conditions": {"browser_surface": true, "attachments": true, "microphone": true}, "profile": "duplex", "includes": ["ping", "device.describe", "mcp.dispatch"], "excludes": ["sync.changes", "session.create", "session.messages", "message.send", "run.subscribe", "run.status", "approval.list", "approval.resolve", "object.upload.begin", "object.describe", "object.read", "domain.call", "projection.snapshot", "projection.activity", "device.push.register"], "only": true},
+    {"class": "watch", "conditions": {"microphone": true, "screen": "tiny"}, "profile": "pull", "includes": ["message.send", "run.status", "approval.resolve", "domain.call", "sync.changes", "session.messages"], "excludes": ["run.subscribe", "run.unsubscribe", "object.read", "object.upload.begin", "object.upload.chunk", "object.upload.commit", "mcp.dispatch"]}
   ],
   "reverse": [
     {"op": "browser.controller.execute", "conditions": {"browser_surface": true}, "allowed": true},

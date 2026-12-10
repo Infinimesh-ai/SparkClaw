@@ -25,7 +25,6 @@ var (
 
 type Config struct {
 	Gateway       GatewayConfig              `json:"gateway"`
-	JingSiLAN     JingSiLANConfig            `json:"jingsi_lan"`
 	JingSiRuntime JingSiRuntimeConfig        `json:"jingsi_runtime_v1"`
 	Model         ModelConfig                `json:"model"`
 	Speech        SpeechConfig               `json:"speech"`
@@ -60,12 +59,6 @@ type MCDSelectionConfig struct {
 	QualifiedEatTypes     []string `json:"qualified_eat_types"`
 	HelperPython          string   `json:"helper_python,omitempty"`
 	RuntimeManifestSHA256 string   `json:"runtime_manifest_sha256,omitempty"`
-}
-
-type JingSiLANConfig struct {
-	Enabled         bool   `json:"enabled"`
-	SessionID       string `json:"session_id,omitempty"`
-	MaxMessageBytes int    `json:"max_message_bytes"`
 }
 
 // JingSiRuntimeConfig owns the accepted JingSi→SparkClaw Runtime v1 surface.
@@ -377,13 +370,11 @@ type EmailIntakeConfig struct {
 }
 
 type SandboxConfig struct {
-	Enabled         bool   `json:"enabled"`
-	Backend         string `json:"backend"`
-	RunnerURL       string `json:"runner_url"`
-	Image           string `json:"image"`
-	Network         string `json:"network"`
-	WorkspaceAccess string `json:"workspace_access"`
-	HostAccess      string `json:"host_access"`
+	Enabled   bool   `json:"enabled"`
+	Backend   string `json:"backend"`
+	RunnerURL string `json:"runner_url"`
+	Image     string `json:"image"`
+	Network   string `json:"network"`
 }
 
 type AdapterConfig struct {

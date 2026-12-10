@@ -12,8 +12,7 @@ FROM nginx:1.31-alpine
 # The stock nginx entrypoint renders /etc/nginx/templates/*.template with
 # envsubst on start. The filter limits substitution to SPARKCLAW_* variables
 # so nginx's own $request_uri/$http_* variables pass through untouched.
-ENV NGINX_ENVSUBST_FILTER=^SPARKCLAW_ \
-    SPARKCLAW_JINGSI_LAN_PORT=18793
+ENV NGINX_ENVSUBST_FILTER=^SPARKCLAW_
 COPY docker/images/webchat.nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /src/apps/webchat/dist /usr/share/nginx/html
 EXPOSE 18790

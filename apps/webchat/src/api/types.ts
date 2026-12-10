@@ -733,8 +733,6 @@ export type PublicConfig = {
     runner_url: string;
     image: string;
     network: string;
-    workspace_access: string;
-    host_access: string;
   };
   storage: {
     trace_dir: string;

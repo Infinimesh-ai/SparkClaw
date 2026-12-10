@@ -14,9 +14,7 @@ MODE_ENV="$ROOT/docker/env/sparkclaw.local.env"
 PRIVATE_ENV="${SPARKCLAW_LOCAL_ENV_FILE:-$ROOT/.env.local}"
 COMPOSE_FILE="$ROOT/docker/compose.yaml"
 LOCAL_MODELS_COMPOSE_FILE="$ROOT/docker/compose.models.local.yaml"
-JINGSI_COMPOSE_FILE="$ROOT/docker/compose.jingsi-lan.yaml"
 MODE="start"
-JINGSI_LAN=false
 EFFECTIVE_ENV_FILE=""
 
 cleanup() {
@@ -26,7 +24,7 @@ trap cleanup EXIT
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/start_local_compose.sh [--check] [--jingsi-lan]
+Usage: bash scripts/start_local_compose.sh [--check]
 
 Start or reconcile the full-local SparkClaw product. Fast, Guard, ASR, and
 OCR run in the local Compose model group; PostgreSQL, Sandbox Runner,
@@ -34,7 +32,6 @@ Gotenberg, Gateway, and WebChat run in the application group.
 
 Options:
   --check      Validate the local profile, Browser Bridge, and expanded Compose only
-  --jingsi-lan Apply the fixed JingSi LAN presentation overlay
   -h, --help   Show this help
 EOF
 }
@@ -42,7 +39,6 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) MODE="check" ;;
-    --jingsi-lan) JINGSI_LAN=true ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; echo "unknown argument: $1" >&2; exit 1 ;;
   esac
@@ -93,9 +89,6 @@ compose_args=(
   -f "$COMPOSE_FILE"
   -f "$LOCAL_MODELS_COMPOSE_FILE"
 )
-if [[ "$JINGSI_LAN" == true ]]; then
-  compose_args+=(-f "$JINGSI_COMPOSE_FILE")
-fi
 sparkclaw_configure_desktop_tls "$ROOT" "$webchat_port"
 compose_args+=(--profile product --profile models-local)
 services=(postgres sandbox-runner gotenberg gateway webchat)

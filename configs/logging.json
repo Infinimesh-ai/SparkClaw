@@ -1,5 +1,0 @@
-{
-  "level": "info",
-  "format": "json",
-  "redact_patterns": ["api_key", "password", "token", "ssh_key", "authorization"]
-}

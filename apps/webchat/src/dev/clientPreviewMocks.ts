@@ -584,7 +584,7 @@ const config = {
   iscp_pairing: { enabled: true, ready: true, state: "ready", domain_id: "domain-preview", authority_host: "authority.invalid", expected_ticket_type: "client" },
   workspaces: { default_root: "/srv/sparkclaw/workspace", allowlist: ["/srv/sparkclaw/workspace"] },
   security: { external_content_untrusted: true, approval_required_for_dangerous_tools: true, sandbox_required_for_mutating_tools: true, dangerous_tools_require_deep_verification: true, denied_tools: [], approval_required_tools: ["email.send"], tool_policy_path: "/etc/sparkclaw/tool-policy.yaml", browser_read_allow_hosts: [] },
-  sandbox: { enabled: true, backend: "docker", runner_url: "", image: "sparkclaw/sandbox:latest", network: "none", workspace_access: "read_write", host_access: "none" },
+  sandbox: { enabled: true, backend: "docker", runner_url: "", image: "sparkclaw/sandbox:latest", network: "none" },
   storage: { trace_dir: "/var/lib/sparkclaw/traces", log_dir: "/var/log/sparkclaw", artifact_backend: "file", artifact_dir: "/var/lib/sparkclaw/artifacts", artifact_bucket: "", s3_endpoint: "", s3_region: "", s3_access_key: "", s3_secret_key: "" },
   state: { backend: "postgres", path: "", dsn: "", encrypt_at_rest: true, encryption_key: "", encryption_key_file: "/etc/sparkclaw/state.key" },
   memory: { enabled: true, write_policy: "candidate", allow_sensitive_memory: false, retention_days: 365, redact_patterns: [] },

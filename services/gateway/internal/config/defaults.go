@@ -17,10 +17,6 @@ func Default() Config {
 				Burst:             120,
 			},
 		},
-		JingSiLAN: JingSiLANConfig{
-			Enabled:         false,
-			MaxMessageBytes: 64 << 10,
-		},
 		JingSiRuntime: JingSiRuntimeConfig{
 			Enabled: false, StateDir: "./data/jingsi-runtime-v1", MaxConcurrent: 4, RetentionDays: 30,
 		},
@@ -144,13 +140,11 @@ func Default() Config {
 			BrowserReadAllowHosts: []string{},
 		},
 		Sandbox: SandboxConfig{
-			Enabled:         true,
-			Backend:         "local-docker",
-			RunnerURL:       "",
-			Image:           "alpine:3.22",
-			Network:         "none",
-			WorkspaceAccess: "rw",
-			HostAccess:      "forbidden",
+			Enabled:   true,
+			Backend:   "local-docker",
+			RunnerURL: "",
+			Image:     "alpine:3.22",
+			Network:   "none",
 		},
 		Adapters: AdapterConfig{
 			BrowserAutomation: BrowserAutomationAdapterConfig{

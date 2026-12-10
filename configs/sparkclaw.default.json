@@ -10,11 +10,6 @@
       "burst": 120
     }
   },
-  "jingsi_lan": {
-    "enabled": false,
-    "session_id": "",
-    "max_message_bytes": 65536
-  },
   "jingsi_runtime_v1": {
     "enabled": false,
     "state_dir": "./data/jingsi-runtime-v1",
@@ -172,9 +167,7 @@
     "backend": "local-docker",
     "runner_url": "",
     "image": "alpine:3.22",
-    "network": "none",
-    "workspace_access": "rw",
-    "host_access": "forbidden"
+    "network": "none"
   },
   "adapters": {
     "browserAutomation": {

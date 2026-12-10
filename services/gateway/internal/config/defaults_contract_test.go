@@ -217,8 +217,6 @@ func applyValuesThroughBindings(t *testing.T, values map[string]string) Config {
 var nonGatewayProductKeys = map[string]string{
 	"SPARKCLAW_WEBCHAT_BIND":                             "compose webchat port mapping",
 	"SPARKCLAW_WEBCHAT_PORT":                             "compose webchat port mapping",
-	"SPARKCLAW_JINGSI_LAN_BIND":                          "compose.jingsi-lan.yaml listener",
-	"SPARKCLAW_JINGSI_LAN_PORT":                          "compose.jingsi-lan.yaml and webchat nginx template",
 	"SPARKCLAW_SANDBOX_HOST_WORKSPACE_ROOT":              "sandbox-runner",
 	"SPARKCLAW_SANDBOX_CONTAINER_WORKSPACE_ROOT":         "sandbox-runner",
 	"SPARKCLAW_GUARD_SERVED_NAME":                        "vLLM served-model-name in compose.models.local.yaml",

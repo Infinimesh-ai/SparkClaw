@@ -84,16 +84,6 @@ func Load(path string) (Config, error) {
 	if err := normalizeStateConfig(&cfg.State); err != nil {
 		return Config{}, err
 	}
-	cfg.JingSiLAN.SessionID = strings.TrimSpace(cfg.JingSiLAN.SessionID)
-	if cfg.JingSiLAN.MaxMessageBytes <= 0 {
-		cfg.JingSiLAN.MaxMessageBytes = 64 << 10
-	}
-	if cfg.JingSiLAN.MaxMessageBytes > 1<<20 {
-		return Config{}, errors.New("jingsi_lan.max_message_bytes must not exceed 1048576")
-	}
-	if cfg.JingSiLAN.Enabled && cfg.JingSiLAN.SessionID == "" {
-		return Config{}, errors.New("jingsi_lan.session_id is required when JingSi LAN is enabled")
-	}
 	if err := normalizeJingSiRuntimeConfig(&cfg); err != nil {
 		return Config{}, err
 	}

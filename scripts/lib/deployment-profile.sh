@@ -125,22 +125,8 @@ sparkclaw_merge_profile_env() {
 sparkclaw_export_profile_env() {
   local env_file="$1"
   local line key value
-  local -a passthrough_keys=(
-    SPARKCLAW_JINGSI_LAN_ENABLED
-    SPARKCLAW_JINGSI_LAN_BIND
-    SPARKCLAW_JINGSI_LAN_PORT
-    SPARKCLAW_JINGSI_SESSION_ID
-  )
-  local -A passthrough_values=()
-  local -A passthrough_present=()
 
   [[ -f "$env_file" ]] || return 1
-  for key in "${passthrough_keys[@]}"; do
-    if [[ -v "$key" ]]; then
-      passthrough_present["$key"]=1
-      passthrough_values["$key"]="${!key}"
-    fi
-  done
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     [[ -n "$line" && "$line" != \#* && "$line" == *=* ]] || continue
@@ -150,12 +136,6 @@ sparkclaw_export_profile_env() {
     printf -v "$key" '%s' "$value"
     export "$key"
   done <"$env_file"
-  for key in "${passthrough_keys[@]}"; do
-    if [[ "${passthrough_present[$key]:-}" == 1 ]]; then
-      printf -v "$key" '%s' "${passthrough_values[$key]}"
-      export "$key"
-    fi
-  done
 }
 
 sparkclaw_private_override_allowed() {

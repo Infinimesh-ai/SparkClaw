@@ -15,10 +15,8 @@ PRIVATE_ENV="${SPARKCLAW_REMOTE_ENV_FILE:-$ROOT/.env.remote}"
 LOCAL_MODE_ENV="$ROOT/docker/env/sparkclaw.local.env"
 COMPOSE_FILE="$ROOT/docker/compose.yaml"
 LOCAL_MODELS_COMPOSE_FILE="$ROOT/docker/compose.models.local.yaml"
-JINGSI_COMPOSE_FILE="$ROOT/docker/compose.jingsi-lan.yaml"
 MODE="start"
 BUILD_OPTION="--build"
-JINGSI_LAN=false
 EFFECTIVE_ENV_FILE=""
 LOCAL_EFFECTIVE_ENV_FILE=""
 
@@ -30,7 +28,7 @@ trap cleanup EXIT
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/start_remote_compose.sh [--check] [--no-build] [--env-file PATH] [--jingsi-lan]
+Usage: bash scripts/start_remote_compose.sh [--check] [--no-build] [--env-file PATH]
 
 Start or reconcile the full-remote SparkClaw product. All model adapters use
 remote HTTP(S) endpoints. Before application startup, any local GPU model
@@ -40,7 +38,6 @@ Options:
   --check          Validate the remote profile, Browser Bridge, and expanded Compose only
   --no-build       Use already loaded, verified release images; keep all runtime checks
   --env-file PATH  Use a private override file instead of .env.remote
-  --jingsi-lan     Apply the fixed JingSi LAN presentation overlay
   -h, --help       Show this help
 EOF
 }
@@ -49,7 +46,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) MODE="check" ;;
     --no-build) BUILD_OPTION="--no-build" ;;
-    --jingsi-lan) JINGSI_LAN=true ;;
     --env-file)
       shift
       [[ $# -gt 0 ]] || { echo "--env-file requires a path" >&2; exit 1; }
@@ -107,9 +103,6 @@ compose_args=(
   --env-file "$EFFECTIVE_ENV_FILE"
   -f "$COMPOSE_FILE"
 )
-if [[ "$JINGSI_LAN" == true ]]; then
-  compose_args+=(-f "$JINGSI_COMPOSE_FILE")
-fi
 sparkclaw_configure_desktop_tls "$ROOT" "$webchat_port"
 compose_args+=(--profile product)
 services=(postgres sandbox-runner gotenberg gateway webchat)

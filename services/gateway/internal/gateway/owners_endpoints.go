@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/settings"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -35,7 +35,7 @@ func (s *Server) updateOwnerProfile(w http.ResponseWriter, r *http.Request) {
 		writeOwnerStoreError(w, err)
 		return
 	}
-	profile, err := normalizeOwnerProfileInput(current, input.DisplayName, input.Email, input.Preferences)
+	profile, err := settings.NormalizeOwner(current, input.DisplayName, input.Email, input.Preferences)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -115,51 +115,4 @@ func writeOwnerStoreError(w http.ResponseWriter, err error) {
 		return
 	}
 	writeError(w, http.StatusServiceUnavailable, errors.New("owner profiles are temporarily unavailable"))
-}
-
-var ownerEmailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
-
-func normalizeOwnerProfileInput(current app.OwnerProfile, displayName, email string, preferences map[string]string) (app.OwnerProfile, error) {
-	displayName = strings.TrimSpace(displayName)
-	if displayName == "" {
-		return app.OwnerProfile{}, errors.New("display_name is required")
-	}
-	if len([]rune(displayName)) > 80 {
-		return app.OwnerProfile{}, errors.New("display_name must be 80 characters or fewer")
-	}
-	email = strings.TrimSpace(email)
-	if len(email) > 254 {
-		return app.OwnerProfile{}, errors.New("email must be 254 characters or fewer")
-	}
-	if email != "" && !ownerEmailPattern.MatchString(email) {
-		return app.OwnerProfile{}, errors.New("email must be a valid address")
-	}
-	normalizedPreferences := map[string]string{}
-	for key, value := range preferences {
-		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(value)
-		if key == "" {
-			return app.OwnerProfile{}, errors.New("preference keys must be non-empty")
-		}
-		if strings.HasPrefix(key, "_") {
-			return app.OwnerProfile{}, errors.New("preference keys must not start with underscore")
-		}
-		if len([]rune(key)) > 80 {
-			return app.OwnerProfile{}, errors.New("preference keys must be 80 characters or fewer")
-		}
-		if len([]rune(value)) > 500 {
-			return app.OwnerProfile{}, errors.New("preference values must be 500 characters or fewer")
-		}
-		normalizedPreferences[key] = value
-	}
-	if len(normalizedPreferences) > 50 {
-		return app.OwnerProfile{}, errors.New("preferences must include 50 entries or fewer")
-	}
-	if current.ID == "" {
-		current = app.DefaultOwnerProfile()
-	}
-	current.DisplayName = displayName
-	current.Email = email
-	current.Preferences = normalizedPreferences
-	return current, nil
 }

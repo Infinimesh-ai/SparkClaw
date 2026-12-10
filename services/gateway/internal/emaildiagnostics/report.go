@@ -172,7 +172,10 @@ func aggregate(q Selection, records []SourceRecord, ref string) Report {
 				Provider string `json:"provider"`
 			}
 			if json.Unmarshal(row.Data, &box) == nil {
-				providers[row.ID] = pick(box.Provider, app.EmailProviderQQMail, app.EmailProviderGmail, app.EmailProviderOutlook)
+				providers[row.ID] = "incomplete"
+				if app.KnownEmailProvider(box.Provider) {
+					providers[row.ID] = box.Provider
+				}
 			}
 		}
 	}

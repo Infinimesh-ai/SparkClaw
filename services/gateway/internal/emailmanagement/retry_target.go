@@ -13,8 +13,8 @@ import (
 // Captured sources retain the original provider observation separately in
 // their verified manifest; received_at there may itself be the EML Date.
 func retryReceiptTime(mailbox app.EmailMailbox, mail app.EmailMail, capture *app.EmailCaptureVersion) (*time.Time, bool) {
-	if mailbox.Provider != app.EmailProviderQQMail && mailbox.Provider != app.EmailProviderOutlook {
-		return nil, true // Gmail discovery targets do not carry received_at.
+	if !app.EmailProviderCapabilitiesOf(mailbox.Provider).DiscoveryReceivedAt {
+		return nil, true // e.g. Gmail discovery targets do not carry received_at.
 	}
 	if mail.CaptureID == "" && mail.RepresentationID == "" && !mail.SourceTime.IsZero() {
 		received := mail.SourceTime

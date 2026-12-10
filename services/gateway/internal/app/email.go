@@ -36,6 +36,58 @@ const (
 // registry through the generated provider_scripts.json contract.
 var emailProviderIDs = []string{EmailProviderQQMail, EmailProviderOutlook, EmailProviderGmail}
 
+// EmailProviderCapabilities are the behaviors in which mail providers differ.
+// Code outside the provider definition reads these fields instead of
+// comparing provider identities.
+type EmailProviderCapabilities struct {
+	// ReplySubjectPrefix is the prefix the provider's reply composer puts
+	// before the original subject; the composer keeps no other subject a page
+	// script sets. Empty means the conventional, editable "Re: ".
+	ReplySubjectPrefix string
+	// MarksReadAfterPageIntake: after page intake commits a complete
+	// original, the qualified reader marks it read remotely and confirms the
+	// effect from a fresh provider list response.
+	MarksReadAfterPageIntake bool
+	// DiscoveryReceivedAt: discovery targets carry the provider receipt time.
+	DiscoveryReceivedAt bool
+	// SubMicrosecondReceivedAt: receipt times are finer than the Store's
+	// microsecond precision, so a re-listed target compares at that precision.
+	SubMicrosecondReceivedAt bool
+	// SentOriginalRead: the read script can match and capture one Sent
+	// original by its predicate.
+	SentOriginalRead bool
+	// AccountAddressMayBeInternal: the account address may be a
+	// non-deliverable internal namespace, so only an explicit delivery
+	// address is a contact address.
+	AccountAddressMayBeInternal bool
+	// Legacy15BindingDigest is the send binding digest under which a
+	// release-15 pre-dispatch failure still proves "not sent"; empty when the
+	// provider has no such records.
+	Legacy15BindingDigest string
+}
+
+type emailProviderDefinition struct {
+	displayName  string
+	capabilities EmailProviderCapabilities
+}
+
+var emailProviders = map[string]emailProviderDefinition{
+	EmailProviderQQMail: {displayName: "QQ Mail", capabilities: EmailProviderCapabilities{
+		ReplySubjectPrefix:       "回复：",
+		MarksReadAfterPageIntake: true,
+		DiscoveryReceivedAt:      true,
+		Legacy15BindingDigest:    EmailLegacy15QQBindingDigest,
+	}},
+	EmailProviderOutlook: {displayName: "Outlook", capabilities: EmailProviderCapabilities{
+		DiscoveryReceivedAt:         true,
+		SubMicrosecondReceivedAt:    true,
+		AccountAddressMayBeInternal: true,
+	}},
+	EmailProviderGmail: {displayName: "Gmail", capabilities: EmailProviderCapabilities{
+		SentOriginalRead: true,
+	}},
+}
+
 // EmailProviderIDs returns the supported provider identities in registration
 // order.
 func EmailProviderIDs() []string { return slices.Clone(emailProviderIDs) }
@@ -45,17 +97,12 @@ func KnownEmailProvider(id string) bool { return slices.Contains(emailProviderID
 
 // EmailProviderDisplayName returns the owner-facing provider name, or "" for
 // an unknown provider.
-func EmailProviderDisplayName(id string) string {
-	switch id {
-	case EmailProviderQQMail:
-		return "QQ Mail"
-	case EmailProviderOutlook:
-		return "Outlook"
-	case EmailProviderGmail:
-		return "Gmail"
-	default:
-		return ""
-	}
+func EmailProviderDisplayName(id string) string { return emailProviders[id].displayName }
+
+// EmailProviderCapabilitiesOf returns a provider's capabilities; an unknown
+// provider has none.
+func EmailProviderCapabilitiesOf(id string) EmailProviderCapabilities {
+	return emailProviders[id].capabilities
 }
 
 // EmailProviderSetting is the durable, non-secret owner configuration for one

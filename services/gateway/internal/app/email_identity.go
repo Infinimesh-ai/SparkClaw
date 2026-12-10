@@ -39,7 +39,7 @@ func (m EmailMailbox) ContactAddress() string {
 	if m.DeliveryAddress != "" {
 		return m.DeliveryAddress
 	}
-	if m.Provider == EmailProviderOutlook {
+	if EmailProviderCapabilitiesOf(m.Provider).AccountAddressMayBeInternal {
 		return ""
 	}
 	return m.Address

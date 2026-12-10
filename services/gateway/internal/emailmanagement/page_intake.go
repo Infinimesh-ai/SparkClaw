@@ -445,13 +445,14 @@ func (s *Service) publishIncrementalPage(ctx context.Context, job app.EmailJob, 
 	now := s.now()
 	matches, expired := s.push.match(job.OwnerID, mailbox.ID, listed, now)
 	s.pushq.observeRound(job.OwnerID, mailbox, matches, expired, round, now)
-	// QQ's qualified reader confirms the remote effect from a fresh provider
-	// list response. Run it only after the complete original is canonical in
-	// Store; a failed or uncertain effect never rolls back source durability.
-	if mailbox.Provider == app.EmailProviderQQMail {
+	// A qualified reader that marks read after intake (QQ's) confirms the
+	// remote effect from a fresh provider list response. Run it only after the
+	// complete original is canonical in Store; a failed or uncertain effect
+	// never rolls back source durability.
+	if app.EmailProviderCapabilitiesOf(mailbox.Provider).MarksReadAfterPageIntake {
 		if marker, ok := s.browser.(PageMarkReadBrowser); ok {
 			for _, part := range parts {
-				s.markCommittedQQPageRead(ctx, job, mailbox, part.request, part.page, captures, marker)
+				s.markCommittedPageRead(ctx, job, mailbox, part.request, part.page, captures, marker)
 			}
 		}
 	}
@@ -472,8 +473,8 @@ func (s *Service) publishIncrementalPage(ctx context.Context, job app.EmailJob, 
 	return nil
 }
 
-func (s *Service) markCommittedQQPageRead(ctx context.Context, job app.EmailJob, mailbox app.EmailMailbox, request app.EmailReadRequest, page app.EmailPageResult, committed []store.EmailSyncCapture, marker PageMarkReadBrowser) {
-	registered, ok := s.registry.Get(app.EmailProviderQQMail)
+func (s *Service) markCommittedPageRead(ctx context.Context, job app.EmailJob, mailbox app.EmailMailbox, request app.EmailReadRequest, page app.EmailPageResult, committed []store.EmailSyncCapture, marker PageMarkReadBrowser) {
+	registered, ok := s.registry.Get(mailbox.Provider)
 	if !ok {
 		return
 	}

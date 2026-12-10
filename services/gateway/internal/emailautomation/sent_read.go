@@ -13,7 +13,7 @@ func validateSentRead(request ReadRequest) error {
 	if request.SentMatch.Validate() != nil || request.Target != nil || request.Discovery != nil {
 		return codedError(app.ToolErrorEmailInvalidInput, "Sent match cannot be combined with another capture selector")
 	}
-	if request.Provider != app.EmailProviderGmail {
+	if !app.EmailProviderCapabilitiesOf(request.Provider).SentOriginalRead {
 		return codedError(app.ToolErrorEmailProviderUnavailable, "Sent original matching is unavailable for this provider")
 	}
 	return nil

@@ -25,7 +25,8 @@ func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID strin
 	if err != nil {
 		return fail(app.ToolErrorEmailInvalidInput)
 	}
-	if args["provider"] != app.EmailProviderGmail || r.emailAdmission == nil || r.store == nil {
+	provider, _ := args["provider"].(string)
+	if !app.EmailProviderCapabilitiesOf(provider).SentOriginalRead || r.emailAdmission == nil || r.store == nil {
 		return fail(app.ToolErrorEmailProviderUnavailable)
 	}
 	session, found, err := r.store.GetSession(ctx, sessionID)
@@ -36,11 +37,12 @@ func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID strin
 		return fail(app.ToolErrorEmailInvalidInput)
 	}
 	// A constant provider request cannot be influenced by subject/recipient.
-	binding, err := r.emailAdmission.Admit(ctx, session.OwnerID, "read Gmail")
+	displayName := app.EmailProviderDisplayName(provider)
+	binding, err := r.emailAdmission.Admit(ctx, session.OwnerID, "read "+displayName)
 	if err != nil {
 		return nil, err
 	}
-	if binding.Provider != app.EmailProviderGmail || binding.Account != app.EmailAccountDefault || binding.SettingVersion <= 0 || binding.BrowserCredentialGeneration == 0 || binding.ProbeRevision <= 0 || binding.ReadScriptRevision <= 0 || binding.ValidatedAt.IsZero() {
+	if binding.Provider != provider || binding.Account != app.EmailAccountDefault || binding.SettingVersion <= 0 || binding.BrowserCredentialGeneration == 0 || binding.ProbeRevision <= 0 || binding.ReadScriptRevision <= 0 || binding.ValidatedAt.IsZero() {
 		return fail(app.ToolErrorEmailAdmissionStale)
 	}
 	// Reconstruct only the registered arguments, preserving all five predicate
@@ -56,6 +58,6 @@ func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID strin
 		"probe_revision": strconv.Itoa(binding.ProbeRevision), "read_script_revision": strconv.Itoa(binding.ReadScriptRevision),
 		"validated_at": binding.ValidatedAt.UTC().Format(time.RFC3339Nano), "invocation_id": app.NewID("email_read"), "sent_match": predicate,
 	}
-	r.addAudit(ctx, app.AuditEvent{SessionID: sessionID, RunID: runID, Actor: "email_admission", Type: "email.admission.completed", Summary: "Validated the Runtime-selected Gmail account for one bounded Sent original read", Fields: map[string]any{"provider": binding.Provider, "account": binding.Account, "setting_version": binding.SettingVersion, "browser_credential_generation": binding.BrowserCredentialGeneration, "script_revision": binding.ReadScriptRevision, "operation": "read"}})
+	r.addAudit(ctx, app.AuditEvent{SessionID: sessionID, RunID: runID, Actor: "email_admission", Type: "email.admission.completed", Summary: "Validated the Runtime-selected " + displayName + " account for one bounded Sent original read", Fields: map[string]any{"provider": binding.Provider, "account": binding.Account, "setting_version": binding.SettingVersion, "browser_credential_generation": binding.BrowserCredentialGeneration, "script_revision": binding.ReadScriptRevision, "operation": "read"}})
 	return bound, nil
 }

@@ -422,16 +422,17 @@ func (s *Service) DraftPage(ctx context.Context, q store.EmailQuery) (store.Emai
 	return s.repository.ListEmailDraftPage(ctx, q)
 }
 
-// replySubject is the subject a reply draft starts with. QQ Mail's reply
-// composer fills in "回复：" plus the original subject and does not keep a
-// different subject set by a page script, so a QQ reply starts with the
-// subject QQ sends; an edited one fails closed before Send.
+// replySubject is the subject a reply draft starts with. A provider whose
+// reply composer fills in its own prefix plus the original subject (QQ Mail's
+// "回复：") does not keep a different subject set by a page script, so such a
+// reply starts with the subject the provider sends; an edited one fails closed
+// before Send.
 func replySubject(provider, original string) string {
-	if provider == app.EmailProviderQQMail {
-		if strings.HasPrefix(original, "回复：") {
+	if prefix := app.EmailProviderCapabilitiesOf(provider).ReplySubjectPrefix; prefix != "" {
+		if strings.HasPrefix(original, prefix) {
 			return original
 		}
-		return "回复：" + original
+		return prefix + original
 	}
 	if strings.HasPrefix(strings.ToLower(original), "re:") {
 		return original

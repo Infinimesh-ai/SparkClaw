@@ -206,11 +206,12 @@ func validPageResult(output app.EmailPageResult, provider Provider, request Read
 			}
 			base := target
 			base.RecoveryCapture = nil
-			// Outlook exposes sub-microsecond receipt times, while the Store
-			// persists them at PostgreSQL's microsecond precision. Compare only
-			// that observation at the persisted precision; every locator and
-			// recovery descriptor remains bound exactly.
-			if provider.ID == app.EmailProviderOutlook && existing.ReceivedAt != nil && base.ReceivedAt != nil &&
+			// Some providers (Outlook) expose sub-microsecond receipt times,
+			// while the Store persists them at PostgreSQL's microsecond
+			// precision. Compare only that observation at the persisted
+			// precision; every locator and recovery descriptor remains bound
+			// exactly.
+			if provider.Capabilities.SubMicrosecondReceivedAt && existing.ReceivedAt != nil && base.ReceivedAt != nil &&
 				existing.ReceivedAt.UTC().Truncate(time.Microsecond).Equal(base.ReceivedAt.UTC().Truncate(time.Microsecond)) {
 				base.ReceivedAt = existing.ReceivedAt
 			}

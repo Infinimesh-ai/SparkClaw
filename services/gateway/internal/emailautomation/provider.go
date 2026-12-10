@@ -71,6 +71,9 @@ type Provider struct {
 	// SendAdmission "in_page": the send script checks the account inside the
 	// signed-in page, so Admit relies on persisted state, not a probe.
 	SendAdmission string
+	// Capabilities are the provider's declared behavior differences; the
+	// registry always fills them from the app provider definition.
+	Capabilities app.EmailProviderCapabilities
 }
 
 // SendAdmissionInPage is the only declared send admission.
@@ -93,6 +96,7 @@ func NewRegistry(providers []Provider) (Registry, error) {
 		if !app.KnownEmailProvider(provider.ID) {
 			return Registry{}, errors.New("email provider is not supported")
 		}
+		provider.Capabilities = app.EmailProviderCapabilitiesOf(provider.ID)
 		if _, exists := registry.providers[provider.ID]; exists {
 			return Registry{}, errors.New("email provider is registered more than once")
 		}

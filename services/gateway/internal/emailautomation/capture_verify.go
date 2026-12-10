@@ -112,7 +112,7 @@ func verifyCapture(ctx context.Context, workspaceRoot string, request ReadReques
 	prefix := path.Dir(expected) + "/"
 	if request.SentMatch != nil {
 		match, err := app.DecodeEmailSentMatch(manifest.SentMatch)
-		if err != nil || *match != *request.SentMatch || request.SentMatch.Validate() != nil || request.Provider != app.EmailProviderGmail || result.Status != "collected" || manifest.Acquisition != "rfc822" || manifest.Folder != "sent" || !sameSentAddress(manifest.AccountAddress, request.AccountAddress) || !mailLocatorPattern.MatchString(manifest.ProviderMessageID) || len(manifest.ProviderMessageID) > 1024 || len(manifest.Files) != 1 || manifest.Files[0].Path != prefix+"message.eml" {
+		if err != nil || *match != *request.SentMatch || request.SentMatch.Validate() != nil || !app.EmailProviderCapabilitiesOf(request.Provider).SentOriginalRead || result.Status != "collected" || manifest.Acquisition != "rfc822" || manifest.Folder != "sent" || !sameSentAddress(manifest.AccountAddress, request.AccountAddress) || !mailLocatorPattern.MatchString(manifest.ProviderMessageID) || len(manifest.ProviderMessageID) > 1024 || len(manifest.Files) != 1 || manifest.Files[0].Path != prefix+"message.eml" {
 			return invalid
 		}
 		if !mailLocatorPattern.MatchString(manifest.ProviderSelectionID) || len(manifest.ProviderSelectionID) > 1024 || !mailLocatorPattern.MatchString(manifest.ProviderNativeID) || len(manifest.ProviderNativeID) > 1024 {

@@ -102,7 +102,8 @@ func (p *EmailNotSentProof) ValidFor(invocation, provider string) bool {
 		return false
 	}
 	if p.Kind == "legacy_15_pre_dispatch_failure" {
-		return provider == EmailProviderQQMail && p.BindingDigest == EmailLegacy15QQBindingDigest && p.Reason == "EMAIL_ATTACHMENT_UPLOAD_UNVERIFIED"
+		legacy := EmailProviderCapabilitiesOf(provider).Legacy15BindingDigest
+		return legacy != "" && p.BindingDigest == legacy && p.Reason == "EMAIL_ATTACHMENT_UPLOAD_UNVERIFIED"
 	}
 	switch p.Reason {
 	case "EMAIL_ATTACHMENT_UPLOAD_UNVERIFIED", "EMAIL_ATTACHMENT_UPLOAD_FAILED", "EMAIL_ATTACHMENT_UNVERIFIED", "BROWSER_EXTENSION_UNAVAILABLE",

@@ -319,7 +319,7 @@ transport, feed, Reader reset and Controller reservation suites also pass.
 These are partial A evidence: simultaneous real starts, all fault races, native
 transport coexistence and full provider-specific A01–A08 remain open.
 
-The [2026-09-28 redacted smoke manifest](../../data/qualifications/mail-shared-page-20260928-smoke/manifest.json)
+The 2026-09-28 redacted smoke manifest (private record `data/qualifications/mail-shared-page-20260928-smoke/manifest.json`, kept outside the repository)
 records sequential runs on the existing dedicated browser with the same three
 signed-in mailboxes, managed scripts and frozen one-second empty intervals.
 Each run proved account identity, started all three watches, waited 30 idle
@@ -330,7 +330,7 @@ retained three. The task window stayed unfocused, no stale task tabs were
 reported, and the pre-existing non-task tab stayed in its separate window.
 Both smoke tests passed, and the separate-page Controller was restored.
 
-The [2026-09-28 positive and paired-read manifest](../../data/qualifications/mail-shared-page-20260928-positive/manifest.json)
+The 2026-09-28 positive and paired-read manifest (private record `data/qualifications/mail-shared-page-20260928-positive/manifest.json`, kept outside the repository)
 adds two frozen historical originals per provider. Baseline and candidate each
 completed one-target and two-target `collect_page` rounds twice, with original
 hash verification on every capture and equality across replay and layouts.
@@ -352,7 +352,7 @@ The successful receipt verification used `Discover`/capture, not the shared
 `collect_page` borrower, and did not overlap a list or original phase.
 
 B01–B03 therefore remain **INCONCLUSIVE**. A later
-[phase-overlap follow-up](../../data/qualifications/mail-shared-page-20260928-overlap/manifest.json)
+phase-overlap follow-up (private record `data/qualifications/mail-shared-page-20260928-overlap/manifest.json`, kept outside the repository)
 recorded one genuine Outlook `outlook_delivery_change` during the candidate's
 `prepare_original` phase; six shared-page rounds and the arriving original
 were verified, with the watch still active. QQ then completed 80 rapid
@@ -364,7 +364,7 @@ baseline completed 100 rapid QQ rounds; the candidate failed at round 78 on
 one run and completed 100 on another. Those runs did not retain the provider
 response and could not identify the cause.
 
-The [QQ response diagnosis and pacing follow-up](../../data/qualifications/mail-shared-page-20260928-qq-pacing/manifest.json)
+The QQ response diagnosis and pacing follow-up (private record `data/qualifications/mail-shared-page-20260928-qq-pacing/manifest.json`, kept outside the repository)
 reproduced the same error on candidate round 149 and separate-page round 134.
 Both returned HTTP 200 with a 127-byte JSON error, `head.ret=-20003`; private
 inspection of the baseline response found `Block by spam`. Thus this failure
@@ -403,7 +403,7 @@ layout before the subsequent rollout decision. The read-only comparison can be r
 
 ## 11. Default rollout and deployment verification
 
-The [default rollout record](../../data/qualifications/mail-shared-page-20260928-default/manifest.json)
+The default rollout record (private record `data/qualifications/mail-shared-page-20260928-default/manifest.json`, kept outside the repository)
 confirms an unset shared-page environment variable, three retained mail pages and
 CLI sessions, no stale task tabs, and an unfocused task-only window after normal
 Gateway reads. QQ, Gmail and Outlook all report `watching`, have reconciled their
@@ -419,7 +419,7 @@ state, and recreated only Gateway with the same image, environment and credentia
 key, correcting its seven repository bind paths. PostgreSQL was unchanged.
 Afterward, the host and Gateway workspace device/inode pairs match, all three
 polling watermarks advanced, and Gateway/WebChat readiness passed. The
-[mount repair record](../../data/qualifications/mail-shared-page-20260928-default/mount-repair.json)
+mount repair record (private record `data/qualifications/mail-shared-page-20260928-default/mount-repair.json`, kept outside the repository)
 contains sanitized counts; private originals and credentials are excluded.
 
 Controller tests passed 449 with one environment skip. Go build/test/vet,

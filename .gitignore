@@ -67,3 +67,6 @@ apps/desktop/bin/browser-controller/
 # Generated, hash-pinned EzMcDonalds standalone runtime and retained builds.
 apps/desktop/bin/ezmcd/
 apps/desktop/bin/ezmcd-retained-*/
+
+# Private qualification evidence (mail captures); kept outside the repository.
+data/qualifications/

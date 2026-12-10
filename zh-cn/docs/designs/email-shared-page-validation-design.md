@@ -260,7 +260,7 @@ tab 减少不代表内存／CPU 按比例下降。关键案例缺失、provider 
 占用测试也通过。这仅是 A 的部分证据：真实并发启动、全部故障竞争、原生传输共存
 及三家 A01–A08 全覆盖尚未完成。
 
-[2026-09-28 脱敏短测记录](../../../data/qualifications/mail-shared-page-20260928-smoke/manifest.json)
+2026-09-28 脱敏短测记录（私有记录 `data/qualifications/mail-shared-page-20260928-smoke/manifest.json`，不在仓库中）
 记录了在现有专用浏览器上顺序运行的基线和候选测试，三家均使用同一已登录邮箱、
 托管脚本和固定的空白一秒区间。每次运行核实账号身份、启动三家监听、空闲等待
 30 秒、每家完成两轮空区间读取、检查读取后仍正常监听且没有查询诱发提示，并再
@@ -268,7 +268,7 @@ tab 减少不代表内存／CPU 按比例下降。关键案例缺失、provider 
 任务窗口仍不抢焦点，没有报告陈旧任务页，原有非任务页仍在单独窗口。两次短测
 均通过，原有双页 Controller 已恢复。
 
-[2026-09-28 真实到达及配对读取记录](../../../data/qualifications/mail-shared-page-20260928-positive/manifest.json)
+2026-09-28 真实到达及配对读取记录（私有记录 `data/qualifications/mail-shared-page-20260928-positive/manifest.json`，不在仓库中）
 又加入每家两封冻结的历史原文。基线和候选分别对一封、两封目标运行两次
 `collect_page`；每份原文均校验哈希，重放之间及两种布局之间结果一致。两次
 运行均保留三家监听；任务页／运行会话为基线六个、候选三个。任务窗口均未聚焦，
@@ -284,7 +284,7 @@ Gmail、Outlook 发送一封测试邮件。候选接收方空闲监听时，每�
 阶段形成可证明的重叠。
 
 因此 B01–B03 仍为 **INCONCLUSIVE**。后续
-[阶段重叠验证](../../../data/qualifications/mail-shared-page-20260928-overlap/manifest.json)
+阶段重叠验证（私有记录 `data/qualifications/mail-shared-page-20260928-overlap/manifest.json`，不在仓库中）
 捕获了一次真实 Outlook `outlook_delivery_change`，时间落在候选页的
 `prepare_original` 阶段内；六轮合并页读取及到达原文均通过校验，监听仍正常。
 随后 QQ 在一封确认发送的来信期间完成 80 轮快速原文读取，第 81 轮返回
@@ -293,7 +293,7 @@ Gmail、Outlook 发送一封测试邮件。候选接收方空闲监听时，每�
 完成 QQ 100 轮；候选一次在第 78 轮失败，另一次完成 100 轮。这些测试未留存
 提供商响应，当时无法定位原因。
 
-[QQ 响应诊断及请求间隔复核](../../../data/qualifications/mail-shared-page-20260928-qq-pacing/manifest.json)
+QQ 响应诊断及请求间隔复核（私有记录 `data/qualifications/mail-shared-page-20260928-qq-pacing/manifest.json`，不在仓库中）
 随后在候选第 149 轮和双页基线第 134 轮复现同一错误：HTTP 200，127 字节
 JSON，`head.ret=-20003`；私下核查基线响应的说明为 `Block by spam`。因此，
 该故障在没有同页监听时也会发生；响应未公开具体配额。修复让每次 QQ 原文请求
@@ -322,7 +322,7 @@ B02 目前每家只有一次经证实的空闲到达，另有 Outlook 原文阶�
 
 ## 11. 默认上线与部署复核
 
-[默认上线记录](../../../data/qualifications/mail-shared-page-20260928-default/manifest.json)
+默认上线记录（私有记录 `data/qualifications/mail-shared-page-20260928-default/manifest.json`，不在仓库中）
 确认未设置合并页环境变量，Gateway 正常读取后保留三个邮件任务页及 CLI 会话，
 没有陈旧任务页，任务专用窗口保持未聚焦。QQ、Gmail、Outlook 均为 `watching`，
 当前通知修订全部对账，当前读取错误清空；Gmail 原有的历史覆盖缺口仍保留。
@@ -333,7 +333,7 @@ Controller 却写入当前仓库。设备号／inode 核对证明二者不是同
 较新的已读状态，再仅以原镜像、原环境变量和原凭据密钥重建 Gateway，修正七个
 仓库目录挂载；PostgreSQL 保持不变。修复后宿主与 Gateway 工作目录设备号／inode
 一致，三家读取水位均推进，Gateway／WebChat 就绪检查通过。
-[挂载修复记录](../../../data/qualifications/mail-shared-page-20260928-default/mount-repair.json)
+挂载修复记录（私有记录 `data/qualifications/mail-shared-page-20260928-default/mount-repair.json`，不在仓库中）
 只保存脱敏计数，不含私有原文或凭据。
 
 Controller 449 项通过、1 项环境跳过；Go build/test/vet、提供商契约、生成／安装

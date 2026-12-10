@@ -39,7 +39,6 @@ const localMindStatus: IntegrationStatus = {
 
 const runtimeConfig = {
   tool_policy: { risk_counts: {}, definition_count: 2, definition_approval_required_tools: [], configured_approval_required_tools: [], denied_tools: [], operator_controls: { web_access: true, workspace_files: true, shell_commands: true, file_changes: "default", external_actions: "current" } },
-  iscp_pairing: { enabled: false, ready: false, state: "disabled", expected_ticket_type: "iscp.pairing_ticket.v2" },
   model: {
     capacity_profile: "mock",
     mock: true,

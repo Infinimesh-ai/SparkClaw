@@ -152,9 +152,7 @@ it.each(["lan", "link"] as const)("enables supported binding surfaces in the ori
   const browser = vi.spyOn(api, "browserExtension").mockResolvedValue({ configured: false, state: "not_configured", profile_id: "default", credential_generation: 0, versions: {} });
   const save = vi.spyOn(api, "saveBrowserExtensionToken").mockResolvedValue({ configured: true, state: "ready", profile_id: "default", credential_generation: 1, versions: {} });
   vi.spyOn(api, "integrations").mockResolvedValue({ integrations: [] });
-  vi.spyOn(api, "iscpPairingStatus").mockResolvedValue({ enabled: true, ready: true, state: "ready", expected_ticket_type: "iscp.pairing_ticket.v2" });
-  vi.spyOn(api, "iscpOnboardings").mockResolvedValue({ onboardings: [] });
-  const catalog = vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({ scope: "conversation", business_tool: "sparkclaw.conversation.send", domain_id: "domain", iscp_enabled: true, lan_access_enabled: true, transport_version: 5, endpoint_path: "/mcp" });
+  const catalog = vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({ scope: "conversation", business_tool: "sparkclaw.conversation.send", domain_id: "domain", iscp_enabled: true, lan_access_enabled: true, transport_version: 5 });
   vi.spyOn(api, "mcpAccessTickets").mockResolvedValue({ tickets: [] });
   vi.spyOn(api, "mcpBindings").mockResolvedValue({ bindings: [] });
   const update = vi.spyOn(api, "updateMCPTransports").mockResolvedValue({ ...mcp, iscp_enabled: false, version: 6 });
@@ -183,9 +181,8 @@ it.each(["lan", "link"] as const)("enables supported binding surfaces in the ori
     await act(async () => host.querySelector<HTMLButtonElement>(".settingsBack")!.click());
     await act(async () => button(host, dictionaries.en.settings.externalMCP).click());
     expect(catalog).toHaveBeenCalledOnce();
-    expect(host.textContent).toContain(transport === "lan"
-      ? "https://backend.invalid/mcp" : "Use the backend’s LAN HTTPS address with the /mcp path.");
-    expect(host.textContent).not.toContain("iscp.invalid/mcp");
+    expect(host.textContent).toContain(dictionaries.en.settings.consoleJoinInstruction);
+    expect(host.textContent).not.toContain("/mcp");
     const toggle = host.querySelector<HTMLInputElement>(`input[aria-label="${dictionaries.en.settings.useISCP}"]`)!;
     expect(toggle.disabled).toBe(false);
     await act(async () => toggle.click());

@@ -580,7 +580,6 @@ const config = {
   gateway: { bind: "127.0.0.1", port: 18789, pairing_required: true, remote_access: "iscp", rate_limit: { enabled: true, requests_per_minute: 120, burst: 30 } },
   model: { capacity_profile: "standard", mock: false, http_timeout_seconds: 120, fast: modelProfile("fast", "qwen3-8b"), deep: modelProfile("deep", "qwen3-32b"), guard: modelProfile("guard", "qwen3-guard") },
   speech: { enabled: false, backend: "none", model: "", default_language: "auto", max_audio_seconds: 120, max_upload_bytes: 10_485_760, retain_audio: false },
-  iscp_pairing: { enabled: true, ready: true, state: "ready", domain_id: "domain-preview", authority_host: "authority.invalid", expected_ticket_type: "client" },
   workspaces: { default_root: "/srv/sparkclaw/workspace", allowlist: ["/srv/sparkclaw/workspace"] },
   security: { external_content_untrusted: true, approval_required_for_dangerous_tools: true, sandbox_required_for_mutating_tools: true, dangerous_tools_require_deep_verification: true, denied_tools: [], approval_required_tools: ["email.send"], tool_policy_path: "/etc/sparkclaw/tool-policy.yaml", browser_read_allow_hosts: [] },
   sandbox: { enabled: true, backend: "docker", runner_url: "", image: "sparkclaw/sandbox:latest", network: "none" },

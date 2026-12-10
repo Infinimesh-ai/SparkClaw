@@ -50,15 +50,15 @@ test("desktop website sign-in stays on the backend while token bindings and chec
     "/api/browser/extension/token",
     "/api/notification-bindings/weixin/start",
     "/api/notification-bindings/binding-1/login-url",
-    "/api/iscp-pairing/start",
   ]) assert.equal(proxyAPIAllowed(path), true, path);
 });
 
 // The allow-list as it stood before it was derived from TYPED_ROUTES
-// (pinned verbatim, minus /api/clients, deleted under D8): the derived list must answer every path the same way.
+// (pinned verbatim, minus /api/clients, deleted under D8, and /api/iscp-pairing,
+// deleted under D7): the derived list must answer every path the same way.
 const PINNED_PREFIXES = Object.freeze([
   "/api/approvals", "/api/artifacts", "/api/browser/extension", "/api/config", "/api/connectors",
-  "/api/delivery-endpoints", "/api/email", "/api/evals", "/api/integrations", "/api/iscp-pairing", "/api/mcp-access",
+  "/api/delivery-endpoints", "/api/email", "/api/evals", "/api/integrations", "/api/mcp-access",
   "/api/medicine", "/api/memories", "/api/memory-candidates", "/api/notification-bindings", "/api/notifications",
   "/api/owner", "/api/speech", "/api/tool-policy", "/api/traces", "/api/workbench", "/api/workspace/screenshots",
 ]);

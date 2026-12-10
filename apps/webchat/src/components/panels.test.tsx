@@ -8,7 +8,6 @@ import { ConnectorBindingSettings } from "./panels/settingsBindings";
 
 const settingsConfig = {
   tool_policy: { risk_counts: {}, definition_count: 0, definition_approval_required_tools: [], configured_approval_required_tools: [], denied_tools: [] },
-  iscp_pairing: { enabled: false, ready: false, state: "disabled", expected_ticket_type: "iscp.pairing_ticket.v2" },
   model: {
     capacity_profile: "mock",
     mock: true,

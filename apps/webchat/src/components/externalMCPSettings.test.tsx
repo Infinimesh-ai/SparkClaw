@@ -11,11 +11,7 @@ import { ExternalMCPSettings } from "./externalMCPSettings";
 describe("ExternalMCPSettings transports", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each([
-    { mode: "WebChat", lanOrigin: undefined },
-    { mode: "LAN desktop", lanOrigin: "https://backend.example.test:18789" },
-    { mode: "ISCP desktop", lanOrigin: null },
-  ])("updates transports and displays the correct LAN address for $mode", async ({ lanOrigin }) => {
+  it("updates transports and shows how a service joins through the console", async () => {
     const connector: ConnectorStatus = {
       channel: "mcp",
       provider: "iscp-mcp",
@@ -31,16 +27,13 @@ describe("ExternalMCPSettings transports", () => {
       lan_access_enabled: false,
       version: 1
     };
-    vi.spyOn(api, "iscpPairingStatus").mockResolvedValue({ enabled: true, ready: true, state: "ready", expected_ticket_type: "iscp.pairing_ticket.v2" });
-    vi.spyOn(api, "iscpOnboardings").mockResolvedValue({ onboardings: [] });
     vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({
       scope: "conversation",
       business_tool: "sparkclaw.conversation.send",
       iscp_enabled: false,
       lan_access_enabled: false,
       transport_version: 1,
-      domain_id: "sparkclaw-local",
-      endpoint_path: "/mcp"
+      domain_id: "sparkclaw-local"
     });
     vi.spyOn(api, "mcpAccessTickets").mockResolvedValue({ tickets: [] });
     vi.spyOn(api, "mcpBindings").mockResolvedValue({ bindings: [] });
@@ -54,7 +47,6 @@ describe("ExternalMCPSettings transports", () => {
       root.render(
         <ExternalMCPSettings
           connector={connector}
-          lanOrigin={lanOrigin}
           text={dictionaries.en}
           language="en"
           onUpdateConnector={async () => connector}
@@ -67,14 +59,16 @@ describe("ExternalMCPSettings transports", () => {
     expect(update).toHaveBeenNthCalledWith(1, true, false, 1);
     expect(iscp.checked).toBe(true);
 
+    // The ISCP pairing entry keeps its place but only explains joining
+    // through the console; the LAN-direct /mcp endpoint no longer exists.
+    expect(container.textContent).toContain(dictionaries.en.settings.iscpPairing);
+    expect(container.textContent).toContain(dictionaries.en.settings.consoleJoinInstruction);
+    expect(container.textContent).toContain(dictionaries.en.settings.sparkClawConsole);
+    expect(container.textContent).not.toContain("/mcp");
+    expect(container.querySelector(".externalMCPTransport code")).toBeNull();
+    expect(container.querySelector(".externalMCPActionRow")).toBeNull();
+
     const lan = container.querySelector(`input[aria-label="${dictionaries.en.settings.allowLANAccess}"]`) as HTMLInputElement;
-    if (lanOrigin === null) {
-      expect(container.textContent).toContain("Use the backend’s LAN HTTPS address with the /mcp path.");
-      expect(container.textContent).not.toContain(`${window.location.origin}/mcp`);
-      expect(container.querySelector(".externalMCPTransport code")).toBeNull();
-    } else {
-      expect(container.textContent).toContain(`${lanOrigin ?? window.location.origin}/mcp`);
-    }
     await act(async () => lan.click());
     expect(update).toHaveBeenNthCalledWith(2, true, true, 2);
     expect(lan.checked).toBe(true);
@@ -98,16 +92,13 @@ describe("ExternalMCPSettings transports", () => {
       lan_access_enabled: false,
       version: 1
     };
-    vi.spyOn(api, "iscpPairingStatus").mockResolvedValue({ enabled: true, ready: true, state: "ready", expected_ticket_type: "iscp.pairing_ticket.v2" });
-    vi.spyOn(api, "iscpOnboardings").mockResolvedValue({ onboardings: [] });
     vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({
       scope: "conversation",
       business_tool: "sparkclaw.conversation.send",
       iscp_enabled: true,
       lan_access_enabled: false,
       transport_version: 1,
-      domain_id: "sparkclaw-local",
-      endpoint_path: "/mcp"
+      domain_id: "sparkclaw-local"
     });
     vi.spyOn(api, "mcpAccessTickets").mockResolvedValue({ tickets: [{
       schema_version: 2,
@@ -191,16 +182,13 @@ describe("ExternalMCPSettings transports", () => {
       lan_access_enabled: false,
       version: 1
     };
-    vi.spyOn(api, "iscpPairingStatus").mockResolvedValue({ enabled: true, ready: true, state: "ready", expected_ticket_type: "iscp.pairing_ticket.v2" });
-    vi.spyOn(api, "iscpOnboardings").mockResolvedValue({ onboardings: [] });
     vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({
       scope: "conversation",
       business_tool: "sparkclaw.conversation.send",
       iscp_enabled: false,
       lan_access_enabled: false,
       transport_version: 1,
-      domain_id: "sparkclaw-local",
-      endpoint_path: "/mcp"
+      domain_id: "sparkclaw-local"
     });
     vi.spyOn(api, "mcpAccessTickets").mockResolvedValue({ tickets: [] });
     vi.spyOn(api, "mcpBindings").mockResolvedValue({ bindings: [] });
@@ -258,16 +246,13 @@ describe("ExternalMCPSettings transports", () => {
       lan_access_enabled: false,
       version: 1
     };
-    vi.spyOn(api, "iscpPairingStatus").mockResolvedValue({ enabled: true, ready: true, state: "ready", expected_ticket_type: "iscp.pairing_ticket.v2" });
-    vi.spyOn(api, "iscpOnboardings").mockResolvedValue({ onboardings: [] });
     vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({
       scope: "conversation",
       business_tool: "sparkclaw.conversation.send",
       iscp_enabled: true,
       lan_access_enabled: false,
       transport_version: 1,
-      domain_id: "sparkclaw-local",
-      endpoint_path: "/mcp"
+      domain_id: "sparkclaw-local"
     });
     vi.spyOn(api, "mcpAccessTickets").mockResolvedValue({ tickets: [] });
     vi.spyOn(api, "mcpBindings").mockResolvedValue({ bindings: [] });

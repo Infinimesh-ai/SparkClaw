@@ -10,7 +10,6 @@ import { SettingsPanel } from "./panels";
 
 const config = {
   tool_policy: { risk_counts: {}, definition_count: 0, definition_approval_required_tools: [], configured_approval_required_tools: [], denied_tools: [] },
-  iscp_pairing: { enabled: false, ready: false, state: "disabled", expected_ticket_type: "iscp.pairing_ticket.v2" },
   model: {
     capacity_profile: "mock",
     mock: true,
@@ -58,15 +57,12 @@ function waitingBinding(updatedAt: string): NotificationBinding {
 describe("SettingsPanel binding polling", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.spyOn(api, "iscpPairingStatus").mockResolvedValue(config.iscp_pairing);
-    vi.spyOn(api, "iscpOnboardings").mockResolvedValue({ onboardings: [] });
     vi.spyOn(api, "mcpAccessCatalog").mockResolvedValue({
       scope: "conversation",
       business_tool: "sparkclaw.conversation.send",
       iscp_enabled: false,
       lan_access_enabled: false,
-      transport_version: 0,
-      endpoint_path: "/mcp"
+      transport_version: 0
     });
     vi.spyOn(api, "mcpAccessTickets").mockResolvedValue({ tickets: [] });
     vi.spyOn(api, "mcpBindings").mockResolvedValue({ bindings: [] });

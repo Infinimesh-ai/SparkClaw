@@ -469,53 +469,6 @@ export type ConnectorStatus = {
   updated_at?: string;
 };
 
-export type ISCPPairingStatus = {
-  enabled: boolean;
-  ready: boolean;
-  state: "disabled" | "unavailable" | "ready" | string;
-  domain_id?: string;
-  authority_host?: string;
-  expected_ticket_type: string;
-  disabled_reason?: string;
-};
-
-export type ISCPOnboarding = {
-  schema_version: number;
-  id: string;
-  owner_id: string;
-  actor_id: string;
-  display_name: string;
-  domain_id: string;
-  authority_ref: string;
-  ticket_id: string;
-  ticket_type: string;
-  relay_id: string;
-  trust_root_id: string;
-  max_uses: number;
-  status: string;
-  ticket_issued_at: string;
-  ticket_expires_at: string;
-  created_at: string;
-  updated_at: string;
-};
-
-export type ISCPPairingTicket = {
-  type: string;
-  ticket_id: string;
-  domain_id: string;
-  relay_id: string;
-  trust_root_id: string;
-  max_uses: number;
-  issued_at: string;
-  expires_at: string;
-  signature: { alg: string; kid: string; value: string };
-};
-
-export type IssuedISCPPairing = {
-  onboarding: ISCPOnboarding;
-  ticket: ISCPPairingTicket;
-};
-
 export type MCPAccessCatalog = {
   scope: "conversation";
   business_tool: "sparkclaw.conversation.send";
@@ -523,7 +476,6 @@ export type MCPAccessCatalog = {
   lan_access_enabled: boolean;
   transport_version: number;
   domain_id?: string;
-  endpoint_path: string;
 };
 
 export type MCPAccessTicket = {
@@ -698,7 +650,6 @@ export type PublicConfig = {
     max_upload_bytes: number;
     retain_audio: false;
   };
-  iscp_pairing: ISCPPairingStatus;
   workspaces: {
     default_root: string;
     allowlist: string[];

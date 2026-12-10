@@ -22,8 +22,6 @@ export function desktopSettingsAccess(connection: DesktopConnectionStatus | unde
     aiPlatformLoginNotice: backendLoginNotice,
     aiPlatformLoginAvailable: false,
     aiPlatformStatusAvailable: !operationBackend(connection),
-    mcpLANOrigin: !operationBackend(connection) && connection?.backend?.origin
-      ? connection.backend.origin : null,
   };
 }
 

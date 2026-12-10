@@ -17,9 +17,6 @@ import {
 import { api } from "../api/client";
 import type {
   ConnectorStatus,
-  ISCPOnboarding,
-  ISCPPairingStatus,
-  IssuedISCPPairing,
   IssuedMCPAccessTicket,
   MCPAccessTicket,
   MCPBinding
@@ -30,30 +27,22 @@ import { formatTime, shortId } from "../lib/format";
 
 type ExternalMCPSettingsProps = {
   connector?: ConnectorStatus;
-  // Undefined uses the WebChat origin; null means the desktop connection does
-  // not advertise a LAN address (for example an ISCP-only descriptor).
-  lanOrigin?: string | null;
   text: Copy;
   language: Language;
   onUpdateConnector: (channel: string, enabled: boolean, expectedVersion: number) => Promise<ConnectorStatus>;
 };
 
-export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUpdateConnector }: ExternalMCPSettingsProps) {
+export function ExternalMCPSettings({ connector, text, language, onUpdateConnector }: ExternalMCPSettingsProps) {
   const confirm = useConfirm(text);
-  const [status, setStatus] = useState<ISCPPairingStatus | null>(null);
   const [connectorState, setConnectorState] = useState(connector);
-  const [onboardings, setOnboardings] = useState<ISCPOnboarding[]>([]);
   const [accessScope, setAccessScope] = useState("");
   const [businessTool, setBusinessTool] = useState("");
   const [accessDomainID, setAccessDomainID] = useState("");
   const [iscpEnabled, setISCPEnabled] = useState(connector?.iscp_enabled === true);
   const [lanAccessEnabled, setLANAccessEnabled] = useState(connector?.lan_access_enabled === true);
   const [transportVersion, setTransportVersion] = useState(connector?.version ?? 0);
-  const [endpointPath, setEndpointPath] = useState("/mcp");
   const [tickets, setTickets] = useState<MCPAccessTicket[]>([]);
   const [bindings, setBindings] = useState<MCPBinding[]>([]);
-  const [displayName, setDisplayName] = useState("");
-  const [issuedPairing, setIssuedPairing] = useState<IssuedISCPPairing | null>(null);
   const [issuedAccess, setIssuedAccess] = useState<IssuedMCPAccessTicket | null>(null);
   const [expanded, setExpanded] = useState(true);
   const [copied, setCopied] = useState("");
@@ -70,23 +59,18 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
   }, []);
 
   const refresh = useCallback(async () => {
-    const [pairing, onboardingList, catalog, ticketList, bindingList] = await Promise.all([
-      api.iscpPairingStatus(),
-      api.iscpOnboardings(),
+    const [catalog, ticketList, bindingList] = await Promise.all([
       api.mcpAccessCatalog(),
       api.mcpAccessTickets(),
       api.mcpBindings()
     ]);
     if (!mountedRef.current) return;
-    setStatus(pairing);
-    setOnboardings(onboardingList.onboardings ?? []);
     setAccessScope(catalog.scope);
     setBusinessTool(catalog.business_tool);
     setAccessDomainID(catalog.domain_id ?? "");
     setISCPEnabled(catalog.iscp_enabled === true);
     setLANAccessEnabled(catalog.lan_access_enabled === true);
     setTransportVersion(catalog.transport_version);
-    setEndpointPath(catalog.endpoint_path || "/mcp");
     setTickets(ticketList.tickets ?? []);
     setBindings(bindingList.bindings ?? []);
   }, []);
@@ -108,18 +92,12 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
   }, [connector]);
 
   useEffect(() => {
-    if (!issuedPairing) return;
-    return expireAt(issuedPairing.ticket.expires_at, () => setIssuedPairing(null));
-  }, [issuedPairing]);
-
-  useEffect(() => {
     if (!issuedAccess) return;
     return expireAt(issuedAccess.ticket.expires_at, () => setIssuedAccess(null));
   }, [issuedAccess]);
 
   const activeConnector = connectorState ?? connector;
   const enabled = activeConnector?.enabled === true;
-  const canPair = enabled && iscpEnabled && status?.ready === true && displayName.trim().length > 0;
   const canIssue = enabled && (iscpEnabled || lanAccessEnabled) && Boolean(accessDomainID) && accessScope === "conversation";
 
   const externalAction = useAsyncAction({
@@ -149,15 +127,6 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
     });
   }
 
-  async function startPairing() {
-    await run("pairing", async () => {
-      const issued = await api.startISCPPairing(displayName.trim());
-      setIssuedPairing(issued);
-      setDisplayName("");
-      await refresh();
-    });
-  }
-
   async function issueAccessTicket() {
     if (!accessDomainID) return;
     await run("access", async () => {
@@ -181,7 +150,6 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
   }
 
   const connectorTitle = enabled ? text.settings.disableExternalMCP : text.settings.enableExternalMCP;
-  const directEndpoint = lanOrigin === null ? null : `${lanOrigin ?? (typeof window === "undefined" ? "" : window.location.origin)}${endpointPath}`;
   return (
     <article className="settingsBlock externalMCPBlock">
       <div className="approvalTop">
@@ -203,8 +171,8 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
         </div>
       </div>
       <div className="externalMCPStatusLine">
-        <span className={`statusDot ${enabled && (lanAccessEnabled || (iscpEnabled && status?.ready)) ? "ready" : ""}`} />
-        <span>{externalMCPStatusLabel(activeConnector, status, iscpEnabled, lanAccessEnabled, text)}</span>
+        <span className={`statusDot ${enabled && (lanAccessEnabled || iscpEnabled) ? "ready" : ""}`} />
+        <span>{externalMCPStatusLabel(activeConnector, iscpEnabled, lanAccessEnabled, text)}</span>
         {bindings.filter((binding) => binding.status === "active").length > 0 && (
           <span className="pill">{bindings.filter((binding) => binding.status === "active").length} {text.settings.active}</span>
         )}
@@ -216,7 +184,7 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
             <dt>{text.settings.domain}</dt>
             <dd>{accessDomainID || text.common.notSet}</dd>
             <dt>{text.settings.authority}</dt>
-            <dd>{status?.authority_host || text.common.notSet}</dd>
+            <dd>{text.settings.sparkClawConsole}</dd>
             <dt>{text.settings.scope}</dt>
             <dd>{accessScope || text.common.notSet}</dd>
             <dt>{text.settings.protocol}</dt>
@@ -243,12 +211,7 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
                 </label>
               </div>
               <div className="externalMCPTransport">
-                <div>
-                  <strong>{text.settings.allowLANAccess}</strong>
-                  {directEndpoint ? <code>{directEndpoint}</code> : <small>{language === "zh"
-                    ? `请使用后端的局域网 HTTPS 地址，并添加 ${endpointPath} 路径。`
-                    : `Use the backend’s LAN HTTPS address with the ${endpointPath} path.`}</small>}
-                </div>
+                <strong>{text.settings.allowLANAccess}</strong>
                 <label className="connectorToggle" title={text.settings.allowLANAccess}>
                   <input
                     type="checkbox"
@@ -268,29 +231,7 @@ export function ExternalMCPSettings({ connector, lanOrigin, text, language, onUp
               <Link2 size={14} />
               <strong>{text.settings.iscpPairing}</strong>
             </div>
-            <div className="externalMCPActionRow">
-              <label className="inputGroup compact">
-                <span>{text.settings.clientName}</span>
-                <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} disabled={!enabled || !iscpEnabled || Boolean(busy)} />
-              </label>
-              <button className="approve externalMCPAction" onClick={() => void startPairing()} disabled={!canPair || Boolean(busy)} title={text.settings.issueISCPPairing}>
-                <Link2 size={15} />
-                <span>{text.settings.pair}</span>
-              </button>
-            </div>
-            {issuedPairing && (
-              <CopyOnceCredential
-                title={text.settings.iscpPairingTicket}
-                value={JSON.stringify(issuedPairing.ticket)}
-                expiresAt={issuedPairing.ticket.expires_at}
-                copied={copied === "iscp"}
-                text={text}
-                language={language}
-                onCopy={() => void copyOnce("iscp", JSON.stringify(issuedPairing.ticket))}
-                onDismiss={() => setIssuedPairing(null)}
-              />
-            )}
-            <ReceiptList onboardings={onboardings} text={text} language={language} />
+            <span className="muted">{text.settings.consoleJoinInstruction}</span>
           </section>
 
           <section className="externalMCPSection">
@@ -389,20 +330,6 @@ function CopyOnceCredential({ title, value, expiresAt, copied, text, language, o
   );
 }
 
-function ReceiptList({ onboardings, text, language }: { onboardings: ISCPOnboarding[]; text: Copy; language: Language }) {
-  if (onboardings.length === 0) return <span className="muted">{text.settings.noPairingReceipts}</span>;
-  return (
-    <div className="externalMCPRecordList">
-      {onboardings.slice(0, 5).map((item) => (
-        <div className="externalMCPRecord" key={item.id}>
-          <div><strong>{item.display_name}</strong><small>{shortId(item.ticket_id)} · {item.relay_id}</small></div>
-          <span>{formatTime(item.ticket_expires_at, language)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function AccessRecords({ tickets, bindings, text, language, busy, onRevokeTicket, onRevokeBinding, onDeleteTicket, onDeleteBinding, onDeleteAll }: {
   tickets: MCPAccessTicket[];
   bindings: MCPBinding[];
@@ -464,11 +391,9 @@ function AccessRecords({ tickets, bindings, text, language, busy, onRevokeTicket
   );
 }
 
-function externalMCPStatusLabel(connector: ConnectorStatus | undefined, status: ISCPPairingStatus | null, iscpEnabled: boolean, lanAccessEnabled: boolean, text: Copy) {
+function externalMCPStatusLabel(connector: ConnectorStatus | undefined, iscpEnabled: boolean, lanAccessEnabled: boolean, text: Copy) {
   if (!connector?.enabled) return text.settings.connectorDisabled;
   if (!iscpEnabled && !lanAccessEnabled) return text.settings.noMCPTransport;
   if (lanAccessEnabled) return text.settings.lanMCPReady;
-  if (!status?.enabled) return text.settings.pairingNotConfigured;
-  if (!status.ready) return text.settings.pairingUnavailable;
   return text.settings.ready;
 }

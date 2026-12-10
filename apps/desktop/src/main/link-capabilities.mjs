@@ -5,7 +5,7 @@ const SURFACES = Object.freeze({
   settings_connectors: ['settings.connectors.list', 'settings.connectors.patch'],
   settings_bindings: ['settings.bindings.list', 'settings.bindings.start', 'settings.bindings.get', 'settings.bindings.poll', 'settings.bindings.revoke', 'settings.bindings.login'],
   settings_browser_control: ['settings.browser.get', 'settings.browser.save', 'settings.browser.check', 'settings.browser.delete'],
-  settings_mcp_access: ['settings.mcp.catalog', 'settings.mcp.transports', 'settings.mcp.tickets.list', 'settings.mcp.tickets.issue', 'settings.mcp.tickets.revoke', 'settings.mcp.tickets.delete', 'settings.mcp.bindings.list', 'settings.mcp.bindings.revoke', 'settings.mcp.bindings.delete', 'settings.mcp.records.delete', 'settings.mcp.pairing.status', 'settings.mcp.pairing.onboardings', 'settings.mcp.pairing.start'],
+  settings_mcp_access: ['settings.mcp.catalog', 'settings.mcp.transports', 'settings.mcp.tickets.list', 'settings.mcp.tickets.issue', 'settings.mcp.tickets.revoke', 'settings.mcp.tickets.delete', 'settings.mcp.bindings.list', 'settings.mcp.bindings.revoke', 'settings.mcp.bindings.delete', 'settings.mcp.records.delete'],
   settings_credentials: ['settings.integrations.list', 'settings.credentials.add', 'settings.credentials.activate', 'settings.credentials.check', 'settings.credentials.delete'],
   mcd_selection: ['mcd.session.provision', 'mcd.session.revoke', 'mcd.session.status'],
   mcd_cart: ['mcd.session.provision', 'mcd.session.revoke', 'mcd.session.status'],

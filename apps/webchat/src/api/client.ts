@@ -22,11 +22,8 @@ import type {
   ModelStreamEvent,
   ModelCall,
   NotificationBinding,
-  ISCPOnboarding,
-  ISCPPairingStatus,
   IntegrationID,
   IntegrationStatus,
-  IssuedISCPPairing,
   IssuedMCPAccessTicket,
   MCPAccessRecordDeletion,
   MCPAccessTicket,
@@ -636,13 +633,6 @@ export const api = {
     request<ConnectorStatus>(`/api/connectors/${encodeURIComponent(channel)}`, {
       method: "PATCH",
       body: JSON.stringify({ enabled, expected_version: expectedVersion })
-    }),
-  iscpPairingStatus: () => request<ISCPPairingStatus>("/api/iscp-pairing/status"),
-  iscpOnboardings: () => request<{ onboardings: ISCPOnboarding[] }>("/api/iscp-pairing/onboardings"),
-  startISCPPairing: (displayName: string, ttlSeconds = 600) =>
-    request<IssuedISCPPairing>("/api/iscp-pairing/start", {
-      method: "POST",
-      body: JSON.stringify({ display_name: displayName, ttl_seconds: ttlSeconds })
     }),
   mcpAccessCatalog: () => request<MCPAccessCatalog>("/api/mcp-access/catalog"),
   updateMCPTransports: (iscpEnabled: boolean, lanAccessEnabled: boolean, expectedVersion: number) =>

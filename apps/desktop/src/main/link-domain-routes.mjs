@@ -73,8 +73,6 @@ export const TYPED_ROUTES = Object.freeze([
     ["POST", "/api/mcp-access/bindings/{binding_id}/revoke", "settings.mcp.bindings.revoke", true],
     ["DELETE", "/api/mcp-access/bindings/{binding_id}", "settings.mcp.bindings.delete", true],
     ["DELETE", "/api/mcp-access/records", "settings.mcp.records.delete", true],
-    ["GET", "/api/iscp-pairing/status", "settings.mcp.pairing.status"], ["GET", "/api/iscp-pairing/onboardings", "settings.mcp.pairing.onboardings"],
-    ["POST", "/api/iscp-pairing/start", "settings.mcp.pairing.start", true],
   ].map(([method, path, op, mutation]) => ({ method, path, op, reply: true, ...(mutation ? { mutation: true } : {}), args: recordArgs })),
   { method: "GET", path: "/api/notification-bindings", op: "settings.bindings.list", reply: true, query: ["channel", "status"], args: ({ query }) => ({ ...query }) },
   // mail: the mail window and the composer, answered with the domain result.

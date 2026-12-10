@@ -80,7 +80,6 @@ export type SettingsAccess = {
   aiPlatformLoginNotice?: string;
   aiPlatformLoginAvailable?: boolean;
   aiPlatformStatusAvailable?: boolean;
-  mcpLANOrigin?: string | null;
   deviceAuthorization?: ReactNode;
 };
 
@@ -432,7 +431,7 @@ export function SettingsPanel({
           {detail === "browser-email" && <BrowserEmailSettings text={text} backendLoginNotice={access?.emailLoginNotice} loginAvailable={access?.emailLoginAvailable} />}
           {detail === "info" && <IntegrationCredentialSettings id="infinimesh-info" status={infoStatus} text={text} language={language} onStatus={updateIntegration} loadStatus={access?.loadIntegrationStatus} />}
           {detail === "localmind" && <IntegrationCredentialSettings id="localmind" status={localMindStatus} text={text} language={language} onStatus={updateIntegration} loadStatus={access?.loadIntegrationStatus} />}
-          {detail === "external-mcp" && <ExternalMCPSettings connector={connectors.find((item) => item.channel === "mcp")} text={text} language={language} onUpdateConnector={onUpdateConnector} lanOrigin={access?.mcpLANOrigin} />}
+          {detail === "external-mcp" && <ExternalMCPSettings connector={connectors.find((item) => item.channel === "mcp")} text={text} language={language} onUpdateConnector={onUpdateConnector} />}
           </>}
         </div>
       );
@@ -532,7 +531,6 @@ export function SettingsPanel({
           {detail === "external-mcp" && (
             <ExternalMCPSettings
               connector={connectors.find((item) => item.channel === "mcp")}
-              lanOrigin={access?.mcpLANOrigin}
               text={text}
               language={language}
               onUpdateConnector={onUpdateConnector}

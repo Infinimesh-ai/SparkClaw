@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -276,10 +277,27 @@ func assertDiff(t *testing.T, source string, got, want map[string]string) {
 	}
 }
 
-// TestGoDefaultsMatchRepositoryDefaultJSON pins the exact set of fields
-// where configs/sparkclaw.default.json intentionally departs from
-// Default(). Any other difference between the two is a silent drift.
-func TestGoDefaultsMatchRepositoryDefaultJSON(t *testing.T) {
+// TestRepositoryDefaultJSONIsGenerated keeps configs/sparkclaw.default.json
+// a pure product of the Go defaults: the committed file must equal what
+// `go generate ./internal/config` writes from RepositoryDefault().
+func TestRepositoryDefaultJSONIsGenerated(t *testing.T) {
+	committed, err := os.ReadFile(repositoryPath("configs", "sparkclaw.default.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	generated, err := RepositoryDefaultJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(committed, generated) {
+		t.Fatal("configs/sparkclaw.default.json is stale; run `go generate ./internal/config` in services/gateway")
+	}
+}
+
+// TestRepositoryDefaultJSONLoadsAsRepositoryDefault checks that the file
+// decodes back to exactly RepositoryDefault(), so nothing is lost or
+// renamed through its JSON tags.
+func TestRepositoryDefaultJSONLoadsAsRepositoryDefault(t *testing.T) {
 	raw, err := os.ReadFile(repositoryPath("configs", "sparkclaw.default.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -288,23 +306,12 @@ func TestGoDefaultsMatchRepositoryDefaultJSON(t *testing.T) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	diff := diffConfig(Default(), cfg)
-	if _, ok := diff["MCPServers.localmind"]; !ok {
+	if diff := diffConfig(RepositoryDefault(), cfg); len(diff) != 0 {
+		t.Fatalf("configs/sparkclaw.default.json decodes differently from RepositoryDefault(): %v", diff)
+	}
+	if _, ok := cfg.MCPServers[LocalMindMCPServerKey]; !ok {
 		t.Fatal("the repository default should declare the localmind MCP server")
 	}
-	delete(diff, "MCPServers.localmind")
-	assertDiff(t, "configs/sparkclaw.default.json", diff, map[string]string{
-		// The shipped file resolves the catalog next to itself.
-		"Model.CapacityCatalog": "configs/model.profiles.json -> model.profiles.json",
-		// The repository default runs mock models; the Go default describes
-		// the local DGX Spark layout that the deployment profiles override.
-		"Model.CapacityProfile":           "dgx-spark-dual-light-v1 -> mock",
-		"Model.Fast.BaseURL":              "http://127.0.0.1:8001/v1 -> ",
-		"Model.Deep.BaseURL":              "http://127.0.0.1:8002/v1 -> ",
-		"Model.Fast.Model":                "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
-		"Model.Deep.Model":                "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-deep",
-		"Tools.BrowserAutomation.Enabled": "false -> true",
-	})
 }
 
 // TestProductEnvOverridesAreExplicit feeds docker/env/sparkclaw.product.env

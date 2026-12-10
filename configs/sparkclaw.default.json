@@ -16,16 +16,9 @@
     "max_concurrent": 4,
     "retention_days": 30
   },
-  "mcd_selection": {
-    "enabled": false,
-    "cart_enabled": false,
-    "purchase_enabled": false,
-    "qualified_eat_types": ["locker-in"]
-  },
   "model": {
     "capacity_profile": "mock",
     "capacity_catalog": "model.profiles.json",
-    "http_timeout_seconds": 300,
     "fast": {
       "name": "sparkclaw-fast",
       "base_url": "",
@@ -40,7 +33,8 @@
       "name": "sparkclaw-guard",
       "base_url": "http://127.0.0.1:8005/v1",
       "model": "Qwen/Qwen3Guard-Gen-0.6B"
-    }
+    },
+    "http_timeout_seconds": 300
   },
   "speech": {
     "enabled": false,
@@ -58,18 +52,29 @@
   },
   "iscp_pairing": {
     "enabled": false,
-    "domain_id": "",
-    "authority_url": "",
-    "token_env": "",
-    "token_file": "",
     "request_timeout_seconds": 15,
     "response_body_max_bytes": 65536,
     "ticket_ttl_seconds": 600,
     "expected_ticket_type": "iscp.pairing_ticket.v2"
   },
   "mcp_access": {
-    "local_domain_id": "sparkclaw-local",
-    "allowed_origins": []
+    "local_domain_id": "sparkclaw-local"
+  },
+  "mcp_servers": {
+    "localmind": {
+      "transport": "streamable-http",
+      "url_env": "LOCALMIND_MCP_URL",
+      "bearer_token_env": "LOCALMIND_MCP_TOKEN",
+      "namespace": "localmind",
+      "expected_server_name": "localmind-ai",
+      "protocol_version": "2025-06-18"
+    }
+  },
+  "mcd_selection": {
+    "enabled": false,
+    "qualified_eat_types": [
+      "locker-in"
+    ]
   },
   "plugins": {
     "entries": {
@@ -106,11 +111,10 @@
     },
     "notifications": {
       "channels": {
-        "weixin": {
+        "mcp": {
           "enabled": false,
-          "provider": "openclaw-weixin-qr",
-          "baseUrl": "https://ilinkai.weixin.qq.com",
-          "cdnBaseUrl": "https://novac2c.cdn.weixin.qq.com/c2c"
+          "provider": "iscp-mcp",
+          "baseUrl": ""
         },
         "telegram": {
           "enabled": false,
@@ -124,43 +128,30 @@
           "maxVoiceSeconds": 120,
           "maxConcurrency": 4,
           "maxPending": 32
+        },
+        "weixin": {
+          "enabled": false,
+          "provider": "openclaw-weixin-qr",
+          "baseUrl": "https://ilinkai.weixin.qq.com",
+          "cdnBaseUrl": "https://novac2c.cdn.weixin.qq.com/c2c"
         }
       }
     }
-  },
-  "mcp_servers": {
-    "localmind": {
-      "transport": "streamable-http",
-      "url_env": "LOCALMIND_MCP_URL",
-      "bearer_token_env": "LOCALMIND_MCP_TOKEN",
-      "namespace": "localmind",
-      "expected_server_name": "localmind-ai",
-      "protocol_version": "2025-06-18",
-      "allow_private_http": false
-    }
-  },
-  "memory": {
-    "enabled": true,
-    "write_policy": "candidate_then_confirm",
-    "allow_sensitive_memory": false,
-    "retention_days": 180,
-    "redact_patterns": ["api_key", "password", "token", "ssh_key"]
-  },
-  "passive_notifications": {
-    "max_per_owner": 500,
-    "retention_days": 90
   },
   "security": {
     "external_content_untrusted": true,
     "approval_required_for_dangerous_tools": true,
     "sandbox_required_for_mutating_tools": true,
     "dangerous_tools_require_deep_verification": true,
-    "browser_read_allow_hosts": [],
     "denied_tools": [
       "host_shell.exec",
       "file.delete.permanent",
       "browser.submit_form.auto"
-    ]
+    ],
+    "approval_required_tools": [],
+    "tool_policy_path": "./configs/tools.policy.json",
+    "browser_read_allow_hosts": [],
+    "operator_controls": {}
   },
   "sandbox": {
     "enabled": true,
@@ -180,7 +171,17 @@
       "playwrightExtension": {
         "controllerSocket": "/run/sparkclaw/browser-controller/controller.sock",
         "profileID": "default",
-        "connectTimeoutMs": 20000
+        "connectTimeoutMs": 20000,
+        "mailSendLoginReuseSeconds": 120
+      },
+      "mailScripts": {
+        "endpoint": "http://127.0.0.1:5678/mcp",
+        "tokenFile": "",
+        "pollIntervalMs": 750,
+        "socketPath": "",
+        "attachmentSocket": "",
+        "attachmentURL": "",
+        "downloadDirectory": ""
       }
     },
     "documentOCR": {
@@ -212,14 +213,51 @@
       "maxPagePixels": 20000000,
       "maxPNGBytes": 12582912,
       "diagnosticToleranceMilli": 2,
-      "readinessTTLSeconds": 300
+      "readinessTTLSeconds": 300,
+      "gotenbergVersion": "8.40.0",
+      "libreOfficeVersion": "26.8.2.2",
+      "pdfiumVersion": "5.15.2"
     }
+  },
+  "memory": {
+    "enabled": true,
+    "write_policy": "candidate_then_confirm",
+    "allow_sensitive_memory": false,
+    "retention_days": 180,
+    "redact_patterns": [
+      "api_key",
+      "password",
+      "token",
+      "ssh_key"
+    ]
+  },
+  "passive_notifications": {
+    "max_per_owner": 500,
+    "retention_days": 90
+  },
+  "email_intake": {
+    "push_direct_fetch": false,
+    "push_qualification_threshold": 3,
+    "qualified_poll_interval_seconds": 0
   },
   "workspaces": {
     "default_root": "./data/workspaces",
-    "allowlist": ["./data/workspaces"]
+    "allowlist": [
+      "./data/workspaces"
+    ]
   },
   "storage": {
+    "execution_evidence": {
+      "enabled": false,
+      "max_payload_bytes": 134217728,
+      "max_run_bytes": 536870912,
+      "max_total_bytes": 2147483648,
+      "max_export_bytes": 1073741824,
+      "max_event_bytes": 1048576,
+      "max_events": 20000,
+      "operation_timeout_seconds": 30,
+      "export_timeout_seconds": 120
+    },
     "trace_dir": "./data/traces",
     "log_dir": "./data/logs",
     "artifact_backend": "filesystem",
@@ -236,13 +274,13 @@
     "read_timeout_seconds": 10,
     "write_timeout_seconds": 30,
     "transaction_timeout_seconds": 60,
-    "credential_key": "",
+    "encrypt_at_rest": false,
     "credential_key_file": "./data/memory/gateway-credentials.key"
   },
   "runtime": {
+    "document_structure_share_percent": 25,
     "observation_summary_max_bytes": 0,
     "workflow_stage_evidence_max_bytes": 0,
-    "document_structure_share_percent": 25,
     "workflow_stage_max_duration_seconds": 180,
     "workflow_stage_max_no_progress_actions": 3,
     "workflow_stage_max_observation_reads": 2,
@@ -254,6 +292,11 @@
   },
   "logging": {
     "level": "info",
-    "redact_patterns": ["api_key", "password", "token", "ssh_key"]
+    "redact_patterns": [
+      "api_key",
+      "password",
+      "token",
+      "ssh_key"
+    ]
   }
 }

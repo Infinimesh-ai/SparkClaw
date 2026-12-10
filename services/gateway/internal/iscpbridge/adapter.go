@@ -14,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	approvalsvc "github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/projection"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -24,13 +25,7 @@ const (
 	maxMutationRecords  = 2000
 )
 
-type Principal struct {
-	OwnerID string
-	ActorID string
-	// DeviceID limits a link device's projections to the conversations
-	// created on it (design 4.4). Empty for Bridge peers.
-	DeviceID string
-}
+type Principal = projection.Principal
 
 type AgentRuntime interface {
 	HandleMessageWithAttachmentsIdempotent(context.Context, string, string, string, string, []agent.MessageAttachment) (agent.Result, error)
@@ -72,6 +67,9 @@ type GatewayAdapter struct {
 	// approvals applies the shared approval decision rules. Set once before
 	// serving via ConfigureApprovals.
 	approvals *approvalsvc.Service
+
+	// projections serves the read-only phone projections.
+	projections *projection.Projector
 
 	mu         sync.Mutex
 	mutationMu sync.Mutex
@@ -150,6 +148,7 @@ func NewGatewayAdapter(st Repository, runtime RuntimeProvider) *GatewayAdapter {
 		runtime:        runtime,
 		manifest:       DefaultManifest(),
 		operationLimit: defaultOperationTimeout,
+		projections:    projection.New(st),
 		operations:     map[string]*operationRecord{},
 		mutations:      map[string]mutationRecord{},
 	}
@@ -229,9 +228,9 @@ func (a *GatewayAdapter) Dispatch(ctx context.Context, principal Principal, req 
 	case TypeOperationStatus:
 		return a.operationStatus(ctx, req, principal, now)
 	case TypeActivityList:
-		return a.listActivities(ctx, req, principal, now)
+		return a.projections.ListActivities(ctx, projection.Request(req), principal, now)
 	case TypeSnapshotGet:
-		return a.snapshot(ctx, req, principal, now)
+		return a.projections.Snapshot(ctx, projection.Request(req), principal, now)
 	default:
 		return newResponse(req, "error", nil, nil, bridgeError(CodeUnsupportedCapability, "unsupported request type", false), now)
 	}
@@ -314,7 +313,7 @@ func (a *GatewayAdapter) listSessions(ctx context.Context, req Request, principa
 		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "sessions are temporarily unavailable", true), now)
 	}
 	for _, session := range listed {
-		if ownerIDForSession(session) == principal.OwnerID && !session.Hidden {
+		if projection.OwnerIDForSession(session) == principal.OwnerID && !session.Hidden {
 			sessions = append(sessions, session)
 		}
 	}
@@ -466,7 +465,7 @@ func (a *GatewayAdapter) executeMessage(ctx context.Context, record *operationRe
 		current.operation.Error = bridgeError(CodeInternal, "operation failed", false)
 		return
 	}
-	current.operation.State = operationStateForRun(result.Run)
+	current.operation.State = projection.OperationStateForRun(result.Run)
 	current.operation.Result = result
 }
 
@@ -761,7 +760,7 @@ func (a *GatewayAdapter) operationFromRun(ctx context.Context, run app.AgentRun,
 	}
 	return Operation{
 		ID: run.ID, RequestID: requestID, SessionID: run.SessionID, RunID: run.ID,
-		State: operationStateForRun(run), Result: result, CreatedAt: createdAt, UpdatedAt: updatedAt,
+		State: projection.OperationStateForRun(run), Result: result, CreatedAt: createdAt, UpdatedAt: updatedAt,
 	}, nil
 }
 
@@ -786,7 +785,7 @@ func (a *GatewayAdapter) requireSession(ctx context.Context, sessionID string, p
 	if !ok {
 		return bridgeError(CodeNotFound, "session not found", false)
 	}
-	if ownerIDForSession(session) != principal.OwnerID {
+	if projection.OwnerIDForSession(session) != principal.OwnerID {
 		return bridgeError(CodePermissionDenied, "session is not accessible", false)
 	}
 	return nil
@@ -877,34 +876,6 @@ func ApprovalPreviewHash(approval app.Approval) string {
 	raw, _ := json.Marshal(payload)
 	sum := sha256.Sum256(raw)
 	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
-func operationStateForRun(run app.AgentRun) string {
-	state := strings.ToLower(strings.TrimSpace(run.State))
-	switch state {
-	case "completed", "succeeded":
-		return "completed"
-	case "approval_pending", "awaiting_approval":
-		return "approval_required"
-	case "cancelled", "canceled":
-		return "cancelled"
-	case "failed", "blocked":
-		return "failed"
-	case "received", "routing", "running", "executing":
-		return "running"
-	default:
-		if run.CompletedAt != nil {
-			return "completed"
-		}
-		return "running"
-	}
-}
-
-func ownerIDForSession(session app.Session) string {
-	if strings.TrimSpace(session.OwnerID) == "" {
-		return app.DefaultOwnerID
-	}
-	return session.OwnerID
 }
 
 func runEndpointID(run app.AgentRun) string {

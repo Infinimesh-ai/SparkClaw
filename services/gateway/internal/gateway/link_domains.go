@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscpbridge"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/link"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/projection"
 	"github.com/Chiiz0/SparkClaw/services/link/contract"
 )
 
@@ -253,14 +253,14 @@ func mustRaw(v any) json.RawMessage {
 }
 
 func (s *Server) linkProjection(ctx context.Context, req *link.Request, requestType string) (any, error) {
-	if s.bridge == nil {
+	if s.projections == nil {
 		return nil, link.Errorf(contract.CodeUnsupportedCapability, "projections are unavailable")
 	}
 	payload := req.Params
 	if len(payload) == 0 || string(payload) == "null" {
 		payload = json.RawMessage(`{}`)
 	}
-	response := s.bridge.PhoneProjection(ctx, requestType, app.NewID("proj"), req.Principal.ClientID, req.Principal.OwnerID, req.Principal.OwnerID, req.Principal.DeviceID, payload, time.Now().UTC())
+	response := s.projections.PhoneProjection(ctx, requestType, app.NewID("proj"), req.Principal.ClientID, req.Principal.OwnerID, req.Principal.OwnerID, req.Principal.DeviceID, payload, time.Now().UTC())
 	if response.Error != nil {
 		return nil, &contract.Error{Code: contract.CodeInvalidRequest, Message: response.Error.Message, Retryable: response.Error.Retryable}
 	}
@@ -268,12 +268,12 @@ func (s *Server) linkProjection(ctx context.Context, req *link.Request, requestT
 }
 
 func (s *Server) linkProjectionSnapshot(ctx context.Context, req *link.Request) (any, error) {
-	return s.linkProjection(ctx, req, iscpbridge.TypeSnapshotGet)
+	return s.linkProjection(ctx, req, projection.TypeSnapshotGet)
 }
 
 func (s *Server) linkProjectionActivity(ctx context.Context, req *link.Request) (any, error) {
-	out, err := s.linkProjection(ctx, req, iscpbridge.TypeActivityList)
-	if response, ok := out.(iscpbridge.Response); ok && err == nil {
+	out, err := s.linkProjection(ctx, req, projection.TypeActivityList)
+	if response, ok := out.(projection.Response); ok && err == nil {
 		// A goal's check is named after its goal (goals design 4.7).
 		response.Result = s.annotateGoalActivity(ctx, req.Principal.OwnerID, response.Result)
 		return response, nil

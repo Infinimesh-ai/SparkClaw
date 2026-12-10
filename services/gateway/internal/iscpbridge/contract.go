@@ -5,18 +5,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/projection"
 	"github.com/Infinimesh-ai/ISCP/pkg/iscp/canonical"
 )
 
 const (
-	ProtocolVersion    = "agent.capability.v1"
+	ProtocolVersion    = projection.ProtocolVersion
 	BridgeVersion      = "sparkclaw.bridge.v1"
 	maxContractPayload = 1 << 20
 
@@ -31,24 +30,24 @@ const (
 	TypeApprovalList         = "agent.approval.list.v1"
 	TypeApprovalResolve      = "agent.approval.resolve.v1"
 	TypeOperationStatus      = "agent.operation.status.v1"
-	TypeResponse             = "agent.response.v1"
+	TypeResponse             = projection.TypeResponse
 	// Read-only phone projections (WS-5 Phase C): activities feed and the
-	// home-screen snapshot, implemented in internal/iscpbridge/projection.go.
-	TypeActivityList = "agent.activity.list.v1"
-	TypeSnapshotGet  = "agent.snapshot.get.v1"
+	// home-screen snapshot, implemented in internal/projection/projection.go.
+	TypeActivityList = projection.TypeActivityList
+	TypeSnapshotGet  = projection.TypeSnapshotGet
 )
 
 const (
 	CodeUnauthenticated        = "unauthenticated"
 	CodePermissionDenied       = "permission_denied"
 	CodeUnsupportedCapability  = "unsupported_capability"
-	CodeInvalidRequest         = "invalid_request"
+	CodeInvalidRequest         = projection.CodeInvalidRequest
 	CodeStaleState             = "stale_state"
 	CodeApprovalRequired       = "approval_required"
 	CodeNotFound               = "not_found"
 	CodeConflict               = "conflict"
 	CodeRateLimited            = "rate_limited"
-	CodeTemporarilyUnavailable = "temporarily_unavailable"
+	CodeTemporarilyUnavailable = projection.CodeTemporarilyUnavailable
 	CodeInternal               = "internal"
 )
 
@@ -75,42 +74,16 @@ var mutationRequestTypes = map[string]struct{}{
 	TypeApprovalResolve:     {},
 }
 
-type Request struct {
-	ProtocolVersion string          `json:"protocol_version"`
-	Type            string          `json:"type"`
-	RequestID       string          `json:"request_id"`
-	EndpointID      string          `json:"endpoint_id"`
-	SessionID       string          `json:"session_id,omitempty"`
-	IdempotencyKey  string          `json:"idempotency_key,omitempty"`
-	IssuedAt        time.Time       `json:"issued_at"`
-	ExpiresAt       time.Time       `json:"expires_at"`
-	Payload         json.RawMessage `json:"payload,omitempty"`
-}
+// The request and response envelope lives in internal/projection, which the
+// link projections share. Request is a defined type so the Bridge keeps its
+// Validate method on it.
+type Request projection.Request
 
-type Response struct {
-	ProtocolVersion string       `json:"protocol_version"`
-	Type            string       `json:"type"`
-	RequestID       string       `json:"request_id"`
-	EndpointID      string       `json:"endpoint_id"`
-	SessionID       string       `json:"session_id,omitempty"`
-	Status          string       `json:"status"`
-	Operation       *Operation   `json:"operation,omitempty"`
-	Result          any          `json:"result,omitempty"`
-	Error           *BridgeError `json:"error,omitempty"`
-	IssuedAt        time.Time    `json:"issued_at"`
-}
-
-type Operation struct {
-	ID        string       `json:"id"`
-	RequestID string       `json:"request_id,omitempty"`
-	SessionID string       `json:"session_id"`
-	RunID     string       `json:"run_id,omitempty"`
-	State     string       `json:"state"`
-	Result    any          `json:"result,omitempty"`
-	Error     *BridgeError `json:"error,omitempty"`
-	CreatedAt time.Time    `json:"created_at"`
-	UpdatedAt time.Time    `json:"updated_at"`
-}
+type (
+	Response    = projection.Response
+	Operation   = projection.Operation
+	BridgeError = projection.BridgeError
+)
 
 type Event struct {
 	ProtocolVersion string    `json:"protocol_version"`
@@ -122,19 +95,6 @@ type Event struct {
 	EventType       string    `json:"event_type"`
 	Payload         any       `json:"payload"`
 	IssuedAt        time.Time `json:"issued_at"`
-}
-
-type BridgeError struct {
-	Code      string `json:"code"`
-	Message   string `json:"message"`
-	Retryable bool   `json:"retryable"`
-}
-
-func (e *BridgeError) Error() string {
-	if e == nil {
-		return ""
-	}
-	return e.Message
 }
 
 type Capability struct {
@@ -204,37 +164,15 @@ func (r Request) Validate(now time.Time) *BridgeError {
 }
 
 func DecodePayload(raw json.RawMessage, dst any) error {
-	if len(raw) == 0 {
-		raw = json.RawMessage(`{}`)
-	}
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(dst); err != nil {
-		return fmt.Errorf("invalid request payload: %w", err)
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return errors.New("invalid request payload: trailing JSON data")
-	}
-	return nil
+	return projection.DecodePayload(raw, dst)
 }
 
 func bridgeError(code, message string, retryable bool) *BridgeError {
-	return &BridgeError{Code: code, Message: message, Retryable: retryable}
+	return projection.NewBridgeError(code, message, retryable)
 }
 
 func newResponse(req Request, status string, result any, operation *Operation, err *BridgeError, now time.Time) Response {
-	return Response{
-		ProtocolVersion: ProtocolVersion,
-		Type:            TypeResponse,
-		RequestID:       req.RequestID,
-		EndpointID:      req.EndpointID,
-		SessionID:       req.SessionID,
-		Status:          status,
-		Operation:       operation,
-		Result:          result,
-		Error:           err,
-		IssuedAt:        now.UTC(),
-	}
+	return projection.NewResponse(projection.Request(req), status, result, operation, err, now)
 }
 
 func stableID(prefix string, parts ...string) string {

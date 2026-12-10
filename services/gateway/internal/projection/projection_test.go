@@ -1,4 +1,4 @@
-package iscpbridge
+package projection
 
 import (
 	"context"
@@ -10,10 +10,21 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
-func projectionFixture(t *testing.T) (*GatewayAdapter, Principal, string) {
+// validRequest builds a request envelope the way the Bridge tests do.
+func validRequest(requestType, requestID, endpointID, sessionID, idempotencyKey string, payload any) Request {
+	raw, _ := json.Marshal(payload)
+	now := time.Now().UTC()
+	return Request{
+		ProtocolVersion: ProtocolVersion, Type: requestType, RequestID: requestID,
+		EndpointID: endpointID, SessionID: sessionID, IdempotencyKey: idempotencyKey,
+		IssuedAt: now, ExpiresAt: now.Add(5 * time.Minute), Payload: raw,
+	}
+}
+
+func projectionFixture(t *testing.T) (*Projector, Principal, string) {
 	t.Helper()
 	st := store.NewMemoryStore()
-	adapter := NewGatewayAdapter(st, func() AgentRuntime { return &adapterRuntime{started: make(chan struct{}, 1)} })
+	adapter := New(st)
 	principal := Principal{OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}
 	ctx := context.Background()
 	session, err := st.CreateSession(ctx, "Projection fixture")
@@ -55,7 +66,7 @@ func projectionFixture(t *testing.T) (*GatewayAdapter, Principal, string) {
 func TestActivityListProjection(t *testing.T) {
 	adapter, principal, sessionID := projectionFixture(t)
 	request := validRequest(TypeActivityList, "req-act", "endpoint-app", "", "", ActivityListPayload{})
-	response := adapter.Dispatch(t.Context(), principal, request)
+	response := adapter.ListActivities(t.Context(), request, principal, time.Now().UTC())
 	if response.Status != "ok" {
 		t.Fatalf("activity list failed: %#v", response)
 	}
@@ -87,7 +98,7 @@ func TestActivityListProjection(t *testing.T) {
 func TestActivityListRejectsBadDate(t *testing.T) {
 	adapter, principal, _ := projectionFixture(t)
 	request := validRequest(TypeActivityList, "req-bad", "endpoint-app", "", "", ActivityListPayload{Date: "not-a-date"})
-	response := adapter.Dispatch(t.Context(), principal, request)
+	response := adapter.ListActivities(t.Context(), request, principal, time.Now().UTC())
 	if response.Status != "error" || response.Error == nil || response.Error.Code != CodeInvalidRequest {
 		t.Fatalf("expected invalid_request, got %#v", response)
 	}
@@ -96,7 +107,7 @@ func TestActivityListRejectsBadDate(t *testing.T) {
 func TestSnapshotProjection(t *testing.T) {
 	adapter, principal, _ := projectionFixture(t)
 	request := validRequest(TypeSnapshotGet, "req-snap", "endpoint-app", "", "", struct{}{})
-	response := adapter.Dispatch(t.Context(), principal, request)
+	response := adapter.Snapshot(t.Context(), request, principal, time.Now().UTC())
 	if response.Status != "ok" {
 		t.Fatalf("snapshot failed: %#v", response)
 	}
@@ -122,8 +133,8 @@ func TestSnapshotProjection(t *testing.T) {
 		t.Fatalf("daily card = %#v", byID["runs-today"])
 	}
 	// A foreign principal sees nothing.
-	foreign := adapter.Dispatch(t.Context(), Principal{OwnerID: "someone-else", ActorID: "someone-else"},
-		validRequest(TypeSnapshotGet, "req-snap-2", "endpoint-app", "", "", struct{}{}))
+	foreign := adapter.Snapshot(t.Context(), validRequest(TypeSnapshotGet, "req-snap-2", "endpoint-app", "", "", struct{}{}),
+		Principal{OwnerID: "someone-else", ActorID: "someone-else"}, time.Now().UTC())
 	rawForeign, _ := json.Marshal(foreign.Result)
 	var foreignResult struct {
 		Cards []SnapshotCard `json:"cards"`
@@ -178,7 +189,7 @@ func TestActivityKindCoversRuntimeRunStates(t *testing.T) {
 // belongs to today in Shanghai but to yesterday in UTC.
 func TestProjectionDayFollowsClientTimeZone(t *testing.T) {
 	st := store.NewMemoryStore()
-	adapter := NewGatewayAdapter(st, func() AgentRuntime { return &adapterRuntime{started: make(chan struct{}, 1)} })
+	adapter := New(st)
 	principal := Principal{OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}
 	ctx := context.Background()
 	session, err := st.CreateSession(ctx, "Time zone fixture")
@@ -199,7 +210,7 @@ func TestProjectionDayFollowsClientTimeZone(t *testing.T) {
 
 	daily := func(zone string) string {
 		t.Helper()
-		response := adapter.snapshot(ctx, validRequest(TypeSnapshotGet, "req-tz", "endpoint-app", "", "", SnapshotPayload{TimeZone: zone}), principal, now)
+		response := adapter.Snapshot(ctx, validRequest(TypeSnapshotGet, "req-tz", "endpoint-app", "", "", SnapshotPayload{TimeZone: zone}), principal, now)
 		if response.Status != "ok" {
 			t.Fatalf("snapshot(%q) failed: %#v", zone, response)
 		}
@@ -227,7 +238,7 @@ func TestProjectionDayFollowsClientTimeZone(t *testing.T) {
 
 	activities := func(payload ActivityListPayload) (string, []string) {
 		t.Helper()
-		response := adapter.listActivities(ctx, validRequest(TypeActivityList, "req-tz-act", "endpoint-app", "", "", payload), principal, now)
+		response := adapter.ListActivities(ctx, validRequest(TypeActivityList, "req-tz-act", "endpoint-app", "", "", payload), principal, now)
 		if response.Status != "ok" {
 			t.Fatalf("activity list failed: %#v", response)
 		}

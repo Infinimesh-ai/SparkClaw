@@ -13,7 +13,7 @@
 // silently skew a feed that claims to be newest-first, which is worse than a
 // linear scan. Revisit when a deployment's run count makes the scan visible,
 // and do it in the store, not here.
-package iscpbridge
+package projection
 
 import (
 	"context"
@@ -23,7 +23,26 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
+
+// Repository is the store state the projections read.
+type Repository interface {
+	store.SessionRepository
+	store.RunRepository
+	store.ApprovalRepository
+	store.PassiveNotificationRepository
+}
+
+// Projector serves the read-only phone projections over a store.
+type Projector struct {
+	store Repository
+}
+
+// New returns a Projector reading st.
+func New(st Repository) *Projector {
+	return &Projector{store: st}
+}
 
 const (
 	activityListMaxLimit     = 200
@@ -94,15 +113,15 @@ type SnapshotCard struct {
 }
 
 // activityKindForRun buckets a run for the phone feed. The run-state
-// vocabulary is NOT restated here: it is derived from operationStateForRun,
-// the package's single normalizer for app.AgentRun.State (adapter.go), which
+// vocabulary is NOT restated here: it is derived from OperationStateForRun,
+// the single normalizer for app.AgentRun.State (state.go), which
 // already lowercases, trims, and covers every state the runtime writes
 // (received/routing/executing/workflow_step/approval_pending/blocked/
 // browser_login_blocked/clarification_required/...). Bucketing on raw
 // run.State instead silently dropped every in-flight run, because the
 // runtime never writes "running" or "pending" at all.
 func activityKindForRun(run app.AgentRun) string {
-	switch operationStateForRun(run) {
+	switch OperationStateForRun(run) {
 	case "completed":
 		return ActivityKindRunCompleted
 	case "failed", "cancelled":
@@ -115,14 +134,14 @@ func activityKindForRun(run app.AgentRun) string {
 
 // visibleSessionIDs returns the principal's visible session ids, the scope
 // every projection below is limited to.
-func (a *GatewayAdapter) visibleSessionIDs(ctx context.Context, principal Principal) (map[string]struct{}, error) {
+func (a *Projector) visibleSessionIDs(ctx context.Context, principal Principal) (map[string]struct{}, error) {
 	listed, err := a.store.ListSessions(ctx)
 	if err != nil {
 		return nil, err
 	}
 	visible := map[string]struct{}{}
 	for _, session := range listed {
-		if ownerIDForSession(session) != principal.OwnerID || session.Hidden {
+		if OwnerIDForSession(session) != principal.OwnerID || session.Hidden {
 			continue
 		}
 		if principal.DeviceID != "" {
@@ -141,7 +160,7 @@ func (a *GatewayAdapter) visibleSessionIDs(ctx context.Context, principal Princi
 
 // sessionOwnedByDevice reports whether a link device created the session.
 // A repository without sync headers has no device conversations.
-func (a *GatewayAdapter) sessionOwnedByDevice(ctx context.Context, sessionID, deviceID string) (bool, error) {
+func (a *Projector) sessionOwnedByDevice(ctx context.Context, sessionID, deviceID string) (bool, error) {
 	headers, ok := a.store.(interface {
 		SessionHeader(context.Context, string) (app.Session, bool, error)
 	})
@@ -155,17 +174,17 @@ func (a *GatewayAdapter) sessionOwnedByDevice(ctx context.Context, sessionID, de
 	return header.OriginDeviceID == deviceID, nil
 }
 
-func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, principal Principal, now time.Time) Response {
+func (a *Projector) ListActivities(ctx context.Context, req Request, principal Principal, now time.Time) Response {
 	var payload ActivityListPayload
 	if err := DecodePayload(req.Payload, &payload); err != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeInvalidRequest, err.Error(), false), now)
+		return NewResponse(req, "error", nil, nil, NewBridgeError(CodeInvalidRequest, err.Error(), false), now)
 	}
 	location := projectionLocation(payload.TimeZone)
 	day := projectionDay(now, location)
 	if strings.TrimSpace(payload.Date) != "" {
 		parsed, err := time.ParseInLocation("2006-01-02", payload.Date, location)
 		if err != nil {
-			return newResponse(req, "error", nil, nil, bridgeError(CodeInvalidRequest, "date must be YYYY-MM-DD", false), now)
+			return NewResponse(req, "error", nil, nil, NewBridgeError(CodeInvalidRequest, "date must be YYYY-MM-DD", false), now)
 		}
 		day = parsed
 	}
@@ -180,7 +199,7 @@ func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, princi
 
 	visible, err := a.visibleSessionIDs(ctx, principal)
 	if err != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "sessions are temporarily unavailable", true), now)
+		return NewResponse(req, "error", nil, nil, NewBridgeError(CodeTemporarilyUnavailable, "sessions are temporarily unavailable", true), now)
 	}
 
 	activities := make([]ActivityView, 0)
@@ -189,7 +208,7 @@ func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, princi
 	// until resolved.
 	approvals, err := a.store.ListApprovals(ctx, app.ApprovalStatusPending)
 	if err != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "approval state is temporarily unavailable", true), now)
+		return NewResponse(req, "error", nil, nil, NewBridgeError(CodeTemporarilyUnavailable, "approval state is temporarily unavailable", true), now)
 	}
 	for _, approval := range approvals {
 		if _, ok := visible[approval.SessionID]; !ok {
@@ -244,20 +263,20 @@ func (a *GatewayAdapter) listActivities(ctx context.Context, req Request, princi
 	if len(activities) > limit {
 		activities = activities[:limit]
 	}
-	return newResponse(req, "ok", map[string]any{
+	return NewResponse(req, "ok", map[string]any{
 		"date":       day.Format("2006-01-02"),
 		"activities": activities,
 	}, nil, nil, now)
 }
 
-func (a *GatewayAdapter) snapshot(ctx context.Context, req Request, principal Principal, now time.Time) Response {
+func (a *Projector) Snapshot(ctx context.Context, req Request, principal Principal, now time.Time) Response {
 	var payload SnapshotPayload
 	if err := DecodePayload(req.Payload, &payload); err != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeInvalidRequest, err.Error(), false), now)
+		return NewResponse(req, "error", nil, nil, NewBridgeError(CodeInvalidRequest, err.Error(), false), now)
 	}
 	visible, err := a.visibleSessionIDs(ctx, principal)
 	if err != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "sessions are temporarily unavailable", true), now)
+		return NewResponse(req, "error", nil, nil, NewBridgeError(CodeTemporarilyUnavailable, "sessions are temporarily unavailable", true), now)
 	}
 	day := projectionDay(now, projectionLocation(payload.TimeZone))
 	cards := make([]SnapshotCard, 0)
@@ -338,7 +357,7 @@ func (a *GatewayAdapter) snapshot(ctx context.Context, req Request, principal Pr
 			Priority: 3,
 		})
 	}
-	return newResponse(req, "ok", map[string]any{
+	return NewResponse(req, "ok", map[string]any{
 		"generated_at": now,
 		"cards":        cards,
 	}, nil, nil, now)

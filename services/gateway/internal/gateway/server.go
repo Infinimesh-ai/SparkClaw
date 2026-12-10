@@ -35,6 +35,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/projection"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/speech"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
@@ -111,6 +112,7 @@ type Server struct {
 	iscpPairing               *iscppairing.Service
 	externalApprovalResolver  ExternalApprovalResolver
 	bridge                    *iscpbridge.GatewayAdapter
+	projections               *projection.Projector
 	deliveryMu                sync.Mutex
 	mux                       *http.ServeMux
 	started                   time.Time
@@ -338,6 +340,7 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 	for _, option := range options {
 		option(s)
 	}
+	s.projections = projection.New(st)
 	s.bridge = iscpbridge.NewGatewayAdapter(st, func() iscpbridge.AgentRuntime { return s.runtime })
 	s.bridge.ConfigureNotificationRetention(cfg.PassiveNotifications.MaxPerOwner, cfg.PassiveNotifications.RetentionDays)
 	s.bridge.ConfigureApprovals(s.approvalService())

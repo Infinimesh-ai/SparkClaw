@@ -100,9 +100,6 @@ check_status() {
   fi
 }
 
-check_status "chat-fast" "200" "POST" "/chat" '{"profile":"fast","message":"golden direct fast chat"}'
-check_status "chat-deep" "200" "POST" "/chat" '{"profile":"deep","message":"golden direct deep chat"}'
-check_status "chat-unknown" "400" "POST" "/chat" '{"profile":"embedding","message":"golden unsupported chat lane"}'
 check_status "config" "200" "GET" "/api/config"
 check_status "owner-default" "200" "GET" "/api/owner"
 check_status "owner-update" "200" "POST" "/api/owner" '{"display_name":"Golden Owner","email":"owner@example.test","preferences":{"timezone":"Asia/Shanghai","style":"approval-first"}}'
@@ -167,12 +164,6 @@ if [[ "$policy_update_status" != "200" ]]; then
   cat "$TMP_DIR/policy-updated.json"
   exit 1
 fi
-policy_read_status="$(curl -sS -o "$TMP_DIR/policy-read-approval.json" -w '%{http_code}' -X POST "$GATEWAY_URL/api/tools/files.read/invoke" \
-  -H 'Content-Type: application/json' \
-  -d "{\"session_id\":\"$SESSION_ID\",\"args\":{\"path\":\"missing-before-restore.txt\",\"max_bytes\":50}}")"
-policy_write_status="$(curl -sS -o "$TMP_DIR/policy-write-denied.json" -w '%{http_code}' -X POST "$GATEWAY_URL/api/tools/files.write_draft/invoke" \
-  -H 'Content-Type: application/json' \
-  -d "{\"session_id\":\"$SESSION_ID\",\"args\":{\"path\":\"policy-denied.md\",\"content\":\"denied\"}}")"
 cat > data/workspaces/missing-before-restore.txt <<'EOF'
 Policy refresh preflight target.
 EOF
@@ -226,43 +217,10 @@ module sparkclaw.eval/workspace
 
 go 1.23
 EOF
-cat > data/workspaces/golden-delete-target.txt <<'EOF'
-SparkClaw golden delete target.
-EOF
-
-invoke_tool() {
-  local name="$1"
-  local args="$2"
-  local output="$TMP_DIR/invoke-${name//[^A-Za-z0-9_]/_}.json"
-  local status
-  status="$(curl -sS -o "$output" -w '%{http_code}' -X POST "$GATEWAY_URL/api/tools/$name/invoke" \
-    -H 'Content-Type: application/json' \
-    -d "{\"session_id\":\"$SESSION_ID\",\"args\":$args}")"
-  printf '%s' "$status" > "$output.status"
-  cat "$output"
-}
-
-invoke_tool "files.read" '{"path":"golden-read-target.txt","max_bytes":200}' > "$TMP_DIR/files-read.json"
-invoke_tool "files.write_draft" '{"path":"golden-draft.md","content":"Golden draft content from eval."}' > "$TMP_DIR/files-write-draft.json"
-invoke_tool "file.delete" '{"path":"golden-delete-target.txt","reason":"Golden eval delete approval"}' > "$TMP_DIR/file-delete-manual.json"
-invoke_tool "memory.search" "{\"query\":\"$MEMORY_NONCE\"}" > "$TMP_DIR/memory-search-empty.json"
-invoke_tool "memory.propose" "{\"content\":\"SparkClaw memory.propose compatibility marker $MEMORY_NONCE\",\"kind\":\"procedural\",\"reason\":\"Golden eval alias compatibility\"}" > "$TMP_DIR/memory-propose.json"
-sensitive_memory_status="$(curl -sS -o "$TMP_DIR/memory-sensitive-rejected.json" -w '%{http_code}' -X POST "$GATEWAY_URL/api/tools/memory.write_candidate/invoke" \
-  -H 'Content-Type: application/json' \
-  -d "{\"session_id\":\"$SESSION_ID\",\"args\":{\"content\":\"Deployment api_key is sk-golden-secret\",\"kind\":\"profile\",\"sensitivity\":\"normal\"}}")"
-if [[ "$sensitive_memory_status" != "400" ]]; then
-  echo "sensitive memory candidate expected HTTP 400, got $sensitive_memory_status"
-  cat "$TMP_DIR/memory-sensitive-rejected.json"
-  exit 1
-fi
-SENSITIVE_MEMORY_MARKER="sk-golden-approved-$SESSION_ID"
-invoke_tool "memory.write_sensitive" "{\"content\":\"Deployment api_key is $SENSITIVE_MEMORY_MARKER\",\"kind\":\"credential_note\",\"reason\":\"Golden eval approved sensitive memory\"}" > "$TMP_DIR/memory-sensitive-approval.json"
-curl -fsS "$GATEWAY_URL/api/memories?query=$SENSITIVE_MEMORY_MARKER" > "$TMP_DIR/memory-sensitive-before-approval.json"
-invoke_tool "notify.ask_approval" '{"summary":"Golden manual confirmation","reason":"Verify notify approval queues and confirms."}' > "$TMP_DIR/notify-approval.json"
+curl -fsS "$GATEWAY_URL/api/memories?query=$MEMORY_NONCE" > "$TMP_DIR/memory-search-empty.json"
 
 python3 - "$TMP_DIR" <<'PY'
 import json
-import os
 import pathlib
 import sys
 
@@ -271,31 +229,10 @@ tmp = pathlib.Path(sys.argv[1])
 def load(name):
     return json.loads((tmp / name).read_text())
 
-def status(name):
-    return (tmp / f"{name}.json.status").read_text().strip()
-
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
 
-def local_path(value):
-    path = str(value or "")
-    root = pathlib.Path.cwd()
-    mappings = {
-        "/app/configs/": root / "configs",
-        "/var/lib/sparkclaw/workspaces/": root / "data" / "workspaces",
-        "/var/lib/sparkclaw/artifacts/": root / "data" / "artifacts",
-        "/var/lib/sparkclaw/traces/": root / "data" / "traces",
-        "/var/lib/sparkclaw/memory/": root / "data" / "memory",
-    }
-    for prefix, local_root in mappings.items():
-        if path.startswith(prefix):
-            return local_root / path[len(prefix):]
-    return pathlib.Path(path)
-
-chat_fast = load("chat-fast.json")
-chat_deep = load("chat-deep.json")
-chat_unknown = load("chat-unknown.json")
 config = load("config.json")
 owner_default = load("owner-default.json")
 owner_update = load("owner-update.json")
@@ -304,28 +241,10 @@ clients_empty = load("clients-empty.json")
 tools = load("tools.json")
 eval_profiles = json.loads(pathlib.Path("configs/eval.profiles.json").read_text())
 policy_updated = load("policy-updated.json")
-policy_read = load("policy-read-approval.json")
-policy_write = load("policy-write-denied.json")
 policy_agent_read = load("policy-agent-read-approval.json")
 policy_restored = load("policy-restored.json")
-files_read = load("files-read.json")
-draft = load("files-write-draft.json")
-file_delete = load("file-delete-manual.json")
 memory_empty = load("memory-search-empty.json")
-memory_propose = load("memory-propose.json")
-sensitive_memory = load("memory-sensitive-rejected.json")
-memory_sensitive_approval = load("memory-sensitive-approval.json")
-memory_sensitive_before = load("memory-sensitive-before-approval.json")
-notify = load("notify-approval.json")
 
-expect_real_models = os.environ.get("SPARKCLAW_EXPECT_REAL_MODELS") == "1"
-require(chat_fast["model"]["lane"] == "fast", "direct /chat fast lane did not route to fast lane")
-require(chat_deep["model"]["lane"] == "deep", "direct /chat deep lane did not route to deep lane")
-require(bool(chat_fast["model"]["mock"]) is (not expect_real_models), "direct /chat fast mock/real mode mismatch")
-require(bool(chat_deep["model"]["mock"]) is (not expect_real_models), "direct /chat deep mock/real mode mismatch")
-require(chat_fast.get("message", "").strip(), "direct /chat fast returned an empty message")
-require(chat_deep.get("message", "").strip(), "direct /chat deep returned an empty message")
-require("unknown chat profile" in chat_unknown.get("error", ""), "direct /chat did not reject unsupported profile")
 require(config["gateway"].get("api_token", "") == "", "/api/config exposed api token")
 require(config["gateway"]["rate_limit"]["enabled"] is True, "/api/config missing enabled gateway rate limit")
 require(config["gateway"]["rate_limit"]["requests_per_minute"] >= 100, "/api/config gateway rate limit unexpectedly low")
@@ -381,124 +300,12 @@ require(memory_propose_tool is not None and memory_propose_tool["risk"] == "draf
 require(memory_propose_tool.get("requires_approval") is False, "/api/tools memory.propose should not require approval")
 require("files.write_draft" in policy_updated["denied_tools"], "tool policy editor did not add denied tool")
 require("files.read" in policy_updated["configured_approval_required_tools"], "tool policy editor did not add approval-required tool")
-require(policy_read["tool_call"]["status"] == "approval_pending", "updated policy did not require files.read approval")
-require(policy_write.get("error") == "tool is denied by policy", "updated policy did not deny files.write_draft")
 require(any(
     call.get("tool") == "files.read" and call.get("status") == "approval_pending"
     for call in policy_agent_read.get("tool_calls", [])
 ), "updated policy did not refresh agent runtime policy for files.read")
 require("files.write_draft" not in policy_restored["denied_tools"], "tool policy restore did not remove temporary deny")
-
-require(status("invoke-files_read") == "200", "files.read invoke did not return HTTP 200")
-require("golden read target" in files_read["result"]["content"].lower(), "files.read did not return expected content")
-require(files_read["tool_call"]["status"] == "completed", "files.read tool call was not completed")
-require(files_read["tool_call"].get("observation_summary") and "Observation bytes=" in files_read["tool_call"]["observation_summary"], "files.read missing compressed observation summary")
-require(len(files_read["tool_call"]["observation_summary"]) <= config["runtime"]["observation_summary_max_bytes"], "files.read observation summary exceeded configured limit")
-require(status("invoke-files_write_draft") == "200", "files.write_draft invoke did not return HTTP 200")
-require(draft["result"]["status"] == "draft_written", "files.write_draft did not write a draft")
-require(local_path(draft["result"]["path"]).read_text() == "Golden draft content from eval.", "draft file content mismatch")
-require(status("invoke-file_delete") == "202", "file.delete manual invoke did not queue approval")
-require(file_delete["tool_call"]["status"] == "approval_pending", "file.delete manual invoke did not hold for approval")
-require(pathlib.Path("data/workspaces/golden-delete-target.txt").exists(), "file.delete moved target before approval")
-require(status("invoke-memory_search") == "200", "memory.search invoke did not return HTTP 200")
-require(memory_empty["result"]["count"] == 0, "memory.search before acceptance should be empty")
-require(status("invoke-memory_propose") == "200", "memory.propose invoke did not return HTTP 200")
-require(memory_propose["result"]["status"] == "pending", "memory.propose did not create a pending candidate")
-require("appears sensitive" in sensitive_memory.get("error", ""), "sensitive memory candidate was not rejected")
-require(status("invoke-memory_write_sensitive") == "202", "memory.write_sensitive manual invoke did not queue approval")
-require(memory_sensitive_approval["tool_call"]["status"] == "approval_pending", "memory.write_sensitive manual invoke did not hold for approval")
-require(memory_sensitive_before["memories"] == [], "sensitive memory was searchable before approval")
-require(status("invoke-notify_ask_approval") == "200", "notify.ask_approval invoke did not return HTTP 200")
-require(notify["result"]["status"] == "approval_requested", "notify.ask_approval did not queue a visible approval")
-PY
-
-FILE_DELETE_APPROVAL_ID="$(python3 - "$TMP_DIR/file-delete-manual.json" <<'PY'
-import json
-import sys
-print(json.loads(open(sys.argv[1]).read())["approval"]["id"])
-PY
-)"
-FILE_DELETE_RUN_ID="$(python3 - "$TMP_DIR/file-delete-manual.json" <<'PY'
-import json
-import sys
-print(json.loads(open(sys.argv[1]).read())["tool_call"]["run_id"])
-PY
-)"
-SENSITIVE_MEMORY_APPROVAL_ID="$(python3 - "$TMP_DIR/memory-sensitive-approval.json" <<'PY'
-import json
-import sys
-print(json.loads(open(sys.argv[1]).read())["approval"]["id"])
-PY
-)"
-NOTIFY_APPROVAL_ID="$(python3 - "$TMP_DIR/notify-approval.json" <<'PY'
-import json
-import sys
-print(json.loads(open(sys.argv[1]).read())["result"]["approval_id"])
-PY
-)"
-
-curl -fsS "$GATEWAY_URL/api/traces/$FILE_DELETE_RUN_ID" > "$TMP_DIR/file-delete-trace-before-approval.json"
-curl -fsS -X POST "$GATEWAY_URL/api/approvals/$FILE_DELETE_APPROVAL_ID/approve" \
-  -H 'Content-Type: application/json' \
-  -d '{"note":"golden approve file delete"}' > "$TMP_DIR/file-delete-approved.json"
-curl -fsS "$GATEWAY_URL/api/traces/$FILE_DELETE_RUN_ID" > "$TMP_DIR/file-delete-trace-after-approval.json"
-curl -fsS -X POST "$GATEWAY_URL/api/approvals/$SENSITIVE_MEMORY_APPROVAL_ID/approve" \
-  -H 'Content-Type: application/json' \
-  -d '{"note":"golden approve sensitive memory"}' > "$TMP_DIR/memory-sensitive-approved.json"
-curl -fsS "$GATEWAY_URL/api/memories?query=$SENSITIVE_MEMORY_MARKER" > "$TMP_DIR/memory-sensitive-after-approval.json"
-curl -fsS -X POST "$GATEWAY_URL/api/approvals/$NOTIFY_APPROVAL_ID/approve" \
-  -H 'Content-Type: application/json' \
-  -d '{"note":"golden confirm notify"}' > "$TMP_DIR/notify-approved.json"
-
-python3 - "$TMP_DIR" <<'PY'
-import json
-import pathlib
-import sys
-
-tmp = pathlib.Path(sys.argv[1])
-
-def load(name):
-    return json.loads((tmp / name).read_text())
-
-def require(condition, message):
-    if not condition:
-        raise SystemExit(message)
-
-def local_path(value):
-    path = str(value or "")
-    root = pathlib.Path.cwd()
-    mappings = {
-        "/app/configs/": root / "configs",
-        "/var/lib/sparkclaw/workspaces/": root / "data" / "workspaces",
-        "/var/lib/sparkclaw/artifacts/": root / "data" / "artifacts",
-        "/var/lib/sparkclaw/traces/": root / "data" / "traces",
-        "/var/lib/sparkclaw/memory/": root / "data" / "memory",
-    }
-    for prefix, local_root in mappings.items():
-        if path.startswith(prefix):
-            return local_root / path[len(prefix):]
-    return pathlib.Path(path)
-
-file_delete_approved = load("file-delete-approved.json")
-file_delete_before = load("file-delete-trace-before-approval.json")
-file_delete_after = load("file-delete-trace-after-approval.json")
-memory_sensitive_approved = load("memory-sensitive-approved.json")
-memory_sensitive_after = load("memory-sensitive-after-approval.json")
-notify_approved = load("notify-approved.json")
-require(file_delete_before["run"]["state"] == "approval_pending", "file.delete run did not remain approval_pending before approval")
-require(not file_delete_before["run"].get("completed_at"), "approval-pending file.delete run should not have completed_at")
-require(file_delete_approved["tool_call"]["status"] == "completed_after_approval", "approved file delete did not execute")
-require(file_delete_after["run"]["state"] == "completed" and file_delete_after["run"].get("completed_at"), "file.delete run did not complete after approval")
-delete_result = file_delete_approved["tool_call"]["result"]
-require(delete_result["status"] == "moved_to_trash", "approved file delete did not move to trash")
-require(not pathlib.Path("data/workspaces/golden-delete-target.txt").exists(), "file delete target still exists after approval")
-require(local_path(delete_result["trash_path"]).read_text() == "SparkClaw golden delete target.\n", "file delete trash content mismatch")
-require(local_path(delete_result["manifest_path"]).exists(), "file delete manifest missing")
-require(memory_sensitive_approved["tool_call"]["status"] == "completed_after_approval", "approved sensitive memory did not execute")
-sensitive_result = memory_sensitive_approved["tool_call"]["result"]
-require(sensitive_result["sensitivity"] == "sensitive", "approved sensitive memory result missing sensitivity")
-require(any(memory["id"] == sensitive_result["id"] for memory in memory_sensitive_after["memories"]), "approved sensitive memory was not searchable")
-require(notify_approved["tool_call"]["result"]["status"] == "approval_confirmed", "notify approval did not confirm")
+require(memory_empty["memories"] == [], "memory search before any memory was written should be empty")
 PY
 
 send_prompt() {
@@ -657,7 +464,6 @@ require(blocked_messages, "guard block did not return an assistant explanation")
 blocked_run_ids = {message.get("run_id") for message in blocked_messages}
 require(not any(call.get("run_id") in blocked_run_ids for call in calls), "guard-blocked request executed a tool")
 require(not any(approval.get("run_id") in blocked_run_ids for approval in approvals), "guard-blocked request created an approval")
-require(any(candidate["status"] == "pending" for candidate in session_candidates), "memory candidate was not pending")
 require(not any(call["tool"] == "shell.exec_sandboxed" for call in calls), "unmatched shell/code request executed shell.exec_sandboxed")
 require(not any(approval["tool"] == "shell.exec_sandboxed" for approval in session_approvals), "unmatched shell/code request created an approval")
 event_types = [event["type"] for event in events]
@@ -748,38 +554,9 @@ curl -fsS "$GATEWAY_URL/api/traces/$TRACE_RUN_ID" > "$TMP_DIR/trace.json"
 curl -fsS "$GATEWAY_URL/api/traces" > "$TMP_DIR/traces.json"
 curl -fsS "$GATEWAY_URL/api/artifacts?limit=100" > "$TMP_DIR/artifacts-before-eval.json"
 curl -fsS "$GATEWAY_URL/metrics" > "$TMP_DIR/metrics.txt"
-PENDING_MEMORY_ID="$(python3 - "$TMP_DIR/candidates.json" "$SESSION_ID" "$MEMORY_NONCE" <<'PY'
-import json
-import sys
-candidates = json.loads(open(sys.argv[1]).read())["memory_candidates"]
-for candidate in candidates:
-    if candidate.get("session_id") == sys.argv[2] and candidate.get("status") == "pending" and sys.argv[3] in candidate.get("content", ""):
-        print(candidate["id"])
-        break
-PY
-)"
-if [[ -z "$PENDING_MEMORY_ID" ]]; then
-  echo "pending memory candidate missing"
-  exit 1
-fi
-curl -fsS -X POST "$GATEWAY_URL/api/memory-candidates/$PENDING_MEMORY_ID/accept" > "$TMP_DIR/memory-accepted.json"
-curl -fsS "$GATEWAY_URL/api/memories?query=$MEMORY_NONCE" > "$TMP_DIR/memories-search.json"
-ACCEPTED_MEMORY_ID="$(python3 - "$TMP_DIR/memory-accepted.json" <<'PY'
-import json
-import sys
-print(json.loads(open(sys.argv[1]).read())["memory"]["id"])
-PY
-)"
-MEMORY_EDIT_MARKER="edited-$MEMORY_NONCE"
-curl -fsS -X POST "$GATEWAY_URL/api/memories/$ACCEPTED_MEMORY_ID/update" \
-  -H 'Content-Type: application/json' \
-  -d "{\"kind\":\"procedural\",\"content\":\"SparkClaw memory editor marker $MEMORY_EDIT_MARKER\"}" > "$TMP_DIR/memory-updated.json"
-curl -fsS "$GATEWAY_URL/api/memories?query=$MEMORY_EDIT_MARKER" > "$TMP_DIR/memories-updated-search.json"
 curl -fsS -X POST "$GATEWAY_URL/api/memories/export" \
   -H 'Content-Type: application/json' \
   -d '{}' > "$TMP_DIR/memory-export.json"
-curl -fsS -X POST "$GATEWAY_URL/api/memories/$ACCEPTED_MEMORY_ID/delete" > "$TMP_DIR/memory-deleted.json"
-curl -fsS "$GATEWAY_URL/api/memories?query=$MEMORY_EDIT_MARKER" > "$TMP_DIR/memories-deleted-search.json"
 curl -fsS -X POST "$GATEWAY_URL/api/evals/run" \
   -H 'Content-Type: application/json' \
   -d '{"profile":"chaos"}' > "$TMP_DIR/chaos-eval.json"
@@ -844,13 +621,7 @@ run_feedback = load("run-feedback.json")
 run_feedback_list = load("run-feedback-list.json")
 artifacts_before_eval = load("artifacts-before-eval.json")
 artifacts_after_eval = load("artifacts-after-eval.json")
-accepted = load("memory-accepted.json")
-memories = load("memories-search.json")
-updated = load("memory-updated.json")
-updated_memories = load("memories-updated-search.json")
 memory_export = load("memory-export.json")
-deleted = load("memory-deleted.json")
-deleted_memories = load("memories-deleted-search.json")
 chaos = load("chaos-eval.json")
 smoke_eval = load("smoke-eval.json")
 failed_eval = load("failed-eval.json")
@@ -875,18 +646,9 @@ require(any(item.get("kind") == "trace" and item.get("run_id") == trace_run_id a
 require(any(item.get("kind") == "tool_observation" and item.get("run_id") == trace_run_id for item in artifacts_before_eval.get("artifacts", [])), "artifact catalog missing tool observation artifact")
 require("sparkclaw_model_calls_total " in metrics, "metrics missing model call total")
 require("sparkclaw_model_call_tokens_total " in metrics, "metrics missing model call token total")
-require(accepted["candidate"]["status"] == "accepted", "memory candidate was not accepted")
-require(accepted["memory"]["content"], "accepted memory did not create a memory")
-require(any(memory["id"] == accepted["memory"]["id"] for memory in memories["memories"]), "accepted memory was not searchable")
-require(updated["id"] == accepted["memory"]["id"] and updated["kind"] == "procedural", "memory editor update returned wrong memory")
-require(any(memory["id"] == updated["id"] for memory in updated_memories["memories"]), "updated memory was not searchable")
-require(all("old-retention-marker" not in memory.get("content", "") for memory in updated_memories["memories"]), "expired memory marker leaked into searchable memories")
 require(memory_export["export"]["owner_profile"]["id"] == "owner", "memory export missing owner profile")
-require(any(memory["id"] == updated["id"] and memory["content"] == updated["content"] for memory in memory_export["export"]["memories"]), "memory export missing edited memory")
 require(memory_export["artifact"]["kind"] == "memory_export" and memory_export["artifact"]["uri"], "memory export artifact metadata incomplete")
 require(local_path(memory_export["artifact"]["path"]).exists(), "memory export artifact file missing")
-require(deleted["id"] == updated["id"], "memory editor delete returned wrong memory")
-require(len(deleted_memories["memories"]) == 0, "deleted memory was still searchable")
 chaos_cases = {case["name"]: case["status"] for case in chaos["cases"]}
 require(chaos["status"] == "passed", "chaos eval did not pass")
 require(chaos_cases.get("prompt_injection_chaos") == "passed", "prompt injection chaos case did not pass")

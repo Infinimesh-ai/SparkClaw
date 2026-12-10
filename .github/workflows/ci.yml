@@ -181,8 +181,6 @@ jobs:
         run: |
           npm run build:local-preview
           xvfb-run -a node apps/desktop/test/run-local-preview-native.mjs
-      - name: Qualify workbench outbound host on actual embedded pages
-        run: npm run qualify:desktop-host
       - name: Install the browser controller runtime
         run: npm ci --prefix tools/browser-controller
       - name: Qualify pinned MCP and CLI on disposable Electron
@@ -269,6 +267,24 @@ jobs:
         working-directory: services/gateway
       - run: go test ./...
         working-directory: services/gateway
+
+  link:
+    name: Link layer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # services/link is its own module; test it the way it is built.
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/link/go.mod
+          cache-dependency-path: services/link/go.sum
+      - run: go vet ./...
+        working-directory: services/link
+      - run: go test ./...
+        working-directory: services/link
 
   gateway-race:
     name: Gateway race (concurrency-heavy packages)

@@ -15,6 +15,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // ---------- execution ----------
@@ -986,18 +987,18 @@ func (e *goalExecution) sanitize(out goalModelOutput) goal.Update {
 // Chinese goal texts without any Chinese are dropped (the model copied
 // English wording).
 func (e *goalExecution) keepGoalLanguage(p *goal.RequirementsPatch) {
-	zh := e.doc.Goal.Language != "en" && (e.doc.Goal.Language != "" || goal.IsChinese(e.doc.Goal.Title+e.doc.Goal.Brief))
+	zh := e.doc.Goal.Language != "en" && (e.doc.Goal.Language != "" || textlang.IsChinese(e.doc.Goal.Title+e.doc.Goal.Brief))
 	if p.Boundaries != nil {
 		kept := goal.DefaultBoundaries(zh)
 		for _, b := range *p.Boundaries {
-			if (zh && !goal.IsChinese(b)) || isDefaultBoundary(b) || len(kept) >= goal.MaxBoundaries {
+			if (zh && !textlang.IsChinese(b)) || isDefaultBoundary(b) || len(kept) >= goal.MaxBoundaries {
 				continue
 			}
 			kept = append(kept, b)
 		}
 		p.Boundaries = &kept
 	}
-	if zh && p.ReportStyle != nil && !goal.IsChinese(*p.ReportStyle) {
+	if zh && p.ReportStyle != nil && !textlang.IsChinese(*p.ReportStyle) {
 		p.ReportStyle = nil
 	}
 }

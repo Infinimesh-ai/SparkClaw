@@ -17,6 +17,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -209,7 +210,7 @@ func goalZH(doc goal.Doc, text string) bool {
 	if doc.Goal.Language != "" {
 		return doc.Goal.Language == "zh"
 	}
-	return goal.IsChinese(text)
+	return textlang.IsChinese(text)
 }
 
 // runGoalAction runs one goal operation on a bound goal document. Every
@@ -237,7 +238,7 @@ func (r Runtime) runGoalAction(ctx context.Context, in goalRunInput) (Result, er
 	r.addAudit(ctx, app.AuditEvent{SessionID: in.run.SessionID, RunID: in.run.ID, Actor: "goal_workflow", Type: "goal.action.bound",
 		Summary: "Typed goal action bypassed intent routing", Fields: map[string]any{"goal_id": in.action.GoalID, "operation": in.action.Operation, "trigger": in.action.Trigger, "main_chat": in.mainChat}})
 	if !found {
-		zh := goal.IsChinese(in.content)
+		zh := textlang.IsChinese(in.content)
 		return r.finishGoalRun(ctx, in, route, "blocked", pickText(zh, "这个目标已不存在。", "This goal no longer exists."), nil)
 	}
 	op := in.action.Operation
@@ -384,7 +385,7 @@ func UpdateGoalDoc(ctx context.Context, repo store.GoalRepository, ownerID, goal
 // the same workflow, reading only this one sentence (design 5.3).
 func (r Runtime) runGoalFromMainChat(ctx context.Context, run app.AgentRun, route app.RouteDecision, content, ownerID string, returnRoute app.ReturnRoute, emit StreamHandler) (Result, error) {
 	op := goalOperationForRoute(route.Slots.Operation)
-	zh := goal.IsChinese(content)
+	zh := textlang.IsChinese(content)
 	in := goalRunInput{run: run, ownerID: ownerID, content: content, route: returnRoute, emit: emit, mainChat: true}
 	if op == goal.OperationCreate {
 		doc, err := r.goals.CreateGoalFromChat(ctx, ownerID, run.SessionID, guessGoalCategory(content), content)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // A check asks the owner about a user watch item (awaiting); the answer
@@ -222,11 +223,11 @@ func TestGoalMigrationKeepsGoalLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := goalDoc(t, backend, doc.Goal.ID)
-	if !after.Goal.Flags.V4Migrated || len(after.Goal.Boundaries) == 0 || !goal.IsChinese(after.Goal.ReportStyle) {
+	if !after.Goal.Flags.V4Migrated || len(after.Goal.Boundaries) == 0 || !textlang.IsChinese(after.Goal.ReportStyle) {
 		t.Fatalf("migrated goal = %#v", after.Goal)
 	}
 	for _, b := range after.Goal.Boundaries {
-		if !goal.IsChinese(b) {
+		if !textlang.IsChinese(b) {
 			t.Fatalf("English boundary kept for a zh goal: %q", after.Goal.Boundaries)
 		}
 	}

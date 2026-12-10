@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 func attachSmallDocumentPipeline(document map[string]any, relPath, format, content string, maxBytes int) {
@@ -86,10 +87,8 @@ func estimateDocumentTokens(content string) int {
 }
 
 func detectDocumentLanguage(content string) string {
-	for _, r := range content {
-		if r >= '\u4e00' && r <= '\u9fff' {
-			return "zh"
-		}
+	if textlang.DetectHan(content) == textlang.UnifiedHan {
+		return "zh"
 	}
 	if strings.TrimSpace(content) == "" {
 		return ""

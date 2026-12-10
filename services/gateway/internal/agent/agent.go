@@ -20,6 +20,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 )
@@ -667,7 +668,7 @@ func (r Runtime) rejectOwnerQuestion(ctx context.Context, sessionID, requestedRu
 	}
 	summary, reasonCode, auditSummary := ownerQuestionTooLongMessage, "owner_question_too_long", "Owner question exceeded a mandatory pre-routing model capacity"
 	if modelrouter.IsUnavailable(admissionErr) {
-		summary = routingFailureMessages["model_unavailable"].text(chineseRequest(question), envelope.Source.Kind == app.MessageSourceTimer)
+		summary = routingFailureMessages["model_unavailable"].text(textlang.IsChinese(question), envelope.Source.Kind == app.MessageSourceTimer)
 		reasonCode, auditSummary = "model_unavailable", "Owner question admission could not reach its model service"
 		route.Reason = reasonCode
 	}
@@ -1065,7 +1066,7 @@ func finalAnswerGoal(run app.AgentRun, fallback string) string {
 }
 
 func finalAnswerLanguageInstruction(originalGoal string) string {
-	if containsCJK(originalGoal) {
+	if textlang.DetectHan(originalGoal) == textlang.UnifiedHan {
 		return "The original user request is in Chinese. Return the entire final answer in Chinese, translating non-Chinese evidence as needed while preserving proper nouns, citations, and URLs."
 	}
 	return "Return the final answer in the same language as the original user request."

@@ -10,6 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, plan toolPlan, definition app.ToolDefinition) error {
@@ -873,7 +874,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		switch {
 		case storedRun.Workflow.Status == app.WorkflowStatusRunning && latest.BrowserLoginBlock == nil && len(latest.Approvals) == 0:
 			latest.Completed = false
-			latest.setBlockedAnswer(ownerIncomplete(chineseRequest(content), blockedReasonFallback))
+			latest.setBlockedAnswer(ownerIncomplete(textlang.IsChinese(content), blockedReasonFallback))
 			if message := documentScopedReadMessage(storedRun.Workflow, content); message != "" {
 				// The partial-coverage notice is not an incomplete-task answer;
 				// the run stays failed as before.
@@ -918,8 +919,8 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			latest.Chat.Content = ""
 			// Iteration items that failed are named, since the outputs alone
 			// cannot show what is missing.
-			latest.FinalAnswer = workflowIterationFailureNotice(storedRun.Workflow, chineseRequest(content))
-			latest.GatherGap = workflowGatherGapStatement(storedRun.Workflow, chineseRequest(content))
+			latest.FinalAnswer = workflowIterationFailureNotice(storedRun.Workflow, textlang.IsChinese(content))
+			latest.GatherGap = workflowGatherGapStatement(storedRun.Workflow, textlang.IsChinese(content))
 		}
 	}
 	return latest.withPublicFailureProjection()

@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 type clientPresentationKey struct{}
@@ -45,7 +44,7 @@ func (r Runtime) dispatchClientSchedulePresentation(ctx context.Context, run app
 	}
 	now := time.Now().UTC()
 	run.State, run.CompletedAt = "completed", &now
-	zh := strings.ContainsFunc(goal, func(r rune) bool { return unicode.Is(unicode.Han, r) })
+	zh := textlang.IsChinese(goal)
 	summary := "Requested opening your local schedules on this desktop."
 	if zh {
 		summary = "已请求在当前桌面打开本机日程。"

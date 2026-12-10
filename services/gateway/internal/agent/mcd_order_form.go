@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"reflect"
 	"time"
-	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 const mcdCancelOption = "__cancel_order__"
@@ -33,11 +33,8 @@ func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candi
 		return nil
 	}
 	form := &app.ApprovalInputForm{SchemaVersion: app.ApprovalInputSchemaVersion, SubmitLabel: "Confirm order details", Entries: entries}
-	for _, ch := range s.run.Workflow.Route.Slots.Query {
-		if unicode.Is(unicode.Han, ch) {
-			form.SubmitLabel = "确认点餐信息"
-			break
-		}
+	if textlang.IsChinese(s.run.Workflow.Route.Slots.Query) {
+		form.SubmitLabel = "确认点餐信息"
 	}
 	if err := app.ValidateApprovalInputForm(form); err != nil {
 		return err

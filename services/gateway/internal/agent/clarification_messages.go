@@ -5,6 +5,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // Only owner-facing sentences reach the conversation. Diagnostic reason codes
@@ -382,7 +383,7 @@ func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string, calls []
 		for _, nodeID := range state.ActiveNodeIDs {
 			if assessment := state.Nodes[nodeID].LastAssessment; assessment != nil {
 				if message, ok := blockedWorkflowMessages[assessment.ReasonCode]; ok {
-					return message.text(chineseRequest(goal), false)
+					return message.text(textlang.IsChinese(goal), false)
 				}
 			}
 		}
@@ -394,7 +395,7 @@ func ownerWorkflowFailureMessage(code workflowFailureCode, run app.AgentRun, goa
 	if isScopedDocumentRead(run.Workflow) && run.Workflow.Route.Facts[documentReadFactPrefix+"scope_status"] == "partial" {
 		return documentScopedReadMessage(run.Workflow, goal)
 	}
-	chinese := chineseRequest(goal)
+	chinese := textlang.IsChinese(goal)
 	if code == workflowFailureRequiredToolNotCalled && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowDocumentEdit {
 		if chinese {
 			return "这次未能生成有效的文档修改，原文件保持不变。请说明要修改的段落，或给出替换前后的文字。"

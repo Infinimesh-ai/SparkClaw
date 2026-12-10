@@ -218,12 +218,3 @@ func currentSearchDateForTimezone(now time.Time, timezone string) string {
 	}
 	return now.In(clientTimeLocation(timezone)).Format("2006-01-02")
 }
-
-func containsCJK(value string) bool {
-	for _, r := range value {
-		if r >= '\u4e00' && r <= '\u9fff' {
-			return true
-		}
-	}
-	return false
-}

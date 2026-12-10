@@ -7,8 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // NewID returns a random identifier with the given prefix.
@@ -69,7 +70,7 @@ func CutTitle(title string) bool {
 func placeholderTitle(request string) string {
 	line := strings.TrimSpace(strings.SplitN(request, "\n", 2)[0])
 	const n = 20
-	if utf8.RuneCountInString(line) <= n || IsChinese(line) {
+	if utf8.RuneCountInString(line) <= n || textlang.IsChinese(line) {
 		return Truncate(line, n)
 	}
 	r := []rune(line)[:n-1]
@@ -77,11 +78,6 @@ func placeholderTitle(request string) string {
 		return strings.TrimRight(string(r)[:i], " ,;:") + "…"
 	}
 	return Truncate(line, n)
-}
-
-// IsChinese reports whether the text contains Han characters.
-func IsChinese(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
 }
 
 // NewGoalInput is what goals.create receives.
@@ -114,7 +110,7 @@ func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 	lang := in.Language
 	if lang == "" {
 		lang = "en"
-		if IsChinese(request) {
+		if textlang.IsChinese(request) {
 			lang = "zh"
 		}
 	}

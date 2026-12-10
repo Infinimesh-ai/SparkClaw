@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 var t0 = time.Date(2026, 12, 1, 13, 0, 0, 0, time.UTC) // 21:00 in Shanghai, a Tuesday
@@ -563,7 +565,7 @@ func TestMigrationFallbackWritesGoalLanguage(t *testing.T) {
 		}
 		texts := append([]string{*u.Requirements.ReportStyle}, *u.Requirements.Boundaries...)
 		for _, s := range texts {
-			if IsChinese(s) != (lang == "zh") {
+			if textlang.IsChinese(s) != (lang == "zh") {
 				t.Fatalf("%s fallback text in the wrong language: %q", lang, s)
 			}
 		}

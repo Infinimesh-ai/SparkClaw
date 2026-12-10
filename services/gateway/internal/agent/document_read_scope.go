@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 func documentReadOutcomeAttributes(call app.ToolCall, output map[string]any) map[string]string {
@@ -236,7 +237,7 @@ func documentScopedReadMessage(state *app.WorkflowState, goal string) string {
 	}
 	for _, node := range state.Nodes {
 		if node.LastAssessment != nil && node.LastAssessment.ReasonCode == "document_source_version_changed" {
-			if chineseRequest(goal) {
+			if textlang.IsChinese(goal) {
 				return "文档版本在读取过程中发生变化，已停止读取；不能把不同版本的内容合并为完整结论。"
 			}
 			return "The document version changed during reading. Reading stopped; different versions cannot be combined into a complete conclusion."
@@ -245,7 +246,7 @@ func documentScopedReadMessage(state *app.WorkflowState, goal string) string {
 	coverage := map[string]any{}
 	_ = json.Unmarshal([]byte(state.Route.Facts[documentReadFactPrefix+"coverage"]), &coverage)
 	if state.Plan.ProfileRevision >= 8 && state.Route.Facts["document_format"] == app.DocumentFormatPPTX {
-		if chineseRequest(goal) {
+		if textlang.IsChinese(goal) {
 			return "幻灯片的原生对象解析尚不完整；以下结论需结合已读取的文字、页图像及各自的限制。"
 		}
 		return "Native slide-object parsing is incomplete; conclusions depend on the acquired text, slide images and their respective limitations."
@@ -254,7 +255,7 @@ func documentScopedReadMessage(state *app.WorkflowState, goal string) string {
 	if remaining == "" || remaining == "<nil>" || coverage["denominator_known"] != true || remaining == "0" && coverage["status"] != "complete" {
 		remaining = "unknown"
 	}
-	if chineseRequest(goal) {
+	if textlang.IsChinese(goal) {
 		if remaining == "unknown" {
 			return "文档读取尚未覆盖所需范围，目前不能给出完整结论。剩余范围尚未确定。"
 		}

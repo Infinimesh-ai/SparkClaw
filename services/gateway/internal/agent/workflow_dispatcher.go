@@ -17,6 +17,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/delivery"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 type matchedWorkflowDispatch struct {
@@ -273,7 +274,7 @@ func (r Runtime) completeTerminalRoute(ctx context.Context, run app.AgentRun, go
 		run.State = "clarification_required"
 	}
 	timer := run.MessageContext != nil && run.MessageContext.Source.Kind == app.MessageSourceTimer
-	run.Summary = routingFailure(route).text(chineseRequest(goal), timer)
+	run.Summary = routingFailure(route).text(textlang.IsChinese(goal), timer)
 	proposal, _ := ctx.Value(clarificationProposalKey{}).(*clarificationProposal)
 	if proposal != nil {
 		run.Summary = proposal.Text
@@ -427,7 +428,7 @@ func (r Runtime) workflowResultContent(ctx context.Context, run app.AgentRun, su
 		}
 	}
 	if len(outputParts) > 0 {
-		if notice := workflowIterationFailureNotice(run.Workflow, chineseRequest(summary)); notice != "" && strings.Contains(summary, notice) {
+		if notice := workflowIterationFailureNotice(run.Workflow, textlang.IsChinese(summary)); notice != "" && strings.Contains(summary, notice) {
 			// A partial iteration names its failed items next to the outputs.
 			outputParts = append(outputParts, app.MessagePart{ID: "result_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: notice})
 		}

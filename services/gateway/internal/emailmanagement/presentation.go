@@ -7,13 +7,13 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 type PresentationInput struct {
@@ -244,11 +244,7 @@ func validatePresentation(input PresentationInput, output PresentationOutput) er
 			if strings.TrimSpace(text) == "" {
 				continue
 			}
-			hasHan := false
-			for _, r := range text {
-				hasHan = hasHan || unicode.Is(unicode.Han, r)
-			}
-			if !hasHan {
+			if !textlang.IsChinese(text) {
 				return errors.New("email_presentation_language_invalid")
 			}
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 const (
@@ -1258,7 +1259,7 @@ func volatileToolFingerprintKey(key string) bool {
 }
 
 func repeatedToolFailureMessage(goal string, calls []app.ToolCall) string {
-	chinese := chineseRequest(goal)
+	chinese := textlang.IsChinese(goal)
 	if len(calls) == 0 {
 		return ownerIncomplete(chinese, stepFailed)
 	}

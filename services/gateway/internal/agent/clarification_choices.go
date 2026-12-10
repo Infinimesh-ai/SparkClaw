@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 type clarificationProposal struct {
@@ -18,9 +18,6 @@ type clarificationProposal struct {
 }
 type clarificationProposalKey struct{}
 
-func chineseRequest(text string) bool {
-	return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
-}
 func (r Runtime) terminalRouting(status app.RouteStatus, reason string) IntentRoutingOutput {
 	return IntentRoutingOutput{Route: app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: status, CatalogRevision: r.capabilities.Revision(), Reason: reason}}
 }
@@ -79,7 +76,7 @@ func (r Runtime) fileClarification(ownerText string, documents documentContextRe
 		return nil
 	}
 	text := "Which file should I use?"
-	if chineseRequest(ownerText) {
+	if textlang.IsChinese(ownerText) {
 		text = "你希望处理哪一个文件？"
 	}
 	options := make([]clarification.Option, 0, 2)
@@ -180,7 +177,7 @@ func (r Runtime) routingClarification(ctx context.Context, ownerText string, sou
 		return nil
 	}
 	text := "What would you like me to do?"
-	if chineseRequest(ownerText) {
+	if textlang.IsChinese(ownerText) {
 		text = "你希望我怎样处理？"
 	}
 	options := make([]clarification.Option, 0, 2)
@@ -194,7 +191,7 @@ func (r Runtime) routingClarification(ctx context.Context, ownerText string, sou
 			continue
 		}
 		label := c.ClarifyLabel.EN
-		if chineseRequest(ownerText) {
+		if textlang.IsChinese(ownerText) {
 			label = c.ClarifyLabel.ZH
 		}
 		n := len(options) + 1

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 func groundedBrowserAutomationSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
@@ -97,7 +98,7 @@ func browserWorkflowResultAnswer(goal string, run app.AgentRun, calls []app.Tool
 // filled values hidden, and says plainly when the action cap stopped the run
 // before the goal was verified.
 func browserInteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
-	cjk := containsCJK(goal)
+	cjk := textlang.DetectHan(goal) == textlang.UnifiedHan
 	if state.Browser.Result != nil && state.Browser.Result.ActionLimitReached {
 		limit := browserInteractionR4ActionCap(state)
 		completed, prefix := "浏览器操作已完成，", fmt.Sprintf("已达到本次 %d 步操作上限，目标尚未确认完成。", limit)
@@ -179,7 +180,7 @@ func browserResultAnswer(goal, resultURL string, snapshot map[string]any, result
 	// The outer ToolHub envelope may OR the requested visibility into metadata.
 	// Only the provider's output can establish actual surface visibility.
 	visible := boolLikeValue(browserOutcomePayload(result)["surface_visible"])
-	if containsCJK(goal) {
+	if textlang.DetectHan(goal) == textlang.UnifiedHan {
 		if visible {
 			return "浏览器操作已完成，结果已在可见浏览器中打开：\n" + resultURL
 		}

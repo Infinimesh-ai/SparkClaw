@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // Fallback strategy identifiers recorded in fallback.policy_applied audit events.
@@ -211,7 +212,7 @@ func groundedFailureSummary(goal string, calls []app.ToolCall) (string, bool) {
 	if !isActionOrModificationGoal(goal) && !hasNonReadFailedTool(failed) {
 		return "", false
 	}
-	return ownerIncomplete(chineseRequest(goal), ownerToolFailureReason(failed[len(failed)-1])), true
+	return ownerIncomplete(textlang.IsChinese(goal), ownerToolFailureReason(failed[len(failed)-1])), true
 }
 
 func failedToolCalls(calls []app.ToolCall) []app.ToolCall {
@@ -284,7 +285,7 @@ func shouldPreferModelFinal(goal, answer string) bool {
 // pendingApprovalAnswer stays in the conversation after the owner decides,
 // so it states the rule rather than a waiting state that later goes stale.
 func pendingApprovalAnswer(goal string) string {
-	if chineseRequest(goal) {
+	if textlang.IsChinese(goal) {
 		return "这项操作需要你确认后才会执行。"
 	}
 	return "This action runs only after you confirm it."

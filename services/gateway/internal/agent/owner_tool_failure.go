@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // Owner-facing failure sentences. A tool's raw error ("document apply
@@ -170,7 +171,7 @@ func blockedWorkflowReasonCode(state *app.WorkflowState) (string, app.WorkflowNo
 // call of the blocked node when its error says more than "a step failed",
 // otherwise the node's reason code.
 func ownerBlockedWorkflowText(state *app.WorkflowState, goal string, calls []app.ToolCall) string {
-	chinese := chineseRequest(goal)
+	chinese := textlang.IsChinese(goal)
 	reasonCode, nodeID := blockedWorkflowReasonCode(state)
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]

@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
@@ -906,7 +906,7 @@ func browserInteractionSnapshotProjection(snapshot map[string]any) map[string]an
 		// The actions this control takes, from its role and option list,
 		// so the action step can match browser.type, browser.select and
 		// browser.click to a fitting control.
-		candidate["accepts"] = toolhub.BrowserControlAccepts(stringValue(control["role"]), browserControlOptionCount(control))
+		candidate["accepts"] = toolbrowser.BrowserControlAccepts(stringValue(control["role"]), browserControlOptionCount(control))
 		if strings.TrimSpace(stringValue(candidate["ref"])) != "" {
 			controls = append(controls, candidate)
 		}

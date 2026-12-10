@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -12,43 +12,44 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
 const browserPublicTargetRedirectLimit = 5
 
-func (h *ToolHub) identifyPublicBrowserTarget(ctx context.Context, _ map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) identifyPublicBrowserTarget(ctx context.Context, _ map[string]any, sessionID, runID string) (core.Result, error) {
 	searchCall, output, ok, storeErr := h.latestStructuredWebSearch(ctx, sessionID, runID)
 	if storeErr != nil {
-		return Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target evidence is temporarily unavailable")}
+		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target evidence is temporarily unavailable")}
 	}
 	if !ok {
-		return Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target identification has no completed structured web.search outcome")}
+		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target identification has no completed structured web.search outcome")}
 	}
 	infoResult, err := websearch.DecodeResult(output)
 	if err != nil {
-		return Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target identification returned an invalid aggregate result")}
+		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target identification returned an invalid aggregate result")}
 	}
 	frozenQuery := strings.TrimSpace(browserAutomationStringValue(searchCall.Arguments["query"]))
 	sources, err := websearch.OrderedInfoBrowserSources(infoResult, frozenQuery)
 	if err != nil {
-		return Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target identification aggregate failed validation")}
+		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("Info target identification aggregate failed validation")}
 	}
 	if len(sources) == 0 {
-		return Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetNotFound, Err: errors.New("Info target identification returned no structured result URLs")}
+		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetNotFound, Err: errors.New("Info target identification returned no structured result URLs")}
 	}
 
 	selection, unsafeCount, selected := selectInfoPublicBrowserTarget(ctx, sources, validatePublicBrowserTarget)
 	if selected {
 		ownerTarget, surface, storeErr := h.browserPublicTargetContext(ctx, runID)
 		if storeErr != nil {
-			return Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("browser target workflow context is temporarily unavailable")}
+			return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("browser target workflow context is temporarily unavailable")}
 		}
 		resultCollection := "sources"
 		if infoResult.Legacy() {
 			resultCollection = "results"
 		}
-		return Result{Output: map[string]any{
+		return core.Result{Output: map[string]any{
 			"status":                  "resolved",
 			"evidence_id":             app.NewID("browser_target"),
 			"resolution_source":       "info_search",
@@ -72,7 +73,7 @@ func (h *ToolHub) identifyPublicBrowserTarget(ctx context.Context, _ map[string]
 		code = app.ToolErrorPublicTargetUnsafe
 		message = "all structured Info target URLs failed public HTTPS safety validation"
 	}
-	return Result{}, &app.CodedToolError{Code: code, Err: errors.New(message)}
+	return core.Result{}, &app.CodedToolError{Code: code, Err: errors.New(message)}
 }
 
 type infoPublicBrowserTargetSelection struct {
@@ -104,8 +105,8 @@ func selectInfoPublicBrowserTarget(
 	return infoPublicBrowserTargetSelection{}, unsafeCount, false
 }
 
-func (h *ToolHub) latestStructuredWebSearch(ctx context.Context, sessionID, runID string) (app.ToolCall, map[string]any, bool, error) {
-	calls, err := h.store.ListToolCalls(ctx, sessionID)
+func (h hub) latestStructuredWebSearch(ctx context.Context, sessionID, runID string) (app.ToolCall, map[string]any, bool, error) {
+	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
 	if err != nil {
 		return app.ToolCall{}, nil, false, err
 	}
@@ -122,8 +123,8 @@ func (h *ToolHub) latestStructuredWebSearch(ctx context.Context, sessionID, runI
 	return app.ToolCall{}, nil, false, nil
 }
 
-func (h *ToolHub) browserPublicTargetContext(ctx context.Context, runID string) (string, string, error) {
-	run, ok, err := h.store.GetRun(ctx, runID)
+func (h hub) browserPublicTargetContext(ctx context.Context, runID string) (string, string, error) {
+	run, ok, err := h.Repository().GetRun(ctx, runID)
 	if err != nil {
 		return "", "", err
 	}

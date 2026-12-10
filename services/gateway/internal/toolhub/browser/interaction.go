@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 type browserSnapshotRecord struct {
@@ -34,21 +35,21 @@ type browserSnapshotRecord struct {
 	Values map[string][]string
 }
 
-func (h *ToolHub) clickBrowserInteraction(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
-	run, ok, err := h.store.GetRun(ctx, runID)
+func (h hub) clickBrowserInteraction(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
+	run, ok, err := h.Repository().GetRun(ctx, runID)
 	if err != nil {
-		return Result{}, errors.New("browser interaction workflow state is unavailable")
+		return core.Result{}, errors.New("browser interaction workflow state is unavailable")
 	}
 	if ok && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserInteraction {
 		snapshotID := strings.TrimSpace(browserAutomationStringValue(args["snapshot_id"]))
 		elementRef := strings.TrimSpace(browserAutomationStringValue(args["uid"]))
-		calls, err := h.store.ListToolCalls(ctx, sessionID)
+		calls, err := h.Repository().ListToolCalls(ctx, sessionID)
 		if err != nil {
-			return Result{}, errors.New("browser interaction evidence is unavailable")
+			return core.Result{}, errors.New("browser interaction evidence is unavailable")
 		}
 		if snapshot, found := findBrowserSnapshotRecord(calls, runID, snapshotID); found {
 			if label := strings.TrimSpace(snapshot.Labels[elementRef]); unsafeBrowserInteractionLabel(label) {
-				return Result{}, &app.CodedToolError{
+				return core.Result{}, &app.CodedToolError{
 					Code: app.ToolErrorUnsafeClickTarget,
 					Err:  fmt.Errorf("unsafe click target %q is outside the bounded browser.interaction contract", label),
 				}
@@ -57,9 +58,9 @@ func (h *ToolHub) clickBrowserInteraction(ctx context.Context, args map[string]a
 				if browserInteractionMergedRun(run) && BrowserActionFitsControl("browser.type", snapshot.Roles[elementRef], snapshot.OptionCounts[elementRef]) {
 					// Clicking a validated text field again is a wrong next
 					// step, not a stuck page: the model may still type.
-					return Result{}, BrowserRepeatedFieldClickError(snapshot.ShortRefs[elementRef], snapshot.Roles[elementRef], snapshot.Labels[elementRef])
+					return core.Result{}, BrowserRepeatedFieldClickError(snapshot.ShortRefs[elementRef], snapshot.Roles[elementRef], snapshot.Labels[elementRef])
 				}
-				return Result{}, &app.CodedToolError{
+				return core.Result{}, &app.CodedToolError{
 					Code: app.ToolErrorBrowserInteractionLoop,
 					Err:  errors.New("browser click repeats a semantic action whose state transition was already validated"),
 				}
@@ -69,44 +70,44 @@ func (h *ToolHub) clickBrowserInteraction(ctx context.Context, args map[string]a
 	return h.browserAutomationTool(ctx, "browser.click", args, sessionID)
 }
 
-func (h *ToolHub) validateBrowserTransition(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) validateBrowserTransition(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
 	beforeID := strings.TrimSpace(browserAutomationStringValue(args["before_snapshot_id"]))
 	afterID := strings.TrimSpace(browserAutomationStringValue(args["after_snapshot_id"]))
 	elementRef := strings.TrimSpace(browserAutomationStringValue(args["element_ref"]))
 	if beforeID == "" || afterID == "" || beforeID == afterID {
-		return Result{}, errors.New("browser.validate_transition requires two different snapshot IDs")
+		return core.Result{}, errors.New("browser.validate_transition requires two different snapshot IDs")
 	}
-	calls, err := h.store.ListToolCalls(ctx, sessionID)
+	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
 	if err != nil {
-		return Result{}, errors.New("browser transition evidence is unavailable")
+		return core.Result{}, errors.New("browser transition evidence is unavailable")
 	}
 	before, beforeOK := findBrowserSnapshotRecord(calls, runID, beforeID)
 	after, afterOK := findBrowserSnapshotRecord(calls, runID, afterID)
 	if !beforeOK || !afterOK || before.Index >= after.Index {
-		return Result{}, errors.New("browser.validate_transition snapshots are unavailable or out of order in the current run")
+		return core.Result{}, errors.New("browser.validate_transition snapshots are unavailable or out of order in the current run")
 	}
 	action, actionIndex, ok := findBrowserActionBetween(calls, runID, before.Index, after.Index, beforeID, elementRef)
 	if !ok || !before.Refs[elementRef] {
-		return Result{}, errors.New("browser.validate_transition could not bind one action to the before snapshot")
+		return core.Result{}, errors.New("browser.validate_transition could not bind one action to the before snapshot")
 	}
 	if action.Tool == "browser.type" || action.Tool == "browser.select" {
 		return validateBrowserFillTransition(calls, runID, before, after, action, elementRef)
 	}
 	click, clickIndex := action, actionIndex
 	if after.PreviousSnapshotID != "" && after.PreviousSnapshotID != beforeID {
-		return Result{}, errors.New("browser.validate_transition after snapshot does not follow the bound click snapshot")
+		return core.Result{}, errors.New("browser.validate_transition after snapshot does not follow the bound click snapshot")
 	}
 	if clicked := browserClickOutputRef(click); clicked != "" && clicked != elementRef {
-		return Result{}, errors.New("browser.validate_transition click result does not match the selected snapshot element")
+		return core.Result{}, errors.New("browser.validate_transition click result does not match the selected snapshot element")
 	}
 	if before.Generation == 0 || after.Generation == 0 || before.Generation != after.Generation {
-		return Result{}, errors.New("browser.validate_transition snapshots do not share the current session generation")
+		return core.Result{}, errors.New("browser.validate_transition snapshots do not share the current session generation")
 	}
 	stateChanged := before.ContentDigest != "" && after.ContentDigest != "" && before.ContentDigest != after.ContentDigest
 	if !stateChanged || priorValidatedBrowserState(calls, runID, clickIndex, after.ContentDigest) {
-		return Result{}, errors.New("browser.validate_transition detected no new page state")
+		return core.Result{}, errors.New("browser.validate_transition detected no new page state")
 	}
-	return Result{Output: map[string]any{
+	return core.Result{Output: map[string]any{
 		"schema_version":     2,
 		"status":             "validated",
 		"code":               "ok",
@@ -122,32 +123,32 @@ func (h *ToolHub) validateBrowserTransition(ctx context.Context, args map[string
 	}}, nil
 }
 
-func (h *ToolHub) assessBrowserGoal(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) assessBrowserGoal(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
 	snapshotID := strings.TrimSpace(browserAutomationStringValue(args["snapshot_id"]))
 	verdict := strings.ToLower(strings.TrimSpace(browserAutomationStringValue(args["verdict"])))
 	evidenceRefs := browserInteractionStringSlice(args["evidence_refs"])
 	if verdict != "satisfied" && verdict != "success" && verdict != "succeeded" && verdict != "progress" && verdict != "failure" {
-		return Result{}, errors.New("browser.assess_goal verdict is unsupported")
+		return core.Result{}, errors.New("browser.assess_goal verdict is unsupported")
 	}
 	if len(evidenceRefs) == 0 {
-		return Result{}, errors.New("browser.assess_goal requires current after-snapshot evidence citations")
+		return core.Result{}, errors.New("browser.assess_goal requires current after-snapshot evidence citations")
 	}
-	calls, err := h.store.ListToolCalls(ctx, sessionID)
+	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
 	if err != nil {
-		return Result{}, errors.New("browser goal evidence is unavailable")
+		return core.Result{}, errors.New("browser goal evidence is unavailable")
 	}
 	snapshot, ok := findBrowserSnapshotRecord(calls, runID, snapshotID)
 	if !ok {
-		return Result{}, errors.New("browser.assess_goal snapshot is unavailable in the current run")
+		return core.Result{}, errors.New("browser.assess_goal snapshot is unavailable in the current run")
 	}
 	for _, ref := range evidenceRefs {
 		if !snapshot.Refs[ref] {
-			return Result{}, fmt.Errorf("browser.assess_goal evidence ref %q is foreign to the current snapshot", ref)
+			return core.Result{}, fmt.Errorf("browser.assess_goal evidence ref %q is foreign to the current snapshot", ref)
 		}
 	}
 	merged := false
-	if run, found, err := h.store.GetRun(ctx, runID); err != nil {
-		return Result{}, errors.New("browser interaction workflow state is unavailable")
+	if run, found, err := h.Repository().GetRun(ctx, runID); err != nil {
+		return core.Result{}, errors.New("browser interaction workflow state is unavailable")
 	} else if found && run.Workflow != nil {
 		merged = browserInteractionMergedRun(run)
 	}
@@ -175,7 +176,7 @@ func (h *ToolHub) assessBrowserGoal(ctx context.Context, args map[string]any, se
 	} else if verdict == "progress" && actionCount == 0 && actionOnlyEvidence {
 		code = "action_required"
 	}
-	return Result{Output: map[string]any{
+	return core.Result{Output: map[string]any{
 		"schema_version":     2,
 		"status":             status,
 		"code":               code,
@@ -382,15 +383,15 @@ func findBrowserActionBetween(calls []app.ToolCall, runID string, beforeIndex, a
 // are omitted from the rendered-content digest, so the proof is the snapshot
 // lineage (same session, the after snapshot follows the bound one, a newer
 // page generation) plus the same control showing the requested value.
-func validateBrowserFillTransition(calls []app.ToolCall, runID string, before, after browserSnapshotRecord, action app.ToolCall, elementRef string) (Result, error) {
+func validateBrowserFillTransition(calls []app.ToolCall, runID string, before, after browserSnapshotRecord, action app.ToolCall, elementRef string) (core.Result, error) {
 	if before.Generation == 0 || before.Generation != after.Generation {
-		return Result{}, errors.New("browser.validate_transition snapshots do not share the current session generation")
+		return core.Result{}, errors.New("browser.validate_transition snapshots do not share the current session generation")
 	}
 	if after.PreviousSnapshotID != before.SnapshotID {
-		return Result{}, errors.New("browser.validate_transition after snapshot does not follow the filled snapshot")
+		return core.Result{}, errors.New("browser.validate_transition after snapshot does not follow the filled snapshot")
 	}
 	if before.PageGeneration == 0 || after.PageGeneration <= before.PageGeneration {
-		return Result{}, errors.New("browser.validate_transition fill did not advance the page generation")
+		return core.Result{}, errors.New("browser.validate_transition fill did not advance the page generation")
 	}
 	valueKey := "text"
 	if action.Tool == "browser.select" {
@@ -410,9 +411,9 @@ func validateBrowserFillTransition(calls []app.ToolCall, runID string, before, a
 		}
 	}
 	if !confirmed {
-		return Result{}, errors.New("browser.validate_transition fresh snapshot does not show the requested value")
+		return core.Result{}, errors.New("browser.validate_transition fresh snapshot does not show the requested value")
 	}
-	return Result{Output: map[string]any{
+	return core.Result{Output: map[string]any{
 		"schema_version":     2,
 		"status":             "validated",
 		"code":               "ok",

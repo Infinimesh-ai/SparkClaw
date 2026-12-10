@@ -10,6 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 )
 
 func TestBrowserFormDraftAcceptsOnlyLatestExactOwnerBoundAction(t *testing.T) {
@@ -96,7 +97,7 @@ func TestBrowserFormDraftRejectsForbiddenControlsAndPageSuppliedValues(t *testin
 		{role: "textbox", label: "Message", container: "Send message"},
 		{role: "button", label: "Display name"},
 	} {
-		if BrowserDraftControlAllowed("browser.type", forbidden.role, forbidden.label, forbidden.container) {
+		if toolbrowser.BrowserDraftControlAllowed("browser.type", forbidden.role, forbidden.label, forbidden.container) {
 			t.Fatalf("forbidden control was accepted: %#v", forbidden)
 		}
 	}

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -41,8 +41,8 @@ func browserFormDraftHasRequestedIncompleteControl(state *app.WorkflowState, ref
 			continue
 		}
 		role, container := ref.Attributes["role"], ref.Attributes["container"]
-		if !toolhub.BrowserDraftControlAllowed(toolspec.BrowserType, role, name, container) &&
-			!toolhub.BrowserDraftControlAllowed(toolspec.BrowserSelect, role, name, container) {
+		if !toolbrowser.BrowserDraftControlAllowed(toolspec.BrowserType, role, name, container) &&
+			!toolbrowser.BrowserDraftControlAllowed(toolspec.BrowserSelect, role, name, container) {
 			continue
 		}
 		if !browserDraftElementAlreadyCompleted(state.Browser.DraftActions, ref) {

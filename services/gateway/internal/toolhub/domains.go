@@ -5,7 +5,9 @@ import (
 	"fmt"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 )
@@ -15,6 +17,7 @@ import (
 // core and the domain packages never import toolhub.
 var domainRegistrars = []func(core.Registrar){
 	weather.Register,
+	browser.Register,
 }
 
 // domainTools are the tools the domain packages declared, in registration
@@ -94,6 +97,26 @@ func (h *ToolHub) LookupWeather(ctx context.Context, runID string, request infin
 		return infinimeshinfo.WeatherResponse{}, mapInfoCallError(call.ctx, err)
 	}
 	return response, nil
+}
+
+// BrowserAutomation is the managed browser adapter (core.Host).
+func (h *ToolHub) BrowserAutomation() browserautomation.Adapter {
+	return h.browser
+}
+
+// RecordAudit records one audit event (core.Host).
+func (h *ToolHub) RecordAudit(ctx context.Context, event app.AuditEvent) {
+	h.addAudit(ctx, event)
+}
+
+// RunNodeAdapter runs one embedded Node adapter script (core.Host).
+func (h *ToolHub) RunNodeAdapter(ctx context.Context, script string, request map[string]any) (map[string]any, error) {
+	return runNodeAdapter(ctx, script, request)
+}
+
+// InspectImage runs images.inspect (core.Host).
+func (h *ToolHub) InspectImage(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+	return h.imageInspect(ctx, args, sessionID, runID)
 }
 
 var _ core.Host = (*ToolHub)(nil)

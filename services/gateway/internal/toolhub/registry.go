@@ -78,12 +78,6 @@ func infoEnabled(cfg config.Config) bool {
 	return cfg.Tools.Web.Search.Enabled
 }
 
-func browserAutomationPassthrough() toolExecutor {
-	return func(h *ToolHub, ctx context.Context, name string, args map[string]any, sessionID, _ string) (Result, error) {
-		return h.browserAutomationTool(ctx, name, args, sessionID)
-	}
-}
-
 // mcdBacked binds a McDonald's tool to the selection backend it needs; its
 // authorization bit is the toolspec Grant.
 func mcdBacked(registration toolRegistration) toolRegistration {
@@ -97,23 +91,6 @@ func workflowRegistration(base toolRegistration, capability string, qualifiers m
 		Summary: summary, WhenToUse: whenToUse, WhenNotToUse: whenNotToUse, Effects: effects,
 	}
 	return base
-}
-
-func browserAutomationRegistration(capability string, summary string, riskEffect app.ToolEffect) toolRegistration {
-	return workflowRegistration(
-		toolRegistration{enabled: browserAutomationEnabled, run: browserAutomationPassthrough()},
-		capability, nil,
-		summary, "Use only inside a registered managed-browser Workflow.", "Do not use for public discovery or local document work.", riskEffect,
-	)
-}
-
-func browserInteractionClickRegistration() toolRegistration {
-	return workflowRegistration(
-		toolRegistration{enabled: browserAutomationEnabled, run: ctxArgsSessionRun((*ToolHub).clickBrowserInteraction)},
-		app.ToolCapabilityBrowserClick, nil,
-		"Click a referenced page control.", "Use only inside browser.interaction after a current structured snapshot.",
-		"Do not use for unsafe consequential controls or outside a registered managed-browser Workflow.", app.ToolEffectExternalInteract,
-	)
 }
 
 func emailSendRegistration() toolRegistration {
@@ -143,12 +120,6 @@ func documentDeletionRegistration(run toolExecutor, summary string) toolRegistra
 	return registration
 }
 
-func browserScreenshotRegistration() toolRegistration {
-	registration := browserAutomationRegistration("browser.legacy", "Capture a browser screenshot.", app.ToolEffectExternalRead)
-	registration.directory.OutputKinds = []app.OutputKind{app.OutputKindImage}
-	return registration
-}
-
 func scheduleListRegistration() toolRegistration {
 	registration := workflowRegistration(
 		toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionContext((*ToolHub).remindersList)},
@@ -162,43 +133,6 @@ func scheduleListRegistration() toolRegistration {
 		{Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationEdit), "stage": "discover"}},
 		{Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationDelete), "stage": "discover"}},
 	}
-	return registration
-}
-
-func browserReadRegistration() toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{run: ctxArgsSessionRun((*ToolHub).browserRead)}, app.ToolCapabilityBrowserPageRead,
-		map[string]string{app.CapabilityQualifierOperation: app.CapabilityOperationRead},
-		"Read the already opened managed browser page and extract bounded source-page evidence.",
-		"Use in browser.page_read after browser.status and browser.open have completed.",
-		"Do not use for public discovery or local document work.", app.ToolEffectExternalRead,
-	)
-	registration.capabilities = append(registration.capabilities,
-		app.CapabilityDescriptor{Name: "web.page.read", Qualifiers: map[string]string{app.CapabilityQualifierOperation: app.CapabilityOperationRead}},
-		app.CapabilityDescriptor{Name: "browser.legacy"},
-	)
-	return registration
-}
-
-func browserPublicTargetRegistration() toolRegistration {
-	return workflowRegistration(
-		toolRegistration{enabled: func(cfg config.Config) bool { return browserAutomationEnabled(cfg) && infoEnabled(cfg) }, run: ctxArgsSessionRun((*ToolHub).identifyPublicBrowserTarget)},
-		app.ToolCapabilityBrowserPublicTarget, nil,
-		"Bind the first Info-ranked structured URL that passes public HTTPS safety validation.",
-		"Use only after a registered browser target misses and web.search has completed in the active browser Workflow.",
-		"Do not parse answer prose, rescore results, write the destination registry, or accept a model-authored URL.", app.ToolEffectLocalCompute,
-	)
-}
-
-func browserVisualRegistration() toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{enabled: browserAutomationEnabled, run: ctxArgsSessionRun((*ToolHub).inspectBrowserVisual)},
-		app.ToolCapabilityBrowserVisualInspect, nil,
-		"Inspect one generation-bound browser screenshot with the Fast image lane.",
-		"Use only in the optional visual stage of an active managed-browser Workflow with a frozen typed reason.",
-		"Do not return coordinates or executable element refs, and do not use outside a fresh structured snapshot.", app.ToolEffectExternalRead,
-	)
-	registration.directory.OutputKinds = []app.OutputKind{app.OutputKindImage}
 	return registration
 }
 
@@ -262,48 +196,11 @@ var toolRegistry = func() map[string]toolRegistration {
 		toolspec.EmailRead:               emailReadRegistration(),
 		toolspec.EmailList:               emailListRegistration(),
 		"ai_chat.export":                 aiChatRegistration(),
-		"browser.read":                   browserReadRegistration(),
-		"browser.identify_public_target": browserPublicTargetRegistration(),
-		"browser.visual_inspect":         browserVisualRegistration(),
 		"web.search": workflowRegistration(toolRegistration{enabled: infoEnabled, run: ctxArgsSessionRun((*ToolHub).webSearchTool)}, app.ToolCapabilityWebDiscovery,
 			map[string]string{app.CapabilityQualifierProvider: app.CapabilityProviderInfo},
 			"Discover public web sources when the target URL is unknown.",
 			"Use for public search, freshness checks, and source discovery.",
 			"Do not use when a specific URL is already known or for source-page verification.", app.ToolEffectExternalRead),
-		"browser.status": workflowRegistration(toolRegistration{enabled: browserAutomationEnabled, run: func(h *ToolHub, ctx context.Context, _ string, args map[string]any, sessionID, _ string) (Result, error) {
-			return h.browserAutomationHealth(ctx, args, sessionID)
-		}}, app.ToolCapabilityBrowserHealth, nil, "Check browser automation availability.", "Use before interaction when provider health is unknown.", "Do not use for public search.", app.ToolEffectExternalRead),
-		"browser.list_tabs":  browserAutomationRegistration(app.ToolCapabilityBrowserListTabs, "List tabs in the managed browser session.", app.ToolEffectExternalRead),
-		"browser.open":       browserAutomationRegistration(app.ToolCapabilityBrowserOpen, "Open a URL in a managed browser tab.", app.ToolEffectExternalRead),
-		"browser.focus":      browserAutomationRegistration(app.ToolCapabilityBrowserFocus, "Focus a managed browser tab.", app.ToolEffectExternalRead),
-		"browser.close":      browserAutomationRegistration(app.ToolCapabilityBrowserClose, "Close a managed browser tab opened by the active Workflow.", app.ToolEffectExternalInteract),
-		"browser.navigate":   browserAutomationRegistration(app.ToolCapabilityBrowserNavigate, "Navigate a managed browser tab.", app.ToolEffectExternalRead),
-		"browser.snapshot":   browserAutomationRegistration(app.ToolCapabilityBrowserSnapshot, "Capture structured browser page state.", app.ToolEffectExternalRead),
-		"browser.screenshot": browserScreenshotRegistration(),
-		"browser.wait":       browserAutomationRegistration(app.ToolCapabilityBrowserWait, "Wait for observable browser state.", app.ToolEffectExternalRead),
-		"browser.click":      browserInteractionClickRegistration(),
-		"browser.validate_transition": workflowRegistration(
-			toolRegistration{enabled: browserAutomationEnabled, run: ctxArgsSessionRun((*ToolHub).validateBrowserTransition)},
-			app.ToolCapabilityBrowserTransitionValidate, nil,
-			"Validate one ordered browser state transition.",
-			"Use as the Runtime-owned deterministic stage after every browser action and fresh snapshot.",
-			"Do not decide semantic goal satisfaction.", app.ToolEffectLocalCompute),
-		"browser.assess_goal": workflowRegistration(
-			toolRegistration{enabled: browserAutomationEnabled, run: ctxArgsSessionRun((*ToolHub).assessBrowserGoal)},
-			app.ToolCapabilityBrowserGoalAssess, nil,
-			"Assess a frozen browser interaction goal from current cited snapshot evidence.",
-			"Use only after target validation in browser.interaction.",
-			"Do not execute actions or cite an earlier snapshot.", app.ToolEffectLocalCompute),
-		"browser.type": workflowRegistration(
-			toolRegistration{enabled: browserAutomationEnabled, run: ctxArgsSessionRun((*ToolHub).typeBrowserFormDraft)},
-			app.ToolCapabilityBrowserFormType, nil,
-			"Fill one ordinary form field.", "Use only in browser.interaction with a current bound snapshot and an exact owner value.",
-			"Do not enter credentials, codes, or payment data.", app.ToolEffectExternalInteract),
-		"browser.select": workflowRegistration(
-			toolRegistration{enabled: browserAutomationEnabled, run: ctxArgsSessionRun((*ToolHub).selectBrowserFormDraft)},
-			app.ToolCapabilityBrowserFormSelect, nil,
-			"Select one ordinary form option.", "Use only in browser.interaction with a current bound snapshot and an exact owner value.",
-			"Do not select payment, credential, or consequential controls.", app.ToolEffectExternalInteract),
 		"reminders.create": workflowRegistration(toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionRunContext((*ToolHub).remindersCreate)}, app.ToolCapabilityScheduleManage,
 			map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationCreate)},
 			"Create a scheduled task in the existing Schedule Registry.", "Use only for schedule.manage create operations.", "Do not use to list, update, or cancel schedules.", app.ToolEffectLocalWrite),

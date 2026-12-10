@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -10,27 +10,28 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 const browserVisualSummaryMaxRunes = 4000
 
-func (h *ToolHub) inspectBrowserVisual(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
-	run, ok, err := h.store.GetRun(ctx, runID)
+func (h hub) inspectBrowserVisual(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
+	run, ok, err := h.Repository().GetRun(ctx, runID)
 	if err != nil {
-		return Result{}, visualStaleError("browser visual workflow state is unavailable")
+		return core.Result{}, visualStaleError("browser visual workflow state is unavailable")
 	}
 	if !ok || run.SessionID != sessionID || run.Workflow == nil || !browserVisualWorkflowAllowed(run.Workflow.Plan.ProfileID) ||
 		strings.TrimSpace(run.Workflow.Route.Facts["browser_visual_reason"]) != "owner_requested" {
-		return Result{}, visualStaleError("browser visual inspection is not enabled by the active Workflow route")
+		return core.Result{}, visualStaleError("browser visual inspection is not enabled by the active Workflow route")
 	}
 	reason := strings.TrimSpace(browserAutomationStringValue(args["reason"]))
 	if reason != "owner_requested" {
-		return Result{}, visualStaleError("browser visual inspection requires a frozen typed reason")
+		return core.Result{}, visualStaleError("browser visual inspection requires a frozen typed reason")
 	}
 
-	calls, err := h.store.ListToolCalls(ctx, sessionID)
+	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
 	if err != nil {
-		return Result{}, visualStaleError("browser visual evidence is unavailable")
+		return core.Result{}, visualStaleError("browser visual evidence is unavailable")
 	}
 	snapshotID := strings.TrimSpace(browserAutomationStringValue(args["snapshot_id"]))
 	pageID := strings.TrimSpace(browserAutomationStringValue(args["page_id"]))
@@ -41,21 +42,21 @@ func (h *ToolHub) inspectBrowserVisual(ctx context.Context, args map[string]any,
 		uint64(intLikeBrowserValue(args["session_generation"])) != snapshot.Generation ||
 		uint64(intLikeBrowserValue(args["page_generation"])) != snapshot.PageGeneration ||
 		strings.TrimSpace(browserAutomationStringValue(args["snapshot_digest"])) != snapshot.Digest {
-		return Result{}, visualStaleError("browser visual inspection is not bound to the latest page snapshot generation")
+		return core.Result{}, visualStaleError("browser visual inspection is not bound to the latest page snapshot generation")
 	}
 
 	callArgs := browserVisualAutomationArgs(args, snapshot)
 	screenshot, err := h.browserAutomationTool(ctx, "browser.screenshot", callArgs, sessionID)
 	if err != nil {
-		return Result{}, visualStaleError(err.Error())
+		return core.Result{}, visualStaleError(err.Error())
 	}
 	screenshotPath := browserVisualScreenshotPath(screenshot.Output)
 	if screenshotPath == "" {
-		return Result{}, errors.New("browser visual inspection did not persist a screenshot")
+		return core.Result{}, errors.New("browser visual inspection did not persist a screenshot")
 	}
 	raw, err := os.ReadFile(screenshotPath)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	screenshotSum := sha256.Sum256(raw)
 	screenshotDigest := hex.EncodeToString(screenshotSum[:])
@@ -64,9 +65,9 @@ func (h *ToolHub) inspectBrowserVisual(ctx context.Context, args map[string]any,
 	if question == "" {
 		question = "请描述当前网页的视觉状态，并指出与用户请求直接相关的可见证据。不要输出点击坐标或可执行元素引用。"
 	}
-	inspection, err := h.imageInspect(ctx, map[string]any{"path": screenshotPath, "question": question}, sessionID, runID)
+	inspection, err := h.InspectImage(ctx, map[string]any{"path": screenshotPath, "question": question}, sessionID, runID)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	inspectionOutput, _ := browserInteractionMap(inspection.Output)
 
@@ -77,7 +78,7 @@ func (h *ToolHub) inspectBrowserVisual(ctx context.Context, args map[string]any,
 		"browser_profile_id": callArgs["browser_profile_id"],
 	}, sessionID)
 	if err != nil {
-		return Result{}, visualStaleError(err.Error())
+		return core.Result{}, visualStaleError(err.Error())
 	}
 	freshSnapshot, ok := browserSnapshotMap(fresh.Output)
 	if !ok || strings.TrimSpace(browserAutomationStringValue(freshSnapshot["page_id"])) != snapshot.PageID ||
@@ -85,11 +86,11 @@ func (h *ToolHub) inspectBrowserVisual(ctx context.Context, args map[string]any,
 		uint64(intLikeBrowserValue(freshSnapshot["page_generation"])) != snapshot.PageGeneration ||
 		strings.TrimSpace(browserAutomationStringValue(freshSnapshot["digest"])) != snapshot.Digest ||
 		normalizePublicTargetURL(browserAutomationStringValue(freshSnapshot["url"])) != normalizePublicTargetURL(snapshot.URL) {
-		return Result{}, visualStaleError("browser page identity changed during visual inference")
+		return core.Result{}, visualStaleError("browser page identity changed during visual inference")
 	}
 
 	createdAt := time.Now().UTC()
-	return Result{Output: map[string]any{
+	return core.Result{Output: map[string]any{
 		"status": "completed", "evidence_id": app.NewID("browser_visual"), "reason": reason,
 		"session_generation": snapshot.Generation, "page_generation": snapshot.PageGeneration,
 		"page_id": snapshot.PageID, "snapshot_id": snapshot.SnapshotID, "snapshot_digest": snapshot.Digest,

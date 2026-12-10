@@ -10,7 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	toolweather "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
@@ -684,7 +684,7 @@ func adaptBrowserSnapshotOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 		}
 		optionCount := browserControlOptionCount(control)
 		attributes["option_count"] = strconv.Itoa(optionCount)
-		attributes["accepts"] = strings.Join(toolhub.BrowserControlAccepts(attributes["role"], optionCount), ",")
+		attributes["accepts"] = strings.Join(toolbrowser.BrowserControlAccepts(attributes["role"], optionCount), ",")
 		attributes = browserOutcomeIdentityAttributes(snapshot, attributes)
 		outcome.Refs = append(outcome.Refs, app.ResourceRef{Kind: "browser_element", Ref: ref, Provenance: call.ID, Attributes: attributes})
 	}

@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -11,16 +11,17 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
-func (h *ToolHub) browserAutomationHealth(ctx context.Context, args map[string]any, sessionID string) (Result, error) {
+func (h hub) browserAutomationHealth(ctx context.Context, args map[string]any, sessionID string) (core.Result, error) {
 	callArgs, metadata, err := h.browserAutomationCallArgs(ctx, "browser.status", args, sessionID)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
-	result, err := h.browser.Health(ctx, callArgs)
+	result, err := h.BrowserAutomation().Health(ctx, callArgs)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	if strings.TrimSpace(result.BrowserMode) == "" {
 		result.BrowserMode = metadata.BrowserMode
@@ -30,17 +31,17 @@ func (h *ToolHub) browserAutomationHealth(ctx context.Context, args map[string]a
 	}
 	result.Pages = nonNilBrowserPages(result.Pages)
 	result.SurfaceVisible = result.SurfaceVisible || metadata.SurfaceVisible
-	return Result{Output: result}, nil
+	return core.Result{Output: result}, nil
 }
 
-func (h *ToolHub) browserAutomationTool(ctx context.Context, name string, args map[string]any, sessionID string) (Result, error) {
+func (h hub) browserAutomationTool(ctx context.Context, name string, args map[string]any, sessionID string) (core.Result, error) {
 	callArgs, metadata, err := h.browserAutomationCallArgs(ctx, name, args, sessionID)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
-	result, err := h.browser.Call(ctx, name, callArgs)
+	result, err := h.BrowserAutomation().Call(ctx, name, callArgs)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	if strings.TrimSpace(result.BrowserMode) == "" {
 		result.BrowserMode = metadata.BrowserMode
@@ -53,15 +54,15 @@ func (h *ToolHub) browserAutomationTool(ctx context.Context, name string, args m
 	if name == "browser.screenshot" {
 		h.attachBrowserScreenshot(ctx, &result)
 	}
-	return Result{Output: result}, nil
+	return core.Result{Output: result}, nil
 }
 
-func (h *ToolHub) browserAutomationCallArgs(ctx context.Context, name string, args map[string]any, sessionID string) (map[string]any, browserModeMetadata, error) {
+func (h hub) browserAutomationCallArgs(ctx context.Context, name string, args map[string]any, sessionID string) (map[string]any, browserModeMetadata, error) {
 	callArgs, metadata := browserAutomationArgsWithMode(name, args)
 	if strings.TrimSpace(stringArg(callArgs, "owner_id", "")) == "" {
 		ownerID := ""
-		if h.store != nil && strings.TrimSpace(sessionID) != "" {
-			session, ok, err := h.store.GetSession(ctx, sessionID)
+		if h.Repository() != nil && strings.TrimSpace(sessionID) != "" {
+			session, ok, err := h.Repository().GetSession(ctx, sessionID)
 			if err != nil {
 				return nil, browserModeMetadata{}, fmt.Errorf("resolve browser automation session owner: %w", err)
 			}
@@ -72,7 +73,7 @@ func (h *ToolHub) browserAutomationCallArgs(ctx context.Context, name string, ar
 		callArgs["owner_id"] = firstNonEmptyString(ownerID, app.DefaultOwnerID)
 	}
 	if strings.TrimSpace(stringArg(callArgs, "browser_profile_id", "")) == "" {
-		callArgs["browser_profile_id"] = firstNonEmptyString(strings.TrimSpace(h.cfg.Tools.BrowserAutomation.Profile), "default")
+		callArgs["browser_profile_id"] = firstNonEmptyString(strings.TrimSpace(h.Config().Tools.BrowserAutomation.Profile), "default")
 	}
 	return callArgs, metadata, nil
 }
@@ -102,7 +103,7 @@ func browserAutomationArgsWithMode(name string, args map[string]any) (map[string
 	return out, metadata
 }
 
-func (h *ToolHub) attachBrowserScreenshot(ctx context.Context, result *browserautomation.Result) {
+func (h hub) attachBrowserScreenshot(ctx context.Context, result *browserautomation.Result) {
 	if result == nil {
 		return
 	}
@@ -110,7 +111,7 @@ func (h *ToolHub) attachBrowserScreenshot(ctx context.Context, result *browserau
 	if !ok || len(raw) == 0 {
 		return
 	}
-	root := strings.TrimSpace(h.cfg.Workspaces.DefaultRoot)
+	root := strings.TrimSpace(h.Config().Workspaces.DefaultRoot)
 	if root == "" {
 		root = "."
 	}

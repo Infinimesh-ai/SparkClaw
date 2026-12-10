@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -17,6 +17,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 const browserReadUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
@@ -25,19 +26,19 @@ const browserReadUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36
 // context supplies the caller's bound, the client timeout is the hard cap.
 var browserReadDirectClient = &http.Client{Timeout: 8 * time.Second}
 
-func (h *ToolHub) browserRead(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) browserRead(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
 	parsed, maxBytes, err := parseBrowserReadArgs(ctx, h, args)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	metadata := browserModeMetadataFromArgs(args, "autonomous")
 	authState, err := h.prepareBrowserAuth(ctx, parsed, args, metadata, sessionID, runID)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	requireBrowserSession := boolArg(args, "require_browser_session", false)
 	if requireBrowserSession && !h.shouldUseBrowserSessionRead() {
-		return Result{}, &app.CodedToolError{Code: app.ToolErrorBrowserSessionRequired, Err: errors.New("browser.read requires an available managed browser session")}
+		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorBrowserSessionRequired, Err: errors.New("browser.read requires an available managed browser session")}
 	}
 	if h.shouldUseBrowserSessionReadForMode(args, metadata) {
 		result, err := h.browserReadViaSession(ctx, parsed, args, maxBytes, metadata, sessionID, runID)
@@ -47,16 +48,16 @@ func (h *ToolHub) browserRead(ctx context.Context, args map[string]any, sessionI
 		}
 		if requireBrowserSession {
 			if app.ToolErrorCodeFrom(err) != "" {
-				return Result{}, fmt.Errorf("managed browser session read failed: %w", err)
+				return core.Result{}, fmt.Errorf("managed browser session read failed: %w", err)
 			}
-			return Result{}, &app.CodedToolError{Code: app.ToolErrorBrowserSessionRequired, Err: fmt.Errorf("managed browser session read failed: %w", err)}
+			return core.Result{}, &app.CodedToolError{Code: app.ToolErrorBrowserSessionRequired, Err: fmt.Errorf("managed browser session read failed: %w", err)}
 		}
 		fallback, fallbackErr := h.browserReadDirect(ctx, parsed, maxBytes, metadata, sessionID, runID, "direct_http_fallback", err)
 		if fallbackErr == nil {
 			h.finalizeBrowserAuth(ctx, fallback.Output, authState, args, metadata, sessionID, runID)
 			return fallback, nil
 		}
-		return Result{}, fmt.Errorf("browser session read failed: %v; direct fallback failed: %w", err, fallbackErr)
+		return core.Result{}, fmt.Errorf("browser session read failed: %v; direct fallback failed: %w", err, fallbackErr)
 	}
 	result, err := h.browserReadDirect(ctx, parsed, maxBytes, metadata, sessionID, runID, "direct_http", nil)
 	if err == nil {
@@ -65,7 +66,7 @@ func (h *ToolHub) browserRead(ctx context.Context, args map[string]any, sessionI
 	return result, err
 }
 
-func parseBrowserReadArgs(ctx context.Context, h *ToolHub, args map[string]any) (*url.URL, int, error) {
+func parseBrowserReadArgs(ctx context.Context, h hub, args map[string]any) (*url.URL, int, error) {
 	rawURL := stringArg(args, "url", "")
 	if rawURL == "" {
 		return nil, 0, errors.New("url cannot be empty")
@@ -94,11 +95,11 @@ func parseBrowserReadArgs(ctx context.Context, h *ToolHub, args map[string]any) 
 	return parsed, maxBytes, nil
 }
 
-func (h *ToolHub) shouldUseBrowserSessionRead() bool {
-	return h.browser != nil && h.cfg.Tools.BrowserAutomation.Enabled
+func (h hub) shouldUseBrowserSessionRead() bool {
+	return h.BrowserAutomation() != nil && h.Config().Tools.BrowserAutomation.Enabled
 }
 
-func (h *ToolHub) shouldUseBrowserSessionReadForMode(args map[string]any, metadata browserModeMetadata) bool {
+func (h hub) shouldUseBrowserSessionReadForMode(args map[string]any, metadata browserModeMetadata) bool {
 	if !h.shouldUseBrowserSessionRead() {
 		return false
 	}
@@ -155,7 +156,7 @@ func browserModeMetadataFromArgs(args map[string]any, fallbackMode string) brows
 	}
 }
 
-func (h *ToolHub) prepareBrowserAuth(ctx context.Context, parsed *url.URL, args map[string]any, metadata browserModeMetadata, sessionID, runID string) (*browserAuthRunState, error) {
+func (h hub) prepareBrowserAuth(ctx context.Context, parsed *url.URL, args map[string]any, metadata browserModeMetadata, sessionID, runID string) (*browserAuthRunState, error) {
 	state, err := h.newBrowserAuthRunState(ctx, parsed, args, sessionID)
 	if err != nil {
 		return nil, err
@@ -165,10 +166,10 @@ func (h *ToolHub) prepareBrowserAuth(ctx context.Context, parsed *url.URL, args 
 	return state, nil
 }
 
-func (h *ToolHub) newBrowserAuthRunState(ctx context.Context, parsed *url.URL, args map[string]any, sessionID string) (*browserAuthRunState, error) {
+func (h hub) newBrowserAuthRunState(ctx context.Context, parsed *url.URL, args map[string]any, sessionID string) (*browserAuthRunState, error) {
 	ownerID := strings.TrimSpace(stringArg(args, "owner_id", ""))
-	if ownerID == "" && h.store != nil && strings.TrimSpace(sessionID) != "" {
-		session, ok, err := h.store.GetSession(ctx, sessionID)
+	if ownerID == "" && h.Repository() != nil && strings.TrimSpace(sessionID) != "" {
+		session, ok, err := h.Repository().GetSession(ctx, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("resolve browser session owner: %w", err)
 		}
@@ -181,7 +182,7 @@ func (h *ToolHub) newBrowserAuthRunState(ctx context.Context, parsed *url.URL, a
 	}
 	profileID := strings.TrimSpace(stringArg(args, "browser_profile_id", ""))
 	if profileID == "" {
-		profileID = strings.TrimSpace(h.cfg.Tools.BrowserAutomation.Profile)
+		profileID = strings.TrimSpace(h.Config().Tools.BrowserAutomation.Profile)
 	}
 	if profileID == "" {
 		profileID = "default"
@@ -208,7 +209,7 @@ func browserAuthOrigin(parsed *url.URL) string {
 	return strings.ToLower(parsed.Scheme) + "://" + host
 }
 
-func (h *ToolHub) finalizeBrowserAuth(ctx context.Context, output any, state *browserAuthRunState, args map[string]any, metadata browserModeMetadata, sessionID, runID string) {
+func (h hub) finalizeBrowserAuth(ctx context.Context, output any, state *browserAuthRunState, args map[string]any, metadata browserModeMetadata, sessionID, runID string) {
 	out, ok := output.(map[string]any)
 	if !ok || state == nil {
 		return
@@ -248,7 +249,7 @@ func (h *ToolHub) finalizeBrowserAuth(ctx context.Context, output any, state *br
 	}
 }
 
-func (h *ToolHub) applyBrowserAuthOutputBase(out map[string]any, state *browserAuthRunState) {
+func (h hub) applyBrowserAuthOutputBase(out map[string]any, state *browserAuthRunState) {
 	out["owner_id"] = state.OwnerID
 	out["browser_profile_id"] = state.BrowserProfileID
 	out["auth_site_origin"] = state.SiteOrigin
@@ -259,7 +260,7 @@ func (h *ToolHub) applyBrowserAuthOutputBase(out map[string]any, state *browserA
 	}
 }
 
-func (h *ToolHub) finalizeBrowserAuthChallenge(ctx context.Context, out map[string]any, state *browserAuthRunState, args map[string]any, metadata browserModeMetadata, sessionID, runID string) {
+func (h hub) finalizeBrowserAuthChallenge(ctx context.Context, out map[string]any, state *browserAuthRunState, args map[string]any, metadata browserModeMetadata, sessionID, runID string) {
 	out["auth_challenge_kind"] = "login_or_verification"
 	out["login_handoff_required"] = true
 	h.addBrowserAuthAudit(ctx, "browser_auth.challenge_detected", sessionID, runID, metadata, state, nil)
@@ -273,8 +274,8 @@ func (h *ToolHub) finalizeBrowserAuthChallenge(ctx context.Context, out map[stri
 	h.openBrowserLoginHandoff(ctx, out, state, args, metadata, sessionID, runID)
 }
 
-func (h *ToolHub) openBrowserLoginHandoff(ctx context.Context, out map[string]any, state *browserAuthRunState, args map[string]any, metadata browserModeMetadata, sessionID, runID string) {
-	if h.browser == nil || !h.cfg.Tools.BrowserAutomation.Enabled {
+func (h hub) openBrowserLoginHandoff(ctx context.Context, out map[string]any, state *browserAuthRunState, args map[string]any, metadata browserModeMetadata, sessionID, runID string) {
+	if h.BrowserAutomation() == nil || !h.Config().Tools.BrowserAutomation.Enabled {
 		state.HandoffError = "browser automation adapter unavailable"
 		out["login_handoff_error"] = state.HandoffError
 		return
@@ -288,10 +289,10 @@ func (h *ToolHub) openBrowserLoginHandoff(ctx context.Context, out map[string]an
 		"owner_id":           state.OwnerID,
 		"browser_profile_id": state.BrowserProfileID,
 	}
-	if timeoutMS := intArg(args, "timeout_ms", h.cfg.Adapters.BrowserAutomation.TimeoutMS); timeoutMS > 0 {
+	if timeoutMS := intArg(args, "timeout_ms", h.Config().Adapters.BrowserAutomation.TimeoutMS); timeoutMS > 0 {
 		handoffArgs["timeout_ms"] = timeoutMS
 	}
-	result, err := h.browser.Call(ctx, "browser.open", handoffArgs)
+	result, err := h.BrowserAutomation().Call(ctx, "browser.open", handoffArgs)
 	if err != nil {
 		state.HandoffError = compactBrowserExtractionError(err.Error())
 		out["login_handoff_error"] = state.HandoffError
@@ -305,8 +306,8 @@ func (h *ToolHub) openBrowserLoginHandoff(ctx context.Context, out map[string]an
 	h.addBrowserAuthAudit(ctx, "browser_auth.handoff_started", sessionID, runID, metadata, state, nil)
 }
 
-func (h *ToolHub) addBrowserAuthAudit(ctx context.Context, typ, sessionID, runID string, metadata browserModeMetadata, state *browserAuthRunState, extra map[string]any) {
-	if h.store == nil || state == nil {
+func (h hub) addBrowserAuthAudit(ctx context.Context, typ, sessionID, runID string, metadata browserModeMetadata, state *browserAuthRunState, extra map[string]any) {
+	if h.Repository() == nil || state == nil {
 		return
 	}
 	fields := map[string]any{
@@ -322,7 +323,7 @@ func (h *ToolHub) addBrowserAuthAudit(ctx context.Context, typ, sessionID, runID
 	for key, value := range extra {
 		fields[key] = value
 	}
-	h.addAudit(ctx, app.AuditEvent{
+	h.RecordAudit(ctx, app.AuditEvent{
 		Type:      typ,
 		SessionID: sessionID,
 		RunID:     runID,
@@ -332,23 +333,23 @@ func (h *ToolHub) addBrowserAuthAudit(ctx context.Context, typ, sessionID, runID
 	})
 }
 
-func (h *ToolHub) browserReadDirect(ctx context.Context, parsed *url.URL, maxBytes int, metadata browserModeMetadata, sessionID, runID, readMode string, browserSessionErr error) (Result, error) {
+func (h hub) browserReadDirect(ctx context.Context, parsed *url.URL, maxBytes int, metadata browserModeMetadata, sessionID, runID, readMode string, browserSessionErr error) (core.Result, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	req.Header.Set("User-Agent", browserReadUserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
 	resp, err := browserReadDirectClient.Do(req)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	defer resp.Body.Close()
 	limited := io.LimitReader(resp.Body, int64(maxBytes)+1)
 	raw, err := io.ReadAll(limited)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	truncated := len(raw) > maxBytes
 	if truncated {
@@ -407,10 +408,10 @@ func (h *ToolHub) browserReadDirect(ctx context.Context, parsed *url.URL, maxByt
 	if snapshotErr != nil {
 		output["snapshot_error"] = snapshotErr.Error()
 	}
-	return Result{Output: output}, nil
+	return core.Result{Output: output}, nil
 }
 
-func (h *ToolHub) browserReadViaSession(ctx context.Context, parsed *url.URL, args map[string]any, maxBytes int, metadata browserModeMetadata, sessionID, runID string) (Result, error) {
+func (h hub) browserReadViaSession(ctx context.Context, parsed *url.URL, args map[string]any, maxBytes int, metadata browserModeMetadata, sessionID, runID string) (core.Result, error) {
 	readArgs := map[string]any{
 		"max_chars":       maxBytes,
 		"browser_mode":    metadata.BrowserMode,
@@ -425,12 +426,12 @@ func (h *ToolHub) browserReadViaSession(ctx context.Context, parsed *url.URL, ar
 			readArgs[key] = value
 		}
 	}
-	if timeoutMS := intArg(args, "timeout_ms", h.cfg.Adapters.BrowserAutomation.TimeoutMS); timeoutMS > 0 {
+	if timeoutMS := intArg(args, "timeout_ms", h.Config().Adapters.BrowserAutomation.TimeoutMS); timeoutMS > 0 {
 		readArgs["timeout_ms"] = timeoutMS
 	}
-	page, err := h.browser.ReadPage(ctx, parsed.String(), readArgs)
+	page, err := h.BrowserAutomation().ReadPage(ctx, parsed.String(), readArgs)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	raw, contentType := browserReadSource(page)
 	truncated := false
@@ -534,7 +535,7 @@ func (h *ToolHub) browserReadViaSession(ctx context.Context, parsed *url.URL, ar
 	if snapshotErr != nil {
 		output["snapshot_error"] = snapshotErr.Error()
 	}
-	return Result{Output: output}, nil
+	return core.Result{Output: output}, nil
 }
 
 func browserReadSource(page browserautomation.PageReadResult) ([]byte, string) {
@@ -689,7 +690,7 @@ func uniqueBrowserReadReasons(values []string) []string {
 	return out
 }
 
-func (h *ToolHub) extractBrowserText(ctx context.Context, raw, contentType, pageURL string) (string, string, map[string]any) {
+func (h hub) extractBrowserText(ctx context.Context, raw, contentType, pageURL string) (string, string, map[string]any) {
 	fallbackTitle, fallbackText := extractReadableText(raw, contentType)
 	if !strings.Contains(strings.ToLower(contentType), "html") {
 		return fallbackTitle, fallbackText, map[string]any{
@@ -710,7 +711,7 @@ func (h *ToolHub) extractBrowserText(ctx context.Context, raw, contentType, page
 			"readability_error":  compactBrowserExtractionError(err.Error()),
 		}
 	}
-	out, err := runNodeAdapter(ctx, browserReadabilityAdapterScript, map[string]any{
+	out, err := h.RunNodeAdapter(ctx, browserReadabilityAdapterScript, map[string]any{
 		"html":         raw,
 		"url":          pageURL,
 		"content_type": contentType,
@@ -768,13 +769,13 @@ func compactBrowserExtractionError(value string) string {
 	return string([]rune(value)[:240])
 }
 
-func (h *ToolHub) archiveBrowserSnapshot(ctx context.Context, parsed *url.URL, contentType string, raw []byte, sessionID, runID string) (*app.ArtifactObject, error) {
-	if h.artifacts == nil || len(raw) == 0 {
+func (h hub) archiveBrowserSnapshot(ctx context.Context, parsed *url.URL, contentType string, raw []byte, sessionID, runID string) (*app.ArtifactObject, error) {
+	if h.ArtifactStore() == nil || len(raw) == 0 {
 		return nil, nil
 	}
 	contentHash := shortBrowserSnapshotHash(raw)
 	key := "browser/snapshots/" + safeBrowserSnapshotName(parsed) + "-" + contentHash + ".raw"
-	object, err := h.artifacts.Put(ctx, key, defaultContentType(contentType), raw)
+	object, err := h.ArtifactStore().Put(ctx, key, defaultContentType(contentType), raw)
 	if err != nil {
 		return nil, err
 	}
@@ -792,7 +793,7 @@ func (h *ToolHub) archiveBrowserSnapshot(ctx context.Context, parsed *url.URL, c
 		Bytes:       object.Bytes,
 		CreatedAt:   time.Now().UTC(),
 	}
-	stored, err := h.store.SaveArtifactObject(ctx, artifactObject)
+	stored, err := h.Repository().SaveArtifactObject(ctx, artifactObject)
 	if err != nil {
 		return nil, fmt.Errorf("save browser snapshot metadata: %w", err)
 	}
@@ -840,7 +841,7 @@ func defaultContentType(contentType string) string {
 	return contentType
 }
 
-func (h *ToolHub) isBlockedBrowserHost(ctx context.Context, host string) (bool, error) {
+func (h hub) isBlockedBrowserHost(ctx context.Context, host string) (bool, error) {
 	if h.browserHostAllowed(host) {
 		return false, nil
 	}
@@ -868,9 +869,9 @@ func blockedIP(ip net.IP) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
 }
 
-func (h *ToolHub) browserHostAllowed(host string) bool {
+func (h hub) browserHostAllowed(host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	for _, allowed := range h.cfg.Security.BrowserReadAllowHosts {
+	for _, allowed := range h.Config().Security.BrowserReadAllowHosts {
 		allowed = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(allowed)), ".")
 		if allowed != "" && host == allowed {
 			return true

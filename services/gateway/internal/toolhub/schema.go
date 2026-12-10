@@ -26,54 +26,6 @@ var (
 	scalarValueSchema  = core.ScalarValueSchema
 )
 
-func browserAutomationDefinition(name, description string, required []string, extraInput []string, outputRequired []string) app.ToolDefinition {
-	return app.ToolDefinition{
-		Name:        name,
-		Description: description,
-		InputSchema: schema("object", required, browserAutomationInputProperties(required, extraInput)),
-		OutputSchema: objectSchema(outputRequired, map[string]any{
-			"tool":            stringSchema(),
-			"raw_tool":        stringSchema(),
-			"arguments":       objectValueSchema(),
-			"output":          objectValueSchema(),
-			"text":            stringSchema(),
-			"pages":           arraySchema(objectValueSchema()),
-			"browser_mode":    stringSchema(),
-			"presentation":    stringSchema(),
-			"surface_visible": booleanSchema(),
-			"untrusted":       booleanSchema(),
-			"provider":        stringSchema(),
-			"duration_ms":     integerSchema(),
-		}),
-		Idempotent: specOf(name).Risk == app.RiskRead,
-		TimeoutMS:  30000,
-		Sandbox:    "forbidden",
-		Audit:      "always",
-	}
-}
-
-func browserAutomationInputProperties(required []string, extra []string) map[string]any {
-	all := slices.Clone(required)
-	all = append(all, extra...)
-	all = append(all, "mode", "target_kind", "focused", "current_focus", "rich_text", "timeout_ms", "reason", "browser_mode", "presentation", "surface_visible", "disable_hidden_browser", "visible_browser")
-	out := map[string]any{}
-	for _, field := range all {
-		switch field {
-		case "page_id":
-			out[field] = map[string]any{"type": []any{"string", "number"}}
-		case "uid", "url", "text", "value", "mode", "target_kind", "reason", "browser_mode", "presentation", "browser_page_ref", "filePath", "snapshot_id", "expected_effect", "interaction_goal":
-			out[field] = stringSchema()
-		case "focused", "current_focus", "rich_text", "surface_visible", "disable_hidden_browser", "visible_browser", "verbose":
-			out[field] = booleanSchema()
-		case "session_generation", "page_generation":
-			out[field] = map[string]any{"type": []any{"string", "number"}}
-		case "timeout_ms":
-			out[field] = map[string]any{"type": "number"}
-		}
-	}
-	return out
-}
-
 func validateInput(def app.ToolDefinition, args map[string]any) error {
 	if args == nil {
 		args = map[string]any{}

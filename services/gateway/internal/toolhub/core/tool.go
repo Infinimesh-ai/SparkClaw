@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -39,6 +41,16 @@ type Host interface {
 	// Info credential generation and maps provider failures to coded tool
 	// errors.
 	LookupWeather(ctx context.Context, runID string, request infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error)
+	// BrowserAutomation is the managed browser adapter; nil when none is wired.
+	BrowserAutomation() browserautomation.Adapter
+	// ArtifactStore is the artifact object store; nil when none is wired.
+	ArtifactStore() artifact.Store
+	// RecordAudit records one audit event; a store failure is logged, not returned.
+	RecordAudit(ctx context.Context, event app.AuditEvent)
+	// RunNodeAdapter runs one embedded Node adapter script on a JSON request.
+	RunNodeAdapter(ctx context.Context, script string, request map[string]any) (map[string]any, error)
+	// InspectImage runs images.inspect on one workspace image.
+	InspectImage(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error)
 }
 
 // Executor runs one tool against a Host.

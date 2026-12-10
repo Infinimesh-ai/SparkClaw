@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -11,33 +11,34 @@ import (
 	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
-func (h *ToolHub) typeBrowserFormDraft(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) typeBrowserFormDraft(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
 	return h.executeBrowserFormDraft(ctx, "browser.type", args, sessionID, runID)
 }
 
-func (h *ToolHub) selectBrowserFormDraft(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) selectBrowserFormDraft(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
 	return h.executeBrowserFormDraft(ctx, "browser.select", args, sessionID, runID)
 }
 
-func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string, args map[string]any, sessionID, runID string) (Result, error) {
+func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args map[string]any, sessionID, runID string) (core.Result, error) {
 	if submit, present := args["submit"]; present && submit != false {
-		return Result{}, draftForbiddenError("browser form drafts cannot submit a form")
+		return core.Result{}, draftForbiddenError("browser form drafts cannot submit a form")
 	}
-	run, ok, err := h.store.GetRun(ctx, runID)
+	run, ok, err := h.Repository().GetRun(ctx, runID)
 	if err != nil {
-		return Result{}, draftForbiddenError("browser form workflow state is unavailable")
+		return core.Result{}, draftForbiddenError("browser form workflow state is unavailable")
 	}
 	if !ok || run.SessionID != sessionID || !browserFormActionRun(run) {
-		return Result{}, draftForbiddenError("browser form mutation is available only inside browser.interaction")
+		return core.Result{}, draftForbiddenError("browser form mutation is available only inside browser.interaction")
 	}
 	snapshotID := strings.TrimSpace(browserAutomationStringValue(args["snapshot_id"]))
 	pageID := strings.TrimSpace(browserAutomationStringValue(args["page_id"]))
 	elementRef := strings.TrimSpace(browserAutomationStringValue(args["uid"]))
-	calls, err := h.store.ListToolCalls(ctx, sessionID)
+	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
 	if err != nil {
-		return Result{}, draftForbiddenError("browser form evidence is unavailable")
+		return core.Result{}, draftForbiddenError("browser form evidence is unavailable")
 	}
 	snapshot, found := findBrowserSnapshotRecord(calls, runID, snapshotID)
 	latest, latestFound := latestBrowserSnapshotRecord(calls, runID)
@@ -45,22 +46,22 @@ func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string,
 		snapshot.Generation == 0 || snapshot.PageGeneration == 0 ||
 		uint64(intLikeBrowserValue(args["session_generation"])) != snapshot.Generation ||
 		uint64(intLikeBrowserValue(args["page_generation"])) != snapshot.PageGeneration {
-		return Result{}, draftStaleError("browser form action is not bound to the latest page snapshot generation")
+		return core.Result{}, draftStaleError("browser form action is not bound to the latest page snapshot generation")
 	}
 	if run.Workflow.Browser != nil && !browserDraftTargetMatches(run.Workflow.Browser, snapshot.URL) {
-		return Result{}, draftStaleError("browser form action target no longer matches the frozen browser target")
+		return core.Result{}, draftStaleError("browser form action target no longer matches the frozen browser target")
 	}
 	role := strings.ToLower(strings.TrimSpace(snapshot.Roles[elementRef]))
 	label := strings.TrimSpace(snapshot.Labels[elementRef])
 	container := strings.TrimSpace(snapshot.Containers[elementRef])
 	if !BrowserDraftControlAllowed(operation, role, label, container) {
 		if browserInteractionMergedRun(run) && label != "" && !forbiddenBrowserDraftControl(role, label, container) {
-			return Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
+			return core.Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
 		}
-		return Result{}, draftForbiddenError(fmt.Sprintf("browser form control %q is not an ordinary reversible draft field", label))
+		return core.Result{}, draftForbiddenError(fmt.Sprintf("browser form control %q is not an ordinary reversible draft field", label))
 	}
 	if browserInteractionMergedRun(run) && !BrowserActionFitsControl(operation, role, snapshot.OptionCounts[elementRef]) {
-		return Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
+		return core.Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
 	}
 	valueKey := "text"
 	if operation == "browser.select" {
@@ -69,15 +70,15 @@ func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string,
 	value := strings.TrimSpace(browserAutomationStringValue(args[valueKey]))
 	ownerRequest := strings.TrimSpace(run.Workflow.Route.Slots.Query)
 	if !BrowserDraftValueAllowed(ownerRequest, value) {
-		return Result{}, draftForbiddenError("browser form value is not an exact owner-supplied value from the frozen request")
+		return core.Result{}, draftForbiddenError("browser form value is not an exact owner-supplied value from the frozen request")
 	}
 
 	result, err := h.browserAutomationTool(ctx, operation, args, sessionID)
 	if err != nil {
 		if app.ToolErrorCodeFrom(err) == app.ToolErrorSnapshotStale {
-			return Result{}, draftStaleError(err.Error())
+			return core.Result{}, draftStaleError(err.Error())
 		}
-		return Result{}, err
+		return core.Result{}, err
 	}
 	output, _ := browserInteractionMap(result.Output)
 	if output == nil {

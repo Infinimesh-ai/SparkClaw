@@ -14,7 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 )
 
 const (
@@ -192,7 +192,7 @@ func (r Runtime) resolveWebsiteURL(ctx context.Context, run app.AgentRun, route 
 	// Answering a question checks the address without requesting the page.
 	checkCtx, checkCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer checkCancel()
-	link, err := toolhub.CheckSuggestedPublicBrowserURL(checkCtx, output.URL, !answerOnly)
+	link, err := toolbrowser.CheckSuggestedPublicBrowserURL(checkCtx, output.URL, !answerOnly)
 	if err != nil {
 		route.Status, route.Reason = app.RouteClarify, websiteURLNeedsInput
 		return route, nil

@@ -33,9 +33,6 @@ var pptxSlideAdapterPackage embed.FS
 //go:embed scripts/pdf.py
 var pdfAdapterScript string
 
-//go:embed scripts/browser_readability.js
-var browserReadabilityAdapterScript string
-
 // Index extractors read text only, in bounded batches, for docindex.
 
 //go:embed scripts/pdf_index.py

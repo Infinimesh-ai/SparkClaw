@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -45,9 +45,9 @@ func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
 	}
 	if isBrowserInteractionR4(run.Workflow) && !browserElementAcceptsAction(element, plan.Name) {
 		optionCount, _ := strconv.Atoi(element.Attributes["option_count"])
-		return toolhub.BrowserActionTargetMismatchError(plan.Name, element.Attributes["short_ref"], element.Attributes["role"], element.Attributes["name"], optionCount)
+		return toolbrowser.BrowserActionTargetMismatchError(plan.Name, element.Attributes["short_ref"], element.Attributes["role"], element.Attributes["name"], optionCount)
 	}
-	if !toolhub.BrowserDraftControlAllowed(plan.Name, element.Attributes["role"], element.Attributes["name"], element.Attributes["container"]) {
+	if !toolbrowser.BrowserDraftControlAllowed(plan.Name, element.Attributes["role"], element.Attributes["name"], element.Attributes["container"]) {
 		return fmt.Errorf("browser form control %q is outside the reversible draft boundary", element.Attributes["name"])
 	}
 	if browserDraftElementAlreadyCompleted(run.Workflow.Browser.DraftActions, element) {
@@ -57,7 +57,7 @@ func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
 	if plan.Name == toolspec.BrowserSelect {
 		valueKey = "value"
 	}
-	if !toolhub.BrowserDraftValueAllowed(run.Workflow.Route.Slots.Query, stringValue(plan.Args[valueKey])) {
+	if !toolbrowser.BrowserDraftValueAllowed(run.Workflow.Route.Slots.Query, stringValue(plan.Args[valueKey])) {
 		return errors.New("browser form value is not an exact owner-supplied value")
 	}
 	return nil
@@ -88,7 +88,7 @@ func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run ap
 		for _, ref := range refs {
 			if ref.Kind == "browser_element" &&
 				browserElementAcceptsAction(ref, definition.Name) &&
-				toolhub.BrowserDraftControlAllowed(definition.Name, ref.Attributes["role"], ref.Attributes["name"], ref.Attributes["container"]) &&
+				toolbrowser.BrowserDraftControlAllowed(definition.Name, ref.Attributes["role"], ref.Attributes["name"], ref.Attributes["container"]) &&
 				!browserDraftElementAlreadyCompleted(run.Workflow.Browser.DraftActions, ref) {
 				allowed = append(allowed, ref.Ref)
 			}
@@ -123,7 +123,7 @@ func browserElementAcceptsAction(element app.ResourceRef, tool string) bool {
 	if err != nil {
 		return true
 	}
-	return toolhub.BrowserActionFitsControl(tool, element.Attributes["role"], optionCount)
+	return toolbrowser.BrowserActionFitsControl(tool, element.Attributes["role"], optionCount)
 }
 
 func browserDraftElementAlreadyCompleted(actions []app.BrowserDraftAction, ref app.ResourceRef) bool {

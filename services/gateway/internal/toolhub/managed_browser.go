@@ -490,3 +490,22 @@ func selectedManagedBrowserPage(pages []any) string {
 	}
 	return fallback
 }
+
+func firstString(obj map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if value := browserAutomationStringValue(obj[key]); strings.TrimSpace(value) != "" && value != "<nil>" {
+			return value
+		}
+	}
+	return ""
+}
+
+func browserAutomationStringValue(value any) string {
+	if value == nil {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return fmt.Sprint(value)
+}

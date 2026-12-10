@@ -14,7 +14,10 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
+// testHost serves the Host methods weather calls; the embedded nil Host
+// panics if any other method is reached.
 type testHost struct {
+	core.Host
 	cfg        config.Config
 	repository core.Repository
 }

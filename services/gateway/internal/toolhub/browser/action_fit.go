@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"fmt"

@@ -89,7 +89,7 @@ A handle is not an upload. No file bytes are transferred at submission. Handle m
 - A handle's workspace locator is `conversation-files/<file-id>/<name>`; current inputs keep their file names.
 - **Text-only executions and sessions without file authorization carry no handles.** The desktop attaches no handles when `capabilities.files` is unavailable. In the retired workbench adapter, Gateway rejected such handles before materialization. Device conversation attachments now use the link’s attachment condition and object operations. [Link contract](link-contract.md).
 
-Following the direct cutover rule of the [workbench convergence design](workbench-runtime-convergence-design.md), schema 1 is retired without dual parsing. Gateway and desktop must ship as a matched release. Gateway decoding keeps `DisallowUnknownFields`.
+Following the direct cutover rule of the [workbench convergence design](archive/workbench-runtime-convergence-design.md), schema 1 is retired without dual parsing. Gateway and desktop must ship as a matched release. Gateway decoding keeps `DisallowUnknownFields`.
 
 ### 3.3 Gateway import and target resolution
 
@@ -120,7 +120,7 @@ Flow:
 
 Rejected alternatives:
 
-- **Uploading every handle on every turn.** This repeats byte transfer each turn, adds latency and relay traffic, and gives the backend inputs it does not need. That conflicts with the [client/backend ownership boundary](client-backend-architecture-design.md), under which the backend processes only inputs that are explicitly needed.
+- **Uploading every handle on every turn.** This repeats byte transfer each turn, adds latency and relay traffic, and gives the backend inputs it does not need. That conflicts with the [client/backend ownership boundary](archive/client-backend-architecture-design.md), under which the backend processes only inputs that are explicitly needed.
 - **A new reverse file-read command.** It would add an operation to the business inventory frozen by the ISCP–SparkClaw contract.
 
 Materialized bytes are temporary inputs. They are deleted with the execution workspace (the existing `RemoveAll`) and never enter audit records or logs.

@@ -5,7 +5,7 @@
 > **2026-11-20** — The workbench helper, 8 KiB objects and adapter in the presentation row of §2.1 are retired. Desktop mail uses link domain methods and link objects. The acquisition design and provider measurements refer to the separate backend mail service. [Link contract](link-contract.md).
 
 For current source limitations and the next bounded changes, start with the
-[mail diagnostics and change-control baseline](email-diagnostics-and-change-control.md).
+[mail diagnostics and change-control baseline](archive/email-diagnostics-and-change-control.md).
 The dated deployment observations below remain historical evidence.
 
 - Status: **proposed design; N1–N3 and the SparkClaw/ISCP parts of N4 deployed 2026-10-22; live gates partly open (section 9.2)**
@@ -16,7 +16,7 @@ The dated deployment observations below remain historical evidence.
   [timeline incremental sync](email-timeline-incremental-sync-design.md),
   [notification wakeups](email-notification-wakeup-design.md),
   [cross-round reuse](email-cross-round-reuse.md) and the mail parts of the
-  [App-CLI extension design](app-cli-email-extraction-design.md).
+  [App-CLI extension design](archive/app-cli-email-extraction-design.md).
 
 This document reorganizes the mail system around one idea: **the signed-in web
 client already performs every operation SparkClaw needs over its own network

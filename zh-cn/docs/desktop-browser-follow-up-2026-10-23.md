@@ -7,7 +7,7 @@
 手动解锁后，最后一次原桌面连接复核通过。初始 HTTP 503 在正常重试一次后消失，设备列表
 刷新、121 项邮件列表、返回原 Owner 工作台均成功。运行中 helper 保持原 profile，7 个身份/
 配置文件与升级前基线一致。未重启、重新授权、切换身份、阅读/发送单封邮件或部署。
-初始 503 根因尚未证实，见[修改卡 17](email-diagnostics-and-change-control.md)及
+初始 503 根因尚未证实，见[修改卡 17](archive/email-diagnostics-and-change-control.md)及
 [证据](../../docs/evidence/s5-desktop-recheck-2026-10-27.json)。
 
 这关闭了下文“Mac 锁屏待复核”一项；QQ 正文校验、Outlook 额外 LF、QQ/Outlook 独立 Sent
@@ -35,8 +35,8 @@ draft-snapshot 103 / devices 10，其余保留数据一致，未增加自动 GC�
 
 所有临时验收凭证均已撤销、401 验证并删除。原矩阵实际发信仍 QQ 0 / Outlook 1 /
 Gmail 1；未重发第 2/3 封、未自动重发 unknown、不改 UI/公开码/调度、不推送。
-见[修改卡 14–16](email-diagnostics-and-change-control.md)、
-[目标状态](application-runtime-stabilization-plan.md)及
+见[修改卡 14–16](archive/email-diagnostics-and-change-control.md)、
+[目标状态](archive/application-runtime-stabilization-plan.md)及
 [最终脱敏证据](../../docs/evidence/s5-business-acceptance-2026-10-26.json)。
 **以下各节均为历史检查点，其中旧发信限制、unknown、Linux reader、资源门槛和激活状态
 不覆盖本节的当前结论。**
@@ -53,7 +53,7 @@ seal/open/SQL 4 MiB 和 1024 record 上限，保留 wire/request 限额、身份
 正常维护只停止/启动 issuer；Gateway、Controller、Executor、browser PID 不变。
 单事务清理两个活动设备共 865 个 Records 和 865 个 Parents，各保留最新一条；
 其余 8 个非 active 行不动，原设备、邀请、profile 与身份配置保留。详见
-[修改卡 13](email-diagnostics-and-change-control.md)与
+[修改卡 13](archive/email-diagnostics-and-change-control.md)与
 [签发器脱敏证据](../../docs/evidence/issuer-capacity-cleanup-s5-2026-10-26.json)。
 
 - 正常 `getApp` 恢复 Mac 原选定 profile 连接，原邮件入口/列表、既有验收邮件详情及
@@ -396,7 +396,7 @@ root 已独立重算全部 4,301 项原基线至当前差异，并签署这份�
 变化。本轮要求是查明原因、核实 Codex 开源情况，并留存问题供后续一起解决。
 本检查点仅更新记录，不修改、安装或部署产品代码。
 
-此前[验收续接](desktop-iscp-capability-expansion-design.md#920-反向浏览器命令验收续接2026-10-23)
+此前[验收续接](archive/desktop-iscp-capability-expansion-design.md#920-反向浏览器命令验收续接2026-10-23)
 证明了原控件保留、原生网页能够打开。全屏、加宽只是临时绕行，不能作为视口体验验收通过。
 固定尺寸、强制居中、小窗口整页消失，正式归为 **BR-01：未解决的产品缺陷**。
 原有命令、重启恢复和数据保留证据仍有效。

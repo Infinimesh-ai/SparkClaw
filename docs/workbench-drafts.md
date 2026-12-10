@@ -99,6 +99,6 @@ failures, stale saves after clear, navigation, remount/StrictMode, identity chan
 explicit conflict recovery and stable-request admission before SSE acceptance.
 The Mac native fixture verifies text and selected-file references across three
 fresh Electron processes. These use isolated fixtures and do not modify a running
-deployment or real profile. See [release cutover](workbench-release.md): fresh
+deployment or real profile. See [release cutover](archive/workbench-release.md): fresh
 storage is required for this version; old drafts and schemas are not imported or
 migrated, while ordinary restarts retain data created in the selected release.

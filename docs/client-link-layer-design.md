@@ -6,7 +6,7 @@ Date: 2026-11-19, revised 2026-11-23. Status: implemented (section 9); per-devic
 
 This document covers only how the desktop, phone and watch clients communicate with the backend. Domains, device binding and access-credential issuance are in [Self-hosted console design](self-hosted-console-design.md). The two documents are maintained separately.
 
-This document supersedes the boundary in sections 1 and 2 of [Client and backend architecture R3](client-backend-architecture-design.md) that conversations are stored locally on each client. Storage moves to the backend; each client still shows only the conversations created on it (4.4).
+This document supersedes the boundary in sections 1 and 2 of [Client and backend architecture R3](archive/client-backend-architecture-design.md) that conversations are stored locally on each client. Storage moves to the backend; each client still shows only the conversations created on it (4.4).
 
 ## 0. Premises
 

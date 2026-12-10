@@ -8,14 +8,14 @@
 > 明确下一版 Mac／Linux 通用自动化链路、恢复和保留原界面的切换方式。设计已补齐，实现／验收仍待完成。
 > 它取代下文早期客户端 LAN 控制路由设计，保留后端采集及已有个人页能力。
 
-> 历史设计：当前工作台行为与全新初始化路径以[架构](architecture.md)、[实施记录](workbench-convergence-implementation.md)和[发布指南](workbench-release.md)为准。下文保留原有日期下的设计理由与验收证据。
+> 历史设计：当前工作台行为与全新初始化路径以[架构](architecture.md)、[实施记录](archive/workbench-convergence-implementation.md)和[发布指南](archive/workbench-release.md)为准。下文保留原有日期下的设计理由与验收证据。
 
 > 状态：用户于 2026-09-21 确立架构。纯软件实施阶段已完成，ARM64 候选版本已通过
 > 资格验证；Provider 凭据、目标硬件和发布／切换仍由用户最终验收。Electron 自带
 > Chromium 是唯一目标浏览器运行时；当前生产浏览器尚未切换。
 
 > R3 目标更新（2026-09-30）：保留 Electron 内嵌执行核心，数据与进程职责以
-> [客户端／后端 R3](client-backend-architecture-design.md) 为准。客户端自动化只使用内嵌视图，
+> [客户端／后端 R3](archive/client-backend-architecture-design.md) 为准。客户端自动化只使用内嵌视图，
 > 后端专用浏览器仅是采集／操作资源。各客户端本地保存非邮箱数据，通过 LAN（或同机回环）连接；
 > 既有 Linux 验收不证明新增本地存储、远程适配器或 Mac 安装包已通过。
 

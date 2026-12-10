@@ -7,7 +7,7 @@
 - [App-CLI 退役：邮件改走 Automation Script MCP](app-cli-retirement-automation-script-migration.md)和[邮件用户脚本处理器契约](mail-userscripts-contract.md) — 当前邮件运行时：Automation Script 扩展中的用户脚本经 MCP 调用，发信台账在 Gateway；App-CLI 已于 2026-11-27 删除。
 - [工作台传输迁移](workbench-retirement-migration.md) — 退役组件与验证状态。
 - [草稿](workbench-drafts.md)、[主机计划](workbench-host-scheduler.md)、[桌面计划](desktop-scheduling.md) — 持久化与到期行为。
-- [工作台实施记录](workbench-convergence-implementation.md)、[配套发布](workbench-release.md)和 [R3 验收](client-r3-implementation.md) — 历次发布及验收记录。
+- [工作台实施记录](archive/workbench-convergence-implementation.md)、[配套发布](archive/workbench-release.md)和 [R3 验收](client-r3-implementation.md) — 历次发布及验收记录。
 
 ## 从这里开始
 
@@ -15,8 +15,8 @@
 |---|---|---|
 | [README](../README.md) | 项目概览、快速启动和当前状态 | 项目入口 |
 | [架构](architecture.md) | 当前实现、runtime 拓扑和工作台归属 | 实现事实来源 |
-| [工作台与执行服务统一重构](workbench-runtime-convergence-design.md) | 十月工作台统一重构方案与当时验收 | 桌面传输和会话归属已更新 |
-| [客户端与后端架构 R3](client-backend-architecture-design.md) | 原客户端归属、LAN、内嵌控制和切换设计 | 历史设计，结合当前适用说明与后续证据阅读 |
+| [工作台与执行服务统一重构](archive/workbench-runtime-convergence-design.md) | 十月工作台统一重构方案与当时验收 | 桌面传输和会话归属已更新 |
+| [客户端与后端架构 R3](archive/client-backend-architecture-design.md) | 原客户端归属、LAN、内嵌控制和切换设计 | 历史设计，结合当前适用说明与后续证据阅读 |
 | [部署](deployment.md) | 本地、Compose、DGX Spark、状态、备份和排障 | 运维手册 |
 | [开发](development.md) | 仓库结构、实现规则、验证和扩展流程 | 贡献者手册 |
 | [Workflow 能力矩阵](workflow-capabilities.md) | 当前 Workflow runtime 确切可执行的能力 | 用户可见能力清单 |
@@ -43,14 +43,14 @@
 | [药箱查询与编辑路由设计](medicine-query-routing-design.md) | 设计稿第四版的本地源码实现：药箱数据改为 Gateway 存储、按邮箱方式同步到客户端；一级路由 `medicine` 下设药箱内容查询（记录与按症状建议）、支持批量新增／修改的药箱信息编辑（字段明确直接写，缺失或不明确时审批表单补全）、药品信息查询（Info 或直接调用模型，判断失败走 Info）；分三个阶段配对发布；已记录源码测试与浏览器交互验证，尚未部署或安装 |
 | [Electron 桌面浏览器实施交接](desktop-electron-implementation-handoff.md) | 四阶段实施记录、代码入口、资格证据和剩余用户验收门槛 |
 | [桌面发布与切换方案](desktop-release-plan.md) | 候选哈希、安装／更新／卸载策略、目标主机验收、原子切换与整版回滚 |
-| [Web 与桌面客户端共享本机后端设计](local-shared-backend-design.md) | 已实现基线：共享 Gateway／PostgreSQL 与客户端刷新；R3 替代非邮箱共享存储及桌面仅回环限制 |
-| [macOS 桌面端设计 R3](macos-lan-desktop-design.md) | 重评 R2.1／R2.2：本地非邮箱数据、后端邮箱同步、LAN 身份及统一的客户端仅内嵌浏览器控制；历史设计，已有部分原生证据与剩余实机门禁 |
-| [Mac 源码同步与连接指南](macos-connection-guide.md) | 配套 Mac 源码／构建命令，按提交记录连接与实机验收 |
+| [Web 与桌面客户端共享本机后端设计](archive/local-shared-backend-design.md) | 已实现基线：共享 Gateway／PostgreSQL 与客户端刷新；R3 替代非邮箱共享存储及桌面仅回环限制 |
+| [macOS 桌面端设计 R3](archive/macos-lan-desktop-design.md) | 重评 R2.1／R2.2：本地非邮箱数据、后端邮箱同步、LAN 身份及统一的客户端仅内嵌浏览器控制；历史设计，已有部分原生证据与剩余实机门禁 |
+| [Mac 源码同步与连接指南](archive/macos-connection-guide.md) | 配套 Mac 源码／构建命令，按提交记录连接与实机验收 |
 | [导出 AI 平台对话：登录与 workspace 保存](ai-conversation-export-design.md) | 与浏览器／文档同级的四平台分支；监听油猴下载、原始 JSON 入 workspace 与文件回执 |
 | [AI 对话时间线批量导出](ai-conversation-batch-export.md) | RevivalStack 批量控件、原生 Bridge CLI、校验后的文件进度、集合检索与覆盖限制 |
 | [Playwright 扩展浏览器迁移设计](playwright-extension-browser-design.md) | 已完成的 Browser Bridge MCP 与确定性 CLI Lane 迁移设计和验收记录 |
 | [浏览器邮箱 Workflow 设计](browser-email-workflow-design.md) | 单封未读邮件来源采集、发送邮件、确定性 Admission、发送审批与 Unknown-outcome 不变量 |
-| [App-CLI 应用控制扩展设计](app-cli-email-extraction-design.md) | R3 公共生命周期、执行器、监听与邮件抽离已实现；保留 SparkClaw 浏览器宿主，生产验收待完成 |
+| [App-CLI 应用控制扩展设计](archive/app-cli-email-extraction-design.md) | R3 公共生命周期、执行器、监听与邮件抽离已实现；保留 SparkClaw 浏览器宿主，生产验收待完成 |
 | [邮件管理整体与阶段设计](email-management-design.md) | 实施契约：跨收件邮箱事项、有界接收、固定归属、逐封查看与五阶段验收 |
 | [邮件管理实施](email-management-implementation.md) | Runtime／接口／界面改动、真实服务商覆盖、工程证据和未完成发布门槛 |
 | [安全邮件原始排版预览设计](email-safe-html-preview-design.md) | 待实施：持久化、版本化、沙箱隔离且零远程加载的富排版替代方案，覆盖无用户一次性切换、旧预览删除、删除语义与延迟门槛 |
@@ -73,13 +73,13 @@
 | [WebChat 语音 Phase 2 设计](webchat-voice-phase2-design.md) | 规范性的 native record-time Qwen ASR transport、revisioned partial/final output、silence auto-stop、完整 WAV fallback 与 acceptance gate |
 | [JingSi Runtime v1 提供方](jingsi-runtime-v1.md) | 专用认证 submit/lookup/status/cancel/events 接口、持久化 request-key 对账、scope 投影、恢复和运维配置 |
 | [JingSi 局域网 Web 客户端互联](jingsi-lan-connection-design.md) | SparkClaw 侧已实现：专用 allowlisted LAN port 上一个服务端绑定 WebChat session、文本发送和过滤后的实时/补拉消息投影；JingSi client 改造与实体验证仍待完成 |
-| [ISCP Bridge](iscp-bridge.md) | 当前共享 Bridge；LocalMind 使用属于旧链路，JingSi 使用保留到 direct-LAN client 与实体验证完成 |
-| [SparkX 与 SparkClaw 本地 ISCP 联调](desktop-iscp-connection-design.md) | 已退役工作台端点的历史文本传输、续签和 Docker 实验记录 |
-| [ISCP 能力扩展设计](desktop-iscp-capability-expansion-design.md) | 已退役的工作台操作表、能力扩展与原界面验收 |
+| [ISCP Bridge](archive/iscp-bridge.md) | 当前共享 Bridge；LocalMind 使用属于旧链路，JingSi 使用保留到 direct-LAN client 与实体验证完成 |
+| [SparkX 与 SparkClaw 本地 ISCP 联调](archive/desktop-iscp-connection-design.md) | 已退役工作台端点的历史文本传输、续签和 Docker 实验记录 |
+| [ISCP 能力扩展设计](archive/desktop-iscp-capability-expansion-design.md) | 已退役的工作台操作表、能力扩展与原界面验收 |
 | [客户端内嵌 Browser Controller 经 ISCP 设计](desktop-embedded-browser-controller-iscp-design.md) | 内嵌 Controller 设计及其在已退役工作台传输上的验收 |
-| [ISCP 业务回执自动保留](iscp-receipt-retention.md) | 已退役工作台业务回执日志的历史七天保留策略 |
-| [公共 Relay 与服务端签发设计](public-iscp-relay-node-issuer-design.md) | 已退役的节点签发服务与控制转发器设计 |
-| [公共 ISCP 执行记录](public-iscp-node-deployment.md) | 已退役签发服务与控制转发器的部署及回滚记录 |
+| [ISCP 业务回执自动保留](archive/iscp-receipt-retention.md) | 已退役工作台业务回执日志的历史七天保留策略 |
+| [公共 Relay 与服务端签发设计](archive/public-iscp-relay-node-issuer-design.md) | 已退役的节点签发服务与控制转发器设计 |
+| [公共 ISCP 执行记录](archive/public-iscp-node-deployment.md) | 已退役签发服务与控制转发器的部署及回滚记录 |
 | [统一第三方 ISCP MCP 接入](unified-third-party-access-design.md) | 已实现本地 Route MCP runtime 与分离的 ISCP pairing、SparkClaw MCP access ticket；生产 provisioning、外部 gateway 验证和 LocalMind 旧链路删除仍待完成；不含 JingSi |
 | [通用外部 MCP 安全防护](generic-mcp-safeguards-design.md) | 通用 catalog 过滤/分类，以及与固定 LocalMind task adapter 共享的有界脱敏结果和 approval 持久化防护 |
 | [按 Owner 的 Connector 启用](connector-owner-runtime-design.md) | Issue #13 已接受设计：owner 隔离 setting、共享 channel worker、缓存一致性、排空语义与重启协调 |
@@ -123,4 +123,4 @@
 - 每份英文 Markdown 都在 `zh-cn/` 下有简体中文镜像，且双方互链。
 - 代码、schema、生成的 API 类型和测试仍是可执行事实来源。公共契约变化时必须同步修改文档。
 
-- [App-CLI 实现与验收](app-cli-implementation-validation.md)
+- [App-CLI 实现与验收](archive/app-cli-implementation-validation.md)

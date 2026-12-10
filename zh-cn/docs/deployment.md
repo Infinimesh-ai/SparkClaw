@@ -2,7 +2,7 @@
 
 > 语言： [English](../../docs/deployment.md) | 简体中文
 
-当前源码发布：全新存储、登记、API 路径与重启行为见[配套工作台发布指南](workbench-release.md)；具体验证边界见[实施记录](workbench-convergence-implementation.md)。
+当前源码发布：全新存储、登记、API 路径与重启行为见[配套工作台发布指南](archive/workbench-release.md)；具体验证边界见[实施记录](archive/workbench-convergence-implementation.md)。
 
 本文档定义 SparkClaw 唯一支持的两套产品部署。全本地部署在 NVIDIA GB10 上拥有四个
 模型服务；全远端部署使用四个版本化公网模型端点。两者都运行 PostgreSQL、Sandbox Runner、
@@ -529,7 +529,7 @@ keyring。应由 service manager 执行失败重启，但显式设备撤销错�
 bundle 前不要重启。
 
 注册、schema、credential rotation、mock mode 和完整安全边界见
-[ISCP Bridge](iscp-bridge.md)。
+[ISCP Bridge](archive/iscp-bridge.md)。
 
 ## State Backends
 

@@ -9,7 +9,7 @@ HTTP 503 disappeared after one normal retry; device refresh, the 121-item mail l
 and return to the original Owner workbench succeeded. The running helper used the
 original profile, and seven identity/configuration files matched the pre-upgrade
 baseline. No restart, new authorization, identity switch, message read/send or deploy.
-The initial 503 cause is unproved. See [card 17](email-diagnostics-and-change-control.md)
+The initial 503 cause is unproved. See [card 17](archive/email-diagnostics-and-change-control.md)
 and [evidence](evidence/s5-desktop-recheck-2026-10-27.json).
 
 This closes the locked-Mac item below. QQ body validation, Outlook extra LF and
@@ -41,8 +41,8 @@ draft-snapshot 103 / devices 10, with unrelated retained data exact. No automati
 All temporary acceptance credentials were revoked, denied with 401 and removed.
 Original actual send totals remain QQ 0 / Outlook 1 / Gmail 1. No repeated sends of
 cases 2/3, automatic unknown resend, UI/public-code/scheduling change or push.
-See [cards 14–16](email-diagnostics-and-change-control.md),
-[goal state](application-runtime-stabilization-plan.md) and
+See [cards 14–16](archive/email-diagnostics-and-change-control.md),
+[goal state](archive/application-runtime-stabilization-plan.md) and
 [redacted final evidence](evidence/s5-business-acceptance-2026-10-26.json).
 **All earlier sections below are historical checkpoints; their old no-mail/unknown,
 Linux-reader, resource and activation states do not override this checkpoint.**
@@ -61,7 +61,7 @@ The exact ISCP `22da89f` base plus the narrow verified patch produced native iss
 Executor and browser PIDs stayed unchanged. One transaction removed 865 Records and
 865 Parents across two active devices, retaining their latest record; eight nonactive
 rows were untouched. Current devices, invitations, profile and identity configuration
-were retained. See [change card 13](email-diagnostics-and-change-control.md) and
+were retained. See [change card 13](archive/email-diagnostics-and-change-control.md) and
 [redacted issuer evidence](evidence/issuer-capacity-cleanup-s5-2026-10-26.json).
 
 - Normal `getApp` restored the original selected Mac profile connection. Existing mail
@@ -519,7 +519,7 @@ The owner asked for diagnosis, Codex open-source research and preservation of
 the outstanding work for a later combined fix. This checkpoint changes records
 only; it does not change, install or deploy product code.
 
-The earlier [acceptance continuation](desktop-iscp-capability-expansion-design.md#920-reverse-browser-command-acceptance-continuation-2026-10-23)
+The earlier [acceptance continuation](archive/desktop-iscp-capability-expansion-design.md#920-reverse-browser-command-acceptance-continuation-2026-10-23)
 proved retained controls and successful native page opening. Fullscreen/widening
 was a workaround, not acceptance of the viewport experience. Reclassify the
 fixed-size, centered, disappearing task view as **open product defect BR-01**.

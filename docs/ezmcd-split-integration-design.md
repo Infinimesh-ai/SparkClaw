@@ -58,7 +58,7 @@ flowchart LR
   Selection -->|Menu cart and quotes| Official
 ```
 
-Preserve the business/host-resource boundary in the [current architecture](architecture.md) and [workbench convergence design](workbench-runtime-convergence-design.md). Session transfer is this specifically authorized integration, not general synchronization of App data or browser profiles.
+Preserve the business/host-resource boundary in the [current architecture](architecture.md) and [workbench convergence design](archive/workbench-runtime-convergence-design.md). Session transfer is this specifically authorized integration, not general synchronization of App data or browser profiles.
 
 The first release serves the originating Mac installation and its work2 backend. A McDonald's member has one payment-authority installation at a time; aliases cannot bypass member-level concurrency. Other workbenches do not automatically inherit that Mac's credentials, order history or spending authority. Cross-workbench delegation and payment-host migration require separate designs. Existing household configuration semantics for Info/LocalMind remain unchanged.
 
@@ -256,11 +256,11 @@ Each purchase intent has a stable `purchase_id`; stages have stable operation ke
 | Purchase authority, imported quotes, budgets, attempts, orders and payment claims | The sole payment Mac's local ledger, sharing member-level budgets across aliases and restarts |
 | Deduplication and concurrency | Each host persists necessary scoped IDs, digests, epochs, enumerated states and deadlines, including revocation high-water marks, preparation tombstones and authority-consumption state; excludes meal bodies, credentials and complete orders |
 
-Preserve applicable limits and the 24-hour rule from the [workbench implementation](workbench-convergence-implementation.md) and [original R3 resource boundary](client-r3-implementation.md#frozen-storage-identity-and-capacity). The desktop baseline includes 32 MiB/task and 256 MiB/Owner temporary content, and 8 MiB results. Session and quote schemas must impose narrower encoded-size limits without expanding common capacity policy. Execution disk resources continue to use isolated tmpfs; undelivered content uses encrypted spool storage.
+Preserve applicable limits and the 24-hour rule from the [workbench implementation](archive/workbench-convergence-implementation.md) and [original R3 resource boundary](client-r3-implementation.md#frozen-storage-identity-and-capacity). The desktop baseline includes 32 MiB/task and 256 MiB/Owner temporary content, and 8 MiB results. Session and quote schemas must impose narrower encoded-size limits without expanding common capacity policy. Execution disk resources continue to use isolated tmpfs; undelivered content uses encrypted spool storage.
 
 Upstream SQLite combines accounts, cart preparations, quotes and payments. Do not deploy that database as a permanent work2 history store. Use a temporary backend Store adapter plus independent durable minimal fences, delivering full receipts to Mac. Commit a fence before any network write. After a crash, lost temporary Store state becomes unresolved instead of executable again. Insufficient evidence remains unknown. Eligible expired local selection intents may be explicitly retired under upstream rules while retaining original keys; payment claims cannot be retired to unlock retries.
 
-Secrets and full quote bodies must not enter generic seven-day ISCP receipt archives. Preserve the existing [ISCP receipt contract](iscp-receipt-retention.md). New operations journal only payload-free acceptance states, refs and digests. Provision secrets directly into the controlled encrypted Vault; transport records retain no secret bodies. Complete results use the bounded delivery path above. Content cleanup is independent of fences; full storage rejects new admission rather than deleting deduplication evidence.
+Secrets and full quote bodies must not enter generic seven-day ISCP receipt archives. Preserve the existing [ISCP receipt contract](archive/iscp-receipt-retention.md). New operations journal only payload-free acceptance states, refs and digests. Provision secrets directly into the controlled encrypted Vault; transport records retain no secret bodies. Complete results use the bounded delivery path above. Content cleanup is independent of fences; full storage rejects new admission rather than deleting deduplication evidence.
 
 ### 7.1 Typed operations and capability negotiation
 

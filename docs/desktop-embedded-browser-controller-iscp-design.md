@@ -73,7 +73,7 @@ This table records the proposal's source baseline, not the current implementatio
 | Recovery | `HostJournal` and Gateway fences persist IDs/digests/states, not results; `browser.receipt` reads Gateway fences | Reuse those stores, extend admission/state handling; do not assume result replay exists |
 | Wire/package | 63,488-byte operation budget; 30 s RPC; 25 s desktop deadline; Electron pinned to 44.4.3; Controller package declares Node `>=26 <27` | Qualify the packaged Electron runtime (proposal baseline Node 24.21), bounded transfer and cold start |
 
-The [client/backend R3 design](client-backend-architecture-design.md) owns role separation.
+The [client/backend R3 design](archive/client-backend-architecture-design.md) owns role separation.
 The [desktop design](desktop-client-embedded-browser-design.md) supplies historical rationale;
 this document governs the new client control hop. Source locations are listed in §13.
 
@@ -542,7 +542,7 @@ Failed re-verification clears cached bundle proof; subsequent cleanup cannot res
 | P0 Feasibility | Actual packaged Electron Node/API/fuse checks; Mac adapter; generic MCP without optional imports; fixtures for frame/popup/ref/input/capture; cold-start and full-tool/chunk timings on Mac ↔ work2 | Source and Mac/Linux packaged runtime passed; Mac WAN full-tool timing in §15.6, chunk throughput not timed |
 | P1 Local runtime | Reproducible manifest, client entry, process supervision, association map, retained-view lifecycle; installed package runs local fixtures offline | Current ARM64 offline fixtures pass. Linux dpkg installation and purge pass in a private root |
 | P2 ISCP | Registry/projections, service/client/host, strict forwarder, journal/fence integration, chunks; isolated Relay failure-injection and no business bypass | Integrated; process-scoped Relay failure and original-request recovery pass through TEST1 on both ARM64 platforms (§15.5) |
-| P3 Native acceptance | Installed Mac ARM64 and Linux ARM64 desktop through TEST1 to real work2; G1–G4 of the [ISCP expansion design](desktop-iscp-capability-expansion-design.md), §11 matrix, latency versus recorded old-path baseline | TEST1 route, Mac Dock and Linux host checks pass within scope. The owner accepted performance and signed off the recorded candidate scope |
+| P3 Native acceptance | Installed Mac ARM64 and Linux ARM64 desktop through TEST1 to real work2; G1–G4 of the [ISCP expansion design](archive/desktop-iscp-capability-expansion-design.md), §11 matrix, latency versus recorded old-path baseline | TEST1 route, Mac Dock and Linux host checks pass within scope. The owner accepted performance and signed off the recorded candidate scope |
 | P4 Cutover | Paired Gateway + Mac/Linux packages, old-path deletion, verified rollback and retained-data checks | D2 source and isolated paired rehearsal complete. See the [acceptance handbook](desktop-browser-controller-candidate-acceptance.md) §9. Production rollout awaits authorization |
 
 Capture the old-path performance/UI baseline before deletion. P0–P3 may use isolated candidate

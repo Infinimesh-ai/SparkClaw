@@ -1,6 +1,6 @@
 # 邮箱身份与恢复：发布验收
 
-[English](../../docs/mail-identity-release-validation.md) · [App-CLI 实施验收](app-cli-implementation-validation.md)
+[English](../../docs/mail-identity-release-validation.md) · [App-CLI 实施验收](archive/app-cli-implementation-validation.md)
 
 更新日期：2026-10-21。**按用户要求停止。`.31`已安装到Mac，work2健康；Mac原邮箱检查中三家均ready/healthy。`.30`六方向均送达，四封自动捕获，两封进入Gmail垃圾邮件被排除。新增`.31` Outlook回复派发前失败，未发出；Gmail普通收件箱自动同步和回复链路未验收。** 普通启动及最终保全已完成，源码推送和正式发布尚未完成。
 

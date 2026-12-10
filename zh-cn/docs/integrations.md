@@ -246,7 +246,7 @@ keyring，Relay credential 独立轮换，Gateway 不支持的能力不会进入
 提及；原有 conversation 投递只在目标切换前作为临时 legacy fallback。Gateway 通过 list/read
 API 和全局、带认证 SSE stream 暴露 owner-scoped 收件箱。注册、版本化 schema、当前
 LocalMind DeviceProof/Trust Grant 续期限制、App CI mock 和 GB10 运维见
-[ISCP Bridge](iscp-bridge.md)。
+[ISCP Bridge](archive/iscp-bridge.md)。
 
 目标设计不保留 LocalMind 的 external-controller enrollment 方向。SparkClaw 在本地展示由 ISCP
 pairing 能力生成的一次性 Pairing Ticket；LocalMind Access Gateway 连接 ISCP，通过标准

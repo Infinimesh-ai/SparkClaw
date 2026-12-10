@@ -72,8 +72,8 @@
 
 ## 11. 应用与脚本修改须明确目标与证据
 
-按[当前阶段执行底座稳定化方案](application-runtime-stabilization-plan.md)区分模块变更和底座变更。
+按[当前阶段执行底座稳定化方案](archive/application-runtime-stabilization-plan.md)区分模块变更和底座变更。
 每次写明失败边界、已确认原因或假设、受影响路径/后端、验收及剩余局限；邮件修改使用
-[邮件诊断基线](email-diagnostics-and-change-control.md)中的具体缺口和修改卡。
+[邮件诊断基线](archive/email-diagnostics-and-change-control.md)中的具体缺口和修改卡。
 源码验证、部署、实机验收分别记录。保留原 UI 和不确定写保护；没有日志或传输成功
 都不能证明业务成功。使用已有能力的模块不得要求公共授权、调度或 Host 逻辑新增应用名分支。

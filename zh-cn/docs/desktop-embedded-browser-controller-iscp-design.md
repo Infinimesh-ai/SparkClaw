@@ -66,7 +66,7 @@ flowchart LR
 | 恢复 | `HostJournal` 和 Gateway fence 只持久化 ID／摘要／状态，不保存结果；`browser.receipt` 读取 Gateway fence | 复用存储并扩展准入／状态处理，不能假设已有结果重放 |
 | 传输／安装包 | 操作消息预算 63,488 字节；RPC 30 s；桌面截止 25 s；Electron 固定 44.4.3；Controller 包声明 Node `>=26 <27` | 验证随包 Electron runtime（提案基线 Node 24.21）、有界传输及冷启动 |
 
-角色分工以[客户端／后端 R3 设计](client-backend-architecture-design.md)为准。
+角色分工以[客户端／后端 R3 设计](archive/client-backend-architecture-design.md)为准。
 [桌面浏览器设计](desktop-client-embedded-browser-design.md)保留历史设计依据；新客户端控制一跳以本文为准。
 §13 列出源码位置。
 
@@ -460,7 +460,7 @@ Electron adapter 将 debugger 限制在任务持有的页面／frame／弹窗，
 | P0 可行性 | 真实随包 Electron Node／API／fuse 验证；Mac adapter；无可选导入的通用 MCP；frame／弹窗／ref／输入／截图 fixture；Mac ↔ work2 冷启动、完整工具与分块计时 | 源码及 Mac／Linux 随包 runtime 通过；Mac 公网完整工具计时见 §15.6，分块吞吐未计时 |
 | P1 本地 runtime | 可复现 manifest、客户端入口、进程监管、归属映射和保留视图生命周期；已安装包离线跑通本地 fixture | 两端当前 ARM64 离线检查通过。Linux 在私有根目录通过 dpkg 安装及卸载 |
 | P2 ISCP | 注册／投影、service／client／host、严格转发器、journal／fence、分块；隔离 Relay 故障注入与无业务旁路 | 已接入。两端 ARM64 经 TEST1 通过进程级 Relay 断线和原请求恢复（§15.5） |
-| P3 原生验收 | 已安装 Mac ARM64 和 Linux ARM64 桌面经 TEST1 连接真实 work2；满足 [ISCP 扩展设计](desktop-iscp-capability-expansion-design.md) G1–G4、§11 矩阵，并与旧路径记录比较延迟 | TEST1 链路、Mac Dock 和 Linux 宿主检查在各自范围内通过。所有者已接受实测性能并签收记录范围 |
+| P3 原生验收 | 已安装 Mac ARM64 和 Linux ARM64 桌面经 TEST1 连接真实 work2；满足 [ISCP 扩展设计](archive/desktop-iscp-capability-expansion-design.md) G1–G4、§11 矩阵，并与旧路径记录比较延迟 | TEST1 链路、Mac Dock 和 Linux 宿主检查在各自范围内通过。所有者已接受实测性能并签收记录范围 |
 | P4 切换 | Gateway 与 Mac／Linux 包成对发布，删除旧路径，验证回滚与数据保留 | D2 和隔离成对演练已完成，见 [验收手册](desktop-browser-controller-candidate-acceptance.md) §9。生产发布待授权 |
 
 删除前记录旧路径性能／UI 基线。P0–P3 可使用隔离候选构建；生产不保留双路径 runtime 选择器。

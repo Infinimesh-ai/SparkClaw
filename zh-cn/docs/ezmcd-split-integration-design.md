@@ -58,7 +58,7 @@ flowchart LR
   Selection -->|菜单购物车报价| Official
 ```
 
-复用[当前架构](architecture.md)与[工作台统一设计](workbench-runtime-convergence-design.md)的业务／本机资源边界。麦当劳会话同步是用户已授权的专用集成能力，不扩大为同步任意 App 数据或浏览器 Profile。
+复用[当前架构](architecture.md)与[工作台统一设计](archive/workbench-runtime-convergence-design.md)的业务／本机资源边界。麦当劳会话同步是用户已授权的专用集成能力，不扩大为同步任意 App 数据或浏览器 Profile。
 
 首版面向发起任务的 Mac 安装实例和其连接的 work2；一个麦当劳会员同时只有一个支付权威安装实例。账号别名不能绕过会员身份的并发限制。其他工作台不会自动获得此 Mac 的凭据、订单历史或支付权；跨工作台委托和支付主机迁移另行设计。现有 Info／LocalMind 家庭级配置语义不变。
 
@@ -256,11 +256,11 @@ sequenceDiagram
 | 购买授权、报价导入、预算、attempt、订单与付款声明 | 唯一支付 Mac 的本机交易账本；按会员身份共享预算，不能因新别名或重启重置 |
 | 去重与并发控制 | work2 和 Mac 各自持久保存必要的作用域 ID、摘要、epoch、枚举状态和时限，包括撤销高水位、购买准备墓碑与授权消费状态；不含菜品正文、凭据或完整订单 |
 
-沿用[工作台实施记录](workbench-convergence-implementation.md)和[原 R3 资源边界](../../docs/client-r3-implementation.md#frozen-storage-identity-and-capacity)中仍适用的限额与 24 小时交付规则。当前 desktop 基线包含 32 MiB／任务、256 MiB／Owner 临时内容及 8 MiB 结果上限；新增会话与报价结构还需收窄自己的编码大小上限，不能借接入扩大公共容量政策。执行临时磁盘继续使用既有隔离 tmpfs，待交付内容使用加密 spool。
+沿用[工作台实施记录](archive/workbench-convergence-implementation.md)和[原 R3 资源边界](../../docs/client-r3-implementation.md#frozen-storage-identity-and-capacity)中仍适用的限额与 24 小时交付规则。当前 desktop 基线包含 32 MiB／任务、256 MiB／Owner 临时内容及 8 MiB 结果上限；新增会话与报价结构还需收窄自己的编码大小上限，不能借接入扩大公共容量政策。执行临时磁盘继续使用既有隔离 tmpfs，待交付内容使用加密 spool。
 
 上游默认 SQLite 同时持久化账户、购物车准备、报价和支付记录，不能整库放在 work2 长期运行。后端使用临时 Store 适配器，加独立持久最小去重控制；完整回执交给 Mac。网络写入前必须先提交去重声明。进程崩溃后，即使临时 Store 丢失，也只能恢复为待核对，不能再次发送。无足够证据时保持未知；允许按上游规则明确退役过期的本地选餐意图，但保留原键，且不得退役支付声明来解锁重试。
 
-敏感请求与报价正文不能进入通用 ISCP 七天业务回执归档。[现有 ISCP 回执](iscp-receipt-retention.md)继续保留其原契约；新增操作只把不含正文的接受状态、引用和摘要写入通用回执，秘密传递直接写入受控加密 Vault，传输记录不保存秘密正文，完整结果走上述有界交付。内容清理和去重记录保留相互独立，容量满时拒绝新操作而非删除旧去重证据。
+敏感请求与报价正文不能进入通用 ISCP 七天业务回执归档。[现有 ISCP 回执](archive/iscp-receipt-retention.md)继续保留其原契约；新增操作只把不含正文的接受状态、引用和摘要写入通用回执，秘密传递直接写入受控加密 Vault，传输记录不保存秘密正文，完整结果走上述有界交付。内容清理和去重记录保留相互独立，容量满时拒绝新操作而非删除旧去重证据。
 
 ### 7.1 类型化操作与能力协商
 

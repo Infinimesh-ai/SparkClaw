@@ -35,9 +35,9 @@
 永久错过，周期定义保留未来轮次。关闭 WebChat 标签不停止主机调度器；桌面 main 需要可用认证
 连接，系统挂起会中断在线窗口。
 
-源码分支已实现[统一重构方案](workbench-runtime-convergence-design.md)。测试及剩余实机边界见
-[实施记录](workbench-convergence-implementation.md)，`/api/v1` 路径和全新存储见
-[配套发布指南](workbench-release.md)。本实现已于 2026-10-08 合入本地 main；部署服务、更新已安装应用及真实数据操作需
+源码分支已实现[统一重构方案](archive/workbench-runtime-convergence-design.md)。测试及剩余实机边界见
+[实施记录](archive/workbench-convergence-implementation.md)，`/api/v1` 路径和全新存储见
+[配套发布指南](archive/workbench-release.md)。本实现已于 2026-10-08 合入本地 main；部署服务、更新已安装应用及真实数据操作需
 按各自范围执行，已冻结外部协议与留存契约保持不变。
 
 ## 产品边界
@@ -320,7 +320,7 @@ connector/provider；JingSi client 改造与实体 LAN 验证仍待完成。
 Telegram、微信、speech、Infinimesh Info 和 LocalMind 是共享 connector、delivery、
 transcription、search 或 MCP contract 后的可选 adapter。见[外部集成](integrations.md)。
 
-JingSi App 与 LocalMind 当前通过独立部署的 [ISCP Bridge](iscp-bridge.md) 接入。Bridge 终止 ISCP
+JingSi App 与 LocalMind 当前通过独立部署的 [ISCP Bridge](archive/iscp-bridge.md) 接入。Bridge 终止 ISCP
 transport，并调用一个 loopback Gateway API；session state、execution、Policy、approval、
 被动通知、event cursor 和 audit 仍由 Gateway 负责。Gateway 启用 auth 时要求 bearer；默认
 无 auth Gateway 也只接受 loopback Bridge dispatch。LocalMind 使用该 path 属于旧链路；其

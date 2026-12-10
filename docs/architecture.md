@@ -47,9 +47,9 @@ permanently missed, while recurring definitions retain future occurrences. Closi
 a WebChat tab does not stop the host scheduler; a desktop main process needs a
 usable authenticated connection and suspension breaks its availability window.
 
-The source branch implements the [convergence design](workbench-runtime-convergence-design.md).
-See the [implementation ledger](workbench-convergence-implementation.md) for tests
-and remaining hardware limits, and the [matched release guide](workbench-release.md)
+The source branch implements the [convergence design](archive/workbench-runtime-convergence-design.md).
+See the [implementation ledger](archive/workbench-convergence-implementation.md) for tests
+and remaining hardware limits, and the [matched release guide](archive/workbench-release.md)
 for `/api/v1` paths and fresh storage. This implementation is merged into local main as of 2026-10-08. Deployment,
 installed application updates and real-data operations require their own scope.
 Frozen external protocol and retention contracts remain unchanged.
@@ -432,7 +432,7 @@ behind shared connector, delivery, transcription, search, or MCP contracts. See
 [External integrations](integrations.md).
 
 JingSi App and LocalMind currently connect through the separately deployed
-[ISCP Bridge](iscp-bridge.md). The Bridge terminates ISCP transport and calls one
+[ISCP Bridge](archive/iscp-bridge.md). The Bridge terminates ISCP transport and calls one
 loopback Gateway API; session state, execution, Policy, approvals, passive
 notifications, event cursors, and audit remain owned by Gateway. Bearer auth is
 required when Gateway auth is enabled; the default no-auth Gateway still accepts

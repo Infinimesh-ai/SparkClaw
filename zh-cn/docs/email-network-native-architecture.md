@@ -4,7 +4,7 @@
 >
 > **2026-11-20** — §2.1 展示平面的工作台 helper、8 KiB 对象及适配器已退役。桌面邮件改用连接层业务方法与对象。采集设计与服务商测量属于独立的后端邮件服务。[连接协议](link-contract.md)。
 
-当前源码局限与后续修改边界先看[邮件诊断与修改基线](email-diagnostics-and-change-control.md)。
+当前源码局限与后续修改边界先看[邮件诊断与修改基线](archive/email-diagnostics-and-change-control.md)。
 下文带日期的部署观察继续作为历史证据保留。
 
 - 状态：**设计提案；N1–N3 及 N4 中 SparkClaw/ISCP 部分已于 2026-10-22 部署；实机门禁部分未完成（第 9.2 节）**
@@ -15,7 +15,7 @@
   [时间线增量同步](email-timeline-incremental-sync-design.md)、
   [通知唤醒](email-notification-wakeup-design.md)、
   [跨轮复用](email-cross-round-reuse.md)，以及
-  [App-CLI 扩展设计](app-cli-email-extraction-design.md) 中的邮件部分。
+  [App-CLI 扩展设计](archive/app-cli-email-extraction-design.md) 中的邮件部分。
 
 本文围绕一个事实重组邮件系统：**已登录的网页客户端本身已经通过自己的网络接口
 完成 SparkClaw 需要的每个操作，并且邮件变化时已经通知页面。** SparkClaw 应监听

@@ -89,7 +89,7 @@
 - 句柄的工作区定位路径为 `conversation-files/<file-id>/<name>`；本轮输入保持文件名。
 - **只文本执行和未授权文件的会话不携带句柄。** 桌面端在 `capabilities.files` 不可用时不附加句柄。旧工作台适配器会在物化前拒绝此类句柄，该路径现已退役。当前设备会话附件使用连接层的附件能力条件与对象操作。[连接协议](link-contract.md)。
 
-按[工作台收敛设计](workbench-runtime-convergence-design.md)的直接切换规则，schema 1 停用，不做双版本解析；网关与桌面端必须匹配发布。网关解码继续使用 `DisallowUnknownFields`。
+按[工作台收敛设计](archive/workbench-runtime-convergence-design.md)的直接切换规则，schema 1 停用，不做双版本解析；网关与桌面端必须匹配发布。网关解码继续使用 `DisallowUnknownFields`。
 
 ### 3.3 网关导入与目标解析
 
@@ -120,7 +120,7 @@
 
 不采用的方案：
 
-- **每轮预先上传全部句柄。** 每轮重复传输字节，增加延迟和中继流量；后端也会拿到本轮不需要的输入，不符合[客户端与后端归属边界](client-backend-architecture-design.md)中「后端只处理明确需要的输入」的原则。
+- **每轮预先上传全部句柄。** 每轮重复传输字节，增加延迟和中继流量；后端也会拿到本轮不需要的输入，不符合[客户端与后端归属边界](archive/client-backend-architecture-design.md)中「后端只处理明确需要的输入」的原则。
 - **新增反向取文件命令。** 需要在 ISCP–SparkClaw 契约冻结的业务清单中新增操作。
 
 物化的字节属于临时输入，随执行工作区一起删除（现有 `RemoveAll`），不进入审计和日志。

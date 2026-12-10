@@ -4,7 +4,7 @@
 >
 > Candidate status: rebuilt, package-qualified, and installed on the GB10 Linux desktop on 2026-10-04 (Asia/Shanghai). This plan does not authorize deleting a profile or performing real provider effects.
 
-The [shared local backend design](local-shared-backend-design.md) is included in
+The [shared local backend design](archive/local-shared-backend-design.md) is included in
 this candidate: LAN Web and local desktop use one workbench port without
 `18795`, with separate Client credentials. Shipping or switching a production
 deployment still requires the acceptance and authorization below.

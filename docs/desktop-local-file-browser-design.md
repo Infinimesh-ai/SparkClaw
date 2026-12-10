@@ -8,7 +8,7 @@ SparkX will expose the computer's files through a read-only panel after desktop 
 
 ## 1 Scope and ownership
 
-The [client/backend ownership boundary](client-backend-architecture-design.md) and [current workbench ownership](workbench-release.md) remain in force: non-mail documents belong to the originating client; the backend processes only explicitly supplied task inputs. The local browser adds a human-facing reader, not another Agent runtime or a shared backend workspace.
+The [client/backend ownership boundary](archive/client-backend-architecture-design.md) and [current workbench ownership](archive/workbench-release.md) remain in force: non-mail documents belong to the originating client; the backend processes only explicitly supplied task inputs. The local browser adds a human-facing reader, not another Agent runtime or a shared backend workspace.
 
 | Item | Decision |
 |---|---|

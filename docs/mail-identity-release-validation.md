@@ -1,6 +1,6 @@
 # Mail identity and recovery: release validation
 
-[简体中文](../zh-cn/docs/mail-identity-release-validation.md) · [App-CLI integration validation](app-cli-implementation-validation.md)
+[简体中文](../zh-cn/docs/mail-identity-release-validation.md) · [App-CLI integration validation](archive/app-cli-implementation-validation.md)
 
 Updated 2026-10-21. **Stopped at the user’s request. `.31` is installed on Mac and healthy on work2; original Mac mail checks report all three providers ready/healthy. The `.30` run delivered all six messages, four automatically captured and two excluded in Gmail Spam. The new `.31` Outlook reply failed before dispatch and sent no email. Gmail normal-Inbox autosync and the reply path remain unaccepted.** Normal startup and preservation are complete; source pushes and formal publication remain unfinished.
 

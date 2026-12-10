@@ -2,14 +2,14 @@
 
 > Language: English | [简体中文](../zh-cn/docs/store.md)
 
-Current source release: follow the [matched workbench release guide](workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](workbench-convergence-implementation.md) for exact validation boundaries.
+Current source release: follow the [matched workbench release guide](archive/workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](archive/workbench-convergence-implementation.md) for exact validation boundaries.
 
 WebChat persists its workbench history and files in the deployment host's Store and
 filesystem; desktop persists its own history in SQLite and local files. Sharing an
 execution service does not synchronize their histories. Mail remains authoritative
 in the backend. The repositories below cover the host workbench and authoritative
 services; transient execution content and delivery receipts have separate lifetimes.
-See the [convergence plan](workbench-runtime-convergence-design.md) for the staged
+See the [convergence plan](archive/workbench-runtime-convergence-design.md) for the staged
 implementation and fresh-storage cutover. Normal restarts preserve new data.
 
 The Store package is SparkClaw's durable-state boundary. It exposes small,

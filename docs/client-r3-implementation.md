@@ -6,7 +6,7 @@ A subsequent local Mac session completed the ARM64 development build, launch and
 
 Date: 2026-10-03. Delivery branch: `codex/sparkclaw-r3`. P0–P5 Linux/shared source and applicable isolated checks are delivered. This is source delivery, not production cutover or Mac acceptance. The user builds on Mac after code completion. No Mac compile/cross-build/signing, legacy test-data migration or production-data operation occurred.
 
-Design inputs: [client/backend R3](client-backend-architecture-design.md), [Mac LAN design](macos-lan-desktop-design.md), [Mac connection guide](macos-connection-guide.md).
+Design inputs: [client/backend R3](archive/client-backend-architecture-design.md), [Mac LAN design](archive/macos-lan-desktop-design.md), [Mac connection guide](archive/macos-connection-guide.md).
 
 ## Scope and historical baseline
 
@@ -133,6 +133,6 @@ Failure injection is bounded synthetic evidence, not a physical full-disk, abrup
 
 ## Source delivery and next gate
 
-Remote: `origin` (`https://github.com/Infinimesh-ai/SparkClaw.git`), branch `codex/sparkclaw-r3`. The final handoff supplies the exact pushed HEAD SHA; use that SHA for Mac build/results. [Mac commands and connection prerequisites](macos-connection-guide.md#3-synchronize-and-build-on-mac) describe native ARM64/x64 packaging, separate device credentials and a configured verified LAN HTTPS entry through native Gateway TLS or a proxy with HTTPS upstream.
+Remote: `origin` (`https://github.com/Infinimesh-ai/SparkClaw.git`), branch `codex/sparkclaw-r3`. The final handoff supplies the exact pushed HEAD SHA; use that SHA for Mac build/results. [Mac commands and connection prerequisites](archive/macos-connection-guide.md#3-synchronize-and-build-on-mac) describe native ARM64/x64 packaging, separate device credentials and a configured verified LAN HTTPS entry through native Gateway TLS or a proxy with HTTPS upstream.
 
 P0–P5 source work and applicable Linux/shared checks are complete. Next is user-run Mac compilation and dedicated M01–M12 qualification on the delivered SHA. Signing/notarization, selected CPU architectures, Keychain, upgrades/rollback, physical sleep/quit/disk faults, supported-site compatibility, paired physical clients and production cutover remain open. No old test history is imported, no queued local request is replayed automatically, and no production deployment is implied.

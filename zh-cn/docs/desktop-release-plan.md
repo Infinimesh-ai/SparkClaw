@@ -4,7 +4,7 @@
 >
 > 候选状态：2026-10-04（Asia/Shanghai）已重新构建、通过安装包资格验证并安装到 GB10 Linux 桌面。本方案不构成删除 Profile 或执行真实 Provider 副作用的授权。
 
-[共享本机后端设计](local-shared-backend-design.md)已包含在本候选版本中：局域网 Web 与本机桌面共用一个
+[共享本机后端设计](archive/local-shared-backend-design.md)已包含在本候选版本中：局域网 Web 与本机桌面共用一个
 工作台端口，各自使用独立 Client credential，不再需要 `18795`。生产发布或切换仍须完成下文验收并取得明确授权。
 
 ## 候选版本身份

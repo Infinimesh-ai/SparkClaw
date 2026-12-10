@@ -7,7 +7,7 @@
 > Its design is complete; implementation and native acceptance remain pending. Backend acquisition
 > and mail keep their existing path. Earlier LAN/standalone descriptions below are historical for clients.
 
-> R3 ownership update (2026-09-30): [Client/backend R3](client-backend-architecture-design.md)
+> R3 ownership update (2026-09-30): [Client/backend R3](archive/client-backend-architecture-design.md)
 > separates the backend acquisition browser from each client's embedded browser.
 > Client automation is embedded-only, and profiles/non-mail user data are client-local.
 > The single deployed profile below is a current baseline, not a shared-profile rule

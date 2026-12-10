@@ -7,7 +7,7 @@
 - [Retiring App-CLI: mail over Automation Script MCP](app-cli-retirement-automation-script-migration.md) and [mail userscripts handler contract](mail-userscripts-contract.md) — current mail runtime: userscripts in the Automation Script extension called through MCP, send ledger in Gateway; App-CLI removed 2026-11-27.
 - [Workbench transport migration](workbench-retirement-migration.md) — retired components and verification status.
 - [Drafts](workbench-drafts.md), [host schedules](workbench-host-scheduler.md), [desktop schedules](desktop-scheduling.md) — persistence and due-time behavior.
-- [Workbench implementation](workbench-convergence-implementation.md), [matched release](workbench-release.md) and [R3 acceptance](client-r3-implementation.md) — earlier deployment and qualification records.
+- [Workbench implementation](archive/workbench-convergence-implementation.md), [matched release](archive/workbench-release.md) and [R3 acceptance](client-r3-implementation.md) — earlier deployment and qualification records.
 
 ## Start Here
 
@@ -15,8 +15,8 @@
 |---|---|---|
 | [README](../README.md) | Project overview, quick start, and current status | Product entry point |
 | [Architecture](architecture.md) | Current implementation, runtime topology and workbench ownership | Implementation source of truth |
-| [Workbench and execution service convergence](workbench-runtime-convergence-design.md) | October workbench convergence design and original acceptance | Historical desktop transport and conversation ownership |
-| [Client and backend architecture R3](client-backend-architecture-design.md) | Original client ownership, LAN, embedded control and cutover design | Historical design; read its current applicability note and subsequent evidence |
+| [Workbench and execution service convergence](archive/workbench-runtime-convergence-design.md) | October workbench convergence design and original acceptance | Historical desktop transport and conversation ownership |
+| [Client and backend architecture R3](archive/client-backend-architecture-design.md) | Original client ownership, LAN, embedded control and cutover design | Historical design; read its current applicability note and subsequent evidence |
 | [Deployment](deployment.md) | Local, Compose, DGX Spark, state, backup, and troubleshooting | Operator guide |
 | [Development](development.md) | Repository map, implementation rules, validation, and extension workflow | Contributor guide |
 | [Workflow capability matrix](workflow-capabilities.md) | Exactly what the current Workflow runtime can execute | User-visible capability inventory |
@@ -44,14 +44,14 @@
 | [Medicine box query and edit routing](medicine-query-routing-design.md) | Local source implementation of design draft 4: box data moves to Gateway storage with mail-style client sync; top-level route `medicine` with box query (records and symptom advice), batch box create/update with direct writes for clear fields and an approval form for missing or ambiguous fields, and medicine information (Info or direct model, Info on decision failure); three paired-release phases; source tests and browser interaction checks recorded; not deployed or installed |
 | [Electron desktop browser implementation handoff](desktop-electron-implementation-handoff.md) | Implemented phase record, code entry points, qualification evidence, and remaining owner acceptance gates |
 | [Desktop release and cutover plan](desktop-release-plan.md) | Candidate hashes, install/update/uninstall policy, target-host acceptance, atomic cutover, and whole-release rollback |
-| [Web and desktop shared local backend design](local-shared-backend-design.md) | Implemented baseline: shared Gateway/PostgreSQL and client refresh; R3 replaces shared non-mail storage and loopback-only desktop placement |
-| [macOS desktop design R3](macos-lan-desktop-design.md) | Reassesses R2.1/R2.2: local non-mail data, backend mail sync, LAN identity and unified embedded-only browser control; historical design; scoped native evidence and remaining hardware gates |
-| [Mac source synchronization and connection guide](macos-connection-guide.md) | Matched Mac source/build commands; commit-specific connection and hardware qualification |
+| [Web and desktop shared local backend design](archive/local-shared-backend-design.md) | Implemented baseline: shared Gateway/PostgreSQL and client refresh; R3 replaces shared non-mail storage and loopback-only desktop placement |
+| [macOS desktop design R3](archive/macos-lan-desktop-design.md) | Reassesses R2.1/R2.2: local non-mail data, backend mail sync, LAN identity and unified embedded-only browser control; historical design; scoped native evidence and remaining hardware gates |
+| [Mac source synchronization and connection guide](archive/macos-connection-guide.md) | Matched Mac source/build commands; commit-specific connection and hardware qualification |
 | [Export AI platform conversations: login and workspace persistence](ai-conversation-export-design.md) | Four AI-provider branches alongside browser/document; listen for userscript downloads, preserve original JSON in session workspace and return receipts |
 | [AI conversation timeline batch export](ai-conversation-batch-export.md) | RevivalStack batch controls, native Bridge CLI, verified file checkpoints, discovered collections and coverage limits |
 | [Playwright Extension browser migration design](playwright-extension-browser-design.md) | Completed migration design and acceptance record for the Browser Bridge MCP and deterministic CLI lanes |
 | [Browser email Workflow design](browser-email-workflow-design.md) | Single unread-message source capture, sending, deterministic admission, send approval, and unknown-outcome invariants |
-| [App-CLI application control extension design](app-cli-email-extraction-design.md) | Implemented R3 public lifecycle, executor, observation and mail extraction; SparkClaw retains the browser host; production qualification pending |
+| [App-CLI application control extension design](archive/app-cli-email-extraction-design.md) | Implemented R3 public lifecycle, executor, observation and mail extraction; SparkClaw retains the browser host; production qualification pending |
 | [Email management system and stages](email-management-design.md) | Implementation contracts: cross-account topics, bounded intake, fixed membership, per-mail viewing and five acceptance stages |
 | [Email management implementation](email-management-implementation.md) | Runtime/API/UI changes, real-provider coverage, engineering evidence and outstanding release gates |
 | [Safe rich email preview design](email-safe-html-preview-design.md) | Proposed persisted, versioned and sandboxed rich-layout replacement with zero remote loads, one-time no-user cutover, legacy-preview removal, deletion semantics and latency gates |
@@ -73,13 +73,13 @@
 | [WebChat voice input design](webchat-voice-input-design.md) | Phase 1 stable capture loop and Phase 2 native record-time ASR, partial/final reconciliation, silence stop, and batch fallback design; LLM polish deferred to Phase 3 |
 | [WebChat voice Phase 2 design](webchat-voice-phase2-design.md) | Normative native record-time Qwen ASR transport, revisioned partial/final output, silence auto-stop, complete-WAV fallback, and acceptance gates |
 | [JingSi LAN Web client connection](jingsi-lan-connection-design.md) | SparkClaw side implemented for one server-bound WebChat session, text send, and filtered realtime/catch-up message projection on a dedicated allowlisted LAN port; JingSi client work and physical validation remain pending |
-| [ISCP Bridge](iscp-bridge.md) | Current shared Bridge; LocalMind use is legacy, while JingSi use remains until its direct-LAN client and physical validation are complete |
-| [Local SparkX–SparkClaw ISCP integration](desktop-iscp-connection-design.md) | Historical text transport, renewal and Docker lab for the retired workbench endpoint |
-| [ISCP capability expansion](desktop-iscp-capability-expansion-design.md) | Retired workbench operation table, capability rollout and original UI acceptance |
+| [ISCP Bridge](archive/iscp-bridge.md) | Current shared Bridge; LocalMind use is legacy, while JingSi use remains until its direct-LAN client and physical validation are complete |
+| [Local SparkX–SparkClaw ISCP integration](archive/desktop-iscp-connection-design.md) | Historical text transport, renewal and Docker lab for the retired workbench endpoint |
+| [ISCP capability expansion](archive/desktop-iscp-capability-expansion-design.md) | Retired workbench operation table, capability rollout and original UI acceptance |
 | [Client-embedded Browser Controller over ISCP](desktop-embedded-browser-controller-iscp-design.md) | Embedded Controller design and acceptance on the retired workbench transport |
-| [ISCP business receipt retention](iscp-receipt-retention.md) | Historical seven-day policy for the retired workbench domain journal |
-| [Public Relay and node issuer design](public-iscp-relay-node-issuer-design.md) | Historical node issuer and control-forwarder design |
-| [Public ISCP execution record](public-iscp-node-deployment.md) | Deployment and rollback evidence for the retired issuer and control forwarder |
+| [ISCP business receipt retention](archive/iscp-receipt-retention.md) | Historical seven-day policy for the retired workbench domain journal |
+| [Public Relay and node issuer design](archive/public-iscp-relay-node-issuer-design.md) | Historical node issuer and control-forwarder design |
+| [Public ISCP execution record](archive/public-iscp-node-deployment.md) | Deployment and rollback evidence for the retired issuer and control forwarder |
 | [Unified third-party ISCP MCP access](unified-third-party-access-design.md) | Implemented local Route MCP runtime with separate ISCP pairing and SparkClaw MCP access tickets; production provisioning, external gateway validation, and LocalMind legacy removal remain pending; JingSi excluded |
 | [Generic external MCP safeguards](generic-mcp-safeguards-design.md) | Generic catalog filtering/classification plus bounded redacted results and approval persistence shared with the fixed LocalMind task adapter |
 | [Per-owner connector activation](connector-owner-runtime-design.md) | Accepted issue #13 design for owner-isolated settings, shared channel workers, cache coherence, drain semantics, and restart reconciliation |
@@ -129,4 +129,4 @@ Repository process is documented in [Contributing](../CONTRIBUTING.md),
 - Code, schemas, generated API types, and tests remain the executable authority.
   Documentation changes with the same patch whenever a public contract changes.
 
-- [App-CLI implementation and acceptance](app-cli-implementation-validation.md)
+- [App-CLI implementation and acceptance](archive/app-cli-implementation-validation.md)

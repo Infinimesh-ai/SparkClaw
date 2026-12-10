@@ -8,7 +8,7 @@ SparkX 在登录后的桌面端增加只读文件面板。目录枚举、文件�
 
 ## 1 范围与数据归属
 
-[客户端与后端归属边界](client-backend-architecture-design.md)及[当前工作台归属](workbench-release.md)继续生效：非邮件文档属于发起操作的客户端，后端只处理明确提交给任务的输入。本地文件浏览增加的是面向人的阅读能力，不增加 Agent 运行时或后端共享工作区。
+[客户端与后端归属边界](archive/client-backend-architecture-design.md)及[当前工作台归属](archive/workbench-release.md)继续生效：非邮件文档属于发起操作的客户端，后端只处理明确提交给任务的输入。本地文件浏览增加的是面向人的阅读能力，不增加 Agent 运行时或后端共享工作区。
 
 | 项目 | 设计决定 |
 |---|---|

@@ -319,7 +319,7 @@ are absent from the manifest. `agent.notification.deliver.v1` stores LocalMind
 document/comment mentions without starting Agent Runtime; the existing
 conversation delivery remains only as a temporary legacy fallback before target
 cutover. Gateway exposes the owner-scoped inbox through list/read APIs and a
-global authenticated SSE stream. See [ISCP Bridge](iscp-bridge.md) for
+global authenticated SSE stream. See [ISCP Bridge](archive/iscp-bridge.md) for
 enrollment, the versioned schema, current LocalMind DeviceProof/Trust Grant
 renewal limits, App CI mock, and GB10 operation.
 

@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/deployment.md)
 
-Current source release: follow the [matched workbench release guide](workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](workbench-convergence-implementation.md) for exact validation boundaries.
+Current source release: follow the [matched workbench release guide](archive/workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](archive/workbench-convergence-implementation.md) for exact validation boundaries.
 
 This document defines the two supported SparkClaw product deployments. The
 full-local deployment owns four model services on an NVIDIA GB10 host; the
@@ -647,7 +647,7 @@ in the Bridge `gateway.token` file with mode `0600`. The enrollment bundle is al
 the binary under a service manager with restart-on-failure, but do not restart on
 an explicit device-revocation error until a new enrollment bundle is installed.
 
-See [ISCP Bridge](iscp-bridge.md) for enrollment, schema, credential rotation,
+See [ISCP Bridge](archive/iscp-bridge.md) for enrollment, schema, credential rotation,
 mock mode, and the exact security boundary.
 
 ## State Backends

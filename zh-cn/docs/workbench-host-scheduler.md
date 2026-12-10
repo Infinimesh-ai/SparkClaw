@@ -2,7 +2,7 @@
 
 > 语言：简体中文 | [English](../../docs/workbench-host-scheduler.md)
 
-WebChat 在部署主机的 Store 中拥有调度定义和轮次账本。后端调度器独立于浏览器标签页运行，关闭 WebChat 不会停止它。File 和 PostgreSQL 在普通服务重启后保留记录；Memory 是临时存储。定义和历史不会同步到桌面安装。新存储要求详见[版本切换](workbench-release.md)；桌面主进程及认证连接的独立可用性规则详见[桌面调度](desktop-scheduling.md)。
+WebChat 在部署主机的 Store 中拥有调度定义和轮次账本。后端调度器独立于浏览器标签页运行，关闭 WebChat 不会停止它。File 和 PostgreSQL 在普通服务重启后保留记录；Memory 是临时存储。定义和历史不会同步到桌面安装。新存储要求详见[版本切换](archive/workbench-release.md)；桌面主进程及认证连接的独立可用性规则详见[桌面调度](desktop-scheduling.md)。
 
 ## 归属与持久领取
 

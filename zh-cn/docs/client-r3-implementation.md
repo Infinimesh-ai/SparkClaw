@@ -6,7 +6,7 @@
 
 日期：2026-10-03。交付分支：`codex/sparkclaw-r3`。P0–P5 Linux／共享源码与适用隔离检查已完成。本记录表示源码交付，生产切换和 Mac 验收仍待完成；用户在代码完成后自行编译 Mac。本轮未进行 Mac 编译／交叉构建／签名、旧测试数据迁移或生产数据操作。
 
-设计依据：[客户端／后端 R3](client-backend-architecture-design.md)、[Mac LAN 设计](macos-lan-desktop-design.md)、[Mac 连接指南](macos-connection-guide.md)。
+设计依据：[客户端／后端 R3](archive/client-backend-architecture-design.md)、[Mac LAN 设计](archive/macos-lan-desktop-design.md)、[Mac 连接指南](archive/macos-connection-guide.md)。
 
 ## 本轮范围与历史基线
 
@@ -133,6 +133,6 @@ MailSyncStore 为独立、main 管理、分区 SQLite 缓存。重新快照暂�
 
 ## 源码交付与下一门禁
 
-远端 `origin`（`https://github.com/Infinimesh-ai/SparkClaw.git`），分支 `codex/sparkclaw-r3`。最终交接给出推送 HEAD 的准确 SHA，Mac 构建／反馈使用该 SHA。[Mac 命令与连接前置条件](macos-connection-guide.md#3-mac-同步代码与构建) 包含 ARM64／x64 本机打包、独立设备凭据及通过原生 Gateway TLS 或 HTTPS upstream 代理配置并验证的 LAN HTTPS 入口。
+远端 `origin`（`https://github.com/Infinimesh-ai/SparkClaw.git`），分支 `codex/sparkclaw-r3`。最终交接给出推送 HEAD 的准确 SHA，Mac 构建／反馈使用该 SHA。[Mac 命令与连接前置条件](archive/macos-connection-guide.md#3-mac-同步代码与构建) 包含 ARM64／x64 本机打包、独立设备凭据及通过原生 Gateway TLS 或 HTTPS upstream 代理配置并验证的 LAN HTTPS 入口。
 
 P0–P5 源码与适用 Linux／共享检查完成。下一步由用户在交付 SHA 编译 Mac 并完成 M01–M12。签名／公证、CPU 架构、Keychain、升级／回退、实机睡眠／退出／磁盘故障、支持站点兼容、双客户端实机及生产切换仍未完成。不导入旧测试历史，不自动重放本地队列，不表示已部署生产。

@@ -6,7 +6,7 @@ WebChat owns its schedule definitions and occurrence ledger in the deployment
 host's Store. The backend scheduler runs independently of browser tabs: closing
 WebChat does not stop it. File and PostgreSQL retain the records across ordinary
 service restart; Memory is transient. Definitions and history do not synchronize
-to desktop installations. See [release cutover](workbench-release.md) for the fresh
+to desktop installations. See [release cutover](archive/workbench-release.md) for the fresh
 storage requirement and [desktop scheduling](desktop-scheduling.md) for the
 separate main-process/authenticated-connection availability rule.
 

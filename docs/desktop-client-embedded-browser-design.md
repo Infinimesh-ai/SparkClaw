@@ -9,7 +9,7 @@
 > Design complete, implementation/qualification pending; it supersedes earlier client LAN control
 > routing below while retaining backend acquisition and existing personal-page capabilities.
 
-> Historical design: current workbench behavior and clean-start paths are defined by the [architecture](architecture.md), [implementation ledger](workbench-convergence-implementation.md) and [release guide](workbench-release.md). The dated rationale and qualification evidence below remain historical.
+> Historical design: current workbench behavior and clean-start paths are defined by the [architecture](architecture.md), [implementation ledger](archive/workbench-convergence-implementation.md) and [release guide](archive/workbench-release.md). The dated rationale and qualification evidence below remain historical.
 
 > Status: architecture accepted by the owner on 2026-09-21. All software-only
 > implementation phases are complete and the ARM64 candidates are qualified;
@@ -18,7 +18,7 @@
 > production runtime has not been switched.
 
 > R3 target update (2026-09-30): retain the Electron embedded execution core, but use
-> [Client/backend R3](client-backend-architecture-design.md) for data and process ownership.
+> [Client/backend R3](archive/client-backend-architecture-design.md) for data and process ownership.
 > Client automation runs only in embedded views; the dedicated backend browser is an
 > acquisition/operations resource. Each client stores non-mail data locally and connects
 > through the LAN (or colocated loopback). Earlier Linux qualification does not qualify

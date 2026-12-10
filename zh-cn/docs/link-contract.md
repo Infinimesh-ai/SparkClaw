@@ -190,6 +190,12 @@ MCP 自身的失败是 `message` 里的 JSON-RPC 错误：没有绑定、票据�
 
 票据、绑定、执行和审批都沿用 MCP 访问服务。设备用 JSON-RPC 方法 `sparkclaw/access/redeem` `{ticket}` 兑换设置中签发的票据，完成绑定。在官网撤销设备，它的连接立即断开；在设置中撤销绑定，它的调用立即被拒绝。
 
+MCP 客户端不实现连接协议。它把 `link-helper` 当作普通的本地 stdio MCP 服务器启动：
+
+- `link-helper -state DIR [-name NAME] mcp-join`：以 `service` 加入域，接入凭据从 stdin 读取；
+- `link-helper -state DIR mcp-redeem`：用从 stdin 读取的票据完成绑定；
+- `link-helper -state DIR [-mcp-deadline D] mcp`：在 stdin 和 stdout 上收发按行分隔的 JSON-RPC。每条消息用 `mcp.dispatch` 经当前可用的局域网或 ISCP Relay 发出。通知没有输出。连接调用失败时变为 JSON-RPC 错误，错误码为 -32000（消息无效时为 -32600），`data` 为 `{link_code, reason?, retryable?}`。可重试的失败用同一幂等键再发一次。
+
 ### 投影
 
 `projection.snapshot` 和 `projection.activity` 取代原来的 `phone.snapshot.get` 和 `phone.activity.list`。

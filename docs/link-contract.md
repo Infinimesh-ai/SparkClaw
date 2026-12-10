@@ -189,6 +189,12 @@ The backend maps the caller to the MCP peer identity:
 
 Tickets, bindings, execution and approvals stay those of the MCP access. A device binds by redeeming a ticket issued in Settings with the JSON-RPC method `sparkclaw/access/redeem` `{ticket}`. Revoking the device in the console closes its connections at once; revoking the binding in Settings refuses its calls at once.
 
+An MCP client does not speak the link protocol. It starts `link-helper` as an ordinary local MCP server over stdio:
+
+- `link-helper -state DIR [-name NAME] mcp-join` joins the domain as a `service`, with the access credential read from stdin;
+- `link-helper -state DIR mcp-redeem` binds the device with a ticket read from stdin;
+- `link-helper -state DIR [-mcp-deadline D] mcp` serves newline-delimited JSON-RPC on stdin and stdout. Each message goes out with `mcp.dispatch` over the LAN or the ISCP Relay, whichever is up. A notification gets no output. A failed link call becomes a JSON-RPC error with code -32000 (-32600 for an invalid message) and `data: {link_code, reason?, retryable?}`. A retryable failure is sent again with the same idempotency key.
+
 ### Projections
 
 `projection.snapshot` and `projection.activity` replace `phone.snapshot.get` and `phone.activity.list`.

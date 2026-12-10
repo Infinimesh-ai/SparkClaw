@@ -14,6 +14,17 @@
 //	← {"event":"reverse","reverse_id":"s1","op":"…","params":{…}}
 //
 // Device state lives in -state DIR (private files).
+//
+// The same binary is also the local MCP endpoint of a service device (an
+// MCP client such as LocalMind), selected by a subcommand:
+//
+//	link-helper -state DIR [-name NAME] mcp-join     access credential on stdin; joins as a service device
+//	link-helper -state DIR mcp-redeem                MCP access ticket on stdin; binds this device
+//	link-helper -state DIR [-mcp-deadline D] mcp     newline-delimited MCP JSON-RPC on stdin/stdout
+//
+// In mcp mode each message goes to the backend unchanged with mcp.dispatch
+// over the LAN or the ISCP Relay; a notification gets no output, and a
+// failure of the link call becomes a JSON-RPC error.
 package main
 
 import (
@@ -25,6 +36,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -88,14 +100,43 @@ func (h *helper) reply(id string, result any, err error) {
 
 func main() {
 	dir := flag.String("state", "", "private device state directory")
+	name := flag.String("name", "", "device name for mcp-join (default: the host name) and the hello")
+	deadline := flag.Duration("mcp-deadline", 0, "mcp: time the backend has for each message (at most 15m; 0 = the backend's default)")
+	flag.Usage = func() {
+		out := flag.CommandLine.Output()
+		fmt.Fprintln(out, "usage:")
+		fmt.Fprintln(out, "  link-helper -state DIR                          desktop helper (JSON lines with the Electron main process)")
+		fmt.Fprintln(out, "  link-helper -state DIR [-name NAME] mcp-join    join as a service device; access credential on stdin")
+		fmt.Fprintln(out, "  link-helper -state DIR mcp-redeem               bind to SparkClaw's MCP access; ticket on stdin")
+		fmt.Fprintln(out, "  link-helper -state DIR [-mcp-deadline D] mcp    local MCP endpoint: JSON-RPC lines on stdin/stdout")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	if *dir == "" {
 		fmt.Fprintln(os.Stderr, "-state is required")
+		flag.Usage()
+		os.Exit(2)
+	}
+	if *deadline < 0 || *deadline > contract.MCPMaxDeadlineMS*time.Millisecond {
+		fmt.Fprintln(os.Stderr, "-mcp-deadline must be between 0 and 15m")
 		os.Exit(2)
 	}
 	if err := os.MkdirAll(*dir, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	switch args := flag.Args(); {
+	case len(args) == 0:
+	case len(args) == 1 && args[0] == "mcp":
+		os.Exit(runMCP(*dir, *name, *deadline))
+	case len(args) == 1 && args[0] == "mcp-join":
+		os.Exit(runMCPJoin(*dir, *name))
+	case len(args) == 1 && args[0] == "mcp-redeem":
+		os.Exit(runMCPRedeem(*dir, *name))
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n", strings.Join(args, " "))
+		flag.Usage()
+		os.Exit(2)
 	}
 	h := &helper{dir: *dir, out: json.NewEncoder(os.Stdout), reverse: map[string]chan inbound{}}
 	h.send(map[string]any{"event": "hello", "version": contract.Version})

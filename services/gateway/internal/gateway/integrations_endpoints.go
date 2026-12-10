@@ -8,24 +8,26 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/settings"
 )
 
 const maxIntegrationCredentialRequestBytes = 16 << 10
 
 func (s *Server) listIntegrations(w http.ResponseWriter, r *http.Request) {
-	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
+	statuses, _, err := s.settingsService().Integrations(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"integrations": s.integrations.List(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"integrations": statuses})
 }
 
 func (s *Server) getIntegration(w http.ResponseWriter, r *http.Request) {
-	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
+	status, err := s.settingsService().Integration(r.Context(), strings.TrimSpace(r.PathValue("id")))
+	if err == settings.ErrIntegrationUnavailable {
+		writeError(w, http.StatusServiceUnavailable, err)
 		return
 	}
-	status, err := s.integrations.Get(r.Context(), strings.TrimSpace(r.PathValue("id")))
 	if err != nil {
 		writeIntegrationError(w, err)
 		return

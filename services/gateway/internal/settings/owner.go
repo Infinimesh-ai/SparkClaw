@@ -60,6 +60,40 @@ func (s *Service) UpdateOwner(ctx context.Context, p Principal, change OwnerChan
 	return updated, nil
 }
 
+// ErrOwnerNotFound reports an owner without a saved profile where one is
+// needed.
+var ErrOwnerNotFound = errors.New("profile not found")
+
+// SetLanguage saves the owner's WebChat language, zh or en, as the default
+// for future generated work. Email summaries sample this preference when
+// they execute; this write intentionally has no email-analysis
+// invalidation side effect.
+func (s *Service) SetLanguage(ctx context.Context, ownerID, language string) (app.OwnerProfile, error) {
+	language = strings.ToLower(strings.TrimSpace(language))
+	if language != "zh" && language != "en" {
+		return app.OwnerProfile{}, invalid("language must be zh or en")
+	}
+	profile, found, err := s.owners.GetOwnerProfileByID(ctx, ownerID)
+	if err != nil {
+		return app.OwnerProfile{}, errors.Join(ErrOwnerUnavailable, err)
+	}
+	if !found {
+		return app.OwnerProfile{}, ErrOwnerNotFound
+	}
+	preferences := make(map[string]string, len(profile.Preferences)+1)
+	for key, value := range profile.Preferences {
+		preferences[key] = value
+	}
+	preferences[app.OwnerPreferenceLanguage] = language
+	profile.Preferences = preferences
+	updated, err := s.owners.SaveOwnerProfile(ctx, profile)
+	updated, err = store.ReconcileOwnerProfileWrite(ctx, s.owners, updated, err)
+	if err != nil {
+		return app.OwnerProfile{}, errors.Join(ErrOwnerOutcomeUnknown, err)
+	}
+	return updated, nil
+}
+
 var ownerEmailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 // NormalizeOwner is the owner profile validation: it returns current with

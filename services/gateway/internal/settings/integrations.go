@@ -20,6 +20,14 @@ func (s *Service) Integrations(ctx context.Context) ([]integrationconfig.Status,
 	return statuses, revisions, nil
 }
 
+// Integration reads one integration.
+func (s *Service) Integration(ctx context.Context, id string) (integrationconfig.Status, error) {
+	if s.integrations == nil {
+		return integrationconfig.Status{}, ErrIntegrationUnavailable
+	}
+	return s.integrations.Get(ctx, id)
+}
+
 // CredentialChange names the integration whose credentials change.
 type CredentialChange struct {
 	IntegrationID string

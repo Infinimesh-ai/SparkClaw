@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/binding"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/settings"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/weixinproto"
 )
@@ -230,14 +231,13 @@ func (s *Server) notificationBindings(ctx context.Context, principal requestPrin
 }
 
 func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
-	if s.connectors == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("connector control is unavailable"))
+	statuses, err := s.settingsService().Connectors(r.Context(), principalForRequest(r).OwnerID)
+	if err == settings.ErrConnectorUnavailable {
+		writeError(w, http.StatusServiceUnavailable, err)
 		return
 	}
-	principal := principalForRequest(r)
-	statuses, err := s.connectors.ListStatus(r.Context(), principal.OwnerID)
 	if err != nil {
-		writeConnectorError(w, err)
+		writeConnectorError(w, settings.Cause(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connectors": statuses})

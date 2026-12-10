@@ -69,6 +69,17 @@ func IsInvalid(err error) bool {
 	return errors.As(err, &target)
 }
 
+// Cause is the store or controller failure joined to a typed failure, or
+// err itself when nothing is joined.
+func Cause(err error) error {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		if errs := joined.Unwrap(); len(errs) > 0 {
+			return errs[len(errs)-1]
+		}
+	}
+	return err
+}
+
 // Revision is the revision of a settings value: the digest of its JSON. A
 // change names the revision it was made against, so a change made from a
 // stale screen is refused.

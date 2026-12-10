@@ -555,7 +555,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/sessions/{id}/requests/{request}/cancel", s.cancelWorkbenchRequest)
 	s.mux.HandleFunc("GET /api/sessions/{id}/events", s.listEvents)
 	s.mux.HandleFunc("GET /api/sessions/{id}/events/stream", s.streamSessionEvents)
-	s.mux.HandleFunc("POST /mcp", s.dispatchLANDirectMCP)
 	s.mux.HandleFunc("PATCH /api/mcp-access/transports", s.updateMCPTransports)
 	s.mux.HandleFunc("GET /api/mcp-access/tickets", s.listMCPAccessTickets)
 	s.mux.HandleFunc("GET /api/mcp-access/catalog", s.listMCPAccessCatalog)

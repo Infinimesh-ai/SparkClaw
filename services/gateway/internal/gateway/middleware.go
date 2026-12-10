@@ -21,28 +21,9 @@ const webChatProxyTokenHeader = "X-SparkClaw-WebChat-Proxy"
 
 func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/mcp" {
-			// DNS-rebinding defense for the LAN MCP endpoint: a browser
-			// context always sends an Origin header, which must match the
-			// gateway's own loopback/bind origins or the operator allowlist
-			// (mcp_access.allowed_origins). Requests without an Origin header
-			// (curl, native MCP clients) pass through untouched — this is not
-			// an authentication layer; /mcp still requires access tickets.
-			origin := strings.TrimSpace(r.Header.Get("Origin"))
-			if origin != "" && !s.mcpOriginAllowed(origin) {
-				writeError(w, http.StatusForbidden, errors.New("origin is not allowed on the MCP endpoint"))
-				return
-			}
-			w.Header().Add("Vary", "Origin")
-			if origin != "" {
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-			}
-		} else {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
-		}
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Idempotency-Key")
-		w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id, MCP-Protocol-Version")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -53,10 +34,6 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/mcp" {
-			next.ServeHTTP(w, r)
-			return
-		}
 		if isBrowserControlRoute(r.URL.Path) && !s.authRequired() {
 			writeError(w, http.StatusServiceUnavailable, errors.New("browser control API requires Gateway authentication"))
 			return
@@ -204,9 +181,9 @@ func (s *Server) authenticateBearer(ctx context.Context, token string) (requestP
 type requestPrincipalContextKey struct{}
 
 type requestPrincipal struct {
-	OwnerID       string
-	ActorID       string
-	ClientID      string
+	OwnerID  string
+	ActorID  string
+	ClientID string
 	// DeviceID is set for link-layer devices, which see only the
 	// conversations created on them (design 4.4).
 	DeviceID      string

@@ -265,18 +265,6 @@ func (s *Service) RedeemAccessTicket(ctx context.Context, secret string, peer ap
 	return binding, nil
 }
 
-func (s *Service) ActiveBindingForPeer(ctx context.Context, peer app.MCPPeerIdentity) (app.MCPBinding, bool) {
-	if s == nil || s.store == nil {
-		return app.MCPBinding{}, false
-	}
-	binding, ok, err := s.store.FindMCPBindingForPeer(ctx, peer.DomainID, peer.DeviceID, peer.KeyThumbprint)
-	if err != nil {
-		return app.MCPBinding{}, false
-	}
-	return binding, ok && binding.SchemaVersion == app.MCPBindingSchemaVersion && binding.Scope == app.MCPAccessConversation &&
-		binding.Status == app.MCPBindingActive && s.enabled(binding.OwnerID)
-}
-
 func (s *Service) callTool(ctx context.Context, peer app.MCPPeerIdentity, binding app.MCPBinding, transport TransportRequest, rpc JSONRPCRequest, params CallToolParams) (any, *JSONRPCError) {
 	if params.Name == "sparkclaw.operation.get" || params.Name == "sparkclaw.operation.result" || params.Name == "sparkclaw.operation.cancel" {
 		return s.operationTool(ctx, peer, binding, params)

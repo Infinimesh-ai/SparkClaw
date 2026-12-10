@@ -13,40 +13,7 @@ func normalizeMCPAccessConfig(access *MCPAccessConfig) error {
 	if access.LocalDomainID == "" {
 		return errors.New("mcp_access.local_domain_id is required")
 	}
-	normalized := make([]string, 0, len(access.AllowedOrigins))
-	seen := make(map[string]bool, len(access.AllowedOrigins))
-	for _, entry := range access.AllowedOrigins {
-		if strings.TrimSpace(entry) == "" {
-			continue
-		}
-		origin, err := NormalizeOrigin(entry)
-		if err != nil {
-			return fmt.Errorf("mcp_access.allowed_origins entry %q must be an absolute HTTP(S) origin without credentials, path, query, or fragment", entry)
-		}
-		if !seen[origin] {
-			seen[origin] = true
-			normalized = append(normalized, origin)
-		}
-	}
-	access.AllowedOrigins = normalized
 	return nil
-}
-
-// NormalizeOrigin canonicalizes a web origin ("scheme://host[:port]") to its
-// lowercase form. It rejects values that are not plain HTTP(S) origins, such
-// as URLs carrying credentials, paths, queries, or fragments, and the opaque
-// "null" origin.
-func NormalizeOrigin(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	parsed, err := url.Parse(trimmed)
-	if err != nil {
-		return "", fmt.Errorf("parse origin: %w", err)
-	}
-	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil ||
-		(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", errors.New("origin must be an absolute HTTP(S) origin")
-	}
-	return strings.ToLower(parsed.Scheme + "://" + parsed.Host), nil
 }
 
 func normalizeMCPServers(servers *map[string]MCPServerConfig) error {

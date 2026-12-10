@@ -187,12 +187,9 @@ type ISCPPairingConfig struct {
 }
 
 type MCPAccessConfig struct {
+	// LocalDomainID is the domain MCP access tickets are issued for and
+	// redeemed against by service devices over the link layer.
 	LocalDomainID string `json:"local_domain_id"`
-	// AllowedOrigins lists additional web origins that may reach the /mcp
-	// endpoint from a browser context. Loopback and gateway-bind origins are
-	// always allowed; an empty list keeps the endpoint loopback/same-origin
-	// only. Requests without an Origin header are unaffected.
-	AllowedOrigins []string `json:"allowed_origins,omitempty"`
 }
 
 type PluginsConfig struct {

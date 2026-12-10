@@ -396,31 +396,6 @@ func TestServiceDefaultsAccessTicketTTLToOneDay(t *testing.T) {
 	}
 }
 
-func TestActiveBindingForPeerRejectsLegacySchemaAndWrongScope(t *testing.T) {
-	for _, mutate := range []func(*app.MCPBinding){
-		func(binding *app.MCPBinding) { binding.SchemaVersion = app.MCPBindingSchemaVersion - 1 },
-		func(binding *app.MCPBinding) { binding.Scope = "legacy_leaf" },
-	} {
-		st := store.NewMemoryStore()
-		service := New(st, &fakeRuntime{}, nil).WithChannelEnabled(func(string) bool { return true })
-		issued, err := service.IssueTicket(t.Context(), app.DefaultOwnerID, "management-client", IssueTicketRequest{DomainID: "domain-a"}, time.Now().UTC())
-		if err != nil {
-			t.Fatal(err)
-		}
-		peer := app.MCPPeerIdentity{DomainID: "domain-a", DeviceID: "device-a", KeyThumbprint: "thumb-a", ISCPSessionID: "iscp-a"}
-		binding, err := service.RedeemAccessTicket(t.Context(), issued.Secret, peer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		mutate(&binding)
-		legacyService := New(&activeBindingOverrideStore{Repository: st, binding: binding}, &fakeRuntime{}, nil).
-			WithChannelEnabled(func(string) bool { return true })
-		if _, ok := legacyService.ActiveBindingForPeer(t.Context(), peer); ok {
-			t.Fatalf("legacy MCP binding remained active: %#v", binding)
-		}
-	}
-}
-
 func TestServiceDoesNotStartAlreadyCancelledOperation(t *testing.T) {
 	st := store.NewMemoryStore()
 	now := time.Now().UTC()

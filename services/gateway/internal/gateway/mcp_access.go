@@ -2,21 +2,12 @@ package gateway
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpaccess"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/settings"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -81,7 +72,6 @@ func (s *Server) mcpCatalog(ctx context.Context, principal requestPrincipal) dom
 		"lan_access_enabled": transport.LANAccessEnabled,
 		"transport_version":  transport.Version,
 		"domain_id":          s.mcpAccessDomainID(),
-		"endpoint_path":      "/mcp",
 	})
 }
 
@@ -319,213 +309,10 @@ func mcpStoreErrorReply(err error) domainReply {
 	}
 }
 
-const (
-	mcpSessionHeader  = "Mcp-Session-Id"
-	mcpProtocolHeader = "MCP-Protocol-Version"
-)
-
-// mcpOriginAllowed reports whether a browser Origin may reach /mcp. Allowed
-// are loopback origins (a page served from this machine), the gateway's own
-// bind-address origin, and the operator allowlist in
-// mcp_access.allowed_origins. Everything else — including DNS-rebinding
-// hostnames that resolve to this machine and the opaque "null" origin — is
-// rejected.
-func (s *Server) mcpOriginAllowed(rawOrigin string) bool {
-	origin, err := config.NormalizeOrigin(rawOrigin)
-	if err != nil {
-		return false
-	}
-	parsed, err := url.Parse(origin)
-	if err != nil {
-		return false
-	}
-	host := parsed.Hostname()
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return true
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return true
-	}
-	if s.matchesBindOrigin(parsed) {
-		return true
-	}
-	for _, allowed := range s.cfg.MCPAccess.AllowedOrigins {
-		if origin == allowed {
-			return true
-		}
-	}
-	return false
-}
-
-// matchesBindOrigin reports whether the origin points at the gateway's own
-// concrete bind address and port. Wildcard binds cannot name a browser origin
-// and derive nothing.
-func (s *Server) matchesBindOrigin(origin *url.URL) bool {
-	bind := strings.ToLower(strings.Trim(strings.TrimSpace(s.cfg.Gateway.Bind), "[]"))
-	if bind == "" || bind == "0.0.0.0" || bind == "::" {
-		return false
-	}
-	if origin.Hostname() != bind {
-		return false
-	}
-	port := origin.Port()
-	if port == "" {
-		if origin.Scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	return port == strconv.Itoa(s.cfg.Gateway.Port)
-}
-
-func (s *Server) dispatchLANDirectMCP(w http.ResponseWriter, r *http.Request) {
-	if s.connectors == nil {
-		http.NotFound(w, r)
-		return
-	}
-	transport, err := s.mcpTransportStatus(r.Context(), app.DefaultOwnerID)
-	if err != nil {
-		writeConnectorError(w, err)
-		return
-	}
-	if !transport.LANAccessEnabled {
-		http.NotFound(w, r)
-		return
-	}
-	if s.mcpAccess == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("MCP access service is unavailable"))
-		return
-	}
-	if protocol := strings.TrimSpace(r.Header.Get(mcpProtocolHeader)); protocol != "" && protocol != mcpaccess.MCPProtocolVersion {
-		writeError(w, http.StatusBadRequest, errors.New("unsupported MCP protocol version"))
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, mcpaccess.MaxRequestBytes)
-	defer r.Body.Close()
-	raw, err := io.ReadAll(r.Body)
-	if err != nil || len(raw) == 0 {
-		writeError(w, http.StatusBadRequest, errors.New("invalid MCP request"))
-		return
-	}
-	var rpc mcpaccess.JSONRPCRequest
-	if json.Unmarshal(raw, &rpc) != nil || rpc.JSONRPC != mcpaccess.JSONRPCVersion || strings.TrimSpace(rpc.Method) == "" {
-		writeMCPJSONRPCError(w, http.StatusBadRequest, rpc.ID, -32600, "invalid JSON-RPC request")
-		return
-	}
-
-	sessionSecret := strings.TrimSpace(r.Header.Get(mcpSessionHeader))
-	if sessionSecret == "" {
-		s.startLANDirectMCPSession(w, r, raw, rpc)
-		return
-	}
-	peer := lanDirectPeer(s.mcpAccessDomainID(), sessionSecret)
-	if _, ok := s.mcpAccess.ActiveBindingForPeer(r.Context(), peer); !ok {
-		writeMCPJSONRPCError(w, http.StatusUnauthorized, rpc.ID, -32003, "active MCP session is required")
-		return
-	}
-	s.dispatchLANDirectJSONRPC(w, r, raw, rpc, peer)
-}
-
-func (s *Server) startLANDirectMCPSession(w http.ResponseWriter, r *http.Request, raw []byte, rpc mcpaccess.JSONRPCRequest) {
-	if rpc.Method != "initialize" {
-		writeMCPJSONRPCError(w, http.StatusUnauthorized, rpc.ID, -32002, "MCP access ticket is required to initialize a session")
-		return
-	}
-	ticket := bearerCredential(r.Header.Get("Authorization"))
-	if ticket == "" {
-		writeMCPJSONRPCError(w, http.StatusUnauthorized, rpc.ID, -32002, "MCP access ticket is required to initialize a session")
-		return
-	}
-	sessionSecret, err := randomMCPDirectSession()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, errors.New("MCP session could not be created"))
-		return
-	}
-	peer := lanDirectPeer(s.mcpAccessDomainID(), sessionSecret)
-	response, err := s.mcpAccess.Dispatch(r.Context(), directPeerRequest(raw, rpc, peer))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	var initialized mcpaccess.JSONRPCResponse
-	if json.Unmarshal(response.JSONRPC, &initialized) != nil || initialized.Error != nil {
-		writeMCPDirectResponse(w, http.StatusOK, response.JSONRPC)
-		return
-	}
-	if _, err := s.mcpAccess.RedeemAccessTicket(r.Context(), ticket, peer); err != nil {
-		writeMCPJSONRPCError(w, http.StatusUnauthorized, rpc.ID, -32002, "MCP access ticket is invalid or unavailable")
-		return
-	}
-	w.Header().Set(mcpSessionHeader, sessionSecret)
-	w.Header().Set(mcpProtocolHeader, mcpaccess.MCPProtocolVersion)
-	w.Header().Set("Cache-Control", "no-store")
-	writeMCPDirectResponse(w, http.StatusOK, response.JSONRPC)
-}
-
-func (s *Server) dispatchLANDirectJSONRPC(w http.ResponseWriter, r *http.Request, raw []byte, rpc mcpaccess.JSONRPCRequest, peer app.MCPPeerIdentity) {
-	request := directPeerRequest(raw, rpc, peer)
-	request.Request.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-	if request.Request.IdempotencyKey == "" && len(rpc.ID) > 0 {
-		digest := sha256.Sum256(append([]byte(peer.ISCPSessionID+"\x00"), rpc.ID...))
-		request.Request.IdempotencyKey = "mcp-http-" + base64.RawURLEncoding.EncodeToString(digest[:])
-	}
-	response, err := s.mcpAccess.Dispatch(r.Context(), request)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	w.Header().Set(mcpProtocolHeader, mcpaccess.MCPProtocolVersion)
-	if len(response.JSONRPC) == 0 {
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	writeMCPDirectResponse(w, http.StatusOK, response.JSONRPC)
-}
-
-func directPeerRequest(raw []byte, _ mcpaccess.JSONRPCRequest, peer app.MCPPeerIdentity) mcpaccess.PeerRequest {
-	return mcpaccess.PeerRequest{Peer: peer, Request: mcpaccess.TransportRequest{
-		ProtocolVersion: mcpaccess.TransportProtocolVersion,
-		Type:            mcpaccess.TransportTypeRequest,
-		SessionID:       peer.ISCPSessionID,
-		JSONRPC:         append(json.RawMessage(nil), raw...),
-	}}
-}
-
-func lanDirectPeer(domainID, sessionSecret string) app.MCPPeerIdentity {
-	digest := sha256.Sum256([]byte(sessionSecret))
-	encoded := base64.RawURLEncoding.EncodeToString(digest[:])
-	return app.MCPPeerIdentity{
-		DomainID:      domainID,
-		DeviceID:      "lan-" + encoded[:20],
-		KeyThumbprint: encoded,
-		ISCPSessionID: "lan-" + encoded,
-	}
-}
-
-func randomMCPDirectSession() (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
-}
-
 func bearerCredential(value string) string {
 	value = strings.TrimSpace(value)
 	if !strings.HasPrefix(value, "Bearer ") {
 		return ""
 	}
 	return strings.TrimSpace(strings.TrimPrefix(value, "Bearer "))
-}
-
-func writeMCPJSONRPCError(w http.ResponseWriter, status int, id json.RawMessage, code int, message string) {
-	raw, _ := json.Marshal(mcpaccess.JSONRPCResponse{JSONRPC: mcpaccess.JSONRPCVersion, ID: id, Error: &mcpaccess.JSONRPCError{Code: code, Message: message}})
-	writeMCPDirectResponse(w, status, raw)
-}
-
-func writeMCPDirectResponse(w http.ResponseWriter, status int, raw []byte) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(raw)
 }

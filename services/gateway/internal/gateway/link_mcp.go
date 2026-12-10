@@ -19,8 +19,8 @@ import (
 // MCP access over the link layer (docs/architecture-refactor-plan.md
 // 6.1.1). A service device sends one MCP JSON-RPC message per mcp.dispatch;
 // the Gateway turns its Principal into the MCP peer identity and hands the
-// message, unchanged, to the same MCP access the old Bridge and POST /mcp
-// use. Tickets, bindings, execution and approvals stay those of mcpaccess.
+// message, unchanged, to mcpaccess, the only MCP entry. Tickets, bindings,
+// execution and approvals stay those of mcpaccess.
 
 // linkMCPPathDisabled is the reason of a call refused because the Settings
 // switch for the link path it arrived on is off.
@@ -139,8 +139,7 @@ func (s *Server) linkMCPPathEnabled(ctx context.Context, p link.Principal) error
 }
 
 // linkMCPDerivedKey is the idempotency key of a request that carries none:
-// the connection and the JSON-RPC id, as POST /mcp derives it from its
-// session. It is empty for a message without an id.
+// the connection and the JSON-RPC id. It is empty for a message without an id.
 func linkMCPDerivedKey(sessionID string, message json.RawMessage) string {
 	var head struct {
 		ID json.RawMessage `json:"id"`

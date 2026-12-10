@@ -211,6 +211,8 @@ func New(cfg config.Config, st Repository) *ToolHub {
 		def.Capabilities = append([]app.CapabilityDescriptor(nil), reg.capabilities...)
 		def.OutcomeAdapter = reg.outcomeAdapter
 		def.Directory = reg.directory
+		def.OperatorControls = append([]app.OperatorControl(nil), staticOperatorControls[def.Name]...)
+		def.Grant = reg.grant
 		def.Volatile = def.Volatile || volatileToolDefinition(def)
 		h.registry.defs[def.Name] = def
 		h.registry.executors[def.Name] = reg.run
@@ -373,6 +375,7 @@ func (h *ToolHub) ReplaceDynamicTools(source string, registrations []DynamicTool
 	for name, registration := range prepared {
 		registration := registration
 		registration.Definition.Volatile = registration.Definition.Volatile || volatileToolDefinition(registration.Definition)
+		registration.Definition.OperatorControls = dynamicOperatorControls(registration.Definition)
 		h.registry.defs[name] = registration.Definition
 		h.registry.executors[name] = func(_ *ToolHub, ctx context.Context, _ string, args map[string]any, sessionID, runID string) (Result, error) {
 			return registration.Execute(ctx, args, sessionID, runID)

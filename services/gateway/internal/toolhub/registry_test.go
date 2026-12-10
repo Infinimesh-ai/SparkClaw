@@ -307,3 +307,28 @@ func TestReminderToolsExposeDiscoveryBeforeScheduleMutation(t *testing.T) {
 		}
 	}
 }
+
+// Every static tool declares its operator switches in one table, so a new
+// tool cannot silently escape the owner's controls (E3).
+func TestEveryStaticToolDeclaresOperatorControls(t *testing.T) {
+	for name := range toolRegistry {
+		if _, ok := staticOperatorControls[name]; !ok {
+			t.Errorf("tool %q has no staticOperatorControls entry", name)
+		}
+	}
+	for name := range staticOperatorControls {
+		if _, ok := toolRegistry[name]; !ok {
+			t.Errorf("staticOperatorControls entry %q has no registered tool", name)
+		}
+	}
+}
+
+func TestDynamicToolsDeriveOperatorControlsFromEffects(t *testing.T) {
+	definition := app.ToolDefinition{Directory: app.ToolDirectoryMetadata{Effects: []app.ToolEffect{app.ToolEffectWorkspaceWrite, app.ToolEffectExternalInteract}}}
+	controls := dynamicOperatorControls(definition)
+	for _, want := range []app.OperatorControl{app.OperatorControlWorkspaceFiles, app.OperatorControlWebAccess, app.OperatorControlExternalActions} {
+		if !slices.Contains(controls, want) {
+			t.Errorf("controls %v missing %s", controls, want)
+		}
+	}
+}

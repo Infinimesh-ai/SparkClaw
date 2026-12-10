@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/link"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 	"github.com/Chiiz0/SparkClaw/services/link/contract"
@@ -58,20 +58,9 @@ func (s *Server) linkExecutionAuthorization(p link.Principal, reverse []string) 
 	a.AllowMCDSelection = mcd && serves(linkReverseMCDAccountEnsure)
 	a.AllowMCDPrepare = a.AllowMCDSelection && s.cfg.MCDSelection.CartEnabled && serves(linkReverseMCDCheckoutPrepare, linkReverseMCDCheckoutAbort, linkReverseMCDOperationStatus)
 	a.AllowMCDPurchase = a.AllowMCDPrepare && s.cfg.MCDSelection.PurchaseEnabled && serves(linkReverseMCDCheckoutCommit, linkReverseMCDOrdersQuery)
+	granted := a.grants()
 	for _, definition := range s.tools.Definitions() {
-		if definition.Name == "mcd.purchase.status" {
-			if a.AllowMCDStatus {
-				a.AllowedTools = append(a.AllowedTools, definition.Name)
-			}
-			continue
-		}
-		if strings.HasPrefix(definition.Name, "mcd.purchase.") && !a.AllowMCDPurchase {
-			continue
-		}
-		if definition.Name == "mcd.quote.prepare" && !a.AllowMCDPrepare {
-			continue
-		}
-		if strings.HasPrefix(definition.Name, "mcd.") && !a.AllowMCDSelection {
+		if definition.Grant != "" && !granted[definition.Grant] {
 			continue
 		}
 		a.AllowedTools = append(a.AllowedTools, definition.Name)
@@ -84,6 +73,17 @@ func (s *Server) linkExecutionAuthorization(p link.Principal, reverse []string) 
 		return nil
 	}
 	return a
+}
+
+// grants lists the tool authorization bits this authorization holds; tools
+// declare the bit they need (app.ToolDefinition.Grant).
+func (a executionAuthorization) grants() map[app.ToolGrant]bool {
+	return map[app.ToolGrant]bool{
+		app.ToolGrantMCDStatus:    a.AllowMCDStatus,
+		app.ToolGrantMCDSelection: a.AllowMCDSelection,
+		app.ToolGrantMCDPrepare:   a.AllowMCDPrepare,
+		app.ToolGrantMCDPurchase:  a.AllowMCDPurchase,
+	}
 }
 
 // linkDeviceTrusted reports whether the device is still in the directory

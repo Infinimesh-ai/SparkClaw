@@ -138,6 +138,42 @@ type ToolDefinition struct {
 	Capabilities   []CapabilityDescriptor `json:"capabilities,omitempty"`
 	OutcomeAdapter ToolOutcomeAdapter     `json:"outcome_adapter,omitempty"`
 	Directory      ToolDirectoryMetadata  `json:"directory,omitempty"`
+	// OperatorControls lists the owner switches that govern this tool. The
+	// tool registry declares them; policy never infers them from the name.
+	OperatorControls []OperatorControl `json:"operator_controls,omitempty"`
+	// Grant is the execution authorization bit a caller must hold to see or
+	// run the tool. Empty means the tool needs no grant beyond the scope.
+	Grant ToolGrant `json:"grant,omitempty"`
+}
+
+// OperatorControl names one switch in config.OperatorToolControls.
+type OperatorControl string
+
+const (
+	OperatorControlWebAccess       OperatorControl = "web_access"
+	OperatorControlWorkspaceFiles  OperatorControl = "workspace_files"
+	OperatorControlShellCommands   OperatorControl = "shell_commands"
+	OperatorControlExternalActions OperatorControl = "external_actions"
+)
+
+// ToolGrant is an execution authorization bit declared by a tool.
+type ToolGrant string
+
+const (
+	ToolGrantMCDStatus    ToolGrant = "mcd.status"
+	ToolGrantMCDSelection ToolGrant = "mcd.selection"
+	ToolGrantMCDPrepare   ToolGrant = "mcd.prepare"
+	ToolGrantMCDPurchase  ToolGrant = "mcd.purchase"
+)
+
+// HasOperatorControl reports whether the switch governs the tool.
+func (d ToolDefinition) HasOperatorControl(control OperatorControl) bool {
+	for _, candidate := range d.OperatorControls {
+		if candidate == control {
+			return true
+		}
+	}
+	return false
 }
 
 type ToolCall struct {

@@ -104,7 +104,7 @@ func (h *ToolHub) unavailableResource(name string) executionResource {
 	if h.resources == nil {
 		return ""
 	}
-	if strings.HasPrefix(name, "mcd.") && h.mcdSelection() == nil {
+	if registration, static := toolRegistry[name]; static && registration.available != nil && !registration.available(h) {
 		return resourceToolPermission
 	}
 	if h.resources.TextOnly {

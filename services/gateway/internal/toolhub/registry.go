@@ -22,6 +22,11 @@ type toolRegistration struct {
 	capabilities   []app.CapabilityDescriptor
 	outcomeAdapter app.ToolOutcomeAdapter
 	directory      app.ToolDirectoryMetadata
+	// grant is the execution authorization bit callers must hold.
+	grant app.ToolGrant
+	// available reports whether the hub holds the backend the tool needs;
+	// nil means always available.
+	available func(*ToolHub) bool
 }
 
 // Adapters that lift the common handler signatures into toolExecutor.
@@ -78,6 +83,14 @@ func browserAutomationPassthrough() toolExecutor {
 	return func(h *ToolHub, ctx context.Context, name string, args map[string]any, sessionID, _ string) (Result, error) {
 		return h.browserAutomationTool(ctx, name, args, sessionID)
 	}
+}
+
+// mcdGranted binds a McDonald's tool to its authorization bit and to the
+// selection backend it needs.
+func mcdGranted(registration toolRegistration, grant app.ToolGrant) toolRegistration {
+	registration.grant = grant
+	registration.available = func(h *ToolHub) bool { return h.mcdSelection() != nil }
+	return registration
 }
 
 func workflowRegistration(base toolRegistration, capability string, qualifiers map[string]string, adapter app.ToolOutcomeAdapter, summary, whenToUse, whenNotToUse string, effects ...app.ToolEffect) toolRegistration {
@@ -234,12 +247,12 @@ func documentEditRegistration(run toolExecutor, format, operation, summary strin
 // one entry here plus its definition in defaultDefinitions().
 var toolRegistry = func() map[string]toolRegistration {
 	registry := map[string]toolRegistration{
-		"mcd.selection.read":  mcdReadRegistration(),
-		"mcd.cart.read":       mcdCartRegistration("read"),
-		"mcd.cart.write":      mcdCartRegistration("write"),
-		"mcd.quote.prepare":   mcdCartRegistration("quote"),
-		"mcd.purchase.commit": mcdPurchaseRegistration(true),
-		"mcd.purchase.status": mcdPurchaseRegistration(false),
+		"mcd.selection.read":  mcdGranted(mcdReadRegistration(), app.ToolGrantMCDSelection),
+		"mcd.cart.read":       mcdGranted(mcdCartRegistration("read"), app.ToolGrantMCDSelection),
+		"mcd.cart.write":      mcdGranted(mcdCartRegistration("write"), app.ToolGrantMCDSelection),
+		"mcd.quote.prepare":   mcdGranted(mcdCartRegistration("quote"), app.ToolGrantMCDPrepare),
+		"mcd.purchase.commit": mcdGranted(mcdPurchaseRegistration(true), app.ToolGrantMCDPurchase),
+		"mcd.purchase.status": mcdGranted(mcdPurchaseRegistration(false), app.ToolGrantMCDStatus),
 		"observation.read": workflowRegistration(toolRegistration{run: ctxArgsSessionRun((*ToolHub).observationRead)}, app.ToolCapabilityObservationRead, nil, app.OutcomeAdapterGeneric,
 			"Read a bounded window from current-session persisted evidence.",
 			"Use only when a compacted observation points to an artifact and the active stage needs evidence not already provisioned.",

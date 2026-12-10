@@ -21,8 +21,9 @@
 两个脚本都带有 `@noframes`、该服务商的 `@match` 源和 `@version <revision>`。
 `dist/manifest.json` 记录每个文件的 SHA-256 和修订号。构建还会写出 Gateway 投影
 `services/gateway/internal/emailautomation/mail_userscripts.json`
-（`script_revision`、处理器名称、登录 URL、源）；检查模式（`npm run check`）在两者任一过期时
-失败。
+（`script_revision`、处理器名称、登录 URL、源，以及来自 `src/providers.mjs` 的每个服务商操作的
+脚本 ID、修订号和 Gateway 截止时间）；它是 Gateway 唯一的邮件脚本契约。检查模式（`npm run check`）
+在两者任一过期时失败。操作修订号参与准入绑定，因此修改它需要与 Gateway 配对发布。
 
 六个脚本共用一个修订号字符串，例如 `"mail-userscripts.1"`。任何生成字节发生变化时修订号都要
 变更。

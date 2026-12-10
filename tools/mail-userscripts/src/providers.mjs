@@ -10,3 +10,46 @@ export const PROVIDERS = Object.freeze({
   gmail: Object.freeze({label: 'Gmail', file: 'gmail', origins: Object.freeze(['https://mail.google.com']), loginURL: 'https://mail.google.com/mail/u/0/#inbox'}),
   outlook: Object.freeze({label: 'Outlook', file: 'outlook', origins: Object.freeze(['https://outlook.live.com', 'https://outlook.office.com', 'https://outlook.office365.com']), loginURL: 'https://outlook.live.com/mail/'}),
 });
+
+// Gateway's contract for each provider operation (one per handler): the
+// script identity, its revision and the Gateway-side deadline. Gateway binds
+// admissions to these revisions (probe, send and read), so changing one needs
+// a paired Gateway release. send_admission "in_page" marks a send handler
+// that checks the signed-in account inside the page itself. None of this is
+// bundled into the userscripts.
+const operation = (script_id, revision, timeout_ms, extra = {}) => Object.freeze({script_id, revision, timeout_ms, ...extra});
+export const OPERATIONS = Object.freeze({
+  qq_mail: Object.freeze({
+    probe: operation('qqmail.login_probe', 1, 90000),
+    discover: operation('qqmail.discover', 1, 180000),
+    collect_page: operation('qqmail.collect_page', 1, 1800000),
+    capture: operation('qqmail.capture', 1, 180000),
+    read: operation('qqmail.read', 1, 180000),
+    enumerate_thread: operation('qqmail.enumerate_thread', 1, 180000),
+    mark_read: operation('qqmail.mark_read', 1, 180000),
+    observe: operation('qq_mail.observe', 1, 120000),
+    send: operation('qqmail.send', 2, 180000, {send_admission: 'in_page'}),
+  }),
+  gmail: Object.freeze({
+    probe: operation('gmail.login_probe', 1, 45000),
+    discover: operation('gmail.discover', 1, 180000),
+    collect_page: operation('gmail.collect_page', 1, 1800000),
+    capture: operation('gmail.capture', 1, 180000),
+    read: operation('gmail.read', 1, 180000),
+    enumerate_thread: operation('gmail.enumerate_thread', 1, 180000),
+    mark_read: operation('gmail.mark_read', 1, 180000),
+    observe: operation('gmail.observe', 1, 120000),
+    send: operation('gmail.send', 2, 180000),
+  }),
+  outlook: Object.freeze({
+    probe: operation('outlook.login_probe', 1, 45000),
+    discover: operation('outlook.discover', 1, 180000),
+    collect_page: operation('outlook.collect_page', 1, 1800000),
+    capture: operation('outlook.capture', 1, 180000),
+    read: operation('outlook.read', 1, 180000),
+    enumerate_thread: operation('outlook.enumerate_thread', 1, 180000),
+    mark_read: operation('outlook.mark_read', 1, 180000),
+    observe: operation('outlook.observe', 1, 120000),
+    send: operation('outlook.send', 2, 180000),
+  }),
+});

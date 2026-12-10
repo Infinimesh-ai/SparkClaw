@@ -31,9 +31,9 @@ const (
 )
 
 // emailProviderIDs is the single registration point for browser-backed mail
-// providers. The Controller registry (tools/browser-controller) owns each
-// provider's scripts, login URL, and origins; the Gateway binds to that
-// registry through the generated provider_scripts.json contract.
+// providers. tools/mail-userscripts owns each provider's scripts, login URL,
+// and origins; the Gateway binds to them through the generated
+// mail_userscripts.json contract.
 var emailProviderIDs = []string{EmailProviderQQMail, EmailProviderOutlook, EmailProviderGmail}
 
 // EmailProviderCapabilities are the behaviors in which mail providers differ.

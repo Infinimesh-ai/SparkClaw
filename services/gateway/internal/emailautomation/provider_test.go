@@ -67,9 +67,15 @@ func TestRegistryRejectsAmbiguousAliasesAndClonesRegistrations(t *testing.T) {
 }
 
 func TestDefaultRegistryIsGeneratedFromTheControllerContract(t *testing.T) {
-	var contract providerScriptContractFile
-	if err := decodeStrictJSON(providerScriptContract, &contract); err != nil {
-		t.Fatalf("embedded provider_scripts.json is invalid: %v", err)
+	var contract mailUserscriptProjection
+	if err := decodeStrictJSONLimit(mailUserscriptContract, &contract, maxMailUserscriptContractBytes); err != nil {
+		t.Fatalf("embedded mail_userscripts.json is invalid: %v", err)
+	}
+	entries := map[string]providerOperationContract{}
+	for _, provider := range contract.Providers {
+		for _, entry := range provider.Operations {
+			entries[provider.Provider+":"+entry.Operation] = entry
+		}
 	}
 	registry := DefaultRegistry()
 	listed := registry.List()
@@ -83,29 +89,67 @@ func TestDefaultRegistryIsGeneratedFromTheControllerContract(t *testing.T) {
 			t.Fatalf("provider %d = %#v, want %s", index, provider, wantIDs[index])
 		}
 		for operation, script := range map[string]Script{"probe": provider.Probe, "send": provider.Send, "read": provider.Read, "discover": provider.Discover, "capture": provider.Capture, "enumerate_thread": provider.EnumerateThread, "mark_read": provider.MarkRead, "collect_page": provider.CollectPage, "observe": provider.Observe} {
-			index := slices.IndexFunc(contract.Scripts, func(entry providerScriptContractEntry) bool {
-				return entry.Provider == provider.ID && entry.Operation == operation
-			})
-			if index < 0 {
+			entry, ok := entries[provider.ID+":"+operation]
+			if !ok {
 				t.Fatalf("contract has no %s script for %s", operation, provider.ID)
 			}
-			entry := contract.Scripts[index]
 			if script.ID != entry.ScriptID || script.Revision != entry.Revision || script.Timeout != time.Duration(entry.TimeoutMS)*time.Millisecond {
 				t.Fatalf("%s %s script %#v does not match contract entry %#v", provider.ID, operation, script, entry)
 			}
 		}
 	}
-	if len(contract.Scripts) != 9*len(wantIDs) {
-		t.Fatalf("contract lists %d scripts for %d providers", len(contract.Scripts), len(wantIDs))
+	if len(entries) != 9*len(wantIDs) {
+		t.Fatalf("contract lists %d scripts for %d providers", len(entries), len(wantIDs))
+	}
+}
+
+// Script revisions take part in admission binding. These are the values the
+// retired provider_scripts.json declared; changing one needs a paired release.
+func TestOperationScriptRevisionsAreUnchanged(t *testing.T) {
+	registry := DefaultRegistry()
+	for provider, prefix := range map[string]string{app.EmailProviderQQMail: "qqmail", app.EmailProviderGmail: "gmail", app.EmailProviderOutlook: "outlook"} {
+		registered, ok := registry.Get(provider)
+		if !ok {
+			t.Fatalf("%s is not registered", provider)
+		}
+		probeTimeout, observeID, admission := 45*time.Second, prefix+".observe", ""
+		if provider == app.EmailProviderQQMail {
+			probeTimeout, observeID, admission = 90*time.Second, "qq_mail.observe", SendAdmissionInPage
+		}
+		got := map[string]Script{"probe": registered.Probe, "discover": registered.Discover, "collect_page": registered.CollectPage, "capture": registered.Capture, "read": registered.Read, "enumerate_thread": registered.EnumerateThread, "mark_read": registered.MarkRead, "observe": registered.Observe, "send": registered.Send}
+		for operation, want := range map[string]Script{
+			"probe":            {ID: prefix + ".login_probe", Revision: 1, Timeout: probeTimeout},
+			"discover":         {ID: prefix + ".discover", Revision: 1, Timeout: 3 * time.Minute},
+			"collect_page":     {ID: prefix + ".collect_page", Revision: 1, Timeout: 30 * time.Minute},
+			"capture":          {ID: prefix + ".capture", Revision: 1, Timeout: 3 * time.Minute},
+			"read":             {ID: prefix + ".read", Revision: 1, Timeout: 3 * time.Minute},
+			"enumerate_thread": {ID: prefix + ".enumerate_thread", Revision: 1, Timeout: 3 * time.Minute},
+			"mark_read":        {ID: prefix + ".mark_read", Revision: 1, Timeout: 3 * time.Minute},
+			"observe":          {ID: observeID, Revision: 1, Timeout: 2 * time.Minute},
+			"send":             {ID: prefix + ".send", Revision: 2, Timeout: 3 * time.Minute},
+		} {
+			if got[operation] != want {
+				t.Errorf("%s %s = %#v, want %#v", provider, operation, got[operation], want)
+			}
+		}
+		if registered.SendAdmission != admission {
+			t.Errorf("%s send admission = %q, want %q", provider, registered.SendAdmission, admission)
+		}
 	}
 }
 
 func TestRegistryFromContractRejectsIncompleteOrForeignScripts(t *testing.T) {
+	provider := func(id, operation, extra string) string {
+		return `{"schema_version":1,"script_revision":"r","handlers":["probe"],"providers":[{"provider":"` + id + `","login_url":"https://mail.example.com/","origins":["https://mail.example.com"],"operations":[{"operation":"` + operation + `","script_id":"x.` + operation + `","revision":1,"timeout_ms":1000` + extra + `}],"scripts":[]}]}`
+	}
 	for name, raw := range map[string]string{
-		"missing send":     `{"schema_version":1,"scripts":[{"provider":"gmail","operation":"probe","script_id":"gmail.login_probe","revision":1,"timeout_ms":1000}]}`,
-		"unknown provider": `{"schema_version":1,"scripts":[{"provider":"yahoo","operation":"probe","script_id":"yahoo.login_probe","revision":1,"timeout_ms":1000}]}`,
-		"schema":           `{"schema_version":2,"scripts":[]}`,
-		"unknown field":    `{"schema_version":1,"scripts":[],"login_url":"https://example.com"}`,
+		"missing send":      provider("gmail", "probe", ""),
+		"unknown provider":  provider("yahoo", "probe", ""),
+		"unknown operation": provider("gmail", "delete", ""),
+		"foreign admission": provider("gmail", "probe", `,"send_admission":"in_page"`),
+		"schema":            `{"schema_version":2,"providers":[]}`,
+		"unknown field":     `{"schema_version":1,"providers":[],"scripts":[]}`,
+		"no providers":      `{"schema_version":1,"providers":[]}`,
 	} {
 		if _, err := registryFromContract([]byte(raw)); err == nil {
 			t.Errorf("%s contract was accepted", name)

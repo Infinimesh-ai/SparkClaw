@@ -1,5 +1,6 @@
-// Generates the six mail userscripts and their projections. See
-// docs/mail-userscripts-contract.md. `--check` fails when any output is stale.
+// Generates the six mail userscripts, their manifest and the single Gateway
+// contract (mail_userscripts.json). See docs/mail-userscripts-contract.md.
+// `--check` fails when any output is stale.
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -24,7 +25,7 @@ import {markQQMailRead} from './src/reader/qqmail-mark-read.mjs';
 import {providerAccountDOM} from './src/reader/lib/provider-account.mjs';
 import {installMailObserverPage} from './src/reader/mail-observer-page.mjs';
 import {classifyMailNotification} from './src/reader/mail-notification-rules.mjs';
-import {PROVIDERS, SCRIPT_REVISION, HANDLER_NAMES} from './src/providers.mjs';
+import {PROVIDERS, OPERATIONS, SCRIPT_REVISION, HANDLER_NAMES} from './src/providers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(here, '../..');
@@ -174,14 +175,23 @@ for (const provider of Object.keys(PROVIDERS)) {
   }
 }
 outputs.set(path.join(here, 'dist/manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+// The single Gateway contract: userscript revision, handlers, and per provider
+// its login URL, origins, operation scripts and generated files.
 const projection = {
   schema_version: 1,
   script_revision: SCRIPT_REVISION,
   handlers: HANDLER_NAMES,
-  providers: Object.entries(PROVIDERS).map(([provider, value]) => ({
-    provider, login_url: value.loginURL, origins: value.origins,
-    scripts: manifest.scripts.filter(row => row.provider === provider).map(({file, role, sha256}) => ({file, role, sha256})),
-  })),
+  providers: Object.entries(PROVIDERS).map(([provider, value]) => {
+    const operations = OPERATIONS[provider];
+    if (!operations || Object.keys(operations).join() !== HANDLER_NAMES.join()) {
+      throw new Error(`${provider}: operation contract must list exactly the handlers ${HANDLER_NAMES.join(', ')}`);
+    }
+    return {
+      provider, login_url: value.loginURL, origins: value.origins,
+      operations: HANDLER_NAMES.map(name => ({operation: name, ...operations[name]})),
+      scripts: manifest.scripts.filter(row => row.provider === provider).map(({file, role, sha256}) => ({file, role, sha256})),
+    };
+  }),
 };
 outputs.set(path.join(repository, 'services/gateway/internal/emailautomation/mail_userscripts.json'), JSON.stringify(projection, null, 2) + '\n');
 

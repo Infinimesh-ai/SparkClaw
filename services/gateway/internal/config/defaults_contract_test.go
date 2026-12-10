@@ -228,10 +228,6 @@ var nonGatewayProductKeys = map[string]string{
 	"SPARKCLAW_INFINIMESH_INFO_LICENSE_KEY_FILE":         "secretFromEnvOrFile in applyInfinimeshInfoCredentials",
 	"SPARKCLAW_BROWSER_EXTENSION_RUNTIME_DIR_HOST":       "compose volume mount and browser setup scripts",
 	"SPARKCLAW_BROWSER_EXTENSION_CONTROLLER_SOCKET_HOST": "browser setup and doctor scripts",
-	"SPARKCLAW_EVALUATOR_GATEWAY_URL":                    "cmd/evaluator",
-	"SPARKCLAW_EVALUATOR_PROFILE":                        "cmd/evaluator",
-	"SPARKCLAW_EVALUATOR_OUTPUT":                         "cmd/evaluator",
-	"SPARKCLAW_EVALUATOR_CONFIG":                         "cmd/evaluator",
 }
 
 // nonGatewayComposeKeys are gateway-service compose entries that no env

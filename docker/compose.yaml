@@ -273,25 +273,6 @@ services:
     networks:
       - sparkclaw_internal
 
-  evaluator:
-    profiles: ["eval"]
-    build:
-      context: ..
-      dockerfile: docker/images/evaluator.Dockerfile
-    environment:
-      SPARKCLAW_EVALUATOR_GATEWAY_URL: http://gateway:18789
-      SPARKCLAW_EVALUATOR_PROFILE: api-smoke
-      SPARKCLAW_EVALUATOR_OUTPUT: /reports/evaluator-report.json
-      SPARKCLAW_EVALUATOR_CONFIG: /app/configs/eval.profiles.json
-    volumes:
-      - ../configs:/app/configs:ro
-      - ../data/eval:/reports
-    depends_on:
-      gateway:
-        condition: service_healthy
-    networks:
-      - sparkclaw_internal
-
 networks:
   sparkclaw_internal:
     driver: bridge

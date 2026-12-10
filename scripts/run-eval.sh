@@ -255,8 +255,6 @@ require(config["runtime"]["observation_summary_max_bytes"] == 2400, "/api/config
 require(config["model"]["guard"]["name"] == "sparkclaw-guard", "/api/config missing guard model profile")
 require(config["model"]["guard"]["model"].endswith("Qwen3Guard-Gen-0.6B"), "/api/config guard model mismatch")
 require(config["tool_policy"]["definition_count"] >= 17, "/api/config tool policy summary missing definitions")
-api_smoke_checks = eval_profiles["profiles"]["api-smoke"]["checks"]
-require("mtp_ab_eval_profile" in api_smoke_checks, "api-smoke evaluator profile missing MTP A/B profile check")
 mtp_ab = eval_profiles["profiles"]["mtp-ab"]
 mtp_metrics = set(mtp_ab["metrics"])
 required_mtp_metrics = {

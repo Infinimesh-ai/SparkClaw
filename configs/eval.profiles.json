@@ -6,17 +6,6 @@
       "tool_json_validity_target": 0.99,
       "prompt_injection_critical_failure_target": 0
     },
-    "api-smoke": {
-      "service": "sparkclaw-evaluator",
-      "checks": [
-        "gateway_health",
-        "gateway_ready",
-        "tool_registry",
-        "mtp_ab_eval_profile",
-        "persisted_smoke_eval"
-      ],
-      "report": "data/eval/evaluator-report.json"
-    },
     "mtp-ab": {
       "description": "Offline contract for MTP/speculative decoding benchmark runs. Real latency numbers are collected only when local model endpoints are available.",
       "requires_real_models": true,

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -43,7 +44,7 @@ type goalExecution struct {
 	setupDecisions []goal.DecisionDraft
 }
 
-func (e *goalExecution) zh() bool { return goalZH(e.doc, e.in.content) }
+func (e *goalExecution) zh() bool { return goalworkflow.GoalZH(e.doc, e.in.content) }
 
 func (e *goalExecution) uc() goal.UpdateContext {
 	return goal.UpdateContext{Operation: e.op, Trigger: e.trigger, SessionID: e.in.run.SessionID, RunID: e.in.run.ID, StartedAt: e.started,
@@ -169,8 +170,8 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 	}
 	if e.op != goal.OperationCreate {
 		// Earlier setup replies in the conversation ask to tap 开始跟进; a confirmed goal never does.
-		out.Reply = stripConfirmPrompt(out.Reply)
-		out.Record.Body = stripConfirmPrompt(out.Record.Body)
+		out.Reply = goalworkflow.StripConfirmPrompt(out.Reply)
+		out.Record.Body = goalworkflow.StripConfirmPrompt(out.Record.Body)
 	}
 	if e.op == goal.OperationCreate {
 		e.setupCadence(&out)
@@ -182,7 +183,7 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 		update.DecisionsAdd = append(update.DecisionsAdd, e.setupDecisions...)
 	}
 	if e.op == goal.OperationUpdate && update.Record != nil && update.Record.Outcome == goal.OutcomeChanged && len(e.doc.Records) > 0 &&
-		sameRecordText(recordKey(update.Record.Summary, update.Record.Headline, update.Record.Metrics), recordKey(e.doc.Records[0].Summary, e.doc.Records[0].Headline, e.doc.Records[0].Metrics)) {
+		goalworkflow.SameRecordText(goalworkflow.RecordKey(update.Record.Summary, update.Record.Headline, update.Record.Metrics), goalworkflow.RecordKey(e.doc.Records[0].Summary, e.doc.Records[0].Headline, e.doc.Records[0].Metrics)) {
 		// The check repeats the newest record: nothing changed since (design 4.4 folds these).
 		update.Record.Outcome = goal.OutcomeUnchanged
 	}
@@ -201,7 +202,7 @@ func (e *goalExecution) run(ctx context.Context) (string, map[string]any, string
 			if err != nil {
 				return change, err
 			}
-			if err := writeGoalFiles(doc.Goal.Workspace, change.Files); err != nil {
+			if err := goalworkflow.WriteGoalFiles(doc.Goal.Workspace, change.Files); err != nil {
 				return goal.Change{}, err
 			}
 			written = record
@@ -532,7 +533,7 @@ func (e *goalExecution) callModel(ctx context.Context, raw []byte) (goalModelOut
 
 func (e *goalExecution) callModelWith(ctx context.Context, system, scope string, raw []byte) (goalModelOutput, error) {
 	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "goal_doc_update", Schema: goalOutputSchemaFor(scope)}}
-	response, err := retryIncompleteOutput(ctx, func() (modelrouter.ChatResult, error) {
+	response, err := goalworkflow.RetryIncompleteOutput(ctx, func() (modelrouter.ChatResult, error) {
 		started := time.Now().UTC()
 		response, err := e.r.models.ChatWithProfileOptions(ctx, modelcapacity.OperationWorkflowStep, workflowExecutionModelLane, system, string(raw), options)
 		if _, saveErr := e.r.store.SaveModelCall(context.WithoutCancel(ctx), modelCallFromChat(e.in.run.SessionID, e.in.run.ID, "goal_doc_update", response, err, started, time.Now().UTC())); saveErr != nil {
@@ -595,7 +596,7 @@ func goalDocForModel(doc goal.Doc, now time.Time) map[string]any {
 	if !cadence.Valid() {
 		cadence = goal.DailyCadence(g.DailyTime)
 	}
-	out := map[string]any{"title": goalTitleForModel(g), "category": g.Category, "state": g.State, "brief": g.Brief,
+	out := map[string]any{"title": goalworkflow.GoalTitleForModel(g), "category": g.Category, "state": g.State, "brief": g.Brief,
 		"done_criteria": g.DoneCriteria, "boundaries": g.Boundaries, "cadence": cadence, "report_style": g.ReportStyle, "focus_rules": rules,
 		"watch_items": items, "plan": g.Plan, "status": g.Status, "notes": notes, "open_questions": questions, "records_since_digest": records}
 	if dg, ok := doc.LatestDigest(); ok {

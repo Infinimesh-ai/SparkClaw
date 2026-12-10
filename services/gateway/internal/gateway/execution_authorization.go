@@ -118,11 +118,6 @@ func (s *Server) linkDeviceReverse(req *link.Request) []string {
 
 type executionAuthorizationKey struct{}
 
-func withExecutionAuthorization(ctx context.Context, authorization executionAuthorization) context.Context {
-	authorization.AllowedTools = slices.Clone(authorization.AllowedTools)
-	return context.WithValue(ctx, executionAuthorizationKey{}, authorization)
-}
-
 func executionResourcesForContext(ctx context.Context, resources toolhub.ExecutionResources) toolhub.ExecutionResources {
 	if authorization, ok := ctx.Value(executionAuthorizationKey{}).(executionAuthorization); ok {
 		resources.AllowedTools = slices.Clone(authorization.AllowedTools)

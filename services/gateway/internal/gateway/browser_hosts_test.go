@@ -14,8 +14,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
-// Exercise the installed-client HTTP boundary rather than a Broker-only fixture.
-func TestExecutionInstalledClientControlHTTPMatchesClosedRequestShapes(t *testing.T) {
+// Exercise the installed-client HTTP boundary rather than a Broker-only fixture:
+// an authenticated, bound installation still cannot reach removed routes.
+func TestExecutionInstalledClientControlHTTPRejectsRemovedRoutes(t *testing.T) {
 	// macOS exposes its default temporary directory through /var, a symlink.
 	// Use the physical fixture directory so browser-control path hardening does
 	// not mask the HTTP shape checks this test exercises.
@@ -59,8 +60,19 @@ func TestExecutionInstalledClientControlHTTPMatchesClosedRequestShapes(t *testin
 		}
 		return res.StatusCode, raw
 	}
-	if code, _ := request("/api/v1/installations", `{"schema_version":1,"installation_id":"`+installation+`"}`, ""); code != 200 {
-		t.Fatal("bind", code)
+	service, err := instance.executionService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Bind("owner-host", "host-client", installation); err != nil {
+		t.Fatal("bind", err)
+	}
+	// The installed-client execution HTTP API was removed (D5); execution is
+	// admitted only through link-layer domains.
+	for _, route := range []string{"/api/v1/installations", "/api/v1/executions", "/api/v1/executions/request/ack", "/api/v1/executions/request/cancel"} {
+		if code, body := request(route, `{}`, installation); code != http.StatusNotFound {
+			t.Fatalf("removed execution route %s: %d %s", route, code, body)
+		}
 	}
 	for _, path := range []string{"grants", "connect", "fences", "reconcile", "old-host/revoke"} {
 		route := "/api/v1/browser/hosts/" + path

@@ -3,7 +3,6 @@ package gateway
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -13,7 +12,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 )
 
-func TestWorkbenchCutoverRejectsRetiredRoutesAndDigestWithoutExecuting(t *testing.T) {
+func TestWorkbenchCutoverRejectsRetiredRoutesWithoutExecuting(t *testing.T) {
 	s, st := credentialServer(t)
 	const token = "synthetic-cutover-device-credential"
 	const install = "11111111-1111-4111-8111-111111111111"
@@ -57,6 +56,12 @@ func TestWorkbenchCutoverRejectsRetiredRoutesAndDigestWithoutExecuting(t *testin
 		{"GET", "/api/r3/mail/mailboxes"}, {"POST", "/api/r3/mail/box/sync"},
 		{"POST", "/api/r3/hosts/grants"}, {"GET", "/api/r3/hosts/connect"},
 		{"GET", "/api/v1/hosts/connect"},
+		// The installed-client execution HTTP API was removed (D5).
+		{"POST", "/api/v1/installations"}, {"POST", "/api/v1/executions"},
+		{"GET", "/api/v1/executions/original"}, {"PUT", "/api/v1/inputs/original/files/file"},
+		{"POST", "/api/v1/executions/original/progress"}, {"POST", "/api/v1/executions/original/ack"},
+		{"POST", "/api/v1/executions/original/approvals/approval"}, {"POST", "/api/v1/executions/original/cancel"},
+		{"GET", "/api/v1/executions/original/files/file"},
 	} {
 		if w := request(route.method, route.path, "X-R3-Digest", []byte(`{}`)); w.Code != 404 {
 			t.Fatalf("retired route %s %s: %d", route.method, route.path, w.Code)
@@ -65,21 +70,11 @@ func TestWorkbenchCutoverRejectsRetiredRoutesAndDigestWithoutExecuting(t *testin
 	if s.executions != nil {
 		t.Fatal("retired route initialized execution state")
 	}
-	if w := request("POST", "/api/v1/installations", "", []byte(`{"schema_version":1,"installation_id":"`+install+`"}`)); w.Code != 200 {
-		t.Fatalf("fresh binding: %d %s", w.Code, w.Body.String())
-	}
+	// Fresh execution state is still admitted through the execution service.
+	bindExecutionInstallation(t, s, "owner", "cutover-client", install)
 	e := execution.Envelope{SchemaVersion: 2, DeploymentID: s.cfg.Gateway.DeploymentID, OwnerID: "owner", ClientID: "cutover-client", InstallationID: install,
 		ConversationID: "22222222-2222-4222-8222-222222222222", TaskID: "33333333-3333-4333-8333-333333333333", RequestID: "44444444-4444-4444-8444-444444444444", Messages: []execution.Message{{ID: "fixture-message-72-1", Role: "user", Content: "one execution"}}}
-	raw, _ := json.Marshal(e)
-	if w := request("POST", "/api/v1/executions", "X-R3-Digest", raw); w.Code != 400 {
-		t.Fatalf("retired digest accepted: %d %s", w.Code, w.Body.String())
-	}
-	if calls.Load() != 0 {
-		t.Fatal("retired request executed")
-	}
-	if w := request("POST", "/api/v1/executions", "X-SparkClaw-Digest", raw); w.Code != 202 {
-		t.Fatalf("matched submit: %d %s", w.Code, w.Body.String())
-	}
+	submitExecutionEnvelope(t, s, e)
 	s.executions.Wait()
 	if calls.Load() != 1 {
 		t.Fatalf("executions=%d", calls.Load())

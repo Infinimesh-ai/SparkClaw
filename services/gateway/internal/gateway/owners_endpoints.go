@@ -90,95 +90,6 @@ func (s *Server) updateOwnerLanguage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
-func (s *Server) listOwnerProfiles(w http.ResponseWriter, r *http.Request) {
-	principal := principalForRequest(r)
-	if strings.TrimSpace(principal.ClientID) != "" {
-		profile, found, err := s.ownerProfileForRequest(r)
-		if err != nil {
-			writeOwnerStoreError(w, err)
-			return
-		}
-		profiles := []app.OwnerProfile{}
-		if found {
-			profiles = append(profiles, profile)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"profiles": profiles})
-		return
-	}
-	profiles, err := s.store.ListOwnerProfiles(r.Context())
-	if err != nil {
-		writeOwnerStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": profiles})
-}
-
-func (s *Server) getOwnerProfileByID(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(r.PathValue("owner_id"))
-	if !ownerPathVisibleToPrincipal(r, id) {
-		writeError(w, http.StatusNotFound, errors.New("profile not found"))
-		return
-	}
-	profile, ok, err := s.store.GetOwnerProfileByID(r.Context(), id)
-	if err != nil {
-		writeOwnerStoreError(w, err)
-		return
-	}
-	if !ok {
-		writeError(w, http.StatusNotFound, errors.New("profile not found"))
-		return
-	}
-	writeJSON(w, http.StatusOK, profile)
-}
-
-func (s *Server) patchOwnerProfile(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(r.PathValue("owner_id"))
-	if !ownerPathVisibleToPrincipal(r, id) {
-		writeError(w, http.StatusNotFound, errors.New("profile not found"))
-		return
-	}
-	current, ok, err := s.store.GetOwnerProfileByID(r.Context(), id)
-	if err != nil {
-		writeOwnerStoreError(w, err)
-		return
-	}
-	if !ok {
-		writeError(w, http.StatusNotFound, errors.New("profile not found"))
-		return
-	}
-	var input struct {
-		DisplayName      string            `json:"display_name"`
-		Email            string            `json:"email"`
-		Preferences      map[string]string `json:"preferences"`
-		Source           string            `json:"source"`
-		ExternalRef      string            `json:"external_ref"`
-		WorkspaceRoot    string            `json:"workspace_root"`
-		DefaultChannel   string            `json:"default_channel"`
-		DefaultBindingID string            `json:"default_binding_id"`
-	}
-	if err := readJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	profile, err := normalizeOwnerProfileInput(current, input.DisplayName, input.Email, input.Preferences)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	profile.Source = strings.TrimSpace(input.Source)
-	profile.ExternalRef = strings.TrimSpace(input.ExternalRef)
-	profile.WorkspaceRoot = strings.TrimSpace(input.WorkspaceRoot)
-	profile.DefaultChannel = strings.TrimSpace(input.DefaultChannel)
-	profile.DefaultBindingID = strings.TrimSpace(input.DefaultBindingID)
-	updated, err := s.store.SaveOwnerProfile(r.Context(), profile)
-	updated, err = store.ReconcileOwnerProfileWrite(r.Context(), s.store, updated, err)
-	if err != nil {
-		writeOwnerStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, updated)
-}
-
 func (s *Server) ownerProfileForRequest(r *http.Request) (app.OwnerProfile, bool, error) {
 	return s.ownerProfileFor(r.Context(), principalForRequest(r))
 }
@@ -196,11 +107,6 @@ func (s *Server) ownerProfileFor(ctx context.Context, principal requestPrincipal
 	profile = app.DefaultOwnerProfile()
 	profile.ID = ownerID
 	return profile, false, nil
-}
-
-func ownerPathVisibleToPrincipal(r *http.Request, ownerID string) bool {
-	principal := principalForRequest(r)
-	return strings.TrimSpace(principal.ClientID) == "" || strings.TrimSpace(ownerID) == principal.OwnerID
 }
 
 func writeOwnerStoreError(w http.ResponseWriter, err error) {

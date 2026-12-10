@@ -87,11 +87,7 @@ normalization、routing 和 Workflow path，只冻结 result 的 `ReturnRoute`�
 endpoint 发布纯 image、audio 或 file 消息无需发送审批，只为该精确 endpoint 创建一个
 `DeliveryRequest`，也不会在来源 WebChat 持久化或流式显示对应的 assistant result。纯文本和
 其他第三方 Workflow result 仍保留既有 send-approval 边界。picker 不会把 attachment 转换成
-direct-send draft，也不会调用 `/api/deliveries`。
-
-Gateway 另外为已经持有最终 message content 的 client 提供显式 direct send API。该 API
-校验全部 part，要求 confirmation，创建 durable delivery record，然后调用同一个 Delivery
-Gateway。只有旧 receipt 明确哪些 part 失败且 outcome 已知时才允许 retry。
+direct-send draft。
 
 主要 API：
 
@@ -99,10 +95,6 @@ Gateway。只有旧 receipt 明确哪些 part 失败且 outcome 已知时才允�
 POST /api/sessions/{id}/messages
 POST /api/sessions/{id}/messages/stream
 GET  /api/delivery-endpoints
-GET  /api/deliveries
-POST /api/deliveries
-GET  /api/deliveries/{id}
-POST /api/deliveries/{id}/retry
 ```
 
 ## 定时消息契约

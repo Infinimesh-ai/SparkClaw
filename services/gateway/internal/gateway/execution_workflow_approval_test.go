@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -72,50 +71,20 @@ func TestExecutionRealDocumentWorkflowWaitsForInstalledClientApproval(t *testing
 					instance.executions.Close()
 				}
 			})
-			server := httptest.NewServer(instance.Handler())
-			t.Cleanup(server.Close)
-			server.Client().Timeout = 3 * time.Second
-			request := func(method, route string, raw []byte) (int, []byte) {
-				t.Helper()
-				req, err := http.NewRequest(method, server.URL+route, bytes.NewReader(raw))
-				if err != nil {
-					t.Fatal(err)
-				}
-				req.Header.Set("Authorization", "Bearer "+token)
-				req.Header.Set("X-SparkClaw-Installation", install)
-				req.Header.Set("X-SparkClaw-Digest", execution.Digest(raw))
-				req.Header.Set("Content-Type", "application/json")
-				res, err := server.Client().Do(req)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer res.Body.Close()
-				body, err := io.ReadAll(res.Body)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return res.StatusCode, body
-			}
-			if code, raw := request("POST", "/api/v1/installations", []byte(`{"schema_version":1,"installation_id":"`+install+`"}`)); code != 200 {
-				t.Fatalf("installation binding: %d %s", code, raw)
-			}
+			service := bindExecutionInstallation(t, instance, "workflow-owner", "workflow-client", install)
 			const original = "# Notes\nOriginal reflection\n"
 			const updated = "# Notes\nImproved reflection\n"
 			input := execution.File{ID: "55555555-5555-4555-8555-555555555555", Name: "notes.md", Size: len(original), SHA256: execution.Digest([]byte(original))}
 			e := execution.Envelope{SchemaVersion: 2, DeploymentID: cfg.Gateway.DeploymentID, OwnerID: "workflow-owner", ClientID: "workflow-client", InstallationID: install, ConversationID: "22222222-2222-4222-8222-222222222222", TaskID: "33333333-3333-4333-8333-333333333333", RequestID: "44444444-4444-4444-8444-444444444444", Messages: []execution.Message{{ID: "fixture-message-103-1", Role: "user", Content: fixture.goal}}, InputFiles: []execution.File{input}}
-			if code, raw := request("PUT", "/api/v1/inputs/"+e.RequestID+"/files/"+input.ID, []byte(original)); code != 200 {
-				t.Fatalf("frozen input upload: %d %s", code, raw)
+			if err := service.Upload(e.OwnerID, e.ClientID, install, e.RequestID, input.ID, input.SHA256, []byte(original)); err != nil {
+				t.Fatalf("frozen input upload: %v", err)
 			}
-			raw, _ := json.Marshal(e)
-			if code, body := request("POST", "/api/v1/executions", raw); code != 202 {
-				t.Fatalf("real workflow submit: %d %s", code, body)
-			}
+			submitExecutionEnvelope(t, instance, e)
 			lookup := func() execution.Status {
 				t.Helper()
-				code, body := request("GET", "/api/v1/executions/"+e.RequestID, nil)
-				var status execution.Status
-				if err := json.Unmarshal(body, &status); err != nil || code != 200 {
-					t.Fatalf("execution status: %d %s %v", code, body, err)
+				status, err := service.Lookup(e.OwnerID, e.ClientID, e.RequestID)
+				if err != nil {
+					t.Fatalf("execution status: %v", err)
 				}
 				return status
 			}
@@ -180,9 +149,8 @@ func TestExecutionRealDocumentWorkflowWaitsForInstalledClientApproval(t *testing
 			if counts := modelCalls.snapshot(); counts != [3]int32{1, 0, 1} {
 				t.Fatalf("expected real semantic routing and one editor proposal: %v", counts)
 			}
-			decisionJSON, _ := json.Marshal(map[string]string{"digest": approval.Digest, "decision": fixture.decision})
-			if code, body := request("POST", "/api/v1/executions/"+e.RequestID+"/approvals/"+approval.ApprovalID, decisionJSON); code != 200 {
-				t.Fatalf("explicit installed-client decision: %d %s", code, body)
+			if err := service.DecideApprovalWithInputs(e.OwnerID, e.ClientID, e.RequestID, approval.ApprovalID, approval.Digest, fixture.decision, app.ApprovalInputSubmission{Digest: approval.Digest}); err != nil {
+				t.Fatalf("explicit installed-client decision: %v", err)
 			}
 			deadline = time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
@@ -203,8 +171,8 @@ func TestExecutionRealDocumentWorkflowWaitsForInstalledClientApproval(t *testing
 				if len(payload.Files) != 1 || payload.Files[0].Name != outputPath || payload.Files[0].SHA256 != execution.Digest([]byte(updated)) {
 					t.Fatalf("approved real document editor did not return its actual copy: %+v", payload)
 				}
-				if code, document := request("GET", "/api/v1/executions/"+e.RequestID+"/files/"+payload.Files[0].ID, nil); code != 200 || string(document) != updated {
-					t.Fatalf("approved real document bytes: %d %q", code, document)
+				if document, err := service.File(e.OwnerID, e.ClientID, e.RequestID, payload.Files[0].ID); err != nil || string(document) != updated {
+					t.Fatalf("approved real document bytes: %q %v", document, err)
 				}
 			} else if len(payload.Files) != 0 || !strings.Contains(payload.Content, "rejected") {
 				t.Fatalf("rejected document mutation produced an output: %+v", payload)

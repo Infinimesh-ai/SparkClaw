@@ -119,17 +119,16 @@ func installedGatewayFixture(t *testing.T) (http.Handler, string) {
 	return instance.Handler(), token
 }
 
-const nativeTLSInstallation = "11111111-1111-4111-8111-111111111111"
-
-func nativeTLSRequest(t *testing.T, client *http.Client, baseURL, token, route, body, installation string, output any) {
+func nativeTLSRequest(t *testing.T, client *http.Client, baseURL, token, method, route, body string, output any) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, baseURL+route, bytes.NewBufferString(body))
+	req, err := http.NewRequest(method, baseURL+route, bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-SparkClaw-Installation", installation)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +161,15 @@ func TestNativeGatewayHTTPSAuthenticatesInstalledClient(t *testing.T) {
 	t.Cleanup(transport.CloseIdleConnections)
 	client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
 	baseURL := "https://" + address
-	nativeTLSRequest(t, client, baseURL, token, "/api/v1/installations", `{"schema_version":1,"installation_id":"`+nativeTLSInstallation+`"}`, "", nil)
+	var identity struct {
+		DeploymentID string `json:"deployment_id"`
+		OwnerID      string `json:"owner_id"`
+		ClientID     string `json:"client_id"`
+	}
+	nativeTLSRequest(t, client, baseURL, token, http.MethodGet, "/api/workbench/identity", "", &identity)
+	if identity.DeploymentID != "native-tls-fixture" || identity.OwnerID != "tls-owner" || identity.ClientID != "tls-client" {
+		t.Fatalf("HTTPS request did not authenticate the issued client: %+v", identity)
+	}
 	if server.TLSConfig.MinVersion != tls.VersionTLS12 {
 		t.Fatal("native listener did not enforce TLS >= 1.2")
 	}

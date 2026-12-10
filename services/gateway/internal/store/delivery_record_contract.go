@@ -256,10 +256,6 @@ type messageReceiveReconciler interface {
 	FindMessageReceive(context.Context, app.EndpointID, string) (app.MessageReceiveRecord, bool, error)
 }
 
-type messageDeliveryReconciler interface {
-	FindMessageDeliveryByIdempotency(context.Context, string, string, string) (app.MessageDeliveryRecord, bool, error)
-}
-
 type channelInboxUpdateReconciler interface {
 	FindChannelInboxUpdate(context.Context, string, string) (app.ChannelInboxUpdate, bool, error)
 }
@@ -279,23 +275,6 @@ func ReconcileMessageReceiveWrite(ctx context.Context, repository messageReceive
 		return actual, nil
 	}
 	return app.MessageReceiveRecord{}, writeErr
-}
-
-func ReconcileMessageDeliveryWrite(ctx context.Context, repository messageDeliveryReconciler, candidate app.MessageDeliveryRecord, writeErr error) (app.MessageDeliveryRecord, error) {
-	if writeErr == nil {
-		return candidate, nil
-	}
-	if StoreErrorCodeOf(writeErr) != StoreErrorUnknownOutcome {
-		return app.MessageDeliveryRecord{}, writeErr
-	}
-	actual, found, err := repository.FindMessageDeliveryByIdempotency(ctx, candidate.OwnerID, candidate.ActorID, candidate.Request.IdempotencyKey)
-	if err != nil {
-		return app.MessageDeliveryRecord{}, errors.Join(writeErr, err)
-	}
-	if found && reflect.DeepEqual(actual, cloneMessageDelivery(candidate)) {
-		return actual, nil
-	}
-	return app.MessageDeliveryRecord{}, writeErr
 }
 
 func ReconcileChannelInboxUpdateWrite(ctx context.Context, repository channelInboxUpdateReconciler, candidate app.ChannelInboxUpdate, writeErr error) (app.ChannelInboxUpdate, error) {

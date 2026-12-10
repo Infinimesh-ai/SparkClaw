@@ -480,14 +480,7 @@ func TestOwnerProfilesAndMemoriesAreScopedToAuthenticatedClient(t *testing.T) {
 	if ownerResponse.StatusCode != http.StatusOK || ownerPayload["id"] != "owner-a" {
 		t.Fatalf("owner profile status=%d payload=%#v", ownerResponse.StatusCode, ownerPayload)
 	}
-	profilesResponse, profilesPayload := do(http.MethodGet, "/api/profiles", "")
-	profiles, _ := profilesPayload["profiles"].([]any)
-	if profilesResponse.StatusCode != http.StatusOK || len(profiles) != 1 || profiles[0].(map[string]any)["id"] != "owner-a" {
-		t.Fatalf("visible profiles status=%d payload=%#v", profilesResponse.StatusCode, profilesPayload)
-	}
 	for _, request := range []struct{ method, path, body string }{
-		{http.MethodGet, "/api/profiles/owner-b", ""},
-		{http.MethodPatch, "/api/profiles/owner-b", `{"display_name":"Changed","preferences":{}}`},
 		{http.MethodPost, "/api/memory-candidates/" + pendingCandidate.ID + "/accept", "{}"},
 		{http.MethodPost, "/api/memories/" + ownerBMemory.ID + "/update", `{"kind":"profile","content":"changed"}`},
 		{http.MethodPost, "/api/memories/" + ownerBMemory.ID + "/delete", "{}"},
@@ -599,7 +592,6 @@ func TestApprovalsFeedbackAndDocumentsAreScopedToAuthenticatedClient(t *testing.
 		{http.MethodGet, "/api/documents/available?session_id=" + ownerBSession.ID, "", ""},
 		{http.MethodGet, "/api/documents/file?path=uploads%2Fprivate.txt&session_id=" + ownerBSession.ID, "", ""},
 		{http.MethodGet, "/api/tool-calls/" + toolCall.ID, "", ""},
-		{http.MethodPost, "/api/tools/workspace.read/invoke", `{"session_id":"` + ownerBSession.ID + `","args":{}}`, "application/json"},
 	} {
 		response := do(request.method, request.path, request.body, request.contentType)
 		response.Body.Close()

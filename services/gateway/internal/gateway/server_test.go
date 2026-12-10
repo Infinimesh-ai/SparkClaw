@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -773,75 +774,6 @@ func TestGatewayRateLimitRejectsExcessRequests(t *testing.T) {
 	}
 }
 
-func TestChatEndpointSupportsManualModelProfileWithoutTools(t *testing.T) {
-	root := t.TempDir()
-	cfg := testConfig(root)
-
-	st := store.NewMemoryStore()
-	tools := toolhub.New(cfg, st)
-	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	server := New(cfg, st, tools, runtime)
-	ts := httptest.NewServer(server.Handler())
-	defer ts.Close()
-
-	resp, err := http.Post(ts.URL+"/chat", "application/json", bytes.NewBufferString(`{"message":"hello from direct chat","profile":"deep"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("chat returned %d", resp.StatusCode)
-	}
-	var decoded struct {
-		Message string `json:"message"`
-		Model   struct {
-			Lane    string `json:"lane"`
-			Profile string `json:"profile"`
-			Mock    bool   `json:"mock"`
-		} `json:"model"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
-		t.Fatal(err)
-	}
-	if decoded.Model.Lane != "deep" || decoded.Model.Profile != cfg.Model.Deep.Name || !decoded.Model.Mock || decoded.Message == "" {
-		t.Fatalf("unexpected chat response: %#v", decoded)
-	}
-	if len(storetest.MustListSessions(t, st)) != 0 || len(testListToolCalls(st, "")) != 0 || len(storetest.MustListApprovals(t, st, "")) != 0 {
-		t.Fatalf("direct chat should not mutate agent state")
-	}
-	calls := testListModelCalls(st, "", "")
-	directCallRecorded := false
-	for _, call := range calls {
-		if call.Operation == "direct_chat" && call.Lane == "deep" && call.TotalTokens > 0 {
-			directCallRecorded = true
-		}
-	}
-	if len(calls) != 1 || !directCallRecorded {
-		t.Fatalf("direct chat model call not recorded: %#v", calls)
-	}
-}
-
-func TestChatEndpointRejectsUnknownProfile(t *testing.T) {
-	root := t.TempDir()
-	cfg := testConfig(root)
-
-	st := store.NewMemoryStore()
-	tools := toolhub.New(cfg, st)
-	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	server := New(cfg, st, tools, runtime)
-	ts := httptest.NewServer(server.Handler())
-	defer ts.Close()
-
-	resp, err := http.Post(ts.URL+"/chat", "application/json", bytes.NewBufferString(`{"message":"hello","profile":"embedding"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("unknown chat profile returned %d", resp.StatusCode)
-	}
-}
-
 func TestSessionEventStreamEmitsSSE(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(root)
@@ -1498,17 +1430,9 @@ func TestManualToolInvokeRequiresApprovalForDangerousTool(t *testing.T) {
 	defer ts.Close()
 
 	sessionID := createTestSession(t, ts.URL)
-	body, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args":       map[string]any{"command": "echo should-not-run"},
-	})
-	resp, err := http.Post(ts.URL+"/api/tools/shell.exec_sandboxed/invoke", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("invoke returned %d", resp.StatusCode)
+	invocation, err := runtime.InvokeToolManually(t.Context(), "shell.exec_sandboxed", map[string]any{"command": "echo should-not-run"}, sessionID)
+	if err != nil || invocation.Approval == nil || invocation.Result != nil {
+		t.Fatalf("invoke did not park for approval: %#v err=%v", invocation, err)
 	}
 	approvals := getApprovals(t, ts.URL)
 	if len(approvals) != 1 || approvals[0]["tool"] != "shell.exec_sandboxed" {
@@ -1542,19 +1466,10 @@ func TestManualToolInvokeValidatesArgumentsBeforeApproval(t *testing.T) {
 	defer ts.Close()
 
 	sessionID := createTestSession(t, ts.URL)
-	body, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args": map[string]any{
-			"command": 42,
-		},
-	})
-	resp, err := http.Post(ts.URL+"/api/tools/shell.exec_sandboxed/invoke", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invoke returned %d", resp.StatusCode)
+	_, err := runtime.InvokeToolManually(t.Context(), "shell.exec_sandboxed", map[string]any{"command": 42}, sessionID)
+	var argErr agent.ManualArgumentError
+	if !errors.As(err, &argErr) {
+		t.Fatalf("invalid arguments were not rejected: %v", err)
 	}
 	if approvals := getApprovals(t, ts.URL); len(approvals) != 0 {
 		t.Fatalf("invalid arguments should not create approval: %#v", approvals)
@@ -1573,20 +1488,11 @@ func TestManualNotifyApprovalCanBeConfirmed(t *testing.T) {
 	defer ts.Close()
 
 	sessionID := createTestSession(t, ts.URL)
-	body, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args": map[string]any{
-			"summary": "Confirm deployment note",
-			"reason":  "Owner should approve the message.",
-		},
-	})
-	resp, err := http.Post(ts.URL+"/api/tools/notify.ask_approval/invoke", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("notify invoke returned %d", resp.StatusCode)
+	if _, err := runtime.InvokeToolManually(t.Context(), "notify.ask_approval", map[string]any{
+		"summary": "Confirm deployment note",
+		"reason":  "Owner should approve the message.",
+	}, sessionID); err != nil {
+		t.Fatalf("notify invoke failed: %v", err)
 	}
 	approvals := getApprovals(t, ts.URL)
 	if len(approvals) != 1 || approvals[0]["tool"] != "notify.ask_approval" {
@@ -2125,20 +2031,12 @@ func TestFileDeleteRequiresApprovalAndMovesToTrash(t *testing.T) {
 	defer ts.Close()
 
 	sessionID := createTestSession(t, ts.URL)
-	body, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args": map[string]any{
-			"path":   "delete-me.txt",
-			"reason": "golden cleanup",
-		},
-	})
-	resp, err := http.Post(ts.URL+"/api/tools/file.delete/invoke", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("file.delete invoke returned %d", resp.StatusCode)
+	invocation, err := runtime.InvokeToolManually(t.Context(), "file.delete", map[string]any{
+		"path":   "delete-me.txt",
+		"reason": "golden cleanup",
+	}, sessionID)
+	if err != nil || invocation.Approval == nil || invocation.Result != nil {
+		t.Fatalf("file.delete did not park for approval: %#v err=%v", invocation, err)
 	}
 	if raw, err := os.ReadFile(target); err != nil || string(raw) != "delete me after approval" {
 		t.Fatalf("file moved before approval raw=%q err=%v", raw, err)
@@ -2195,49 +2093,27 @@ func TestSensitiveMemoryRequiresApprovalBeforePersisting(t *testing.T) {
 	defer ts.Close()
 
 	sessionID := createTestSession(t, ts.URL)
-	body, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args": map[string]any{
-			"content": "Deployment api_key is sk-approved-sensitive-test",
-			"kind":    "credential_note",
-			"reason":  "Owner explicitly approved retaining this sensitive note.",
-		},
-	})
-	resp, err := http.Post(ts.URL+"/api/tools/memory.write_sensitive/invoke", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
+	queued, err := runtime.InvokeToolManually(t.Context(), "memory.write_sensitive", map[string]any{
+		"content": "Deployment api_key is sk-approved-sensitive-test",
+		"kind":    "credential_note",
+		"reason":  "Owner explicitly approved retaining this sensitive note.",
+	}, sessionID)
+	if err != nil || queued.Approval == nil || queued.Result != nil {
+		t.Fatalf("memory.write_sensitive did not park for approval: %#v err=%v", queued, err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("memory.write_sensitive invoke returned %d", resp.StatusCode)
-	}
-	var queued struct {
-		ToolCall app.ToolCall `json:"tool_call"`
-		Approval app.Approval `json:"approval"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&queued); err != nil {
-		t.Fatal(err)
-	}
-	if queued.ToolCall.Status != app.ToolCallStatusApprovalPending || queued.Approval.Tool != "memory.write_sensitive" {
+	queuedCall, queuedApproval := queued.Call, *queued.Approval
+	if queuedCall.Status != app.ToolCallStatusApprovalPending || queuedApproval.Tool != "memory.write_sensitive" {
 		t.Fatalf("unexpected queued sensitive memory approval: %#v", queued)
 	}
 	if memories := mustSearchMemories(t, st, "sk-approved-sensitive-test"); len(memories) != 0 {
 		t.Fatalf("sensitive memory persisted before approval: %#v", memories)
 	}
-	pendingRun, ok := testGetRun(st, queued.ToolCall.RunID)
+	pendingRun, ok := testGetRun(st, queuedCall.RunID)
 	if !ok || pendingRun.State != "approval_pending" || pendingRun.CompletedAt != nil {
 		t.Fatalf("manual sensitive memory run should be approval pending: %#v", pendingRun)
 	}
-	traceResp, err := http.Get(ts.URL + "/api/traces/" + queued.ToolCall.RunID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	traceResp.Body.Close()
-	if traceResp.StatusCode != http.StatusOK {
-		t.Fatalf("manual pending approval trace returned %d", traceResp.StatusCode)
-	}
 
-	approvedResp, err := http.Post(ts.URL+"/api/approvals/"+queued.Approval.ID+"/approve", "application/json", bytes.NewBufferString(`{"note":"approved sensitive memory"}`))
+	approvedResp, err := http.Post(ts.URL+"/api/approvals/"+queuedApproval.ID+"/approve", "application/json", bytes.NewBufferString(`{"note":"approved sensitive memory"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2255,14 +2131,14 @@ func TestSensitiveMemoryRequiresApprovalBeforePersisting(t *testing.T) {
 		t.Fatalf("sensitive memory did not complete after approval: %#v", approved.ToolCall)
 	}
 	memories := mustSearchMemories(t, st, "sk-approved-sensitive-test")
-	if len(memories) != 1 || memories[0].Kind != "credential_note" || memories[0].SourceID != queued.ToolCall.RunID {
+	if len(memories) != 1 || memories[0].Kind != "credential_note" || memories[0].SourceID != queuedCall.RunID {
 		t.Fatalf("approved sensitive memory not persisted: %#v", memories)
 	}
-	completedRun, ok := testGetRun(st, queued.ToolCall.RunID)
+	completedRun, ok := testGetRun(st, queuedCall.RunID)
 	if !ok || completedRun.State != "completed" || completedRun.CompletedAt == nil {
 		t.Fatalf("manual sensitive memory run did not complete: %#v", completedRun)
 	}
-	refreshedTraceResp, err := http.Get(ts.URL + "/api/traces/" + queued.ToolCall.RunID)
+	refreshedTraceResp, err := http.Get(ts.URL + "/api/traces/" + queuedCall.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2316,30 +2192,6 @@ func TestAPITokenProtectsAPIRoutes(t *testing.T) {
 	unauthorized.Body.Close()
 	if unauthorized.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("api route without token returned %d", unauthorized.StatusCode)
-	}
-
-	unauthorizedChat, err := http.Post(ts.URL+"/chat", "application/json", bytes.NewBufferString(`{"message":"hello","profile":"fast"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	unauthorizedChat.Body.Close()
-	if unauthorizedChat.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("chat route without token returned %d", unauthorizedChat.StatusCode)
-	}
-
-	chatReq, err := http.NewRequest(http.MethodPost, ts.URL+"/chat", bytes.NewBufferString(`{"message":"hello","profile":"fast"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	chatReq.Header.Set("Content-Type", "application/json")
-	chatReq.Header.Set("Authorization", "Bearer secret-token")
-	authorizedChat, err := http.DefaultClient.Do(chatReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	authorizedChat.Body.Close()
-	if authorizedChat.StatusCode != http.StatusOK {
-		t.Fatalf("chat route with token returned %d", authorizedChat.StatusCode)
 	}
 
 	req, err := http.NewRequest(http.MethodGet, ts.URL+"/api/config", nil)
@@ -2497,29 +2349,13 @@ func TestToolPolicyEditorPersistsAndUpdatesRuntimePolicy(t *testing.T) {
 	}
 
 	sessionID := createTestSession(t, ts.URL)
-	readBody, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args":       map[string]any{"path": "missing.txt", "max_bytes": 100},
-	})
-	readResp, err := http.Post(ts.URL+"/api/tools/files.read/invoke", "application/json", bytes.NewReader(readBody))
-	if err != nil {
-		t.Fatal(err)
+	readInvocation, err := server.runtime.InvokeToolManually(t.Context(), "files.read", map[string]any{"path": "missing.txt", "max_bytes": 100}, sessionID)
+	if err != nil || readInvocation.Approval == nil || readInvocation.Result != nil {
+		t.Fatalf("files.read should require approval after policy update: %#v err=%v", readInvocation, err)
 	}
-	readResp.Body.Close()
-	if readResp.StatusCode != http.StatusAccepted {
-		t.Fatalf("files.read should require approval after policy update, got %d", readResp.StatusCode)
-	}
-	writeBody, _ := json.Marshal(map[string]any{
-		"session_id": sessionID,
-		"args":       map[string]any{"path": "draft.md", "content": "blocked"},
-	})
-	writeResp, err := http.Post(ts.URL+"/api/tools/files.write_draft/invoke", "application/json", bytes.NewReader(writeBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeResp.Body.Close()
-	if writeResp.StatusCode != http.StatusForbidden {
-		t.Fatalf("files.write_draft should be denied after policy update, got %d", writeResp.StatusCode)
+	var denied agent.ManualInvocationDenied
+	if _, err := server.runtime.InvokeToolManually(t.Context(), "files.write_draft", map[string]any{"path": "draft.md", "content": "blocked"}, sessionID); !errors.As(err, &denied) {
+		t.Fatalf("files.write_draft should be denied after policy update, got %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "missing.txt"), []byte("policy test file"), 0o600); err != nil {
 		t.Fatal(err)
@@ -2692,7 +2528,7 @@ func TestOwnerProfileEndpointUpdatesProfile(t *testing.T) {
 	}
 }
 
-func TestProfilesEndpointAndSessionOwnerIsolation(t *testing.T) {
+func TestSessionOwnerIsolationInheritsProfileScope(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(root)
 	cfg.Gateway.PairingRequired = true
@@ -2769,24 +2605,6 @@ func TestProfilesEndpointAndSessionOwnerIsolation(t *testing.T) {
 		t.Fatalf("weixin owner list missing scoped session: %#v", wxPayload.Sessions)
 	}
 
-	profilesRequest, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/profiles", nil)
-	profilesRequest.Header.Set("Authorization", "Bearer "+wxToken)
-	profilesResp, err := http.DefaultClient.Do(profilesRequest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer profilesResp.Body.Close()
-	var profilesPayload struct {
-		Profiles []app.OwnerProfile `json:"profiles"`
-	}
-	if err := json.NewDecoder(profilesResp.Body).Decode(&profilesPayload); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(profilesPayload.Profiles, func(profile app.OwnerProfile) bool {
-		return profile.ID == "wx_owner" && profile.ExternalRef == "bind:user"
-	}) {
-		t.Fatalf("profiles list missing weixin profile: %#v", profilesPayload.Profiles)
-	}
 }
 
 func TestPairingIssuesClientToken(t *testing.T) {

@@ -301,7 +301,7 @@ SDK 接收认证顺序仍须审查：初稿发现 envelope.Decrypt 在 AEAD 验�
 | 事实 | 证据 |
 | --- | --- |
 | 模型 SSE 与 Agent 缓存 | [router.go](../../../services/gateway/internal/modelrouter/router.go) 612、642、672；[agent.go](../../../services/gateway/internal/agent/agent.go) 960–994 |
-| 执行增量接入和旧快照 | [execution_workflow.go](../../../services/gateway/internal/gateway/execution_workflow.go) 120；[progress.go](../../../services/gateway/internal/execution/progress.go) 11、86、128、154；[execution_progress.go](../../../services/gateway/internal/gateway/execution_progress.go) 43 |
+| 执行增量接入和旧快照 | [execution_workflow.go](../../../services/gateway/internal/gateway/execution_workflow.go) 120；[progress.go](../../../services/gateway/internal/execution/progress.go) 11、86、128、154；`execution_progress.go` 43 |
 | 一次响应及 payload 分派 | endpoint_rpc.go（`endpoint_rpc.go`，已删除） 27、67、156、273；endpoint.go（`endpoint.go`，已删除） 557、635 |
 | 协商与新鲜授权 | negotiation.go（`negotiation.go`，已删除） 201、224；authorization.go（`authorization.go`，已删除） |
 | helper、客户端和 UI | helper（`main.go`，已删除） 153、246、291；execution-progress.mjs（`execution-progress.mjs`，已删除） 77；execution-client.mjs（`execution-client.mjs`，已删除） 243、261；[LocalWorkbench.tsx](../../../apps/webchat/src/desktop/LocalWorkbench.tsx) 225、476；[messages.tsx](../../../apps/webchat/src/components/messages.tsx) 94 |

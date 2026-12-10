@@ -301,7 +301,7 @@ Line numbers refer to the historical initial-draft baselines. Repository links p
 | Fact | Evidence |
 | --- | --- |
 | Model SSE and Agent buffering | [router.go](../../services/gateway/internal/modelrouter/router.go) 612, 642, 672; [agent.go](../../services/gateway/internal/agent/agent.go) 960–994 |
-| Execution source and old preview | [execution_workflow.go](../../services/gateway/internal/gateway/execution_workflow.go) 120; [progress.go](../../services/gateway/internal/execution/progress.go) 11, 86, 128, 154; [execution_progress.go](../../services/gateway/internal/gateway/execution_progress.go) 43 |
+| Execution source and old preview | [execution_workflow.go](../../services/gateway/internal/gateway/execution_workflow.go) 120; [progress.go](../../services/gateway/internal/execution/progress.go) 11, 86, 128, 154; `execution_progress.go` 43 |
 | One-shot response and dispatch | endpoint_rpc.go (`endpoint_rpc.go`, since removed) 27, 67, 156, 273; endpoint.go (`endpoint.go`, since removed) 557, 635 |
 | Negotiation and fresh authority | negotiation.go (`negotiation.go`, since removed) 201, 224; authorization.go (`authorization.go`, since removed) |
 | Helper, client and UI | helper (`main.go`, since removed) 153, 246, 291; execution-progress.mjs (`execution-progress.mjs`, since removed) 77; execution-client.mjs (`execution-client.mjs`, since removed) 243, 261; [LocalWorkbench.tsx](../../apps/webchat/src/desktop/LocalWorkbench.tsx) 225, 476; [messages.tsx](../../apps/webchat/src/components/messages.tsx) 94 |

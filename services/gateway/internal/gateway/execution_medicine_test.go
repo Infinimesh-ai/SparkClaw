@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -61,35 +62,14 @@ func TestExecutionMedicineCompletionCommitsToSharedInventory(t *testing.T) {
 					server.executions.Close()
 				}
 			})
-			request := func(method, path string, body any) (int, []byte) {
-				t.Helper()
-				var raw []byte
-				if body != nil {
-					raw, _ = json.Marshal(body)
-				}
-				req := httptest.NewRequest(method, path, bytes.NewReader(raw))
-				req.Header.Set("Authorization", "Bearer "+token)
-				req.Header.Set("X-SparkClaw-Installation", install)
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("X-SparkClaw-Digest", execution.Digest(raw))
-				res := httptest.NewRecorder()
-				server.Handler().ServeHTTP(res, req)
-				return res.Code, res.Body.Bytes()
-			}
-			if code, body := request("POST", "/api/v1/installations", map[string]any{"schema_version": 1, "installation_id": install}); code != 200 {
-				t.Fatalf("bind %d %s", code, body)
-			}
+			service := bindExecutionInstallation(t, server, "medicine-owner", "medicine-client", install)
 			e := execution.Envelope{SchemaVersion: 2, DeploymentID: cfg.Gateway.DeploymentID, OwnerID: "medicine-owner", ClientID: "medicine-client", InstallationID: install, ConversationID: "22222222-2222-4222-8222-222222222222", TaskID: "33333333-3333-4333-8333-333333333333", RequestID: "44444444-4444-4444-8444-444444444444", Messages: []execution.Message{{ID: "medicine-input", Role: "user", Content: "往药箱添加布洛芬24粒；碘伏1瓶，无有效期"}}}
-			path := "/api/v1/executions/" + e.RequestID
-			if code, body := request("POST", "/api/v1/executions", e); code != 202 {
-				t.Fatalf("submit %d %s", code, body)
-			}
+			submitExecutionEnvelope(t, server, e)
 			lookup := func() execution.Status {
 				t.Helper()
-				code, body := request("GET", path, nil)
-				var status execution.Status
-				if err := json.Unmarshal(body, &status); err != nil || code != 200 {
-					t.Fatalf("lookup %d %s %v", code, body, err)
+				status, err := service.Lookup(e.OwnerID, e.ClientID, e.RequestID)
+				if err != nil {
+					t.Fatalf("lookup %v", err)
 				}
 				return status
 			}
@@ -118,17 +98,19 @@ func TestExecutionMedicineCompletionCommitsToSharedInventory(t *testing.T) {
 			if err != nil || len(box.Items) != 0 {
 				t.Fatalf("partial write before approval: %+v %v", box, err)
 			}
-			approvalPath := path + "/approvals/" + pending.ApprovalID
-			body := map[string]any{"digest": pending.Digest, "decision": decision}
-			if decision == "approve" {
-				if code, _ := request("POST", approvalPath, body); code != 409 {
-					t.Fatalf("missing input bypassed form: %d", code)
-				}
-				body["input_schema_version"] = 1
-				body["inputs"] = app.ApprovalInputValues{"entry_1": {"expiry": "2028-06-30"}}
+			decide := func(input app.ApprovalInputSubmission) error {
+				return service.DecideApprovalWithInputs(e.OwnerID, e.ClientID, e.RequestID, pending.ApprovalID, pending.Digest, decision, input)
 			}
-			if code, raw := request("POST", approvalPath, body); code != 200 {
-				t.Fatalf("decision %d %s", code, raw)
+			input := app.ApprovalInputSubmission{Digest: pending.Digest}
+			if decision == "approve" {
+				if err := decide(input); !errors.Is(err, execution.ErrConflict) {
+					t.Fatalf("missing input bypassed form: %v", err)
+				}
+				input.SchemaVersion = 1
+				input.Inputs = app.ApprovalInputValues{"entry_1": {"expiry": "2028-06-30"}}
+			}
+			if err := decide(input); err != nil {
+				t.Fatalf("decision %v", err)
 			}
 			status = wait(false)
 			if status.State != "completed" || status.Result == nil {
@@ -140,12 +122,10 @@ func TestExecutionMedicineCompletionCommitsToSharedInventory(t *testing.T) {
 			if len(status.ApprovalReceipts) != 1 || status.ApprovalReceipts[0].Decision != decision || status.ApprovalReceipts[0].Digest != pending.Digest {
 				t.Fatalf("missing original approval receipt: %+v", status.ApprovalReceipts)
 			}
-			if code, raw := request("POST", approvalPath, body); code != 410 {
-				t.Fatalf("terminal decision replay %d %s", code, raw)
+			if err := decide(input); !errors.Is(err, execution.ErrExpired) {
+				t.Fatalf("terminal decision replay %v", err)
 			}
-			if code, raw := request("POST", "/api/v1/executions", e); code != 202 {
-				t.Fatalf("execution replay %d %s", code, raw)
-			}
+			submitExecutionEnvelope(t, server, e)
 			box, err = shared.ReadMedicineBox(t.Context(), "medicine-owner")
 			if err != nil {
 				t.Fatal(err)

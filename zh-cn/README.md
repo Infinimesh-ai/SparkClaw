@@ -118,17 +118,6 @@ npm run start:remote  # product env + remote env + .env.remote
 URL，并在 reconcile 应用服务前停止本地模型容器。直接运行宿主 mock/file Gateway 或 Vite
 仅用于隔离调试，对应 `npm run dev:gateway:host` 和 `npm run dev:webchat:host`。
 
-direct model-router smoke test：
-
-```bash
-docker compose -f docker/compose.yaml exec -T gateway node -e \
-  "fetch('http://127.0.0.1:18789/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile:'deep',message:'Say hello from the selected SparkClaw lane.'})}).then(async response=>{console.log(await response.text());process.exit(response.ok?0:1)})"
-```
-
-产品 Compose 不在 host 发布 `18789`，因此该命令在 Gateway container 内执行。`profile`
-可以是 `fast`、`deep` 或配置中的 chat profile/model name。启用 Gateway auth 时，`/chat`
-和 `/api/*` 使用同一个 bearer token。
-
 ## 验证
 
 交付变更前推荐运行：

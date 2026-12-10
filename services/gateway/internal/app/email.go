@@ -243,31 +243,6 @@ type EmailThreadTarget struct {
 	Folder              string `json:"folder"`
 }
 
-type EmailThreadRequest struct {
-	Binding      EmailReadRequest
-	Thread       EmailThreadTarget
-	Continuation string
-	Limit        int
-}
-
-type EmailThreadMember struct {
-	ReceivedAt *time.Time         `json:"received_at,omitempty"`
-	Target     EmailCaptureTarget `json:"target"`
-	Direction  string             `json:"direction"`
-	Draft      bool               `json:"draft"`
-	ReadState  string             `json:"read_state"`
-}
-
-type EmailThreadResult struct {
-	SchemaVersion int                    `json:"schema_version"`
-	Provider      string                 `json:"provider"`
-	Status        string                 `json:"status"`
-	Thread        EmailThreadTarget      `json:"thread"`
-	Members       []EmailThreadMember    `json:"members"`
-	Coverage      EmailDiscoveryCoverage `json:"coverage"`
-	ObservedAt    time.Time              `json:"observed_at"`
-}
-
 // The runtime supplies this receipt only after canonical source publication.
 // Controller re-verifies its bytes and identity before opening the provider.
 type EmailMarkReadRequest struct {

@@ -20,6 +20,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
+// The remaining installed-client reads (mail sync GETs) authenticate through
+// executionReadPrincipal, which must read the execution ledger without starting
+// or mutating the writable execution service.
 func TestExecutionInstalledGETAfterRestartDoesNotStartOrMutateService(t *testing.T) {
 	root, rootErr := filepath.EvalSymlinks(t.TempDir())
 	if rootErr != nil {
@@ -49,7 +52,7 @@ func TestExecutionInstalledGETAfterRestartDoesNotStartOrMutateService(t *testing
 		server.Handler().ServeHTTP(w, r)
 		return w
 	}
-	route := "/api/v1/executions/" + e.RequestID
+	route := "/api/v1/mail/mailboxes"
 	if w := request(route, token, install); w.Code != 403 {
 		t.Fatalf("missing installation %d %s", w.Code, w.Body.String())
 	}
@@ -72,10 +75,6 @@ func TestExecutionInstalledGETAfterRestartDoesNotStartOrMutateService(t *testing
 	status, err := service.Lookup(e.OwnerID, e.ClientID, e.RequestID)
 	if err != nil || status.Result == nil {
 		t.Fatalf("result %+v %v", status, err)
-	}
-	var payload execution.Payload
-	if err := json.Unmarshal([]byte(status.Result.Payload), &payload); err != nil {
-		t.Fatal(err)
 	}
 	service.Close()
 	if err := os.WriteFile(filepath.Join(controlRoot, "content", "orphan.sealed"), []byte("GET must not prune"), 0600); err != nil {
@@ -117,12 +116,6 @@ func TestExecutionInstalledGETAfterRestartDoesNotStartOrMutateService(t *testing
 		t.Fatal(err)
 	}
 	before := snapshot()
-	if w := request(route, token, install); w.Code != 200 {
-		t.Fatalf("status %d %s", w.Code, w.Body.String())
-	}
-	if w := request(route+"/files/"+payload.Files[0].ID, token, install); w.Code != 200 || w.Body.String() != "verified content" || w.Header().Get("X-Content-SHA256") != payload.Files[0].SHA256 {
-		t.Fatalf("file %d %s", w.Code, w.Body.String())
-	}
 	for _, pair := range [][2]string{{"other-client-test-token", install}, {token, testWorkbenchRequestID()}} {
 		if w := request(route, pair[0], pair[1]); w.Code != 403 {
 			t.Fatalf("identity bypass %d %s", w.Code, w.Body.String())

@@ -109,13 +109,7 @@ approval, creates one `DeliveryRequest` for only that exact endpoint, and does
 not persist or stream a corresponding assistant result in the source WebChat.
 Text-only and other third-party Workflow results retain the existing
 send-approval boundary. The picker never converts attachments into a direct-send
-draft or calls `/api/deliveries`.
-
-Gateway separately supports explicit direct sends for clients that already own
-final message content. That API validates all parts, requires confirmation,
-creates a durable delivery record, and then calls the same Delivery Gateway. A
-retry is allowed only when the previous receipt proves which parts failed and
-the outcome is known.
+draft.
 
 Primary APIs:
 
@@ -123,10 +117,6 @@ Primary APIs:
 POST /api/sessions/{id}/messages
 POST /api/sessions/{id}/messages/stream
 GET  /api/delivery-endpoints
-GET  /api/deliveries
-POST /api/deliveries
-GET  /api/deliveries/{id}
-POST /api/deliveries/{id}/retry
 ```
 
 ## Scheduled Message Contract

@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 )
@@ -73,49 +72,6 @@ func (s *Server) updateToolPolicy(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tools": s.tools.Definitions()})
-}
-
-func (s *Server) invokeTool(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		SessionID string         `json:"session_id"`
-		Args      map[string]any `json:"args"`
-	}
-	if err := readJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if _, visible, err := s.sessionForRequest(r.Context(), r, input.SessionID); err != nil {
-		writeSessionStoreError(w, err)
-		return
-	} else if !visible {
-		writeError(w, http.StatusNotFound, errors.New("session not found"))
-		return
-	}
-	invocation, err := s.runtime.InvokeToolManually(r.Context(), r.PathValue("name"), input.Args, input.SessionID)
-	if err != nil {
-		var argErr agent.ManualArgumentError
-		var denied agent.ManualInvocationDenied
-		var execErr agent.ManualExecutionError
-		switch {
-		case errors.Is(err, agent.ErrManualToolNotFound):
-			writeError(w, http.StatusNotFound, err)
-		case errors.As(err, &argErr):
-			writeError(w, http.StatusBadRequest, argErr.Err)
-		case errors.As(err, &denied):
-			writeError(w, http.StatusForbidden, err)
-		case errors.As(err, &execErr):
-			writeError(w, http.StatusBadRequest, execErr.Err)
-		default:
-			writeError(w, http.StatusInternalServerError, err)
-		}
-		return
-	}
-	s.refreshTrace(r.Context(), invocation.Call.RunID)
-	if invocation.Approval != nil && invocation.Result == nil {
-		writeJSON(w, http.StatusAccepted, map[string]any{"tool_call": invocation.Call, "approval": invocation.Approval})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"tool_call": invocation.Call, "result": invocation.Result})
 }
 
 func (s *Server) getToolCall(w http.ResponseWriter, r *http.Request) {

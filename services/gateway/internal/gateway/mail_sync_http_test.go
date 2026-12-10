@@ -51,9 +51,7 @@ func TestExecutionMailHTTPInstallationSnapshotAndVerifiedAttachment(t *testing.T
 	if w := request("GET", "/api/v1/mail/mailboxes", "", install); w.Code != 403 {
 		t.Fatalf("unregistered installation: %d", w.Code)
 	}
-	if w := request("POST", "/api/v1/installations", `{"schema_version":1,"installation_id":"`+install+`"}`, install); w.Code != 200 {
-		t.Fatalf("install %d %s", w.Code, w.Body.String())
-	}
+	bindExecutionInstallation(t, instance, f.owner, "execution-mail-client", install)
 	if w := request("GET", "/api/v1/mail/mailboxes", "", install); w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(f.box.Address)) {
 		t.Fatalf("catalog %d %s", w.Code, w.Body.String())
 	}

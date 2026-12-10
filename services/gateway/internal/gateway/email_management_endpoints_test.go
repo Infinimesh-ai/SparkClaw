@@ -44,10 +44,6 @@ func (b *noEmailBrowser) CaptureForOwner(context.Context, string, app.EmailReadR
 	b.calls++
 	return app.EmailReadResult{}, fmt.Errorf("browser must not run inline")
 }
-func (b *noEmailBrowser) EnumerateThreadForOwner(context.Context, string, app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	b.calls++
-	return app.EmailThreadResult{}, fmt.Errorf("browser must not run inline")
-}
 func (b *noEmailBrowser) MarkReadForOwner(context.Context, string, app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {
 	b.calls++
 	return app.EmailMarkReadResult{}, fmt.Errorf("browser must not run inline")

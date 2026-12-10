@@ -99,6 +99,7 @@
 | [Chat model comparison (2026-08-25)](../benchmarks/model_comparison_2026-08-25.md) | Production-shaped Fast/Deep quality, latency, residency, and promotion evidence for four local chat models |
 | [Engineering baseline](engineering-baseline.md) | Non-negotiable implementation rules |
 | [Refactoring playbook](refactor-playbook.md) | Periodic architecture review procedure |
+| [Architecture refactoring plan](architecture-refactor-plan.md) | Proposed whole-project plan from the 2026-12-09 review: errors, redundancy, link-only transport, Postgres-only store, and phases |
 | [Store](store.md) | Typed repositories, risk-tiered reliability, three backends, embedded PostgreSQL migrations, Runtime supervision, source layout, and verification; the shipped S0-S5 migration's durable rules live here and the stage plans live in Git history |
 | [ASR runtime CI](asr-runtime-ci-design.md) | Independent lightweight fake-model ASR dependency, protocol-test, cleanup, and CI contract |
 | [Context assembly plan](context-assembly-plan.md) | Proposed Phase 0–1 optimization of prompt assembly and tool-result composition |

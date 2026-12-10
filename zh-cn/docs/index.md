@@ -99,6 +99,7 @@
 | [聊天模型对比（2026-08-25）](../benchmarks/model_comparison_2026-08-25.md) | 四个本地聊天模型的生产形状 Fast/Deep 质量、延迟、常驻与 promotion 证据 |
 | [工程基线](engineering-baseline.md) | 不可违反的实现规则 |
 | [重构手册](refactor-playbook.md) | 周期性架构检查流程 |
+| [整体架构重构方案](architecture-refactor-plan.md) | 拟议的全项目方案，来自 2026-12-09 审查：错误、冗余、传输只走 link 层、存储只留 Postgres、实施阶段 |
 | [Store](store.md) | 类型化 repository、风险分级可靠性、三 backend、内嵌 PostgreSQL migration、Runtime 监管、source layout 与验证；已完成的 S0-S5 迁移的长期规则并入本文，阶段计划保留在 Git 历史中 |
 | [ASR runtime CI](asr-runtime-ci-design.md) | 独立轻量 fake-model ASR 依赖、协议测试、cleanup 和 CI 契约 |
 | [上下文组装方案](context-assembly-plan.md) | 拟议的阶段 0–1 prompt 组装与工具结果拼装优化 |

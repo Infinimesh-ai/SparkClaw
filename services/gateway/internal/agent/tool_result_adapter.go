@@ -231,28 +231,22 @@ func modelVisibleToolSummary(call app.ToolCall, output any, fallback string) str
 	}
 }
 
+// toolResultCategory is a built-in tool's toolspec ResultCategory. A tool
+// without a toolspec entry (an MCP tool, a retired name) is classified by its
+// name's family.
 func toolResultCategory(tool string) string {
+	if spec, ok := toolspec.Lookup(tool); ok {
+		return string(spec.ResultCategory)
+	}
 	switch {
-	case tool == toolspec.ImagesInspect:
-		return "image"
-	case tool == toolspec.ObservationRead:
-		return "observation"
-	case tool == toolspec.FilesRead || tool == toolspec.FilesSearch:
-		return "file"
-	case tool == toolspec.WeatherLookup:
-		return "weather"
-	case tool == toolspec.WebSearch:
-		return "web_search"
-	case tool == toolspec.BrowserRead:
-		return "browser_read"
 	case strings.HasPrefix(tool, "browser."):
-		return "browser"
-	case strings.HasPrefix(tool, "docx.") || strings.HasPrefix(tool, "pptx.") || strings.HasPrefix(tool, "xlsx.") || strings.HasPrefix(tool, "pdf.") || strings.HasPrefix(tool, "office.") || tool == toolspec.FilesWriteDraft:
-		return "document_mutation"
+		return string(toolspec.ResultBrowser)
+	case strings.HasPrefix(tool, "docx.") || strings.HasPrefix(tool, "pptx.") || strings.HasPrefix(tool, "xlsx.") || strings.HasPrefix(tool, "pdf.") || strings.HasPrefix(tool, "office."):
+		return string(toolspec.ResultDocumentMutation)
 	case strings.HasPrefix(tool, "shell.") || strings.HasPrefix(tool, "code."):
-		return "execution"
+		return string(toolspec.ResultExecution)
 	default:
-		return "generic"
+		return string(toolspec.ResultGeneric)
 	}
 }
 

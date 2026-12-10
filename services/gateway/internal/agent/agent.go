@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1771,70 +1772,65 @@ func quoteObservationField(value string, limit int) string {
 	return "\"" + value + "\""
 }
 
+// approvalSummary words an approval for one tool from its toolspec Approval:
+// a composer, else the summary template, else the generic "Approve <name>".
 func approvalSummary(name string, args map[string]any) string {
-	if strings.HasPrefix(name, "pptx.") {
-		return pptxApprovalSummary(name, args)
-	}
-	switch name {
-	case toolspec.ShellExecSandboxed:
-		return "Run sandboxed shell command: " + stringValue(args["command"])
-	case toolspec.FileDelete:
-		return "Move file to SparkClaw trash: " + stringValue(args["path"])
-	case toolspec.MemoryWriteSensitive:
-		return "Write sensitive memory after owner approval"
-	case toolspec.EmailSend:
-		provider := strings.TrimSpace(stringValue(args["provider"]))
-		if displayName := app.EmailProviderDisplayName(provider); displayName != "" {
-			provider = displayName
+	spec, ok := toolspec.Lookup(name)
+	if !ok {
+		if strings.HasPrefix(name, "pptx.") {
+			return pptxFallbackApprovalSummary(args)
 		}
-		return fmt.Sprintf(
-			"Send one email via %s account %q. Recipient: %q. Subject: %q. Full body: %q",
-			provider, stringValue(args["account_hint"]), stringValue(args["recipient"]), stringValue(args["subject"]), stringValue(args["body"]),
-		)
-	case toolspec.DOCXReplaceParagraph:
-		return "修改 Word 文档段落：" + stringValue(args["path"])
-	case toolspec.DOCXInsertParagraph:
-		return "在 Word 文档中插入段落：" + stringValue(args["path"])
-	case toolspec.DOCXDeleteParagraph:
-		return "删除 Word 文档段落：" + stringValue(args["path"])
-	case toolspec.DOCXSetTextStyle:
-		return "调整 Word 文档段落样式：" + stringValue(args["path"])
-	case toolspec.OfficeReplaceText:
-		return "修改 Office 文档文本：" + stringValue(args["path"])
-	case toolspec.TextReplaceText:
-		return "修改文本文件内容：" + stringValue(args["path"])
-	case toolspec.PDFTransform:
-		return "对 PDF 文档执行 " + stringValue(args["operation"]) + " 操作：" + stringValue(args["path"])
-	case toolspec.XLSXUpdateCell:
-		return "修改 Excel 表格单元格：" + stringValue(args["path"])
-	case toolspec.XLSXInsertRow:
-		return "在 Excel 表格中插入行：" + stringValue(args["path"])
-	case toolspec.XLSXDeleteRow:
-		return "删除 Excel 表格行：" + stringValue(args["path"])
-	case toolspec.XLSXUpdateRow:
-		return "修改 Excel 表格行：" + stringValue(args["path"])
-	case toolspec.XLSXAppendRow:
-		return "在 Excel 表格末尾追加行：" + stringValue(args["path"])
-	default:
 		return "Approve " + name
 	}
+	switch spec.Approval.Composer {
+	case toolspec.ComposerEmailSend:
+		return emailSendApprovalSummary(args)
+	case toolspec.ComposerPPTXDeckSlides:
+		return pptxDeckApprovalSummary(args)
+	}
+	if spec.Approval.Summary == "" {
+		return "Approve " + name
+	}
+	return spec.Approval.RenderSummary(func(argument string, format toolspec.ArgumentFormat) string {
+		switch format {
+		case toolspec.FormatTrim:
+			return strings.TrimSpace(stringValue(args[argument]))
+		case toolspec.FormatInt:
+			return strconv.Itoa(intLikeValue(args[argument]))
+		}
+		return stringValue(args[argument])
+	})
 }
 
+// emailSendApprovalSummary composes the toolspec.ComposerEmailSend summary.
+func emailSendApprovalSummary(args map[string]any) string {
+	provider := strings.TrimSpace(stringValue(args["provider"]))
+	if displayName := app.EmailProviderDisplayName(provider); displayName != "" {
+		provider = displayName
+	}
+	return fmt.Sprintf(
+		"Send one email via %s account %q. Recipient: %q. Subject: %q. Full body: %q",
+		provider, stringValue(args["account_hint"]), stringValue(args["recipient"]), stringValue(args["subject"]), stringValue(args["body"]),
+	)
+}
+
+// approvalSummaryForPlan adds the composers that need run state; without
+// that state they fall back to approvalSummary.
 func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string, args map[string]any) string {
-	switch name {
-	case toolspec.MedicineBoxWrite:
+	spec, _ := toolspec.Lookup(name)
+	switch spec.Approval.Composer {
+	case toolspec.ComposerMedicineBatch:
 		if summary, ok := r.medicineBatchApprovalSummary(ctx, runID, args); ok {
 			return summary
 		}
-	case toolspec.RemindersCancel:
+	case toolspec.ComposerReminderCancel:
 		if r.tools != nil {
 			if summary, ok := r.tools.ReminderCancelSummary(ctx, stringValue(args["reminder_id"])); ok {
 				return summary
 			}
 		}
 		return "取消定时任务：" + stringValue(args["reminder_id"])
-	}
-	if name == toolspec.MCDPurchaseCommit {
+	case toolspec.ComposerMCDPayment:
 		run, ok, err := r.store.GetRun(ctx, runID)
 		if err == nil && ok && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowMCDOrder && run.Workflow.MCDOrder != nil {
 			return mcdPaymentSummary(args, run.Workflow.MCDOrder.Quote)

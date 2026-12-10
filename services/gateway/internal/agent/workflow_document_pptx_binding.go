@@ -552,29 +552,21 @@ func normalizePPTXEvidenceText(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-func pptxApprovalSummary(name string, args map[string]any) string {
-	path := strings.TrimSpace(stringValue(args["path"]))
-	switch name {
-	case toolspec.PPTXReplaceText:
-		return "替换演示文稿中的明确文本：" + path
-	case toolspec.PPTXUpdateSlide:
-		return fmt.Sprintf("修改演示文稿第 %d 页：%s", intLikeValue(args["slide_index"]), path)
-	case toolspec.PPTXUpdateDeck:
-		indexes := []string{}
-		for _, value := range anySlice(args["slide_updates"]) {
-			update, ok := anyMap(value)
-			if ok && intLikeValue(update["slide_index"]) > 0 {
-				indexes = append(indexes, fmt.Sprint(intLikeValue(update["slide_index"])))
-			}
+// pptxDeckApprovalSummary composes the toolspec.ComposerPPTXDeckSlides
+// summary: every positive slide index of a deck update, in order.
+func pptxDeckApprovalSummary(args map[string]any) string {
+	indexes := []string{}
+	for _, value := range anySlice(args["slide_updates"]) {
+		update, ok := anyMap(value)
+		if ok && intLikeValue(update["slide_index"]) > 0 {
+			indexes = append(indexes, fmt.Sprint(intLikeValue(update["slide_index"])))
 		}
-		return "修改演示文稿第 " + strings.Join(indexes, "、") + " 页：" + path
-	case toolspec.PPTXAddSlide:
-		return fmt.Sprintf("在演示文稿第 %d 页后新增一页：%s", intLikeValue(args["after_slide_index"]), path)
-	case toolspec.PPTXDuplicateSlide:
-		return fmt.Sprintf("复制演示文稿第 %d 页：%s", intLikeValue(args["slide_index"]), path)
-	case toolspec.PPTXDeleteSlide:
-		return fmt.Sprintf("删除演示文稿第 %d 页：%s", intLikeValue(args["slide_index"]), path)
-	default:
-		return "批准演示文稿修改：" + path
 	}
+	return "修改演示文稿第 " + strings.Join(indexes, "、") + " 页：" + strings.TrimSpace(stringValue(args["path"]))
+}
+
+// pptxFallbackApprovalSummary words an approval for a pptx tool that has no
+// toolspec entry.
+func pptxFallbackApprovalSummary(args map[string]any) string {
+	return "批准演示文稿修改：" + strings.TrimSpace(stringValue(args["path"]))
 }

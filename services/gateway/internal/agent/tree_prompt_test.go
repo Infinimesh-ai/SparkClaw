@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -20,10 +21,10 @@ func TestTreeRoutingProjectionsAreValidAndOmitRuntimeBindings(t *testing.T) {
 		Name:     "report.docx", ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		Bytes: 12345, SHA256: "secret-hash", Caption: "owner caption",
 	}}
-	documents := documentContextResolution{References: []documentContextReference{{
+	documents := documentworkflow.DocumentContextResolution{References: []documentworkflow.DocumentContextReference{{
 		DocumentID: "doc-secret", ParentDocumentID: "parent-secret", SourceID: "source-secret",
 		Ref: "uploads/report.docx", Name: "report.docx", ContentType: "application/docx",
-		Format: "docx", Source: "attachment", Activity: "read", Provenance: documentProvenanceDocumentRecord,
+		Format: "docx", Source: "attachment", Activity: "read", Provenance: documentworkflow.DocumentProvenanceDocumentRecord,
 	}}}
 	context := newTreeRoutingPromptContext(resources, agentContextSnapshot{}, documents)
 
@@ -53,7 +54,7 @@ func TestTreePromptUsesLegalVariantsAndPreservesOwnerQuestion(t *testing.T) {
 	context := newTreeRoutingPromptContext([]app.MessagePart{{
 		Kind: app.MessagePartFile, Resource: &app.ResourceRef{Kind: "workspace", Ref: "uploads/report.docx"},
 		Name: "report.docx", ContentType: "application/docx", Caption: strings.Repeat("caption ", 3000),
-	}}, agentContextSnapshot{Messages: []app.Message{{Role: "user", Content: strings.Repeat("history ", 1000)}}}, documentContextResolution{})
+	}}, agentContextSnapshot{Messages: []app.Message{{Role: "user", Content: strings.Repeat("history ", 1000)}}}, documentworkflow.DocumentContextResolution{})
 	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name: "tree_test", Schema: map[string]any{"type": "object"},
 	}}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -127,13 +128,4 @@ func browserElementAcceptsAction(element app.ResourceRef, tool string) bool {
 	return toolbrowser.BrowserActionFitsControl(tool, element.Attributes["role"], optionCount)
 }
 
-func cloneAnyMap(source map[string]any) map[string]any {
-	if source == nil {
-		return map[string]any{}
-	}
-	cloned := make(map[string]any, len(source))
-	for key, value := range source {
-		cloned[key] = value
-	}
-	return cloned
-}
+var cloneAnyMap = workflowprofile.CloneAnyMap

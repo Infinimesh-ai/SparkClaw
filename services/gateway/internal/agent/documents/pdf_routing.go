@@ -1,11 +1,11 @@
-package agent
+package documents
 
 import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func materializePDFTransformSchemas(definitions []app.ToolDefinition, view app.DirectoryView, entryIDs []app.ToolDirectoryEntryID) []app.ToolDefinition {
+func MaterializePDFTransformSchemas(definitions []app.ToolDefinition, view app.DirectoryView, entryIDs []app.ToolDirectoryEntryID) []app.ToolDefinition {
 	if len(entryIDs) != 1 {
 		return definitions
 	}

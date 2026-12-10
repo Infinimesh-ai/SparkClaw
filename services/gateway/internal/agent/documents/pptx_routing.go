@@ -1,4 +1,4 @@
-package agent
+package documents
 
 import (
 	"regexp"
@@ -10,14 +10,14 @@ import (
 )
 
 const (
-	pptxScopeFact        = "pptx_scope"
-	pptxSlideIndexesFact = "pptx_slide_indexes"
-	pptxScopeSingleSlide = "single_slide"
-	pptxScopeWholeDeck   = "whole_deck"
-	pptxScopeStructural  = "structural"
-	pptxScopeExactText   = "exact_text"
-	pptxScopeUnspecified = "unspecified"
-	pptxScopeUnsupported = "unsupported_target"
+	PPTXScopeFact        = "pptx_scope"
+	PPTXSlideIndexesFact = "pptx_slide_indexes"
+	PPTXScopeSingleSlide = "single_slide"
+	PPTXScopeWholeDeck   = "whole_deck"
+	PPTXScopeStructural  = "structural"
+	PPTXScopeExactText   = "exact_text"
+	PPTXScopeUnspecified = "unspecified"
+	PPTXScopeUnsupported = "unsupported_target"
 )
 
 type pptxEditScopeGrounding struct {
@@ -43,23 +43,23 @@ func documentPPTXEditRoutingExamples() []string {
 	return []string{"优化附件演示文稿的第 3 页"}
 }
 
-func groundPPTXEditScope(text string) pptxEditScopeGrounding {
+func GroundPPTXEditScope(text string) pptxEditScopeGrounding {
 	query := strings.ToLower(strings.TrimSpace(text))
 	for _, marker := range []string{
 		"smartart", "animation", "chart data", "chart dataset", "slide master", "presentation master", "macro",
 		"智能图形", "动画", "图表数据", "母版", "宏",
 	} {
 		if strings.Contains(query, marker) {
-			return pptxEditScopeGrounding{Scope: pptxScopeUnsupported, Reason: "pptx_edit_target_unsupported"}
+			return pptxEditScopeGrounding{Scope: PPTXScopeUnsupported, Reason: "pptx_edit_target_unsupported"}
 		}
 	}
-	indexes := explicitSlideIndexes(text)
+	indexes := ExplicitSlideIndexes(text)
 	for _, marker := range []string{
 		"whole deck", "entire deck", "entire presentation", "whole presentation", "all slides",
 		"整份演示文稿", "整个演示文稿", "整套演示文稿", "全部幻灯片", "所有幻灯片", "每一页",
 	} {
 		if strings.Contains(query, marker) {
-			return pptxEditScopeGrounding{Scope: pptxScopeWholeDeck}
+			return pptxEditScopeGrounding{Scope: PPTXScopeWholeDeck}
 		}
 	}
 	for _, marker := range []string{
@@ -68,33 +68,33 @@ func groundPPTXEditScope(text string) pptxEditScopeGrounding {
 		"新增一页", "添加一页", "插入一页", "追加一页", "复制幻灯片", "删除幻灯片",
 	} {
 		if strings.Contains(query, marker) {
-			return pptxEditScopeGrounding{Scope: pptxScopeStructural, SlideIndexes: indexes}
+			return pptxEditScopeGrounding{Scope: PPTXScopeStructural, SlideIndexes: indexes}
 		}
 	}
 	if len(indexes) > 0 {
-		return pptxEditScopeGrounding{Scope: pptxScopeSingleSlide, SlideIndexes: indexes}
+		return pptxEditScopeGrounding{Scope: PPTXScopeSingleSlide, SlideIndexes: indexes}
 	}
 	for _, marker := range []string{"replace ", "replace\n", "替换", "改成", "更正"} {
 		if strings.Contains(query, marker) {
-			return pptxEditScopeGrounding{Scope: pptxScopeExactText}
+			return pptxEditScopeGrounding{Scope: PPTXScopeExactText}
 		}
 	}
-	return pptxEditScopeGrounding{Scope: pptxScopeUnspecified, Reason: "pptx_edit_scope_unspecified"}
+	return pptxEditScopeGrounding{Scope: PPTXScopeUnspecified, Reason: "pptx_edit_scope_unspecified"}
 }
 
-func scopePPTXDirectoryEntries(route app.RouteDecision, entries []app.ToolDirectoryEntry) []app.ToolDirectoryEntry {
+func ScopePPTXDirectoryEntries(route app.RouteDecision, entries []app.ToolDirectoryEntry) []app.ToolDirectoryEntry {
 	if !strings.EqualFold(strings.TrimSpace(route.Facts["document_format"]), app.DocumentFormatPPTX) {
 		return entries
 	}
 	allowed := map[string]bool{}
-	switch strings.TrimSpace(route.Facts[pptxScopeFact]) {
-	case pptxScopeSingleSlide:
+	switch strings.TrimSpace(route.Facts[PPTXScopeFact]) {
+	case PPTXScopeSingleSlide:
 		allowed["update_slide"] = true
-	case pptxScopeWholeDeck:
+	case PPTXScopeWholeDeck:
 		allowed["update_deck"] = true
-	case pptxScopeExactText:
+	case PPTXScopeExactText:
 		allowed["replace_text"] = true
-	case pptxScopeStructural:
+	case PPTXScopeStructural:
 		for _, operation := range []string{"add_slide", "duplicate_slide", "delete_slide"} {
 			allowed[operation] = true
 		}
@@ -111,7 +111,7 @@ func scopePPTXDirectoryEntries(route app.RouteDecision, entries []app.ToolDirect
 	return filtered
 }
 
-func explicitSlideIndexes(text string) []int {
+func ExplicitSlideIndexes(text string) []int {
 	values := []int{}
 	for _, pattern := range []*regexp.Regexp{arabicSlideOrdinalPattern, englishOrdinalSlidePattern} {
 		for _, match := range pattern.FindAllStringSubmatch(text, -1) {
@@ -158,7 +158,7 @@ func chineseOrdinalValue(text string) (int, bool) {
 	return total, total > 0
 }
 
-func encodePPTXSlideIndexes(indexes []int) string {
+func EncodePPTXSlideIndexes(indexes []int) string {
 	values := make([]string, 0, len(indexes))
 	for _, index := range indexes {
 		if index > 0 {
@@ -168,7 +168,7 @@ func encodePPTXSlideIndexes(indexes []int) string {
 	return strings.Join(values, ",")
 }
 
-func decodePPTXSlideIndexes(value string) []int {
+func DecodePPTXSlideIndexes(value string) []int {
 	indexes := []int{}
 	for _, item := range strings.Split(value, ",") {
 		index, err := strconv.Atoi(strings.TrimSpace(item))

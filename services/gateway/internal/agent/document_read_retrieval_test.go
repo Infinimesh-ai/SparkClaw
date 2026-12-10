@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 )
@@ -145,8 +146,8 @@ func TestDocumentReadSummarizesAWholeLargeDocumentBySection(t *testing.T) {
 
 func TestFailedRetrievalQueryLetsTheStageQueryAgain(t *testing.T) {
 	call := app.ToolCall{ID: "tc_search", Tool: "document.search", Capability: app.ToolCapabilityDocumentSearch, Status: app.ToolCallStatusFailed, Error: `section "n0006" is not in this document outline`}
-	outcome := adaptDocumentRetrievalOutcome(call, documentReadNodeID)
-	assessment := documentDirectRead{}.Assess(nil, outcome)
+	outcome := adaptDocumentRetrievalOutcome(call, documentworkflow.DocumentReadNodeID)
+	assessment := documentworkflow.DocumentDirectRead{}.Assess(nil, outcome)
 	if assessment.Status != app.AssessmentNeedsMoreEvidence {
 		t.Fatalf("a failed retrieval query blocked the node: %+v", assessment)
 	}

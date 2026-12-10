@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
 func TestTaskSelectionRequiresAnExactAliasPartition(t *testing.T) {
-	selected, err := parseDocumentTaskSelection(`{"n3":false,"n2":true,"n1":false}`, 3)
+	selected, err := documentworkflow.ParseDocumentTaskSelection(`{"n3":false,"n2":true,"n1":false}`, 3)
 	if err != nil || len(selected) != 1 || selected[0] != 1 {
 		t.Fatalf("valid selection: %v %v", selected, err)
 	}
@@ -27,7 +28,7 @@ func TestTaskSelectionRequiresAnExactAliasPartition(t *testing.T) {
 		`{"n1":true,"n2":false,"n3":false,"answer":"invented"}`,
 		`{"n1":true,"n2":false,"n3":false} trailing`,
 	} {
-		if _, err := parseDocumentTaskSelection(raw, 3); err == nil {
+		if _, err := documentworkflow.ParseDocumentTaskSelection(raw, 3); err == nil {
 			t.Fatalf("accepted invalid selection: %s", raw)
 		}
 	}
@@ -90,9 +91,9 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 	runtime.models = modelrouter.New(cfg)
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
-	state.Route.Facts[documentReadFactPrefix+"scope_status"] = "complete"
-	state.Route.Facts[documentReadFactPrefix+"task_mode"] = "exhaustive"
-	state.Route.Facts[documentReadFactPrefix+"scope_selector"] = `{"all":true}`
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] = "exhaustive"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"all":true}`
 	run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, State: "running", StartedAt: time.Now().UTC(), Workflow: state}
 	testSaveRun(st, run)
 	header := map[string]any{"id": "header", "text": "Amounts: USD; estimates only.", "kind": "heading"}
@@ -132,8 +133,8 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 func TestUnevenRangeBatchesUseTheirActualFinalEvidenceCosts(t *testing.T) {
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
-	state.Route.Facts[documentReadFactPrefix+"scope_status"] = "complete"
-	state.Route.Facts[documentReadFactPrefix+"scope_selector"] = `{"all":true}`
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"all":true}`
 	calls := []app.ToolCall{}
 	for _, text := range []string{strings.Repeat("large exact source ", 100), "small final exception"} {
 		calls = append(calls, app.ToolCall{ID: fmt.Sprint(len(calls)), Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"content": text, "dependencies": []any{map[string]any{"id": "header", "text": "USD"}}, "nodes": []any{map[string]any{"id": "value", "text": text}}, "read_complete": true}})

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/delivery"
@@ -686,7 +687,7 @@ func (r Runtime) persistWorkflowOutputArtifact(ctx context.Context, sessionID st
 	object := app.ArtifactObject{
 		ID: app.NewID("obj"), Kind: "workflow_output", RunID: call.RunID, SessionID: sessionID,
 		Backend: "workspace", Key: resource.Ref, URI: "workspace://" + filepath.ToSlash(resource.Ref),
-		Path: candidate, ContentType: contentType, Bytes: int(info.Size()), CreatedAt: completedToolCallTime(call),
+		Path: candidate, ContentType: contentType, Bytes: int(info.Size()), CreatedAt: documentworkflow.CompletedToolCallTime(call),
 	}
 	stored, err := r.store.SaveArtifactObject(ctx, object)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -68,7 +69,7 @@ func TestRealIterationSixFileSummary(t *testing.T) {
 	if workflow == nil || workflow.Status != app.WorkflowStatusSucceeded {
 		t.Fatalf("workflow did not succeed: %#v", workflow)
 	}
-	it := workflow.Nodes[documentReadNodeID].Iteration
+	it := workflow.Nodes[documentworkflow.DocumentReadNodeID].Iteration
 	succeeded := 0
 	for _, item := range it.Items {
 		if item.Status == app.IterationItemSucceeded {

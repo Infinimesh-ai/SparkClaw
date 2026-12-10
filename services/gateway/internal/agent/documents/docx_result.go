@@ -1,11 +1,11 @@
-package agent
+package documents
 
 import (
 	"fmt"
 	"strings"
 )
 
-func documentParagraphEvidence(document map[string]any) string {
+func DocumentParagraphEvidence(document map[string]any) string {
 	paragraphs, ok := document["paragraphs"].([]any)
 	if !ok || len(paragraphs) == 0 {
 		return ""

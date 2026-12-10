@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -47,9 +48,9 @@ func TestScopedFinalPromptUsesCumulativePDFCoverage(t *testing.T) {
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
 		state.Route.Facts["document_format"] = app.DocumentFormatPDF
-		state.Route.Facts[documentReadFactPrefix+"scope_status"] = "complete"
-		state.Route.Facts[documentReadFactPrefix+"scope_selector"] = `{"all":true}`
-		state.Route.Facts[documentReadFactPrefix+"task_mode"] = "whole_summary"
+		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
+		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"all":true}`
+		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] = "whole_summary"
 		run := app.AgentRun{ID: app.NewID("run"), SessionID: "session", Workflow: state}
 		calls := []app.ToolCall{
 			{ID: "first", Tool: "document.read_range", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusCompleted, Result: map[string]any{"kind": "pdf", "content": "First required page.", "read_complete": false}},
@@ -83,27 +84,27 @@ func TestScopedFinalPromptUsesCumulativePDFCoverage(t *testing.T) {
 func TestPartialDocumentPresentationRetainsFailureBoundaries(t *testing.T) {
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
-	state.Route.Facts[documentReadFactPrefix+"scope_status"] = "partial"
-	state.Nodes[documentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: "document_scope_incomplete"}}
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "partial"
+	state.Nodes[documentworkflow.DocumentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: "document_scope_incomplete"}}
 	run := app.AgentRun{Workflow: state}
 	calls := []app.ToolCall{{Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"content": "Actual slide text", "read_complete": false}}}
-	if !documentCanPresentPartialEvidence(run, calls) {
+	if !documentworkflow.DocumentCanPresentPartialEvidence(run, calls) {
 		t.Fatal("read text was discarded due to a visual gap")
 	}
 	for _, reason := range []string{"document_source_version_changed", "document_task_scope_invalid"} {
-		state.Nodes[documentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: reason}}
-		if documentCanPresentPartialEvidence(run, calls) {
+		state.Nodes[documentworkflow.DocumentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: reason}}
+		if documentworkflow.DocumentCanPresentPartialEvidence(run, calls) {
 			t.Fatalf("unsafe partial projection for %s", reason)
 		}
 	}
-	state.Nodes[documentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: "document_scope_incomplete"}}
-	state.Route.Facts[documentReadFactPrefix+"next_cursor"] = "pending"
-	if documentCanPresentPartialEvidence(run, calls) {
+	state.Nodes[documentworkflow.DocumentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: "document_scope_incomplete"}}
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"next_cursor"] = "pending"
+	if documentworkflow.DocumentCanPresentPartialEvidence(run, calls) {
 		t.Fatal("unfinished traversal presented as terminal source gap")
 	}
-	delete(state.Route.Facts, documentReadFactPrefix+"next_cursor")
+	delete(state.Route.Facts, documentworkflow.DocumentReadFactPrefix+"next_cursor")
 	state.Plan.ProfileRevision = 6
-	if documentCanPresentPartialEvidence(run, calls) {
+	if documentworkflow.DocumentCanPresentPartialEvidence(run, calls) {
 		t.Fatal("legacy partial behavior changed")
 	}
 }

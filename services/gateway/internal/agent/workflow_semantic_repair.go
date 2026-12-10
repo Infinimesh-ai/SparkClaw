@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
@@ -62,9 +63,9 @@ func (r Runtime) prepareWorkflowSemanticPlan(ctx context.Context, runID string, 
 	}
 	_, format, operation, registered := agentDocumentOperationForPlan(run, definition, prepared)
 	if registered && format == app.DocumentFormatPDF {
-		if err := validatePDFTransformRequestPages(run.Workflow.Route.Slots.Query, operation, prepared.Args); err != nil {
+		if err := documentworkflow.ValidatePDFTransformRequestPages(run.Workflow.Route.Slots.Query, operation, prepared.Args); err != nil {
 			return prepared, &workflowSemanticValidationError{
-				Codes: []string{pdfPagesContradictRequest}, Digest: workflowSemanticOutputDigest(plan.Args),
+				Codes: []string{documentworkflow.PDFPagesContradictRequest}, Digest: workflowSemanticOutputDigest(plan.Args),
 			}, nil
 		}
 		return prepared, nil, nil
@@ -169,7 +170,7 @@ func normalizePPTXSemanticMutation(operation string, args map[string]any) (map[s
 				indexes = append(indexes, index)
 				continue
 			}
-			if normalizePPTXEvidenceText(find) == normalizePPTXEvidenceText(replace) {
+			if documentworkflow.NormalizePPTXEvidenceText(find) == documentworkflow.NormalizePPTXEvidenceText(replace) {
 				continue
 			}
 			kept = append(kept, replacement)
@@ -212,7 +213,7 @@ func normalizePPTXTextUpdates(updates []any, offset int) ([]any, *workflowSemant
 			switch {
 			case (canonicalText == "" || canonicalText == "<nil>") && aliasText != "" && aliasText != "<nil>":
 				update["text"] = alias
-			case aliasText != "" && aliasText != "<nil>" && normalizePPTXEvidenceText(canonicalText) != normalizePPTXEvidenceText(aliasText):
+			case aliasText != "" && aliasText != "<nil>" && documentworkflow.NormalizePPTXEvidenceText(canonicalText) != documentworkflow.NormalizePPTXEvidenceText(aliasText):
 				codes = appendUniqueString(codes, "conflicting_replacement_fields")
 				indexes = append(indexes, offset+index)
 				continue
@@ -229,10 +230,10 @@ func normalizePPTXTextUpdates(updates []any, offset int) ([]any, *workflowSemant
 		comparisonText := oldText
 		if mode == "exact_span" {
 			comparisonText = stringValue(update["find"])
-			if normalizePPTXEvidenceText(comparisonText) == normalizePPTXEvidenceText(text) {
+			if documentworkflow.NormalizePPTXEvidenceText(comparisonText) == documentworkflow.NormalizePPTXEvidenceText(text) {
 				continue
 			}
-		} else if normalizePPTXEvidenceText(oldText) == normalizePPTXEvidenceText(text) {
+		} else if documentworkflow.NormalizePPTXEvidenceText(oldText) == documentworkflow.NormalizePPTXEvidenceText(text) {
 			continue
 		}
 		if pptxSemanticContentKey(comparisonText) == pptxSemanticContentKey(text) {
@@ -299,7 +300,7 @@ func workflowSemanticRepairObservation(request workflowSemanticRepairRequest) st
 	}
 	instruction := "Preserve every valid effective mutation from invalid_output, repair or omit only invalid_item_indexes, and return one corrected action against the same projection. Return only actual changes; never copy unchanged current_text or use empty replacement text. Do not reread the source or widen the target scope."
 	switch {
-	case containsString(request.ErrorCodes, pdfPagesContradictRequest):
+	case containsString(request.ErrorCodes, documentworkflow.PDFPagesContradictRequest):
 		instruction = "The generated pdf.transform pages contradict the page numbers the owner named. pages lists the pages the operation acts on: for delete_pages the pages to remove, for extract_pages the pages to copy, for rotate_pages the pages to rotate. It is never the list of pages that remain. Return one corrected action whose pages are exactly the page numbers the owner named. Do not reread the source."
 	case containsString(request.ErrorCodes, string(app.ToolErrorPPTXLayoutFitConflict)):
 		instruction = "The generated PPTX text failed deterministic layout preflight. Preserve every other valid effective mutation and shorten the overflowing replacement. If that optional update cannot fit, omit the entire update object; never return empty text or unchanged current_text. Keep the same slide and operation, and return one corrected action against the same projection. Do not reread, widen scope, reduce font size, or bypass layout validation."

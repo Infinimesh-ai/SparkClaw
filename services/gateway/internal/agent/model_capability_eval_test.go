@@ -38,6 +38,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -455,14 +456,14 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 	case scenario.IntentDecision != nil:
 		input := *scenario.IntentDecision
 		eligible := h.decisionEligible(t, input)
-		references := make([]documentContextReference, 0, len(input.Documents))
+		references := make([]documentworkflow.DocumentContextReference, 0, len(input.Documents))
 		for _, document := range input.Documents {
-			references = append(references, documentContextReference{
+			references = append(references, documentworkflow.DocumentContextReference{
 				Ref: document.Ref, Name: document.Name, Format: document.Format, ContentType: document.ContentType,
 				Source: document.Source, Activity: document.Activity, Provenance: document.Provenance,
 			})
 		}
-		promptContext := newTreeRoutingPromptContext(input.Resources, input.History.snapshot(h.runtime), documentContextResolution{References: references})
+		promptContext := newTreeRoutingPromptContext(input.Resources, input.History.snapshot(h.runtime), documentworkflow.DocumentContextResolution{References: references})
 		body := h.capture(t, `{"decision":"no_route"}`, func() {
 			h.runtime.decideIntent(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible)
 		})

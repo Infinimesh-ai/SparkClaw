@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -283,7 +284,7 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 	}
 	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
 		Name: "files.read", Args: map[string]any{"path": "report.docx"}, WorkflowID: app.WorkflowDocumentEdit,
-		WorkflowNodeID: documentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
 	if approval != nil || !toolCallCompleted(readCall) {
 		t.Fatalf("real DOCX localization read failed: call=%#v approval=%#v", readCall, approval)

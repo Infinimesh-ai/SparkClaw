@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -15,7 +16,7 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 		t.Run(fmt.Sprint(revision), func(t *testing.T) {
 			state := scopedReadState()
 			state.Plan.ProfileRevision = revision
-			state.ActiveNodeIDs = []app.WorkflowNodeID{documentReadNodeID}
+			state.ActiveNodeIDs = []app.WorkflowNodeID{documentworkflow.DocumentReadNodeID}
 			bound, required := scopedDocumentReadModelArguments(app.AgentRun{Workflow: state}, definition)
 			if !bound["structure_version"] || bound["node_id"] != (revision < 9) || bound["depth"] != (revision < 9) || len(required) != 0 {
 				t.Fatalf("incorrect model navigation arguments: bound=%v required=%v", bound, required)
@@ -39,9 +40,9 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 	}
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 9
-	state.ActiveNodeIDs = []app.WorkflowNodeID{documentReadNodeID}
-	state.Nodes[documentReadNodeID] = app.WorkflowNodeState{Stage: documentStructureStage}
-	profile := documentReadProfile{}
+	state.ActiveNodeIDs = []app.WorkflowNodeID{documentworkflow.DocumentReadNodeID}
+	state.Nodes[documentworkflow.DocumentReadNodeID] = app.WorkflowNodeState{Stage: documentworkflow.DocumentStructureStage}
+	profile := documentworkflow.ReadProfile{}
 	if !profile.DirectStage(state) {
 		t.Fatal("root discovery unexpectedly requires a model decision")
 	}
@@ -66,33 +67,33 @@ func TestDocumentReadR9ExpansionDoesNotFreezeContentAndRecordsNavigation(t *test
 			t.Fatal("expansion required a premature content mode", err)
 		}
 		call := app.ToolCall{ID: fmt.Sprint(i), Tool: "document.outline", Capability: app.ToolCapabilityDocumentOutline, Status: app.ToolCallStatusCompleted, Arguments: args, Result: output}
-		outcome := adaptDocumentRetrievalOutcome(call, documentReadNodeID)
+		outcome := adaptDocumentRetrievalOutcome(call, documentworkflow.DocumentReadNodeID)
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
 			t.Fatal("outline previews emitted the content acquisition signal")
 		}
-		assessment := (documentReadProfile{}).Assess(state, outcome)
+		assessment := (documentworkflow.ReadProfile{}).Assess(state, outcome)
 		if assessment.Status != app.AssessmentNeedsMoreEvidence || assessment.ReasonCode != "document_structure_discovered" {
 			t.Fatalf("expansion did not remain in discovery: %+v", assessment)
 		}
 		for _, fact := range []string{"task_mode", "scope_extent", "scope_selector", "scope_status", "coverage", "scope_selection_call_id"} {
-			if state.Route.Facts[documentReadFactPrefix+fact] != "" {
+			if state.Route.Facts[documentworkflow.DocumentReadFactPrefix+fact] != "" {
 				t.Fatalf("outline froze or acquired %s: %v", fact, state.Route.Facts)
 			}
 		}
 	}
 	var expanded []string
 	var budgets []map[string]any
-	if err := json.Unmarshal([]byte(state.Route.Facts[documentReadFactPrefix+"expanded_node_ids"]), &expanded); err != nil || !reflect.DeepEqual(expanded, []string{"root", "section"}) {
+	if err := json.Unmarshal([]byte(state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"expanded_node_ids"]), &expanded); err != nil || !reflect.DeepEqual(expanded, []string{"root", "section"}) {
 		t.Fatalf("expansion path missing: %v %v", expanded, err)
 	}
-	if err := json.Unmarshal([]byte(state.Route.Facts[documentReadFactPrefix+"structure_budgets"]), &budgets); err != nil || len(budgets) != 2 || budgets[1]["leads_omitted"] != true || budgets[1]["previews_trimmed"] != true {
+	if err := json.Unmarshal([]byte(state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"structure_budgets"]), &budgets); err != nil || len(budgets) != 2 || budgets[1]["leads_omitted"] != true || budgets[1]["previews_trimmed"] != true {
 		t.Fatalf("budget degradation missing: %v %v", budgets, err)
 	}
 	read := scopedReadOutcome(true, "")
 	read.Refs[0].Attributes["structure_generation"] = "tree-generation"
 	read.Refs[0].Attributes["scope_extent"] = "whole_document"
 	read.Refs[0].Attributes["task_mode"] = "calculation"
-	if assessment := (documentReadProfile{}).Assess(state, read); assessment.Status != app.AssessmentComplete || state.Route.Facts[documentReadFactPrefix+"task_mode"] != "calculation" {
+	if assessment := (documentworkflow.ReadProfile{}).Assess(state, read); assessment.Status != app.AssessmentComplete || state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "calculation" {
 		t.Fatalf("actual content read did not commit its selected mode: %+v", assessment)
 	}
 }
@@ -103,7 +104,7 @@ func TestDocumentReadR9OutlineCursorCannotCrossContainers(t *testing.T) {
 			state := scopedReadState()
 			state.Plan.ProfileRevision = 9
 			for key, value := range map[string]string{"source_sha256": "source", "structure_generation": "tree-generation", "outline_node_id": "section-a", "outline_next_cursor": "trusted-a-cursor"} {
-				state.Route.Facts[documentReadFactPrefix+key] = value
+				state.Route.Facts[documentworkflow.DocumentReadFactPrefix+key] = value
 			}
 			args := map[string]any{"source_sha256": "forged-source", "structure_generation": "forged-generation", "cursor": "forged-cursor"}
 			if requested != "" {

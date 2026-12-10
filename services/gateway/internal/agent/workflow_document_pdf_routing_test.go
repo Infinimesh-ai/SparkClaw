@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -307,7 +308,7 @@ func TestPDFDeletePagesRejectsRemainingPagesBeforeApproval(t *testing.T) {
 		WorkflowID: app.WorkflowDocumentEdit, WorkflowNodeID: "document_edit", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentEdit,
 	}
 	if _, semanticErr, err := runtime.prepareWorkflowSemanticPlan(context.Background(), storedRun.ID, plan); err != nil || semanticErr == nil ||
-		!containsString(semanticErr.Codes, pdfPagesContradictRequest) {
+		!containsString(semanticErr.Codes, documentworkflow.PDFPagesContradictRequest) {
 		t.Fatalf("remaining pages were not sent back for repair: semantic=%v err=%v", semanticErr, err)
 	}
 	rejected, rejectedApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, storedRun.ID, plan)

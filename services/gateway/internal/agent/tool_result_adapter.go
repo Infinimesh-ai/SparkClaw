@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
@@ -598,20 +598,7 @@ func selectedToolArgs(args map[string]any) map[string]any {
 	return out
 }
 
-func usefulStructuredValue(value any) bool {
-	switch v := value.(type) {
-	case nil:
-		return false
-	case string:
-		return strings.TrimSpace(v) != "" && strings.TrimSpace(v) != "<nil>"
-	case []any:
-		return len(v) > 0
-	case []string:
-		return len(v) > 0
-	default:
-		return true
-	}
-}
+var usefulStructuredValue = workflowprofile.UsefulStructuredValue
 
 func compactArtifactRefs(output map[string]any) []string {
 	refs := []string{}
@@ -1036,9 +1023,9 @@ func sliceDocumentStructuredEvidenceForRequest(output map[string]any, maxBytes i
 	if document, ok := anyMap(output["document"]); ok {
 		for _, text := range []string{
 			documentOperationContextEvidence(document),
-			documentParagraphEvidence(document),
+			documentworkflow.DocumentParagraphEvidence(document),
 			documentTableEvidence(document),
-			documentPageEvidence(document),
+			documentworkflow.DocumentPageEvidence(document),
 		} {
 			lines = append(lines, strings.Split(strings.TrimSpace(text), "\n")...)
 		}
@@ -1051,39 +1038,9 @@ func sliceDocumentStructuredEvidenceForRequest(output map[string]any, maxBytes i
 	return packWholeEvidenceLines(lines, maxBytes)
 }
 
-func packWholeEvidenceLines(lines []string, maxBytes int) string {
-	selected := []string{}
-	used := 0
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		cost := len([]byte(line))
-		if len(selected) > 0 {
-			cost++
-		}
-		if cost > maxBytes-used {
-			continue
-		}
-		selected = append(selected, line)
-		used += cost
-	}
-	return strings.Join(selected, "\n")
-}
+var packWholeEvidenceLines = workflowprofile.PackWholeEvidenceLines
 
-func boundedUTF8Prefix(raw []byte, maxBytes int) string {
-	if maxBytes <= 0 {
-		return ""
-	}
-	if len(raw) > maxBytes {
-		raw = raw[:maxBytes]
-	}
-	for len(raw) > 0 && !utf8.Valid(raw) {
-		raw = raw[:len(raw)-1]
-	}
-	return string(raw)
-}
+var boundedUTF8Prefix = workflowprofile.BoundedUTF8Prefix
 
 func preferredEvidenceText(output map[string]any) string {
 	for _, key := range []string{"content", "text", "answer", "summary", "snippet", "extract"} {
@@ -1129,33 +1086,9 @@ func outputAsMap(output any) (map[string]any, bool) {
 	return out, len(out) > 0
 }
 
-func firstNonNil(values ...any) any {
-	for _, value := range values {
-		if value == nil {
-			continue
-		}
-		if text, ok := value.(string); ok && strings.TrimSpace(text) == "" {
-			continue
-		}
-		return value
-	}
-	return nil
-}
+var firstNonNil = workflowprofile.FirstNonNil
 
-func documentAnySliceFromAny(value any) []any {
-	switch v := value.(type) {
-	case []any:
-		return v
-	case []map[string]any:
-		out := make([]any, 0, len(v))
-		for _, item := range v {
-			out = append(out, item)
-		}
-		return out
-	default:
-		return nil
-	}
-}
+var documentAnySliceFromAny = workflowprofile.AnySliceFromAny
 
 func documentReadEvidence(call app.ToolCall, output map[string]any, evidenceLimit int, ownerRequest string) []toolEvidence {
 	if toolResultCategoryForCall(call) != "file" {
@@ -1214,7 +1147,7 @@ func documentReadEvidence(call app.ToolCall, output map[string]any, evidenceLimi
 			Omitted: len([]rune(text)) > defaultToolResultEvidenceLimit*3,
 		})
 	}
-	if text := documentParagraphEvidence(document); text != "" {
+	if text := documentworkflow.DocumentParagraphEvidence(document); text != "" {
 		evidence = append(evidence, toolEvidence{
 			Kind:    "document.paragraphs",
 			Text:    trimForEpisode(text, defaultToolResultEvidenceLimit*4),
@@ -1230,7 +1163,7 @@ func documentReadEvidence(call app.ToolCall, output map[string]any, evidenceLimi
 			Omitted: len([]rune(text)) > defaultToolResultEvidenceLimit/2,
 		})
 	}
-	if text := documentPageEvidence(document); text != "" {
+	if text := documentworkflow.DocumentPageEvidence(document); text != "" {
 		evidence = append(evidence, toolEvidence{
 			Kind:    "document.pages",
 			Text:    trimForEpisode(text, defaultToolResultEvidenceLimit),
@@ -1316,7 +1249,7 @@ func documentOperationContextEvidence(document map[string]any) string {
 	// the richer slide/shape coordinates retained by the structured blocks.
 	enrichment, _ := anyMap(document["enrichment"])
 	layout, _ := anyMap(enrichment["layout"])
-	if context := pptxSlideOperationContext(documentAnySliceFromAny(document["blocks"]), documentAnySliceFromAny(layout["shapes"])); context != "" {
+	if context := documentworkflow.PPTXSlideOperationContext(documentAnySliceFromAny(document["blocks"]), documentAnySliceFromAny(layout["shapes"])); context != "" {
 		return context
 	}
 	blocks := documentAnySliceFromAny(document["evidence_blocks"])
@@ -1595,44 +1528,9 @@ func documentMutationSideEffect(output map[string]any) map[string]any {
 	return out
 }
 
-func boolValue(value any) bool {
-	switch v := value.(type) {
-	case bool:
-		return v
-	case string:
-		return strings.EqualFold(strings.TrimSpace(v), "true")
-	default:
-		return false
-	}
-}
+var boolValue = workflowprofile.BoolValue
 
-func stringListValue(value any) []string {
-	switch v := value.(type) {
-	case []string:
-		out := []string{}
-		for _, item := range v {
-			if text := strings.TrimSpace(item); text != "" && text != "<nil>" {
-				out = append(out, text)
-			}
-		}
-		return out
-	case []any:
-		out := []string{}
-		for _, item := range v {
-			if text := strings.TrimSpace(stringValue(item)); text != "" && text != "<nil>" {
-				out = append(out, text)
-			}
-		}
-		return out
-	case string:
-		if strings.TrimSpace(v) == "" {
-			return nil
-		}
-		return []string{strings.TrimSpace(v)}
-	default:
-		return nil
-	}
-}
+var stringListValue = workflowprofile.StringListValue
 
 var firstNonEmptyString = workflowprofile.FirstNonEmptyString
 

@@ -1263,23 +1263,7 @@ func toolDefinitionBoundedArgumentEnums(schema map[string]any) map[string]any {
 	return out
 }
 
-func toolDefinitionRequiredArgs(schema map[string]any) []string {
-	values, ok := schema["required"].([]any)
-	if !ok {
-		if stringValues, ok := schema["required"].([]string); ok {
-			return stringValues
-		}
-		return nil
-	}
-	out := []string{}
-	for _, value := range values {
-		text := strings.TrimSpace(stringValue(value))
-		if text != "" && text != "<nil>" {
-			out = append(out, text)
-		}
-	}
-	return out
-}
+var toolDefinitionRequiredArgs = workflowprofile.ToolDefinitionRequiredArgs
 
 func toolDefinitionPropertyNames(schema map[string]any) []string {
 	properties, ok := anyMap(schema["properties"])

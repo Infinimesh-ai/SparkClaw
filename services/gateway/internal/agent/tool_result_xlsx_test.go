@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -106,7 +107,7 @@ func TestWorkflowXLSXEvidenceUsesOwnerRequestAndAuditsSelectionCounts(t *testing
 			fields = event.Fields
 		}
 	}
-	if fields["evidence_schema_version"] != xlsxSheetEvidenceSchemaVersion ||
+	if fields["evidence_schema_version"] != documentworkflow.XLSXSheetEvidenceSchemaVersion ||
 		intLikeValue(fields["selected_rows"]) == 0 || intLikeValue(fields["omitted_rows"]) == 0 ||
 		fields["selection_complete"] != true {
 		t.Fatalf("XLSX evidence audit counts are incomplete: %#v", fields)

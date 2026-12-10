@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -58,9 +59,9 @@ func TestDocumentReadPreflightDispatchesOnlyCompatibleReader(t *testing.T) {
 				t.Fatalf("read stage exposed an incompatible reader: %#v", visibleToolNames(dispatch.Tools))
 			}
 			node := dispatch.Run.Workflow.Nodes["document_read"]
-			wantStage := documentStructureStage
+			wantStage := documentworkflow.DocumentStructureStage
 			if test.format == app.DocumentFormatImage {
-				wantStage = documentReadStage
+				wantStage = documentworkflow.DocumentReadStage
 			}
 			if node.Stage != wantStage || node.ScopeRevision != 1 || len(node.CurrentScope.Requirements) != 1 {
 				t.Fatalf("read operation node was not frozen: %#v", node)
@@ -165,7 +166,7 @@ func TestPDFTransformMaterializesOperationSpecificSchemas(t *testing.T) {
 					app.CapabilityQualifierFormat: app.DocumentFormatPDF, app.CapabilityQualifierOperation: test.operation,
 				}},
 			}}}
-			projected := materializePDFTransformSchemas(definitions, view, []app.ToolDirectoryEntryID{entryID})
+			projected := documentworkflow.MaterializePDFTransformSchemas(definitions, view, []app.ToolDirectoryEntryID{entryID})
 			schema := projected[0].InputSchema
 			required := toolDefinitionRequiredArgs(schema)
 			properties := toolDefinitionPropertyNames(schema)

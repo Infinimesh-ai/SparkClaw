@@ -3,6 +3,7 @@ package agent
 import (
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
@@ -361,14 +362,10 @@ func workflowFailure(code workflowFailureCode) ownerFailureMessage {
 	return workflowFailureFallback
 }
 
-// largeDocumentEditUnsupported blocks document.edit on a document too large
-// to read whole (docs/large-document-context-design.md section 4.8).
-const largeDocumentEditUnsupported = "large_document_edit_unsupported"
-
 // blockedWorkflowMessages are owner replies for node reason codes that need
 // more than the generic blocked sentence.
 var blockedWorkflowMessages = map[string]ownerFailureMessage{
-	largeDocumentEditUnsupported: {class: failureUnsupported,
+	documentworkflow.LargeDocumentEditUnsupported: {class: failureUnsupported,
 		zh: "这个文档太大，暂不支持直接修改，原文件保持不变。可以先就其中的内容提问或查找相关段落。",
 		en: "This document is too large to edit directly for now; the original file is unchanged. You can still ask about or search its content."},
 }
@@ -376,7 +373,7 @@ var blockedWorkflowMessages = map[string]ownerFailureMessage{
 // ownerBlockedWorkflowMessage replies for a blocked workflow, using the
 // owner message of a known node reason code before the generic sentence.
 func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string, calls []app.ToolCall) string {
-	if message := documentScopedReadMessage(state, goal); message != "" {
+	if message := documentworkflow.DocumentScopedReadMessage(state, goal); message != "" {
 		return message
 	}
 	if state != nil {
@@ -392,8 +389,8 @@ func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string, calls []
 }
 
 func ownerWorkflowFailureMessage(code workflowFailureCode, run app.AgentRun, goal string) string {
-	if isScopedDocumentRead(run.Workflow) && run.Workflow.Route.Facts[documentReadFactPrefix+"scope_status"] == "partial" {
-		return documentScopedReadMessage(run.Workflow, goal)
+	if documentworkflow.IsScopedDocumentRead(run.Workflow) && run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] == "partial" {
+		return documentworkflow.DocumentScopedReadMessage(run.Workflow, goal)
 	}
 	chinese := textlang.IsChinese(goal)
 	if code == workflowFailureRequiredToolNotCalled && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowDocumentEdit {

@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
@@ -67,7 +68,7 @@ func ownerToolFailureReason(call app.ToolCall) ownerSentence {
 	}
 	raw := strings.TrimSpace(call.Error)
 	lower := strings.ToLower(raw)
-	mutation := isDocumentMutationTool(call.Tool)
+	mutation := documentworkflow.IsDocumentMutationTool(call.Tool)
 	if match := documentPipelineErrorPattern.FindStringSubmatch(raw); len(match) == 2 {
 		if sentence, ok := documentFailureSentences[match[1]]; ok {
 			return withOriginalUnchanged(sentence, mutation)

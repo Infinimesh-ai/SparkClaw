@@ -1,6 +1,8 @@
-package agent
+package documents
 
-import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+)
 
 func documentReadRoutingSemantics() workflowRoutingSemantics {
 	embedTexts := []string{"帮我看看这份文件讲了什么"}

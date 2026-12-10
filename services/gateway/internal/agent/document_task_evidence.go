@@ -4,44 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
-
-const (
-	documentTaskEvidenceMaxBatches   = 24
-	documentTaskEvidenceMaxFragments = 16
-)
-
-type documentTaskCandidate struct {
-	Call int
-	Node map[string]any
-}
-
-type documentTaskEvidenceSelection struct {
-	Processed    int      `json:"processed_content_fragments"`
-	Selected     int      `json:"selected_source_fragments"`
-	Batches      int      `json:"batches"`
-	SourceEvents []string `json:"source_event_ids"`
-	ModelCalls   []string `json:"selection_model_call_ids"`
-}
 
 // When the final evidence channel cannot carry the acquired scope, select
 // task-relevant ORIGINAL nodes in bounded batches. The model classifies local
 // aliases; it cannot generate source text, locators, values or coverage. Every
 // input alias must have exactly one boolean relevance decision. This is task
 // execution, not an evaluator or an extra reviewer of the final answer.
-func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRun, goal string, inputs workflowFinalEvidenceInputs, budget int) (workflowFinalEvidenceInputs, *documentTaskEvidenceSelection, error) {
-	if !isScopedDocumentRead(run.Workflow) || run.Workflow.Plan.ProfileRevision < 7 || run.Workflow.Route.Facts[documentReadFactPrefix+"scope_status"] != "complete" {
+func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRun, goal string, inputs workflowFinalEvidenceInputs, budget int) (workflowFinalEvidenceInputs, *documentworkflow.DocumentTaskEvidenceSelection, error) {
+	if !documentworkflow.IsScopedDocumentRead(run.Workflow) || run.Workflow.Plan.ProfileRevision < 7 || run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] != "complete" {
 		return inputs, nil, nil
 	}
-	mode := run.Workflow.Route.Facts[documentReadFactPrefix+"task_mode"]
+	mode := run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"]
 	if mode != "targeted" && mode != "exhaustive" && mode != "comparison" {
 		return inputs, nil, nil
 	}
@@ -49,7 +29,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 	if !containsString(projection.Coverage.Omissions, "finalizer_content_truncated") {
 		return inputs, nil, nil
 	}
-	candidates := []documentTaskCandidate{}
+	candidates := []documentworkflow.DocumentTaskCandidate{}
 	lookup := map[string]map[string]any{}
 	for i, call := range inputs.Calls {
 		output, ok := anyMap(call.Result)
@@ -72,7 +52,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 			if strings.TrimSpace(stringValue(node["text"])) == "" && len(anySlice(node["values"])) == 0 {
 				continue
 			}
-			candidates = append(candidates, documentTaskCandidate{Call: i, Node: node})
+			candidates = append(candidates, documentworkflow.DocumentTaskCandidate{Call: i, Node: node})
 		}
 	}
 	if len(candidates) == 0 {
@@ -80,15 +60,15 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 	}
 	// Bound work before making a model call; don't spend half a task's budget
 	// and then silently sample the rest of the source.
-	render := documentTaskBatchPayload
-	if documentUsesModelView(run.Workflow) {
-		render = documentTaskBatchViewPayload
+	render := documentworkflow.DocumentTaskBatchPayload
+	if documentworkflow.DocumentUsesModelView(run.Workflow) {
+		render = documentworkflow.DocumentTaskBatchViewPayload
 	}
-	batches, err := documentTaskBatchesWith(candidates, lookup, min(budget, r.tools.Config().StageEvidenceBytes(r.tools.Config().Model.Fast)), render)
-	if err != nil || len(batches) > documentTaskEvidenceMaxBatches {
+	batches, err := documentworkflow.DocumentTaskBatchesWith(candidates, lookup, min(budget, r.tools.Config().StageEvidenceBytes(r.tools.Config().Model.Fast)), render)
+	if err != nil || len(batches) > documentworkflow.DocumentTaskEvidenceMaxBatches {
 		return inputs, nil, nil
 	}
-	selection := &documentTaskEvidenceSelection{Batches: len(batches)}
+	selection := &documentworkflow.DocumentTaskEvidenceSelection{Batches: len(batches)}
 	chosen := map[int][]map[string]any{}
 	for _, batch := range batches {
 		if err := ctx.Err(); err != nil {
@@ -104,9 +84,9 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 		for _, candidate := range batch {
 			sourceIDs = appendUniqueString(sourceIDs, firstNonEmptyString(inputs.Calls[candidate.Call].ObservationRef, inputs.Calls[candidate.Call].ID))
 		}
-		r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{Payload: payload, SourceEventIDs: sourceIDs, Consumer: workflowEvidenceProjectionConsumer{WorkflowID: app.WorkflowDocumentRead, NodeID: documentReadNodeID, Stage: "task_evidence_selection", SemanticVariable: "relevant_source_fragments", ConsumerSchemaVersion: "document_task_selection_v1"}, Coverage: workflowEvidenceProjectionCoverage{Source: workflowCoverageBounded, Claim: workflowCoverageComplete, CompleteForConsumer: true}, SelectedItemCount: len(batch), ModelOperation: "document_task_selection"})
+		r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{Payload: payload, SourceEventIDs: sourceIDs, Consumer: workflowEvidenceProjectionConsumer{WorkflowID: app.WorkflowDocumentRead, NodeID: documentworkflow.DocumentReadNodeID, Stage: "task_evidence_selection", SemanticVariable: "relevant_source_fragments", ConsumerSchemaVersion: "document_task_selection_v1"}, Coverage: workflowEvidenceProjectionCoverage{Source: workflowCoverageBounded, Claim: workflowCoverageComplete, CompleteForConsumer: true}, SelectedItemCount: len(batch), ModelOperation: "document_task_selection"})
 		started := time.Now().UTC()
-		chat, chatErr := r.models.ChatWithProfileOptions(ctx, modelcapacity.OperationWorkflowStep, documentWorkflowModelLane, system, user, documentTaskSelectionOptions(len(batch)))
+		chat, chatErr := r.models.ChatWithProfileOptions(ctx, modelcapacity.OperationWorkflowStep, documentWorkflowModelLane, system, user, documentworkflow.DocumentTaskSelectionOptions(len(batch)))
 		call, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "document_task_selection", chat, chatErr, started, time.Now().UTC()))
 		if saveErr != nil {
 			return inputs, nil, saveErr
@@ -114,7 +94,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 		if chatErr != nil {
 			return inputs, nil, chatErr
 		}
-		selected, parseErr := parseDocumentTaskSelection(chat.Content, len(batch))
+		selected, parseErr := documentworkflow.ParseDocumentTaskSelection(chat.Content, len(batch))
 		if parseErr != nil {
 			r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: "document.task_selection_invalid", Summary: "Bounded source selection was invalid; retain explicit final evidence limitations", Fields: map[string]any{"model_call_id": call.ID, "error": parseErr.Error()}})
 			return inputs, nil, nil
@@ -152,7 +132,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 			nodes = append(nodes, node)
 			fmt.Fprintf(&content, "[%s]\n%s\n", stringValue(node["id"]), stringValue(node["text"]))
 		}
-		deps, err := documentTaskDependencies(chosen[i], lookup)
+		deps, err := documentworkflow.DocumentTaskDependencies(chosen[i], lookup)
 		if err != nil {
 			return inputs, nil, err
 		}
@@ -162,178 +142,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 	return projected, selection, nil
 }
 
-func documentTaskDependencies(nodes []map[string]any, lookup map[string]map[string]any) ([]any, error) {
-	seen := map[string]bool{}
-	pending := []string{}
-	for _, node := range nodes {
-		seen[stringValue(node["id"])] = true
-		pending = append(pending, stringListValue(node["dependencies"])...)
-	}
-	result := []any{}
-	for len(pending) > 0 {
-		id := pending[0]
-		pending = pending[1:]
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		node, ok := lookup[id]
-		if !ok {
-			return nil, fmt.Errorf("required document task dependency is unavailable")
-		}
-		result = append(result, node)
-		pending = append(pending, stringListValue(node["dependencies"])...)
-	}
-	return result, nil
-}
-
-func documentTaskBatchPayload(batch []documentTaskCandidate, lookup map[string]map[string]any) (string, error) {
-	nodes := []map[string]any{}
-	fragments := []any{}
-	for i, candidate := range batch {
-		nodes = append(nodes, candidate.Node)
-		fragments = append(fragments, map[string]any{"alias": fmt.Sprintf("n%d", i+1), "source": candidate.Node})
-	}
-	dependencies, err := documentTaskDependencies(nodes, lookup)
-	if err != nil {
-		return "", err
-	}
-	raw, err := json.Marshal(map[string]any{"fragments": fragments, "dependencies": dependencies})
-	return string(raw), err
-}
-
-type documentTaskPayloadRenderer func([]documentTaskCandidate, map[string]map[string]any) (string, error)
-
-// documentTaskBatchViewPayload gives the selection model the source it must
-// classify: required headings/context once, then one aliased line per
-// candidate. Node IDs and dependency lists stay with the runtime lookup.
-func documentTaskBatchViewPayload(batch []documentTaskCandidate, lookup map[string]map[string]any) (string, error) {
-	nodes := []map[string]any{}
-	for _, candidate := range batch {
-		nodes = append(nodes, candidate.Node)
-	}
-	dependencies, err := documentTaskDependencies(nodes, lookup)
-	if err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	context := document.NewModelView()
-	for _, raw := range dependencies {
-		if fragment, ok := documentModelViewFragment(raw, true); ok {
-			context.Add(fragment)
-		}
-	}
-	if !context.Empty() {
-		out.WriteString("Required context (headings and dependencies of these fragments; not candidates):\n")
-		out.WriteString(context.String())
-		out.WriteString("\n\n")
-	}
-	out.WriteString("Candidate fragments (classify every alias):\n")
-	for i, candidate := range batch {
-		fragment, ok := documentModelViewFragment(candidate.Node, false)
-		if !ok {
-			return "", fmt.Errorf("source fragment cannot be rendered")
-		}
-		view := document.NewModelView()
-		view.Add(fragment)
-		line := view.String()
-		if line == "" {
-			line = "[" + document.ModelViewLocator(fragment.Node.Locator) + "] (no text)"
-		}
-		fmt.Fprintf(&out, "n%d: %s\n", i+1, line)
-	}
-	return out.String(), nil
-}
-
-func documentTaskBatchesWith(candidates []documentTaskCandidate, lookup map[string]map[string]any, budget int, render documentTaskPayloadRenderer) ([][]documentTaskCandidate, error) {
-	result := [][]documentTaskCandidate{}
-	batch := []documentTaskCandidate{}
-	for _, candidate := range candidates {
-		trial := append(append([]documentTaskCandidate(nil), batch...), candidate)
-		payload, err := render(trial, lookup)
-		if err != nil {
-			return nil, err
-		}
-		if len(payload) > budget || len(trial) > documentTaskEvidenceMaxFragments {
-			if len(batch) == 0 {
-				return nil, fmt.Errorf("source fragment exceeds task selection budget")
-			}
-			result = append(result, batch)
-			batch = nil
-			payload, err = render([]documentTaskCandidate{candidate}, lookup)
-			if err != nil || len(payload) > budget {
-				return nil, fmt.Errorf("source fragment and dependencies exceed task selection budget")
-			}
-		}
-		batch = append(batch, candidate)
-	}
-	if len(batch) > 0 {
-		result = append(result, batch)
-	}
-	return result, nil
-}
-
-func documentTaskSelectionOptions(count int) modelrouter.ChatOptions {
-	properties := map[string]any{}
-	required := []string{}
-	for i := 1; i <= count; i++ {
-		alias := fmt.Sprintf("n%d", i)
-		properties[alias] = map[string]any{"type": "boolean"}
-		required = append(required, alias)
-	}
-	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "document_task_selection", Schema: map[string]any{"type": "object", "additionalProperties": false, "properties": properties, "required": required}}}
-}
-
-func parseDocumentTaskSelection(content string, count int) ([]int, error) {
-	decoder := json.NewDecoder(strings.NewReader(content))
-	first, err := decoder.Token()
-	if err != nil || first != json.Delim('{') {
-		return nil, fmt.Errorf("selection must be a JSON object")
-	}
-	aliases := map[string]int{}
-	for i := 0; i < count; i++ {
-		aliases[fmt.Sprintf("n%d", i+1)] = i
-	}
-	seen, decisions := map[string]bool{}, make([]bool, count)
-	for decoder.More() {
-		key, err := decoder.Token()
-		if err != nil {
-			return nil, err
-		}
-		alias, ok := key.(string)
-		position, known := aliases[alias]
-		if !ok || !known || seen[alias] {
-			return nil, fmt.Errorf("selection has an unknown or duplicate alias")
-		}
-		var value any
-		if err := decoder.Decode(&value); err != nil {
-			return nil, err
-		}
-		relevant, ok := value.(bool)
-		if !ok {
-			return nil, fmt.Errorf("selection decision must be boolean")
-		}
-		seen[alias], decisions[position] = true, relevant
-	}
-	if last, err := decoder.Token(); err != nil || last != json.Delim('}') {
-		return nil, fmt.Errorf("selection object is incomplete")
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return nil, fmt.Errorf("selection has trailing content")
-	}
-	if len(seen) != count {
-		return nil, fmt.Errorf("selection did not classify every source fragment")
-	}
-	selected := []int{}
-	for i, relevant := range decisions {
-		if relevant {
-			selected = append(selected, i)
-		}
-	}
-	return selected, nil
-}
-
-func applyDocumentTaskSelection(projection *workflowFinalEvidenceProjection, selection *documentTaskEvidenceSelection) {
+func applyDocumentTaskSelection(projection *workflowFinalEvidenceProjection, selection *documentworkflow.DocumentTaskEvidenceSelection) {
 	if selection == nil {
 		return
 	}

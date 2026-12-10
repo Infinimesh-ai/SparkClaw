@@ -1,4 +1,4 @@
-package agent
+package documents
 
 import (
 	"slices"
@@ -42,17 +42,17 @@ func TestRequestedPDFPagesReadsOneExplicitPageGroup(t *testing.T) {
 
 func TestValidatePDFTransformRequestPagesRejectsRemainingPages(t *testing.T) {
 	request := "把这个 PDF 的第 2 页删掉。"
-	err := validatePDFTransformRequestPages(request, app.DocumentOperationDeletePages, map[string]any{"pages": []any{float64(1), float64(3)}})
+	err := ValidatePDFTransformRequestPages(request, app.DocumentOperationDeletePages, map[string]any{"pages": []any{float64(1), float64(3)}})
 	if err == nil || !strings.Contains(err.Error(), "pages to remove") || !strings.Contains(err.Error(), "[2]") {
 		t.Fatalf("remaining pages were accepted as pages to delete: %v", err)
 	}
-	if err := validatePDFTransformRequestPages(request, app.DocumentOperationDeletePages, map[string]any{"pages": []any{float64(2)}}); err != nil {
+	if err := ValidatePDFTransformRequestPages(request, app.DocumentOperationDeletePages, map[string]any{"pages": []any{float64(2)}}); err != nil {
 		t.Fatalf("the requested page was rejected: %v", err)
 	}
-	if err := validatePDFTransformRequestPages("只保留第 2 页", app.DocumentOperationDeletePages, map[string]any{"pages": []any{float64(1), float64(3)}}); err != nil {
+	if err := ValidatePDFTransformRequestPages("只保留第 2 页", app.DocumentOperationDeletePages, map[string]any{"pages": []any{float64(1), float64(3)}}); err != nil {
 		t.Fatalf("a keep request was second-guessed: %v", err)
 	}
-	if err := validatePDFTransformRequestPages(request, app.DocumentOperationSplit, map[string]any{}); err != nil {
+	if err := ValidatePDFTransformRequestPages(request, app.DocumentOperationSplit, map[string]any{}); err != nil {
 		t.Fatalf("split takes no pages: %v", err)
 	}
 }

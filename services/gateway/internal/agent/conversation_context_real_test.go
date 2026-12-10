@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
@@ -39,7 +40,7 @@ func TestRealConversationRequestSplitAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Runtime{store: store.NewMemoryStore(), models: modelrouter.New(cfg), capabilities: catalog, semanticRouter: newSemanticIntentRouter(catalog.Revision(), graph)}
-	documents := documentContextResolution{References: []documentContextReference{{HandleID: "document", Ref: "conversation-files/document/report.md", Name: "report.md", SHA256: clarification.TextDigest("# Report\nSource content"), Size: 23, Format: app.DocumentFormatText, SourceID: "prior"}}}
+	documents := documentworkflow.DocumentContextResolution{References: []documentworkflow.DocumentContextReference{{HandleID: "document", Ref: "conversation-files/document/report.md", Name: "report.md", SHA256: clarification.TextDigest("# Report\nSource content"), Size: 23, Format: app.DocumentFormatText, SourceID: "prior"}}}
 	history := agentContextSnapshot{Messages: []app.Message{{ID: "prior", Role: "assistant", Content: "报告描述了文件身份、失败恢复和验收步骤。"}}}
 	prompt := newTreeRoutingPromptContext(nil, history, documents)
 	t.Logf("graph=%s catalog=%s calibration=%s model_config_sha256=%s mock=false", graph.Revision(), catalog.Revision(), r.semanticRouter.calibration.Revision, clarification.TextDigest(string(raw)))

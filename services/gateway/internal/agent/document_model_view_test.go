@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -35,7 +36,7 @@ func modelViewState(revision int) *app.WorkflowState {
 
 func TestRevision10FinalEvidenceCarriesSourceNotRuntimeRecords(t *testing.T) {
 	output := modelViewReadOutput()
-	got, truncated := documentFinalEvidence(modelViewState(10), output, stringValue(output["content"]), 1<<20)
+	got, truncated := documentworkflow.DocumentFinalEvidence(modelViewState(10), output, stringValue(output["content"]), 1<<20)
 	if truncated {
 		t.Fatal("small evidence was truncated")
 	}
@@ -50,8 +51,8 @@ func TestRevision10FinalEvidenceCarriesSourceNotRuntimeRecords(t *testing.T) {
 		}
 	}
 	// The same output under revision 9 keeps its persisted JSON projection.
-	frozen, _ := documentFinalEvidence(modelViewState(9), output, stringValue(output["content"]), 1<<20)
-	legacy, _ := scopedDocumentFinalEvidence(output, stringValue(output["content"]), 1<<20)
+	frozen, _ := documentworkflow.DocumentFinalEvidence(modelViewState(9), output, stringValue(output["content"]), 1<<20)
+	legacy, _ := documentworkflow.ScopedDocumentFinalEvidence(output, stringValue(output["content"]), 1<<20)
 	if frozen != legacy || !strings.Contains(frozen, modelViewBodyID) {
 		t.Fatal("revision 9 final projection changed")
 	}
@@ -64,7 +65,7 @@ func TestRevision10FinalEvidenceTruncatesExplicitly(t *testing.T) {
 	output := modelViewReadOutput()
 	delete(output, "source_locations")
 	delete(output, "source_location_relations")
-	got, truncated := documentFinalEvidence(modelViewState(10), output, "", 20)
+	got, truncated := documentworkflow.DocumentFinalEvidence(modelViewState(10), output, "", 20)
 	if !truncated || strings.Contains(got, "Playwright") {
 		t.Fatalf("budget overflow must be explicit, got %q truncated=%v", got, truncated)
 	}
@@ -75,7 +76,7 @@ func TestRevision10TaskSelectionUsesAliasesAndLocators(t *testing.T) {
 	heading, _ := anyMap(anySlice(output["dependencies"])[0])
 	body, _ := anyMap(anySlice(output["nodes"])[0])
 	lookup := map[string]map[string]any{modelViewHeadingID: heading, modelViewBodyID: body}
-	payload, err := documentTaskBatchViewPayload([]documentTaskCandidate{{Node: body}}, lookup)
+	payload, err := documentworkflow.DocumentTaskBatchViewPayload([]documentworkflow.DocumentTaskCandidate{{Node: body}}, lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,17 +92,17 @@ func TestRevision11FinalEvidenceRetainsFilenameWithinBudget(t *testing.T) {
 	output := modelViewReadOutput()
 	state := modelViewState(11)
 	state.Route.Slots.TargetRef = "uploads/第二课堂学分汇总.xlsx"
-	got, truncated := documentFinalEvidence(state, output, "", 10000)
+	got, truncated := documentworkflow.DocumentFinalEvidence(state, output, "", 10000)
 	if truncated || !strings.Contains(got, "第二课堂学分汇总.xlsx") || !strings.Contains(got, "我能解释 Playwright") {
 		t.Fatalf("source title and content were separated: %q", got)
 	}
 	state.Plan.ProfileRevision = 10
-	legacy, _ := documentFinalEvidence(state, output, "", 10000)
+	legacy, _ := documentworkflow.DocumentFinalEvidence(state, output, "", 10000)
 	if strings.Contains(legacy, "第二课堂学分汇总") {
 		t.Fatal("revision 10 projection changed")
 	}
 	state.Plan.ProfileRevision = 11
-	bounded, truncated := documentFinalEvidence(state, output, "", 100)
+	bounded, truncated := documentworkflow.DocumentFinalEvidence(state, output, "", 100)
 	if !truncated || len(bounded) > 100 {
 		t.Fatal("source metadata escaped the final evidence budget")
 	}

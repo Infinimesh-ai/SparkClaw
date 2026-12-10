@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -27,17 +28,17 @@ func TestPPTXScopeGroundingAndDirectoryFiltering(t *testing.T) {
 		scope   string
 		indexes []int
 	}{
-		{request: "Improve slide 8", scope: pptxScopeSingleSlide, indexes: []int{8}},
-		{request: "完善第二十一页", scope: pptxScopeSingleSlide, indexes: []int{21}},
-		{request: "Polish the entire presentation", scope: pptxScopeWholeDeck},
-		{request: "优化整份演示文稿", scope: pptxScopeWholeDeck},
-		{request: "Add a slide after slide 4 using slide 2 as the template", scope: pptxScopeStructural, indexes: []int{4, 2}},
-		{request: "Replace Alpha with Beta", scope: pptxScopeExactText},
-		{request: "Polish this presentation", scope: pptxScopeUnspecified},
-		{request: "Edit the SmartArt animation", scope: pptxScopeUnsupported},
-		{request: "修改演示文稿的图表数据", scope: pptxScopeUnsupported},
+		{request: "Improve slide 8", scope: documentworkflow.PPTXScopeSingleSlide, indexes: []int{8}},
+		{request: "完善第二十一页", scope: documentworkflow.PPTXScopeSingleSlide, indexes: []int{21}},
+		{request: "Polish the entire presentation", scope: documentworkflow.PPTXScopeWholeDeck},
+		{request: "优化整份演示文稿", scope: documentworkflow.PPTXScopeWholeDeck},
+		{request: "Add a slide after slide 4 using slide 2 as the template", scope: documentworkflow.PPTXScopeStructural, indexes: []int{4, 2}},
+		{request: "Replace Alpha with Beta", scope: documentworkflow.PPTXScopeExactText},
+		{request: "Polish this presentation", scope: documentworkflow.PPTXScopeUnspecified},
+		{request: "Edit the SmartArt animation", scope: documentworkflow.PPTXScopeUnsupported},
+		{request: "修改演示文稿的图表数据", scope: documentworkflow.PPTXScopeUnsupported},
 	} {
-		grounded := groundPPTXEditScope(test.request)
+		grounded := documentworkflow.GroundPPTXEditScope(test.request)
 		if grounded.Scope != test.scope || !equalIntSlices(grounded.SlideIndexes, test.indexes) {
 			t.Fatalf("unexpected PPTX scope for %q: %#v", test.request, grounded)
 		}
@@ -56,13 +57,13 @@ func TestPPTXScopeGroundingAndDirectoryFiltering(t *testing.T) {
 		scope string
 		want  []string
 	}{
-		{scope: pptxScopeSingleSlide, want: []string{"update_slide"}},
-		{scope: pptxScopeWholeDeck, want: []string{"update_deck"}},
-		{scope: pptxScopeExactText, want: []string{"replace_text"}},
-		{scope: pptxScopeStructural, want: []string{"add_slide", "duplicate_slide", "delete_slide"}},
+		{scope: documentworkflow.PPTXScopeSingleSlide, want: []string{"update_slide"}},
+		{scope: documentworkflow.PPTXScopeWholeDeck, want: []string{"update_deck"}},
+		{scope: documentworkflow.PPTXScopeExactText, want: []string{"replace_text"}},
+		{scope: documentworkflow.PPTXScopeStructural, want: []string{"add_slide", "duplicate_slide", "delete_slide"}},
 	} {
-		filtered := scopePPTXDirectoryEntries(app.RouteDecision{Facts: map[string]string{
-			"document_format": app.DocumentFormatPPTX, pptxScopeFact: test.scope,
+		filtered := documentworkflow.ScopePPTXDirectoryEntries(app.RouteDecision{Facts: map[string]string{
+			"document_format": app.DocumentFormatPPTX, documentworkflow.PPTXScopeFact: test.scope,
 		}}, entries)
 		got := []string{}
 		for _, entry := range filtered {
@@ -101,7 +102,7 @@ func TestPPTXTargetEvidencePrioritizesLateSlideAndRejectsOverflow(t *testing.T) 
 			}},
 		},
 	}
-	evidence, err := pptxTargetStructuredEvidenceForOperation(output, pptxScopeSingleSlide, pptxDefaultOperationForScope(pptxScopeSingleSlide), []int{10}, 8000)
+	evidence, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(output, documentworkflow.PPTXScopeSingleSlide, documentworkflow.PPTXDefaultOperationForScope(documentworkflow.PPTXScopeSingleSlide), []int{10}, 8000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,17 +120,17 @@ func TestPPTXTargetEvidencePrioritizesLateSlideAndRejectsOverflow(t *testing.T) 
 			t.Fatalf("PPTX evidence cut a shape record: %q", line)
 		}
 	}
-	if _, err := pptxTargetStructuredEvidenceForOperation(output, pptxScopeSingleSlide, pptxDefaultOperationForScope(pptxScopeSingleSlide), []int{10}, 350); err == nil || err.Error() != "pptx_target_evidence_exceeds_budget" {
+	if _, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(output, documentworkflow.PPTXScopeSingleSlide, documentworkflow.PPTXDefaultOperationForScope(documentworkflow.PPTXScopeSingleSlide), []int{10}, 350); err == nil || err.Error() != "pptx_target_evidence_exceeds_budget" {
 		t.Fatalf("undersized target evidence budget was not rejected: %v", err)
 	}
 	oversizedSlides := append(append([]any{}, slides...), map[string]any{"index": 11}, map[string]any{"index": 12}, map[string]any{"index": 13})
 	output["document"].(map[string]any)["slides"] = oversizedSlides
-	if _, err := pptxTargetStructuredEvidenceForOperation(output, pptxScopeWholeDeck, pptxDefaultOperationForScope(pptxScopeWholeDeck), nil, 8000); err == nil || err.Error() != "pptx_whole_deck_exceeds_batch_bound" {
+	if _, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(output, documentworkflow.PPTXScopeWholeDeck, documentworkflow.PPTXDefaultOperationForScope(documentworkflow.PPTXScopeWholeDeck), nil, 8000); err == nil || err.Error() != "pptx_whole_deck_exceeds_batch_bound" {
 		t.Fatalf("oversized whole-deck evidence was not rejected: %v", err)
 	}
 	output["document"].(map[string]any)["slides"] = []any{map[string]any{"index": 1, "template_ref": "slide:1"}}
 	output["document"].(map[string]any)["blocks"] = []any{pptxEvidenceBlock(1, 1, 0, strings.Repeat("large-slide ", 560), true)}
-	if _, err := pptxTargetStructuredEvidenceForOperation(output, pptxScopeWholeDeck, pptxDefaultOperationForScope(pptxScopeWholeDeck), nil, 8000); err == nil || err.Error() != "pptx_slide_evidence_exceeds_budget" {
+	if _, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(output, documentworkflow.PPTXScopeWholeDeck, documentworkflow.PPTXDefaultOperationForScope(documentworkflow.PPTXScopeWholeDeck), nil, 8000); err == nil || err.Error() != "pptx_slide_evidence_exceeds_budget" {
 		t.Fatalf("single-slide whole-deck evidence bound was not enforced: %v", err)
 	}
 	blankOutput := map[string]any{"document": map[string]any{
@@ -140,11 +141,11 @@ func TestPPTXTargetEvidencePrioritizesLateSlideAndRejectsOverflow(t *testing.T) 
 			"layout_ref": "layout:/ppt/slideLayouts/slideLayout6.xml", "name": "Blank",
 		}}}},
 	}}
-	blankEvidence, err := pptxTargetStructuredEvidenceForOperation(blankOutput, pptxScopeStructural, pptxDefaultOperationForScope(pptxScopeStructural), []int{1}, 8000)
+	blankEvidence, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(blankOutput, documentworkflow.PPTXScopeStructural, documentworkflow.PPTXDefaultOperationForScope(documentworkflow.PPTXScopeStructural), []int{1}, 8000)
 	if err != nil || !strings.Contains(blankEvidence, `"slide_index":1`) {
 		t.Fatalf("blank structural target did not retain slide/layout evidence: evidence=%q err=%v", blankEvidence, err)
 	}
-	allStructuralEvidence, err := pptxTargetStructuredEvidenceForOperation(blankOutput, pptxScopeStructural, pptxDefaultOperationForScope(pptxScopeStructural), nil, 8000)
+	allStructuralEvidence, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(blankOutput, documentworkflow.PPTXScopeStructural, documentworkflow.PPTXDefaultOperationForScope(documentworkflow.PPTXScopeStructural), nil, 8000)
 	if err != nil || !strings.Contains(allStructuralEvidence, `"slide_index":1`) {
 		t.Fatalf("unpositioned structural edit did not retain the bounded slide inventory: evidence=%q err=%v", allStructuralEvidence, err)
 	}
@@ -177,7 +178,7 @@ func TestPPTXBusinessProjectionIsOperationScopedAndOmitsRichTextTrees(t *testing
 			},
 		},
 	}
-	projected, ok := pptxBusinessProjectionResult(output, pptxScopeStructural, []int{2})
+	projected, ok := documentworkflow.PPTXBusinessProjectionResult(output, documentworkflow.PPTXScopeStructural, []int{2})
 	if !ok {
 		t.Fatal("PPTX business projection was not produced")
 	}
@@ -189,7 +190,7 @@ func TestPPTXBusinessProjectionIsOperationScopedAndOmitsRichTextTrees(t *testing
 	if len(raw) >= len(full)/3 || strings.Contains(string(raw), "text_structure") || strings.Contains(string(raw), "rich-run") || strings.Contains(string(raw), "duplicated content") {
 		t.Fatalf("PPTX business projection retained replaceable parse detail: projected=%d full=%d\n%s", len(raw), len(full), raw)
 	}
-	if projected["projection_schema"] != pptxBusinessProjectionSchema || !strings.Contains(string(raw), `"has_notes":true`) || !strings.Contains(string(raw), `"target_hash"`) {
+	if projected["projection_schema"] != documentworkflow.PPTXBusinessProjectionSchema || !strings.Contains(string(raw), `"has_notes":true`) || !strings.Contains(string(raw), `"target_hash"`) {
 		t.Fatalf("PPTX business projection omitted stable business evidence: %s", raw)
 	}
 
@@ -206,7 +207,7 @@ func TestPPTXBusinessProjectionIsOperationScopedAndOmitsRichTextTrees(t *testing
 		{operation: "delete_slide", want: []string{`"has_notes":true`}, reject: []string{"shape_record=", "layout_record="}},
 	}
 	for _, test := range tests {
-		evidence, err := pptxTargetStructuredEvidenceForOperation(projected, pptxScopeStructural, test.operation, []int{2}, 8000)
+		evidence, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(projected, documentworkflow.PPTXScopeStructural, test.operation, []int{2}, 8000)
 		if err != nil {
 			t.Fatalf("%s projection failed: %v", test.operation, err)
 		}
@@ -471,8 +472,8 @@ func TestPPTXRouteGroundingBlocksAmbiguousAndUnsupportedScopes(t *testing.T) {
 		scope   string
 		reason  string
 	}{
-		{request: "Improve slide 3 in deck.pptx", status: app.RouteMatched, scope: pptxScopeSingleSlide},
-		{request: "Polish the entire presentation deck.pptx", status: app.RouteMatched, scope: pptxScopeWholeDeck},
+		{request: "Improve slide 3 in deck.pptx", status: app.RouteMatched, scope: documentworkflow.PPTXScopeSingleSlide},
+		{request: "Polish the entire presentation deck.pptx", status: app.RouteMatched, scope: documentworkflow.PPTXScopeWholeDeck},
 		{request: "Polish deck.pptx", status: app.RouteClarify, reason: "pptx_edit_scope_unspecified"},
 		{request: "Edit the SmartArt animation in deck.pptx", status: app.RouteBlocked, reason: "pptx_edit_target_unsupported"},
 		{request: "Edit the chart data in deck.pptx", status: app.RouteBlocked, reason: "pptx_edit_target_unsupported"},
@@ -481,7 +482,7 @@ func TestPPTXRouteGroundingBlocksAmbiguousAndUnsupportedScopes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if route.Status != test.status || test.scope != "" && route.Facts[pptxScopeFact] != test.scope ||
+		if route.Status != test.status || test.scope != "" && route.Facts[documentworkflow.PPTXScopeFact] != test.scope ||
 			test.reason != "" && route.Reason != test.reason {
 			t.Fatalf("unexpected PPTX route for %q: %#v", test.request, route)
 		}
@@ -644,7 +645,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if route.Status != app.RouteMatched || route.CapabilityPath[1] != app.CapabilityDocumentEdit ||
-		route.Facts[pptxScopeFact] != pptxScopeSingleSlide || route.Facts[pptxSlideIndexesFact] != "3" {
+		route.Facts[documentworkflow.PPTXScopeFact] != documentworkflow.PPTXScopeSingleSlide || route.Facts[documentworkflow.PPTXSlideIndexesFact] != "3" {
 		t.Fatalf("real PPTX request did not freeze single-slide scope: %#v", route)
 	}
 	dispatch, err := runtime.dispatchMatchedWorkflow(context.Background(), app.AgentRun{
@@ -659,7 +660,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	}
 	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
 		Name: "files.read", Args: map[string]any{"path": "deck.pptx"}, WorkflowID: app.WorkflowDocumentEdit,
-		WorkflowNodeID: documentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
 	if approval != nil || !toolCallCompleted(readCall) {
 		t.Fatalf("real PPTX localization read failed: call=%#v approval=%#v", readCall, approval)
@@ -699,7 +700,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	updateItemSchema, _ := anyMap(updatesSchema["items"])
 	updateProperties, _ := anyMap(updateItemSchema["properties"])
 	if _, exposed := updateProperties["old_text"]; exposed || updateProperties["break_mode"] != nil ||
-		slices.Contains(toolDefinitionRequiredArgs(updateItemSchema), "old_text") || intLikeValue(updatesSchema["maxItems"]) != pptxModelMaxTextUpdates {
+		slices.Contains(toolDefinitionRequiredArgs(updateItemSchema), "old_text") || intLikeValue(updatesSchema["maxItems"]) != documentworkflow.PPTXModelMaxTextUpdates {
 		t.Fatalf("runtime-owned PPTX evidence or newline control leaked into the model schema: %#v", tools[0].InputSchema)
 	}
 	registeredUpdateSlide, ok := runtime.tools.Definition("pptx.update_slide")
@@ -742,7 +743,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	readDocument, _ := anyMap(readCall.Result.(map[string]any)["document"])
 	readMetadata, _ := anyMap(readDocument["metadata"])
 	readRaw, _ := json.Marshal(readCall.Result)
-	if readCall.Result.(map[string]any)["projection_schema"] != pptxBusinessProjectionSchema ||
+	if readCall.Result.(map[string]any)["projection_schema"] != documentworkflow.PPTXBusinessProjectionSchema ||
 		strings.Contains(string(readRaw), "text_structure") || strings.TrimSpace(stringValue(readMetadata["sha256"])) == "" ||
 		editCall.Arguments["source_sha256"] != readMetadata["sha256"] {
 		t.Fatalf("PPTX edit was not bound to the compact localization projection: read=%s args=%#v", readRaw, editCall.Arguments)
@@ -979,7 +980,7 @@ func prepareRealPPTXEditorNode(t *testing.T, request, selectedTool, selectedOper
 	}
 	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
 		Name: "files.read", Args: map[string]any{"path": "deck.pptx"}, WorkflowID: app.WorkflowDocumentEdit,
-		WorkflowNodeID: documentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
 	if approval != nil || !toolCallCompleted(readCall) {
 		closeRuntime()

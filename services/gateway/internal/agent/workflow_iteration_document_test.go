@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -41,7 +42,7 @@ func TestDocumentReadIteratesEveryNamedFile(t *testing.T) {
 	if workflow == nil || workflow.Status != app.WorkflowStatusSucceeded || workflow.Plan.ProfileRevision != 13 {
 		t.Fatalf("multi-file read should succeed: %#v", workflow)
 	}
-	it := workflow.Nodes[documentReadNodeID].Iteration
+	it := workflow.Nodes[documentworkflow.DocumentReadNodeID].Iteration
 	if it == nil || len(it.Items) != 3 {
 		t.Fatalf("coverage missing: %#v", it)
 	}

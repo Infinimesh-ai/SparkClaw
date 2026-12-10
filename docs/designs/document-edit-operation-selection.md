@@ -141,7 +141,7 @@ The refactor landed in five reviewable steps; each kept the build and the
   declare transitions, argument bindings, stage capability rules, or
   `MaterializeAll`; it must depend on at least one `CompletionEvidence` node.
 
-### 2. Profile (`internal/agent/workflow_profiles.go`)
+### 2. Profile (`internal/agent/documents/edit_profile.go`)
 
 - `documentEditProfile.Revision()` 3 → 4.
 - `Resolve()` emits the four-node plan from the section above. The former

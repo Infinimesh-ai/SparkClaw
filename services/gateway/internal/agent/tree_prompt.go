@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -23,7 +24,7 @@ type treeRoutingPromptContext struct {
 	History            agentContextSnapshot
 }
 
-func newTreeRoutingPromptContext(resources []app.MessagePart, history agentContextSnapshot, documents documentContextResolution) treeRoutingPromptContext {
+func newTreeRoutingPromptContext(resources []app.MessagePart, history agentContextSnapshot, documents documentworkflow.DocumentContextResolution) treeRoutingPromptContext {
 	return treeRoutingPromptContext{
 		FilesUnavailable: documents.Unavailable,
 		ResourcesFull:    treeResourceProjection(resources, false),
@@ -73,10 +74,10 @@ type treeDocumentRecord struct {
 	Provenance  string `json:"provenance,omitempty"`
 }
 
-func treeDocumentProjection(resolution documentContextResolution, minimal bool) string {
+func treeDocumentProjection(resolution documentworkflow.DocumentContextResolution, minimal bool) string {
 	projected := make([]treeDocumentRecord, 0, len(resolution.References))
 	for _, reference := range resolution.References {
-		if reference.Provenance == documentProvenanceExplicitCurrent || strings.TrimSpace(reference.Ref) == "" {
+		if reference.Provenance == documentworkflow.DocumentProvenanceExplicitCurrent || strings.TrimSpace(reference.Ref) == "" {
 			continue
 		}
 		record := treeDocumentRecord{

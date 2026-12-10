@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
@@ -39,13 +40,13 @@ func (r Runtime) signProposal(text, ownerText string, options []clarification.Op
 	}
 	return &clarificationProposal{Text: text, Record: &record}
 }
-func stableDocumentReference(d documentContextReference) string {
+func stableDocumentReference(d documentworkflow.DocumentContextReference) string {
 	if d.HandleID != "" && d.SHA256 != "" {
 		return "handle:" + d.HandleID
 	}
 	return d.Ref
 }
-func fileBinding(d documentContextReference) string {
+func fileBinding(d documentworkflow.DocumentContextReference) string {
 	source := d.SourceID
 	if at := strings.LastIndex(source, ":part:"); at >= 0 {
 		source = source[:at]
@@ -60,18 +61,18 @@ func fileBinding(d documentContextReference) string {
 	}{d.HandleID, source, stableDocumentReference(d), d.Name, d.SHA256, d.Size})
 	return digest
 }
-func selectClarificationDocument(documents documentContextResolution, option clarification.Option) (documentContextResolution, bool) {
+func selectClarificationDocument(documents documentworkflow.DocumentContextResolution, option clarification.Option) (documentworkflow.DocumentContextResolution, bool) {
 	if documents.Unavailable {
 		return documents, false
 	}
 	for _, d := range documents.References {
 		if d.HandleID != "" && d.HandleID == option.FileID && fileBinding(d) == option.BindingSHA256 {
-			return documentContextResolution{References: []documentContextReference{d}}, true
+			return documentworkflow.DocumentContextResolution{References: []documentworkflow.DocumentContextReference{d}}, true
 		}
 	}
 	return documents, false
 }
-func (r Runtime) fileClarification(ownerText string, documents documentContextResolution) *clarificationProposal {
+func (r Runtime) fileClarification(ownerText string, documents documentworkflow.DocumentContextResolution) *clarificationProposal {
 	if documents.Unavailable || len(documents.References) < 2 || len(documents.References) > 2 {
 		return nil
 	}
@@ -164,7 +165,7 @@ func (r Runtime) routeBinding(ctx context.Context, candidate semanticrouting.Can
 	}{candidate.ID, targets, endpoint, delivery.RequestedProviderKey, delivery.RequestedRecipientText})
 	return digest, endpoint, err
 }
-func (r Runtime) routingClarification(ctx context.Context, ownerText string, source app.MessageSourceKind, decision semanticrouting.Decision, g intentGroundingProjection, documents documentContextResolution, route app.RouteDecision, delivery DeliveryDirective) *clarificationProposal {
+func (r Runtime) routingClarification(ctx context.Context, ownerText string, source app.MessageSourceKind, decision semanticrouting.Decision, g intentGroundingProjection, documents documentworkflow.DocumentContextResolution, route app.RouteDecision, delivery DeliveryDirective) *clarificationProposal {
 	if source != app.MessageSourceWeb || g.ExternalMCP || route.Status == app.RouteBlocked {
 		return nil
 	}

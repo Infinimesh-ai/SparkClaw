@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -40,7 +41,7 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 
 	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
 		Name: "files.read", Args: map[string]any{"path": inputRef}, WorkflowID: app.WorkflowDocumentEdit,
-		WorkflowNodeID: documentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
 	if approval != nil || !toolCallCompleted(readCall) {
 		t.Fatalf("XLSX localization read did not complete: call=%#v approval=%#v", readCall, approval)
@@ -341,7 +342,7 @@ func replaceAgentXLSXLocateEvidence(t *testing.T, runtime Runtime, st store.RunR
 	if err != nil {
 		t.Fatalf("read-only XLSX inspection failed: %v", err)
 	}
-	locateState := run.Workflow.Nodes[documentLocateEvidenceNodeID]
+	locateState := run.Workflow.Nodes[documentworkflow.DocumentLocateEvidenceNodeID]
 	readCall, ok := testGetToolCall(st, locateState.ToolCallIDs[0])
 	if !ok {
 		t.Fatal("XLSX locate call is missing")
@@ -367,13 +368,13 @@ func assertAgentXLSXRow(t *testing.T, raw any, wantA string, wantB float64, want
 	if !ok {
 		t.Fatalf("XLSX read omitted document evidence: %#v", result)
 	}
-	sheet, ok := matchXLSXSheetEvidence(documentAnySliceFromAny(document["sheets"]), "Data")
+	sheet, ok := documentworkflow.MatchXLSXSheetEvidence(documentAnySliceFromAny(document["sheets"]), "Data")
 	if !ok {
 		t.Fatalf("XLSX read omitted Data sheet: %#v", document)
 	}
-	a2, okA := matchXLSXCellEvidence(sheet, "A2")
-	b2, okB := matchXLSXCellEvidence(sheet, "B2")
-	c2, okC := matchXLSXCellEvidence(sheet, "C2")
+	a2, okA := documentworkflow.MatchXLSXCellEvidence(sheet, "A2")
+	b2, okB := documentworkflow.MatchXLSXCellEvidence(sheet, "B2")
+	c2, okC := documentworkflow.MatchXLSXCellEvidence(sheet, "C2")
 	if !okA || !okB || !okC || cleanOptionalString(a2["raw_value"]) != wantA || b2["raw_value"] != wantB || cleanOptionalString(c2["formula"]) != wantFormula {
 		t.Fatalf("XLSX row evidence mismatch: A2=%#v B2=%#v C2=%#v", a2, b2, c2)
 	}

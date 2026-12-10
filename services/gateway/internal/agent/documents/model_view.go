@@ -1,4 +1,4 @@
-package agent
+package documents
 
 import (
 	"encoding/json"
@@ -16,16 +16,16 @@ import (
 // records node IDs, hashes, offsets and coverage; models read source content.
 const documentModelViewRevision = 10
 
-func documentUsesModelView(state *app.WorkflowState) bool {
+func DocumentUsesModelView(state *app.WorkflowState) bool {
 	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Plan.ProfileRevision >= documentModelViewRevision
 }
 
 const documentModelViewContentHeader = "Source content (# lines are native headings; every other line is [native locator] source text; (context) marks required context outside the selected range):"
 
-// documentFinalEvidence selects the persisted projection of the workflow's
+// DocumentFinalEvidence selects the persisted projection of the workflow's
 // revision.
-func documentFinalEvidence(state *app.WorkflowState, output map[string]any, text string, budget int) (string, bool) {
-	if documentUsesModelView(state) {
+func DocumentFinalEvidence(state *app.WorkflowState, output map[string]any, text string, budget int) (string, bool) {
+	if DocumentUsesModelView(state) {
 		if state.Plan.ProfileRevision >= 11 {
 			// Keep the frozen source title beside its values all the way into
 			// finalization. Storage metadata is context, never a cell value.
@@ -41,7 +41,7 @@ func documentFinalEvidence(state *app.WorkflowState, output map[string]any, text
 		}
 		return documentModelViewFinalEvidence(output, text, budget)
 	}
-	return scopedDocumentFinalEvidence(output, text, budget)
+	return ScopedDocumentFinalEvidence(output, text, budget)
 }
 
 func documentModelViewFinalEvidence(output map[string]any, text string, budget int) (string, bool) {
@@ -62,7 +62,7 @@ func documentModelViewFinalEvidence(output map[string]any, text string, budget i
 			body, truncated = boundedUTF8Prefix([]byte("[Source values and their required context exceed the final model budget and were not projected.]"), max(0, remaining)), true
 		}
 	} else {
-		body = sampledDocumentEvidence(text, remaining)
+		body = SampledDocumentEvidence(text, remaining)
 		truncated = body != text
 	}
 	if supplement == "" {

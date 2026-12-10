@@ -4,10 +4,11 @@ import (
 	"context"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func mustResolveDocumentContext(t testing.TB, runtime Runtime, sessionID, runID, content string, resources []app.MessagePart) documentContextResolution {
+func mustResolveDocumentContext(t testing.TB, runtime Runtime, sessionID, runID, content string, resources []app.MessagePart) documentworkflow.DocumentContextResolution {
 	t.Helper()
 	value, err := runtime.resolveDocumentContext(t.Context(), sessionID, runID, content, resources)
 	if err != nil {

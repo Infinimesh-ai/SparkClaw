@@ -55,7 +55,7 @@ installed or deployed binary.
 | `internal/document` | Small reads already normalize paragraphs, tables, sheets, slides, pages and enrichment | Provide shared versioned structural access without requiring a complete model-sized extraction |
 | `internal/docindex` | Outline, anchored text chunks and keyword search; small prebuilds can discard the index | Make lookup available to every supported document; keep it derived from the canonical structure |
 | `internal/toolhub/documents/retrieval.go` | Supported deferred reads enter retrieval after source/text limits | Expose structure and range reads independently of those limits |
-| `internal/agent/document_read_retrieval.go` | Complete read first, then bounded retrieval when required | Choose a task scope first; continue reads according to coverage |
+| `internal/agent/documents/read_retrieval.go` | Complete read first, then bounded retrieval when required | Choose a task scope first; continue reads according to coverage |
 | `internal/trace/writer.go` | Writes a per-run JSON containing run, messages, calls, approvals and audit | Add document evidence export with frozen context and resolvable payloads |
 | `app.ModelCall` and projection audit | Model identity, tokens, latency and projection lineage/counts | Capture the actual dispatched input and returned output of each relevant call |
 

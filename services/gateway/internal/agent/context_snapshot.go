@@ -745,11 +745,3 @@ func replaceQuotedFieldValue(text, field, replacement string) string {
 		start = pos
 	}
 }
-
-func isDocumentContextTool(tool string) bool {
-	return strings.HasPrefix(tool, "docx.") ||
-		strings.HasPrefix(tool, "pptx.") ||
-		strings.HasPrefix(tool, "xlsx.") ||
-		strings.HasPrefix(tool, "pdf.") ||
-		strings.HasPrefix(tool, "office.")
-}

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -46,7 +47,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	}
 	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
 		Name: "files.read", Args: map[string]any{"path": inputRef}, WorkflowID: app.WorkflowDocumentEdit,
-		WorkflowNodeID: documentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
 	if approval != nil || !toolCallCompleted(readCall) {
 		t.Fatalf("DOCX localization read did not complete: call=%#v approval=%#v", readCall, approval)
@@ -115,7 +116,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 
 	readResult, _ := anyMap(readCall.Result)
 	document, _ := anyMap(readResult["document"])
-	evidence, ok := matchDOCXParagraphEvidence(documentAnySliceFromAny(document["evidence_blocks"]), docxParagraphTarget{Index: 25})
+	evidence, ok := documentworkflow.MatchDOCXParagraphEvidence(documentAnySliceFromAny(document["evidence_blocks"]), documentworkflow.DOCXParagraphTarget{Index: 25})
 	if !ok || evidence.SourceHash == "" {
 		t.Fatalf("localization read omitted paragraph 25 evidence: %#v", readCall.Result)
 	}
@@ -166,7 +167,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	if editCall.Arguments["source_hash"] != evidence.SourceHash || editApproval.Arguments["source_hash"] != evidence.SourceHash {
 		t.Fatalf("current localization source_hash was not bound before approval: call=%#v approval=%#v evidence=%#v", editCall.Arguments, editApproval.Arguments, evidence)
 	}
-	boundEvidence, ok := docxReadEvidenceFromResult(readResult)
+	boundEvidence, ok := documentworkflow.DOCXReadEvidenceFromResult(readResult)
 	if !ok || editCall.Arguments["source_sha256"] != boundEvidence.SourceSHA256 ||
 		editApproval.Arguments["source_sha256"] != boundEvidence.SourceSHA256 {
 		t.Fatalf("runtime did not bind the current DOCX document hash: call=%#v approval=%#v evidence=%#v", editCall.Arguments, editApproval.Arguments, boundEvidence)
@@ -326,7 +327,7 @@ func TestDocumentEditBindsEveryDOCXMutationToCurrentReadEvidence(t *testing.T) {
 			}
 			source, ok := anyMap(call.Arguments["source_evidence"])
 			if !ok || source["tool_call_id"] != readCall.ID || source["run_id"] != run.ID || source["session_id"] != session.ID ||
-				source["node_id"] != string(documentLocateEvidenceNodeID) || intLikeValue(source["scope_revision"]) != 1 ||
+				source["node_id"] != string(documentworkflow.DocumentLocateEvidenceNodeID) || intLikeValue(source["scope_revision"]) != 1 ||
 				source["path"] != "report.docx" || source["operation"] != tc.operation {
 				t.Fatalf("%s source provenance is incomplete: %#v", tc.operation, source)
 			}
@@ -415,7 +416,7 @@ func prepareDOCXMutationRun(t *testing.T, root, selectedTool, selectedOperation 
 	}
 	readCall, approval, _, _ := runtime.runToolPlan(context.Background(), session.ID, dispatch.Run.ID, toolPlan{
 		Name: "files.read", Args: map[string]any{"path": "report.docx"}, WorkflowID: app.WorkflowDocumentEdit,
-		WorkflowNodeID: documentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
+		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
 	if approval != nil || !toolCallCompleted(readCall) {
 		closeRuntime()

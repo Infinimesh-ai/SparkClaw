@@ -113,7 +113,7 @@ fail closed，并必须新增显式决策节点。
   冻结 `InitialScope.Requirements`，不得声明 transition、argument binding、stage
   capability 规则或 `MaterializeAll`；必须依赖至少一个 `CompletionEvidence` 节点。
 
-### 2. Profile（`internal/agent/workflow_profiles.go`）
+### 2. Profile（`internal/agent/documents/edit_profile.go`）
 
 - `documentEditProfile.Revision()` 3 → 4。
 - `Resolve()` 产出上文的四节点 plan。原 `document_evidence_resolved` scope

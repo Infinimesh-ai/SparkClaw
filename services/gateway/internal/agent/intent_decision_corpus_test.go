@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -196,7 +197,7 @@ func TestRealIntentDecisionCorpus(t *testing.T) {
 			semaphore <- struct{}{}
 			defer func() { <-semaphore }()
 			history := agentContextSnapshot{Messages: s.history}
-			documents := documentContextResolution{References: documentReferencesFromMessageParts(s.resources)}
+			documents := documentworkflow.DocumentContextResolution{References: documentworkflow.DocumentReferencesFromMessageParts(s.resources)}
 			promptContext := newTreeRoutingPromptContext(s.resources, history, documents)
 			runID := "decision_" + s.id
 			started := time.Now()

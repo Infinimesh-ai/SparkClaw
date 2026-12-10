@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -54,7 +55,7 @@ func TestExplicitSlideIndex(t *testing.T) {
 		{query: "Improve slide 8", want: 8},
 		{query: "修改第二十一页", want: 21},
 	} {
-		got := explicitSlideIndexes(test.query)
+		got := documentworkflow.ExplicitSlideIndexes(test.query)
 		if len(got) == 0 || got[0] != test.want {
 			t.Fatalf("explicitSlideIndexes(%q) = %#v, want first index %d", test.query, got, test.want)
 		}

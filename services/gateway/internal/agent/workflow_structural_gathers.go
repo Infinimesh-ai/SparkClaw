@@ -13,10 +13,6 @@ func (scheduleManageProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]st
 	return map[app.WorkflowNodeID][]string{"schedule_manage": {app.ToolCapabilityScheduleManage}}
 }
 
-func (documentEditProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"document_locate_evidence": {app.ToolCapabilityDocumentRead}}
-}
-
 func (browserEmailProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
 	return map[app.WorkflowNodeID][]string{"email_read": {app.ToolCapabilityBrowserEmailRead}}
 }

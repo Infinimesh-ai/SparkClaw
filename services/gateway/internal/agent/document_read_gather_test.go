@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -43,7 +44,7 @@ func TestScopedDocumentReadGathersSecondRoundAfterJudgment(t *testing.T) {
 	if workflow == nil || workflow.Status != app.WorkflowStatusSucceeded || workflow.Plan.ProfileRevision != 13 {
 		t.Fatalf("the round loop should succeed: %#v", workflow)
 	}
-	gather := workflow.Nodes[documentReadNodeID].Gather
+	gather := workflow.Nodes[documentworkflow.DocumentReadNodeID].Gather
 	if gather == nil || gather.Verdict == nil || gather.Verdict.Status != app.GatherSufficient || gather.Verdict.Reason != app.GatherReasonJudged || gather.Rounds != 2 || gather.Duplicates != 1 {
 		t.Fatalf("the judge should end the loop after two rounds and one rejected repeat: %#v", gather)
 	}
@@ -51,10 +52,10 @@ func TestScopedDocumentReadGathersSecondRoundAfterJudgment(t *testing.T) {
 		t.Fatalf("only the loop's own reads count against the cap: %#v", gather.Calls)
 	}
 	var rounds []map[string]any
-	if err := json.Unmarshal([]byte(workflow.Route.Facts[documentReadFactPrefix+"rounds"]), &rounds); err != nil || len(rounds) != 2 || rounds[0]["task_mode"] != "targeted" || rounds[1]["task_mode"] != "exhaustive" || rounds[1]["scope_status"] != "complete" {
+	if err := json.Unmarshal([]byte(workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"rounds"]), &rounds); err != nil || len(rounds) != 2 || rounds[0]["task_mode"] != "targeted" || rounds[1]["task_mode"] != "exhaustive" || rounds[1]["scope_status"] != "complete" {
 		t.Fatalf("each round should be archived with its own task mode: %v %v", rounds, err)
 	}
-	if workflow.Route.Facts[documentReadFactPrefix+"task_mode"] != "" {
+	if workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "" {
 		t.Fatal("a new round must start without the previous round's frozen task mode")
 	}
 	projection := workflowFinalEvidenceProjection{Coverage: workflowEvidenceProjectionCoverage{Claim: workflowCoverageComplete}}
@@ -80,7 +81,7 @@ func TestScopedDocumentReadWholeDocumentRoundEndsStructurally(t *testing.T) {
 			steps++
 		}
 	}
-	gather := result.Run.Workflow.Nodes[documentReadNodeID].Gather
+	gather := result.Run.Workflow.Nodes[documentworkflow.DocumentReadNodeID].Gather
 	if gather == nil || gather.Verdict == nil || gather.Verdict.Status != app.GatherSufficient || gather.Verdict.Reason != app.GatherReasonStructural || gather.Rounds != 0 || steps != 0 {
 		t.Fatalf("a completed whole-document round must end without a judgment: %#v steps=%d", gather, steps)
 	}
@@ -101,7 +102,7 @@ func TestMultiDocumentReadKeepsOneVerdictPerFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gather := result.Run.Workflow.Nodes[documentReadNodeID].Gather
+	gather := result.Run.Workflow.Nodes[documentworkflow.DocumentReadNodeID].Gather
 	if result.Run.Workflow.Status != app.WorkflowStatusSucceeded || gather == nil || len(gather.Past) != 2 || gather.Verdict != nil {
 		t.Fatalf("each file should keep its own verdict: %#v", gather)
 	}
@@ -128,12 +129,12 @@ func TestRevision13PlanDeclaresRoundGathering(t *testing.T) {
 		stage  string
 		repeat bool
 	}{
-		{"scoped", app.RouteDecision{Slots: app.RouteSlots{TargetRef: "a.md", TargetRefs: []string{"a.md"}}, Facts: map[string]string{"document_format": app.DocumentFormatText}}, documentScopeStage, false},
-		{"image", app.RouteDecision{Slots: app.RouteSlots{TargetRef: "a.png", TargetRefs: []string{"a.png"}}, Facts: map[string]string{"document_format": app.DocumentFormatImage}}, documentRetrievalStage, false},
-		{"several", app.RouteDecision{Slots: app.RouteSlots{TargetRef: "a.md", TargetRefs: []string{"a.md", "b.pdf"}}, Facts: map[string]string{"document_format": app.DocumentFormatText}}, documentRetrievalStage, true},
+		{"scoped", app.RouteDecision{Slots: app.RouteSlots{TargetRef: "a.md", TargetRefs: []string{"a.md"}}, Facts: map[string]string{"document_format": app.DocumentFormatText}}, documentworkflow.DocumentScopeStage, false},
+		{"image", app.RouteDecision{Slots: app.RouteSlots{TargetRef: "a.png", TargetRefs: []string{"a.png"}}, Facts: map[string]string{"document_format": app.DocumentFormatImage}}, documentworkflow.DocumentRetrievalStage, false},
+		{"several", app.RouteDecision{Slots: app.RouteSlots{TargetRef: "a.md", TargetRefs: []string{"a.md", "b.pdf"}}, Facts: map[string]string{"document_format": app.DocumentFormatText}}, documentworkflow.DocumentRetrievalStage, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, plan, err := (documentReadProfile{}).Resolve(test.route, "turn")
+			_, plan, err := (documentworkflow.ReadProfile{}).Resolve(test.route, "turn")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +147,7 @@ func TestRevision13PlanDeclaresRoundGathering(t *testing.T) {
 				t.Fatal(err)
 			}
 			caps := node.Gather.Caps
-			if caps[app.ToolCapabilityDocumentSearch] != documentGatherMaxActions || caps[app.ToolCapabilityDocumentReadRange] != 4 || caps[app.ToolCapabilityDocumentSummarize] != 4 {
+			if caps[app.ToolCapabilityDocumentSearch] != documentworkflow.DocumentGatherMaxActions || caps[app.ToolCapabilityDocumentReadRange] != 4 || caps[app.ToolCapabilityDocumentSummarize] != 4 {
 				t.Fatalf("caps should follow the Qwen4 capacity: %#v", caps)
 			}
 		})
@@ -157,27 +158,27 @@ func TestDocumentReadRoundArchiveResetsTheFrozenScope(t *testing.T) {
 	state := &app.WorkflowState{
 		Plan:  app.WorkflowPlan{ProfileID: app.WorkflowDocumentRead, ProfileRevision: 13},
 		Route: app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatText}},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{documentReadNodeID: {Stage: documentScopeStage}},
+		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{documentworkflow.DocumentReadNodeID: {Stage: documentworkflow.DocumentScopeStage}},
 	}
 	facts := state.Route.Facts
-	facts[documentReadFactPrefix+"task_mode"] = "targeted"
-	facts[documentReadFactPrefix+"scope_extent"] = "selected_range"
-	facts[documentReadFactPrefix+"scope_selector"] = `{"node_ids":["n1"]}`
-	facts[documentReadFactPrefix+"scope_status"] = "complete"
-	facts[documentReadFactPrefix+"source_sha256"] = "sha"
-	outcome := app.ToolOutcome{NodeID: documentReadNodeID}
-	if (documentReadProfile{}).GatherRoundSufficient(state, outcome) {
+	facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] = "targeted"
+	facts[documentworkflow.DocumentReadFactPrefix+"scope_extent"] = "selected_range"
+	facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"node_ids":["n1"]}`
+	facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
+	facts[documentworkflow.DocumentReadFactPrefix+"source_sha256"] = "sha"
+	outcome := app.ToolOutcome{NodeID: documentworkflow.DocumentReadNodeID}
+	if (documentworkflow.ReadProfile{}).GatherRoundSufficient(state, outcome) {
 		t.Fatal("a selected range does not prove the request answered")
 	}
-	if facts[documentReadFactPrefix+"task_mode"] != "" || facts[documentReadFactPrefix+"scope_selector"] != "" || facts[documentReadFactPrefix+"source_sha256"] != "sha" || !strings.Contains(facts[documentReadFactPrefix+"rounds"], `"node_ids":["n1"]`) {
+	if facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "" || facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] != "" || facts[documentworkflow.DocumentReadFactPrefix+"source_sha256"] != "sha" || !strings.Contains(facts[documentworkflow.DocumentReadFactPrefix+"rounds"], `"node_ids":["n1"]`) {
 		t.Fatalf("the round should be archived and its scope reset, keeping the source pin: %v", facts)
 	}
 	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "exhaustive", "scope_extent": "whole_document"})
 	if err != nil || args["task_mode"] != "exhaustive" || args["all"] != true {
 		t.Fatalf("the next round declares its own scope: %v %v", args, err)
 	}
-	facts[documentReadFactPrefix+"scope_extent"] = "whole_document"
-	if !(documentReadProfile{}).GatherRoundSufficient(state, outcome) {
+	facts[documentworkflow.DocumentReadFactPrefix+"scope_extent"] = "whole_document"
+	if !(documentworkflow.ReadProfile{}).GatherRoundSufficient(state, outcome) {
 		t.Fatal("a completed whole-document round is sufficient structurally")
 	}
 }
@@ -194,7 +195,7 @@ func resumeDocumentReadForTest(t *testing.T, runtime Runtime, st *store.MemorySt
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile := documentReadProfile{}
+	profile := documentworkflow.ReadProfile{}
 	intent, plan, err := profile.Resolve(route, message.ID)
 	if err != nil {
 		t.Fatal(err)

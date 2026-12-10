@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -146,7 +147,7 @@ func TestExternalMCPContextSnapshotDoesNotReadPriorSessionDerivatives(t *testing
 	if len(history.MessageCandidates)+len(history.ToolCandidates)+len(history.EpisodeCandidates) != 0 {
 		t.Fatalf("external MCP invocation read prior session history: %#v", history)
 	}
-	tree := mustAdmitTreePrompt(t, runtime, "summarize the workspace", newTreeRoutingPromptContext(nil, history.Selected, documentContextResolution{}))
+	tree := mustAdmitTreePrompt(t, runtime, "summarize the workspace", newTreeRoutingPromptContext(nil, history.Selected, documentworkflow.DocumentContextResolution{}))
 	if strings.Contains(tree.User, "private workspace-derived") || strings.Contains(tree.User, "Recent Agent context") {
 		t.Fatalf("external MCP routing inherited prior session data: %q", tree.User)
 	}

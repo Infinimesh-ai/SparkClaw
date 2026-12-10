@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
@@ -89,7 +90,7 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && !looksIncompleteAnswer(cleaned) {
 		return cleaned, strategyGroundedResult
 	}
-	if grounded, ok := groundedDocumentMutationSummary(calls); ok {
+	if grounded, ok := documentworkflow.GroundedDocumentMutationSummary(calls); ok {
 		return grounded, strategyDocumentMutation
 	}
 	if grounded, ok := weatherworkflow.FailureSummary(calls); ok {

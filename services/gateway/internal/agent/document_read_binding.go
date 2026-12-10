@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -11,7 +12,7 @@ import (
 // range. Model-supplied replacements are discarded before ToolHub validation.
 func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, args map[string]any) (map[string]any, error) {
 	delete(args, "model_view")
-	if !isScopedDocumentRead(state) {
+	if !documentworkflow.IsScopedDocumentRead(state) {
 		delete(args, "structure_version")
 		delete(args, "node_id")
 		delete(args, "depth")
@@ -22,7 +23,7 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 	if state.Plan.ProfileRevision >= 9 {
 		args["structure_version"] = 2
 	}
-	if documentUsesModelView(state) && (plan.Capability == app.ToolCapabilityDocumentOutline || plan.Capability == app.ToolCapabilityDocumentReadRange || plan.Capability == app.ToolCapabilityDocumentSummarize) {
+	if documentworkflow.DocumentUsesModelView(state) && (plan.Capability == app.ToolCapabilityDocumentOutline || plan.Capability == app.ToolCapabilityDocumentReadRange || plan.Capability == app.ToolCapabilityDocumentSummarize) {
 		args["model_view"] = true
 	}
 	delete(args, "include_visuals")
@@ -42,7 +43,7 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 		delete(args, "section")
 	}
 	for _, key := range []string{"source_sha256", "structure_generation"} {
-		if value := facts[documentReadFactPrefix+key]; value != "" {
+		if value := facts[documentworkflow.DocumentReadFactPrefix+key]; value != "" {
 			args[key] = value
 		}
 	}
@@ -55,7 +56,7 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 		if requested == "<nil>" {
 			requested = ""
 		}
-		if cursor := facts[documentReadFactPrefix+"outline_next_cursor"]; cursor != "" && (state.Plan.ProfileRevision < 9 || requested == facts[documentReadFactPrefix+"outline_node_id"]) {
+		if cursor := facts[documentworkflow.DocumentReadFactPrefix+"outline_next_cursor"]; cursor != "" && (state.Plan.ProfileRevision < 9 || requested == facts[documentworkflow.DocumentReadFactPrefix+"outline_node_id"]) {
 			args["cursor"] = cursor
 		}
 		return args, nil
@@ -70,11 +71,11 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 		if state.Plan.ProfileRevision >= 8 {
 			args["contract_version"] = 4
 		}
-		if documentUsesModelView(state) {
+		if documentworkflow.DocumentUsesModelView(state) {
 			args["contract_version"] = 5
 		}
 	}
-	if frozen := facts[documentReadFactPrefix+"task_mode"]; frozen != "" {
+	if frozen := facts[documentworkflow.DocumentReadFactPrefix+"task_mode"]; frozen != "" {
 		if mode != "" && mode != "<nil>" && mode != frozen {
 			return nil, errors.New("document task mode cannot change after scope selection")
 		}
@@ -89,7 +90,7 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 		if plan.Capability == app.ToolCapabilityDocumentSummarize {
 			extent = "whole_document"
 		}
-		if frozen := facts[documentReadFactPrefix+"scope_extent"]; frozen != "" {
+		if frozen := facts[documentworkflow.DocumentReadFactPrefix+"scope_extent"]; frozen != "" {
 			if extent != "" && extent != "<nil>" && extent != frozen {
 				return nil, errors.New("document scope extent cannot change after declaration")
 			}
@@ -99,10 +100,10 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 			return nil, errors.New("select scope_extent whole_document or selected_range from the user's requested coverage")
 		}
 		args["scope_extent"] = extent
-		if plan.Capability == app.ToolCapabilityDocumentReadRange && extent == "whole_document" && facts[documentReadFactPrefix+"next_cursor"] == "" {
+		if plan.Capability == app.ToolCapabilityDocumentReadRange && extent == "whole_document" && facts[documentworkflow.DocumentReadFactPrefix+"next_cursor"] == "" {
 			// Semantic whole-source intent is authoritative. Runtime enumerates
 			// the source; the model does not copy a paginated outline's IDs.
-			for key := range documentReadSelector(args) {
+			for key := range documentworkflow.DocumentReadSelector(args) {
 				delete(args, key)
 			}
 			args["all"] = true
@@ -113,8 +114,8 @@ func bindScopedDocumentReadArguments(state *app.WorkflowState, plan toolPlan, ar
 			args["include_descendants"] = true
 			args["acquisition_max_bytes"] = 64 << 10
 		}
-		if cursor := facts[documentReadFactPrefix+"next_cursor"]; cursor != "" {
-			for key := range documentReadSelector(args) {
+		if cursor := facts[documentworkflow.DocumentReadFactPrefix+"next_cursor"]; cursor != "" {
+			for key := range documentworkflow.DocumentReadSelector(args) {
 				delete(args, key)
 			}
 			args["cursor"] = cursor
@@ -138,12 +139,12 @@ func scopedDocumentReadModelArguments(run app.AgentRun, definition app.ToolDefin
 			bound["depth"] = true
 		}
 	}
-	if !isScopedDocumentRead(run.Workflow) {
+	if !documentworkflow.IsScopedDocumentRead(run.Workflow) {
 		return bound, nil
 	}
 	capability := ""
 	for _, descriptor := range definition.Capabilities {
-		if matchesAnyRequirement(descriptor, documentRetrievalScope().Requirements) {
+		if matchesAnyRequirement(descriptor, documentworkflow.DocumentRetrievalScope().Requirements) {
 			capability = descriptor.Name
 			break
 		}
@@ -171,31 +172,17 @@ func scopedDocumentReadModelArguments(run app.AgentRun, definition app.ToolDefin
 		return bound, nil
 	}
 	required := []string{}
-	if run.Workflow.Route.Facts[documentReadFactPrefix+"task_mode"] != "" || capability == app.ToolCapabilityDocumentSummarize {
+	if run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "" || capability == app.ToolCapabilityDocumentSummarize {
 		bound["task_mode"] = true
 	} else {
 		required = append(required, "task_mode", "scope_reason")
 	}
 	if run.Workflow.Plan.ProfileRevision >= 7 {
-		if capability == app.ToolCapabilityDocumentSearch || capability == app.ToolCapabilityDocumentSummarize || run.Workflow.Route.Facts[documentReadFactPrefix+"scope_extent"] != "" {
+		if capability == app.ToolCapabilityDocumentSearch || capability == app.ToolCapabilityDocumentSummarize || run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_extent"] != "" {
 			bound["scope_extent"] = true
 		} else {
 			required = append(required, "scope_extent")
 		}
 	}
 	return bound, required
-}
-
-// Bind the persisted, governed user text, never a model-generated replacement.
-func documentReadSummaryGoal(run app.AgentRun) string {
-	if run.MessageContext == nil {
-		return ""
-	}
-	parts := []string{}
-	for _, part := range run.MessageContext.RequestContent.Parts {
-		if part.Kind == app.MessagePartText && strings.TrimSpace(part.Text) != "" {
-			parts = append(parts, part.Text)
-		}
-	}
-	return strings.Join(parts, "\n")
 }

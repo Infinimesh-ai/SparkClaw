@@ -11,6 +11,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -863,7 +864,7 @@ func (r Runtime) completeRunAfterTerminalApprovedAction(ctx context.Context, ses
 		return Result{}, false, nil
 	}
 	last := seedCalls[len(seedCalls)-1]
-	if !toolCallCompleted(last) || !isTerminalApprovedActionTool(last.Tool) {
+	if !toolCallCompleted(last) || !documentworkflow.IsTerminalApprovedActionTool(last.Tool) {
 		return Result{}, false, nil
 	}
 	storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)
@@ -1746,7 +1747,7 @@ func approvalSummary(name string, args map[string]any) string {
 	spec, ok := toolspec.Lookup(name)
 	if !ok {
 		if strings.HasPrefix(name, "pptx.") {
-			return pptxFallbackApprovalSummary(args)
+			return documentworkflow.PPTXFallbackApprovalSummary(args)
 		}
 		return "Approve " + name
 	}
@@ -1754,7 +1755,7 @@ func approvalSummary(name string, args map[string]any) string {
 	case toolspec.ComposerEmailSend:
 		return emailSendApprovalSummary(args)
 	case toolspec.ComposerPPTXDeckSlides:
-		return pptxDeckApprovalSummary(args)
+		return documentworkflow.PPTXDeckApprovalSummary(args)
 	}
 	if spec.Approval.Summary == "" {
 		return "Approve " + name

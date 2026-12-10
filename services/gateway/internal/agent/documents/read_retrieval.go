@@ -1,4 +1,4 @@
-package agent
+package documents
 
 import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -9,20 +9,20 @@ import (
 // (docs/large-document-context-design.md section 4.8). It serves images and
 // reads of several documents.
 const (
-	documentReadStage           = "read_by_type"
-	documentRetrievalStage      = "retrieve"
-	documentReadNodeID          = app.WorkflowNodeID("document_read")
+	DocumentReadStage           = "read_by_type"
+	DocumentRetrievalStage      = "retrieve"
+	DocumentReadNodeID          = app.WorkflowNodeID("document_read")
 	documentRetrievalMaxQueries = 4
 	// documentReadMaxAttempts covers the read, the bounded searches or
 	// outline listings, and the final range read.
 	documentReadMaxAttempts = documentRetrievalMaxQueries + 2
 
-	documentOutlineResourceKind = "document_outline"
-	documentSearchResourceKind  = "document_search"
-	documentRangeResourceKind   = "document_range"
+	DocumentOutlineResourceKind = "document_outline"
+	DocumentSearchResourceKind  = "document_search"
+	DocumentRangeResourceKind   = "document_range"
 )
 
-func documentRetrievalScope() app.CapabilityScope {
+func DocumentRetrievalScope() app.CapabilityScope {
 	return app.CapabilityScope{Requirements: []app.CapabilityRequirement{
 		{Name: app.ToolCapabilityDocumentOutline},
 		{Name: app.ToolCapabilityDocumentSearch},
@@ -32,12 +32,12 @@ func documentRetrievalScope() app.CapabilityScope {
 }
 
 func documentReadNode(format string) app.WorkflowNode {
-	retrieval := documentRetrievalScope()
+	retrieval := DocumentRetrievalScope()
 	pathBinding := func(capability string) app.ArgumentBinding {
 		return app.ArgumentBinding{Capability: capability, Argument: "path", ResourceKind: "path", Source: app.ArgumentBindingRouteSlot, SourceKey: "target_ref"}
 	}
 	return app.WorkflowNode{
-		ID: documentReadNodeID, InitialStage: documentReadStage, DependsOn: []app.WorkflowNodeID{"confirm_document_target"},
+		ID: DocumentReadNodeID, InitialStage: DocumentReadStage, DependsOn: []app.WorkflowNodeID{"confirm_document_target"},
 		Goal: app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Read the exact governed path with its detected format, retrieving passages when it is too large to read whole", Completion: app.CompletionEvidence},
 		InitialScope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{
 			Name: app.ToolCapabilityDocumentRead, Qualifiers: map[string]string{app.CapabilityQualifierFormat: format},
@@ -45,19 +45,19 @@ func documentReadNode(format string) app.WorkflowNode {
 		Transitions: []app.ScopeTransition{
 			{
 				ID: "large_document_retrieval", On: app.TransitionPredicate{OutcomeSignals: []app.OutcomeSignal{app.OutcomeSignalRetrievalRequired}},
-				NextStage: documentRetrievalStage, Replace: &retrieval, MaxActivations: 1,
+				NextStage: DocumentRetrievalStage, Replace: &retrieval, MaxActivations: 1,
 			},
 			{
 				ID: "retrieval_query", On: app.TransitionPredicate{
 					OutcomeSignals: []app.OutcomeSignal{app.OutcomeSignalResultsAvailable, app.OutcomeSignalNoResults},
 					Assessments:    []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence},
 				},
-				NextStage: documentRetrievalStage, Replace: &retrieval, MaxActivations: documentRetrievalMaxQueries,
+				NextStage: DocumentRetrievalStage, Replace: &retrieval, MaxActivations: documentRetrievalMaxQueries,
 			},
 		},
 		StageCapabilities: []app.StageCapabilityRule{
-			{Stage: documentReadStage, Capabilities: []string{app.ToolCapabilityDocumentRead}},
-			{Stage: documentRetrievalStage, Capabilities: []string{app.ToolCapabilityDocumentOutline, app.ToolCapabilityDocumentSearch, app.ToolCapabilityDocumentReadRange, app.ToolCapabilityDocumentSummarize}},
+			{Stage: DocumentReadStage, Capabilities: []string{app.ToolCapabilityDocumentRead}},
+			{Stage: DocumentRetrievalStage, Capabilities: []string{app.ToolCapabilityDocumentOutline, app.ToolCapabilityDocumentSearch, app.ToolCapabilityDocumentReadRange, app.ToolCapabilityDocumentSummarize}},
 		},
 		ArgumentBindings: []app.ArgumentBinding{
 			pathBinding(app.ToolCapabilityDocumentRead), pathBinding(app.ToolCapabilityDocumentOutline),
@@ -68,21 +68,21 @@ func documentReadNode(format string) app.WorkflowNode {
 	}
 }
 
-// documentDirectRead is the stage behaviour of the format-direct read node.
-type documentDirectRead struct{}
+// DocumentDirectRead is the stage behaviour of the format-direct read node.
+type DocumentDirectRead struct{}
 
 // DirectStage runs the format reader directly; only the retrieval stage
 // asks the step model to choose queries.
-func (documentDirectRead) DirectStage(state *app.WorkflowState) bool {
-	if state == nil || len(state.ActiveNodeIDs) != 1 || state.ActiveNodeIDs[0] != documentReadNodeID {
+func (DocumentDirectRead) DirectStage(state *app.WorkflowState) bool {
+	if state == nil || len(state.ActiveNodeIDs) != 1 || state.ActiveNodeIDs[0] != DocumentReadNodeID {
 		return false
 	}
-	return state.Nodes[documentReadNodeID].Stage == documentReadStage
+	return state.Nodes[DocumentReadNodeID].Stage == DocumentReadStage
 }
 
-func (documentDirectRead) DirectStageArguments(*app.WorkflowState) map[string]any { return nil }
+func (DocumentDirectRead) DirectStageArguments(*app.WorkflowState) map[string]any { return nil }
 
-func (documentDirectRead) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+func (DocumentDirectRead) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	assessment := baseNodeAssessment(outcome)
 	switch {
 	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable):
@@ -97,15 +97,15 @@ func (documentDirectRead) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) 
 	return assessment
 }
 
-func (documentDirectRead) StageContext(state *app.WorkflowState) workflowStageContext {
+func (DocumentDirectRead) StageContext(state *app.WorkflowState) workflowStageContext {
 	stageContext := workflowStageContextForState(state, "inspect", "workspace", "workspace", "", "Dispatched by the document.read workflow contract.")
-	if state.Nodes[documentReadNodeID].Stage != documentRetrievalStage {
+	if state.Nodes[DocumentReadNodeID].Stage != DocumentRetrievalStage {
 		return stageContext
 	}
 	stageContext.Reason = documentRetrievalRoundInstruction
 	stageContext.EvidenceRequirements = []workflowEvidenceRequirement{
-		{ResourceKind: documentOutlineResourceKind, Mode: workflowEvidenceStructured, Optional: true},
-		{ResourceKind: documentSearchResourceKind, Mode: workflowEvidenceStructured, Optional: true},
+		{ResourceKind: DocumentOutlineResourceKind, Mode: workflowEvidenceStructured, Optional: true},
+		{ResourceKind: DocumentSearchResourceKind, Mode: workflowEvidenceStructured, Optional: true},
 	}
 	return stageContext
 }

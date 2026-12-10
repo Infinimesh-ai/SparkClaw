@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -123,7 +124,7 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 		t.Fatal(err)
 	}
 	route := routing.Route
-	profile := documentReadProfile{}
+	profile := documentworkflow.ReadProfile{}
 	intent, plan, err := profile.Resolve(route, message.ID)
 	if err != nil {
 		t.Fatal(err)

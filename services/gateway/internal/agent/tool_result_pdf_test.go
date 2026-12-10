@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -27,7 +28,7 @@ func TestPDFWorkspaceReadOutcomeBlocksUnavailableCoverage(t *testing.T) {
 	if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
 		t.Fatalf("unavailable PDF evidence produced a content signal: %#v", outcome)
 	}
-	assessment := (documentDirectRead{}).Assess(nil, outcome)
+	assessment := (documentworkflow.DocumentDirectRead{}).Assess(nil, outcome)
 	if assessment.Status != app.AssessmentBlocked || assessment.ReasonCode != "document_read_failed" {
 		t.Fatalf("unavailable PDF evidence did not block deterministically: %#v", assessment)
 	}

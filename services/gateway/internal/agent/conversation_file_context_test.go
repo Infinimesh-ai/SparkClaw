@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
@@ -17,7 +18,7 @@ import (
 func TestConversationFilesSelectRecentResultAndNamedOlderHandles(t *testing.T) {
 	first := app.Message{ID: "one", Role: "user", CreatedAt: time.Unix(1, 0), Attachments: []app.MessageAttachment{{Name: "report.md", RelPath: "conversation-files/a/report.md", Source: "conversation_attachment"}}}
 	second := app.Message{ID: "two", Role: "assistant", CreatedAt: time.Unix(2, 0), Attachments: []app.MessageAttachment{{Name: "result.md", RelPath: "conversation-files/b/result.md", Source: "conversation_result"}}}
-	recent := recentDocumentMessageReferences([]app.Message{first, second})
+	recent := documentworkflow.RecentDocumentMessageReferences([]app.Message{first, second})
 	if len(recent) != 1 || recent[0].Name != "result.md" || recent[0].Source != "conversation_result" {
 		t.Fatalf("recent result %#v", recent)
 	}
@@ -50,7 +51,7 @@ func TestConversationFileUnavailableBoundaryDoesNotSelectOlderFile(t *testing.T)
 			if err != nil || !resolution.Unavailable || len(resolution.References) != 0 {
 				t.Fatalf("role=%s partial=%t: %#v %v", role, partial, resolution, err)
 			}
-			if refs := recentDocumentMessageReferences(messages); len(refs) != 0 {
+			if refs := documentworkflow.RecentDocumentMessageReferences(messages); len(refs) != 0 {
 				t.Fatalf("older fallback: %#v", refs)
 			}
 		}
@@ -101,7 +102,7 @@ func TestConversationFileUnavailableGroundingRequiresReattachment(t *testing.T) 
 		t.Fatal("missing document edit candidate")
 	}
 	runtime := Runtime{capabilities: catalog}
-	projection, err := runtime.projectIntentGrounding(t.Context(), "session", "run", "完善一下", documentContextResolution{Unavailable: true}, nil)
+	projection, err := runtime.projectIntentGrounding(t.Context(), "session", "run", "完善一下", documentworkflow.DocumentContextResolution{Unavailable: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

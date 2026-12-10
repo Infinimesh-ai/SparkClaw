@@ -214,7 +214,7 @@ revision 9 只改变结构发现：
 | T1 | 树契约、容器字段、不变量、`Outline` 投影 | `document/structure.go`、`docindex/structure.go`、`docindex/chunk.go`、`docindex/index.go` |
 | T2 | 第一批格式梯度：DOCX 样式/`outlineLvl`、Markdown 标题、PDF 书签入树、PPTX 节、XLSX 工作表、所有格式的物理分组 | `toolhub/documents/scripts/*_index.*`、`toolhub/documents/index_extract.go`、`docindex/structure.go` |
 | T3 | 分层 `document.outline`、预算规则、首句、预览、容器读取 | `docindex/traversal.go`、`toolhub/documents/retrieval*.go` |
-| T4 | revision 9 profile 与 facts；旧消费方迁移到树 | `agent/document_read_profile.go`、`agent/document_read_scope.go`、`docindex/summary.go` |
+| T4 | revision 9 profile 与 facts；旧消费方迁移到树 | `agent/documents/read_profile.go`、`agent/documents/read_scope.go`、`docindex/summary.go` |
 | T5 | 确定性夹具与检查；双语文档 | `docindex`/`toolhub` 测试、`eval/document-workflow/` |
 | 后续 | 带表头行的 XLSX 表格区域；标题推断仅通过单独设计引入 | `toolhub/documents/scripts/xlsx_index.js`、adapters |
 

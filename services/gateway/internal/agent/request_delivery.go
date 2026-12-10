@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 )
@@ -69,7 +70,7 @@ func splitDeliveryDirective(split requestSplit) (DeliveryDirective, error) {
 		ExplicitExternal: true, RequestedProviderKey: split.ProviderSpan, RequestedRecipientText: split.RecipientSpan,
 	})
 }
-func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text string, split requestSplit, delivery DeliveryDirective, resources []app.MessagePart, locators []app.MessageMediaLocator, source app.MessageSourceKind, history invocationHistory, documents documentContextResolution, selected *clarificationSelection, expectedEndpoint string) (IntentRoutingOutput, error) {
+func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text string, split requestSplit, delivery DeliveryDirective, resources []app.MessagePart, locators []app.MessageMediaLocator, source app.MessageSourceKind, history invocationHistory, documents documentworkflow.DocumentContextResolution, selected *clarificationSelection, expectedEndpoint string) (IntentRoutingOutput, error) {
 	if split.Deferred {
 		return r.terminalRouting(app.RouteClarify, "deferred_request_requires_schedule"), nil
 	}

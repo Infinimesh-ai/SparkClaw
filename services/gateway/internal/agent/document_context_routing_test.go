@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -284,7 +285,7 @@ func TestRecentDocumentResolverPrefersNewestSource(t *testing.T) {
 		t.Fatalf("latest multi-document message was not preserved as ambiguous: %#v", resolution)
 	}
 	for _, reference := range resolution.References {
-		if reference.Provenance != documentProvenanceRecentMessage {
+		if reference.Provenance != documentworkflow.DocumentProvenanceRecentMessage {
 			t.Fatalf("newer message did not override older tool context: %#v", resolution)
 		}
 	}
@@ -310,7 +311,7 @@ func TestRecentDocumentResolverPrefersNewerToolOutput(t *testing.T) {
 	resolution := mustResolveDocumentContext(t, runtime, session.ID, "run_current", "继续检查修改后的内容", nil)
 	if len(resolution.References) != 1 ||
 		resolution.References[0].Ref != "input-2.docx" ||
-		resolution.References[0].Provenance != documentProvenanceRecentTool {
+		resolution.References[0].Provenance != documentworkflow.DocumentProvenanceRecentTool {
 		t.Fatalf("newer tool output did not become the recent document: %#v", resolution)
 	}
 }
@@ -326,7 +327,7 @@ func TestRecentDocumentResolverKeepsCurrentExplicitPathAuthoritative(t *testing.
 	resolution := mustResolveDocumentContext(t, runtime, session.ID, "run_current", "总结 current.pdf", nil)
 	if len(resolution.References) != 1 ||
 		resolution.References[0].Ref != "current.pdf" ||
-		resolution.References[0].Provenance != documentProvenanceExplicitCurrent {
+		resolution.References[0].Provenance != documentworkflow.DocumentProvenanceExplicitCurrent {
 		t.Fatalf("current explicit path did not override recent context: %#v", resolution)
 	}
 }

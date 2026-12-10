@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -22,7 +23,7 @@ type groundedTarget struct {
 	Kind     string
 	Ref      string
 	Facts    map[string]string
-	Document documentContextReference
+	Document documentworkflow.DocumentContextReference
 }
 
 type intentGroundingProjection struct {
@@ -36,7 +37,7 @@ type intentGroundingProjection struct {
 	HasUnavailableDocuments bool
 }
 
-func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, content string, documents documentContextResolution, recentToolCalls []app.ToolCall) (intentGroundingProjection, error) {
+func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, content string, documents documentworkflow.DocumentContextResolution, recentToolCalls []app.ToolCall) (intentGroundingProjection, error) {
 	projection := intentGroundingProjection{SessionID: sessionID, RunID: runID, HasUnavailableDocuments: documents.Unavailable}
 	if r.store != nil {
 		session, ok, err := r.store.GetSession(ctx, sessionID)
@@ -293,7 +294,7 @@ func (r Runtime) jingSiDocumentPreflightAuthorized(run app.AgentRun, ref string)
 	if r.tools == nil {
 		return false
 	}
-	format := documentFormatFromMetadata(ref, "")
+	format := documentworkflow.DocumentFormatFromMetadata(ref, "")
 	if format == "" {
 		return false
 	}
@@ -347,10 +348,7 @@ func uniqueGroundedTargetRefs(targets []groundedTarget) bool {
 	return true
 }
 
-// groundedTargetFactKey names a per-target fact of a multi-target route.
-func groundedTargetFactKey(index int, key string) string {
-	return "target." + strconv.Itoa(index) + "." + key
-}
+var groundedTargetFactKey = workflowprofile.GroundedTargetFactKey
 
 func groundedTargetRefs(targets []groundedTarget) []string {
 	refs := make([]string, 0, len(targets))

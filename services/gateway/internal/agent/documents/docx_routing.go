@@ -1,4 +1,4 @@
-package agent
+package documents
 
 func documentDOCXEditRoutingExamples() []string {
 	return []string{

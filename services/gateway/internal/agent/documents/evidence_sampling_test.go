@@ -1,4 +1,4 @@
-package agent
+package documents
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ func sampledChapters(count int) string {
 
 func TestSampledDocumentEvidenceKeepsFittingTextWhole(t *testing.T) {
 	text := sampledChapters(2)
-	if got := sampledDocumentEvidence(text, len(text)); got != text {
+	if got := SampledDocumentEvidence(text, len(text)); got != text {
 		t.Fatal("text within budget was changed")
 	}
 }
@@ -26,7 +26,7 @@ func TestSampledDocumentEvidenceKeepsFittingTextWhole(t *testing.T) {
 func TestSampledDocumentEvidenceCoversTheWholeDocument(t *testing.T) {
 	text := sampledChapters(40)
 	budget := len(text) / 5
-	got := sampledDocumentEvidence(text, budget)
+	got := SampledDocumentEvidence(text, budget)
 	if len(got) > budget || !utf8.ValidString(got) {
 		t.Fatalf("sample is %d bytes (budget %d), valid UTF-8=%t", len(got), budget, utf8.ValidString(got))
 	}
@@ -45,7 +45,7 @@ func TestSampledDocumentEvidenceCoversTheWholeDocument(t *testing.T) {
 
 func TestSampledDocumentEvidenceFallsBackToPrefixForTinyBudgets(t *testing.T) {
 	text := sampledChapters(4)
-	if got := sampledDocumentEvidence(text, 1000); got != boundedUTF8Prefix([]byte(text), 1000) {
+	if got := SampledDocumentEvidence(text, 1000); got != boundedUTF8Prefix([]byte(text), 1000) {
 		t.Fatal("tiny budget did not fall back to a bounded prefix")
 	}
 }

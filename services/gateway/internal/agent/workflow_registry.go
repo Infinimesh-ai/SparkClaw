@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
@@ -146,7 +147,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		browserworkflow.BrowserPageReadProfile{},
 		browserworkflow.BrowserInteractionProfile{},
 		browserEmailProfile{},
-		documentReadProfile{},
+		documentworkflow.ReadProfile{},
 		documentEditProfile{},
 		localMindReadProfile{},
 		localMindWriteProfile{},

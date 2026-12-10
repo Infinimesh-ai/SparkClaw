@@ -15,6 +15,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
@@ -2469,7 +2470,7 @@ func TestRuntimeKeepsCompleteDocumentRecoverableUnderUniformObservationCap(t *te
 			t.Fatalf("bounded range was not recoverable: %v", err)
 		}
 	}
-	if result.Run.Workflow.Status != app.WorkflowStatusSucceeded || result.Run.Workflow.Route.Facts[documentReadFactPrefix+"scope_status"] != "complete" {
+	if result.Run.Workflow.Status != app.WorkflowStatusSucceeded || result.Run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] != "complete" {
 		t.Fatal("all ranges were not acquired")
 	}
 	projection, err := runtime.workflowFinalEvidence(t.Context(), result.Run, calls, nil)
@@ -2706,7 +2707,7 @@ func TestBrowserBareDomainIsAnExplicitOwnerTarget(t *testing.T) {
 }
 
 func TestGroundBrowserBareDomainAsFrozenURL(t *testing.T) {
-	projection, err := (Runtime{}).projectIntentGrounding(t.Context(), "", "", "在浏览器打开 example.com。", documentContextResolution{}, nil)
+	projection, err := (Runtime{}).projectIntentGrounding(t.Context(), "", "", "在浏览器打开 example.com。", documentworkflow.DocumentContextResolution{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3377,7 +3378,7 @@ func TestAgentContextSnapshotIncludesEpisodeSummaries(t *testing.T) {
 	cfg := agentTestConfig()
 	st := store.NewMemoryStore()
 	runtime := NewRuntime(st, toolhub.New(cfg, st), policy.New(cfg), modelrouter.New(cfg), nil)
-	context := mustAdmitTreePrompt(t, runtime, "查一下今年的高考人数", newTreeRoutingPromptContext(nil, snapshot, documentContextResolution{})).User
+	context := mustAdmitTreePrompt(t, runtime, "查一下今年的高考人数", newTreeRoutingPromptContext(nil, snapshot, documentworkflow.DocumentContextResolution{})).User
 	if !strings.Contains(context, "Recent episode summaries") ||
 		!strings.Contains(context, "2026年全国高考报名人数") {
 		t.Fatalf("agent context should include episode summaries:\n%s", context)

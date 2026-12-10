@@ -9,19 +9,10 @@ import (
 	"strings"
 	"sync"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
-
-type agentDocumentRouteGrounding struct {
-	Status app.RouteStatus
-	Reason string
-}
-
-type orderedDocumentDecisionRule struct {
-	Order int
-	Text  string
-}
 
 type agentDocumentOperationPolicy struct {
 	RuntimeBoundArguments  []string
@@ -34,17 +25,17 @@ type agentDocumentOperationPolicy struct {
 type agentDocumentFormatPolicy struct {
 	Format                  string
 	RouteOperations         []app.RouteOperation
-	GroundRoute             func(string, app.RouteOperation, map[string]string) agentDocumentRouteGrounding
+	GroundRoute             func(string, app.RouteOperation, map[string]string) documentworkflow.AgentDocumentRouteGrounding
 	ScopeDirectory          func(app.RouteDecision, []app.ToolDirectoryEntry) []app.ToolDirectoryEntry
 	DecisionEvidence        func(Runtime, context.Context, app.AgentRun, app.WorkflowNode, []app.ToolDirectoryEntry, int) (string, error)
 	SliceWorkflowEvidence   func(app.AgentRun, string, any, workflowEvidenceSliceMode, int, string) (string, error)
 	ValidateEvidenceSlice   func(string) error
 	ProjectEvidenceAudit    func(string) map[string]any
 	MaterializeSchemas      func([]app.ToolDefinition, app.DirectoryView, []app.ToolDirectoryEntryID) []app.ToolDefinition
-	ProjectReadCoverage     func(app.ToolCall, map[string]any) documentReadCoverage
+	ProjectReadCoverage     func(app.ToolCall, map[string]any) documentworkflow.DocumentReadCoverage
 	SliceStructuredEvidence func(map[string]any, int, string) string
 	BuildReadEvidence       func(map[string]any, string, int) []toolEvidence
-	DecisionRules           []orderedDocumentDecisionRule
+	DecisionRules           []documentworkflow.OrderedDocumentDecisionRule
 	Operations              map[string]agentDocumentOperationPolicy
 }
 
@@ -56,7 +47,7 @@ type agentDocumentFormatPolicyRegistry struct {
 func newAgentDocumentFormatPolicyRegistry(policies ...agentDocumentFormatPolicy) agentDocumentFormatPolicyRegistry {
 	registry := agentDocumentFormatPolicyRegistry{formats: make(map[string]agentDocumentFormatPolicy, len(policies))}
 	for _, policy := range policies {
-		format := canonicalAgentDocumentKey(policy.Format)
+		format := documentworkflow.CanonicalAgentDocumentKey(policy.Format)
 		if format == "" {
 			panic("agent: document format policy has an empty format")
 		}
@@ -66,7 +57,7 @@ func newAgentDocumentFormatPolicyRegistry(policies ...agentDocumentFormatPolicy)
 		policy.Format = format
 		operations := make(map[string]agentDocumentOperationPolicy, len(policy.Operations))
 		for operation, operationPolicy := range policy.Operations {
-			operation = canonicalAgentDocumentKey(operation)
+			operation = documentworkflow.CanonicalAgentDocumentKey(operation)
 			if operation == "" {
 				panic(fmt.Sprintf("agent: %s document policy has an empty operation", format))
 			}
@@ -116,12 +107,8 @@ func newRegisteredAgentDocumentFormatPolicyRegistry(policies ...agentDocumentFor
 	return registry
 }
 
-func canonicalAgentDocumentKey(value string) string {
-	return strings.ToLower(strings.TrimSpace(value))
-}
-
 func (r agentDocumentFormatPolicyRegistry) format(format string) (agentDocumentFormatPolicy, bool) {
-	policy, ok := r.formats[canonicalAgentDocumentKey(format)]
+	policy, ok := r.formats[documentworkflow.CanonicalAgentDocumentKey(format)]
 	return policy, ok
 }
 
@@ -130,7 +117,7 @@ func (r agentDocumentFormatPolicyRegistry) operation(format, operation string) (
 	if !ok {
 		return agentDocumentOperationPolicy{}, false
 	}
-	policy, ok := formatPolicy.Operations[canonicalAgentDocumentKey(operation)]
+	policy, ok := formatPolicy.Operations[documentworkflow.CanonicalAgentDocumentKey(operation)]
 	return policy, ok
 }
 
@@ -146,7 +133,7 @@ func (r agentDocumentFormatPolicyRegistry) policyForRoute(route app.RouteDecisio
 
 func (r agentDocumentFormatPolicyRegistry) policyForResult(call app.ToolCall, output map[string]any) (agentDocumentFormatPolicy, bool) {
 	document, _ := anyMap(output["document"])
-	format := canonicalAgentDocumentKey(firstNonEmptyString(document["format"], output["kind"]))
+	format := documentworkflow.CanonicalAgentDocumentKey(firstNonEmptyString(document["format"], output["kind"]))
 	if policy, ok := r.format(format); ok {
 		return policy, true
 	}
@@ -157,7 +144,7 @@ func (r agentDocumentFormatPolicyRegistry) policyForResult(call app.ToolCall, ou
 }
 
 func (r agentDocumentFormatPolicyRegistry) decisionRules() []string {
-	rules := commonDocumentDecisionRules()
+	rules := documentworkflow.CommonDocumentDecisionRules()
 	for _, format := range r.order {
 		rules = append(rules, r.formats[format].DecisionRules...)
 	}
@@ -257,33 +244,10 @@ func docxAgentDocumentPolicy() agentDocumentFormatPolicy {
 		DecisionEvidence: func(runtime Runtime, ctx context.Context, run app.AgentRun, node app.WorkflowNode, entries []app.ToolDirectoryEntry, evidenceBudget int) (string, error) {
 			return runtime.workflowDOCXDecisionEvidence(ctx, run, node, entries, evidenceBudget)
 		},
-		DecisionRules:      []orderedDocumentDecisionRule{{Order: 50, Text: "For DOCX, the listed editors currently mutate body paragraph text or style only. Return a typed no_match for table-cell, header, footer, footnote, endnote, text-box, comment, field, drawing, tracked-change, or other unsupported targets unless one eligible candidate explicitly advertises that target."}},
-		MaterializeSchemas: materializeDOCXMutationSchemas,
+		DecisionRules:      []documentworkflow.OrderedDocumentDecisionRule{{Order: 50, Text: "For DOCX, the listed editors currently mutate body paragraph text or style only. Return a typed no_match for table-cell, header, footer, footnote, endnote, text-box, comment, field, drawing, tracked-change, or other unsupported targets unless one eligible candidate explicitly advertises that target."}},
+		MaterializeSchemas: documentworkflow.MaterializeDOCXMutationSchemas,
 		Operations:         operations,
 	}
-}
-
-func materializeDOCXMutationSchemas(definitions []app.ToolDefinition, _ app.DirectoryView, _ []app.ToolDirectoryEntryID) []app.ToolDefinition {
-	projected := append([]app.ToolDefinition(nil), definitions...)
-	for index := range projected {
-		schema := cloneAnyMap(projected[index].InputSchema)
-		properties, ok := anyMap(schema["properties"])
-		if ok {
-			properties = cloneAnyMap(properties)
-			delete(properties, app.DocumentSourceSHA256Argument)
-			schema["properties"] = properties
-		}
-		required := toolDefinitionRequiredArgs(schema)
-		visibleRequired := make([]string, 0, len(required))
-		for _, name := range required {
-			if name != app.DocumentSourceSHA256Argument {
-				visibleRequired = append(visibleRequired, name)
-			}
-		}
-		schema["required"] = visibleRequired
-		projected[index].InputSchema = schema
-	}
-	return projected
 }
 
 func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
@@ -298,7 +262,7 @@ func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
 	} {
 		operation := operation
 		runtimeBound := []string{app.DocumentSourceSHA256Argument, "source_evidence", "evidence_targets"}
-		if targetHash := xlsxTargetHashArgument(operation); targetHash != "" {
+		if targetHash := documentworkflow.XLSXTargetHashArgument(operation); targetHash != "" {
 			runtimeBound = append(runtimeBound, targetHash)
 		}
 		operations[operation] = agentDocumentOperationPolicy{
@@ -314,17 +278,17 @@ func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
 	return agentDocumentFormatPolicy{
 		Format: app.DocumentFormatXLSX, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
 		ValidateEvidenceSlice: func(text string) error {
-			if complete, handled := xlsxEvidenceSelectionState(text); handled && !complete {
+			if complete, handled := documentworkflow.XLSXEvidenceSelectionState(text); handled && !complete {
 				return errors.New("required XLSX target evidence exceeds the stage evidence budget")
 			}
 			return nil
 		},
-		ProjectEvidenceAudit: xlsxEvidenceAuditFields,
+		ProjectEvidenceAudit: documentworkflow.XLSXEvidenceAuditFields,
 		SliceStructuredEvidence: func(output map[string]any, maxBytes int, ownerRequest string) string {
 			return xlsxSheetEvidenceProjection(output, ownerRequest, maxBytes)
 		},
 		BuildReadEvidence: xlsxDocumentReadEvidence,
-		DecisionRules: []orderedDocumentDecisionRule{
+		DecisionRules: []documentworkflow.OrderedDocumentDecisionRule{
 			{Order: 60, Text: "Treat the structured observation only as verification for mutation target and content the owner explicitly provided; never invent a missing target or new value from observed data. For a cell update, require the owner to supply the new value and either the exact cell address or a uniquely identifying existing record plus field; otherwise return a typed no_match."},
 			{Order: 70, Text: "For structured rows, change one explicit cell with a cell editor; change multiple supplied fields of one existing row with a row update; do not turn either request into a new row."},
 			{Order: 80, Text: "Choose positional insertion only for a new row with an explicit before or after anchor, append only for a new row at the final structured boundary, and delete-row only for explicit removal of the complete row."},
@@ -360,25 +324,25 @@ func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
 	}
 	return agentDocumentFormatPolicy{
 		Format: app.DocumentFormatPPTX, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
-		GroundRoute: func(content string, operation app.RouteOperation, facts map[string]string) agentDocumentRouteGrounding {
+		GroundRoute: func(content string, operation app.RouteOperation, facts map[string]string) documentworkflow.AgentDocumentRouteGrounding {
 			if operation != app.RouteOperationEdit {
-				return agentDocumentRouteGrounding{}
+				return documentworkflow.AgentDocumentRouteGrounding{}
 			}
-			grounded := groundPPTXEditScope(content)
+			grounded := documentworkflow.GroundPPTXEditScope(content)
 			switch grounded.Scope {
-			case pptxScopeUnsupported:
-				return agentDocumentRouteGrounding{Status: app.RouteBlocked, Reason: grounded.Reason}
-			case pptxScopeUnspecified:
-				return agentDocumentRouteGrounding{Status: app.RouteClarify, Reason: grounded.Reason}
+			case documentworkflow.PPTXScopeUnsupported:
+				return documentworkflow.AgentDocumentRouteGrounding{Status: app.RouteBlocked, Reason: grounded.Reason}
+			case documentworkflow.PPTXScopeUnspecified:
+				return documentworkflow.AgentDocumentRouteGrounding{Status: app.RouteClarify, Reason: grounded.Reason}
 			default:
-				facts[pptxScopeFact] = grounded.Scope
-				if encoded := encodePPTXSlideIndexes(grounded.SlideIndexes); encoded != "" {
-					facts[pptxSlideIndexesFact] = encoded
+				facts[documentworkflow.PPTXScopeFact] = grounded.Scope
+				if encoded := documentworkflow.EncodePPTXSlideIndexes(grounded.SlideIndexes); encoded != "" {
+					facts[documentworkflow.PPTXSlideIndexesFact] = encoded
 				}
-				return agentDocumentRouteGrounding{}
+				return documentworkflow.AgentDocumentRouteGrounding{}
 			}
 		},
-		ScopeDirectory: scopePPTXDirectoryEntries,
+		ScopeDirectory: documentworkflow.ScopePPTXDirectoryEntries,
 		SliceWorkflowEvidence: func(run app.AgentRun, tool string, output any, mode workflowEvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
 			if mode != workflowEvidenceStructured || tool != toolspec.FilesRead || run.Workflow == nil {
 				return slicePersistedToolEvidenceForRequest(tool, output, mode, maxBytes, ownerRequest), nil
@@ -391,124 +355,22 @@ func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
 			if !hasDocument || !strings.EqualFold(strings.TrimSpace(stringValue(document["format"])), app.DocumentFormatPPTX) {
 				return slicePersistedToolEvidenceForRequest(tool, output, mode, maxBytes, ownerRequest), nil
 			}
-			operation := pptxSelectedOperation(run)
+			operation := documentworkflow.PPTXSelectedOperation(run)
 			if operation == "" {
-				operation = pptxDefaultOperationForScope(strings.TrimSpace(run.Workflow.Route.Facts[pptxScopeFact]))
+				operation = documentworkflow.PPTXDefaultOperationForScope(strings.TrimSpace(run.Workflow.Route.Facts[documentworkflow.PPTXScopeFact]))
 			}
-			return pptxTargetStructuredEvidenceForOperation(
+			return documentworkflow.PPTXTargetStructuredEvidenceForOperation(
 				outputMap,
-				strings.TrimSpace(run.Workflow.Route.Facts[pptxScopeFact]),
+				strings.TrimSpace(run.Workflow.Route.Facts[documentworkflow.PPTXScopeFact]),
 				operation,
-				decodePPTXSlideIndexes(run.Workflow.Route.Facts[pptxSlideIndexesFact]),
+				documentworkflow.DecodePPTXSlideIndexes(run.Workflow.Route.Facts[documentworkflow.PPTXSlideIndexesFact]),
 				maxBytes,
 			)
 		},
-		MaterializeSchemas: materializePPTXMutationSchemas,
-		DecisionRules:      []orderedDocumentDecisionRule{{Order: 110, Text: "For PPTX, obey the frozen scope: single_slide selects update_slide, whole_deck selects update_deck, exact_text selects replace_text, and structural selects only add_slide, duplicate_slide, or delete_slide."}},
+		MaterializeSchemas: documentworkflow.MaterializePPTXMutationSchemas,
+		DecisionRules:      []documentworkflow.OrderedDocumentDecisionRule{{Order: 110, Text: "For PPTX, obey the frozen scope: single_slide selects update_slide, whole_deck selects update_deck, exact_text selects replace_text, and structural selects only add_slide, duplicate_slide, or delete_slide."}},
 		Operations:         operations,
 	}
-}
-
-func materializePPTXMutationSchemas(definitions []app.ToolDefinition, _ app.DirectoryView, _ []app.ToolDirectoryEntryID) []app.ToolDefinition {
-	projected := append([]app.ToolDefinition(nil), definitions...)
-	for index := range projected {
-		schema := cloneAnyMap(projected[index].InputSchema)
-		properties, ok := anyMap(schema["properties"])
-		if ok {
-			properties = cloneAnyMap(properties)
-			for _, name := range []string{"path", "output_path", app.DocumentSourceSHA256Argument} {
-				delete(properties, name)
-			}
-			switch projected[index].Name {
-			case toolspec.PPTXUpdateSlide, toolspec.PPTXDuplicateSlide, toolspec.PPTXDeleteSlide:
-				delete(properties, "slide_index")
-			}
-			for _, name := range []string{"updates", "template_updates"} {
-				if value, exists := properties[name]; exists {
-					properties[name] = projectPPTXTextUpdateArraySchema(value)
-				}
-			}
-			if value, exists := properties["slide_updates"]; exists {
-				properties["slide_updates"] = projectPPTXSlideUpdatesSchema(value)
-			}
-			schema["properties"] = properties
-			// Recompute required only when properties were actually projected:
-			// with a non-map properties value the loop below would see a nil
-			// map and silently empty the required list.
-			required := toolDefinitionRequiredArgs(schema)
-			visibleRequired := make([]string, 0, len(required))
-			for _, name := range required {
-				if _, visible := properties[name]; visible {
-					visibleRequired = append(visibleRequired, name)
-				}
-			}
-			schema["required"] = visibleRequired
-		}
-		projected[index].InputSchema = schema
-	}
-	return projected
-}
-
-const pptxModelMaxTextUpdates = 16
-
-func projectPPTXSlideUpdatesSchema(value any) any {
-	arraySchema, ok := anyMap(value)
-	if !ok {
-		return value
-	}
-	projectedArray := cloneAnyMap(arraySchema)
-	itemSchema, ok := anyMap(projectedArray["items"])
-	if !ok {
-		return projectedArray
-	}
-	projectedItem := cloneAnyMap(itemSchema)
-	properties, ok := anyMap(projectedItem["properties"])
-	if !ok {
-		return projectedArray
-	}
-	projectedProperties := cloneAnyMap(properties)
-	if updates, exists := projectedProperties["updates"]; exists {
-		projectedProperties["updates"] = projectPPTXTextUpdateArraySchema(updates)
-	}
-	projectedItem["properties"] = projectedProperties
-	projectedArray["items"] = projectedItem
-	return projectedArray
-}
-
-func projectPPTXTextUpdateArraySchema(value any) any {
-	arraySchema, ok := anyMap(value)
-	if !ok {
-		return value
-	}
-	projectedArray := cloneAnyMap(arraySchema)
-	projectedArray["maxItems"] = float64(pptxModelMaxTextUpdates)
-	itemSchema, ok := anyMap(projectedArray["items"])
-	if !ok {
-		return projectedArray
-	}
-	projectedItem := cloneAnyMap(itemSchema)
-	properties, ok := anyMap(projectedItem["properties"])
-	if ok {
-		projectedProperties := cloneAnyMap(properties)
-		delete(projectedProperties, "old_text")
-		delete(projectedProperties, "break_mode")
-		if textSchema, exists := anyMap(projectedProperties["text"]); exists {
-			textSchema = cloneAnyMap(textSchema)
-			textSchema["minLength"] = float64(1)
-			projectedProperties["text"] = textSchema
-		}
-		projectedItem["properties"] = projectedProperties
-	}
-	required := toolDefinitionRequiredArgs(projectedItem)
-	visibleRequired := make([]string, 0, len(required))
-	for _, name := range required {
-		if name != "old_text" {
-			visibleRequired = append(visibleRequired, name)
-		}
-	}
-	projectedItem["required"] = visibleRequired
-	projectedArray["items"] = projectedItem
-	return projectedArray
 }
 
 func pdfAgentDocumentPolicy() agentDocumentFormatPolicy {
@@ -528,7 +390,7 @@ func pdfAgentDocumentPolicy() agentDocumentFormatPolicy {
 	}
 	return agentDocumentFormatPolicy{
 		Format: app.DocumentFormatPDF, RouteOperations: []app.RouteOperation{app.RouteOperationTransform},
-		MaterializeSchemas:  materializePDFTransformSchemas,
+		MaterializeSchemas:  documentworkflow.MaterializePDFTransformSchemas,
 		ProjectReadCoverage: projectPDFReadCoverage,
 		Operations:          operations,
 	}
@@ -538,24 +400,14 @@ func imageAgentDocumentPolicy() agentDocumentFormatPolicy {
 	return agentDocumentFormatPolicy{Format: app.DocumentFormatImage, RouteOperations: []app.RouteOperation{app.RouteOperationEdit}}
 }
 
-func commonDocumentDecisionRules() []orderedDocumentDecisionRule {
-	return []orderedDocumentDecisionRule{
-		{Order: 10, Text: "Use the owner's requested content change and the completed structured observation to distinguish replacement, insertion, deletion, append, style, row, cell, slide, and page operations."},
-		{Order: 20, Text: "Apply minimum-change semantics when the observation already contains the requested target: modify, improve, polish, complete, update, revise, or rewrite means replace/update that existing target, not insert or append another overlapping block."},
-		{Order: 30, Text: "Apply the same semantics across languages: 完善、润色、优化或改写 an existing located paragraph means replace that paragraph, not no match and not insertion."},
-		{Order: 40, Text: "Choose insert, add, or append only when the owner explicitly requests a new block, row, or slide, or when the structured observation shows that the requested target does not exist."},
-		{Order: 100, Text: "Return a typed no_match when the owner negates an edit, asks only to quote edit instructions, or requests troubleshooting without changing the document."},
-	}
-}
-
 func agentDocumentOperationForPlan(run app.AgentRun, definition app.ToolDefinition, plan toolPlan) (agentDocumentOperationPolicy, string, string, bool) {
 	if plan.WorkflowID != app.WorkflowDocumentEdit || run.Workflow == nil {
 		return agentDocumentOperationPolicy{}, "", "", false
 	}
-	routeFormat := canonicalAgentDocumentKey(firstNonEmptyString(run.Workflow.Route.Slots.Format, run.Workflow.Route.Facts["document_format"]))
+	routeFormat := documentworkflow.CanonicalAgentDocumentKey(firstNonEmptyString(run.Workflow.Route.Slots.Format, run.Workflow.Route.Facts["document_format"]))
 	for _, capability := range definition.Capabilities {
-		format := canonicalAgentDocumentKey(capability.Qualifiers[app.CapabilityQualifierFormat])
-		operation := canonicalAgentDocumentKey(capability.Qualifiers[app.CapabilityQualifierOperation])
+		format := documentworkflow.CanonicalAgentDocumentKey(capability.Qualifiers[app.CapabilityQualifierFormat])
+		operation := documentworkflow.CanonicalAgentDocumentKey(capability.Qualifiers[app.CapabilityQualifierOperation])
 		if capability.Name != plan.Capability || capability.Name != app.ToolCapabilityDocumentEdit || format == "" || operation == "" || format != routeFormat {
 			continue
 		}
@@ -590,10 +442,10 @@ func materializeDocumentOperationSchemas(definitions []app.ToolDefinition, view 
 	return definitions
 }
 
-func projectDocumentReadCoverage(call app.ToolCall, output map[string]any) documentReadCoverage {
+func projectDocumentReadCoverage(call app.ToolCall, output map[string]any) documentworkflow.DocumentReadCoverage {
 	policy, ok := registeredAgentDocumentFormatPolicies().policyForResult(call, output)
 	if !ok || policy.ProjectReadCoverage == nil {
-		return documentReadCoverage{}
+		return documentworkflow.DocumentReadCoverage{}
 	}
 	return policy.ProjectReadCoverage(call, output)
 }

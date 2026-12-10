@@ -1,4 +1,4 @@
-package agent
+package documents
 
 import (
 	"fmt"
@@ -14,12 +14,12 @@ const (
 	sampledEvidenceMarkerBytes = 48
 )
 
-// sampledDocumentEvidence returns text unchanged when it fits budget bytes.
+// SampledDocumentEvidence returns text unchanged when it fits budget bytes.
 // Otherwise it keeps evenly spaced windows across the whole document instead
 // of only its opening, so a summary of a truncated document still sees every
 // part of it. Windows start at a line, paragraph or page boundary when one is
 // near, and omitted spans are marked with their byte counts.
-func sampledDocumentEvidence(text string, budget int) string {
+func SampledDocumentEvidence(text string, budget int) string {
 	if len(text) <= budget {
 		return text
 	}

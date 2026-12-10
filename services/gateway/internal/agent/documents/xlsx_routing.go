@@ -1,4 +1,4 @@
-package agent
+package documents
 
 func documentXLSXReadRoutingExamples() []string {
 	return []string{"查看附件里的表格"}

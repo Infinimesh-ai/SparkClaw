@@ -8,6 +8,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
@@ -287,10 +288,10 @@ func adaptLocalMindTaskOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		"state_version": stateVersion,
 		"status":        status,
 		"terminal":      strconv.FormatBool(terminal),
-		"observed_at":   completedToolCallTime(call).UTC().Format(time.RFC3339Nano),
+		"observed_at":   documentworkflow.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano),
 	}
 	if call.Tool == "localmind.task.delegate" || call.Tool == "localmind.task.delegate_read" {
-		attributes["accepted_at"] = completedToolCallTime(call).UTC().Format(time.RFC3339Nano)
+		attributes["accepted_at"] = documentworkflow.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano)
 	}
 	if _, exists := call.Arguments["wait_ms"]; exists {
 		attributes["wait_ms"] = strings.TrimSpace(stringValue(call.Arguments["wait_ms"]))
@@ -435,7 +436,7 @@ func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalRetrievalRequired}
 		outcome.Refs = []app.ResourceRef{
 			{Kind: "path", Ref: path, Provenance: call.ID},
-			{Kind: documentOutlineResourceKind, Ref: path, Provenance: call.ID},
+			{Kind: documentworkflow.DocumentOutlineResourceKind, Ref: path, Provenance: call.ID},
 		}
 		return outcome
 	}
@@ -447,7 +448,7 @@ func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalContentAvailable}
 		}
 		if path := firstNonEmptyString(output["rel_path"], output["path"]); path != "" {
-			outcome.Refs = []app.ResourceRef{{Kind: "path", Ref: path, Provenance: call.ID, Attributes: coverage.attributes()}}
+			outcome.Refs = []app.ResourceRef{{Kind: "path", Ref: path, Provenance: call.ID, Attributes: coverage.Attributes()}}
 		}
 	}
 	return outcome
@@ -476,15 +477,15 @@ func adaptDocumentRetrievalOutcome(call app.ToolCall, nodeID app.WorkflowNodeID)
 		if intLikeValue(output["count"]) > 0 {
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
 		}
-		outcome.Refs = []app.ResourceRef{{Kind: documentSearchResourceKind, Ref: path, Provenance: call.ID, Attributes: documentReadOutcomeAttributes(call, output)}}
+		outcome.Refs = []app.ResourceRef{{Kind: documentworkflow.DocumentSearchResourceKind, Ref: path, Provenance: call.ID, Attributes: documentworkflow.DocumentReadOutcomeAttributes(call, output)}}
 	case app.ToolCapabilityDocumentOutline:
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
-		outcome.Refs = []app.ResourceRef{{Kind: documentOutlineResourceKind, Ref: path, Provenance: call.ID, Attributes: documentReadOutcomeAttributes(call, output)}}
+		outcome.Refs = []app.ResourceRef{{Kind: documentworkflow.DocumentOutlineResourceKind, Ref: path, Provenance: call.ID, Attributes: documentworkflow.DocumentReadOutcomeAttributes(call, output)}}
 	case app.ToolCapabilityDocumentReadRange, app.ToolCapabilityDocumentSummarize:
 		if strings.TrimSpace(firstNonEmptyString(output["content"])) != "" {
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalContentAvailable}
 		}
-		outcome.Refs = []app.ResourceRef{{Kind: documentRangeResourceKind, Ref: path, Provenance: call.ID, Attributes: documentReadOutcomeAttributes(call, output)}}
+		outcome.Refs = []app.ResourceRef{{Kind: documentworkflow.DocumentRangeResourceKind, Ref: path, Provenance: call.ID, Attributes: documentworkflow.DocumentReadOutcomeAttributes(call, output)}}
 	}
 	return outcome
 }

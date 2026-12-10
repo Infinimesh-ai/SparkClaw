@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -177,7 +178,7 @@ func TestConversationFileSplitCopiesAnExplicitCurrentAttachment(t *testing.T) {
 	r, _, session, closeRuntime := newDocumentDispatchRuntime(t, root)
 	defer closeRuntime()
 	run := app.AgentRun{SessionID: session.ID}
-	documents := documentContextResolution{References: []documentContextReference{{HandleID: "reattached", Name: "note.md", Ref: "note.md", SHA256: clarification.TextDigest(string(data)), Size: len(data)}}}
+	documents := documentworkflow.DocumentContextResolution{References: []documentworkflow.DocumentContextReference{{HandleID: "reattached", Name: "note.md", Ref: "note.md", SHA256: clarification.TextDigest(string(data)), Size: len(data)}}}
 	routing, err := r.routePureDelivery(t.Context(), run, "把这个文件发给我", requestSplit{DeliveryMode: "current_route", DeliveryObjectKind: "conversation_file"}, DeliveryDirective{}, nil, nil, app.MessageSourceWeb, invocationHistory{}, documents, nil, "")
 	if err != nil || routing.Publication == nil || len(routing.Publication.Parts) != 1 {
 		t.Fatalf("current file was not bound: %+v %v", routing, err)

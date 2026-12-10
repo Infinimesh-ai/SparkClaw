@@ -254,7 +254,7 @@ as proof that the structure work fixed model selection.
 | T1 | Tree contract, container fields, invariants, `Outline` projection | `document/structure.go`, `docindex/structure.go`, `docindex/chunk.go`, `docindex/index.go` |
 | T2 | First-batch format ladders: DOCX styles/`outlineLvl`, Markdown headings, PDF bookmarks into the tree, PPTX sections, XLSX sheets, physical groups for every format | `toolhub/documents/scripts/*_index.*`, `toolhub/documents/index_extract.go`, `docindex/structure.go` |
 | T3 | Layered `document.outline`, budget rules, leads, previews, container reads | `docindex/traversal.go`, `toolhub/documents/retrieval*.go` |
-| T4 | Revision 9 profile and facts; legacy consumers on the tree | `agent/document_read_profile.go`, `agent/document_read_scope.go`, `docindex/summary.go` |
+| T4 | Revision 9 profile and facts; legacy consumers on the tree | `agent/documents/read_profile.go`, `agent/documents/read_scope.go`, `docindex/summary.go` |
 | T5 | Deterministic fixtures and checks; bilingual docs | `docindex`/`toolhub` tests, `eval/document-workflow/` |
 | Later | XLSX table regions with header rows; heading inference only through a separate design | `toolhub/documents/scripts/xlsx_index.js`, adapters |
 

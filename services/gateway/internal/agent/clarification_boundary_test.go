@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
 
 func TestClarificationFileBindingSurvivesInputPromotion(t *testing.T) {
-	original := documentContextReference{HandleID: "file", Name: "same.md", SHA256: strings.Repeat("a", 64), Size: 10, SourceID: "owner:part:1", Ref: "same.md"}
+	original := documentworkflow.DocumentContextReference{HandleID: "file", Name: "same.md", SHA256: strings.Repeat("a", 64), Size: 10, SourceID: "owner:part:1", Ref: "same.md"}
 	promoted := original
 	promoted.SourceID = "owner"
 	promoted.Ref = "conversation-files/file/same.md"
@@ -35,19 +36,19 @@ func TestClarificationTopTwoFiltersWithoutBackfill(t *testing.T) {
 	// Only the two candidates the model named are offered; a third entry is
 	// never used to backfill one that is not executable.
 	decision := semanticrouting.Decision{Verdict: semanticrouting.VerdictAmbiguous, Candidates: []semanticrouting.Candidate{read, read, answer}}
-	if p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, decision, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{}); p != nil {
+	if p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, decision, intentGroundingProjection{}, documentworkflow.DocumentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{}); p != nil {
 		t.Fatal("invalid top2 was filled from a lower candidate")
 	}
 	decision.Candidates = []semanticrouting.Candidate{read, answer}
-	if p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, semanticrouting.Decision{Verdict: semanticrouting.VerdictLow, ReasonCode: semanticrouting.ReasonModelNoRoute}, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteUnmatched}, DeliveryDirective{}); p != nil {
+	if p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, semanticrouting.Decision{Verdict: semanticrouting.VerdictLow, ReasonCode: semanticrouting.ReasonModelNoRoute}, intentGroundingProjection{}, documentworkflow.DocumentContextResolution{}, app.RouteDecision{Status: app.RouteUnmatched}, DeliveryDirective{}); p != nil {
 		t.Fatalf("no_route offered choices: %+v", p)
 	}
-	p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, decision, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{})
+	p := r.routingClarification(t.Context(), "处理一下", app.MessageSourceWeb, decision, intentGroundingProjection{}, documentworkflow.DocumentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{})
 	if p == nil || len(p.Record.Options) != 1 || p.Record.Options[0].CandidateID != answer.ID || strings.Contains(p.Text, answer.ID) {
 		t.Fatalf("invalid candidate labels/choice: %+v", p)
 	}
 	for _, source := range []app.MessageSourceKind{app.MessageSourceThirdPartyDevice, app.MessageSourceTimer} {
-		if p := r.routingClarification(t.Context(), "处理一下", source, decision, intentGroundingProjection{}, documentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{}); p != nil {
+		if p := r.routingClarification(t.Context(), "处理一下", source, decision, intentGroundingProjection{}, documentworkflow.DocumentContextResolution{}, app.RouteDecision{Status: app.RouteClarify}, DeliveryDirective{}); p != nil {
 			t.Fatalf("interactive selection escaped source boundary: %s", source)
 		}
 	}

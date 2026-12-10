@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -35,7 +36,7 @@ func TestScopedDocumentReadStartsWithStructureForShortSource(t *testing.T) {
 		t.Fatalf("short document bypassed structure: %v", names)
 	}
 	facts := result.Run.Workflow.Route.Facts
-	if result.Run.Workflow.Plan.ProfileRevision != 13 || result.Run.Workflow.Status != app.WorkflowStatusSucceeded || facts[documentReadFactPrefix+"scope_status"] != "complete" || facts[documentReadFactPrefix+"source_sha256"] == "" || facts[documentReadFactPrefix+"scope_selector"] != `{"all":true}` {
+	if result.Run.Workflow.Plan.ProfileRevision != 13 || result.Run.Workflow.Status != app.WorkflowStatusSucceeded || facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] != "complete" || facts[documentworkflow.DocumentReadFactPrefix+"source_sha256"] == "" || facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] != `{"all":true}` {
 		t.Fatalf("declared source scope missing: %#v", result.Run.Workflow)
 	}
 }
@@ -64,10 +65,10 @@ func TestScopedDocumentReadContinuesOneFrozenRange(t *testing.T) {
 		t.Fatalf("range did not continue: calls=%d status=%s", len(ranges), result.Run.Workflow.Status)
 	}
 	for i, call := range ranges {
-		if call.Arguments["source_sha256"] != result.Run.Workflow.Route.Facts[documentReadFactPrefix+"source_sha256"] {
+		if call.Arguments["source_sha256"] != result.Run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"source_sha256"] {
 			t.Fatal("continuation changed source pin")
 		}
-		if i > 0 && (call.Arguments["cursor"] == nil || len(documentReadSelector(call.Arguments)) != 0) {
+		if i > 0 && (call.Arguments["cursor"] == nil || len(documentworkflow.DocumentReadSelector(call.Arguments)) != 0) {
 			t.Fatalf("continuation did not reuse its frozen selector: %#v", call.Arguments)
 		}
 	}
@@ -100,11 +101,11 @@ func TestScopedDocumentReadTaskFactsPersistInRepository(t *testing.T) {
 	}
 	facts := run.Workflow.Route.Facts
 	for _, key := range []string{"task_mode", "scope_selector", "coverage", "source_sha256", "structure_generation", "scope_selection_call_id"} {
-		if facts[documentReadFactPrefix+key] == "" {
+		if facts[documentworkflow.DocumentReadFactPrefix+key] == "" {
 			t.Errorf("scope fact %s was not persisted", key)
 		}
 	}
-	if facts[documentReadFactPrefix+"task_mode"] != "calculation" {
+	if facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "calculation" {
 		t.Fatalf("program replaced the structured model mode: %v", facts)
 	}
 }
@@ -113,8 +114,8 @@ func TestScopedDocumentReadDoesNotCompleteFromContentSignal(t *testing.T) {
 	for _, next := range []string{"", "cursor-2"} {
 		state := scopedReadState()
 		outcome := scopedReadOutcome(false, next)
-		assessment := (documentReadProfile{}).Assess(state, outcome)
-		if assessment.Status == app.AssessmentComplete || state.Route.Facts[documentReadFactPrefix+"scope_status"] != "partial" {
+		assessment := (documentworkflow.ReadProfile{}).Assess(state, outcome)
+		if assessment.Status == app.AssessmentComplete || state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] != "partial" {
 			t.Fatalf("partial content became complete: %#v", assessment)
 		}
 		if next != "" && assessment.Status != app.AssessmentNeedsMoreEvidence {
@@ -126,15 +127,15 @@ func TestScopedDocumentReadDoesNotCompleteFromContentSignal(t *testing.T) {
 func TestScopedDocumentReadRejectsUnannouncedGenerationChange(t *testing.T) {
 	for _, rebase := range []bool{false, true} {
 		state := scopedReadState()
-		state.Route.Facts[documentReadFactPrefix+"source_sha256"] = "source"
-		state.Route.Facts[documentReadFactPrefix+"structure_generation"] = "generation-1"
+		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"source_sha256"] = "source"
+		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"structure_generation"] = "generation-1"
 		outcome := scopedReadOutcome(true, "")
 		attrs := outcome.Refs[0].Attributes
 		attrs["structure_generation"] = "generation-2"
 		if rebase {
 			attrs["generation_rebased"], attrs["previous_structure_generation"] = "true", "generation-1"
 		}
-		assessment := (documentReadProfile{}).Assess(state, outcome)
+		assessment := (documentworkflow.ReadProfile{}).Assess(state, outcome)
 		if (assessment.Status == app.AssessmentComplete) != rebase {
 			t.Fatalf("incorrect generation boundary: rebase=%v assessment=%#v", rebase, assessment)
 		}
@@ -144,10 +145,10 @@ func TestScopedDocumentReadRejectsUnannouncedGenerationChange(t *testing.T) {
 func TestScopedDocumentReadBindsContinuationFromStoredState(t *testing.T) {
 	state := scopedReadState()
 	for key, value := range map[string]string{"source_sha256": "source", "structure_generation": "generation", "next_cursor": "trusted-cursor", "task_mode": "exhaustive"} {
-		state.Route.Facts[documentReadFactPrefix+key] = value
+		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+key] = value
 	}
 	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"source_sha256": "other", "structure_generation": "other", "cursor": "forged", "node_ids": []string{"different"}})
-	if err != nil || args["cursor"] != "trusted-cursor" || args["source_sha256"] != "source" || args["structure_generation"] != "generation" || len(documentReadSelector(args)) != 0 {
+	if err != nil || args["cursor"] != "trusted-cursor" || args["source_sha256"] != "source" || args["structure_generation"] != "generation" || len(documentworkflow.DocumentReadSelector(args)) != 0 {
 		t.Fatalf("model replaced frozen continuation: %#v %v", args, err)
 	}
 }
@@ -156,7 +157,7 @@ func TestScopedDocumentHeadingExpansionIsRuntimeOwnedAndRevisionBound(t *testing
 	for _, revision := range []int{13} {
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
-		state.ActiveNodeIDs = []app.WorkflowNodeID{documentReadNodeID}
+		state.ActiveNodeIDs = []app.WorkflowNodeID{documentworkflow.DocumentReadNodeID}
 		args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []string{"heading"}, "include_descendants": false})
 		if err != nil {
 			t.Fatal(err)
@@ -181,7 +182,7 @@ func TestWholeDocumentExtentCannotShrinkToOutlinePage(t *testing.T) {
 	if err != nil || args["all"] != true || args["node_ids"] != nil || args["section"] != nil {
 		t.Fatalf("whole-source intent narrowed: %+v %v", args, err)
 	}
-	state.Route.Facts[documentReadFactPrefix+"scope_extent"] = "whole_document"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_extent"] = "whole_document"
 	if _, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "exhaustive", "scope_extent": "selected_range", "node_ids": []string{"one"}}); err == nil {
 		t.Fatal("frozen scope extent narrowed")
 	}
@@ -189,9 +190,9 @@ func TestWholeDocumentExtentCannotShrinkToOutlinePage(t *testing.T) {
 
 func TestScopedFinalProjectionPreservesLateRangeAndExposureLimitation(t *testing.T) {
 	state := scopedReadState()
-	state.Route.Facts[documentReadFactPrefix+"task_mode"] = "whole_summary"
-	state.Route.Facts[documentReadFactPrefix+"scope_selector"] = `{"all":true}`
-	state.Route.Facts[documentReadFactPrefix+"scope_status"] = "complete"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] = "whole_summary"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"all":true}`
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
 	calls := []app.ToolCall{
 		{ID: "first", Tool: "document.read_range", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusCompleted, Result: map[string]any{"content": strings.Repeat("early detail ", 1000), "read_complete": false}},
 		{ID: "last", Tool: "document.read_range", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusCompleted, Result: map[string]any{"content": "LATE_EXCEPTION_ONLY", "read_complete": true}},
@@ -206,17 +207,17 @@ func TestScopedFinalProjectionPreservesLateRangeAndExposureLimitation(t *testing
 func TestScopedDocumentReadRejectsConflictingCoverageCounts(t *testing.T) {
 	outcome := scopedReadOutcome(true, "")
 	outcome.Refs[0].Attributes["coverage_missing"] = "1"
-	assessment := (documentReadProfile{}).Assess(scopedReadState(), outcome)
+	assessment := (documentworkflow.ReadProfile{}).Assess(scopedReadState(), outcome)
 	if assessment.Status == app.AssessmentComplete {
 		t.Fatal("claimed complete coverage despite a missing required unit")
 	}
 }
 
 func TestScopedDocumentReadKeepsImageFormatOnVisualAdapter(t *testing.T) {
-	profile := documentReadProfile{}
+	profile := documentworkflow.ReadProfile{}
 	route := app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatImage}}
 	_, plan, err := profile.Resolve(route, "turn")
-	if err != nil || plan.ProfileRevision != 13 || plan.Nodes[1].InitialStage != documentReadStage || plan.Nodes[1].InitialScope.Requirements[0].Qualifiers[app.CapabilityQualifierFormat] != app.DocumentFormatImage {
+	if err != nil || plan.ProfileRevision != 13 || plan.Nodes[1].InitialStage != documentworkflow.DocumentReadStage || plan.Nodes[1].InitialScope.Requirements[0].Qualifiers[app.CapabilityQualifierFormat] != app.DocumentFormatImage {
 		t.Fatalf("image format lost its visual capability: %#v %v", plan, err)
 	}
 }
@@ -239,12 +240,12 @@ func TestScopedDocumentReadBudgetExhaustionPersistsRemainingWork(t *testing.T) {
 		t.Fatal("budget outcome was not persisted")
 	}
 	facts := stored.Workflow.Route.Facts
-	if facts[documentReadFactPrefix+"scope_status"] != "partial" || facts[documentReadFactPrefix+"next_cursor"] == "" || facts[documentReadFactPrefix+"coverage"] == "" {
+	if facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] != "partial" || facts[documentworkflow.DocumentReadFactPrefix+"next_cursor"] == "" || facts[documentworkflow.DocumentReadFactPrefix+"coverage"] == "" {
 		t.Fatalf("budget exhaustion lost remaining work: status=%s facts=%v", stored.Workflow.Status, facts)
 	}
 	// Revision 13 keeps the evidence read so far: the node finalizes as
 	// partial and the answer states what was not obtained.
-	gather := stored.Workflow.Nodes[documentReadNodeID].Gather
+	gather := stored.Workflow.Nodes[documentworkflow.DocumentReadNodeID].Gather
 	if stored.Workflow.Status != app.WorkflowStatusSucceeded || gather == nil || gather.Verdict == nil || gather.Verdict.Status != app.GatherPartial || gather.Verdict.Reason != app.GatherReasonExhausted {
 		t.Fatalf("exhausted budget did not finalize as partial: status=%s gather=%#v", stored.Workflow.Status, gather)
 	}
@@ -262,7 +263,7 @@ func TestScopedDocumentReadDoesNotTreatSearchTopKAsExhaustive(t *testing.T) {
 }
 
 func scopedReadState() *app.WorkflowState {
-	return &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowDocumentRead, ProfileRevision: 6}, Route: app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatText}}, Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{documentReadNodeID: {Stage: documentScopeStage}}}
+	return &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowDocumentRead, ProfileRevision: 6}, Route: app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatText}}, Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{documentworkflow.DocumentReadNodeID: {Stage: documentworkflow.DocumentScopeStage}}}
 }
 
 func scopedReadOutcome(complete bool, next string) app.ToolOutcome {
@@ -276,18 +277,18 @@ func scopedReadOutcome(complete bool, next string) app.ToolOutcome {
 	if complete {
 		attrs["read_complete"], attrs["coverage_covered"], attrs["coverage_missing"] = "true", "2", "0"
 	}
-	return app.ToolOutcome{ID: "outcome", ToolCallID: "call", Tool: "document.read_range", NodeID: documentReadNodeID, Status: app.ToolCallStatusCompleted, Signals: []app.OutcomeSignal{app.OutcomeSignalContentAvailable}, Refs: []app.ResourceRef{{Kind: documentRangeResourceKind, Attributes: attrs}}}
+	return app.ToolOutcome{ID: "outcome", ToolCallID: "call", Tool: "document.read_range", NodeID: documentworkflow.DocumentReadNodeID, Status: app.ToolCallStatusCompleted, Signals: []app.OutcomeSignal{app.OutcomeSignalContentAvailable}, Refs: []app.ResourceRef{{Kind: documentworkflow.DocumentRangeResourceKind, Attributes: attrs}}}
 }
 
 func TestScopedFinalProjectionKeepsFormulaAndCachedStateAtomic(t *testing.T) {
 	output := map[string]any{"source_sha256": "source", "structure_generation": "gen", "nodes": []any{map[string]any{"id": "cell", "text": "42", "values": []any{map[string]any{"formula": "SUM(A1:A3)", "cached_result": 42, "formula_result_recalculated": false}}}}, "dependencies": []any{map[string]any{"id": "header", "text": "Amount in EUR"}}}
-	full, truncated := scopedDocumentFinalEvidence(output, "42", 4096)
+	full, truncated := documentworkflow.ScopedDocumentFinalEvidence(output, "42", 4096)
 	for _, marker := range []string{"SUM(A1:A3)", `"formula_result_recalculated":false`, "Amount in EUR", "source"} {
 		if truncated || !strings.Contains(full, marker) {
 			t.Fatalf("typed context lost %q: %s", marker, full)
 		}
 	}
-	bounded, truncated := scopedDocumentFinalEvidence(output, "42", 120)
+	bounded, truncated := documentworkflow.ScopedDocumentFinalEvidence(output, "42", 120)
 	if !truncated || strings.Contains(bounded, "42") || len(bounded) > 120 {
 		t.Fatalf("partial typed value escaped: %s", bounded)
 	}
@@ -295,8 +296,8 @@ func TestScopedFinalProjectionKeepsFormulaAndCachedStateAtomic(t *testing.T) {
 
 func TestScopedFinalProjectionRetainsPlainTextRequiredUnitContext(t *testing.T) {
 	state := scopedReadState()
-	state.Route.Facts[documentReadFactPrefix+"scope_status"] = "complete"
-	state.Route.Facts[documentReadFactPrefix+"scope_selector"] = `{"node_ids":["amount"]}`
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
+	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"node_ids":["amount"]}`
 	output := map[string]any{"content": "12", "source_sha256": "source", "structure_generation": "gen", "read_complete": true,
 		"nodes":        []any{map[string]any{"id": "amount", "text": "12", "dependencies": []string{"heading"}}},
 		"dependencies": []any{map[string]any{"id": "heading", "text": "Fee amount (EUR)"}}}
@@ -316,9 +317,9 @@ func TestInitialDocumentSelectionRepairIsBoundedAndCannotChangeFrozenScope(t *te
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
 	call := app.ToolCall{ID: "bad-selection", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusFailed, Error: "node is not in this document"}
-	outcome := adaptDocumentRetrievalOutcome(call, documentReadNodeID)
+	outcome := adaptDocumentRetrievalOutcome(call, documentworkflow.DocumentReadNodeID)
 	for attempt := 0; attempt < 3; attempt++ {
-		assessment := (documentReadProfile{}).Assess(state, outcome)
+		assessment := (documentworkflow.ReadProfile{}).Assess(state, outcome)
 		want := app.AssessmentNeedsMoreEvidence
 		if attempt == 2 {
 			want = app.AssessmentBlocked
@@ -330,13 +331,13 @@ func TestInitialDocumentSelectionRepairIsBoundedAndCannotChangeFrozenScope(t *te
 	for _, key := range []string{"scope_selector", "next_cursor"} {
 		frozen := scopedReadState()
 		frozen.Plan.ProfileRevision = 7
-		frozen.Route.Facts[documentReadFactPrefix+key] = "frozen"
-		if assessment := (documentReadProfile{}).Assess(frozen, outcome); assessment.Status != app.AssessmentBlocked {
+		frozen.Route.Facts[documentworkflow.DocumentReadFactPrefix+key] = "frozen"
+		if assessment := (documentworkflow.ReadProfile{}).Assess(frozen, outcome); assessment.Status != app.AssessmentBlocked {
 			t.Fatalf("retried frozen %s: %+v", key, assessment)
 		}
 	}
 	legacy := scopedReadState()
-	if assessment := (documentReadProfile{}).Assess(legacy, outcome); assessment.Status != app.AssessmentBlocked {
+	if assessment := (documentworkflow.ReadProfile{}).Assess(legacy, outcome); assessment.Status != app.AssessmentBlocked {
 		t.Fatalf("changed revision 6 failure behavior: %+v", assessment)
 	}
 }
@@ -345,7 +346,7 @@ func TestNewDocumentPlansUseCanonicalInsteadOfLegacySectionSelectors(t *testing.
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
 	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []string{"canonical-node"}, "section": "a title is not a legacy section ID"})
-	if err != nil || len(documentReadSelector(args)) != 1 || args["section"] != nil || args["include_descendants"] != true {
+	if err != nil || len(documentworkflow.DocumentReadSelector(args)) != 1 || args["section"] != nil || args["include_descendants"] != true {
 		t.Fatalf("legacy selector conflicts with canonical selection: %#v %v", args, err)
 	}
 	definition := app.ToolDefinition{Capabilities: []app.CapabilityDescriptor{{Name: app.ToolCapabilityDocumentReadRange}}}
@@ -362,7 +363,7 @@ func TestNewDocumentPlansUseCanonicalInsteadOfLegacySectionSelectors(t *testing.
 
 func TestTaskSummaryBindsPersistedUserGoalAndKeepsLegacyContract(t *testing.T) {
 	run := app.AgentRun{MessageContext: &app.MessageRunContext{RequestContent: app.MessageContent{Parts: []app.MessagePart{{Kind: app.MessagePartText, Text: "Preserve the last checklist"}}}}}
-	if documentReadSummaryGoal(run) != "Preserve the last checklist" || documentReadSummaryGoal(app.AgentRun{}) != "" {
+	if documentworkflow.DocumentReadSummaryGoal(run) != "Preserve the last checklist" || documentworkflow.DocumentReadSummaryGoal(app.AgentRun{}) != "" {
 		t.Fatal("task summary did not use persisted user content")
 	}
 	for _, revision := range []int{6, 7} {

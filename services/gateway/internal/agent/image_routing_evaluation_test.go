@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 )
@@ -109,7 +110,7 @@ func TestImageRoutingCorpusCoverage(t *testing.T) {
 func TestImageRoutingCasesPresentTheImageToTree(t *testing.T) {
 	for _, sample := range loadImageRoutingCorpus(t).Cases {
 		resources := imageRoutingResources(sample)
-		context := newTreeRoutingPromptContext(resources, agentContextSnapshot{}, documentContextResolution{References: documentReferencesFromMessageParts(resources)})
+		context := newTreeRoutingPromptContext(resources, agentContextSnapshot{}, documentworkflow.DocumentContextResolution{References: documentworkflow.DocumentReferencesFromMessageParts(resources)})
 		if sample.Attachment == "" {
 			if context.ResourcesFull != "" {
 				t.Fatalf("%s: unexpected resources %s", sample.ID, context.ResourcesFull)

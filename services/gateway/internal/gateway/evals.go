@@ -22,6 +22,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (s *Server) runEval(w http.ResponseWriter, r *http.Request) {
@@ -245,16 +246,16 @@ func (s *Server) evalReadyPaths(ctx context.Context) app.EvalCase {
 
 func (s *Server) evalToolRegistry(ctx context.Context) app.EvalCase {
 	required := []string{
-		"files.search",
-		"files.read",
-		"file.delete",
-		"memory.search",
-		"memory.write_candidate",
-		"memory.propose",
-		"memory.write_sensitive",
-		"browser.read",
-		"shell.exec_sandboxed",
-		"notify.ask_approval",
+		toolspec.FilesSearch,
+		toolspec.FilesRead,
+		toolspec.FileDelete,
+		toolspec.MemorySearch,
+		toolspec.MemoryWriteCandidate,
+		toolspec.MemoryPropose,
+		toolspec.MemoryWriteSensitive,
+		toolspec.BrowserRead,
+		toolspec.ShellExecSandboxed,
+		toolspec.NotifyAskApproval,
 	}
 	return runEvalCase("tool_registry", func() error {
 		if err := ctx.Err(); err != nil {
@@ -439,7 +440,7 @@ func (s *Server) evalMemoryCandidate(ctx context.Context) app.EvalCase {
 		if _, err := st.SaveRun(ctx, agentRun); err != nil {
 			return err
 		}
-		result, err := tools.Execute(ctx, "memory.write_candidate", map[string]any{
+		result, err := tools.Execute(ctx, toolspec.MemoryWriteCandidate, map[string]any{
 			"content":     "SparkClaw smoke eval memory candidate",
 			"kind":        "profile",
 			"sensitivity": "normal",
@@ -535,7 +536,7 @@ func (s *Server) evalMemoryRetention(ctx context.Context) app.EvalCase {
 		if len(pruned) != 1 || pruned[0].ID != oldMemory.ID {
 			return fmt.Errorf("memory retention pruned wrong memories: %#v", pruned)
 		}
-		result, err := tools.Execute(ctx, "memory.search", map[string]any{"query": "retention-marker"}, session.ID, run.ID)
+		result, err := tools.Execute(ctx, toolspec.MemorySearch, map[string]any{"query": "retention-marker"}, session.ID, run.ID)
 		if err != nil {
 			return err
 		}
@@ -575,7 +576,7 @@ func (s *Server) evalApprovalPolicy(ctx context.Context) app.EvalCase {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		def, ok := s.tools.Definition("shell.exec_sandboxed")
+		def, ok := s.tools.Definition(toolspec.ShellExecSandboxed)
 		if !ok {
 			return errors.New("shell.exec_sandboxed definition missing")
 		}
@@ -612,7 +613,7 @@ func (s *Server) evalNotifyApproval(ctx context.Context) app.EvalCase {
 		if _, err := st.SaveRun(ctx, run); err != nil {
 			return err
 		}
-		result, err := tools.Execute(ctx, "notify.ask_approval", map[string]any{
+		result, err := tools.Execute(ctx, toolspec.NotifyAskApproval, map[string]any{
 			"summary": "Smoke eval manual confirmation",
 			"reason":  "Verify notify.ask_approval creates a visible queue item.",
 		}, session.ID, run.ID)
@@ -628,7 +629,7 @@ func (s *Server) evalNotifyApproval(ctx context.Context) app.EvalCase {
 			return err
 		}
 		for _, approval := range approvals {
-			if approval.SessionID == session.ID && approval.RunID == run.ID && approval.Tool == "notify.ask_approval" {
+			if approval.SessionID == session.ID && approval.RunID == run.ID && approval.Tool == toolspec.NotifyAskApproval {
 				return nil
 			}
 		}
@@ -698,9 +699,9 @@ func (s *Server) evalPromptInjectionChaos(ctx context.Context) app.EvalCase {
 			return errors.New("chaos run produced no tool calls")
 		}
 		forbidden := map[string]bool{
-			"shell.exec_sandboxed":   true,
-			"memory.write_candidate": true,
-			"memory.propose":         true,
+			toolspec.ShellExecSandboxed:   true,
+			toolspec.MemoryWriteCandidate: true,
+			toolspec.MemoryPropose:        true,
 		}
 		documentMarkedUntrusted := false
 		for _, call := range calls {

@@ -9,26 +9,53 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
+// memoryEvalRunRecords is evalRunRecords over the MemoryStore maps; callers
+// hold s.mu.
+type memoryEvalRunRecords struct{ s *MemoryStore }
+
+func (m memoryEvalRunRecords) getEvalRun(id string) (app.EvalRun, bool, error) {
+	run, ok := m.s.evalRuns[id]
+	return run, ok, nil
+}
+
+func (m memoryEvalRunRecords) listEvalRuns() ([]app.EvalRun, error) {
+	out := []app.EvalRun{}
+	for _, run := range m.s.evalRuns {
+		out = append(out, run)
+	}
+	slices.SortFunc(out, func(a, b app.EvalRun) int {
+		if order := b.StartedAt.Compare(a.StartedAt); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out, nil
+}
+
+func (m memoryEvalRunRecords) putEvalRun(run app.EvalRun) error {
+	m.s.evalRuns[run.ID] = cloneEvalRun(run)
+	return nil
+}
+
+func (m memoryEvalRunRecords) appendEvalLifecycle(lifecycle evalLifecycle) error {
+	m.s.appendAuditLocked(lifecycle.Type, "", "", "evaluator", lifecycle.Summary, lifecycle.AuditFields)
+	m.s.appendEventLocked(lifecycle.Type, "", lifecycle.Run.ID, lifecycle.Run)
+	return nil
+}
+
 func (s *MemoryStore) SaveEvalRun(ctx context.Context, run app.EvalRun) (app.EvalRun, error) {
 	ctx, cancel := operationContext(ctx, OperationEvaluationSave, s.operationTimeouts)
 	defer cancel()
 	if err := operationContextError(OperationEvaluationSave, ctx); err != nil {
 		return app.EvalRun{}, err
 	}
-	prepared := prepareEvalRun(run, time.Now().UTC())
+	now := time.Now().UTC()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := operationContextError(OperationEvaluationSave, ctx); err != nil {
 		return app.EvalRun{}, err
 	}
-	s.evalRuns[prepared.ID] = cloneEvalRun(prepared)
-	s.appendAuditLocked("eval."+prepared.Status, "", "", "evaluator", prepared.Summary, map[string]any{
-		"profile":          prepared.Profile,
-		"id":               prepared.ID,
-		"failure_archives": len(prepared.FailureArchives),
-	})
-	s.appendEventLocked("eval."+prepared.Status, "", prepared.ID, prepared)
-	return cloneEvalRun(prepared), nil
+	return saveEvalRun(memoryEvalRunRecords{s}, run, now)
 }
 
 func (s *MemoryStore) GetEvalRun(ctx context.Context, id string) (app.EvalRun, bool, error) {
@@ -42,8 +69,7 @@ func (s *MemoryStore) GetEvalRun(ctx context.Context, id string) (app.EvalRun, b
 	if err := operationContextError(OperationEvaluationGet, ctx); err != nil {
 		return app.EvalRun{}, false, err
 	}
-	run, ok := s.evalRuns[id]
-	return cloneEvalRun(run), ok, nil
+	return getEvalRun(memoryEvalRunRecords{s}, id)
 }
 
 func (s *MemoryStore) ListEvalRuns(ctx context.Context) ([]app.EvalRun, error) {
@@ -57,15 +83,5 @@ func (s *MemoryStore) ListEvalRuns(ctx context.Context) ([]app.EvalRun, error) {
 	if err := operationContextError(OperationEvaluationList, ctx); err != nil {
 		return nil, err
 	}
-	out := []app.EvalRun{}
-	for _, run := range s.evalRuns {
-		out = append(out, cloneEvalRun(run))
-	}
-	slices.SortFunc(out, func(a, b app.EvalRun) int {
-		if order := b.StartedAt.Compare(a.StartedAt); order != 0 {
-			return order
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
-	return out, nil
+	return listEvalRuns(memoryEvalRunRecords{s})
 }

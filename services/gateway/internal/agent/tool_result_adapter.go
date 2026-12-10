@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -1633,14 +1634,7 @@ func stringListValue(value any) []string {
 	}
 }
 
-func firstNonEmptyString(values ...any) string {
-	for _, value := range values {
-		if text := strings.TrimSpace(stringValue(value)); text != "" && text != "<nil>" {
-			return text
-		}
-	}
-	return ""
-}
+var firstNonEmptyString = workflowprofile.FirstNonEmptyString
 
 func truncateToolEvidence(values []toolEvidence, budget int) []toolEvidence {
 	if budget <= 0 || len(values) == 0 {

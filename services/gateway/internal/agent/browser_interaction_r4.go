@@ -71,7 +71,7 @@ func (p browserInteractionProfile) ResolveWithCapacity(route app.RouteDecision, 
 // browserInteractionActionCap derives the action cap from the compaction
 // threshold and the declared observation size of one action.
 func browserInteractionActionCap(capacity workflowCapacity) int {
-	return capacity.fixedResultCap(app.BrowserInteractionActionBytes, app.BrowserInteractionActionCeiling)
+	return capacity.FixedResultCap(app.BrowserInteractionActionBytes, app.BrowserInteractionActionCeiling)
 }
 
 // browserInteractionR4Budget is the tool-call and stage budget of one run:

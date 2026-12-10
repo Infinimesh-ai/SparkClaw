@@ -3,6 +3,7 @@ package workflowprofile
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -152,4 +153,53 @@ func AnyMap(v any) (map[string]any, bool) {
 		}
 		return out, true
 	}
+}
+
+func IntLikeValue(v any) int {
+	switch value := v.(type) {
+	case int:
+		return value
+	case int8:
+		return int(value)
+	case int16:
+		return int(value)
+	case int32:
+		return int(value)
+	case int64:
+		return int(value)
+	case uint:
+		return int(value)
+	case uint8:
+		return int(value)
+	case uint16:
+		return int(value)
+	case uint32:
+		return int(value)
+	case uint64:
+		return int(value)
+	case float32:
+		return int(value)
+	case float64:
+		return int(value)
+	default:
+		return 0
+	}
+}
+
+func FirstNonEmptyString(values ...any) string {
+	for _, value := range values {
+		if text := strings.TrimSpace(StringValue(value)); text != "" && text != "<nil>" {
+			return text
+		}
+	}
+	return ""
+}
+
+func AppendUniqueString(values []string, additions ...string) []string {
+	for _, addition := range additions {
+		if addition != "" && !slices.Contains(values, addition) {
+			values = append(values, addition)
+		}
+	}
+	return values
 }

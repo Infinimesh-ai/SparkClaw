@@ -60,36 +60,7 @@ func firstPresent(values map[string]any, keys ...string) any {
 	return nil
 }
 
-func intLikeValue(v any) int {
-	switch value := v.(type) {
-	case int:
-		return value
-	case int8:
-		return int(value)
-	case int16:
-		return int(value)
-	case int32:
-		return int(value)
-	case int64:
-		return int(value)
-	case uint:
-		return int(value)
-	case uint8:
-		return int(value)
-	case uint16:
-		return int(value)
-	case uint32:
-		return int(value)
-	case uint64:
-		return int(value)
-	case float32:
-		return int(value)
-	case float64:
-		return int(value)
-	default:
-		return 0
-	}
-}
+var intLikeValue = workflowprofile.IntLikeValue
 
 func boolLikeValue(v any) bool {
 	switch value := v.(type) {

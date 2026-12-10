@@ -1142,14 +1142,7 @@ func anyOutcomeSignal(wants, values []app.OutcomeSignal) bool {
 
 var workflowPlanNode = workflowprofile.PlanNode
 
-func appendUniqueString(values []string, additions ...string) []string {
-	for _, addition := range additions {
-		if addition != "" && !containsString(values, addition) {
-			values = append(values, addition)
-		}
-	}
-	return values
-}
+var appendUniqueString = workflowprofile.AppendUniqueString
 
 func appendUniqueResourceRefs(values []app.ResourceRef, additions ...app.ResourceRef) []app.ResourceRef {
 	seen := map[string]bool{}

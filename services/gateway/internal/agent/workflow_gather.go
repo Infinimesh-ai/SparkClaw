@@ -306,9 +306,9 @@ func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowCapacity)
 		caps := make(map[string]int, len(node.Gather.Capabilities))
 		nodeCalls := 0
 		for _, capability := range node.Gather.Capabilities {
-			value := capacity.envelopeCap(ceiling)
+			value := capacity.EnvelopeCap(ceiling)
 			if bytes := node.Gather.ActionBytes[capability]; bytes > 0 {
-				value = capacity.fixedResultCap(bytes, ceiling)
+				value = capacity.FixedResultCap(bytes, ceiling)
 			}
 			caps[capability] = value
 			nodeCalls += value

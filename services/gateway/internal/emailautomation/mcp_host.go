@@ -389,6 +389,47 @@ func (h *MailScriptHost) ReloadTarget(ctx context.Context, target mailScriptTarg
 	return h.reloadTab(ctx, target.Provider, target.TabID, target.Origin)
 }
 
+// replacedTabWait bounds how long a replacement tab may take to load its
+// provider page and register the handlers.
+var replacedTabWait = 45 * time.Second
+
+// ReplaceTarget closes the tab of a resolved target whose document no longer
+// answers and returns the target of the new tab the extension opens on the
+// provider's managed URL. A reload keeps a hung renderer, a new tab does not.
+// An extension without tab_replace (or one that refuses it) gets the reload.
+func (h *MailScriptHost) ReplaceTarget(ctx context.Context, target mailScriptTarget) (mailScriptTarget, error) {
+	var replaced struct {
+		TabID int64  `json:"tabId"`
+		URL   string `json:"url"`
+	}
+	if _, err := h.tool(ctx, "tab_replace", map[string]any{"tabId": target.TabID}, &replaced); err != nil || replaced.TabID <= 0 {
+		if ctx.Err() != nil {
+			return mailScriptTarget{}, ctx.Err()
+		}
+		return h.ReloadTarget(ctx, target)
+	}
+	deadline := time.Now().Add(replacedTabWait)
+	for time.Now().Before(deadline) {
+		timer := time.NewTimer(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return mailScriptTarget{}, ctx.Err()
+		case <-timer.C:
+		}
+		// The new document is granted once its injector asks; until then the
+		// tab is refused.
+		var listed handlerListing
+		if _, err := h.tool(ctx, "script_handlers", map[string]any{"tabId": replaced.TabID}, &listed); err != nil {
+			continue
+		}
+		if next, ok := h.completeScript(listed.Scripts, target.Provider, replaced.TabID, target.Origin); ok {
+			return next, nil
+		}
+	}
+	return mailScriptTarget{}, errMailTabUnavailable
+}
+
 type handlerScript struct {
 	ScriptID int64 `json:"scriptId"`
 	FrameID  int64 `json:"frameId"`

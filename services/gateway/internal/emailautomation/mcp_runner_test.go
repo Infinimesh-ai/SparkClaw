@@ -43,6 +43,9 @@ type fakeExtension struct {
 	// unregistered hides the handlers until a tab_reload.
 	unregistered bool
 	reloads      int
+	// replaces counts tab_replace calls; refuse["tab_replace"] models an
+	// extension without the tool.
+	replaces int
 	// stale makes the page fail as a long-lived document does until a tab_reload.
 	stale     bool
 	noStorage bool
@@ -136,6 +139,11 @@ func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 		f.unregistered = false
 		f.stale = false
 		return map[string]any{"tabId": 7, "url": f.origin(), "loadId": fmt.Sprintf("load-%d", f.reloads)}, false
+	case "tab_replace":
+		f.replaces++
+		f.unregistered = false
+		f.stale = false
+		return map[string]any{"tabId": 7, "url": f.origin() + "/"}, false
 	case "tab_scripts":
 		return map[string]any{"url": f.origin(), "loadId": fmt.Sprintf("load-%d", f.reloads), "scripts": []any{}}, false
 	case "script_handlers":
@@ -756,5 +764,74 @@ func TestAttachmentServerOpensStagedPathsUnderTheWorkspaceRoot(t *testing.T) {
 	}
 	if _, _, err := server.Grant("email_send_v", "", []app.EmailSendAttachment{{Name: "a.txt", SizeBytes: 3, SHA256: "sha256:x", StagedPath: staged}}, time.Minute); err == nil {
 		t.Fatal("grant without a root accepted a relative path")
+	}
+}
+
+// A document whose main thread never yields answers no call at all and keeps
+// its renderer on a reload: the second consecutive deadline replaces the tab
+// once and retries on the new document.
+func TestMCPRunnerReplacesAHungDocumentAfterConsecutiveDeadlines(t *testing.T) {
+	fake, runner, _, _ := newTestMCPRunner(t, app.EmailProviderGmail)
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	provider.Probe.Timeout = 50 * time.Millisecond
+	healedAfter := 0
+	// handle runs under fake.mu; only a new tab heals the page.
+	fake.handle = func(handler string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+		if fake.replaces <= healedAfter {
+			return nil
+		}
+		return defaultMailResult(handler, params)
+	}
+	counts := func() (int, int) { fake.mu.Lock(); defer fake.mu.Unlock(); return fake.replaces, fake.reloads }
+	if _, err := runner.Probe(t.Context(), provider, "probe:hung1", 0); ErrorCode(err) != app.ToolErrorEmailScriptTimeout {
+		t.Fatalf("first deadline err=%v", err)
+	}
+	if replaces, reloads := counts(); replaces != 0 || reloads != 0 {
+		t.Fatalf("first deadline replaced=%d reloaded=%d", replaces, reloads)
+	}
+	if _, err := runner.Probe(t.Context(), provider, "probe:hung2", 0); err != nil || fake.count("probe") != 3 {
+		t.Fatalf("second deadline err=%v calls=%d", err, fake.count("probe"))
+	}
+	if replaces, reloads := counts(); replaces != 1 || reloads != 0 {
+		t.Fatalf("second deadline replaced=%d reloaded=%d", replaces, reloads)
+	}
+	// A success resets the streak: one later deadline is ordinary slowness.
+	fake.mu.Lock()
+	healedAfter = fake.replaces
+	fake.mu.Unlock()
+	runner.reloadedAt = map[string]time.Time{}
+	if _, err := runner.Probe(t.Context(), provider, "probe:hung3", 0); ErrorCode(err) != app.ToolErrorEmailScriptTimeout {
+		t.Fatalf("deadline after success err=%v", err)
+	}
+	// Within the interval a still-hung page is not replaced again.
+	runner.reloadedAt = map[string]time.Time{provider.ID: time.Now()}
+	if _, err := runner.Probe(t.Context(), provider, "probe:hung4", 0); ErrorCode(err) != app.ToolErrorEmailScriptTimeout {
+		t.Fatalf("deadline within the interval err=%v", err)
+	}
+	if replaces, reloads := counts(); replaces != 1 || reloads != 0 {
+		t.Fatalf("later deadlines replaced=%d reloaded=%d", replaces, reloads)
+	}
+}
+
+// An extension without tab_replace still gets the reload.
+func TestMCPRunnerReloadsAHungDocumentWithoutTabReplace(t *testing.T) {
+	fake, runner, _, _ := newTestMCPRunner(t, app.EmailProviderGmail)
+	provider, _ := DefaultRegistry().Get(app.EmailProviderGmail)
+	provider.Probe.Timeout = 50 * time.Millisecond
+	fake.refuse["tab_replace"] = true
+	fake.handle = func(handler string, params map[string]any, _ func(int, []byte) pageOriginal) any {
+		if fake.reloads == 0 {
+			return nil
+		}
+		return defaultMailResult(handler, params)
+	}
+	_, _ = runner.Probe(t.Context(), provider, "probe:old1", 0)
+	if _, err := runner.Probe(t.Context(), provider, "probe:old2", 0); err != nil {
+		t.Fatalf("fallback reload err=%v", err)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.reloads != 1 || fake.replaces != 0 {
+		t.Fatalf("fallback reloaded=%d replaced=%d", fake.reloads, fake.replaces)
 	}
 }

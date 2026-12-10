@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +37,9 @@ type MCPRunner struct {
 
 	reloadMu   sync.Mutex
 	reloadedAt map[string]time.Time
+	// deadlineStreak counts each provider's consecutive read calls that ran
+	// past their deadline without any result.
+	deadlineStreak map[string]int
 }
 
 // mailBrowser supplies the browser credential generation that login
@@ -61,7 +65,7 @@ func NewMCPRunner(options MCPRunnerOptions) *MCPRunner {
 	}
 	return &MCPRunner{host: options.Host, browser: options.Browser, workspaceRoot: strings.TrimSpace(options.WorkspaceRoot),
 		ledger: NewSendLedger(options.Ledger), attachments: attachments, now: func() time.Time { return time.Now().UTC() },
-		pageLocks: map[string]chan struct{}{}, reloadedAt: map[string]time.Time{}}
+		pageLocks: map[string]chan struct{}{}, reloadedAt: map[string]time.Time{}, deadlineStreak: map[string]int{}}
 }
 
 // Close releases the attachment listener.
@@ -232,14 +236,65 @@ func (r *MCPRunner) reloadStaleDocument(ctx context.Context, provider string, ta
 	return err == nil
 }
 
+// hungDocumentStreak is how many consecutive read calls of one provider must
+// run past their deadline before its document counts as hung. A page whose
+// main thread never yields (seen on a QQ Mail tab: one renderer at 100 % CPU
+// for a day) answers no call at all, so no stale code ever reaches the
+// reload above, and a reload keeps its renderer: the tab is replaced. A single
+// late call alone is still ordinary slowness.
+const hungDocumentStreak = 2
+
+// noteDeadline records whether a provider's read call ran past its deadline
+// and reports whether the provider's document now counts as hung.
+func (r *MCPRunner) noteDeadline(provider string, missed bool) bool {
+	r.reloadMu.Lock()
+	defer r.reloadMu.Unlock()
+	if !missed {
+		delete(r.deadlineStreak, provider)
+		return false
+	}
+	r.deadlineStreak[provider]++
+	return r.deadlineStreak[provider] >= hungDocumentStreak
+}
+
+// replaceHungDocument replaces the provider tab of target under its page lock,
+// within the same per-provider bound as reloadStaleDocument.
+func (r *MCPRunner) replaceHungDocument(ctx context.Context, provider string, target mailScriptTarget) bool {
+	r.reloadMu.Lock()
+	if last, ok := r.reloadedAt[provider]; ok && time.Since(last) < staleReloadInterval {
+		r.reloadMu.Unlock()
+		return false
+	}
+	r.reloadedAt[provider] = time.Now()
+	r.reloadMu.Unlock()
+	release, err := r.lockPage(ctx, provider)
+	if err != nil {
+		return false
+	}
+	defer release()
+	_, err = r.host.ReplaceTarget(ctx, target)
+	return err == nil
+}
+
 // read runs a read-side handler and maps every failure.
-func (r *MCPRunner) read(ctx context.Context, provider Provider, script Script, operation, callID string, params map[string]any) (json.RawMessage, *mailScriptTarget, error) {
-	ctx, cancel := scriptContext(ctx, script)
+func (r *MCPRunner) read(parent context.Context, provider Provider, script Script, operation, callID string, params map[string]any) (json.RawMessage, *mailScriptTarget, error) {
+	ctx, cancel := scriptContext(parent, script)
 	defer cancel()
 	result, target, err := r.invoke(ctx, provider, script, operation, callID, params)
 	if err == nil && target != nil && reloadableOperations[operation] && isErrorResult(result) && staleDocumentCodes[scriptErrorCode(result)] &&
 		r.reloadStaleDocument(ctx, provider.ID, *target) {
 		result, target, err = r.invoke(ctx, provider, script, operation, callID+"_r", params)
+	}
+	// The deadline used up this call's budget: the reload and the retry get
+	// a budget of their own.
+	if missed := errors.Is(err, errMailCallDeadline); r.noteDeadline(provider.ID, missed) && target != nil && reloadableOperations[operation] {
+		retryCtx, retryCancel := scriptContext(parent, script)
+		defer retryCancel()
+		if r.replaceHungDocument(retryCtx, provider.ID, *target) {
+			slog.Warn("email provider tab replaced after consecutive call deadlines", "provider", provider.ID, "operation", operation, "streak", hungDocumentStreak)
+			result, target, err = r.invoke(retryCtx, provider, script, operation, callID+"_h", params)
+			r.noteDeadline(provider.ID, errors.Is(err, errMailCallDeadline))
+		}
 	}
 	switch {
 	case errors.Is(err, errScriptRevision):

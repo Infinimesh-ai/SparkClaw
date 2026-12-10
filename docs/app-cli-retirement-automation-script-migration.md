@@ -381,6 +381,11 @@ Fixes found during the live runs:
   and the browser launcher disables background timer throttling and renderer backgrounding.
 - A long-lived provider document goes stale; Gateway reloads it and retries once per provider
   every 10 minutes.
+- A provider document can also hang: its main thread never yields, so no call returns and a
+  reload keeps the renderer (QQ, 2026-12-09: one renderer at 100 % CPU for 22 hours). After two
+  consecutive read calls of one provider pass their deadline, Gateway asks the extension's
+  `tab_replace` to open the provider's managed URL in a new tab and close the hung one, then retries
+  once, within the same 10-minute bound. An extension without `tab_replace` gets the reload.
 - QQ reply opens the target row first, expands the collapsed recipient field, creates the
   recipient chip on blur, and keeps QQ's own `回复：` subject.
 - Outlook boots from its service-worker cache without `startupdata.ashx` and now uses an Rspack

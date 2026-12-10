@@ -128,7 +128,7 @@ func (m *Manager) Refresh(ctx context.Context) (snapshot Snapshot, err error) {
 func (m *Manager) refreshLocked(ctx context.Context) (Snapshot, error) {
 	discovery, registrations, err := m.mcp.Sync(ctx, m.name)
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, typedContractError(err)
 	}
 	return publishedSnapshot(discovery, registrations), nil
 }
@@ -148,7 +148,7 @@ func (m *Manager) CheckCredentials(ctx context.Context, credentials Credentials)
 	}
 	registrations, err := m.mcp.Accept(m.name, discovery)
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, typedContractError(err)
 	}
 	return publishedSnapshot(discovery, registrations), nil
 }
@@ -259,10 +259,6 @@ func (m *Manager) discover(ctx context.Context, runtime resolvedRuntime) (mcpint
 	if strings.TrimSpace(listed.NextCursor) != "" {
 		return mcpintegration.Discovery{}, contractError(errors.New("LocalMind task MCP returned a paginated tool contract"))
 	}
-	if err := validateTaskToolContract(listed.Tools); err != nil {
-		return mcpintegration.Discovery{}, contractError(err)
-	}
-
 	snapshot := Snapshot{
 		ServerInfo: initialized.ServerInfo, ProtocolVersion: initialized.ProtocolVersion,
 		EndpointID: runtime.endpointID, Revision: taskContractRevision(runtime.endpointID, initialized, listed.Tools),
@@ -381,6 +377,15 @@ func invalidCredentialsError(message string) error {
 
 func contractError(err error) error {
 	return fmt.Errorf("%w: %v", ErrContractInvalid, err)
+}
+
+// typedContractError gives a tool contract refusal from the shared MCP
+// manager LocalMind's ErrContractInvalid identity, keeping the diagnostic.
+func typedContractError(err error) error {
+	if errors.Is(err, mcpintegration.ErrContractMismatch) && !errors.Is(err, ErrContractInvalid) {
+		return fmt.Errorf("%w: %w", ErrContractInvalid, err)
+	}
+	return err
 }
 
 func cloneSnapshot(snapshot Snapshot) Snapshot {

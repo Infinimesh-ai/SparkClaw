@@ -268,12 +268,19 @@ func TestRefreshRejectsAnythingOutsideExactTaskContract(t *testing.T) {
 	}{
 		{name: "old server", mutate: func(fake *fakeLocalMind) { fake.serverName = "localmind-workspace" }, want: "server name mismatch"},
 		{name: "resources", mutate: func(fake *fakeLocalMind) { fake.capabilities["resources"] = map[string]any{} }, want: "must not advertise Resources"},
-		{name: "extra tool", mutate: func(fake *fakeLocalMind) {
-			fake.tools = append(fake.tools, mcpclient.Tool{Name: "discover_localmind_capabilities", InputSchema: objectSchema(nil, nil), OutputSchema: taskOutputSchema(), Annotations: contractAnnotations(true, false, true, false)})
-		}, want: "exactly 3 tools"},
+		{name: "missing tool", mutate: func(fake *fakeLocalMind) {
+			fake.tools = fake.tools[:2]
+		}, want: `tool "control_localmind_task": is required by the contract but was not listed`},
+		{name: "duplicate tool", mutate: func(fake *fakeLocalMind) {
+			fake.tools = append(fake.tools, fake.tools[1])
+		}, want: `tool "get_localmind_task": is listed 2 times`},
 		{name: "schema drift", mutate: func(fake *fakeLocalMind) {
 			fake.tools[0].InputSchema["additionalProperties"] = true
-		}, want: "does not match"},
+		}, want: `tool "delegate_to_localmind": inputSchema does not match the contract`},
+		{name: "output and annotation drift", mutate: func(fake *fakeLocalMind) {
+			fake.tools[1].OutputSchema = objectSchema(nil, nil)
+			fake.tools[2].Annotations = contractAnnotations(false, false, true, false)
+		}, want: `tool "get_localmind_task": outputSchema does not match the contract; tool "control_localmind_task": annotations do not match the contract`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newFakeLocalMind(t)
@@ -287,7 +294,64 @@ func TestRefreshRejectsAnythingOutsideExactTaskContract(t *testing.T) {
 					t.Fatalf("failed contract validation registered %q", name)
 				}
 			}
+			if _, err := manager.CheckCredentials(t.Context(), Credentials{
+				Endpoint: fake.server.URL + "/api/workspaces/ws-1/mcp", BearerToken: "token-1",
+			}); err == nil || !errors.Is(err, ErrContractInvalid) || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("credential check accepted an invalid LocalMind contract: %v", err)
+			}
 		})
+	}
+}
+
+func TestContractRefusalReportsEveryViolationInStatus(t *testing.T) {
+	fake := newFakeLocalMind(t)
+	fake.tools = fake.tools[1:]
+	fake.tools[0].InputSchema["additionalProperties"] = true
+	manager, _ := newTestManager(t, fake.server.URL)
+	if _, err := manager.Refresh(t.Context()); !errors.Is(err, mcpintegration.ErrContractMismatch) {
+		t.Fatalf("contract refusal lost its MCP manager identity: %v", err)
+	}
+	status, ok := manager.mcp.Status(config.LocalMindMCPServerKey)
+	if !ok || status.State != "contract_invalid" || status.ErrorCode != "contract_mismatch" {
+		t.Fatalf("contract refusal status: %#v", status)
+	}
+	rules := []string{}
+	for _, violation := range status.ContractViolations {
+		rules = append(rules, violation.Tool+":"+violation.Rule)
+	}
+	want := []string{
+		getTaskRemoteName + ":" + mcpintegration.ViolationInputSchema,
+		delegateRemoteName + ":" + mcpintegration.ViolationMissingTool,
+	}
+	if !slices.Equal(rules, want) {
+		t.Fatalf("contract diagnostics=%v want %v", rules, want)
+	}
+}
+
+func TestUnknownLocalMindToolIsDisabledWithoutRefusingTheContract(t *testing.T) {
+	fake := newFakeLocalMind(t)
+	fake.tools = append(fake.tools, mcpclient.Tool{
+		Name: "discover_localmind_capabilities", InputSchema: objectSchema(nil, nil),
+		OutputSchema: taskOutputSchema(), Annotations: contractAnnotations(true, false, true, false),
+	})
+	manager, hub := newTestManager(t, fake.server.URL)
+	snapshot, err := manager.Refresh(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(snapshot.RegisteredToolNames, []string{delegateReadLocalName, delegateWriteLocalName, getTaskLocalName, cancelLocalName}) {
+		t.Fatalf("registered tools changed: %v", snapshot.RegisteredToolNames)
+	}
+	for _, definition := range hub.Definitions() {
+		if origin, ok := hub.DynamicToolOrigin(definition.Name); ok && origin.Source == DynamicSource && origin.RemoteName == "discover_localmind_capabilities" {
+			t.Fatalf("unknown LocalMind tool was registered as %q", definition.Name)
+		}
+	}
+	status, _ := manager.mcp.Status(config.LocalMindMCPServerKey)
+	if status.State != "connected" || len(status.ContractViolations) != 1 ||
+		status.ContractViolations[0].Tool != "discover_localmind_capabilities" ||
+		status.ContractViolations[0].Rule != mcpintegration.ViolationUnknownTool || !status.ContractViolations[0].Disabled {
+		t.Fatalf("unknown tool diagnostic: %#v", status)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 
 const defaultRefreshInterval = 5 * time.Minute
 
+var _ mcpintegration.ContractProfile = taskProfile{}
+
 // taskProfile is LocalMind's profile in the shared MCP manager: credentials
 // from integration settings or the operator environment, the fixed task tool
 // contract, and the four local task tools built from it.
@@ -50,6 +52,10 @@ func (p taskProfile) Discover(ctx context.Context) (mcpintegration.Discovery, er
 	}
 	return p.m.discover(ctx, runtime)
 }
+
+// Contract makes the shared manager validate the task tool contract before
+// Registrations runs.
+func (p taskProfile) Contract() mcpintegration.Contract { return taskToolContract() }
 
 func (p taskProfile) Registrations(discovery mcpintegration.Discovery) ([]toolhub.DynamicToolRegistration, error) {
 	snapshot, ok := discovery.State.(Snapshot)

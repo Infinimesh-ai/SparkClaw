@@ -32,6 +32,10 @@ type Status struct {
 	ToolCount        int       `json:"tool_count"`
 	LastAttemptAt    time.Time `json:"last_attempt_at,omitempty"`
 	LastConnectedAt  time.Time `json:"last_connected_at,omitempty"`
+	// ContractViolations lists the last contract check's diagnostics for
+	// profiles with a tool contract: tools it disabled or, when the server
+	// was refused, every mismatch.
+	ContractViolations []ContractViolation `json:"contract_violations,omitempty"`
 }
 
 // Manager runs one discovery loop per configured MCP server and publishes
@@ -161,7 +165,9 @@ func (m *Manager) Sync(ctx context.Context, name string) (Discovery, []toolhub.D
 }
 
 // Accept turns a discovery into registrations without publishing them. It is
-// the same acceptance step a refresh applies before publication.
+// the same acceptance step a refresh applies before publication: the
+// profile's tool contract is validated first, and a refused server returns
+// a *ContractError.
 func (m *Manager) Accept(name string, discovery Discovery) ([]toolhub.DynamicToolRegistration, error) {
 	m.mu.RLock()
 	runtime, ok := m.server[name]
@@ -169,7 +175,44 @@ func (m *Manager) Accept(name string, discovery Discovery) ([]toolhub.DynamicToo
 	if !ok {
 		return nil, fmt.Errorf("MCP server %q is not configured", name)
 	}
-	return runtime.profile.Registrations(discovery)
+	_, registrations, _, err := accept(name, runtime.profile, discovery)
+	return registrations, err
+}
+
+// Status reports one server, listed or not.
+func (m *Manager) Status(name string) (Status, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	runtime, ok := m.server[name]
+	if !ok {
+		return Status{}, false
+	}
+	return runtime.status, true
+}
+
+func accept(name string, profile Profile, discovery Discovery) (Discovery, []toolhub.DynamicToolRegistration, []ContractViolation, error) {
+	var violations []ContractViolation
+	if contracted, ok := profile.(ContractProfile); ok {
+		report := ValidateContract(contracted.Contract(), discovery.Tools)
+		violations = report.Violations
+		if report.Refused() {
+			return discovery, nil, violations, &ContractError{Server: name, Violations: violations}
+		}
+		discovery.Tools = report.Accepted
+	}
+	registrations, err := profile.Registrations(discovery)
+	return discovery, registrations, violations, err
+}
+
+func logContractViolations(name string, previous, current []ContractViolation, refused bool) {
+	if len(current) == 0 || slices.Equal(previous, current) {
+		return
+	}
+	details := make([]string, 0, len(current))
+	for _, violation := range current {
+		details = append(details, violation.String())
+	}
+	slog.Warn("MCP tools do not match the profile contract", "server", name, "refused", refused, "violations", details)
 }
 
 // Clear removes one server's published tools, waiting behind a running
@@ -254,10 +297,23 @@ func (m *Manager) refresh(ctx context.Context, name string, wait bool) (Status, 
 		} else {
 			status.State, status.ErrorCode = "error", "discovery_failed"
 		}
-	} else if registrations, err = m.Accept(name, discovery); err != nil {
-		status.State, status.ErrorCode = "error", "registration_rejected"
-	} else if err = m.tools.ReplaceDynamicTools(profile.Source(), registrations); err != nil {
-		status.State, status.ErrorCode = "error", "tool_registration_failed"
+	} else {
+		var violations []ContractViolation
+		discovery, registrations, violations, err = accept(name, profile, discovery)
+		status.ContractViolations = violations
+		var contractErr *ContractError
+		refused := errors.As(err, &contractErr)
+		logContractViolations(name, previous.ContractViolations, violations, refused)
+		switch {
+		case refused:
+			status.State, status.ErrorCode, status.ActionRequired = "contract_invalid", "contract_mismatch", "verify_mcp_server_version"
+		case err != nil:
+			status.State, status.ErrorCode = "error", "registration_rejected"
+		default:
+			if err = m.tools.ReplaceDynamicTools(profile.Source(), registrations); err != nil {
+				status.State, status.ErrorCode = "error", "tool_registration_failed"
+			}
+		}
 	}
 
 	cleared := false

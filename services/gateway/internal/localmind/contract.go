@@ -5,40 +5,26 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"reflect"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpclient"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpintegration"
 )
 
 const taskProtocolVersion = "localmind.task.v1"
 
-func validateTaskToolContract(tools []mcpclient.Tool) error {
+// taskToolContract is the LocalMind task tool contract the shared MCP
+// manager validates before the profile registers its four local tools. All
+// three remote tools are required; any other listed tool is disabled.
+func taskToolContract() mcpintegration.Contract {
 	expected := expectedTaskTools()
-	if len(tools) != len(expected) {
-		return fmt.Errorf("LocalMind task MCP must expose exactly %d tools, got %d", len(expected), len(tools))
+	contract := mcpintegration.Contract{}
+	for _, name := range []string{delegateRemoteName, getTaskRemoteName, controlRemoteName} {
+		tool := expected[name]
+		contract.Tools = append(contract.Tools, mcpintegration.ToolContract{
+			Name: name, InputSchema: tool.InputSchema, OutputSchema: taskOutputSchema(), Annotations: tool.Annotations,
+		})
 	}
-	seen := map[string]bool{}
-	for _, tool := range tools {
-		contract, ok := expected[tool.Name]
-		if !ok {
-			return fmt.Errorf("LocalMind task MCP exposed unsupported tool %q", tool.Name)
-		}
-		if seen[tool.Name] {
-			return fmt.Errorf("LocalMind task MCP exposed duplicate tool %q", tool.Name)
-		}
-		seen[tool.Name] = true
-		if err := exactContractValue(tool.Name+" inputSchema", tool.InputSchema, contract.InputSchema); err != nil {
-			return err
-		}
-		if err := exactContractValue(tool.Name+" outputSchema", tool.OutputSchema, taskOutputSchema()); err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(tool.Annotations, contract.Annotations) {
-			return fmt.Errorf("LocalMind tool %q annotations do not match the task contract", tool.Name)
-		}
-	}
-	return nil
+	return contract
 }
 
 type expectedTaskTool struct {
@@ -97,45 +83,6 @@ func contractAnnotations(readOnly, destructive, idempotent, openWorld bool) map[
 	return map[string]any{
 		"readOnlyHint": readOnly, "destructiveHint": destructive,
 		"idempotentHint": idempotent, "openWorldHint": openWorld,
-	}
-}
-
-func exactContractValue(label string, actual, expected any) error {
-	actual = stripContractDocumentation(actual)
-	expected = stripContractDocumentation(expected)
-	actualJSON, actualErr := json.Marshal(actual)
-	expectedJSON, expectedErr := json.Marshal(expected)
-	if actualErr != nil || expectedErr != nil || string(actualJSON) != string(expectedJSON) {
-		return fmt.Errorf("LocalMind %s does not match the required task contract", label)
-	}
-	return nil
-}
-
-func stripContractDocumentation(value any) any {
-	switch typed := value.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, child := range typed {
-			if key == "description" || key == "default" {
-				continue
-			}
-			out[key] = stripContractDocumentation(child)
-		}
-		return out
-	case []any:
-		out := make([]any, len(typed))
-		for index, child := range typed {
-			out[index] = stripContractDocumentation(child)
-		}
-		return out
-	case []string:
-		out := make([]any, len(typed))
-		for index, child := range typed {
-			out[index] = child
-		}
-		return out
-	default:
-		return value
 	}
 }
 

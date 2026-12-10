@@ -24,12 +24,16 @@ const (
 type workflowExecutionResult struct {
 	// Runtime stages can aggregate several bounded operations into one node
 	// outcome. Individual calls remain persisted and budgeted, not transitions.
-	StageOutcome        *app.ToolOutcome
-	Chat                modelrouter.ChatResult
-	ToolCalls           []app.ToolCall
-	Approvals           []app.Approval
-	Observations        []workflowObservation
-	FinalAnswer         string
+	StageOutcome *app.ToolOutcome
+	Chat         modelrouter.ChatResult
+	ToolCalls    []app.ToolCall
+	Approvals    []app.Approval
+	Observations []workflowObservation
+	FinalAnswer  string
+	// BlockedAnswer marks FinalAnswer as a runtime-built incomplete-task
+	// answer. Run state reads this flag, never the answer text, so a model
+	// answer that happens to start with "无法完成" stays a completed run.
+	BlockedAnswer       bool
 	FinalAnswerStreamed bool
 	Completed           bool
 	Halted              bool
@@ -268,7 +272,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 			result.Halted = true
 			result.Cancelled = ctx.Err() != nil
-			result.FinalAnswer = workflowStepBudgetLimitMessage(content, reason, result.ToolCalls, workflowObservationTexts(result.Observations))
+			result.setBlockedAnswer(workflowStepBudgetLimitMessage(content, reason, result.ToolCalls, workflowObservationTexts(result.Observations)))
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: sessionID,
 				RunID:     run.ID,
@@ -355,7 +359,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			result.Halted = true
 			result.Cancelled = ctx.Err() != nil
 			if result.Cancelled {
-				result.FinalAnswer = workflowStepBudgetLimitMessage(content, "运行已被取消或请求上下文已结束。", result.ToolCalls, workflowObservationTexts(result.Observations))
+				result.setBlockedAnswer(workflowStepBudgetLimitMessage(content, "运行已被取消或请求上下文已结束。", result.ToolCalls, workflowObservationTexts(result.Observations)))
 			} else {
 				result.fail(workflowFailureModelUnavailable, err)
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow_step.model_failed", result.FailureCode, result.FailureDiagnostic, map[string]any{"step": stepNumber})
@@ -606,7 +610,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 		}
 		if approval != nil {
-			result.FinalAnswer = fmt.Sprintf("%s is %s.", call.Tool, blockedAnswerWaitingApproval)
+			result.setBlockedAnswer(fmt.Sprintf("%s is %s.", call.Tool, blockedAnswerWaitingApproval))
 			return result
 		}
 		if supportCall {
@@ -635,7 +639,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			}
 		}
 		if repeatedFailedToolCall(result.ToolCalls, 2) {
-			result.FinalAnswer = repeatedToolFailureMessage(content, result.ToolCalls)
+			result.setBlockedAnswer(repeatedToolFailureMessage(content, result.ToolCalls))
 			return result
 		}
 	}

@@ -735,7 +735,7 @@ func finalizeWorkflowRunState(run *app.AgentRun, execution workflowExecutionResu
 	case run.Workflow != nil && run.Workflow.Status == app.WorkflowStatusBlocked:
 		run.State = "blocked"
 		run.CompletedAt = &now
-	case isBlockedFinalAnswer(execution.FinalAnswer):
+	case execution.BlockedAnswer && strings.TrimSpace(execution.FinalAnswer) != "":
 		run.State = "blocked"
 		run.CompletedAt = &now
 	case run.Workflow != nil && run.Workflow.Status == app.WorkflowStatusSucceeded && !execution.Halted:

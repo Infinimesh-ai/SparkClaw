@@ -47,7 +47,7 @@ func (r Runtime) applyGroundedSummary(ctx context.Context, sessionID, runID, goa
 			Fields: map[string]any{
 				"strategy":         strategy,
 				"had_final":        strings.TrimSpace(fallback) != "",
-				"fallback_blocked": isBlockedFinalAnswer(fallback),
+				"fallback_blocked": looksIncompleteAnswer(fallback),
 				"tools":            toolNamesForAudit(calls),
 			},
 		})
@@ -58,7 +58,7 @@ func (r Runtime) applyGroundedSummary(ctx context.Context, sessionID, runID, goa
 
 func fallbackPolicyEligible(fallback string) bool {
 	cleaned := cleanUserFinalAnswer(fallback)
-	return cleaned == "" || isBlockedFinalAnswer(cleaned)
+	return cleaned == "" || looksIncompleteAnswer(cleaned)
 }
 
 func toolNamesForAudit(calls []app.ToolCall) []string {
@@ -83,7 +83,7 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedLocalMindTaskSummary(calls); ok {
 		return grounded, strategyLocalMindTask
 	}
-	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && !isBlockedFinalAnswer(cleaned) {
+	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && !looksIncompleteAnswer(cleaned) {
 		return cleaned, strategyGroundedResult
 	}
 	if grounded, ok := groundedDocumentMutationSummary(calls); ok {
@@ -278,7 +278,7 @@ func cleanUserFinalAnswer(answer string) string {
 }
 
 func shouldPreferModelFinal(goal, answer string) bool {
-	return len([]rune(answer)) >= 12 && !isBlockedFinalAnswer(answer)
+	return len([]rune(answer)) >= 12 && !looksIncompleteAnswer(answer)
 }
 
 // pendingApprovalAnswer stays in the conversation after the owner decides,

@@ -42,7 +42,7 @@ func TestOwnerFailureTextsHideRawErrorsAndKeepBlockedClassification(t *testing.T
 				ownerBlockedWorkflowMessage(state, tc.goal, []app.ToolCall{tc.call}),
 				groundedSummary(tc.goal, "", []app.ToolCall{tc.call}),
 			} {
-				if !strings.Contains(got, tc.want) || !isBlockedFinalAnswer(got) {
+				if !strings.Contains(got, tc.want) || !looksIncompleteAnswer(got) {
 					t.Fatalf("got %q, want an owner sentence containing %q", got, tc.want)
 				}
 				for _, raw := range tc.hidden {

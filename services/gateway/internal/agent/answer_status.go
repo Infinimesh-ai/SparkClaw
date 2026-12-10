@@ -2,12 +2,10 @@ package agent
 
 import "strings"
 
-// These fragments are the single source of truth shared by every builder of a
-// blocked/failed final answer and by isBlockedFinalAnswer below. The runtime
-// classifies run completion by matching the final-answer text, so a builder
-// must never restate one of these fragments as a fresh literal: editing the
-// copy in one place but not the other would silently reclassify a failed run
-// as a successful answer.
+// These fragments open every runtime-built incomplete-task answer. Run state
+// does not read them: builders set workflowExecutionResult.BlockedAnswer. They
+// remain the vocabulary of looksIncompleteAnswer, which only screens model
+// text (finalizer output, grounded fallback eligibility).
 const (
 	blockedAnswerTaskIncomplete   = "任务没有完成"
 	blockedAnswerCannotComplete   = "无法完成"
@@ -21,7 +19,9 @@ const (
 const retiredLegacyRunMessage = blockedAnswerCannotComplete +
 	"继续这次旧的运行:它由已下线的通用执行循环创建。请重新发送你的请求,让它通过当前的 workflow 运行时执行。"
 
-func isBlockedFinalAnswer(answer string) bool {
+// looksIncompleteAnswer screens model-written text for an answer that only
+// says the task could not be finished. It never decides run state.
+func looksIncompleteAnswer(answer string) bool {
 	answer = strings.TrimSpace(answer)
 	lower := strings.ToLower(answer)
 	return strings.HasPrefix(answer, blockedAnswerCouldNotContinue) ||

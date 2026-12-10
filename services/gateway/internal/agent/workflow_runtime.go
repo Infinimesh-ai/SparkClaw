@@ -541,7 +541,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
-			latest.FinalAnswer = workflowStepBudgetLimitMessage(content, reason, allCalls, workflowObservationTexts(allObservations))
+			latest.setBlockedAnswer(workflowStepBudgetLimitMessage(content, reason, allCalls, workflowObservationTexts(allObservations)))
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: sessionID,
 				RunID:     run.ID,
@@ -655,7 +655,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				latest.fail(workflowFailureStateInvalid, err)
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.protocol_block_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 			} else {
-				latest.FinalAnswer = ""
+				latest.FinalAnswer, latest.BlockedAnswer = "", false
 			}
 			latest.Completed = false
 			break
@@ -873,13 +873,15 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		switch {
 		case storedRun.Workflow.Status == app.WorkflowStatusRunning && latest.BrowserLoginBlock == nil && len(latest.Approvals) == 0:
 			latest.Completed = false
-			latest.FinalAnswer = ownerIncomplete(chineseRequest(content), blockedReasonFallback)
+			latest.setBlockedAnswer(ownerIncomplete(chineseRequest(content), blockedReasonFallback))
 			if message := documentScopedReadMessage(storedRun.Workflow, content); message != "" {
-				latest.FinalAnswer = message
+				// The partial-coverage notice is not an incomplete-task answer;
+				// the run stays failed as before.
+				latest.FinalAnswer, latest.BlockedAnswer = message, false
 			}
 		case storedRun.Workflow.Status == app.WorkflowStatusBlocked && strings.TrimSpace(latest.FinalAnswer) == "":
 			latest.Completed = false
-			latest.FinalAnswer = ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls)
+			latest.setBlockedAnswer(ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls))
 			if documentCanPresentPartialEvidence(storedRun, allCalls) {
 				chat, answer, err := r.synthesizeWorkflowFinalAnswer(ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations), documentWorkflowModelLane, nil)
 				if err == nil && strings.TrimSpace(answer) != "" {

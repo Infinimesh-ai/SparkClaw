@@ -67,7 +67,7 @@ func finalAnswerContent(content string, format FinalAnswerFormat) (string, error
 		return "", errors.New("unsupported final answer format")
 	}
 	answer = cleanUserFinalAnswer(answer)
-	if answer == "" || strings.ContainsRune(answer, 0) || isBlockedFinalAnswer(answer) {
+	if answer == "" || strings.ContainsRune(answer, 0) || looksIncompleteAnswer(answer) {
 		return "", errors.New("workflow finalizer returned no usable answer")
 	}
 	return answer, nil

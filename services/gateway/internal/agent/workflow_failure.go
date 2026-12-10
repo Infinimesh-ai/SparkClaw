@@ -37,7 +37,14 @@ func (result *workflowExecutionResult) fail(code workflowFailureCode, diagnostic
 	result.FailureCode = code
 	result.FailureDiagnostic = workflowFailureDiagnostic(diagnostic)
 	result.FinalAnswer = ""
+	result.BlockedAnswer = false
 	result.Completed = false
+}
+
+// setBlockedAnswer sets a runtime-built incomplete-task answer.
+func (result *workflowExecutionResult) setBlockedAnswer(answer string) {
+	result.FinalAnswer = answer
+	result.BlockedAnswer = true
 }
 
 func (result workflowExecutionResult) withPublicFailureProjection() workflowExecutionResult {
@@ -45,6 +52,7 @@ func (result workflowExecutionResult) withPublicFailureProjection() workflowExec
 		return result
 	}
 	result.FinalAnswer = publicWorkflowFailureMessage(result.FailureCode)
+	result.BlockedAnswer = false
 	result.FinalAnswerStreamed = false
 	result.Completed = false
 	return result

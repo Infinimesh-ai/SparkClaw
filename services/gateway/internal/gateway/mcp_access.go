@@ -319,46 +319,6 @@ func mcpStoreErrorReply(err error) domainReply {
 	}
 }
 
-func (s *Server) dispatchMCPBridgeRequest(w http.ResponseWriter, r *http.Request) {
-	if !isLocalRequest(r) {
-		writeError(w, http.StatusForbidden, errors.New("MCP bridge API is restricted to loopback clients"))
-		return
-	}
-	if s.mcpAccess == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("MCP access service is unavailable"))
-		return
-	}
-	principal := principalForRequest(r)
-	transport, err := s.mcpTransportStatus(r.Context(), principal.OwnerID)
-	if err != nil {
-		writeConnectorError(w, err)
-		return
-	}
-	if !transport.ISCPEnabled {
-		writeError(w, http.StatusForbidden, errors.New("MCP over ISCP is disabled"))
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, mcpaccess.MaxRequestBytes)
-	defer r.Body.Close()
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	var request mcpaccess.PeerRequest
-	if err := decoder.Decode(&request); err != nil {
-		writeError(w, http.StatusBadRequest, errors.New("invalid MCP bridge request"))
-		return
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		writeError(w, http.StatusBadRequest, errors.New("invalid MCP bridge request"))
-		return
-	}
-	response, err := s.mcpAccess.Dispatch(r.Context(), request)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, response)
-}
-
 const (
 	mcpSessionHeader  = "Mcp-Session-Id"
 	mcpProtocolHeader = "MCP-Protocol-Version"

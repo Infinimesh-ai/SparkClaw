@@ -96,13 +96,8 @@ type GatewayConfig struct {
 	LocalManagementFile string `json:"-"`
 	// WebChatProxyToken authenticates the private WebChat reverse proxy only
 	// for the local pairing bootstrap. It is never a client or owner token.
-	WebChatProxyToken string `json:"-"`
-	// BridgeToken is the dedicated credential for the loopback ISCP bridge
-	// dispatch routes. When set, bridge dispatch requires exactly this bearer
-	// token; when empty, bridge dispatch requires gateway authentication and
-	// fails closed (503) in the no-auth posture.
-	BridgeToken string          `json:"bridge_token,omitempty"`
-	RateLimit   RateLimitConfig `json:"rate_limit"`
+	WebChatProxyToken string          `json:"-"`
+	RateLimit         RateLimitConfig `json:"rate_limit"`
 	// Link layer (docs/client-link-layer-design.md). LinkStateDir is shared
 	// with the ISCP connector and enables the link entry; LinkLANAddr also
 	// enables the LAN connector. Never projected.
@@ -345,8 +340,9 @@ type MemoryConfig struct {
 	RedactPatterns       []string `json:"redact_patterns"`
 }
 
-// PassiveNotificationsConfig bounds the durable passive-notification inbox
-// fed by the ISCP bridge. MaxPerOwner caps stored records per owner (read
+// PassiveNotificationsConfig bounds the durable passive-notification inbox.
+// Its only writer was the old ISCP Bridge, removed in refactor item 2.5; the
+// inbox keeps serving and pruning stored records. MaxPerOwner caps stored records per owner (read
 // records are evicted oldest-first before unread ones); RetentionDays expires
 // records like memory.retention_days does for memories. Zero disables the
 // respective bound; replaying an idempotency key whose record was pruned

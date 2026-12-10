@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -172,36 +171,6 @@ func TestMCPAccessAPIRequiresConnectorOptInAndReturnsSecretOnce(t *testing.T) {
 		t.Fatalf("ticket list exposed secret material: status=%d body=%s", listed.Code, listed.Body.String())
 	}
 
-	rpc, _ := json.Marshal(mcpaccess.JSONRPCRequest{JSONRPC: mcpaccess.JSONRPCVersion, ID: json.RawMessage(`1`), Method: "ping"})
-	bridgeBody, _ := json.Marshal(mcpaccess.PeerRequest{
-		Peer: app.MCPPeerIdentity{DomainID: "domain-a", DeviceID: "device-a", KeyThumbprint: "thumb-a", ISCPSessionID: "iscp-a"},
-		Request: mcpaccess.TransportRequest{
-			ProtocolVersion: mcpaccess.TransportProtocolVersion, Type: mcpaccess.TransportTypeRequest, SessionID: "mcp-a", JSONRPC: rpc,
-		},
-	})
-	bridge := httptest.NewRequest(http.MethodPost, "/api/bridge/v1/mcp/dispatch", bytes.NewReader(bridgeBody))
-	bridge.RemoteAddr = "127.0.0.1:44000"
-	bridge.Header.Set("Authorization", "Bearer owner-token")
-	bridgeResponse := httptest.NewRecorder()
-	server.Handler().ServeHTTP(bridgeResponse, bridge)
-	if bridgeResponse.Code != http.StatusForbidden || !strings.Contains(bridgeResponse.Body.String(), "ISCP is disabled") {
-		t.Fatalf("disabled ISCP transport accepted bridge request: status=%d body=%s", bridgeResponse.Code, bridgeResponse.Body.String())
-	}
-	if _, err := registry.SetMCPTransports(t.Context(), app.DefaultOwnerID, app.DefaultOwnerID, true, false, 1); err != nil {
-		t.Fatal(err)
-	}
-	bridge = httptest.NewRequest(http.MethodPost, "/api/bridge/v1/mcp/dispatch", bytes.NewReader(bridgeBody))
-	bridge.RemoteAddr = "127.0.0.1:44000"
-	bridge.Header.Set("Authorization", "Bearer owner-token")
-	bridgeResponse = httptest.NewRecorder()
-	server.Handler().ServeHTTP(bridgeResponse, bridge)
-	if bridgeResponse.Code != http.StatusOK {
-		t.Fatalf("authenticated local MCP Bridge returned %d: %s", bridgeResponse.Code, bridgeResponse.Body.String())
-	}
-	var transport mcpaccess.TransportResponse
-	if err := json.Unmarshal(bridgeResponse.Body.Bytes(), &transport); err != nil || transport.ProtocolVersion != mcpaccess.TransportProtocolVersion {
-		t.Fatalf("invalid MCP Bridge response: %#v err=%v", transport, err)
-	}
 }
 
 func TestMCPAccessRecordsCanBeDeletedIndividuallyAndTogether(t *testing.T) {

@@ -161,7 +161,6 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_APNS_KEY_ID", doc: "Key ID of the APNs auth key (the JWT kid).", apply: envString(func(c *Config) *string { return &c.Gateway.APNSKeyID })},
 	{name: "SPARKCLAW_APNS_TEAM_ID", doc: "Apple developer team ID that owns the APNs auth key (the JWT iss).", apply: envString(func(c *Config) *string { return &c.Gateway.APNSTeamID })},
 	{name: "SPARKCLAW_WEBCHAT_PROXY_TOKEN", doc: "Private token that authenticates the WebChat reverse proxy for pairing bootstrap.", apply: envString(func(c *Config) *string { return &c.Gateway.WebChatProxyToken })},
-	{name: "SPARKCLAW_BRIDGE_TOKEN", doc: "Dedicated bearer for the loopback ISCP bridge dispatch routes.", apply: envString(func(c *Config) *string { return &c.Gateway.BridgeToken })},
 	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_ENABLED", doc: "Enable the JingSi Runtime v1 routes.", apply: envBool(func(c *Config) *bool { return &c.JingSiRuntime.Enabled })},
 	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_STATE_DIR", doc: "Directory for JingSi Runtime v1 execution state.", apply: envString(func(c *Config) *string { return &c.JingSiRuntime.StateDir })},
 	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_BEARER_TOKEN", doc: "JingSi Runtime v1 bearer token (exclusive with the token file).", apply: envString(func(c *Config) *string { return &c.JingSiRuntime.BearerToken })},

@@ -26,7 +26,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscpbridge"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscppairing"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mailsync"
@@ -113,7 +112,6 @@ type Server struct {
 	mcpAccess                 *mcpaccess.Service
 	iscpPairing               *iscppairing.Service
 	externalApprovalResolver  ExternalApprovalResolver
-	bridge                    *iscpbridge.GatewayAdapter
 	projections               *projection.Projector
 	deliveryMu                sync.Mutex
 	mux                       *http.ServeMux
@@ -343,13 +341,6 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 		option(s)
 	}
 	s.projections = projection.New(st)
-	s.bridge = iscpbridge.NewGatewayAdapter(st, func() iscpbridge.AgentRuntime { return s.runtime })
-	s.bridge.ConfigureNotificationRetention(cfg.PassiveNotifications.MaxPerOwner, cfg.PassiveNotifications.RetentionDays)
-	s.bridge.ConfigureApprovals(s.approvalService())
-	s.bridge.ConfigureResultDelivery(func(ctx context.Context, result agent.Result) error {
-		_, err := s.deliverAgentResult(ctx, result)
-		return err
-	})
 	s.mcpAccess = mcpaccess.New(st, s.runtime, func(ctx context.Context, result agent.Result) error {
 		if s.endpoints == nil || s.delivery == nil {
 			return errors.New("MCP result delivery is unavailable")
@@ -564,8 +555,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/sessions/{id}/requests/{request}/cancel", s.cancelWorkbenchRequest)
 	s.mux.HandleFunc("GET /api/sessions/{id}/events", s.listEvents)
 	s.mux.HandleFunc("GET /api/sessions/{id}/events/stream", s.streamSessionEvents)
-	s.mux.HandleFunc("POST /api/bridge/v1/dispatch", s.dispatchBridgeRequest)
-	s.mux.HandleFunc("POST /api/bridge/v1/mcp/dispatch", s.dispatchMCPBridgeRequest)
 	s.mux.HandleFunc("POST /mcp", s.dispatchLANDirectMCP)
 	s.mux.HandleFunc("PATCH /api/mcp-access/transports", s.updateMCPTransports)
 	s.mux.HandleFunc("GET /api/mcp-access/tickets", s.listMCPAccessTickets)

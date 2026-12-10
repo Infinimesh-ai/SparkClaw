@@ -2687,38 +2687,7 @@ func TestPairingIssuesClientToken(t *testing.T) {
 	if authorized.StatusCode != http.StatusOK {
 		t.Fatalf("paired token request returned %d", authorized.StatusCode)
 	}
-	clientsReq, err := http.NewRequest(http.MethodGet, ts.URL+"/api/clients", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	clientsReq.Header.Set("Authorization", "Bearer "+claim.Token)
-	clientsResp, err := http.DefaultClient.Do(clientsReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer clientsResp.Body.Close()
-	var clients struct {
-		Clients []app.Client `json:"clients"`
-	}
-	if err := json.NewDecoder(clientsResp.Body).Decode(&clients); err != nil {
-		t.Fatal(err)
-	}
-	if len(clients.Clients) != 1 || clients.Clients[0].ID != claim.Client.ID {
-		t.Fatalf("paired client did not list: %#v", clients.Clients)
-	}
-	revokeReq, err := http.NewRequest(http.MethodPost, ts.URL+"/api/clients/"+claim.Client.ID+"/revoke", bytes.NewBufferString(`{}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	revokeReq.Header.Set("Authorization", "Bearer "+claim.Token)
-	revokeResp, err := http.DefaultClient.Do(revokeReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	revokeResp.Body.Close()
-	if revokeResp.StatusCode != http.StatusOK {
-		t.Fatalf("revoke client returned %d", revokeResp.StatusCode)
-	}
+	revokeCredential(t, server, claim.Client.ID)
 	afterRevokeReq, err := http.NewRequest(http.MethodGet, ts.URL+"/api/sessions", nil)
 	if err != nil {
 		t.Fatal(err)

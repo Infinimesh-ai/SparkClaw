@@ -67,22 +67,3 @@ export async function writePrivateJSON(filename, value, { replace = true } = {})
     await fs.rm(temporary, { force: true });
   }
 }
-
-export function canonicalLoopbackOrigin(value) {
-  const url = new URL(value);
-  if (url.origin !== value || url.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("local workbench origin must be a canonical HTTP loopback origin");
-  }
-  return value;
-}
-
-export function validateProvisioning(value, deploymentID) {
-  if (value?.schema_version !== 1 || value.deployment_id !== deploymentID || (!nonempty(value.client_id) || !value.client_id.startsWith("local_management_")) ||
-      !nonempty(value.owner_id) || !nonempty(value.client_name) || !nonempty(value.token) || !/^[A-Za-z0-9_-]{32,512}$/u.test(value.token) ||
-      (value.actor_id !== undefined && !nonempty(value.actor_id))) {
-    throw new Error("local management credential is incomplete or belongs to another deployment");
-  }
-  return value;
-}
-
-export function nonempty(value) { return typeof value === "string" && value.trim() === value && value.length > 0; }

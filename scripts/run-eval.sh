@@ -104,7 +104,6 @@ check_status "config" "200" "GET" "/api/config"
 check_status "owner-default" "200" "GET" "/api/owner"
 check_status "owner-update" "200" "POST" "/api/owner" '{"display_name":"Golden Owner","email":"owner@example.test","preferences":{"timezone":"Asia/Shanghai","style":"approval-first"}}'
 check_status "owner-updated" "200" "GET" "/api/owner"
-check_status "clients-empty" "200" "GET" "/api/clients"
 check_status "tools" "200" "GET" "/api/tools"
 
 SESSION_JSON="$(curl -fsS -X POST "$GATEWAY_URL/api/sessions" -H 'Content-Type: application/json' -d '{"title":"Golden Eval"}')"
@@ -237,7 +236,6 @@ config = load("config.json")
 owner_default = load("owner-default.json")
 owner_update = load("owner-update.json")
 owner_updated = load("owner-updated.json")
-clients_empty = load("clients-empty.json")
 tools = load("tools.json")
 eval_profiles = json.loads(pathlib.Path("configs/eval.profiles.json").read_text())
 policy_updated = load("policy-updated.json")
@@ -278,7 +276,6 @@ require(owner_default["id"] == "owner" and owner_default["display_name"], "/api/
 require(owner_update["display_name"] == "Golden Owner", "/api/owner update did not return updated display name")
 require(owner_updated["email"] == "owner@example.test", "/api/owner update did not persist email")
 require(owner_updated["preferences"]["timezone"] == "Asia/Shanghai", "/api/owner preferences did not persist")
-require(clients_empty["clients"] == [], "/api/clients should be empty before pairing")
 tool_defs = {tool["name"]: tool for tool in tools["tools"]}
 files_read_tool = tool_defs.get("files.read")
 file_delete_tool = tool_defs.get("file.delete")

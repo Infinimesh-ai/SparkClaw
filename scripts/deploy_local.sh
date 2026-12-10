@@ -408,8 +408,6 @@ if command -v ip >/dev/null 2>&1; then
 fi
 
 log "deployment complete"
-printf '  First-client credential (backend deployment user, interactive terminal): npm run credentials:initial -- --runtime-dir "%s" --name "My Mac"\n' "$workbench_runtime_dir"
-printf '  Lost-device recovery: npm run credentials:recover -- --runtime-dir "%s" --revoke-id <lost-device-id> --name "Replacement device"\n' "$workbench_runtime_dir"
 printf '  WebChat (local): %s\n' "$webchat_probe_base_url"
 if [[ -n "$desktop_public_origin" ]]; then
   printf '  WebChat (LAN):   %s\n' "$desktop_public_origin"

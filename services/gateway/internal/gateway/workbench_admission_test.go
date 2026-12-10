@@ -262,10 +262,7 @@ func TestWorkbenchCancelAndClientRevocationCancelAdmittedRunWithoutReplay(t *tes
 				t.Fatal("worker not started")
 			}
 			if revoke {
-				w := admissionHTTP(s, "POST", "/api/clients/client-a/revoke", "client-b-test-only-token", `{}`)
-				if w.Code != 200 {
-					t.Fatalf("revoke %d %s", w.Code, w.Body.String())
-				}
+				revokeCredential(t, s, "client-a")
 			} else {
 				status := readAdmissionStatus(t, admissionHTTP(s, "POST", "/api/sessions/"+session.ID+"/requests/"+id+"/cancel", "client-b-test-only-token", `{}`))
 				if status.State != "unknown" {
@@ -410,9 +407,7 @@ func TestWorkbenchCanceledOrRevokedPendingApprovalCannotExecute(t *testing.T) {
 				t.Fatal(err)
 			}
 			if revoke {
-				if w := admissionHTTP(s, "POST", "/api/clients/host-client/revoke", "second-client-test-token", `{}`); w.Code != 200 {
-					t.Fatalf("revoke %d %s", w.Code, w.Body.String())
-				}
+				revokeCredential(t, s, "host-client")
 			} else {
 				if status := readAdmissionStatus(t, admissionHTTP(s, "POST", "/api/sessions/"+session.ID+"/requests/"+binding.RequestID+"/cancel", "second-client-test-token", `{}`)); status.State != "unknown" {
 					t.Fatalf("cancel %+v", status)

@@ -34,7 +34,7 @@ var s0RepositoryMethods = map[string][]string{
 		"ListBrowserLoginBlocks", "RevokeBrowserAuthRecord", "SaveBrowserAuthRecord", "SaveBrowserLoginBlock", "UpdateBrowserLoginBlock",
 	},
 	"ClientRepository": {
-		"ClaimPairingCode", "DeleteClient", "FindClientByTokenHash", "GetClient", "GetPairingCode", "ListClients", "RevokeClient",
+		"ClaimPairingCode", "FindClientByTokenHash", "GetClient", "GetPairingCode", "RevokeClient",
 		"RegisterClient", "SavePairingCode", "TouchClient",
 	},
 	"ConnectorRepository": {
@@ -96,8 +96,8 @@ var s0RepositoryMethods = map[string][]string{
 
 func TestS0RepositoryMethodCatalogCharacterization(t *testing.T) {
 	typeOfBackend := reflect.TypeOf((*testBackend)(nil)).Elem()
-	if typeOfBackend.NumMethod() != 165 {
-		t.Fatalf("repository method count = %d, want migrated baseline 165", typeOfBackend.NumMethod())
+	if typeOfBackend.NumMethod() != 163 {
+		t.Fatalf("repository method count = %d, want migrated baseline 163", typeOfBackend.NumMethod())
 	}
 
 	owners := make(map[string]string, typeOfBackend.NumMethod())

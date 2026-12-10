@@ -20,10 +20,6 @@ func TestClientRepositoryMemoryContract(t *testing.T) {
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
-			clients, err := repository.ListClients(t.Context())
-			if err != nil || clients == nil || len(clients) != 0 {
-				t.Fatalf("empty client list = %#v err=%v", clients, err)
-			}
 			if _, found, err := repository.GetClient(t.Context(), " "); err != nil || found {
 				t.Fatalf("empty client get found=%v err=%v", found, err)
 			}
@@ -271,9 +267,7 @@ func clientRepositoryErrorCalls(repository ClientRepository) []func(context.Cont
 	return []func(context.Context) error{
 		func(ctx context.Context) error { _, _, err := repository.GetClient(ctx, ""); return err },
 		func(ctx context.Context) error { _, err := repository.RegisterClient(ctx, app.Client{}); return err },
-		func(ctx context.Context) error { _, err := repository.ListClients(ctx); return err },
 		func(ctx context.Context) error { _, err := repository.RevokeClient(ctx, ""); return err },
-		func(ctx context.Context) error { _, err := repository.DeleteClient(ctx, ""); return err },
 		func(ctx context.Context) error { _, _, err := repository.FindClientByTokenHash(ctx, ""); return err },
 		func(ctx context.Context) error { _, _, err := repository.TouchClient(ctx, ""); return err },
 		func(ctx context.Context) error {
@@ -288,30 +282,7 @@ func clientRepositoryErrorCalls(repository ClientRepository) []func(context.Cont
 	}
 }
 
-func TestClientRepositoryOrderingLifecycleAndEventPointerIsolation(t *testing.T) {
-	created := time.Date(2026, 8, 20, 5, 0, 0, 123456789, time.UTC)
-	memory := NewMemoryStore()
-	for _, seed := range []struct {
-		client app.Client
-		at     time.Time
-	}{
-		{client: app.Client{ID: "client-b", Name: "B", TokenHash: "hash-b", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}, at: created},
-		{client: app.Client{ID: "client-a", Name: "A", TokenHash: "hash-a", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}, at: created},
-		{client: app.Client{ID: "client-c", Name: "C", TokenHash: "hash-c", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}, at: created.Add(time.Hour)},
-	} {
-		memory.clientNow = func() time.Time { return seed.at }
-		if _, err := memory.RegisterClient(t.Context(), seed.client); err != nil {
-			t.Fatal(err)
-		}
-	}
-	memory.clientNow = time.Now
-	t.Run("memory/ordering", func(t *testing.T) {
-		listed, err := memory.ListClients(t.Context())
-		if err != nil || len(listed) != 3 || listed[0].ID != "client-c" || listed[1].ID != "client-a" || listed[2].ID != "client-b" {
-			t.Fatalf("ordered clients = %#v err=%v", listed, err)
-		}
-	})
-
+func TestClientRepositoryLifecycleAndEventPointerIsolation(t *testing.T) {
 	for _, backend := range []struct {
 		name string
 		new  func(*testing.T) testBackend

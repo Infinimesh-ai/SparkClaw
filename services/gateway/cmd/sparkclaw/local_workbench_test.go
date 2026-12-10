@@ -43,9 +43,8 @@ func TestProvisionedDesktopClientReplaysAndNeverReactivatesRevocation(t *testing
 	if err := registerProvisionedDesktopClient(t.Context(), cfg, repository); err != nil {
 		t.Fatalf("idempotent replay failed: %v", err)
 	}
-	clients, err := repository.ListClients(t.Context())
-	if err != nil || len(clients) != 1 {
-		t.Fatalf("desktop replay clients=%#v err=%v", clients, err)
+	if saved := savedClientCount(t, repository); saved != 1 {
+		t.Fatalf("desktop replay saved %d clients", saved)
 	}
 	if _, err := repository.RevokeClient(t.Context(), "client-desktop"); err != nil {
 		t.Fatal(err)
@@ -66,10 +65,25 @@ func TestProvisionedDesktopClientReconcilesUnknownOutcome(t *testing.T) {
 	if err := registerProvisionedDesktopClient(t.Context(), cfg, wrapped); err != nil {
 		t.Fatalf("unknown outcome was not reconciled: %v", err)
 	}
-	clients, err := repository.ListClients(t.Context())
-	if err != nil || len(clients) != 1 {
-		t.Fatalf("unknown outcome clients=%#v err=%v", clients, err)
+	if saved := savedClientCount(t, repository); saved != 1 {
+		t.Fatalf("unknown outcome saved %d clients", saved)
 	}
+}
+
+// savedClientCount counts persisted Client registrations from the audit log.
+func savedClientCount(t *testing.T, repository *store.MemoryStore) int {
+	t.Helper()
+	audits, err := repository.ListAudit(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := 0
+	for _, audit := range audits {
+		if audit.Type == "client.saved" {
+			saved++
+		}
+	}
+	return saved
 }
 
 type unknownOutcomeDesktopBackend struct {

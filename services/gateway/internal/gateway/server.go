@@ -127,7 +127,6 @@ type Server struct {
 	approvalsOnce             sync.Once
 	sessionMessageAdmissions  sync.Map
 	pairing                   *pairingCoordinator
-	clientIssuance            *clientIssuanceCoordinator
 	clientConnections         *clientConnectionRegistry
 	link                      *linkRuntime
 	workbenchEvents           *workbenchEventHub
@@ -327,7 +326,6 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 		speechRealtimeTickets:   map[string]*speechRealtimeTicket{},
 		speechRealtimeTicketIDs: map[string]string{},
 		pairing:                 newPairingCoordinator(),
-		clientIssuance:          newClientIssuanceCoordinator(),
 		clientConnections:       newClientConnectionRegistry(),
 		workbenchEvents:         newWorkbenchEventHub(),
 	}
@@ -478,10 +476,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/owner", s.getOwnerProfile)
 	s.mux.HandleFunc("POST /api/owner", s.updateOwnerProfile)
 	s.mux.HandleFunc("PUT /api/owner/language", s.updateOwnerLanguage)
-	s.mux.HandleFunc("GET /api/clients", s.listClients)
-	s.mux.HandleFunc("POST /api/clients", s.issueClient)
-	s.mux.HandleFunc("POST /api/clients/{id}/revoke", s.revokeClient)
-	s.mux.HandleFunc("DELETE /api/clients/{id}", s.deleteClient)
 	s.mux.HandleFunc("GET /api/workbench/events/stream", s.streamWorkbenchEvents)
 	s.mux.HandleFunc("POST /api/tool-policy", s.updateToolPolicy)
 	s.mux.HandleFunc("POST /api/pairing/start", s.startPairing)

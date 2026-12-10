@@ -195,10 +195,8 @@ const (
 	OperationOwnerProfileList            StoreOperation = "owner_profile.list"
 	OperationOwnerProfileFindExternalRef StoreOperation = "owner_profile.find_external_ref"
 	OperationClientGet                   StoreOperation = "client.get"
-	OperationClientList                  StoreOperation = "client.list"
 	OperationClientRegister              StoreOperation = "client.register"
 	OperationClientRevoke                StoreOperation = "client.revoke"
-	OperationClientDelete                StoreOperation = "client.delete"
 	OperationClientFindTokenHash         StoreOperation = "client.find_token_hash"
 	OperationClientTouch                 StoreOperation = "client.touch"
 	OperationPairingCodeSave             StoreOperation = "pairing_code.save"
@@ -443,10 +441,8 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationOwnerProfileList:            {ID: OperationOwnerProfileList, Repository: "OwnerRepository", Method: "ListOwnerProfiles", Mode: operationRead, Timeout: timeoutRead},
 	OperationOwnerProfileFindExternalRef: {ID: OperationOwnerProfileFindExternalRef, Repository: "OwnerRepository", Method: "FindOwnerProfileByExternalRef", Mode: operationRead, Timeout: timeoutRead},
 	OperationClientGet:                   {ID: OperationClientGet, Repository: "ClientRepository", Method: "GetClient", Mode: operationRead, Timeout: timeoutRead},
-	OperationClientList:                  {ID: OperationClientList, Repository: "ClientRepository", Method: "ListClients", Mode: operationRead, Timeout: timeoutRead},
 	OperationClientRegister:              {ID: OperationClientRegister, Repository: "ClientRepository", Method: "RegisterClient", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationClientRevoke:                {ID: OperationClientRevoke, Repository: "ClientRepository", Method: "RevokeClient", Mode: operationWrite, Timeout: timeoutTransaction},
-	OperationClientDelete:                {ID: OperationClientDelete, Repository: "ClientRepository", Method: "DeleteClient", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationClientFindTokenHash:         {ID: OperationClientFindTokenHash, Repository: "ClientRepository", Method: "FindClientByTokenHash", Mode: operationRead, Timeout: timeoutRead},
 	OperationClientTouch:                 {ID: OperationClientTouch, Repository: "ClientRepository", Method: "TouchClient", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationPairingCodeSave:             {ID: OperationPairingCodeSave, Repository: "ClientRepository", Method: "SavePairingCode", Mode: operationWrite, Timeout: timeoutTransaction},

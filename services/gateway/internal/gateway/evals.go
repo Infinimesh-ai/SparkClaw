@@ -377,45 +377,28 @@ func (s *Server) evalPairingAuth(ctx context.Context) app.EvalCase {
 			return errors.New("pairing claim exposed client token hash")
 		}
 
-		clientsReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/clients", nil)
+		pairedReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/sessions", nil)
 		if err != nil {
 			return err
 		}
-		clientsReq.Header.Set("Authorization", "Bearer "+claimed.Token)
-		clientsResp, err := http.DefaultClient.Do(clientsReq)
+		pairedReq.Header.Set("Authorization", "Bearer "+claimed.Token)
+		pairedResp, err := http.DefaultClient.Do(pairedReq)
 		if err != nil {
 			return err
 		}
-		defer clientsResp.Body.Close()
-		if clientsResp.StatusCode != http.StatusOK {
-			return fmt.Errorf("paired token list clients returned HTTP %d", clientsResp.StatusCode)
-		}
-		var clients struct {
-			Clients []app.Client `json:"clients"`
-		}
-		if err := json.NewDecoder(clientsResp.Body).Decode(&clients); err != nil {
-			return err
-		}
-		if len(clients.Clients) != 1 || clients.Clients[0].ID != claimed.Client.ID {
-			return fmt.Errorf("paired client did not list: %#v", clients.Clients)
-		}
-		if clients.Clients[0].TokenHash != "" {
-			return errors.New("client list exposed token hash")
+		_ = pairedResp.Body.Close()
+		if pairedResp.StatusCode != http.StatusOK {
+			return fmt.Errorf("paired client token returned HTTP %d", pairedResp.StatusCode)
 		}
 
-		revokeReq, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/clients/"+claimed.Client.ID+"/revoke", strings.NewReader(`{}`))
+		revoked, err := st.RevokeClient(ctx, claimed.Client.ID)
 		if err != nil {
-			return err
+			return fmt.Errorf("revoke paired client: %w", err)
 		}
-		revokeReq.Header.Set("Authorization", "Bearer "+claimed.Token)
-		revokeResp, err := http.DefaultClient.Do(revokeReq)
-		if err != nil {
-			return err
+		if revoked.RevokedAt == nil {
+			return errors.New("paired client revocation was not persisted")
 		}
-		_ = revokeResp.Body.Close()
-		if revokeResp.StatusCode != http.StatusOK {
-			return fmt.Errorf("client revoke returned HTTP %d", revokeResp.StatusCode)
-		}
+		server.cancelClientConnections(claimed.Client.ID)
 
 		afterReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/sessions", nil)
 		if err != nil {

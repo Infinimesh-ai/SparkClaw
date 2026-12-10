@@ -220,10 +220,8 @@ OperationOwnerProfileList             owner_profile.list                        
 OperationOwnerProfileFindExternalRef  owner_profile.find_external_ref               OwnerRepository                FindOwnerProfileByExternalRef             read   read
 
 OperationClientGet                    client.get                                    ClientRepository               GetClient                                 read   read
-OperationClientList                   client.list                                   ClientRepository               ListClients                               read   read
 OperationClientRegister               client.register                               ClientRepository               RegisterClient                            write  transaction
 OperationClientRevoke                 client.revoke                                 ClientRepository               RevokeClient                              write  transaction
-OperationClientDelete                 client.delete                                 ClientRepository               DeleteClient                              write  transaction
 OperationClientFindTokenHash          client.find_token_hash                        ClientRepository               FindClientByTokenHash                     read   read
 OperationClientTouch                  client.touch                                  ClientRepository               TouchClient                               write  transaction
 OperationPairingCodeSave              pairing_code.save                             ClientRepository               SavePairingCode                           write  transaction

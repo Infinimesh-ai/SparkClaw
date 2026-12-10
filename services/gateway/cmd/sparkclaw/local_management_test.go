@@ -81,16 +81,27 @@ func TestHostManagementSocketSurvivesAllUserRevocationsAndIsPrivate(t *testing.T
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}}
 	defer client.CloseIdleConnections()
-	req, _ := http.NewRequest("POST", "http://local/api/clients", strings.NewReader(`{"client_name":"Replacement Mac"}`))
+	req, _ := http.NewRequest("GET", "http://local/api/workbench/identity", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Idempotency-Key", "host-recovery-0001")
 	res, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != 201 {
-		t.Fatalf("recovery issue=%d", res.StatusCode)
+	if res.StatusCode != 200 {
+		t.Fatalf("management identity=%d", res.StatusCode)
+	}
+	// Devices join through the console; the socket issues no credentials (D8).
+	req, _ = http.NewRequest("POST", "http://local/api/clients", strings.NewReader(`{"client_name":"Replacement Mac"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Idempotency-Key", "host-recovery-0001")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 404 {
+		t.Fatalf("management issuance=%d, want 404", res.StatusCode)
 	}
 	if _, err := startLocalCredentialManagement(t.Context(), cfg, st, s); err == nil {
 		t.Fatal("must not replace live socket")

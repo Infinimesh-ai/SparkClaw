@@ -148,35 +148,6 @@ func (s *PostgresStore) GetClient(ctx context.Context, id string) (app.Client, b
 	return client, true, nil
 }
 
-func (s *PostgresStore) ListClients(ctx context.Context) ([]app.Client, error) {
-	ctx, cancel := operationContext(ctx, OperationClientList, s.operationTimeouts)
-	defer cancel()
-	if err := operationContextError(OperationClientList, ctx); err != nil {
-		return nil, err
-	}
-	rows, err := s.clientPostgres.Query(ctx, clientSelectSQL+` WHERE deleted_at IS NULL ORDER BY created_at DESC, id ASC`)
-	if err != nil {
-		return nil, classifyPostgresReadError(OperationClientList, ctx, err)
-	}
-	defer rows.Close()
-	out := make([]app.Client, 0)
-	for rows.Next() {
-		client, err := scanClient(rows)
-		if err != nil {
-			return nil, classifyPostgresReadError(OperationClientList, ctx, err)
-		}
-		client, err = normalizePostgresClient(client)
-		if err != nil {
-			return nil, storeError(ctx, OperationClientList, StoreErrorCorrupt, err)
-		}
-		out = append(out, client)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, classifyPostgresReadError(OperationClientList, ctx, err)
-	}
-	return out, nil
-}
-
 func (s *PostgresStore) RegisterClient(ctx context.Context, client app.Client) (app.Client, error) {
 	ctx, cancel := operationContext(ctx, OperationClientRegister, s.operationTimeouts)
 	defer cancel()

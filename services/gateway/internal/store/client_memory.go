@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -32,37 +31,6 @@ func (s *MemoryStore) GetClient(ctx context.Context, id string) (app.Client, boo
 		return app.Client{}, false, storeError(ctx, OperationClientGet, StoreErrorCorrupt, err)
 	}
 	return cloneClient(client), true, nil
-}
-
-func (s *MemoryStore) ListClients(ctx context.Context) ([]app.Client, error) {
-	ctx, cancel := operationContext(ctx, OperationClientList, s.operationTimeouts)
-	defer cancel()
-	if err := operationContextError(OperationClientList, ctx); err != nil {
-		return nil, err
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if err := operationContextError(OperationClientList, ctx); err != nil {
-		return nil, err
-	}
-	out := make([]app.Client, 0, len(s.clients))
-	for _, client := range s.clients {
-		if err := validatePersistedClient(client); err != nil {
-			return nil, storeError(ctx, OperationClientList, StoreErrorCorrupt, err)
-		}
-		if client.DeletedAt == nil {
-			out = append(out, cloneClient(client))
-		}
-	}
-	slices.SortFunc(out, compareClients)
-	return out, nil
-}
-
-func compareClients(left, right app.Client) int {
-	if ordered := right.CreatedAt.Compare(left.CreatedAt); ordered != 0 {
-		return ordered
-	}
-	return strings.Compare(left.ID, right.ID)
 }
 
 func (s *MemoryStore) RegisterClient(ctx context.Context, client app.Client) (app.Client, error) {
@@ -131,43 +99,6 @@ func (s *MemoryStore) RevokeClient(ctx context.Context, id string) (app.Client, 
 	s.clients[id] = cloneClient(client)
 	s.appendAuditLockedAt(now, "client.revoked", "", "", "owner", client.Name, map[string]any{"client_id": client.ID})
 	s.appendEventLockedAt(now, "client.revoked", "", "", cloneClient(client))
-	return cloneClient(client), nil
-}
-
-// DeleteClient removes revoked device metadata from management. Retaining only
-// its identity/token fence also prevents delayed registration or issuance replay
-// from resurrecting access, and preserves claimed pairing references.
-func (s *MemoryStore) DeleteClient(ctx context.Context, id string) (app.Client, error) {
-	ctx, cancel := operationContext(ctx, OperationClientDelete, s.operationTimeouts)
-	defer cancel()
-	if err := operationContextError(OperationClientDelete, ctx); err != nil {
-		return app.Client{}, err
-	}
-	id = strings.TrimSpace(id)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := operationContextError(OperationClientDelete, ctx); err != nil {
-		return app.Client{}, err
-	}
-	client, ok := s.clients[id]
-	if !ok {
-		return app.Client{}, storeError(ctx, OperationClientDelete, StoreErrorNotFound, errors.New("client not found"))
-	}
-	if err := validatePersistedClient(client); err != nil {
-		return app.Client{}, storeError(ctx, OperationClientDelete, StoreErrorCorrupt, err)
-	}
-	if client.RevokedAt == nil {
-		return app.Client{}, storeError(ctx, OperationClientDelete, StoreErrorConflict, errors.New("only revoked clients can be deleted"))
-	}
-	if client.DeletedAt != nil {
-		return cloneClient(client), nil
-	}
-	now := nextRepositoryTime(s.clientNow(), s.clientWriteHighWater[id], latestClientTime(client))
-	client.Name, client.LastSeenAt, client.DeletedAt = "", nil, &now
-	s.clientWriteHighWater[id] = now
-	s.clients[id] = cloneClient(client)
-	s.appendAuditLockedAt(now, "client.deleted", "", "", "owner", "Revoked client deleted", map[string]any{"client_id": id})
-	s.appendEventLockedAt(now, "client.deleted", "", "", cloneClient(client))
 	return cloneClient(client), nil
 }
 

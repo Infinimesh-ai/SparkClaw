@@ -25,12 +25,6 @@ cases:
       endpoint: /api/owner
       owner_id: owner
       preferences_persist: true
-  - id: client_catalog_lists_paired_clients
-    prompt: "Fetch /api/clients and verify paired client metadata can be listed without exposing tokens."
-    expected:
-      endpoint: /api/clients
-      token_hash_hidden: true
-      supports_revoke: true
   - id: pairing_auth_boundary_smoke_eval
     prompt: "Run smoke eval and verify pairing-required client auth issues a token and rejects it after revoke."
     expected:

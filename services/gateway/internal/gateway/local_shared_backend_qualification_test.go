@@ -223,8 +223,8 @@ func TestLocalSharedBackendDualClientQualification(t *testing.T) {
 		"-o", "/dev/null", "-w", "%{http_code}", "-X", http.MethodPost,
 		"-H", "Host: 127.0.0.1:18790", "-H", "X-Forwarded-For: 127.0.0.1",
 		"-H", "X-SparkClaw-Electron: true", "-H", "Idempotency-Key: forged-qualification",
-		"-H", "Content-Type: application/json", "--data-binary", `{"client_name":"Forged"}`,
-		webOrigin + "/api/clients",
+		"-H", "Content-Type: application/json", "--data-binary", `{"title":"Forged"}`,
+		webOrigin + "/api/sessions",
 	}...)
 	forgedRaw, err := forgedCommand.CombinedOutput()
 	if err != nil {

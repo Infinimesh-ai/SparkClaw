@@ -19,8 +19,6 @@ type clientRepositoryFaultStore struct {
 	Repository
 
 	getClientFn    func(context.Context, string) (app.Client, bool, error)
-	listClientsFn  func(context.Context) ([]app.Client, error)
-	revokeClientFn func(context.Context, string) (app.Client, error)
 	findClientFn   func(context.Context, string) (app.Client, bool, error)
 	touchClientFn  func(context.Context, string) (app.Client, bool, error)
 	savePairingFn  func(context.Context, app.PairingCode) (app.PairingCode, error)
@@ -33,20 +31,6 @@ func (s *clientRepositoryFaultStore) GetClient(ctx context.Context, id string) (
 		return s.getClientFn(ctx, id)
 	}
 	return s.Repository.GetClient(ctx, id)
-}
-
-func (s *clientRepositoryFaultStore) ListClients(ctx context.Context) ([]app.Client, error) {
-	if s.listClientsFn != nil {
-		return s.listClientsFn(ctx)
-	}
-	return s.Repository.ListClients(ctx)
-}
-
-func (s *clientRepositoryFaultStore) RevokeClient(ctx context.Context, id string) (app.Client, error) {
-	if s.revokeClientFn != nil {
-		return s.revokeClientFn(ctx, id)
-	}
-	return s.Repository.RevokeClient(ctx, id)
 }
 
 func (s *clientRepositoryFaultStore) FindClientByTokenHash(ctx context.Context, tokenHash string) (app.Client, bool, error) {
@@ -535,9 +519,15 @@ func TestPairingCompletionExpiryNeverDisclosesSecret(t *testing.T) {
 
 		response := invokePairingClaim(server, `{"pairing_id":"`+pairing.ID+`","code":"`+plaintextCode+`","client_name":"expiry"}`)
 		assertClientRepositoryError(t, response, http.StatusBadRequest, "pairing code is not active")
-		clients, err := base.ListClients(t.Context())
-		if err != nil || len(clients) != 1 || strings.Contains(response.Body.String(), `"token"`) || server.pairing.pending != nil {
-			t.Fatalf("clients=%#v err=%v body=%s pending=%#v", clients, err, response.Body.String(), server.pairing.pending)
+		audits, err := base.ListAudit(t.Context(), "")
+		saved := 0
+		for _, audit := range audits {
+			if audit.Type == "client.saved" {
+				saved++
+			}
+		}
+		if err != nil || saved != 1 || strings.Contains(response.Body.String(), `"token"`) || server.pairing.pending != nil {
+			t.Fatalf("saved clients=%d err=%v body=%s pending=%#v", saved, err, response.Body.String(), server.pairing.pending)
 		}
 	})
 }
@@ -638,66 +628,6 @@ func TestPairingSemaphoreDeadlineExceededIsGatewayTimeout(t *testing.T) {
 	}
 }
 
-func TestClientListAndRevokeSafeStoreFailureProjection(t *testing.T) {
-	private := []string{"secret", "private-path", "unknown_outcome", "corrupt"}
-	for _, testCase := range []struct {
-		name       string
-		code       store.StoreErrorCode
-		wantStatus int
-		wantError  string
-	}{
-		{name: "list timeout", code: store.StoreErrorTimeout, wantStatus: http.StatusGatewayTimeout, wantError: "client list request timed out"},
-		{name: "list unavailable", code: store.StoreErrorUnavailable, wantStatus: http.StatusServiceUnavailable, wantError: "clients are temporarily unavailable"},
-		{name: "list corrupt", code: store.StoreErrorCorrupt, wantStatus: http.StatusServiceUnavailable, wantError: "clients are temporarily unavailable"},
-		{name: "list unknown", code: store.StoreErrorUnknownOutcome, wantStatus: http.StatusServiceUnavailable, wantError: "clients are temporarily unavailable"},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			base := store.NewMemoryStore()
-			if _, err := base.RegisterClient(t.Context(), app.Client{ID: "client-a", Name: "Client A", TokenHash: "client-a-hash"}); err != nil {
-				t.Fatal(err)
-			}
-			faults := &clientRepositoryFaultStore{Repository: base}
-			faults.listClientsFn = func(context.Context) ([]app.Client, error) {
-				return nil, clientRepositoryStoreError(testCase.code, store.OperationClientList)
-			}
-			server := newClientRepositoryTestServer(t, faults)
-			response := httptest.NewRecorder()
-			server.listClients(response, clientRepositoryRequest(http.MethodGet, "/api/clients", ""))
-			assertClientRepositoryError(t, response, testCase.wantStatus, testCase.wantError, private...)
-		})
-	}
-
-	for _, testCase := range []struct {
-		name       string
-		code       store.StoreErrorCode
-		wantStatus int
-		wantError  string
-	}{
-		{name: "revoke not found", code: store.StoreErrorNotFound, wantStatus: http.StatusNotFound, wantError: "client not found"},
-		{name: "revoke timeout", code: store.StoreErrorTimeout, wantStatus: http.StatusGatewayTimeout, wantError: "client revoke request timed out"},
-		{name: "revoke unavailable", code: store.StoreErrorUnavailable, wantStatus: http.StatusServiceUnavailable, wantError: "clients are temporarily unavailable"},
-		{name: "revoke corrupt", code: store.StoreErrorCorrupt, wantStatus: http.StatusServiceUnavailable, wantError: "clients are temporarily unavailable"},
-		{name: "revoke unknown", code: store.StoreErrorUnknownOutcome, wantStatus: http.StatusServiceUnavailable, wantError: "clients are temporarily unavailable"},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			base := store.NewMemoryStore()
-			if _, err := base.RegisterClient(t.Context(), app.Client{ID: "client-a", Name: "Client A", TokenHash: "client-a-hash"}); err != nil {
-				t.Fatal(err)
-			}
-			faults := &clientRepositoryFaultStore{Repository: base}
-			faults.revokeClientFn = func(context.Context, string) (app.Client, error) {
-				return app.Client{}, clientRepositoryStoreError(testCase.code, store.OperationClientRevoke)
-			}
-			server := newClientRepositoryTestServer(t, faults)
-			request := clientRepositoryRequest(http.MethodPost, "/api/clients/client-a/revoke", `{}`)
-			request.SetPathValue("id", "client-a")
-			response := httptest.NewRecorder()
-			server.revokeClient(response, request)
-			assertClientRepositoryError(t, response, testCase.wantStatus, testCase.wantError, private...)
-		})
-	}
-}
-
 func TestAuthenticationSafeStoreFailureProjection(t *testing.T) {
 	private := []string{"secret", "private-path", "unknown_outcome", "corrupt"}
 	for _, stage := range []string{"lookup", "touch"} {
@@ -728,7 +658,7 @@ func TestAuthenticationSafeStoreFailureProjection(t *testing.T) {
 				server := newClientRepositoryTestServer(t, faults)
 				nextCalled := false
 				handler := server.withAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { nextCalled = true }))
-				request := clientRepositoryRequest(http.MethodGet, "/api/clients", "")
+				request := clientRepositoryRequest(http.MethodGet, "/api/sessions", "")
 				request.Header.Set("Authorization", "Bearer caller-token")
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, request)
@@ -755,7 +685,7 @@ func TestAuthenticationSafeStoreFailureProjection(t *testing.T) {
 			faults.touchClientFn = func(context.Context, string) (app.Client, bool, error) { return client, testCase.touch, nil }
 			server := newClientRepositoryTestServer(t, faults)
 			handler := server.withAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("invalid credential reached protected handler") }))
-			request := clientRepositoryRequest(http.MethodGet, "/api/clients", "")
+			request := clientRepositoryRequest(http.MethodGet, "/api/sessions", "")
 			request.Header.Set("Authorization", "Bearer caller-token")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)

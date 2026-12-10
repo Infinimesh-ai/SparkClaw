@@ -117,59 +117,6 @@ func writeOwnerStoreError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusServiceUnavailable, errors.New("owner profiles are temporarily unavailable"))
 }
 
-func (s *Server) listClients(w http.ResponseWriter, r *http.Request) {
-	clients, err := s.store.ListClients(r.Context())
-	if err != nil {
-		if store.StoreErrorCodeOf(err) == store.StoreErrorTimeout {
-			writeError(w, http.StatusGatewayTimeout, errors.New("client list request timed out"))
-			return
-		}
-		writeError(w, http.StatusServiceUnavailable, errors.New("clients are temporarily unavailable"))
-		return
-	}
-	principal := principalForRequest(r)
-	visible := make([]app.Client, 0, len(clients))
-	for _, client := range clients {
-		if strings.TrimSpace(client.OwnerID) == principal.OwnerID {
-			visible = append(visible, client)
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"clients": visible})
-}
-
-func (s *Server) revokeClient(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(r.PathValue("id"))
-	existing, found, err := s.store.GetClient(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("clients are temporarily unavailable"))
-		return
-	}
-	if !found || strings.TrimSpace(existing.OwnerID) != principalForRequest(r).OwnerID {
-		writeError(w, http.StatusNotFound, errors.New("client not found"))
-		return
-	}
-	client, err := s.store.RevokeClient(r.Context(), id)
-	if err != nil && store.StoreErrorCodeOf(err) == store.StoreErrorUnknownOutcome {
-		persisted, found, readErr := s.store.GetClient(r.Context(), id)
-		if readErr == nil && found && persisted.RevokedAt != nil {
-			client, err = persisted, nil
-		}
-	}
-	if err != nil {
-		switch store.StoreErrorCodeOf(err) {
-		case store.StoreErrorNotFound:
-			writeError(w, http.StatusNotFound, errors.New("client not found"))
-		case store.StoreErrorTimeout:
-			writeError(w, http.StatusGatewayTimeout, errors.New("client revoke request timed out"))
-		default:
-			writeError(w, http.StatusServiceUnavailable, errors.New("clients are temporarily unavailable"))
-		}
-		return
-	}
-	s.cancelClientConnections(client.ID)
-	writeJSON(w, http.StatusOK, client)
-}
-
 var ownerEmailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 func normalizeOwnerProfileInput(current app.OwnerProfile, displayName, email string, preferences map[string]string) (app.OwnerProfile, error) {

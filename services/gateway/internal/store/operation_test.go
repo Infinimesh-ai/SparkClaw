@@ -368,10 +368,6 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 			ID: OperationClientGet, Repository: "ClientRepository",
 			Method: "GetClient", Mode: operationRead, Timeout: timeoutRead,
 		},
-		OperationClientList: {
-			ID: OperationClientList, Repository: "ClientRepository",
-			Method: "ListClients", Mode: operationRead, Timeout: timeoutRead,
-		},
 		OperationClientRegister: {
 			ID: OperationClientRegister, Repository: "ClientRepository",
 			Method: "RegisterClient", Mode: operationWrite, Timeout: timeoutTransaction,
@@ -379,10 +375,6 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 		OperationClientRevoke: {
 			ID: OperationClientRevoke, Repository: "ClientRepository",
 			Method: "RevokeClient", Mode: operationWrite, Timeout: timeoutTransaction,
-		},
-		OperationClientDelete: {
-			ID: OperationClientDelete, Repository: "ClientRepository",
-			Method: "DeleteClient", Mode: operationWrite, Timeout: timeoutTransaction,
 		},
 		OperationClientFindTokenHash: {
 			ID: OperationClientFindTokenHash, Repository: "ClientRepository",

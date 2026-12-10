@@ -55,9 +55,7 @@ func closeWorkbenchFixture(t *testing.T, s *Server, binding execution.WorkbenchB
 	case "cancel":
 		readAdmissionStatus(t, admissionHTTP(s, "POST", "/api/sessions/"+binding.SessionID+"/requests/"+binding.RequestID+"/cancel", continuationToken, `{}`))
 	case "revoke":
-		if w := admissionHTTP(s, "POST", "/api/clients/host-client/revoke", continuationToken, `{}`); w.Code != 200 {
-			t.Fatalf("revoke %d %s", w.Code, w.Body.String())
-		}
+		revokeCredential(t, s, "host-client")
 	case "expired":
 		// Advance a persisted deadline across a service restart without sleeping.
 		s.executions.Close()

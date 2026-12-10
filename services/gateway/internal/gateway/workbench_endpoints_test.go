@@ -74,147 +74,39 @@ func TestWorkbenchIdentityRequiresClientBearerAndReturnsBoundIdentity(t *testing
 	}
 }
 
-func TestWorkbenchClientIssuanceIsOwnerBoundAndIdempotent(t *testing.T) {
-	cfg, repository, server := newWorkbenchTestServer(t)
+func TestClientManagementRoutesAreGone(t *testing.T) {
+	_, repository, server := newWorkbenchTestServer(t)
 	defer server.Close()
-	const issuerToken = "issuer-client-token-that-is-long-enough"
+	const token = "signed-in-client-token-that-is-long-enough"
 	if _, err := repository.RegisterClient(t.Context(), app.Client{
-		ID: "client-issuer", OwnerID: "owner-a", ActorID: "actor-a", Name: "Issuer", TokenHash: hashSecret(issuerToken),
+		ID: "client-signed-in", OwnerID: "owner-a", ActorID: "owner-a", Name: "Signed in", TokenHash: hashSecret(token),
 	}); err != nil {
 		t.Fatal(err)
 	}
-
-	issue := func(name string) (*http.Response, map[string]any) {
-		request, err := http.NewRequest(http.MethodPost, server.URL+"/api/clients", bytes.NewBufferString(`{"client_name":`+strconv.Quote(name)+`}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Header.Set("Authorization", "Bearer "+issuerToken)
-		request.Header.Set("Idempotency-Key", "web-client-request-0001")
-		request.Header.Set("Content-Type", "application/json")
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var payload map[string]any
-		if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
-			response.Body.Close()
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		return response, payload
-	}
-
-	first, firstPayload := issue("LAN Browser")
-	if first.StatusCode != http.StatusCreated || first.Header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("first issuance status=%d cache=%q payload=%#v", first.StatusCode, first.Header.Get("Cache-Control"), firstPayload)
-	}
-	issuedToken, _ := firstPayload["token"].(string)
-	client, _ := firstPayload["client"].(map[string]any)
-	if len(issuedToken) < 32 || client["owner_id"] != "owner-a" || client["actor_id"] != "actor-a" {
-		t.Fatalf("issued credential is not principal-bound: %#v", firstPayload)
-	}
-	second, secondPayload := issue("LAN Browser")
-	if second.StatusCode != http.StatusOK || secondPayload["token"] != issuedToken {
-		t.Fatalf("idempotent replay status=%d payload=%#v", second.StatusCode, secondPayload)
-	}
-	clients, err := repository.ListClients(t.Context())
-	if err != nil || len(clients) != 2 {
-		t.Fatalf("clients after replay = %#v, %v", clients, err)
-	}
-
-	identityRequest, _ := http.NewRequest(http.MethodGet, server.URL+"/api/workbench/identity", nil)
-	identityRequest.Header.Set("Authorization", "Bearer "+issuedToken)
-	identityResponse, err := http.DefaultClient.Do(identityRequest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer identityResponse.Body.Close()
-	var identity map[string]string
-	if err := json.NewDecoder(identityResponse.Body).Decode(&identity); err != nil {
-		t.Fatal(err)
-	}
-	if identityResponse.StatusCode != http.StatusOK || identity["deployment_id"] != cfg.Gateway.DeploymentID || identity["owner_id"] != "owner-a" {
-		t.Fatalf("issued token identity status=%d identity=%#v", identityResponse.StatusCode, identity)
-	}
-
-	conflict, _ := issue("Different Browser")
-	if conflict.StatusCode != http.StatusConflict {
-		t.Fatalf("changed replay status = %d, want 409", conflict.StatusCode)
-	}
-}
-
-func TestWorkbenchClientIssuanceRestartDoesNotCreateDuplicateCredential(t *testing.T) {
-	root := t.TempDir()
-	cfg := testConfig(root)
-	cfg.Gateway.PairingRequired = true
-	repository := store.NewMemoryStore()
-	const issuerToken = "restart-issuer-client-token-that-is-long-enough"
-	if _, err := repository.RegisterClient(t.Context(), app.Client{
-		ID: "client-restart-issuer", OwnerID: "owner-a", ActorID: "actor-a", Name: "Issuer", TokenHash: hashSecret(issuerToken),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	start := func() *httptest.Server {
-		tools := toolhub.New(cfg, repository)
-		runtime := agent.NewRuntime(repository, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-		server := httptest.NewServer(New(cfg, repository, tools, runtime).Handler())
-		t.Cleanup(func() { server.Close(); _ = tools.Close() })
-		return server
-	}
-	issue := func(server *httptest.Server) *http.Response {
-		request, _ := http.NewRequest(http.MethodPost, server.URL+"/api/clients", strings.NewReader(`{"client_name":"Restart Browser"}`))
-		request.Header.Set("Authorization", "Bearer "+issuerToken)
-		request.Header.Set("Idempotency-Key", "restart-client-request-0001")
-		request.Header.Set("Content-Type", "application/json")
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return response
-	}
-
-	first := issue(start())
-	first.Body.Close()
-	if first.StatusCode != http.StatusCreated {
-		t.Fatalf("first issuance status=%d", first.StatusCode)
-	}
-	replayedAfterRestart := issue(start())
-	replayedAfterRestart.Body.Close()
-	if replayedAfterRestart.StatusCode != http.StatusConflict {
-		t.Fatalf("restart replay status=%d, want 409", replayedAfterRestart.StatusCode)
-	}
-	clients, err := repository.ListClients(t.Context())
-	if err != nil || len(clients) != 2 {
-		t.Fatalf("restart replay created a duplicate: clients=%#v err=%v", clients, err)
-	}
-}
-
-func TestWorkbenchClientIssuanceRejectsForgedLocalHeaders(t *testing.T) {
-	_, _, server := newWorkbenchTestServer(t)
-	defer server.Close()
-	for _, headers := range []map[string]string{
-		{"Host": "127.0.0.1:18790", "Origin": "http://127.0.0.1:18790"},
-		{"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1", "X-SparkClaw-Electron": "true"},
+	// Devices join and leave through the console (D8); the Gateway neither
+	// issues, lists, revokes nor deletes Client credentials over HTTP.
+	for _, route := range [][2]string{
+		{http.MethodGet, "/api/clients"},
+		{http.MethodPost, "/api/clients"},
+		{http.MethodPost, "/api/clients/client-signed-in/revoke"},
+		{http.MethodDelete, "/api/clients/client-signed-in"},
 	} {
-		request, _ := http.NewRequest(http.MethodPost, server.URL+"/api/clients", strings.NewReader(`{"client_name":"Forged"}`))
+		request, _ := http.NewRequest(route[0], server.URL+route[1], strings.NewReader(`{"client_name":"New"}`))
+		request.Header.Set("Authorization", "Bearer "+token)
 		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set("Idempotency-Key", "forged-local-request")
-		for name, value := range headers {
-			if name == "Host" {
-				request.Host = value
-			} else {
-				request.Header.Set(name, value)
-			}
-		}
+		request.Header.Set("Idempotency-Key", "client-route-gone-0001")
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
 			t.Fatal(err)
 		}
 		response.Body.Close()
-		if response.StatusCode != http.StatusUnauthorized && response.StatusCode != http.StatusForbidden {
-			t.Fatalf("forged local headers status=%d, want authentication rejection", response.StatusCode)
+		if response.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s %s status=%d, want 404", route[0], route[1], response.StatusCode)
 		}
+	}
+	client, found, err := repository.GetClient(t.Context(), "client-signed-in")
+	if err != nil || !found || client.RevokedAt != nil || client.DeletedAt != nil {
+		t.Fatalf("client changed through a removed route: %#v found=%v err=%v", client, found, err)
 	}
 }
 

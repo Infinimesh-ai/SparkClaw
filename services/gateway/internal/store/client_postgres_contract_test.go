@@ -170,24 +170,6 @@ func (r fakeClientPostgresRow) Scan(destinations ...any) error {
 	return errors.New("fake row shape mismatch")
 }
 
-type fakeClientPostgresRows struct {
-	values []fakeClientPostgresRow
-	index  int
-	err    error
-	closed bool
-}
-
-func (r *fakeClientPostgresRows) Next() bool { return r.index < len(r.values) }
-
-func (r *fakeClientPostgresRows) Scan(destinations ...any) error {
-	row := r.values[r.index]
-	r.index++
-	return row.Scan(destinations...)
-}
-
-func (r *fakeClientPostgresRows) Err() error { return r.err }
-func (r *fakeClientPostgresRows) Close()     { r.closed = true }
-
 func newFakePostgresClientStore(now time.Time, transaction *fakeClientPostgresTx) (*PostgresStore, *fakeClientPostgresOps, *fakeClientPostgresSession) {
 	session := &fakeClientPostgresSession{transaction: transaction}
 	operations := &fakeClientPostgresOps{session: session}
@@ -358,35 +340,11 @@ func TestPostgresClientGetBarriersUseReadCommitted(t *testing.T) {
 	}
 }
 
-func TestPostgresClientListAndFindClassifyReadFailures(t *testing.T) {
+func TestPostgresClientFindClassifiesReadFailures(t *testing.T) {
 	now := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
 	valid := validPostgresClient(now)
 	corrupt := valid
 	corrupt.CreatedAt = time.Time{}
-	for _, testCase := range []struct {
-		name     string
-		rows     *fakeClientPostgresRows
-		queryErr error
-		wantCode StoreErrorCode
-	}{
-		{name: "query transport", rows: &fakeClientPostgresRows{}, queryErr: errors.New("query transport"), wantCode: StoreErrorUnavailable},
-		{name: "scan transport", rows: &fakeClientPostgresRows{values: []fakeClientPostgresRow{{err: errors.New("scan transport")}}}, wantCode: StoreErrorUnavailable},
-		{name: "scan context", rows: &fakeClientPostgresRows{values: []fakeClientPostgresRow{{err: context.Canceled}}}, wantCode: StoreErrorCanceled},
-		{name: "corrupt row", rows: &fakeClientPostgresRows{values: []fakeClientPostgresRow{clientPostgresRow(corrupt)}}, wantCode: StoreErrorCorrupt},
-		{name: "rows transport", rows: &fakeClientPostgresRows{err: errors.New("rows transport")}, wantCode: StoreErrorUnavailable},
-	} {
-		t.Run("list "+testCase.name, func(t *testing.T) {
-			store, operations, _ := newFakePostgresClientStore(now, &fakeClientPostgresTx{})
-			operations.rows, operations.queryErr = testCase.rows, testCase.queryErr
-			listed, err := store.ListClients(t.Context())
-			if listed != nil || StoreErrorCodeOf(err) != testCase.wantCode {
-				t.Fatalf("list=%#v err=%v code=%q", listed, err, StoreErrorCodeOf(err))
-			}
-			if testCase.queryErr == nil && !testCase.rows.closed {
-				t.Fatal("list rows were not closed")
-			}
-		})
-	}
 	for _, testCase := range []struct {
 		name     string
 		row      onboardingPostgresRow
@@ -602,9 +560,6 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if clients, err := store.ListClients(t.Context()); err != nil || clients == nil || len(clients) != 0 {
-		t.Fatalf("empty list=%#v err=%v", clients, err)
-	}
 	if _, found, err := store.GetClient(t.Context(), "missing"); err != nil || found {
 		t.Fatalf("missing client found=%v err=%v", found, err)
 	}
@@ -638,9 +593,6 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 	}
 	if got, found, err := store.GetClient(t.Context(), client.ID); err != nil || !found || !ClientsEqual(got, client) {
 		t.Fatalf("client=%#v found=%v err=%v", got, found, err)
-	}
-	if listed, err := store.ListClients(t.Context()); err != nil || len(listed) != 1 || listed[0].ID != client.ID {
-		t.Fatalf("clients=%#v err=%v", listed, err)
 	}
 	if got, found, err := store.FindClientByTokenHash(t.Context(), client.TokenHash); err != nil || !found || got.ID != client.ID {
 		t.Fatalf("token client=%#v found=%v err=%v", got, found, err)
@@ -688,25 +640,12 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 	if _, found, err := store.FindClientByTokenHash(t.Context(), client.TokenHash); err != nil || found {
 		t.Fatalf("revoked token found=%v err=%v", found, err)
 	}
-	deleted, err := store.DeleteClient(t.Context(), client.ID)
-	if err != nil || deleted.DeletedAt == nil || deleted.Name != "" || deleted.LastSeenAt != nil {
-		t.Fatalf("delete=%#v err=%v", deleted, err)
-	}
-	if clients, err := store.ListClients(t.Context()); err != nil || len(clients) != 0 {
-		t.Fatalf("deleted list=%#v err=%v", clients, err)
-	}
-	if again, err := store.DeleteClient(t.Context(), client.ID); err != nil || !ClientsEqual(again, deleted) {
-		t.Fatalf("delete replay=%#v err=%v", again, err)
-	}
-	if _, err := store.RegisterClient(t.Context(), app.Client{ID: client.ID, Name: "Replayed", TokenHash: client.TokenHash}); StoreErrorCodeOf(err) != StoreErrorConflict {
-		t.Fatalf("deleted identity revived: %v", err)
-	}
 	reopened, err := NewPostgresStore(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if clients, err := reopened.ListClients(t.Context()); err != nil || len(clients) != 0 {
-		t.Fatalf("deleted client resurrected after restart: %#v err=%v", clients, err)
+	if got, found, err := reopened.GetClient(t.Context(), client.ID); err != nil || !found || got.RevokedAt == nil {
+		t.Fatalf("revoked client revived after restart: %#v found=%v err=%v", got, found, err)
 	}
 }

@@ -156,8 +156,10 @@ func characterizeS0ClientRepository(t *testing.T, st testBackend, dimension stri
 	case s0DimensionOrderScope:
 		mustClaimTestClient(t, st, app.Client{ID: "client-old", Name: "old", TokenHash: "hash-old"})
 		mustClaimTestClient(t, st, app.Client{ID: "client-new", Name: "new", TokenHash: "hash-new"})
-		if got, err := st.ListClients(t.Context()); err != nil || len(got) != 2 || got[0].ID != "client-new" || got[1].ID != "client-old" {
-			t.Fatalf("client order = %#v", got)
+		for _, want := range []struct{ id, hash string }{{"client-old", "hash-old"}, {"client-new", "hash-new"}} {
+			if got, ok, err := st.FindClientByTokenHash(t.Context(), want.hash); err != nil || !ok || got.ID != want.id {
+				t.Fatalf("client scope %s = %#v ok=%v err=%v", want.id, got, ok, err)
+			}
 		}
 	case s0DimensionDuplicate:
 		pairing := app.PairingCode{ID: "pair-duplicate", CodeHash: "pair-duplicate-hash", Status: "pending", ExpiresAt: time.Now().UTC().Add(time.Hour)}

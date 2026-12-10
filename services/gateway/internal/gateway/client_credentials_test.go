@@ -66,6 +66,16 @@ func registerCredential(t *testing.T, st *store.MemoryStore, id, token string) {
 	}
 }
 
+// revokeCredential revokes a Client the way the link layer does when the
+// console removes a device: persist the revocation, then close its connections.
+func revokeCredential(t *testing.T, s *Server, id string) {
+	t.Helper()
+	if _, err := s.store.RevokeClient(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	s.cancelClientConnections(id)
+}
+
 func TestLocalManagementCredentialCannotAuthenticateNetworkOrBusinessRoutes(t *testing.T) {
 	s, st := credentialServer(t)
 	const managerToken = "private-local-management-test-only-token"
@@ -77,7 +87,7 @@ func TestLocalManagementCredentialCannotAuthenticateNetworkOrBusinessRoutes(t *t
 	defer network.Close()
 	local := httptest.NewServer(s.LocalManagementHandler("owner", "owner", "local_management_test", hashSecret(managerToken)))
 	defer local.Close()
-	for _, route := range []string{"/api/workbench/identity", "/api/clients", "/api/sessions"} {
+	for _, route := range []string{"/api/workbench/identity", "/api/sessions"} {
 		res := credentialRequest(t, "GET", network.URL+route, managerToken, "", "")
 		res.Body.Close()
 		if res.StatusCode != 401 {
@@ -98,10 +108,14 @@ func TestLocalManagementCredentialCannotAuthenticateNetworkOrBusinessRoutes(t *t
 	if res.StatusCode != 200 || identity["client_id"] != "local_management_test" {
 		t.Fatalf("local identity=%#v status=%d", identity, res.StatusCode)
 	}
-	res = credentialRequest(t, "POST", local.URL+"/api/clients", managerToken, "local-recovery-0001", `{"client_name":"Replacement"}`)
-	res.Body.Close()
-	if res.StatusCode != 201 {
-		t.Fatalf("management issuance after all user devices revoked = %d", res.StatusCode)
+	// Devices join through the console; the management listener issues and
+	// revokes nothing (D8).
+	for _, request := range [][2]string{{"GET", "/api/clients"}, {"POST", "/api/clients"}, {"POST", "/api/clients/revoked-user/revoke"}, {"DELETE", "/api/clients/revoked-user"}} {
+		res = credentialRequest(t, request[0], local.URL+request[1], managerToken, "local-recovery-0001", `{"client_name":"Replacement"}`)
+		res.Body.Close()
+		if res.StatusCode != 404 {
+			t.Fatalf("management %s %s = %d, want 404", request[0], request[1], res.StatusCode)
+		}
 	}
 	old, found, err := st.GetClient(t.Context(), "revoked-user")
 	if err != nil || !found || old.RevokedAt == nil {
@@ -121,11 +135,7 @@ func TestClientRevocationClosesWorkbenchStreamAndLeavesOtherDeviceAvailable(t *t
 	if block := readSSETestBlock(t, reader, time.Second); !strings.Contains(block, "invalidation") {
 		t.Fatalf("initial stream: %q", block)
 	}
-	revoked := credentialRequest(t, "POST", ts.URL+"/api/clients/client-a/revoke", "client-b-test-only-token", "", `{}`)
-	revoked.Body.Close()
-	if revoked.StatusCode != 200 {
-		t.Fatalf("revoke status=%d", revoked.StatusCode)
-	}
+	revokeCredential(t, s, "client-a")
 	closed := make(chan error, 1)
 	go func() { _, err := reader.ReadString('\n'); closed <- err }()
 	select {
@@ -158,70 +168,6 @@ func TestConnectionAttachmentRejectsPreviouslyRevokedClient(t *testing.T) {
 	}
 	if len(s.clientConnections.active) != 0 {
 		t.Fatal("revoked attachment registry leak")
-	}
-}
-
-func TestIssuanceExpiryAndRestartExposeExactUnrecoverableDeviceWithoutDuplication(t *testing.T) {
-	for _, cause := range []string{"expiry", "restart"} {
-		t.Run(cause, func(t *testing.T) {
-			s, st := credentialServer(t)
-			registerCredential(t, st, "issuer", "issuer-test-only-token")
-			issue := func(server *Server) *httptest.ResponseRecorder {
-				req := httptest.NewRequest("POST", "/api/clients", strings.NewReader(`{"client_name":"New Mac"}`))
-				req.Header.Set("Authorization", "Bearer issuer-test-only-token")
-				req.Header.Set("Idempotency-Key", "issuance-expiry-0001")
-				res := httptest.NewRecorder()
-				server.Handler().ServeHTTP(res, req)
-				return res
-			}
-			first := issue(s)
-			if first.Code != 201 {
-				t.Fatalf("first issue=%d %s", first.Code, first.Body.String())
-			}
-			if cause == "expiry" {
-				s.clientIssuance.mu.Lock()
-				s.clientIssuance.pending["owner\x00issuance-expiry-0001"].expiresAt = time.Now().Add(-time.Second)
-				s.clientIssuance.mu.Unlock()
-			} else {
-				s = New(s.cfg, st, s.tools, s.runtime)
-			}
-			retry := issue(s)
-			var result map[string]string
-			if err := json.Unmarshal(retry.Body.Bytes(), &result); err != nil {
-				t.Fatal(err)
-			}
-			if retry.Code != 409 || result["code"] != "CLIENT_CREDENTIAL_UNRECOVERABLE" || result["client_id"] != stableIssuedClientID("owner", "issuance-expiry-0001") {
-				t.Fatalf("unrecoverable retry=%d %#v", retry.Code, result)
-			}
-			clients, err := st.ListClients(t.Context())
-			if err != nil || len(clients) != 2 {
-				t.Fatalf("duplicate clients=%#v %v", clients, err)
-			}
-		})
-	}
-}
-
-func TestRevokedIssuedClientNeverRevealsCachedTokenAgain(t *testing.T) {
-	s, st := credentialServer(t)
-	registerCredential(t, st, "issuer", "issuer-test-only-token")
-	issue := func() *httptest.ResponseRecorder {
-		req := httptest.NewRequest("POST", "/api/clients", strings.NewReader(`{"client_name":"New Mac"}`))
-		req.Header.Set("Authorization", "Bearer issuer-test-only-token")
-		req.Header.Set("Idempotency-Key", "revoked-issued-0001")
-		res := httptest.NewRecorder()
-		s.Handler().ServeHTTP(res, req)
-		return res
-	}
-	first := issue()
-	if first.Code != 201 {
-		t.Fatal(first.Code)
-	}
-	if _, err := st.RevokeClient(t.Context(), stableIssuedClientID("owner", "revoked-issued-0001")); err != nil {
-		t.Fatal(err)
-	}
-	retry := issue()
-	if retry.Code != 409 || strings.Contains(retry.Body.String(), `"token"`) || !strings.Contains(retry.Body.String(), "CLIENT_REVOKED") {
-		t.Fatalf("revoked retry=%d %s", retry.Code, retry.Body.String())
 	}
 }
 
@@ -268,11 +214,7 @@ func TestRevocationClosesSpeechSocketAndInvalidatesUnusedTickets(t *testing.T) {
 	if err := ws.ReadJSON(&event); err != nil || event.Event != "ready" {
 		t.Fatalf("ready=%#v err=%v", event, err)
 	}
-	res := credentialRequest(t, "POST", ts.URL+"/api/clients/voice-user/revoke", "other-user-test-only-token", "", `{}`)
-	res.Body.Close()
-	if res.StatusCode != 200 {
-		t.Fatal(res.StatusCode)
-	}
+	revokeCredential(t, s, "voice-user")
 	_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
 	for count := 0; ; count++ {
 		_, payload, readErr := ws.ReadMessage()
@@ -290,7 +232,7 @@ func TestRevocationClosesSpeechSocketAndInvalidatesUnusedTickets(t *testing.T) {
 			t.Fatal("revoked speech session remained active")
 		}
 	}
-	res = credentialRequest(t, "GET", ts.URL+pending, "", "", "")
+	res := credentialRequest(t, "GET", ts.URL+pending, "", "", "")
 	res.Body.Close()
 	if res.StatusCode != 401 {
 		t.Fatalf("revoked unused ticket=%d", res.StatusCode)

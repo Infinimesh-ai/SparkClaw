@@ -140,9 +140,9 @@ func StableID(prefix string, parts ...string) string {
 	return prefix + "_" + hex.EncodeToString(sum[:])[:32]
 }
 
-// StoreError marks a failure of one store inside a multi-step shared
+// StoreStepError marks a failure of one store inside a multi-step shared
 // operation, so each channel can map it onto its own error.
-type StoreError struct {
+type StoreStepError struct {
 	Store StoreKind
 	Err   error
 }
@@ -154,8 +154,8 @@ const (
 	ExternalChatStore StoreKind = "external_chat"
 )
 
-func (e *StoreError) Error() string { return string(e.Store) + " store: " + e.Err.Error() }
-func (e *StoreError) Unwrap() error { return e.Err }
+func (e *StoreStepError) Error() string { return string(e.Store) + " store: " + e.Err.Error() }
+func (e *StoreStepError) Unwrap() error { return e.Err }
 
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {

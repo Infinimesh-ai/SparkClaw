@@ -105,7 +105,7 @@ func refreshChat(chat app.ExternalChatSession, owner Owner, spec ChatSpec) (app.
 
 // ResetConversation links chat to a fresh agent conversation under the
 // binding's current authorization. A non-empty contextToken also becomes the
-// chat's last context token. A failure to save the chat is a *StoreError.
+// chat's last context token. A failure to save the chat is a *StoreStepError.
 func (d Dispatcher) ResetConversation(ctx context.Context, chat app.ExternalChatSession, binding app.NotificationBinding, contextToken string) (app.ExternalChatSession, error) {
 	session, err := d.store.CreateSessionWithScope(ctx, d.profile.ConversationTitle, chat.OwnerID, chat.WorkspaceRoot, d.profile.Channel, true)
 	if err != nil {
@@ -120,7 +120,7 @@ func (d Dispatcher) ResetConversation(ctx context.Context, chat app.ExternalChat
 	}
 	saved, err := d.store.SaveExternalChatSession(ctx, chat)
 	if err != nil {
-		return app.ExternalChatSession{}, &StoreError{Store: ExternalChatStore, Err: err}
+		return app.ExternalChatSession{}, &StoreStepError{Store: ExternalChatStore, Err: err}
 	}
 	return saved, nil
 }

@@ -43,7 +43,7 @@ func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMes
 		return true, err
 	}
 	notes := channel.ApprovalNotes{Approved: "confirmed from vx", Rejected: "rejected from vx", RejectReason: "user rejected approval from vx"}
-	return true, d.core.ResolveApproval(ctx, chatSession, pending, decision, notes, weixinApprovalReplies{
+	return true, d.core.DecideApproval(ctx, chatSession, pending, decision, notes, weixinApprovalReplies{
 		dispatcher: d, inbound: inbound, chatSession: chatSession, record: record, pending: pending,
 	})
 }

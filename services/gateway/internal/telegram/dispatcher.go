@@ -309,7 +309,7 @@ func (d *Dispatcher) handleCallback(ctx context.Context, binding app.Notificatio
 
 func (d *Dispatcher) resolveApproval(ctx context.Context, binding app.NotificationBinding, chatSession app.ExternalChatSession, chatID, threadID int64, pending app.Approval, approved bool, actor string) error {
 	notes := channel.ApprovalNotes{Approved: "approved from " + actor, Rejected: "rejected from " + actor, RejectReason: "user rejected approval from Telegram"}
-	return d.core.ResolveApproval(ctx, chatSession, pending, approved, notes, telegramApprovalReplies{
+	return d.core.DecideApproval(ctx, chatSession, pending, approved, notes, telegramApprovalReplies{
 		dispatcher: d, binding: binding, chatSession: chatSession, chatID: chatID, threadID: threadID, pending: pending,
 	})
 }
@@ -356,7 +356,7 @@ func (r telegramApprovalReplies) Deliver(ctx context.Context, result agent.Resul
 // storeConnectorError maps a shared-flow store failure onto the connector
 // error Telegram reports for that store.
 func storeConnectorError(err error) error {
-	var storeErr *channel.StoreError
+	var storeErr *channel.StoreStepError
 	if !errors.As(err, &storeErr) {
 		return err
 	}

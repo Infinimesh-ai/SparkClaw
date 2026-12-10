@@ -111,10 +111,10 @@ type ApprovalReplies interface {
 	Deliver(ctx context.Context, result agent.Result) error
 }
 
-// ResolveApproval applies the user's decision on pending, made in chat, and
+// DecideApproval applies the user's decision on pending, made in chat, and
 // answers through replies. The decision only applies to approvals of the
 // chat's own conversation; a chat without one decides nothing.
-func (d Dispatcher) ResolveApproval(ctx context.Context, chat app.ExternalChatSession, pending app.Approval, approved bool, notes ApprovalNotes, replies ApprovalReplies) error {
+func (d Dispatcher) DecideApproval(ctx context.Context, chat app.ExternalChatSession, pending app.Approval, approved bool, notes ApprovalNotes, replies ApprovalReplies) error {
 	approvals, err := d.Approvals()
 	if err != nil {
 		return err

@@ -161,8 +161,8 @@ func TestChatWithoutLinkedSessionMatchesNoApproval(t *testing.T) {
 
 func TestResolveApprovalWithoutServiceNamesTheChannel(t *testing.T) {
 	d := New(store.NewMemoryStore(), nil, Profile{Channel: "telegram", Name: "telegram"})
-	err := d.ResolveApproval(t.Context(), app.ExternalChatSession{}, app.Approval{ID: "a"}, true, ApprovalNotes{}, nil)
+	err := d.DecideApproval(t.Context(), app.ExternalChatSession{}, app.Approval{ID: "a"}, true, ApprovalNotes{}, nil)
 	if err == nil || err.Error() != "telegram approval service is unavailable" {
-		t.Fatalf("ResolveApproval error = %v", err)
+		t.Fatalf("DecideApproval error = %v", err)
 	}
 }

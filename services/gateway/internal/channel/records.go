@@ -27,7 +27,7 @@ func (d Dispatcher) Receives() messagecontrol.ReceiveLifecycle {
 // Admit opens (or reuses) the receive record of an inbound message on chat
 // and looks up the inbound record of an earlier delivery. A receive record
 // the channel already opened (receive.ID set) is used as is. Store failures
-// are *StoreError; an endpoint failure is returned unchanged.
+// are *StoreStepError; an endpoint failure is returned unchanged.
 func (d Dispatcher) Admit(ctx context.Context, chat app.ExternalChatSession, externalID string, receive app.MessageReceiveRecord) (Admission, error) {
 	if receive.ID == "" {
 		// Inbound work was admitted by the running connector; resolving its
@@ -41,18 +41,18 @@ func (d Dispatcher) Admit(ctx context.Context, chat app.ExternalChatSession, ext
 		var fresh bool
 		receive, fresh, err = receives.Begin(ctx, endpoint, externalID)
 		if err != nil {
-			return Admission{}, &StoreError{Store: ReceiveStore, Err: err}
+			return Admission{}, &StoreStepError{Store: ReceiveStore, Err: err}
 		}
 		if fresh || d.profile.AuthorizeRedeliveries {
 			receive, err = receives.Advance(ctx, receive, "authorized", "", "")
 			if err != nil {
-				return Admission{}, &StoreError{Store: ReceiveStore, Err: err}
+				return Admission{}, &StoreStepError{Store: ReceiveStore, Err: err}
 			}
 		}
 	}
 	existing, ok, err := d.store.FindExternalChatMessageByExternalID(ctx, chat.ID, externalID)
 	if err != nil {
-		return Admission{}, &StoreError{Store: ExternalChatStore, Err: err}
+		return Admission{}, &StoreStepError{Store: ExternalChatStore, Err: err}
 	}
 	return Admission{Receive: receive, Existing: existing, Seen: ok}, nil
 }

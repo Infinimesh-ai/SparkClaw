@@ -144,7 +144,7 @@ func (d *Dispatcher) HandleInbound(ctx context.Context, inbound InboundMessage) 
 	// A receive record the syncer opened for this message is reused as is.
 	admission, err := d.core.Admit(ctx, chatSession, externalID, inbound.ReceiveRecord)
 	if err != nil {
-		var storeErr *channel.StoreError
+		var storeErr *channel.StoreStepError
 		switch {
 		case !errors.As(err, &storeErr):
 			return err
@@ -433,7 +433,7 @@ func (d *Dispatcher) handleClearConversation(ctx context.Context, inbound Inboun
 	}
 	chatSession, err = d.core.ResetConversation(ctx, chatSession, inbound.Binding, inbound.ContextToken)
 	if err != nil {
-		var storeErr *channel.StoreError
+		var storeErr *channel.StoreStepError
 		if errors.As(err, &storeErr) {
 			return fmt.Errorf("persist weixin chat session reset: %w", storeErr.Err)
 		}

@@ -9,45 +9,22 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
-func objectSchema(required []string, properties map[string]any) map[string]any {
-	return schema("object", required, properties)
-}
-
-func strictObjectSchema(required []string, properties map[string]any) map[string]any {
-	out := schema("object", required, properties)
-	out["additionalProperties"] = false
-	return out
-}
-
-func stringSchema() map[string]any {
-	return map[string]any{"type": "string"}
-}
-
-func integerSchema() map[string]any {
-	return map[string]any{"type": "integer"}
-}
-
-func booleanSchema() map[string]any {
-	return map[string]any{"type": "boolean"}
-}
-
-func objectValueSchema() map[string]any {
-	return map[string]any{"type": "object"}
-}
-
-func arraySchema(item map[string]any) map[string]any {
-	return map[string]any{"type": "array", "items": item}
-}
-
-func stringArraySchema() map[string]any {
-	return arraySchema(stringSchema())
-}
-
-func scalarValueSchema() map[string]any {
-	return map[string]any{"type": []any{"string", "number", "integer", "boolean", "null"}}
-}
+// The generic schema constructors live in core so domain packages share them.
+var (
+	schema             = core.Schema
+	objectSchema       = core.ObjectSchema
+	strictObjectSchema = core.StrictObjectSchema
+	stringSchema       = core.StringSchema
+	integerSchema      = core.IntegerSchema
+	booleanSchema      = core.BooleanSchema
+	objectValueSchema  = core.ObjectValueSchema
+	arraySchema        = core.ArraySchema
+	stringArraySchema  = core.StringArraySchema
+	scalarValueSchema  = core.ScalarValueSchema
+)
 
 func browserAutomationDefinition(name, description string, risk app.RiskLevel, approval bool, required []string, extraInput []string, outputRequired []string) app.ToolDefinition {
 	return app.ToolDefinition{
@@ -97,15 +74,6 @@ func browserAutomationInputProperties(required []string, extra []string) map[str
 		}
 	}
 	return out
-}
-
-func schema(kind string, required []string, properties map[string]any) map[string]any {
-	return map[string]any{
-		"type":                 kind,
-		"required":             required,
-		"properties":           properties,
-		"additionalProperties": true,
-	}
 }
 
 func validateInput(def app.ToolDefinition, args map[string]any) error {

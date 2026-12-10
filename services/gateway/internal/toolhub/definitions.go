@@ -11,7 +11,8 @@ func defaultDefinitions() []app.ToolDefinition {
 	definitions = append(definitions, mcdPurchaseDefinitions()...)
 	definitions = append(definitions, medicineToolDefinitions()...)
 	definitions = append(definitions, documentToolDefinitions()...)
-	return append(definitions, defaultDefinitionsAfterDocumentFormats()...)
+	definitions = append(definitions, defaultDefinitionsAfterDocumentFormats()...)
+	return append(definitions, domainToolDefinitions()...)
 }
 
 func defaultDefinitionsBeforeDocumentFormats() []app.ToolDefinition {

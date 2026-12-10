@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,21 +26,11 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/remindertarget"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/sandbox"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
-type Repository interface {
-	store.SessionRepository
-	store.RunRepository
-	store.ApprovalRepository
-	store.AuditRepository
-	store.ArtifactMetadataRepository
-	store.MemoryRepository
-	store.ScheduleRepository
-	store.ConnectorRepository
-	store.ExternalChatRepository
-	store.MCPRepository
-}
+type Repository = core.Repository
 
 type ToolHub struct {
 	// mcd is a run's McDonald's ordering resources on a hub derived with
@@ -135,10 +124,7 @@ type DynamicToolOrigin struct {
 	RemoteName string `json:"remote_name"`
 }
 
-type Result struct {
-	Output        any
-	ArchiveOutput any
-}
+type Result = core.Result
 
 type WeatherInfoAdapter interface {
 	Weather(context.Context, infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error)
@@ -531,37 +517,9 @@ func integrationCredentialChangeCause(ctx context.Context) error {
 	}
 }
 
-func stringArg(args map[string]any, key, fallback string) string {
-	if v, ok := args[key].(string); ok {
-		return v
-	}
-	return fallback
-}
-
-func intArg(args map[string]any, key string, fallback int) int {
-	switch v := args[key].(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case float64:
-		return int(v)
-	case float32:
-		return int(v)
-	default:
-		return fallback
-	}
-}
-
-func boolArg(args map[string]any, key string, fallback bool) bool {
-	switch v := args[key].(type) {
-	case bool:
-		return v
-	case string:
-		parsed, err := strconv.ParseBool(v)
-		if err == nil {
-			return parsed
-		}
-	}
-	return fallback
-}
+// The argument readers live in core so domain packages share them.
+var (
+	stringArg = core.StringArg
+	intArg    = core.IntArg
+	boolArg   = core.BoolArg
+)

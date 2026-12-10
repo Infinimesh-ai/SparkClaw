@@ -14,7 +14,7 @@ var (
 // staticOperatorControls is the one declaration of which owner switches
 // govern each static tool. registry_test requires an entry for every tool,
 // so a new tool cannot silently escape the switches.
-var staticOperatorControls = map[string][]app.OperatorControl{
+var staticOperatorControls = withDomainOperatorControls(map[string][]app.OperatorControl{
 	app.ToolWorkspaceDataAccess: controlFiles,
 	"observation.read":          controlNone,
 	"files.search":              controlFiles,
@@ -91,7 +91,7 @@ var staticOperatorControls = map[string][]app.OperatorControl{
 	"reminders.list":         controlNone,
 	"reminders.update":       controlNone,
 	"reminders.cancel":       controlNone,
-}
+})
 
 // dynamicOperatorControls derives the switches for MCP tools from the
 // effects their contract classification declares.

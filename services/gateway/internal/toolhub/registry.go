@@ -344,5 +344,5 @@ var toolRegistry = func() map[string]toolRegistration {
 	for name, registration := range documentToolRegistrations() {
 		registry[name] = registration
 	}
-	return registry
+	return withDomainRegistrations(registry)
 }()

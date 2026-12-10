@@ -569,7 +569,7 @@ Implemented ownership is:
 - XLSX and PPTX source projections: [`tool_result_xlsx.go`](../../services/gateway/internal/agent/tool_result_xlsx.go) and [`tool_result_pptx.go`](../../services/gateway/internal/agent/tool_result_pptx.go);
 - typed format policies and binding: [`workflow_document_format_policy.go`](../../services/gateway/internal/agent/workflow_document_format_policy.go);
 - bounded semantic repair: [`workflow_semantic_repair.go`](../../services/gateway/internal/agent/workflow_semantic_repair.go);
-- browser state machine and transition projections: [`browser_workflow_r2.go`](../../services/gateway/internal/agent/browser_workflow_r2.go) and [`workflow_browser_evidence_projection.go`](../../services/gateway/internal/agent/workflow_browser_evidence_projection.go);
+- browser state machine and transition projections: [`browser_workflow_r2.go`](../../services/gateway/internal/agent/browser/workflow_r2.go) and [`workflow_browser_evidence_projection.go`](../../services/gateway/internal/agent/workflow_browser_evidence_projection.go);
 - finalization projection: [`workflow_final_evidence_projection.go`](../../services/gateway/internal/agent/workflow_final_evidence_projection.go).
 
 The implementation adds no literal prompt keyword for any live request. All

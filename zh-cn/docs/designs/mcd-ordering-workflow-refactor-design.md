@@ -77,7 +77,7 @@ guard ──► intent ──► context ──► menu ──► offer ──�
 
 所有提问都发生在 `cart` 之前（`cart` 内的清空确认除外）。
 
-购物车写入不逐次审批。现有 `mcd.cart.write` 定义为需要审批（[mcd_cart.go](../../../services/gateway/internal/toolhub/mcd_cart.go)），重构后由 `cart` 节点直接调用，不再走逐次审批：购物车可以撤销，不会产生订单或扣款，下单前的完整明细由付款审批统一确认。写入仍遵守现有的操作键、快照和结果不明时只核对不重试的规则。用户在提问弹窗里点拒绝，就是取消点餐：此前没有任何写操作，直接回复“已取消，未下单”。
+购物车写入不逐次审批。现有 `mcd.cart.write` 定义为需要审批（[mcd_cart.go](../../../services/gateway/internal/toolhub/mcd/cart.go)），重构后由 `cart` 节点直接调用，不再走逐次审批：购物车可以撤销，不会产生订单或扣款，下单前的完整明细由付款审批统一确认。写入仍遵守现有的操作键、快照和结果不明时只核对不重试的规则。用户在提问弹窗里点拒绝，就是取消点餐：此前没有任何写操作，直接回复“已取消，未下单”。
 
 执行约束沿用现有机制：整个流程在一次执行里完成。等待审批时执行不结束（[execution_workflow.go](../../../services/gateway/internal/gateway/execution_workflow.go) 中的 `continueExecutionApprovals`，最多 32 轮，总预算 15 分钟）。报价的 120 秒有效期和付款审批后最多 2 次刷新的规则不变，内容变化必须重新审批。计划内的去券重报属于新的方案报价，不占用刷新次数。请求次数按第 4.5 节控制。
 
@@ -226,7 +226,7 @@ guard ──► intent ──► context ──► menu ──► offer ──�
 | 范围 | 改动 |
 |---|---|
 | Gateway 路由 | [catalog.go](../../../services/gateway/internal/capability/catalog.go) 中 5 个叶子合并为 `dining.mcd_order`；补充路由校准和评测样例 |
-| Gateway Workflow | 原 `mcd_workflow.go`、`mcd_cart_workflow.go`、`mcd_status_workflow.go` 已由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd_order_workflow.go)（profile 与九节点 DAG）、`mcd_order_stages.go`（分发），以及独立的 intent、context、menu、offer、cart、form、settle 文件替代。[mcd_order_payment_summary.go](../../../services/gateway/internal/agent/mcd_order_payment_summary.go) 格式化受绑定的付款审阅内容。通用阶段结果在同一执行中保存进度和表单答案；`pay` 绑定 commit 参数，替代 [workflow_runtime.go](../../../services/gateway/internal/agent/workflow_runtime.go) 的特殊分支 |
+| Gateway Workflow | 原 `mcd_workflow.go`、`mcd_cart_workflow.go`、`mcd_status_workflow.go` 已由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd_order_workflow.go)（profile 与九节点 DAG）、`mcd_order_stages.go`（分发），以及独立的 intent、context、menu、offer、cart、form、settle 文件替代。[mcd_order_payment_summary.go](../../../services/gateway/internal/agent/mcd/payment_summary.go) 格式化受绑定的付款审阅内容。通用阶段结果在同一执行中保存进度和表单答案；`pay` 绑定 commit 参数，替代 [workflow_runtime.go](../../../services/gateway/internal/agent/workflow_runtime.go) 的特殊分支 |
 | Gateway 工具 | `mcd.*` 工具改为只供 Workflow 内部调用，不再对模型暴露；`cart` 节点内的 `mcd.cart.write` 不走逐次审批；`mcd.purchase.status` 的注册与 `purchase_enabled` 解耦。`cart` 节点只能用 `mcd.selection.read` 读取 `pickup_slots`。没有未决订单时，状态查询只返回 Policy 单笔限额，不返回历史流水或取餐码。[mcd_order_budget.go](../../../services/gateway/internal/agent/mcd_order_budget.go) 按剩余请求额度规划读取 |
 | 配置 | `mcd_selection.qualified_eat_types`，默认 `["locker-in"]` |
 | 授权 | [execution_authorization.go](../../../services/gateway/internal/gateway/execution_authorization.go) 新增 `AllowMCDStatus`；点餐入口要求 `AllowMCDPurchase` |

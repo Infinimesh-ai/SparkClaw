@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // This is an explicit-pair fixture for the mock provider. Routing and file/path
 // authority have already been fixed by the real workflow before this stage.
 func mockTextReplaceWorkflowAction(prompt, goal string) (string, bool) {
-	if mockVisibleToolWithRemoteName(strings.ToLower(prompt), "text.replace_text") != "text.replace_text" {
+	if mockVisibleToolWithRemoteName(strings.ToLower(prompt), toolspec.TextReplaceText) != toolspec.TextReplaceText {
 		return "", false
 	}
 	find, replacement, ok := mockExplicitTextReplacement(goal)
@@ -20,7 +22,7 @@ func mockTextReplaceWorkflowAction(prompt, goal string) (string, bool) {
 	if alreadyActed || !strings.Contains(readEvidence, find) {
 		return "", false
 	}
-	return mockWorkflowStepAction("text.replace_text", map[string]any{
+	return mockWorkflowStepAction(toolspec.TextReplaceText, map[string]any{
 		"path": "workflow-bound text input", "output_path": "workflow-bound text output",
 		"replacements": []map[string]string{{"find": find, "replace": replacement}},
 	}), true
@@ -87,10 +89,10 @@ func mockTextReadEvidence(prompt string) (string, bool) {
 		if json.Unmarshal([]byte(strings.TrimPrefix(line, "- ")), &message) != nil || message.Role != "tool" {
 			continue
 		}
-		if message.Tool == "text.replace_text" {
+		if message.Tool == toolspec.TextReplaceText {
 			return "", true
 		}
-		if message.Tool != "files.read" || (message.Status != "completed" && message.Status != "completed_after_approval") {
+		if message.Tool != toolspec.FilesRead || (message.Status != "completed" && message.Status != "completed_after_approval") {
 			continue
 		}
 		for _, item := range message.Evidence {

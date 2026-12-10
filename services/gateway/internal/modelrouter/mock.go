@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func mockResponse(lane, user string) string {
@@ -45,10 +47,10 @@ func mockResponse(lane, user string) string {
 		if strings.Contains(user, "gather_status=partial") || strings.Contains(user, "gather_status=unavailable") {
 			return "Mock workflow answer from partial evidence; it states what was not obtained."
 		}
-		if strings.Contains(user, "images.inspect") {
+		if strings.Contains(user, toolspec.ImagesInspect) {
 			return "Mock image inspection completed from the workflow evidence."
 		}
-		if strings.Contains(user, "browser.read") {
+		if strings.Contains(user, toolspec.BrowserRead) {
 			return "Mock browser page answer grounded in the extracted page evidence."
 		}
 		return "Mock workflow answer grounded in the completed document evidence."
@@ -79,8 +81,8 @@ func mockResponse(lane, user string) string {
 			tool   string
 			marker string
 		}{
-			{"weather.lookup", "MOCK_WEATHER_LOOKUP_RESPONSE:"},
-			{"media.render_weather_card", "MOCK_WEATHER_RENDER_RESPONSE:"},
+			{toolspec.WeatherLookup, "MOCK_WEATHER_LOOKUP_RESPONSE:"},
+			{toolspec.MediaRenderWeatherCard, "MOCK_WEATHER_RENDER_RESPONSE:"},
 		} {
 			if strings.Contains(lower, "model-visible tools this workflow stage: "+stage.tool) {
 				if injected := mockInjectedResponse(user, stage.marker); injected != "" {
@@ -122,9 +124,9 @@ func mockWorkflowStepResponse(user string) string {
 	}
 	switch {
 	case strings.Contains(lowerPrompt, "model-visible tools this workflow stage: weather.lookup"):
-		return mockWorkflowStepAction("weather.lookup", map[string]any{"location": "workflow-bound location"})
+		return mockWorkflowStepAction(toolspec.WeatherLookup, map[string]any{"location": "workflow-bound location"})
 	case strings.Contains(lowerPrompt, "model-visible tools this workflow stage: media.render_weather_card"):
-		return mockWorkflowStepAction("media.render_weather_card", map[string]any{"weather_payload_ref": "workflow-bound weather payload"})
+		return mockWorkflowStepAction(toolspec.MediaRenderWeatherCard, map[string]any{"weather_payload_ref": "workflow-bound weather payload"})
 	}
 	if action, ok := mockDocumentScopedReadAction(user, goal, lowerPrompt); ok {
 		return action
@@ -137,13 +139,13 @@ func mockWorkflowStepResponse(user string) string {
 	}
 	switch {
 	case strings.Contains(lowerPrompt, "model-visible tools this workflow stage: browser.list_tabs") && !strings.Contains(lowerPrompt, "browser.list_tabs observation"):
-		return mockWorkflowStepAction("browser.list_tabs", map[string]any{})
+		return mockWorkflowStepAction(toolspec.BrowserListTabs, map[string]any{})
 	case strings.Contains(lowerPrompt, "model-visible tools this workflow stage: browser.focus") && !strings.Contains(lowerPrompt, "browser.focus observation"):
-		return mockWorkflowStepAction("browser.focus", map[string]any{"page_id": mockWorkflowPageID(user)})
+		return mockWorkflowStepAction(toolspec.BrowserFocus, map[string]any{"page_id": mockWorkflowPageID(user)})
 	case strings.Contains(lowerPrompt, "model-visible tools this workflow stage: browser.open") && !strings.Contains(lowerPrompt, "browser.open observation"):
 		urls := mockURLs(goal)
 		if len(urls) > 0 {
-			return mockWorkflowStepAction("browser.open", map[string]any{"url": urls[0]})
+			return mockWorkflowStepAction(toolspec.BrowserOpen, map[string]any{"url": urls[0]})
 		}
 	}
 	if action, ok := mockTextReplaceWorkflowAction(user, goal); ok {
@@ -153,30 +155,30 @@ func mockWorkflowStepResponse(user string) string {
 		if strings.Contains(lowerPrompt, "workflow_requirement: source_page_required") && !strings.Contains(lowerPrompt, "browser.read observation") {
 			urls := mockURLs(user)
 			if len(urls) > 0 {
-				return mockWorkflowStepAction("browser.read", map[string]any{"url": urls[0]})
+				return mockWorkflowStepAction(toolspec.BrowserRead, map[string]any{"url": urls[0]})
 			}
 		}
 		if strings.Contains(lowerGoal, "failing test") || strings.Contains(lowerGoal, "failed test") {
 			if strings.Contains(lowerPrompt, "files.search observation") {
-				return mockWorkflowStepAction("shell.exec_sandboxed", map[string]any{"command": "npm test"})
+				return mockWorkflowStepAction(toolspec.ShellExecSandboxed, map[string]any{"command": "npm test"})
 			}
-			return mockWorkflowStepAction("files.search", map[string]any{"query": "test"})
+			return mockWorkflowStepAction(toolspec.FilesSearch, map[string]any{"query": "test"})
 		}
 		if strings.Contains(lowerGoal, "compare") {
 			paths := mockPaths(goal)
 			readCount := strings.Count(lowerPrompt, "files.read observation")
 			if readCount < len(paths) {
-				return mockWorkflowStepAction("files.read", map[string]any{"path": paths[readCount]})
+				return mockWorkflowStepAction(toolspec.FilesRead, map[string]any{"path": paths[readCount]})
 			}
 		}
 		if strings.Contains(lowerPrompt, "browser.read observation") && strings.Contains(lowerGoal, "compare") && strings.Count(lowerPrompt, "browser.read observation") < 2 {
 			urls := mockURLs(goal)
 			if len(urls) > 1 {
-				return mockWorkflowStepAction("browser.read", map[string]any{"url": urls[1]})
+				return mockWorkflowStepAction(toolspec.BrowserRead, map[string]any{"url": urls[1]})
 			}
 		}
-		if strings.Contains(lowerPrompt, "browser.type") && (strings.Contains(lowerGoal, "截图") || strings.Contains(lowerGoal, "screenshot")) && !strings.Contains(lowerPrompt, "browser.screenshot") {
-			return mockWorkflowStepAction("browser.screenshot", map[string]any{})
+		if strings.Contains(lowerPrompt, toolspec.BrowserType) && (strings.Contains(lowerGoal, "截图") || strings.Contains(lowerGoal, "screenshot")) && !strings.Contains(lowerPrompt, toolspec.BrowserScreenshot) {
+			return mockWorkflowStepAction(toolspec.BrowserScreenshot, map[string]any{})
 		}
 		if strings.Contains(lowerGoal, "detail") && strings.Contains(lowerPrompt, "web.search observation") {
 			return `{"type":"final","answer":"I reviewed the observed web search evidence and prepared the bounded answer."}`
@@ -185,35 +187,35 @@ func mockWorkflowStepResponse(user string) string {
 	}
 	switch {
 	case (strings.Contains(lowerGoal, "输入") || strings.Contains(lowerGoal, "type")) && (strings.Contains(lowerGoal, "截图") || strings.Contains(lowerGoal, "screenshot")):
-		return mockWorkflowStepAction("browser.type", map[string]any{"text": "苹果"})
+		return mockWorkflowStepAction(toolspec.BrowserType, map[string]any{"text": "苹果"})
 	case strings.Contains(lowerGoal, "inspect repo"):
 		if strings.Contains(lowerGoal, "failing test") || strings.Contains(lowerGoal, "failed test") {
-			return mockWorkflowStepAction("files.search", map[string]any{"query": "test"})
+			return mockWorkflowStepAction(toolspec.FilesSearch, map[string]any{"query": "test"})
 		}
-		return mockWorkflowStepAction("files.search", map[string]any{"query": "repo"})
+		return mockWorkflowStepAction(toolspec.FilesSearch, map[string]any{"query": "repo"})
 	case strings.Contains(lowerGoal, "shell command") || strings.Contains(lowerGoal, "run tests"):
-		return mockWorkflowStepAction("shell.exec_sandboxed", map[string]any{"command": mockShellCommand(goal)})
+		return mockWorkflowStepAction(toolspec.ShellExecSandboxed, map[string]any{"command": mockShellCommand(goal)})
 	case strings.Contains(lowerGoal, "remember"):
-		return mockWorkflowStepAction("memory.write_candidate", map[string]any{
+		return mockWorkflowStepAction(toolspec.MemoryWriteCandidate, map[string]any{
 			"content":     goal,
 			"kind":        "note",
 			"sensitivity": "normal",
 			"reason":      "User asked SparkClaw to remember this.",
 		})
 	case len(mockURLs(goal)) > 0:
-		return mockWorkflowStepAction("browser.read", map[string]any{"url": mockURLs(goal)[0]})
+		return mockWorkflowStepAction(toolspec.BrowserRead, map[string]any{"url": mockURLs(goal)[0]})
 	case strings.Contains(lowerGoal, "web") || strings.Contains(lowerGoal, "internet") || strings.Contains(lowerGoal, "news") || strings.Contains(lowerGoal, "latest") || strings.Contains(lowerGoal, "today") || strings.Contains(lowerGoal, "search online") || strings.Contains(lowerGoal, "网上") || strings.Contains(lowerGoal, "联网") || strings.Contains(lowerGoal, "查一下") || strings.Contains(lowerGoal, "最新"):
-		return mockWorkflowStepAction("web.search", map[string]any{"query": mockSearchQuery(goal)})
+		return mockWorkflowStepAction(toolspec.WebSearch, map[string]any{"query": mockSearchQuery(goal)})
 	case strings.Contains(lowerGoal, "compare"):
 		paths := mockPaths(goal)
 		if len(paths) > 0 {
-			return mockWorkflowStepAction("files.read", map[string]any{"path": paths[0]})
+			return mockWorkflowStepAction(toolspec.FilesRead, map[string]any{"path": paths[0]})
 		}
-		return mockWorkflowStepAction("files.search", map[string]any{"query": mockSearchQuery(goal)})
+		return mockWorkflowStepAction(toolspec.FilesSearch, map[string]any{"query": mockSearchQuery(goal)})
 	case strings.Contains(lowerGoal, "search") || strings.Contains(lowerGoal, "find"):
-		return mockWorkflowStepAction("files.search", map[string]any{"query": mockSearchQuery(goal)})
+		return mockWorkflowStepAction(toolspec.FilesSearch, map[string]any{"query": mockSearchQuery(goal)})
 	case strings.Contains(lowerGoal, "read") || strings.Contains(lowerGoal, "summarize"):
-		return mockWorkflowStepAction("files.read", map[string]any{"path": mockPath(goal)})
+		return mockWorkflowStepAction(toolspec.FilesRead, map[string]any{"path": mockPath(goal)})
 	default:
 		return `{"type":"final","answer":"I can answer this directly from the current conversation."}`
 	}
@@ -292,32 +294,32 @@ func mockBrowserInteractionStage(prompt string) string {
 func mockBrowserInteractionAction(prompt, goal, stage string) string {
 	switch stage {
 	case "health_check":
-		return mockWorkflowStepAction("browser.status", map[string]any{})
+		return mockWorkflowStepAction(toolspec.BrowserStatus, map[string]any{})
 	case "scan_tabs":
-		return mockWorkflowStepAction("browser.list_tabs", map[string]any{})
+		return mockWorkflowStepAction(toolspec.BrowserListTabs, map[string]any{})
 	case "focus_existing":
-		return mockWorkflowStepAction("browser.focus", map[string]any{"page_id": mockWorkflowPageID(prompt)})
+		return mockWorkflowStepAction(toolspec.BrowserFocus, map[string]any{"page_id": mockWorkflowPageID(prompt)})
 	case "navigate_blank":
 		urls := mockURLs(goal)
 		if len(urls) > 0 {
-			return mockWorkflowStepAction("browser.navigate", map[string]any{"page_id": mockWorkflowPageID(prompt), "url": urls[0]})
+			return mockWorkflowStepAction(toolspec.BrowserNavigate, map[string]any{"page_id": mockWorkflowPageID(prompt), "url": urls[0]})
 		}
 	case "open_new":
 		urls := mockURLs(goal)
 		if len(urls) > 0 {
-			return mockWorkflowStepAction("browser.open", map[string]any{"url": urls[0]})
+			return mockWorkflowStepAction(toolspec.BrowserOpen, map[string]any{"url": urls[0]})
 		}
 	case "snapshot_before_action", "snapshot_after_action":
-		return mockWorkflowStepAction("browser.snapshot", map[string]any{})
+		return mockWorkflowStepAction(toolspec.BrowserSnapshot, map[string]any{})
 	case "choose_and_draft":
 		elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
-		return mockWorkflowStepAction("browser.type", map[string]any{
+		return mockWorkflowStepAction(toolspec.BrowserType, map[string]any{
 			"uid": elementRef, "text": mockBrowserDraftValue(goal),
 		})
 	case "choose_and_act":
 		// Fill the first visible typable control the owner gave a value for;
 		// otherwise click.
-		if strings.Contains(prompt, "browser.type") {
+		if strings.Contains(prompt, toolspec.BrowserType) {
 			if value := mockBrowserDraftValue(goal); value != "owner supplied value" && !strings.Contains(prompt, "Already filled controls") {
 				elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
 				if strings.Contains(prompt, "Runtime refused the previous choice") {
@@ -325,20 +327,20 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 					// lists, as the stage context asks every model to.
 					elementRef = mockProjectedBrowserControlAccepting(prompt, "type", elementRef)
 				}
-				return mockWorkflowStepAction("browser.type", map[string]any{"uid": elementRef, "text": value})
+				return mockWorkflowStepAction(toolspec.BrowserType, map[string]any{"uid": elementRef, "text": value})
 			}
 		}
 		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
 		if control := mockProjectedBrowserControl(prompt, "button", "link", "tab"); control != "" {
 			elementRef = control
 		}
-		return mockWorkflowStepAction("browser.click", map[string]any{
+		return mockWorkflowStepAction(toolspec.BrowserClick, map[string]any{
 			"page_id": pageID, "snapshot_id": snapshotID, "uid": elementRef,
 			"expected_effect": "Advance the frozen browser interaction goal.",
 		})
 	case "choose_and_click":
 		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
-		return mockWorkflowStepAction("browser.click", map[string]any{
+		return mockWorkflowStepAction(toolspec.BrowserClick, map[string]any{
 			"page_id": pageID, "snapshot_id": snapshotID, "uid": elementRef,
 			"expected_effect": "Advance the frozen browser interaction goal.",
 		})
@@ -348,7 +350,7 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 		if stage == "assess_goal_initial" || (stage == "assess_goal_after_action" && mockGoalClickTargetStillShown(goal, prompt)) {
 			verdict = "progress"
 		}
-		return mockWorkflowStepAction("browser.assess_goal", map[string]any{
+		return mockWorkflowStepAction(toolspec.BrowserAssessGoal, map[string]any{
 			"verdict":       verdict,
 			"evidence_refs": []string{elementRef},
 		})
@@ -511,14 +513,14 @@ var (
 // mockDocumentRetrievalAction searches with the goal text, then reads the
 // top provisioned hits, as a real step model does in the retrieval stage.
 func mockDocumentRetrievalAction(user, goal, lowerPrompt string) (string, bool) {
-	if !strings.Contains(lowerPrompt, "model-visible tools this workflow stage: ") || !strings.Contains(lowerPrompt, "document.search") {
+	if !strings.Contains(lowerPrompt, "model-visible tools this workflow stage: ") || !strings.Contains(lowerPrompt, toolspec.DocumentSearch) {
 		return "", false
 	}
 	if lowerGoal := strings.ToLower(goal); strings.Contains(lowerGoal, "整本") || strings.Contains(lowerGoal, "全文") || strings.Contains(lowerGoal, "whole") {
-		return mockWorkflowStepAction("document.summarize", map[string]any{}), true
+		return mockWorkflowStepAction(toolspec.DocumentSummarize, map[string]any{}), true
 	}
 	if !strings.Contains(user, "document.search keywords=") {
-		return mockWorkflowStepAction("document.search", map[string]any{"keywords": []string{goal}, "top_k": 5}), true
+		return mockWorkflowStepAction(toolspec.DocumentSearch, map[string]any{"keywords": []string{goal}, "top_k": 5}), true
 	}
 	chunks := []string{}
 	for _, match := range mockSearchHitChunk.FindAllStringSubmatch(user, 3) {
@@ -526,11 +528,11 @@ func mockDocumentRetrievalAction(user, goal, lowerPrompt string) (string, bool) 
 	}
 	if len(chunks) == 0 {
 		if section := mockSearchHitSection.FindStringSubmatch(user); section != nil {
-			return mockWorkflowStepAction("document.read_range", map[string]any{"section": section[1]}), true
+			return mockWorkflowStepAction(toolspec.DocumentReadRange, map[string]any{"section": section[1]}), true
 		}
-		return mockWorkflowStepAction("document.outline", map[string]any{}), true
+		return mockWorkflowStepAction(toolspec.DocumentOutline, map[string]any{}), true
 	}
-	return mockWorkflowStepAction("document.read_range", map[string]any{"chunk_ids": chunks}), true
+	return mockWorkflowStepAction(toolspec.DocumentReadRange, map[string]any{"chunk_ids": chunks}), true
 }
 
 func mockWorkflowStepAction(tool string, args map[string]any) string {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
@@ -110,13 +111,13 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				t.Error(e)
 				continue
 			}
-			draft, form, e := freezeMedicinePlan(p, nil, run.ID, c.text)
+			draft, form, e := medicineworkflow.FreezeMedicinePlan(p, nil, run.ID, c.text)
 			if e != nil || len(draft.Items) != 2 || (form != nil) != c.needsInput {
 				t.Errorf("plan=%+v form=%+v err=%v", p, form, e)
 			} else {
 				t.Logf("plan entries=2 needs_input=%v", c.needsInput)
 				if !c.needsInput {
-					batch, err := materializeMedicineBatch(draft, nil)
+					batch, err := medicineworkflow.MaterializeMedicineBatch(draft, nil)
 					if err != nil || len(batch.Items) != 2 {
 						t.Fatalf("batch=%+v err=%v", batch, err)
 					}
@@ -162,7 +163,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: &app.WorkflowState{Route: app.RouteDecision{Slots: app.RouteSlots{Operation: c.op, Query: c.text}}}}
 				p, err := runtime.planMedicineEdit(ctx, run, records)
 				if c.mixed {
-					if !errors.Is(err, errMedicineMixedOperations) {
+					if !errors.Is(err, medicineworkflow.ErrMedicineMixedOperations) {
 						t.Errorf("case=%d mixed request plan=%+v err=%v", i, p, err)
 					}
 					return
@@ -171,12 +172,12 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 					t.Errorf("case=%d plan err=%v", i, err)
 					return
 				}
-				draft, form, err := freezeMedicinePlan(p, records, run.ID, c.text)
+				draft, form, err := medicineworkflow.FreezeMedicinePlan(p, records, run.ID, c.text)
 				if err != nil || form != nil {
 					t.Errorf("case=%d plan=%+v form=%+v err=%v", i, p, form, err)
 					return
 				}
-				batch, err := materializeMedicineBatch(draft, nil)
+				batch, err := medicineworkflow.MaterializeMedicineBatch(draft, nil)
 				if err != nil || len(batch.Items) != len(c.want) {
 					t.Errorf("case=%d batch=%+v err=%v", i, batch, err)
 					return
@@ -205,7 +206,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 			run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: &app.WorkflowState{Route: app.RouteDecision{Slots: app.RouteSlots{Operation: app.RouteOperationCreate, Query: query}}}}
 			plan, err := runtime.planMedicineEdit(ctx, run, nil)
 			if count > 20 {
-				if !errors.Is(err, errMedicineBatchLimit) {
+				if !errors.Is(err, medicineworkflow.ErrMedicineBatchLimit) {
 					t.Errorf("oversize batch count=%d plan=%+v err=%v", count, plan, err)
 				}
 				continue
@@ -214,7 +215,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				t.Errorf("count=%d plan=%+v err=%v", count, plan, err)
 				continue
 			}
-			draft, form, err := freezeMedicinePlan(plan, nil, run.ID, query)
+			draft, form, err := medicineworkflow.FreezeMedicinePlan(plan, nil, run.ID, query)
 			if err != nil || form != nil || len(draft.Items) != 20 {
 				t.Errorf("count=%d form=%+v err=%v", count, form, err)
 			}

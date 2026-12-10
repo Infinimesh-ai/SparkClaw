@@ -203,3 +203,21 @@ func AppendUniqueString(values []string, additions ...string) []string {
 	}
 	return values
 }
+
+func TerminalGenericAssessment(outcome app.ToolOutcome, completedReason, failedReason string) app.NodeAssessment {
+	assessment := BaseNodeAssessment(outcome)
+	if outcome.Status.Completed() {
+		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, completedReason
+	} else {
+		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, failedReason
+	}
+	return assessment
+}
+
+func ClonePlanArgs(args map[string]any) map[string]any {
+	out := map[string]any{}
+	for key, value := range args {
+		out[key] = value
+	}
+	return out
+}

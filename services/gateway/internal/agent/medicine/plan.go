@@ -1,4 +1,4 @@
-package agent
+package medicine
 
 import (
 	"encoding/json"
@@ -11,72 +11,72 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
+	medicinesvc "github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 )
 
-type medicineEditPlan struct {
+type MedicineEditPlan struct {
 	Operation string                 `json:"operation"`
-	Items     []medicinePlannedEntry `json:"items"`
+	Items     []MedicinePlannedEntry `json:"items"`
 }
-type medicineTarget struct {
+type MedicineTarget struct {
 	Name      string `json:"name"`
 	ExpiresOn string `json:"expires_on,omitempty"`
 	Location  string `json:"location,omitempty"`
 }
-type medicineUnresolved struct {
+type MedicineUnresolved struct {
 	Field  string `json:"field"`
 	Reason string `json:"reason"`
 }
-type medicinePlannedEntry struct {
-	Target     *medicineTarget      `json:"target,omitempty"`
+type MedicinePlannedEntry struct {
+	Target     *MedicineTarget      `json:"target,omitempty"`
 	Changes    map[string]any       `json:"changes"`
-	Unresolved []medicineUnresolved `json:"unresolved"`
+	Unresolved []MedicineUnresolved `json:"unresolved"`
 	Evidence   map[string]string    `json:"evidence,omitempty"`
 }
 type frozenMedicineEntry struct {
 	EntryID    string               `json:"entry_id"`
-	Plan       medicinePlannedEntry `json:"plan"`
-	Candidates []medicine.Item      `json:"candidates,omitempty"`
+	Plan       MedicinePlannedEntry `json:"plan"`
+	Candidates []medicinesvc.Item   `json:"candidates,omitempty"`
 }
-type frozenMedicineDraft struct {
+type FrozenMedicineDraft struct {
 	OperationID string                `json:"operation_id"`
 	Operation   string                `json:"operation"`
 	Items       []frozenMedicineEntry `json:"items"`
 }
 
-var errMedicineMixedOperations = errors.New("同一批次只支持一种新增、修改或删除操作；请拆分请求，整批未写入")
+var ErrMedicineMixedOperations = errors.New("同一批次只支持一种新增、修改或删除操作；请拆分请求，整批未写入")
 
-var errMedicineBatchLimit = errors.New("药箱每批支持 1–20 条新增或修改，删除仅支持一条；请拆分请求，整批未写入")
+var ErrMedicineBatchLimit = errors.New("药箱每批支持 1–20 条新增或修改，删除仅支持一条；请拆分请求，整批未写入")
 
-var medicineChangeFields = []string{"name", "category", "quantity", "quantity_delta", "unit", "expires_on", "no_expiry", "location", "usage", "notes", "notes_append"}
+var MedicineChangeFields = []string{"name", "category", "quantity", "quantity_delta", "unit", "expires_on", "no_expiry", "location", "usage", "notes", "notes_append"}
 
-func decodeMedicinePlan(raw string) (medicineEditPlan, error) {
-	var plan medicineEditPlan
+func DecodeMedicinePlan(raw string) (MedicineEditPlan, error) {
+	var plan MedicineEditPlan
 	if len(raw) > 64<<10 {
 		return plan, errors.New("medicine plan too large")
 	}
 	if err := appstream.DecodeStrict([]byte(raw), &plan); err != nil {
 		return plan, err
 	}
-	if len(plan.Items) < 1 || len(plan.Items) > medicine.MaxBatch || !slices.Contains([]string{medicine.OperationCreate, medicine.OperationUpdate, medicine.OperationDelete}, plan.Operation) || plan.Operation == medicine.OperationDelete && len(plan.Items) != 1 {
-		return plan, errMedicineBatchLimit
+	if len(plan.Items) < 1 || len(plan.Items) > medicinesvc.MaxBatch || !slices.Contains([]string{medicinesvc.OperationCreate, medicinesvc.OperationUpdate, medicinesvc.OperationDelete}, plan.Operation) || plan.Operation == medicinesvc.OperationDelete && len(plan.Items) != 1 {
+		return plan, ErrMedicineBatchLimit
 	}
 	for _, entry := range plan.Items {
 		if entry.Changes == nil || entry.Unresolved == nil {
 			return plan, errors.New("missing medicine draft fields")
 		}
 		for key, value := range entry.Changes {
-			if !slices.Contains(medicineChangeFields, key) || value == nil {
+			if !slices.Contains(MedicineChangeFields, key) || value == nil {
 				return plan, errors.New("unknown or null medicine field")
 			}
 		}
 		for key := range entry.Evidence {
-			if !slices.Contains(medicineChangeFields, key) && key != "target" {
+			if !slices.Contains(MedicineChangeFields, key) && key != "target" {
 				return plan, errors.New("unknown medicine evidence field")
 			}
 		}
 		for _, u := range entry.Unresolved {
-			if (!slices.Contains(medicineChangeFields, u.Field) && u.Field != "target" && u.Field != "expiry") || u.Reason != "missing" && u.Reason != "ambiguous" {
+			if (!slices.Contains(MedicineChangeFields, u.Field) && u.Field != "target" && u.Field != "expiry") || u.Reason != "missing" && u.Reason != "ambiguous" {
 				return plan, errors.New("invalid unresolved medicine field")
 			}
 		}
@@ -85,10 +85,10 @@ func decodeMedicinePlan(raw string) (medicineEditPlan, error) {
 				return plan, errors.New("quantity and delta conflict")
 			}
 		}
-		if entry.Changes["no_expiry"] == true && medicineString(entry.Changes["expires_on"]) != "" {
+		if entry.Changes["no_expiry"] == true && MedicineString(entry.Changes["expires_on"]) != "" {
 			return plan, errors.New("expiry and no_expiry conflict")
 		}
-		if plan.Operation == medicine.OperationDelete && len(entry.Changes) != 0 {
+		if plan.Operation == medicinesvc.OperationDelete && len(entry.Changes) != 0 {
 			return plan, errors.New("delete cannot change fields")
 		}
 		if _, a := entry.Changes["notes"]; a {
@@ -96,7 +96,7 @@ func decodeMedicinePlan(raw string) (medicineEditPlan, error) {
 				return plan, errors.New("notes changes conflict")
 			}
 		}
-		if plan.Operation != medicine.OperationCreate && (entry.Target == nil || strings.TrimSpace(entry.Target.Name) == "") {
+		if plan.Operation != medicinesvc.OperationCreate && (entry.Target == nil || strings.TrimSpace(entry.Target.Name) == "") {
 			return plan, errors.New("请写明要修改的药品名称；整批未写入")
 		}
 	}
@@ -134,9 +134,9 @@ func medicineInputField(name string) app.ApprovalInputField {
 	case "unit", "category":
 		field.Type = app.ApprovalInputSelect
 		field.MaxLength = 0
-		values := medicine.Units
+		values := medicinesvc.Units
 		if name == "category" {
-			values = medicine.Categories
+			values = medicinesvc.Categories
 		}
 		for _, v := range values {
 			field.Options = append(field.Options, app.ApprovalInputOption{Value: v, Label: medicineLabel(v)})
@@ -153,8 +153,8 @@ func medicineLabel(value string) string {
 	}
 	return value
 }
-func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, original string) (frozenMedicineDraft, *app.ApprovalInputForm, error) {
-	draft := frozenMedicineDraft{OperationID: "medicine_" + runID, Operation: plan.Operation}
+func FreezeMedicinePlan(plan MedicineEditPlan, items []medicinesvc.Item, runID, original string) (FrozenMedicineDraft, *app.ApprovalInputForm, error) {
+	draft := FrozenMedicineDraft{OperationID: "medicine_" + runID, Operation: plan.Operation}
 	form := &app.ApprovalInputForm{SchemaVersion: app.ApprovalInputSchemaVersion}
 	needsInput := false
 	for index, p := range plan.Items {
@@ -165,7 +165,7 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 			if u.Reason == "missing" && (key == "location" || key == "usage" || key == "notes") && strings.TrimSpace(p.Evidence[key]) == "" {
 				continue
 			}
-			if key == "category" && plan.Operation == medicine.OperationCreate {
+			if key == "category" && plan.Operation == medicinesvc.OperationCreate {
 				continue
 			}
 			if key == "expires_on" || key == "no_expiry" {
@@ -173,7 +173,7 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 			}
 			// Without a requested rename, an unclear name is about which record
 			// is meant: the owner picks a candidate rather than typing a new name.
-			if key == "name" && plan.Operation != medicine.OperationCreate && p.Changes["name"] == nil {
+			if key == "name" && plan.Operation != medicinesvc.OperationCreate && p.Changes["name"] == nil {
 				fields["target"] = true
 				continue
 			}
@@ -190,7 +190,7 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 		}
 		// Only a verbatim owner span can ground a value; classification alone may default.
 		for key := range entry.Plan.Changes {
-			if key == "category" && plan.Operation == medicine.OperationCreate {
+			if key == "category" && plan.Operation == medicinesvc.OperationCreate {
 				continue
 			}
 			quote := strings.TrimSpace(p.Evidence[key])
@@ -203,12 +203,12 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 				}
 			}
 		}
-		if plan.Operation != medicine.OperationCreate {
+		if plan.Operation != medicinesvc.OperationCreate {
 			quote := strings.TrimSpace(p.Evidence["target"])
 			if quote == "" || !strings.Contains(original, quote) {
 				return draft, nil, errors.New("请明确要修改的药品名称和定位信息；整批未写入")
 			}
-			entry.Candidates = medicineTargetCandidates(*p.Target, items)
+			entry.Candidates = MedicineTargetCandidates(*p.Target, items)
 			if len(entry.Candidates) == 0 {
 				return draft, nil, fmt.Errorf("药箱里没有 %s 的记录；整批未写入", p.Target.Name)
 			}
@@ -231,7 +231,7 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 				entry.Plan.Changes["category"] = "other"
 			}
 		}
-		label := medicineString(entry.Plan.Changes["name"])
+		label := MedicineString(entry.Plan.Changes["name"])
 		if label == "" && p.Target != nil {
 			label = p.Target.Name
 		}
@@ -239,7 +239,7 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 			label = fmt.Sprintf("药品 %d", index+1)
 		}
 		formEntry := app.ApprovalInputEntry{ID: entry.EntryID, Label: label, Summary: medicineChangeSummary(entry.Plan.Changes), Fields: []app.ApprovalInputField{}}
-		for _, key := range append([]string{"target", "expiry"}, medicineChangeFields...) {
+		for _, key := range append([]string{"target", "expiry"}, MedicineChangeFields...) {
 			if !fields[key] {
 				continue
 			}
@@ -271,20 +271,20 @@ func freezeMedicinePlan(plan medicineEditPlan, items []medicine.Item, runID, ori
 	return draft, form, nil
 }
 
-// medicineTargetCandidates prefers exact, then normalized names. Only when
+// MedicineTargetCandidates prefers exact, then normalized names. Only when
 // neither matches does it accept records whose name contains the owner's
 // words (or the reverse), so "布洛芬" finds "布洛芬缓释胶囊"; more than one
 // candidate is always put to the owner. A stated location narrows by
 // containment for the same reason ("卧室" in "卧室柜子").
-func medicineTargetCandidates(target medicineTarget, items []medicine.Item) []medicine.Item {
-	want := medicine.NormalizeName(target.Name)
-	place := medicine.NormalizeName(target.Location)
-	exact, normal, partial := []medicine.Item{}, []medicine.Item{}, []medicine.Item{}
+func MedicineTargetCandidates(target MedicineTarget, items []medicinesvc.Item) []medicinesvc.Item {
+	want := medicinesvc.NormalizeName(target.Name)
+	place := medicinesvc.NormalizeName(target.Location)
+	exact, normal, partial := []medicinesvc.Item{}, []medicinesvc.Item{}, []medicinesvc.Item{}
 	for _, item := range items {
-		if target.ExpiresOn != "" && medicineMonthEnd(target.ExpiresOn) != item.ExpiresOn || place != "" && !strings.Contains(medicine.NormalizeName(item.Location), place) {
+		if target.ExpiresOn != "" && medicineMonthEnd(target.ExpiresOn) != item.ExpiresOn || place != "" && !strings.Contains(medicinesvc.NormalizeName(item.Location), place) {
 			continue
 		}
-		name := medicine.NormalizeName(item.Name)
+		name := medicinesvc.NormalizeName(item.Name)
 		switch {
 		case item.Name == target.Name:
 			exact = append(exact, item)
@@ -294,7 +294,7 @@ func medicineTargetCandidates(target medicineTarget, items []medicine.Item) []me
 			partial = append(partial, item)
 		}
 	}
-	for _, tier := range [][]medicine.Item{exact, normal} {
+	for _, tier := range [][]medicinesvc.Item{exact, normal} {
 		if len(tier) > 0 {
 			return tier
 		}
@@ -302,13 +302,13 @@ func medicineTargetCandidates(target medicineTarget, items []medicine.Item) []me
 	return partial
 }
 
-func materializeMedicineBatch(draft frozenMedicineDraft, inputs app.ApprovalInputValues) (medicine.Batch, error) {
-	batch := medicine.Batch{OperationID: draft.OperationID, Operation: draft.Operation}
+func MaterializeMedicineBatch(draft FrozenMedicineDraft, inputs app.ApprovalInputValues) (medicinesvc.Batch, error) {
+	batch := medicinesvc.Batch{OperationID: draft.OperationID, Operation: draft.Operation}
 	seen := map[string]bool{}
 	for _, entry := range draft.Items {
-		var base medicine.Item
+		var base medicinesvc.Item
 		values := inputs[entry.EntryID]
-		if draft.Operation != medicine.OperationCreate {
+		if draft.Operation != medicinesvc.OperationCreate {
 			id, _ := values["target"].(string)
 			if len(entry.Candidates) == 1 && id == "" {
 				base = entry.Candidates[0]
@@ -326,7 +326,7 @@ func materializeMedicineBatch(draft frozenMedicineDraft, inputs app.ApprovalInpu
 			seen[base.ID] = true
 		}
 		fields := base.Fields
-		if draft.Operation == medicine.OperationCreate {
+		if draft.Operation == medicinesvc.OperationCreate {
 			fields.Category = "other"
 		}
 		changes := clonePlanArgs(entry.Plan.Changes)
@@ -349,25 +349,25 @@ func materializeMedicineBatch(draft frozenMedicineDraft, inputs app.ApprovalInpu
 			}
 		}
 		var err error
-		fields, err = applyMedicineChanges(fields, changes)
+		fields, err = ApplyMedicineChanges(fields, changes)
 		if err != nil {
 			return batch, err
 		}
-		if draft.Operation != medicine.OperationDelete {
-			fields, err = medicine.ValidateFields(fields, draft.Operation == medicine.OperationUpdate && base.ExpiresOn == "" && !base.NoExpiry && fields.ExpiresOn == "" && !fields.NoExpiry)
+		if draft.Operation != medicinesvc.OperationDelete {
+			fields, err = medicinesvc.ValidateFields(fields, draft.Operation == medicinesvc.OperationUpdate && base.ExpiresOn == "" && !base.NoExpiry && fields.ExpiresOn == "" && !fields.NoExpiry)
 			if err != nil {
 				return batch, fmt.Errorf("药品字段不合法：%w；整批未写入", err)
 			}
 		}
-		if draft.Operation == medicine.OperationDelete {
-			fields = medicine.Fields{}
+		if draft.Operation == medicinesvc.OperationDelete {
+			fields = medicinesvc.Fields{}
 		}
-		batch.Items = append(batch.Items, medicine.Entry{EntryID: entry.EntryID, ID: base.ID, BaseVersion: base.Version, Fields: fields})
+		batch.Items = append(batch.Items, medicinesvc.Entry{EntryID: entry.EntryID, ID: base.ID, BaseVersion: base.Version, Fields: fields})
 	}
 	return batch, nil
 }
-func applyMedicineChanges(f medicine.Fields, changes map[string]any) (medicine.Fields, error) {
-	if changes["no_expiry"] == true && medicineString(changes["expires_on"]) != "" {
+func ApplyMedicineChanges(f medicinesvc.Fields, changes map[string]any) (medicinesvc.Fields, error) {
+	if changes["no_expiry"] == true && MedicineString(changes["expires_on"]) != "" {
 		return f, errors.New("有效期和无有效期不能同时填写")
 	}
 	for key, value := range changes {
@@ -432,7 +432,7 @@ func applyMedicineChanges(f medicine.Fields, changes map[string]any) (medicine.F
 
 func medicineChangeSummary(changes map[string]any) string {
 	parts := []string{}
-	for _, key := range medicineChangeFields {
+	for _, key := range MedicineChangeFields {
 		value, ok := changes[key]
 		if !ok {
 			continue
@@ -446,14 +446,14 @@ func medicineChangeSummary(changes map[string]any) string {
 		label := medicineInputField(key).Label
 		if key == "expires_on" {
 			label = "有效期"
-			value = medicineMonthEnd(medicineString(value))
+			value = medicineMonthEnd(MedicineString(value))
 		}
 		if key == "unit" || key == "category" {
-			value = medicineLabel(medicineString(value))
+			value = medicineLabel(MedicineString(value))
 		}
 		parts = append(parts, fmt.Sprintf("%s：%v", label, value))
 	}
 	return strings.Join(parts, "；")
 }
 
-func medicineString(value any) string { text, _ := value.(string); return text }
+func MedicineString(value any) string { text, _ := value.(string); return text }

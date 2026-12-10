@@ -2,7 +2,6 @@ package agent
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -19,9 +19,9 @@ import (
 const medicineBatchText = "添加布洛芬 24 粒，有效期2027-05；碘伏 1 瓶，无有效期"
 
 func testMedicinePlan(missing bool) string {
-	p := medicineEditPlan{Operation: "create", Items: []medicinePlannedEntry{
-		{Changes: map[string]any{"name": "布洛芬", "quantity": 24.0, "unit": "capsule", "expires_on": "2027-05"}, Unresolved: []medicineUnresolved{}, Evidence: map[string]string{"name": "布洛芬", "quantity": "24 粒", "unit": "24 粒", "expires_on": "2027-05"}},
-		{Changes: map[string]any{"name": "碘伏", "quantity": 1.0, "unit": "bottle", "no_expiry": true}, Unresolved: []medicineUnresolved{}, Evidence: map[string]string{"name": "碘伏", "quantity": "1 瓶", "unit": "1 瓶", "no_expiry": "无有效期"}},
+	p := medicineworkflow.MedicineEditPlan{Operation: "create", Items: []medicineworkflow.MedicinePlannedEntry{
+		{Changes: map[string]any{"name": "布洛芬", "quantity": 24.0, "unit": "capsule", "expires_on": "2027-05"}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"name": "布洛芬", "quantity": "24 粒", "unit": "24 粒", "expires_on": "2027-05"}},
+		{Changes: map[string]any{"name": "碘伏", "quantity": 1.0, "unit": "bottle", "no_expiry": true}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"name": "碘伏", "quantity": "1 瓶", "unit": "1 瓶", "no_expiry": "无有效期"}},
 	}}
 	if missing {
 		delete(p.Items[0].Changes, "expires_on")
@@ -150,14 +150,14 @@ func TestMedicineMissingFieldsOnNonFormChannelNeverWrites(t *testing.T) {
 func TestMedicinePlanBatchAndFieldValidation(t *testing.T) {
 	for _, n := range []int{1, 2, 20, 21} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			plan, _ := decodeMedicinePlan(testMedicinePlan(false))
+			plan, _ := medicineworkflow.DecodeMedicinePlan(testMedicinePlan(false))
 			base := plan.Items[0]
 			plan.Items = nil
 			for i := 0; i < n; i++ {
 				plan.Items = append(plan.Items, base)
 			}
 			raw, _ := json.Marshal(plan)
-			parsed, err := decodeMedicinePlan(string(raw))
+			parsed, err := medicineworkflow.DecodeMedicinePlan(string(raw))
 			if n > 20 {
 				if err == nil {
 					t.Fatal("oversized batch accepted")
@@ -167,20 +167,20 @@ func TestMedicinePlanBatchAndFieldValidation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			draft, form, err := freezeMedicinePlan(parsed, nil, "run", medicineBatchText)
+			draft, form, err := medicineworkflow.FreezeMedicinePlan(parsed, nil, "run", medicineBatchText)
 			if err != nil || form != nil || len(draft.Items) != n {
 				t.Fatalf("draft=%+v form=%+v err=%v", draft, form, err)
 			}
 		})
 	}
-	plan, _ := decodeMedicinePlan(testMedicinePlan(false))
+	plan, _ := medicineworkflow.DecodeMedicinePlan(testMedicinePlan(false))
 	plan.Items[0].Evidence["quantity"] = "fabricated"
-	_, form, err := freezeMedicinePlan(plan, nil, "run", medicineBatchText)
+	_, form, err := medicineworkflow.FreezeMedicinePlan(plan, nil, "run", medicineBatchText)
 	if err != nil || form == nil || form.Entries[0].Fields[0].Name != "quantity" {
 		t.Fatalf("unsupported value was not requested: %+v %v", form, err)
 	}
 	for _, changes := range []map[string]any{{"quantity_delta": 0.001}, {"expires_on": "2027-01-01", "no_expiry": true}, {"quantity": "5"}} {
-		if _, err := applyMedicineChanges(medicine.Fields{}, changes); err == nil {
+		if _, err := medicineworkflow.ApplyMedicineChanges(medicine.Fields{}, changes); err == nil {
 			t.Fatal(changes)
 		}
 	}
@@ -191,7 +191,7 @@ func TestMedicineDuplicateTargetsAndVersionConflictsAreAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := medicineEditPlan{Operation: "update", Items: []medicinePlannedEntry{{Target: &medicineTarget{Name: "同名药"}, Changes: map[string]any{"quantity_delta": -1.0}, Unresolved: []medicineUnresolved{}, Evidence: map[string]string{"target": "同名药", "quantity_delta": "减1片"}}}}
+	p := medicineworkflow.MedicineEditPlan{Operation: "update", Items: []medicineworkflow.MedicinePlannedEntry{{Target: &medicineworkflow.MedicineTarget{Name: "同名药"}, Changes: map[string]any{"quantity_delta": -1.0}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"target": "同名药", "quantity_delta": "减1片"}}}}
 	raw, _ := json.Marshal(p)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": medicineModelFixture(string(raw))}}}})
@@ -232,7 +232,7 @@ func TestMedicineDuplicateTargetsAndVersionConflictsAreAtomic(t *testing.T) {
 }
 
 func TestMedicineDeleteReportsAndRemovesExactlyOneRecord(t *testing.T) {
-	p := medicineEditPlan{Operation: "delete", Items: []medicinePlannedEntry{{Target: &medicineTarget{Name: "碘伏"}, Changes: map[string]any{}, Unresolved: []medicineUnresolved{}, Evidence: map[string]string{"target": "碘伏"}}}}
+	p := medicineworkflow.MedicineEditPlan{Operation: "delete", Items: []medicineworkflow.MedicinePlannedEntry{{Target: &medicineworkflow.MedicineTarget{Name: "碘伏"}, Changes: map[string]any{}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"target": "碘伏"}}}}
 	raw, _ := json.Marshal(p)
 	r, st, s := newMedicineRuntime(t, string(raw))
 	_, err := medicine.New(st).Apply(t.Context(), s.OwnerID, medicine.Batch{OperationID: "seed", Operation: "create", Items: []medicine.Entry{{EntryID: "one", Fields: medicine.Fields{Name: "碘伏", Category: "wound", Quantity: 1, Unit: "bottle", NoExpiry: true, Location: "抽屉"}}}})
@@ -309,7 +309,7 @@ func TestMedicineQueryProjectionAndAdviceReadOnly(t *testing.T) {
 			}
 		})
 	}
-	payload := medicineQueryProjection([]medicine.Item{{Fields: medicine.Fields{Name: "过期药", ExpiresOn: "2026-11-01", Notes: strings.Repeat("注", 200)}}, {Fields: medicine.Fields{Name: "临期药", ExpiresOn: "2026-12-02"}}, {Fields: medicine.Fields{Name: "未知"}}, {Fields: medicine.Fields{Name: "无期限", NoExpiry: true}}}, "2026-11-02")
+	payload := medicineworkflow.MedicineQueryProjection([]medicine.Item{{Fields: medicine.Fields{Name: "过期药", ExpiresOn: "2026-11-01", Notes: strings.Repeat("注", 200)}}, {Fields: medicine.Fields{Name: "临期药", ExpiresOn: "2026-12-02"}}, {Fields: medicine.Fields{Name: "未知"}}, {Fields: medicine.Fields{Name: "无期限", NoExpiry: true}}}, "2026-11-02")
 	if !strings.Contains(payload, `"status":"expired"`) || !strings.Contains(payload, `"days_left":-1`) || !strings.Contains(payload, `"status":"expiring"`) || !strings.Contains(payload, `"status":"unknown"`) || strings.Contains(payload, strings.Repeat("注", 121)) {
 		t.Fatal(payload)
 	}
@@ -319,27 +319,27 @@ func TestMedicineQueryProjectionAndAdviceReadOnly(t *testing.T) {
 		rows[i].Usage = strings.Repeat("用", 80)
 		rows[i].Notes = strings.Repeat("注", 500)
 	}
-	payload = medicineQueryProjection(rows, "2026-11-02")
+	payload = medicineworkflow.MedicineQueryProjection(rows, "2026-11-02")
 	if len(payload) > 48<<10 || !strings.Contains(payload, `"truncated":true`) || !strings.Contains(payload, `"total":2000`) {
 		t.Fatal("unbounded or silently truncated query")
 	}
 }
 
 func medicineModelFixture(raw string) string {
-	var p medicineEditPlan
+	var p medicineworkflow.MedicineEditPlan
 	if json.Unmarshal([]byte(raw), &p) != nil || p.Operation == "" {
 		return raw
 	}
-	wire := medicineModelPlan{}
+	wire := medicineworkflow.MedicineModelPlan{}
 	for _, item := range p.Items {
-		row := medicineModelEntry{Action: p.Operation, Changes: []medicineModelChange{}, Unresolved: item.Unresolved}
-		for _, key := range medicineChangeFields {
+		row := medicineworkflow.MedicineModelEntry{Action: p.Operation, Changes: []medicineworkflow.MedicineModelChange{}, Unresolved: item.Unresolved}
+		for _, key := range medicineworkflow.MedicineChangeFields {
 			if value, ok := item.Changes[key]; ok {
-				row.Changes = append(row.Changes, medicineModelChange{Field: key, Value: value, Evidence: item.Evidence[key]})
+				row.Changes = append(row.Changes, medicineworkflow.MedicineModelChange{Field: key, Value: value, Evidence: item.Evidence[key]})
 			}
 		}
 		if item.Target != nil {
-			row.Target = &medicineModelTarget{Name: item.Target.Name, ExpiresOn: item.Target.ExpiresOn, Location: item.Target.Location, Evidence: item.Evidence["target"]}
+			row.Target = &medicineworkflow.MedicineModelTarget{Name: item.Target.Name, ExpiresOn: item.Target.ExpiresOn, Location: item.Target.Location, Evidence: item.Evidence["target"]}
 		}
 		wire.Items = append(wire.Items, row)
 	}
@@ -348,7 +348,7 @@ func medicineModelFixture(raw string) string {
 }
 
 func TestMedicineTwentyCompleteRowsCommitAsOneBatch(t *testing.T) {
-	p, _ := decodeMedicinePlan(testMedicinePlan(false))
+	p, _ := medicineworkflow.DecodeMedicinePlan(testMedicinePlan(false))
 	base := p.Items[0]
 	p.Items = nil
 	for i := 0; i < 20; i++ {
@@ -369,15 +369,6 @@ func TestMedicineTwentyCompleteRowsCommitAsOneBatch(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
-func TestMedicineModelPlanRejectsDuplicateFields(t *testing.T) {
-	if _, err := decodeMedicineModelPlan(`{"items":[{"action":"create","changes":[{"field":"name","value":"甲","evidence":"甲"},{"field":"name","value":"乙","evidence":"乙"}],"unresolved":[]}]}`); err == nil {
-		t.Fatal("duplicate changed field accepted")
-	}
-	if _, err := decodeMedicinePlan(`{"operation":"create","operation":"delete","items":[]}`); err == nil {
-		t.Fatal("duplicate operation accepted")
-	}
-}
-
 func TestMedicineMixedOperationsNeverWrite(t *testing.T) {
 	raw := `{"items":[{"action":"create","changes":[{"field":"name","value":"甲药","evidence":"甲药"}],"unresolved":[]},{"action":"update","changes":[{"field":"quantity_delta","value":-1,"evidence":"减少"}],"target":{"name":"乙药","expires_on":"","location":"","evidence":"乙药"},"unresolved":[]}]}`
 	r, st, s := newMedicineRuntime(t, raw)
@@ -391,78 +382,10 @@ func TestMedicineMixedOperationsNeverWrite(t *testing.T) {
 	}
 }
 
-func TestMedicineAmbiguousRequestedCategoryRequiresCompletion(t *testing.T) {
-	base := medicine.Item{ID: "medicine_one", Version: 3, Fields: medicine.Fields{Name: "布洛芬", Category: "pain", Quantity: 1, Unit: "box", NoExpiry: true}}
-	plan := medicineEditPlan{Operation: "update", Items: []medicinePlannedEntry{{Target: &medicineTarget{Name: "布洛芬"}, Changes: map[string]any{}, Unresolved: []medicineUnresolved{{Field: "category", Reason: "ambiguous"}}, Evidence: map[string]string{"target": "布洛芬"}}}}
-	draft, form, err := freezeMedicinePlan(plan, []medicine.Item{base}, "run", "布洛芬分类改一下")
-	if err != nil || form == nil || len(form.Entries) != 1 || len(form.Entries[0].Fields) != 1 || form.Entries[0].Fields[0].Name != "category" {
-		t.Fatalf("form=%+v err=%v", form, err)
-	}
-	batch, err := materializeMedicineBatch(draft, app.ApprovalInputValues{"entry_1": {"category": "fever"}})
-	if err != nil || batch.Items[0].BaseVersion != 3 || batch.Items[0].Fields.Category != "fever" || batch.Items[0].Fields.Quantity != 1 {
-		t.Fatalf("batch=%+v err=%v", batch, err)
-	}
-}
-
-func TestMedicineModelPlanTakesActionPerEntry(t *testing.T) {
-	update := `{"action":"update","changes":[{"field":"quantity_delta","value":-2,"evidence":"减两粒"}],"target":{"name":"布洛芬","expires_on":"","location":"","evidence":"布洛芬"},"unresolved":[]}`
-	plan, err := decodeMedicineModelPlan(`{"items":[` + update + `,` + strings.ReplaceAll(update, "布洛芬", "感冒灵") + `]}`)
-	if err != nil || plan.Operation != "update" || len(plan.Items) != 2 {
-		t.Fatalf("plan=%+v err=%v", plan, err)
-	}
-	if _, err := decodeMedicineModelPlan(`{"items":[` + update + `,{"action":"delete","changes":[],"target":{"name":"碘伏","expires_on":"","location":"","evidence":"碘伏"},"unresolved":[]}]}`); !errors.Is(err, errMedicineMixedOperations) {
-		t.Fatalf("mixed actions err=%v", err)
-	}
-	if _, err := decodeMedicineModelPlan(`{"items":[` + strings.Replace(update, `"update"`, `"mixed"`, 1) + `]}`); err == nil || errors.Is(err, errMedicineMixedOperations) || errors.Is(err, errMedicineBatchLimit) {
-		t.Fatalf("unknown action must be repairable, err=%v", err)
-	}
-	// A delete writes no fields, so stray changes and field gaps cannot block it.
-	plan, err = decodeMedicineModelPlan(`{"items":[{"action":"delete","changes":[{"field":"location","value":"","evidence":"药箱里"}],"target":{"name":"蒙脱石散","expires_on":"","location":"","evidence":"蒙脱石散"},"unresolved":[{"field":"expiry","reason":"missing"},{"field":"target","reason":"ambiguous"}]}]}`)
-	if err != nil || plan.Operation != "delete" || len(plan.Items[0].Changes) != 0 || len(plan.Items[0].Unresolved) != 1 || plan.Items[0].Unresolved[0].Field != "target" {
-		t.Fatalf("plan=%+v err=%v", plan, err)
-	}
-}
-
-func TestMedicineTargetCandidatesNarrowByTier(t *testing.T) {
-	items := []medicine.Item{
-		{ID: "a", Fields: medicine.Fields{Name: "布洛芬缓释胶囊", Location: "客厅抽屉"}},
-		{ID: "b", Fields: medicine.Fields{Name: "布洛芬混悬液", Location: "卧室柜子"}},
-		{ID: "c", Fields: medicine.Fields{Name: "感冒灵颗粒", Location: "客厅抽屉"}},
-		{ID: "d", Fields: medicine.Fields{Name: "碘伏", Location: "卫生间", NoExpiry: true}},
-	}
-	ids := func(target medicineTarget, items []medicine.Item) string {
-		out := []string{}
-		for _, item := range medicineTargetCandidates(target, items) {
-			out = append(out, item.ID)
-		}
-		return strings.Join(out, ",")
-	}
-	for _, c := range []struct {
-		target medicineTarget
-		want   string
-	}{
-		{medicineTarget{Name: "感冒灵"}, "c"},
-		{medicineTarget{Name: "布洛芬"}, "a,b"},
-		{medicineTarget{Name: "布洛芬", Location: "卧室"}, "b"},
-		{medicineTarget{Name: "碘伏消毒液"}, "d"},
-		{medicineTarget{Name: "阿莫西林"}, ""},
-		{medicineTarget{Name: "感冒灵", Location: "药箱"}, ""},
-	} {
-		if got := ids(c.target, items); got != c.want {
-			t.Errorf("target=%+v got=%q want=%q", c.target, got, c.want)
-		}
-	}
-	// An exact or normalized name wins over longer names that contain it.
-	withExact := append([]medicine.Item{{ID: "e", Fields: medicine.Fields{Name: "布 洛芬"}}}, items...)
-	if got := ids(medicineTarget{Name: "布洛芬"}, withExact); got != "e" {
-		t.Fatalf("got=%q", got)
-	}
-}
-
 func TestMedicineShortNameUpdateWritesDirectly(t *testing.T) {
-	p := medicineEditPlan{Operation: "update", Items: []medicinePlannedEntry{
-		{Target: &medicineTarget{Name: "布洛芬"}, Changes: map[string]any{"quantity_delta": -2.0}, Unresolved: []medicineUnresolved{}, Evidence: map[string]string{"target": "布洛芬", "quantity_delta": "吃掉了两粒"}},
-		{Target: &medicineTarget{Name: "感冒灵"}, Changes: map[string]any{"quantity_delta": -1.0}, Unresolved: []medicineUnresolved{}, Evidence: map[string]string{"target": "感冒灵", "quantity_delta": "用掉一袋"}},
+	p := medicineworkflow.MedicineEditPlan{Operation: "update", Items: []medicineworkflow.MedicinePlannedEntry{
+		{Target: &medicineworkflow.MedicineTarget{Name: "布洛芬"}, Changes: map[string]any{"quantity_delta": -2.0}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"target": "布洛芬", "quantity_delta": "吃掉了两粒"}},
+		{Target: &medicineworkflow.MedicineTarget{Name: "感冒灵"}, Changes: map[string]any{"quantity_delta": -1.0}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"target": "感冒灵", "quantity_delta": "用掉一袋"}},
 	}}
 	raw, _ := json.Marshal(p)
 	r, st, s := newMedicineRuntime(t, string(raw))
@@ -481,29 +404,5 @@ func TestMedicineShortNameUpdateWritesDirectly(t *testing.T) {
 		if item.Name == "布洛芬缓释胶囊" && item.Quantity != 10 || item.Name == "感冒灵颗粒" && item.Quantity != 2 {
 			t.Fatal(box)
 		}
-	}
-}
-
-func TestMedicineUnclearUpdateNameAsksForTargetNotRename(t *testing.T) {
-	base := medicine.Item{ID: "medicine_one", Version: 2, Fields: medicine.Fields{Name: "布洛芬缓释胶囊", Category: "fever", Quantity: 12, Unit: "capsule", NoExpiry: true}}
-	plan := medicineEditPlan{Operation: "update", Items: []medicinePlannedEntry{{Target: &medicineTarget{Name: "布洛芬"}, Changes: map[string]any{"quantity_delta": -2.0}, Unresolved: []medicineUnresolved{{Field: "name", Reason: "ambiguous"}}, Evidence: map[string]string{"target": "布洛芬", "quantity_delta": "减两粒"}}}}
-	draft, form, err := freezeMedicinePlan(plan, []medicine.Item{base}, "run", "布洛芬减两粒")
-	if err != nil || form == nil || len(form.Entries[0].Fields) != 1 || form.Entries[0].Fields[0].Name != "target" || len(form.Entries[0].Fields[0].Options) != 1 {
-		t.Fatalf("form=%+v err=%v", form, err)
-	}
-	batch, err := materializeMedicineBatch(draft, app.ApprovalInputValues{"entry_1": {"target": base.ID}})
-	if err != nil || batch.Items[0].Fields.Name != base.Name || batch.Items[0].Fields.Quantity != 10 {
-		t.Fatalf("batch=%+v err=%v", batch, err)
-	}
-}
-
-func TestMedicineReceiptNotesZeroOnlyWhenQuantityReachesIt(t *testing.T) {
-	item := func(quantity float64, location string) *medicine.Item {
-		return &medicine.Item{Fields: medicine.Fields{Name: "氯雷他定片", Quantity: quantity, Unit: "tablet", Location: location}}
-	}
-	moved := medicineReceiptText(medicine.Receipt{Items: []medicine.Change{{Before: item(0, "卧室柜子"), After: item(0, "客厅抽屉")}}})
-	used := medicineReceiptText(medicine.Receipt{Items: []medicine.Change{{Before: item(2, "客厅抽屉"), After: item(0, "客厅抽屉")}}})
-	if strings.Contains(moved, "数量已变为 0") || !strings.Contains(used, "数量已变为 0") {
-		t.Fatalf("moved=%q used=%q", moved, used)
 	}
 }

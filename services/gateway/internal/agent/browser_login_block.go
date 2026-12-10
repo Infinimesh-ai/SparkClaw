@@ -10,6 +10,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -1470,13 +1471,7 @@ func browserLoginReopenedMessage(block app.BrowserLoginBlock, target string) str
 	}, "\n")
 }
 
-func clonePlanArgs(args map[string]any) map[string]any {
-	out := map[string]any{}
-	for key, value := range args {
-		out[key] = value
-	}
-	return out
-}
+var clonePlanArgs = workflowprofile.ClonePlanArgs
 
 func firstURL(content string) string {
 	urls := extractURLs(content)

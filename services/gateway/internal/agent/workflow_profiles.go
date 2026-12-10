@@ -241,15 +241,7 @@ func documentTargetPreparation(state *app.WorkflowState) (workflowPreparation, e
 	return workflowPreparation{CompleteNode: true, OutcomeRefs: refs}, nil
 }
 
-func terminalGenericAssessment(outcome app.ToolOutcome, completedReason, failedReason string) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
-	if outcome.Status.Completed() {
-		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, completedReason
-	} else {
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, failedReason
-	}
-	return assessment
-}
+var terminalGenericAssessment = workflowprofile.TerminalGenericAssessment
 
 var singleObjectiveIntent = workflowprofile.SingleObjectiveIntent
 

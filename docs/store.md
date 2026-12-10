@@ -233,7 +233,10 @@ Store code is organized by repository and backend:
 
 ```text
 store.go                         repository interfaces and compile-time parity
-operation.go                     finite operation/error registry
+operation_table.txt              finite operation registry, one row per operation
+operation.go                     constants and specs generated from the table
+                                 by `go generate ./internal/store`
+operation_runtime.go             error codes, operation timeouts and context
 runtime.go / supervisor.go       assembly and lifecycle supervision;
                                  store.Repositories is one static interface
                                  implemented by MemoryStore and PostgresStore

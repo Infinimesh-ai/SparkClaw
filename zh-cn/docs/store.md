@@ -185,7 +185,10 @@ Store code 按 repository 与 backend 组织：
 
 ```text
 store.go                         repository interface 与 compile-time parity
-operation.go                     finite operation/error registry
+operation_table.txt              finite operation registry，每个 operation 一行
+operation.go                     由 `go generate ./internal/store` 从该表
+                                 生成的常量与 spec
+operation_runtime.go             error code、operation timeout 与 context
 runtime.go / supervisor.go       assembly 与 lifecycle supervision；
                                  store.Repositories 是由 MemoryStore 与
                                  PostgresStore 实现的单一静态 interface

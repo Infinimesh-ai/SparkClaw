@@ -47,7 +47,7 @@ func TestS5RuntimeRemainsAssemblyOnlyWithoutRepositoryForwarders(t *testing.T) {
 			case *ast.UnaryExpr:
 				if current.Op == token.AND {
 					if literal, ok := current.X.(*ast.CompositeLit); ok {
-						if selector, ok := literal.Type.(*ast.Ident); ok && selector.Name == "StoreError" && filepath.Base(path) != "operation.go" {
+						if selector, ok := literal.Type.(*ast.Ident); ok && selector.Name == "StoreError" && filepath.Base(path) != "operation_runtime.go" {
 							t.Errorf("StoreError bypasses supervised constructor in %s:%d", path, files.Position(current.Pos()).Line)
 						}
 					}

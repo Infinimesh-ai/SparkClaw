@@ -1,0 +1,279 @@
+# Store operation table: the single source of the StoreOperation constants
+# and operationSpecs in operation.go. Edit this file, then run
+# `go generate ./internal/store` from services/gateway.
+#
+# Columns: constant, operation id, repository interface, repository method,
+# mode (read|write), timeout class (read|write|transaction).
+
+OperationMedicineRead                 medicine.read                                 MedicineRepository             ReadMedicineBox                           read   read
+OperationMedicineApply                medicine.apply                                MedicineRepository             ApplyMedicineBatch                        write  transaction
+OperationMedicineImport               medicine.import                               MedicineRepository             ImportMedicines                           write  transaction
+OperationMedicineOperationGet         medicine.operation_get                        MedicineRepository             GetMedicineOperation                      read   read
+
+OperationGoalList                     goal.list                                     GoalRepository                 ListGoals                                 read   read
+OperationGoalGet                      goal.get                                      GoalRepository                 GetGoal                                   read   read
+OperationGoalRecords                  goal.records                                  GoalRepository                 ListGoalRecords                           read   read
+OperationGoalDigests                  goal.digests                                  GoalRepository                 ListGoalDigests                           read   read
+OperationGoalApply                    goal.apply                                    GoalRepository                 ApplyGoalChange                           write  transaction
+OperationGoalSessionList              goal.sessions                                 GoalRepository                 ListGoalSessions                          read   read
+OperationGoalExpiredList              goal.expired                                  GoalRepository                 ListExpiredGoals                          read   read
+OperationGoalPurge                    goal.purge                                    GoalRepository                 PurgeGoal                                 write  transaction
+
+OperationReadEmailPresentations       email_management.ReadEmailPresentations       EmailPresentationRepository    ReadEmailPresentations                    read   read
+OperationEnsureEmailPresentations     email_management.EnsureEmailPresentations     EmailPresentationRepository    EnsureEmailPresentations                  write  transaction
+OperationGetEmailPresentation         email_management.GetEmailPresentation         EmailPresentationRepository    GetEmailPresentation                      read   read
+OperationPublishEmailPresentation     email_management.PublishEmailPresentation     EmailPresentationRepository    PublishEmailPresentation                  write  transaction
+
+OperationChangeEmailDraft             email_management.ChangeEmailDraft             EmailRepository                ChangeEmailDraft                          write  transaction
+OperationListEmailDraftPage           email_management.ListEmailDraftPage           EmailRepository                ListEmailDraftPage                        read   read
+OperationListEmailDrafts              email_management.ListEmailDrafts              EmailRepository                ListEmailDrafts                           read   read
+
+OperationChangeEmailSendOperation     email_management.ChangeEmailSendOperation     EmailSendLedgerRepository      ChangeEmailSendOperation                  write  transaction
+OperationListEmailSendOperations      email_management.ListEmailSendOperations      EmailSendLedgerRepository      ListEmailSendOperations                   read   read
+OperationGetEmailSendOperation        email_management.GetEmailSendOperation        EmailSendLedgerRepository      GetEmailSendOperation                     read   read
+
+OperationGetEmailThread               email_management.GetEmailThread               EmailRepository                GetEmailThread                            read   read
+OperationGetEmailProviderVersions     email_management.GetEmailProviderVersions     EmailRepository                GetEmailProviderVersions                  read   read
+OperationResolveEmailIntake           email_management.ResolveEmailIntake           EmailRepository                ResolveEmailIntake                        write  transaction
+OperationBindEmailMailbox             email_management.BindEmailMailbox             EmailRepository                BindEmailMailbox                          write  transaction
+OperationPauseEmailMailbox            email_management.PauseEmailMailbox            EmailRepository                PauseEmailMailbox                         write  transaction
+OperationGetEmailOwnerStatus          email_management.GetEmailOwnerStatus          EmailRepository                GetEmailOwnerStatus                       read   read
+OperationListEmailMailboxes           email_management.ListEmailMailboxes           EmailRepository                ListEmailMailboxes                        read   read
+OperationGetEmailMailbox              email_management.GetEmailMailbox              EmailRepository                GetEmailMailbox                           read   read
+OperationBeginEmailSync               email_management.BeginEmailSync               EmailRepository                BeginEmailSync                            write  transaction
+OperationCommitEmailSync              email_management.CommitEmailSync              EmailRepository                CommitEmailSync                           write  transaction
+OperationReportEmailSourceFailure     email_management.ReportEmailSourceFailure     EmailRepository                ReportEmailSourceFailure                  write  transaction
+OperationListEmailSyncWarnings        email_management.ListEmailSyncWarnings        EmailRepository                ListEmailSyncWarnings                     read   read
+OperationAcknowledgeEmailSyncWarning  email_management.AcknowledgeEmailSyncWarning  EmailRepository                AcknowledgeEmailSyncWarning               write  transaction
+OperationAdmitEmailDiscovery          email_management.AdmitEmailDiscovery          EmailRepository                AdmitEmailDiscovery                       write  transaction
+OperationRequestEmailJob              email_management.RequestEmailJob              EmailRepository                RequestEmailJob                           write  transaction
+OperationApplyEmailObserver           email_management.ApplyEmailObserver           EmailRepository                ApplyEmailObserver                        write  transaction
+OperationClaimEmailJob                email_management.ClaimEmailJob                EmailRepository                ClaimEmailJob                             write  transaction
+OperationRenewEmailJob                email_management.RenewEmailJob                EmailRepository                RenewEmailJob                             write  transaction
+OperationFinishEmailJob               email_management.FinishEmailJob               EmailRepository                FinishEmailJob                            write  transaction
+OperationPublishEmailCapture          email_management.PublishEmailCapture          EmailRepository                PublishEmailCapture                       write  transaction
+OperationPublishEmailRepresentation   email_management.PublishEmailRepresentation   EmailRepository                PublishEmailRepresentation                write  transaction
+OperationPublishEmailRenderPreview    email_management.PublishEmailRenderPreview    EmailRepository                PublishEmailRenderPreview                 write  transaction
+OperationPublishEmailContext          email_management.PublishEmailContext          EmailRepository                PublishEmailContext                       write  transaction
+OperationExpandEmailRefresh           email_management.ExpandEmailRefresh           EmailRepository                ExpandEmailRefresh                        write  transaction
+OperationCommitEmailAssignment        email_management.CommitEmailAssignment        EmailRepository                CommitEmailAssignment                     write  transaction
+OperationPublishEmailConcern          email_management.PublishEmailConcern          EmailRepository                PublishEmailConcern                       write  transaction
+OperationPublishEmailClassification   email_management.PublishEmailClassification   EmailRepository                PublishEmailClassification                write  transaction
+OperationActivateEmailEventPolicy     email_management.ActivateEmailEventPolicy     EmailRepository                ActivateEmailEventPolicy                  write  transaction
+OperationActivateEmailTimelinePolicy  email_management.ActivateEmailTimelinePolicy  EmailRepository                ActivateEmailTimelinePolicy               write  transaction
+OperationChangeEmailAssignment        email_management.ChangeEmailAssignment        EmailRepository                ChangeEmailAssignment                     write  transaction
+OperationRenameEmailConversation      email_management.RenameEmailConversation      EmailRepository                RenameEmailConversation                   write  transaction
+OperationDeleteEmailConversation      email_management.DeleteEmailConversation      EmailRepository                DeleteEmailConversation                   write  transaction
+OperationOverrideEmailClassification  email_management.OverrideEmailClassification  EmailRepository                OverrideEmailClassification               write  transaction
+OperationPurgeEmailCaptures           email_management.PurgeEmailCaptures           EmailRepository                PurgeEmailCaptures                        write  transaction
+OperationScanEmailCaptures            email_management.ScanEmailCaptures            EmailRepository                ScanEmailCaptures                         read   read
+OperationAdoptEmailCapture            email_management.AdoptEmailCapture            EmailRepository                AdoptEmailCapture                         write  transaction
+OperationUpdateEmailSenderRule        email_management.UpdateEmailSenderRule        EmailRepository                UpdateEmailSenderRule                     write  transaction
+OperationListEmailSenderRules         email_management.ListEmailSenderRules         EmailRepository                ListEmailSenderRules                      read   read
+OperationPublishEmailSummary          email_management.PublishEmailSummary          EmailRepository                PublishEmailSummary                       write  transaction
+OperationMarkEmailMailsViewed         email_management.MarkEmailMailsViewed         EmailRepository                MarkEmailMailsViewed                      write  transaction
+OperationListEmailMails               email_management.ListEmailMails               EmailRepository                ListEmailMails                            read   read
+OperationGetEmailMail                 email_management.GetEmailMail                 EmailRepository                GetEmailMail                              read   read
+OperationGetEmailCapture              email_management.GetEmailCapture              EmailRepository                GetEmailCapture                           read   read
+OperationGetEmailRepresentation       email_management.GetEmailRepresentation       EmailRepository                GetEmailRepresentation                    read   read
+OperationGetEmailRenderPreview        email_management.GetEmailRenderPreview        EmailRepository                GetEmailRenderPreview                     read   read
+OperationGetEmailContext              email_management.GetEmailContext              EmailRepository                GetEmailContext                           read   read
+OperationGetEmailConversation         email_management.GetEmailConversation         EmailRepository                GetEmailConversation                      read   read
+OperationReconcileEmailCommand        email_management.ReconcileEmailCommand        EmailRepository                ReconcileEmailCommand                     read   read
+OperationListEmailConversations       email_management.ListEmailConversations       EmailRepository                ListEmailConversations                    read   read
+OperationFindEmailCandidates          email_management.FindEmailCandidates          EmailRepository                FindEmailCandidates                       read   read
+OperationGetEmailAnalysisTarget       email_management.GetEmailAnalysisTarget       EmailRepository                GetEmailAnalysisTarget                    read   read
+OperationListEmailConcerns            email_management.ListEmailConcerns            EmailRepository                ListEmailConcerns                         read   read
+OperationListEmailJobs                email_management.ListEmailJobs                EmailRepository                ListEmailJobs                             read   read
+OperationListEmailThreads             email_management.ListEmailThreads             EmailRepository                ListEmailThreads                          read   read
+OperationListEmailSyncRuns            email_management.ListEmailSyncRuns            EmailRepository                ListEmailSyncRuns                         read   read
+
+OperationISCPOnboardingSave           iscp_onboarding.save                          ISCPOnboardingRepository       SaveISCPOnboarding                        write  write
+OperationISCPOnboardingGet            iscp_onboarding.get                           ISCPOnboardingRepository       GetISCPOnboarding                         read   read
+OperationISCPOnboardingList           iscp_onboarding.list                          ISCPOnboardingRepository       ListISCPOnboardings                       read   read
+
+OperationSessionCreate                session.create                                SessionRepository              CreateSession                             write  transaction
+OperationSessionCreateWithScope       session.create_with_scope                     SessionRepository              CreateSessionWithScope                    write  transaction
+OperationSessionList                  session.list                                  SessionRepository              ListSessions                              read   read
+OperationSessionGet                   session.get                                   SessionRepository              GetSession                                read   read
+OperationSessionUpdateTitle           session.update_title                          SessionRepository              UpdateSessionTitle                        write  transaction
+OperationWorkbenchDraftGet            workbench_draft.get                           SessionRepository              GetWorkbenchDraft                         read   read
+OperationWorkbenchDraftSave           workbench_draft.save                          SessionRepository              SaveWorkbenchDraft                        write  transaction
+OperationSessionDelete                session.delete                                SessionRepository              DeleteSession                             write  transaction
+
+OperationConversationAddMessage       conversation.add_message                      ConversationRepository         AddMessage                                write  transaction
+OperationConversationListMessages     conversation.list_messages                    ConversationRepository         ListMessages                              read   read
+OperationConversationListRecent       conversation.list_recent_messages             ConversationRepository         ListRecentMessages                        read   read
+OperationConversationMessageHead      conversation.message_event_head               ConversationRepository         MessageEventHead                          read   read
+OperationConversationMessagesAfter    conversation.message_events_after             ConversationRepository         MessageEventsAfter                        read   read
+
+OperationConversationSyncChanges      conversation_sync.session_changes             ConversationSyncRepository     SessionChanges                            read   read
+OperationConversationSyncHeader       conversation_sync.session_header              ConversationSyncRepository     SessionHeader                             read   read
+OperationConversationSyncPage         conversation_sync.message_page                ConversationSyncRepository     ListMessagePage                           read   read
+OperationConversationSyncArchive      conversation_sync.set_archived                ConversationSyncRepository     SetSessionArchived                        write  transaction
+OperationConversationSyncFindClient   conversation_sync.find_client_message         ConversationSyncRepository     FindMessageByClientID                     read   read
+OperationConversationSyncCreate       conversation_sync.create_device_session       ConversationSyncRepository     CreateDeviceSession                       write  transaction
+OperationConversationSyncSearch       conversation_sync.search                      ConversationSyncRepository     SearchConversations                       read   read
+
+OperationConversationCountVisible     conversation.count_visible_messages           ConversationRepository         CountVisibleMessages                      read   read
+
+OperationRunFeedbackSave              run_feedback.save                             RunRepository                  SaveRunFeedback                           write  transaction
+OperationRunFeedbackList              run_feedback.list                             RunRepository                  ListRunFeedback                           read   read
+OperationRunSave                      run.save                                      RunRepository                  SaveRun                                   write  transaction
+OperationRunGet                       run.get                                       RunRepository                  GetRun                                    read   read
+OperationRunList                      run.list                                      RunRepository                  ListRuns                                  read   read
+OperationRunCountVisible              run.count_visible                             RunRepository                  CountVisibleRuns                          read   read
+OperationModelCallSave                model_call.save                               RunRepository                  SaveModelCall                             write  transaction
+OperationModelCallList                model_call.list                               RunRepository                  ListModelCalls                            read   read
+OperationModelCallLatestByLane        model_call.latest_by_lane                     RunRepository                  LatestModelCallsByLane                    read   read
+OperationModelCallStats               model_call.stats                              RunRepository                  ModelCallStats                            read   read
+OperationToolCallSave                 tool_call.save                                RunRepository                  SaveToolCall                              write  transaction
+OperationToolCallGet                  tool_call.get                                 RunRepository                  GetToolCall                               read   read
+OperationToolCallList                 tool_call.list                                RunRepository                  ListToolCalls                             read   read
+OperationToolCallListRecent           tool_call.list_recent                         RunRepository                  ListRecentToolCalls                       read   read
+OperationToolCallCount                tool_call.count                               RunRepository                  CountToolCalls                            read   read
+OperationEpisodeSummarySave           episode_summary.save                          RunRepository                  SaveEpisodeSummary                        write  transaction
+OperationEpisodeSummaryList           episode_summary.list                          RunRepository                  ListEpisodeSummaries                      read   read
+OperationEpisodeSummaryListRecent     episode_summary.list_recent                   RunRepository                  ListRecentEpisodeSummaries                read   read
+OperationEpisodeSummaryCount          episode_summary.count                         RunRepository                  CountEpisodeSummaries                     read   read
+
+OperationDocumentRecordSave           document_record.save                          DocumentRepository             SaveDocumentRecord                        write  transaction
+OperationDocumentRecordGet            document_record.get                           DocumentRepository             GetDocumentRecord                         read   read
+OperationDocumentRecordList           document_record.list                          DocumentRepository             ListDocumentRecords                       read   read
+
+OperationApprovalSave                 approval.save                                 ApprovalRepository             SaveApproval                              write  transaction
+OperationApprovalGet                  approval.get                                  ApprovalRepository             GetApproval                               read   read
+OperationApprovalFindExternalRef      approval.find_external_ref                    ApprovalRepository             FindApprovalByExternalRef                 read   read
+OperationApprovalUpdatePending        approval.update_pending                       ApprovalRepository             UpdatePendingApproval                     write  transaction
+OperationApprovalResolve              approval.resolve                              ApprovalRepository             ResolveApproval                           write  transaction
+OperationApprovalResolveInputs        approval.resolve_inputs                       ApprovalRepository             ResolveApprovalWithInputs                 write  transaction
+OperationApprovalList                 approval.list                                 ApprovalRepository             ListApprovals                             read   read
+
+OperationAuditAdd                     audit.add                                     AuditRepository                AddAudit                                  write  write
+OperationAuditList                    audit.list                                    AuditRepository                ListAudit                                 read   read
+OperationAuditEventWindow             audit.event_window                            AuditRepository                ReadEventWindow                           read   read
+OperationAuditEventsAfter             audit.events_after                            AuditRepository                EventsAfter                               read   read
+
+OperationEvaluationSave               evaluation.save                               EvaluationRepository           SaveEvalRun                               write  transaction
+OperationEvaluationGet                evaluation.get                                EvaluationRepository           GetEvalRun                                read   read
+OperationEvaluationList               evaluation.list                               EvaluationRepository           ListEvalRuns                              read   read
+
+OperationArtifactMetadataSave         artifact_metadata.save                        ArtifactMetadataRepository     SaveArtifactObject                        write  transaction
+OperationArtifactMetadataList         artifact_metadata.list                        ArtifactMetadataRepository     ListArtifactObjects                       read   read
+OperationArtifactMetadataFindByURI    artifact_metadata.find_by_uri                 ArtifactMetadataRepository     FindArtifactObjectByURI                   read   read
+
+OperationBrowserAuthSave              browser_auth.save                             BrowserStateRepository         SaveBrowserAuthRecord                     write  transaction
+OperationBrowserAuthGet               browser_auth.get                              BrowserStateRepository         GetBrowserAuthRecord                      read   read
+OperationBrowserAuthFind              browser_auth.find                             BrowserStateRepository         FindBrowserAuthRecord                     read   read
+OperationBrowserAuthList              browser_auth.list                             BrowserStateRepository         ListBrowserAuthRecords                    read   read
+OperationBrowserAuthRevoke            browser_auth.revoke                           BrowserStateRepository         RevokeBrowserAuthRecord                   write  transaction
+OperationBrowserLoginBlockSave        browser_login_block.save                      BrowserStateRepository         SaveBrowserLoginBlock                     write  transaction
+OperationBrowserLoginBlockUpdate      browser_login_block.update                    BrowserStateRepository         UpdateBrowserLoginBlock                   write  transaction
+OperationBrowserLoginBlockGet         browser_login_block.get                       BrowserStateRepository         GetBrowserLoginBlock                      read   read
+OperationBrowserLoginBlockFindActive  browser_login_block.find_active               BrowserStateRepository         FindActiveBrowserLoginBlock               read   read
+OperationBrowserLoginBlockList        browser_login_block.list                      BrowserStateRepository         ListBrowserLoginBlocks                    read   read
+
+OperationMemoryCandidateAdd           memory_candidate.add                          MemoryRepository               AddMemoryCandidate                        write  transaction
+OperationMemoryCandidateResolve       memory_candidate.resolve                      MemoryRepository               ResolveMemoryCandidate                    write  transaction
+OperationMemoryCandidateList          memory_candidate.list                         MemoryRepository               ListMemoryCandidates                      read   read
+OperationMemorySearch                 memory.search                                 MemoryRepository               SearchMemories                            read   read
+OperationMemoryUpdate                 memory.update                                 MemoryRepository               UpdateMemory                              write  transaction
+OperationMemoryDelete                 memory.delete                                 MemoryRepository               DeleteMemory                              write  transaction
+OperationMemoryPrune                  memory.prune                                  MemoryRepository               PruneMemories                             write  transaction
+
+OperationReminderSave                 reminder.save                                 ScheduleRepository             SaveReminder                              write  transaction
+OperationReminderUpdatePending        reminder.update_pending                       ScheduleRepository             UpdatePendingReminder                     write  transaction
+OperationReminderGet                  reminder.get                                  ScheduleRepository             GetReminder                               read   read
+OperationReminderList                 reminder.list                                 ScheduleRepository             ListReminders                             read   read
+OperationWorkbenchScheduleAdvance     workbench_schedule.advance                    ScheduleRepository             AdvanceWorkbenchSchedule                  write  transaction
+OperationReminderClaimDue             reminder.claim_due                            ScheduleRepository             ClaimDueReminders                         write  write
+OperationReminderDeliverySave         reminder_delivery.save                        ScheduleRepository             SaveReminderDelivery                      write  transaction
+OperationReminderDeliveryList         reminder_delivery.list                        ScheduleRepository             ListReminderDeliveries                    read   read
+
+OperationPassiveNotificationCreate    passive_notification.create                   PassiveNotificationRepository  CreatePassiveNotification                 write  transaction
+OperationPassiveNotificationGet       passive_notification.get                      PassiveNotificationRepository  GetPassiveNotification                    read   read
+OperationPassiveNotificationList      passive_notification.list                     PassiveNotificationRepository  ListPassiveNotifications                  read   read
+OperationPassiveNotificationCount     passive_notification.count_unread             PassiveNotificationRepository  CountUnreadPassiveNotifications           read   read
+OperationPassiveNotificationMarkRead  passive_notification.mark_read                PassiveNotificationRepository  MarkPassiveNotificationRead               write  write
+OperationPassiveNotificationMarkAll   passive_notification.mark_all_read            PassiveNotificationRepository  MarkAllPassiveNotificationsRead           write  write
+OperationPassiveNotificationPrune     passive_notification.prune                    PassiveNotificationRepository  PrunePassiveNotifications                 write  transaction
+OperationPassiveNotificationRevision  passive_notification.revision                 PassiveNotificationRepository  PassiveNotificationRevision               read   read
+
+OperationMessageReceiveSave           message_receive.save                          DeliveryRecordRepository       SaveMessageReceive                        write  transaction
+OperationMessageReceiveGet            message_receive.get                           DeliveryRecordRepository       GetMessageReceive                         read   read
+OperationMessageReceiveFind           message_receive.find                          DeliveryRecordRepository       FindMessageReceive                        read   read
+OperationMessageReceiveList           message_receive.list                          DeliveryRecordRepository       ListMessageReceives                       read   read
+OperationMessageDeliverySave          message_delivery.save                         DeliveryRecordRepository       SaveMessageDelivery                       write  transaction
+OperationMessageDeliveryGet           message_delivery.get                          DeliveryRecordRepository       GetMessageDelivery                        read   read
+OperationMessageDeliveryFind          message_delivery.find_idempotency             DeliveryRecordRepository       FindMessageDeliveryByIdempotency          read   read
+OperationMessageDeliveryList          message_delivery.list                         DeliveryRecordRepository       ListMessageDeliveries                     read   read
+OperationChannelInboxUpdateSave       channel_inbox_update.save                     DeliveryRecordRepository       SaveChannelInboxUpdate                    write  transaction
+OperationChannelInboxUpdateGet        channel_inbox_update.get                      DeliveryRecordRepository       GetChannelInboxUpdate                     read   read
+OperationChannelInboxUpdateFind       channel_inbox_update.find                     DeliveryRecordRepository       FindChannelInboxUpdate                    read   read
+OperationChannelInboxUpdateList       channel_inbox_update.list                     DeliveryRecordRepository       ListChannelInboxUpdates                   read   read
+
+OperationOwnerProfileGet              owner_profile.get                             OwnerRepository                GetOwnerProfile                           read   read
+OperationOwnerProfileUpdate           owner_profile.update                          OwnerRepository                UpdateOwnerProfile                        write  transaction
+OperationOwnerProfileGetByID          owner_profile.get_by_id                       OwnerRepository                GetOwnerProfileByID                       read   read
+OperationOwnerProfileSave             owner_profile.save                            OwnerRepository                SaveOwnerProfile                          write  transaction
+OperationOwnerProfileList             owner_profile.list                            OwnerRepository                ListOwnerProfiles                         read   read
+OperationOwnerProfileFindExternalRef  owner_profile.find_external_ref               OwnerRepository                FindOwnerProfileByExternalRef             read   read
+
+OperationClientGet                    client.get                                    ClientRepository               GetClient                                 read   read
+OperationClientList                   client.list                                   ClientRepository               ListClients                               read   read
+OperationClientRegister               client.register                               ClientRepository               RegisterClient                            write  transaction
+OperationClientRevoke                 client.revoke                                 ClientRepository               RevokeClient                              write  transaction
+OperationClientDelete                 client.delete                                 ClientRepository               DeleteClient                              write  transaction
+OperationClientFindTokenHash          client.find_token_hash                        ClientRepository               FindClientByTokenHash                     read   read
+OperationClientTouch                  client.touch                                  ClientRepository               TouchClient                               write  transaction
+OperationPairingCodeSave              pairing_code.save                             ClientRepository               SavePairingCode                           write  transaction
+OperationPairingCodeGet               pairing_code.get                              ClientRepository               GetPairingCode                            read   read
+OperationPairingCodeClaim             pairing_code.claim                            ClientRepository               ClaimPairingCode                          write  transaction
+
+OperationCredentialSecretSave         credential_secret.save                        CredentialRepository           SaveCredentialSecret                      write  transaction
+OperationCredentialSecretGet          credential_secret.get                         CredentialRepository           GetCredentialSecret                       read   read
+OperationCredentialSecretList         credential_secret.list                        CredentialRepository           ListCredentialSecrets                     read   read
+OperationCredentialSecretDelete       credential_secret.delete                      CredentialRepository           DeleteCredentialSecret                    write  transaction
+
+OperationConnectorSettingGet          connector_setting.get                         ConnectorRepository            GetConnectorSetting                       read   read
+OperationConnectorSettingList         connector_setting.list                        ConnectorRepository            ListConnectorSettings                     read   read
+OperationConnectorSettingListAll      connector_setting.list_all                    ConnectorRepository            ListAllConnectorSettings                  read   read
+OperationConnectorSettingUpdate       connector_setting.update                      ConnectorRepository            UpdateConnectorSetting                    write  transaction
+OperationEmailProviderSettingGet      email_provider_setting.get                    ConnectorRepository            GetEmailProviderSetting                   read   read
+OperationEmailProviderSettingList     email_provider_setting.list                   ConnectorRepository            ListEmailProviderSettings                 read   read
+OperationEmailProviderSettingUpdate   email_provider_setting.update                 ConnectorRepository            UpdateEmailProviderSetting                write  transaction
+OperationNotificationBindingCreate    notification_binding.create                   ConnectorRepository            CreateNotificationBinding                 write  transaction
+OperationNotificationBindingGet       notification_binding.get                      ConnectorRepository            GetNotificationBinding                    read   read
+OperationNotificationBindingList      notification_binding.list                     ConnectorRepository            ListNotificationBindings                  read   read
+OperationNotificationBindingUpdate    notification_binding.update                   ConnectorRepository            UpdateNotificationBinding                 write  transaction
+
+OperationExternalChatSessionSave      external_chat_session.save                    ExternalChatRepository         SaveExternalChatSession                   write  transaction
+OperationExternalChatSessionGet       external_chat_session.get                     ExternalChatRepository         GetExternalChatSession                    read   read
+OperationExternalChatSessionList      external_chat_session.list                    ExternalChatRepository         ListExternalChatSessions                  read   read
+OperationExternalChatSessionFind      external_chat_session.find                    ExternalChatRepository         FindExternalChatSession                   read   read
+OperationExternalChatSessionFindLink  external_chat_session.find_linked_session     ExternalChatRepository         FindExternalChatSessionByLinkedSessionID  read   read
+OperationExternalChatMessageSave      external_chat_message.save                    ExternalChatRepository         SaveExternalChatMessage                   write  transaction
+OperationExternalChatMessageGet       external_chat_message.get                     ExternalChatRepository         GetExternalChatMessage                    read   read
+OperationExternalChatMessageFind      external_chat_message.find_external_id        ExternalChatRepository         FindExternalChatMessageByExternalID       read   read
+OperationExternalChatMessageList      external_chat_message.list                    ExternalChatRepository         ListExternalChatMessages                  read   read
+
+OperationMCPAccessTicketSave          mcp_access_ticket.save                        MCPRepository                  SaveMCPAccessTicket                       write  transaction
+OperationMCPInvocationSessionDelete   mcp_invocation_session.delete                 MCPRepository                  DeleteMCPInvocationSession                write  transaction
+OperationMCPAccessTicketGet           mcp_access_ticket.get                         MCPRepository                  GetMCPAccessTicket                        read   read
+OperationMCPAccessTicketFindHash      mcp_access_ticket.find_secret_hash            MCPRepository                  FindMCPAccessTicketBySecretHash           read   read
+OperationMCPAccessTicketList          mcp_access_ticket.list                        MCPRepository                  ListMCPAccessTickets                      read   read
+OperationMCPAccessTicketRedeem        mcp_access_ticket.redeem                      MCPRepository                  RedeemMCPAccessTicket                     write  transaction
+OperationMCPAccessTicketRevoke        mcp_access_ticket.revoke                      MCPRepository                  RevokeMCPAccessTicket                     write  transaction
+OperationMCPAccessTicketDelete        mcp_access_ticket.delete                      MCPRepository                  DeleteMCPAccessTicket                     write  transaction
+OperationMCPBindingGet                mcp_binding.get                               MCPRepository                  GetMCPBinding                             read   read
+OperationMCPBindingFindPeer           mcp_binding.find_peer                         MCPRepository                  FindMCPBindingForPeer                     read   read
+OperationMCPBindingList               mcp_binding.list                              MCPRepository                  ListMCPBindings                           read   read
+OperationMCPBindingRevoke             mcp_binding.revoke                            MCPRepository                  RevokeMCPBinding                          write  transaction
+OperationMCPBindingDelete             mcp_binding.delete                            MCPRepository                  DeleteMCPBinding                          write  transaction
+OperationMCPAccessRecordsDelete       mcp_access_records.delete                     MCPRepository                  DeleteMCPAccessRecords                    write  transaction
+OperationMCPBindingTouch              mcp_binding.touch                             MCPRepository                  TouchMCPBinding                           write  transaction
+OperationMCPOperationCreate           mcp_operation.create                          MCPRepository                  CreateMCPOperation                        write  transaction
+OperationMCPOperationGet              mcp_operation.get                             MCPRepository                  GetMCPOperation                           read   read
+OperationMCPOperationFindIdempotency  mcp_operation.find_idempotency                MCPRepository                  FindMCPOperationByIdempotency             read   read
+OperationMCPOperationList             mcp_operation.list                            MCPRepository                  ListMCPOperations                         read   read
+OperationMCPOperationUpdate           mcp_operation.update                          MCPRepository                  UpdateMCPOperation                        write  transaction

@@ -96,20 +96,6 @@ func normalizePersistedCredentialSecret(secret app.CredentialSecret) (app.Creden
 	return secret, nil
 }
 
-func normalizeAndValidatePersistedCredentialSecrets(secrets map[string]app.CredentialSecret) error {
-	for ref, secret := range secrets {
-		if ref == "" || secret.Ref != ref {
-			return errors.New("credential snapshot key does not match embedded ref")
-		}
-		normalized, err := normalizePersistedCredentialSecret(secret)
-		if err != nil {
-			return err
-		}
-		secrets[ref] = normalized
-	}
-	return nil
-}
-
 func latestCredentialTime(secret app.CredentialSecret) time.Time {
 	if secret.UpdatedAt.After(secret.CreatedAt) {
 		return secret.UpdatedAt

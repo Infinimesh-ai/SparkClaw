@@ -143,7 +143,7 @@ func repositoryMethodShapes(t *testing.T, files *token.FileSet) map[string]repos
 // TestRepositorySourceGuard walks every production gateway source file and
 // enforces, for all repositories at once:
 //   - each repository method is implemented exactly once per backend
-//     (MemoryStore, FileStore, PostgresStore) and nowhere else, with the
+//     (MemoryStore, PostgresStore) and nowhere else, with the
 //     interface signature (context first, error last, same arity);
 //   - production call sites pass the full argument list, never replace the
 //     caller context with context.Background(), and never discard results
@@ -155,7 +155,7 @@ func TestRepositorySourceGuard(t *testing.T) {
 	files := token.NewFileSet()
 	shapes := repositoryMethodShapes(t, files)
 
-	backendReceivers := []string{"MemoryStore", "FileStore", "PostgresStore"}
+	backendReceivers := []string{"MemoryStore", "PostgresStore"}
 	implementations := map[string]map[string]int{}
 	var ignoredCalls, backgroundCalls, arityMismatches []string
 	var credentialBypasses, legacySaveClient []string
@@ -281,7 +281,7 @@ func TestRepositorySourceGuard(t *testing.T) {
 			}
 		}
 		for receiver, count := range counts {
-			if receiver != "MemoryStore" && receiver != "FileStore" && receiver != "PostgresStore" {
+			if receiver != "MemoryStore" && receiver != "PostgresStore" {
 				t.Errorf("%s.%s is also implemented %d time(s) on unexpected receiver %q", shape.repository, method, count, receiver)
 			}
 		}
@@ -396,7 +396,7 @@ func TestISCPOnboardingDurabilityDetails(t *testing.T) {
 		t.Errorf("PostgreSQL onboarding list rows.Err checks = %d, want 1", rowsErrChecks)
 	}
 	for _, path := range []string{
-		"iscp_onboarding.go", "file_durability.go", "iscp_onboarding_postgres.go",
+		"iscp_onboarding.go", "iscp_onboarding_postgres.go",
 		"../iscppairing/service.go", "../gateway/iscp_pairing.go",
 	} {
 		assertNoContextBackground(t, files, path)

@@ -1,27 +1,19 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestEmailDraftSendFenceSurvivesRestartAndConcurrentClicks(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo EmailComposeRepository = NewMemoryStore()
-			path := filepath.Join(t.TempDir(), "state.json")
-			if backend == "file" {
-				s, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
-			}
 			if backend == "postgres" {
 				st, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 				if err != nil {
@@ -52,13 +44,6 @@ func TestEmailDraftSendFenceSurvivesRestartAndConcurrentClicks(t *testing.T) {
 			wg.Wait()
 			if claimed.Load() != 1 {
 				t.Fatalf("execute calls=%d", claimed.Load())
-			}
-			if backend == "file" {
-				s, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
 			}
 			v, err := repo.ChangeEmailDraft(t.Context(), EmailDraftCommand{OwnerID: "owner", Action: "begin", Draft: EmailDraft{ID: "d"}, ExpectedVersion: 1, SendKey: "click"})
 			if err != nil || v.Execute || v.Draft.Snapshot.Body != "frozen" || len(v.Draft.Snapshot.Attachments) != 1 || v.Draft.Snapshot.Attachments[0] != saved.Draft.Attachments[0] {

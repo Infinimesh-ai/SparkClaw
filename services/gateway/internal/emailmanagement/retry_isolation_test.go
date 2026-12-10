@@ -123,11 +123,7 @@ func TestOldRetryFailureDoesNotBlockNewMailAfterRestart(t *testing.T) {
 	for _, provider := range []string{app.EmailProviderGmail, app.EmailProviderOutlook, app.EmailProviderQQMail} {
 		for _, scenario := range []string{"uncaptured", "parsed source recovery", "legacy missing receipt"} {
 			t.Run(provider+"/"+scenario, func(t *testing.T) {
-				state := filepath.Join(t.TempDir(), "state.json")
-				repo, err := store.NewFileStore(state)
-				if err != nil {
-					t.Fatal(err)
-				}
+				repo := store.NewMemoryStore()
 				s, base, _ := newFixtureService(t, repo)
 				b := &retryIsolationBrowser{intakeFixture: base, provider: provider, scenario: scenario, received: time.Date(2026, 9, 7, 2, 0, 7, 226778200, time.UTC)}
 				if provider == app.EmailProviderQQMail {
@@ -164,11 +160,6 @@ func TestOldRetryFailureDoesNotBlockNewMailAfterRestart(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				reopened, err := store.NewFileStore(state)
-				if err != nil {
-					t.Fatal(err)
-				}
-				s.repository = reopened
 				b.retryRound = true
 				now = now.Add(time.Minute)
 				if _, err := s.Sync(t.Context(), "email-owner", box.ID); err != nil {
@@ -177,8 +168,8 @@ func TestOldRetryFailureDoesNotBlockNewMailAfterRestart(t *testing.T) {
 				if worked, err := s.workOne(t.Context(), []string{app.EmailJobDiscover}); err != nil || !worked {
 					t.Fatal(worked, err)
 				}
-				after, _, _ := reopened.GetEmailMailbox(t.Context(), "email-owner", box.ID)
-				fresh, found, _ := reopened.GetEmailMail(t.Context(), "email-owner", store.EmailMailID("email-owner", box.ID, "new"))
+				after, _, _ := repo.GetEmailMailbox(t.Context(), "email-owner", box.ID)
+				fresh, found, _ := repo.GetEmailMail(t.Context(), "email-owner", store.EmailMailID("email-owner", box.ID, "new"))
 				if !found || fresh.CaptureState != app.EmailCaptureComplete || !after.PollThrough.Equal(now) || after.PendingFailureCount != 1 || after.RefreshPending || after.LastSyncErrorCode != "" {
 					t.Fatalf("old failure blocked new original or progress: found=%t capture=%s mailbox=%+v", found, fresh.CaptureState, after)
 				}

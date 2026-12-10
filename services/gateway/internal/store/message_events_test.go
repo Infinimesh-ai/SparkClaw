@@ -3,7 +3,6 @@ package store
 import (
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -52,32 +51,6 @@ func TestMemoryMessageEventsAreBoundedAndSessionScoped(t *testing.T) {
 	page, err = st.MessageEventsAfter(t.Context(), firstSession.ID, "", MessageEventPageLimit+1)
 	if err != nil || len(page.Events) != MessageEventPageLimit || !page.HasMore {
 		t.Fatalf("oversized limit was not clamped: len=%d has_more=%v err=%v", len(page.Events), page.HasMore, err)
-	}
-}
-
-func TestFileMessageEventsSurviveRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := mustCreateSession(t, st, "file events")
-	message := mustAddMessage(t, st, app.Message{SessionID: session.ID, Role: "assistant", Content: "persisted"})
-	head, err := st.MessageEventHead(t.Context(), session.ID)
-	if err != nil || head == "" {
-		t.Fatalf("head = %q err=%v", head, err)
-	}
-
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, err := reloaded.MessageEventsAfter(t.Context(), session.ID, "", 100)
-	if err != nil || len(page.Events) != 1 || page.NextCursor != head {
-		t.Fatalf("reloaded page = %#v err=%v", page, err)
-	}
-	if got := messageFromEvent(t, page.Events[0]); got.ID != message.ID || got.Content != message.Content {
-		t.Fatalf("reloaded message = %#v", got)
 	}
 }
 

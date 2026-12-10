@@ -3,7 +3,6 @@ package store
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,11 +11,7 @@ import (
 
 func goalRepositoryCases(t *testing.T) map[string]GoalRepository {
 	t.Helper()
-	file, err := NewFileStoreWithOptions(FileStoreOptions{Path: filepath.Join(t.TempDir(), "state.json")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := map[string]GoalRepository{"memory": NewMemoryStore(), "file": file}
+	cases := map[string]GoalRepository{"memory": NewMemoryStore()}
 	if dsn := os.Getenv("SPARKCLAW_TEST_POSTGRES_DSN"); dsn != "" {
 		postgres, err := NewPostgresStore(t.Context(), dsn)
 		if err != nil {
@@ -243,26 +238,6 @@ func TestGoalRepositoryVersion4Parts(t *testing.T) {
 				t.Fatalf("after remove %#v %v", doc.WatchItems, err)
 			}
 		})
-	}
-}
-
-func TestGoalFileStorePersists(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	file, err := NewFileStoreWithOptions(FileStoreOptions{Path: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	g, _ := goal.NewGoal(goal.NewGoalInput{OwnerID: "owner", Kind: goal.KindPlan, Category: goal.CategorySport, Request: "run 3 times a week"}, time.Now())
-	if _, err := file.ApplyGoalChange(t.Context(), "owner", goal.Change{Create: true, Goal: g}); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := NewFileStoreWithOptions(FileStoreOptions{Path: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc, found, err := reopened.GetGoal(t.Context(), "owner", g.ID, 5)
-	if err != nil || !found || doc.Goal.Title != g.Title || doc.Goal.Language != "en" {
-		t.Fatalf("reopened = %#v %v %v", doc.Goal, found, err)
 	}
 }
 

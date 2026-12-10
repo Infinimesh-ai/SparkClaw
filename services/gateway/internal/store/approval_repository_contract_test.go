@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
@@ -14,16 +13,7 @@ import (
 )
 
 func TestApprovalRepositoryContract(t *testing.T) {
-	t.Run("memory", func(t *testing.T) {
-		runApprovalRepositoryContract(t, NewMemoryStore())
-	})
-	t.Run("file", func(t *testing.T) {
-		repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		runApprovalRepositoryContract(t, repository)
-	})
+	runApprovalRepositoryContract(t, NewMemoryStore())
 }
 
 func TestPostgresApprovalRepositoryContract(t *testing.T) {
@@ -162,44 +152,6 @@ func assertApprovalLifecycleContract(t *testing.T, repository testBackend) {
 	}
 	if eventCounts["approval.pending"] != 2 || eventCounts["approval.approved"] != 1 {
 		t.Fatalf("approval event lifecycle = %#v", eventCounts)
-	}
-}
-
-func TestFileApprovalDefiniteFailureRestoresRecordAndLifecycle(t *testing.T) {
-	repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := repository.captureFileRollback()
-	repository.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-	candidate, err := repository.SaveApproval(t.Context(), approvalContractFixture("approval-file-definite", "file-definite", time.Now()))
-	if candidate.ID != "" || StoreErrorCodeOf(err) != StoreErrorDurability || !reflect.DeepEqual(repository.captureFileRollback(), before) {
-		t.Fatalf("definite failure candidate=%#v err=%v rollback=%t", candidate, err, reflect.DeepEqual(repository.captureFileRollback(), before))
-	}
-}
-
-func TestFileApprovalUnknownOutcomeReconcilesAndSurvivesRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	repository, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	repository.commitOps = &controlledFileCommitOps{failStage: "dir_sync", failRemaining: 1}
-	want := approvalContractFixture("approval-file-unknown", "file-unknown", time.Now())
-	candidate, writeErr := repository.SaveApproval(t.Context(), want)
-	if candidate.ID != want.ID || StoreErrorCodeOf(writeErr) != StoreErrorUnknownOutcome || repository.currentFileFence() == nil {
-		t.Fatalf("unknown candidate=%#v err=%v fence=%v", candidate, writeErr, repository.currentFileFence())
-	}
-	reconciled, err := ReconcileApprovalWrite(t.Context(), repository, candidate, writeErr)
-	if err != nil || reconciled.ID != want.ID || repository.currentFileFence() != nil {
-		t.Fatalf("reconciled=%#v err=%v fence=%v", reconciled, err, repository.currentFileFence())
-	}
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, found, err := reloaded.GetApproval(t.Context(), want.ID); err != nil || !found || !approvalsEqual(got, reconciled) {
-		t.Fatalf("restart approval=%#v found=%t err=%v", got, found, err)
 	}
 }
 

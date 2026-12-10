@@ -58,17 +58,6 @@ func (s *MemoryStore) AdvanceWorkbenchSchedule(ctx context.Context, id string, e
 	return cloneReminder(updated), nil
 }
 
-func (s *FileStore) AdvanceWorkbenchSchedule(ctx context.Context, id string, expectedUpdatedAt, next time.Time, occurrence app.ReminderDelivery) (app.Reminder, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationWorkbenchScheduleAdvance, fileAdmissionCapacity)
-	if err != nil {
-		return app.Reminder{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationWorkbenchScheduleAdvance, func(ctx context.Context) (app.Reminder, error) {
-		return s.inner.AdvanceWorkbenchSchedule(ctx, id, expectedUpdatedAt, next, occurrence)
-	})
-}
-
 func (s *PostgresStore) AdvanceWorkbenchSchedule(ctx context.Context, id string, expectedUpdatedAt, next time.Time, occurrence app.ReminderDelivery) (app.Reminder, error) {
 	ctx, cancel := operationContext(ctx, OperationWorkbenchScheduleAdvance, s.operationTimeouts)
 	defer cancel()

@@ -42,18 +42,6 @@ func cloneAuditEvent(event app.AuditEvent) (app.AuditEvent, error) {
 	return event, nil
 }
 
-func cloneAuditEventsBestEffort(events []app.AuditEvent) []app.AuditEvent {
-	cloned := make([]app.AuditEvent, len(events))
-	for index, event := range events {
-		value, err := cloneAuditEvent(event)
-		if err != nil {
-			value = event
-		}
-		cloned[index] = value
-	}
-	return cloned
-}
-
 func cloneAuditFields(fields map[string]any) (map[string]any, error) {
 	if fields == nil {
 		return nil, nil

@@ -57,10 +57,7 @@ func TestRealDocumentWorkflowEvaluation(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &cases) != nil || len(cases) == 0 {
 		t.Fatalf("invalid evaluation cases: %v", err)
 	}
-	st, err := store.NewFileStore(filepath.Join(output, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	hub := toolhub.New(cfg, st).WithArtifactStore(artifact.NewStore(cfg.Storage))
 	defer hub.Close()
 	writer := trace.NewWriterFromConfig(cfg)

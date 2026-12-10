@@ -55,63 +55,6 @@ func (s *MemoryStore) createSession(ctx context.Context, operation StoreOperatio
 	return session, nil
 }
 
-func (s *MemoryStore) hideLinkedExternalChatSessionsLocked() {
-	now := normalizeSessionTime(s.sessionNow())
-	for _, chatSession := range s.externalChatSessions {
-		if linked, ok := s.sessions[chatSession.LinkedSessionID]; ok {
-			linked.Source = chatSession.Channel
-			linked.Hidden = true
-			if strings.TrimSpace(chatSession.OwnerID) != "" {
-				linked.OwnerID = chatSession.OwnerID
-			}
-			if strings.TrimSpace(chatSession.WorkspaceRoot) != "" {
-				linked.WorkspaceRoot = chatSession.WorkspaceRoot
-			}
-			if linked.Title == "" || linked.Title == "New SparkClaw Session" {
-				linked.Title = externalChatSessionTitle(chatSession.Channel)
-			}
-			if linked.UpdatedAt.IsZero() {
-				linked.UpdatedAt = now
-			}
-			linked.CreatedAt = normalizeSessionTime(linked.CreatedAt)
-			linked.UpdatedAt = normalizeSessionTime(linked.UpdatedAt)
-			if linked.UpdatedAt.Before(linked.CreatedAt) {
-				linked.UpdatedAt = linked.CreatedAt
-			}
-			s.sessionWriteHighWater[linked.ID] = linked.UpdatedAt
-			s.sessions[linked.ID] = linked
-		}
-	}
-}
-
-func (s *MemoryStore) normalizeLinkedMCPSessionsLocked() {
-	now := normalizeSessionTime(s.sessionNow())
-	for _, binding := range s.mcpBindings {
-		if strings.TrimSpace(binding.LinkedSessionID) == "" {
-			continue
-		}
-		linked := s.sessions[binding.LinkedSessionID]
-		linked.ID = binding.LinkedSessionID
-		linked.OwnerID = binding.OwnerID
-		linked.Title = mcpSessionTitle(binding.RequesterDeviceID)
-		linked.Source = "mcp"
-		linked.Hidden = true
-		if linked.CreatedAt.IsZero() {
-			linked.CreatedAt = firstNonZeroTime(binding.CreatedAt, now)
-		}
-		if linked.UpdatedAt.IsZero() {
-			linked.UpdatedAt = firstNonZeroTime(binding.UpdatedAt, linked.CreatedAt)
-		}
-		linked.CreatedAt = normalizeSessionTime(linked.CreatedAt)
-		linked.UpdatedAt = normalizeSessionTime(linked.UpdatedAt)
-		if linked.UpdatedAt.Before(linked.CreatedAt) {
-			linked.UpdatedAt = linked.CreatedAt
-		}
-		s.sessionWriteHighWater[linked.ID] = linked.UpdatedAt
-		s.sessions[linked.ID] = linked
-	}
-}
-
 func firstNonZeroTime(values ...time.Time) time.Time {
 	for _, value := range values {
 		if !value.IsZero() {

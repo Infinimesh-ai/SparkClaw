@@ -1,10 +1,10 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"os"
-	"path/filepath"
 	"testing"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func completionFixture() app.Approval {
@@ -53,24 +53,8 @@ func runApprovalInputContract(t *testing.T, repo ApprovalRepository) app.Approva
 	}
 	return approved
 }
-func TestApprovalInputsAtomicMemoryAndFile(t *testing.T) {
-	t.Run("memory", func(t *testing.T) { runApprovalInputContract(t, NewMemoryStore()) })
-	t.Run("file reopen", func(t *testing.T) {
-		file := filepath.Join(t.TempDir(), "state.json")
-		repo, err := NewFileStore(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		approved := runApprovalInputContract(t, repo)
-		reopened, err := NewFileStore(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		stored, found, err := reopened.GetApproval(t.Context(), approved.ID)
-		if err != nil || !found || stored.InputsDigest != approved.InputsDigest || stored.InputValues["entry_1"]["expiry"] != "2027-05-31" {
-			t.Fatal(stored, err)
-		}
-	})
+func TestApprovalInputsAtomicMemory(t *testing.T) {
+	runApprovalInputContract(t, NewMemoryStore())
 }
 func TestPostgresApprovalInputsAtomicContract(t *testing.T) {
 	dsn := os.Getenv("SPARKCLAW_TEST_POSTGRES_DSN")

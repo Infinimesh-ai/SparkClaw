@@ -29,7 +29,7 @@ func persistedClarification(t *testing.T) *clarification.Record {
 }
 
 func TestConversationContextBackendParity(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var harness conversationRepositoryHarness
 			if backend == "postgres" {
@@ -85,24 +85,6 @@ func TestConversationContextBackendParity(t *testing.T) {
 				assertState(harness.restart(t))
 			}
 		})
-	}
-}
-
-func TestConversationContextSnapshotIsolation(t *testing.T) {
-	st := NewMemoryStore()
-	session := mustCreateSession(t, st, "snapshot context")
-	want := mustAddMessage(t, st, app.Message{ID: "snapshot-message", SessionID: session.ID, Role: "assistant", Content: "question", Clarification: persistedClarification(t), FilesUnavailable: true})
-	snapshot := st.snapshot()
-	snapshot.Messages[session.ID][0].Clarification.Options[0].FileID = "snapshot-alias"
-	if got := mustListMessages(t, st, session.ID)[0]; !reflect.DeepEqual(got, want) {
-		t.Fatal("snapshot aliases original store")
-	}
-	snapshot = st.snapshot()
-	restored := NewMemoryStore()
-	restored.loadSnapshot(snapshot)
-	snapshot.Messages[session.ID][0].Clarification.Options[0].FileID = "load-alias"
-	if got := mustListMessages(t, restored, session.ID)[0]; !reflect.DeepEqual(got, want) {
-		t.Fatal("loaded snapshot aliases caller")
 	}
 }
 

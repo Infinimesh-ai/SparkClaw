@@ -37,30 +37,6 @@ func cloneClientLifecycleEvent(event app.Event) app.Event {
 	return normalized
 }
 
-func cloneClientLifecycleEvents(events []app.Event) []app.Event {
-	out := make([]app.Event, len(events))
-	for index, event := range events {
-		out[index] = cloneClientLifecycleEvent(event)
-	}
-	return out
-}
-
-func cloneClientMap(values map[string]app.Client) map[string]app.Client {
-	out := make(map[string]app.Client, len(values))
-	for id, value := range values {
-		out[id] = cloneClient(value)
-	}
-	return out
-}
-
-func clonePairingCodeMap(values map[string]app.PairingCode) map[string]app.PairingCode {
-	out := make(map[string]app.PairingCode, len(values))
-	for id, value := range values {
-		out[id] = clonePairingCode(value)
-	}
-	return out
-}
-
 func normalizeClaimClient(client app.Client) (app.Client, error) {
 	client.ID = strings.TrimSpace(client.ID)
 	client.OwnerID = strings.TrimSpace(client.OwnerID)

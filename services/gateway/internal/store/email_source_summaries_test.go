@@ -1,10 +1,11 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestSourceSummaryCannotFeedBackIntoClassification(t *testing.T) {

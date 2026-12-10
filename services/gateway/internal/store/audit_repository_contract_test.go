@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,86 +13,54 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestAuditRepositoryMemoryAndFileContract(t *testing.T) {
-	filePath := filepath.Join(t.TempDir(), "state.json")
-	fileRepository, err := NewFileStore(filePath)
+func TestAuditRepositoryMemoryContract(t *testing.T) {
+	var repository AuditRepository = NewMemoryStore()
+	at := time.Date(2026, 8, 21, 12, 0, 0, 123456789, time.FixedZone("test", 8*60*60))
+	fields := map[string]any{"nested": map[string]any{"value": "original"}, "source": app.MessageSourceWeb}
+	if err := repository.AddAudit(t.Context(), app.AuditEvent{ID: "audit-b", Time: at, Type: "second", SessionID: "session-a", Fields: fields}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.AddAudit(t.Context(), app.AuditEvent{ID: "audit-a", Time: at, Type: "first", SessionID: "session-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.AddAudit(t.Context(), app.AuditEvent{ID: "audit-c", Time: at.Add(-time.Second), Type: "other", SessionID: "session-b"}); err != nil {
+		t.Fatal(err)
+	}
+
+	fields["nested"].(map[string]any)["value"] = "mutated-input"
+	audits, err := repository.ListAudit(t.Context(), "session-a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	backends := []struct {
-		name       string
-		repository AuditRepository
-		restart    func(*testing.T) AuditRepository
-	}{
-		{name: "memory", repository: NewMemoryStore()},
-		{name: "file", repository: fileRepository, restart: func(t *testing.T) AuditRepository {
-			reloaded, err := NewFileStore(filePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return reloaded
-		}},
+	if len(audits) != 2 || audits[0].ID != "audit-a" || audits[1].ID != "audit-b" {
+		t.Fatalf("stable audit order = %#v", audits)
+	}
+	if !audits[1].Time.Equal(postgresTime(at)) || audits[1].Time.Location() != time.UTC || audits[1].Time.Nanosecond()%1000 != 0 {
+		t.Fatalf("audit time was not normalized to UTC microseconds: %s", audits[1].Time)
+	}
+	if audits[1].Fields["source"] != app.MessageSourceWeb || audits[1].Fields["nested"].(map[string]any)["value"] != "original" {
+		t.Fatalf("audit fields changed type or exposed input aliases: %#v", audits[1].Fields)
+	}
+	audits[1].Fields["nested"].(map[string]any)["value"] = "mutated-output"
+	again, err := repository.ListAudit(t.Context(), "session-a")
+	if err != nil || again[1].Fields["nested"].(map[string]any)["value"] != "original" {
+		t.Fatalf("audit output exposed backend aliases: %#v err=%v", again, err)
+	}
+	empty, err := repository.ListAudit(t.Context(), "missing")
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("successful absence = %#v err=%v", empty, err)
 	}
 
-	for _, backend := range backends {
-		t.Run(backend.name, func(t *testing.T) {
-			repository := backend.repository
-			at := time.Date(2026, 8, 21, 12, 0, 0, 123456789, time.FixedZone("test", 8*60*60))
-			fields := map[string]any{"nested": map[string]any{"value": "original"}, "source": app.MessageSourceWeb}
-			if err := repository.AddAudit(t.Context(), app.AuditEvent{ID: "audit-b", Time: at, Type: "second", SessionID: "session-a", Fields: fields}); err != nil {
-				t.Fatal(err)
-			}
-			if err := repository.AddAudit(t.Context(), app.AuditEvent{ID: "audit-a", Time: at, Type: "first", SessionID: "session-a"}); err != nil {
-				t.Fatal(err)
-			}
-			if err := repository.AddAudit(t.Context(), app.AuditEvent{ID: "audit-c", Time: at.Add(-time.Second), Type: "other", SessionID: "session-b"}); err != nil {
-				t.Fatal(err)
-			}
-
-			fields["nested"].(map[string]any)["value"] = "mutated-input"
-			audits, err := repository.ListAudit(t.Context(), "session-a")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(audits) != 2 || audits[0].ID != "audit-a" || audits[1].ID != "audit-b" {
-				t.Fatalf("stable audit order = %#v", audits)
-			}
-			if !audits[1].Time.Equal(postgresTime(at)) || audits[1].Time.Location() != time.UTC || audits[1].Time.Nanosecond()%1000 != 0 {
-				t.Fatalf("audit time was not normalized to UTC microseconds: %s", audits[1].Time)
-			}
-			if audits[1].Fields["source"] != app.MessageSourceWeb || audits[1].Fields["nested"].(map[string]any)["value"] != "original" {
-				t.Fatalf("audit fields changed type or exposed input aliases: %#v", audits[1].Fields)
-			}
-			audits[1].Fields["nested"].(map[string]any)["value"] = "mutated-output"
-			again, err := repository.ListAudit(t.Context(), "session-a")
-			if err != nil || again[1].Fields["nested"].(map[string]any)["value"] != "original" {
-				t.Fatalf("audit output exposed backend aliases: %#v err=%v", again, err)
-			}
-			empty, err := repository.ListAudit(t.Context(), "missing")
-			if err != nil || empty == nil || len(empty) != 0 {
-				t.Fatalf("successful absence = %#v err=%v", empty, err)
-			}
-
-			if backend.restart != nil {
-				repository = backend.restart(t)
-				restarted, err := repository.ListAudit(t.Context(), "session-a")
-				if err != nil || len(restarted) != 2 || restarted[1].Fields["nested"].(map[string]any)["value"] != "original" {
-					t.Fatalf("audit did not survive restart: %#v err=%v", restarted, err)
-				}
-			}
-
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-			if err := repository.AddAudit(ctx, app.AuditEvent{Type: "cancelled"}); StoreErrorCodeOf(err) != StoreErrorCanceled {
-				t.Fatalf("cancelled add code=%q err=%v", StoreErrorCodeOf(err), err)
-			}
-			if _, err := repository.ListAudit(ctx, ""); StoreErrorCodeOf(err) != StoreErrorCanceled {
-				t.Fatalf("cancelled list code=%q err=%v", StoreErrorCodeOf(err), err)
-			}
-			if _, err := repository.EventsAfter(ctx, "", ""); StoreErrorCodeOf(err) != StoreErrorCanceled {
-				t.Fatalf("cancelled events code=%q err=%v", StoreErrorCodeOf(err), err)
-			}
-		})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := repository.AddAudit(ctx, app.AuditEvent{Type: "cancelled"}); StoreErrorCodeOf(err) != StoreErrorCanceled {
+		t.Fatalf("cancelled add code=%q err=%v", StoreErrorCodeOf(err), err)
+	}
+	if _, err := repository.ListAudit(ctx, ""); StoreErrorCodeOf(err) != StoreErrorCanceled {
+		t.Fatalf("cancelled list code=%q err=%v", StoreErrorCodeOf(err), err)
+	}
+	if _, err := repository.EventsAfter(ctx, "", ""); StoreErrorCodeOf(err) != StoreErrorCanceled {
+		t.Fatalf("cancelled events code=%q err=%v", StoreErrorCodeOf(err), err)
 	}
 }
 
@@ -111,7 +78,7 @@ func TestAuditRepositoryEventSequenceAndTypedIsolation(t *testing.T) {
 			}
 			message, ok := events[1].Payload.(app.Message)
 			if !ok {
-				t.Fatalf("memory/file event payload lost its concrete type: %T", events[1].Payload)
+				t.Fatalf("memory event payload lost its concrete type: %T", events[1].Payload)
 			}
 			message.Attachments[0].Name = "mutated"
 			again, err := backend.store.EventsAfter(t.Context(), session.ID, events[0].ID)
@@ -123,32 +90,6 @@ func TestAuditRepositoryEventSequenceAndTypedIsolation(t *testing.T) {
 				t.Fatalf("missing cursor = %#v err=%v", missing, err)
 			}
 		})
-	}
-}
-
-func TestFileAuditRepositoryRestoresTypedEventPayload(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	repository, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := mustCreateSession(t, repository, "typed event restart")
-	mustAddMessage(t, repository, app.Message{
-		ID: "message-file-restart", SessionID: session.ID, Role: "user", Content: "hello",
-		Attachments: []app.MessageAttachment{{Name: "original"}},
-	})
-
-	restarted, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := restarted.EventsAfter(t.Context(), session.ID, "")
-	if err != nil || len(events) != 2 {
-		t.Fatalf("restarted events = %#v err=%v", events, err)
-	}
-	message, ok := events[1].Payload.(app.Message)
-	if !ok || len(message.Attachments) != 1 || message.Attachments[0].Name != "original" {
-		t.Fatalf("restarted event payload = %#v (%T)", events[1].Payload, events[1].Payload)
 	}
 }
 

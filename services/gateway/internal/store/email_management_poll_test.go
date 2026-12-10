@@ -216,9 +216,9 @@ func readSyncRefreshRequestRecord(t *testing.T, repo EmailRepository, ownerID, i
 	var raw []byte
 	switch s := repo.(type) {
 	case *MemoryStore:
-		raw = s.snapshot().EmailRecords[emailRecordKey(ownerID, "sync_refresh_request", id)].Data
-	case *FileStore:
-		raw = s.inner.snapshot().EmailRecords[emailRecordKey(ownerID, "sync_refresh_request", id)].Data
+		s.mu.RLock()
+		raw = s.emailRecords[emailRecordKey(ownerID, "sync_refresh_request", id)].Data
+		s.mu.RUnlock()
 	case *PostgresStore:
 		if err := s.db.QueryRow(t.Context(), `SELECT payload FROM email_management_records WHERE owner_id=$1 AND kind='sync_refresh_request' AND id=$2`, ownerID, id).Scan(&raw); err != nil {
 			t.Fatal(err)

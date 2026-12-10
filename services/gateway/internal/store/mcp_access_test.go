@@ -1,66 +1,13 @@
 package store
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
-
-func TestFileStorePersistsOnlyISCPOnboardingReceipt(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	receipt, err := st.SaveISCPOnboarding(context.Background(), testISCPOnboarding(now, "iscp_onboarding_file", app.DefaultOwnerID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, ok, err := reloaded.GetISCPOnboarding(context.Background(), receipt.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || got.AuthorityRef != receipt.AuthorityRef || got.TicketID != receipt.TicketID {
-		t.Fatalf("ISCP onboarding receipt did not survive restart: %#v ok=%v", got, ok)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var snapshot map[string]any
-	if err := json.Unmarshal(raw, &snapshot); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), `"signature"`) || strings.Contains(string(raw), "signed-ticket-value") {
-		t.Fatalf("file Store persisted Pairing Ticket secret material: %s", raw)
-	}
-}
-
-func TestFileStoreDoesNotRetainISCPOnboardingWhenPersistenceFails(t *testing.T) {
-	parentFile := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(parentFile, []byte("occupied"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st := newTestFileStore(filepath.Join(parentFile, "state.json"))
-	receipt, err := st.SaveISCPOnboarding(context.Background(), testISCPOnboarding(time.Now().UTC(), "iscp_onboarding_rollback", app.DefaultOwnerID))
-	listed, listErr := st.ListISCPOnboardings(context.Background(), "")
-	if err == nil || receipt.ID != "" || listErr != nil || len(listed) != 0 {
-		t.Fatalf("failed onboarding persistence returned or retained a receipt: receipt=%#v count=%d err=%v list_err=%v", receipt, len(listed), err, listErr)
-	}
-}
 
 func TestMCPAccessTicketRedemptionIsAtomicAndDeviceBound(t *testing.T) {
 	st := NewMemoryStore()
@@ -106,138 +53,6 @@ func TestMCPAccessTicketRedemptionIsAtomicAndDeviceBound(t *testing.T) {
 	}
 	if _, ok := mustFindMCPBindingForPeer(t, st, peer.DomainID, "device-b", peer.KeyThumbprint); ok {
 		t.Fatal("device substitution found a binding")
-	}
-}
-
-func TestFileStorePersistsMCPAccessWithoutPlaintextSecret(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	ticket, err := st.SaveMCPAccessTicket(t.Context(), testMCPAccessTicket(now, "sha256-only"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	binding, err := st.RedeemMCPAccessTicket(t.Context(), ticket.SecretHash, app.MCPPeerIdentity{
-		DomainID: ticket.DomainID, DeviceID: "device-file", KeyThumbprint: "thumb-file", ISCPSessionID: "iscp-file",
-	}, now.Add(time.Second))
-	if err != nil {
-		t.Fatal(err)
-	}
-	operation, created, err := st.CreateMCPOperation(t.Context(), app.MCPOperation{
-		ID: "mcp_operation_file", BindingID: binding.ID, IdempotencyKey: "idem-file", Fingerprint: "fp-file",
-		Invocation: app.MCPInvocationContext{SchemaVersion: app.MCPInvocationSchemaVersion, ID: "inv-file", RunID: "run-file"},
-	})
-	if err != nil || !created {
-		t.Fatalf("create operation: created=%v err=%v", created, err)
-	}
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, ok := mustGetMCPBinding(t, reloaded, binding.ID); !ok || got.RequesterDeviceID != binding.RequesterDeviceID {
-		t.Fatalf("binding did not persist: %#v ok=%v", got, ok)
-	}
-	if got, ok := mustGetMCPOperation(t, reloaded, operation.ID); !ok || got.Invocation.ID != "inv-file" {
-		t.Fatalf("operation did not persist: %#v ok=%v", got, ok)
-	}
-	if session, ok := mustGetSession(t, reloaded, binding.LinkedSessionID); !ok || !session.Hidden || session.Title != "AI · device-file" {
-		t.Fatalf("hidden MCP binding anchor did not survive restart: %#v ok=%v", session, ok)
-	}
-	if got, ok := mustFindMCPAccessTicketBySecretHash(t, reloaded, ticket.SecretHash); !ok || got.SecretHash != "sha256-only" {
-		t.Fatalf("ticket hash did not persist: %#v ok=%v", got, ok)
-	}
-}
-
-func TestFileStoreKeepsLegacyMCPConversationHidden(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "legacy-mcp-state.json")
-	now := time.Date(2026, 8, 22, 9, 0, 0, 123456789, time.UTC)
-	binding := app.MCPBinding{
-		ID: "mcp_binding_legacy", OwnerID: app.DefaultOwnerID, RequesterDeviceID: "legacy-device-identifier",
-		LinkedSessionID: "s_mcp_binding_legacy", CreatedAt: now, UpdatedAt: now,
-	}
-	snapshot := Snapshot{
-		Sessions: map[string]app.Session{binding.LinkedSessionID: {
-			ID: binding.LinkedSessionID, OwnerID: binding.OwnerID, Title: "External MCP", Source: "mcp", Hidden: true,
-		}},
-		MCPBindings: map[string]app.MCPBinding{binding.ID: binding},
-	}
-	raw, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, ok := mustGetSession(t, st, binding.LinkedSessionID)
-	if !ok || !session.Hidden || session.Title != "AI · legacy-devic" || session.Source != "mcp" {
-		t.Fatalf("legacy MCP conversation was not normalized: %#v ok=%v", session, ok)
-	}
-	storedBinding, ok := mustGetMCPBinding(t, st, binding.ID)
-	if !ok || storedBinding.CreatedAt.Nanosecond()%1000 != 0 || storedBinding.UpdatedAt.Nanosecond()%1000 != 0 {
-		t.Fatalf("legacy MCP binding time was not normalized: %#v ok=%v", storedBinding, ok)
-	}
-}
-
-func TestFileStoreRejectsCorruptPersistedMCPIdentity(t *testing.T) {
-	now := time.Now().UTC()
-	tests := []struct {
-		name     string
-		snapshot Snapshot
-	}{
-		{name: "ticket key", snapshot: Snapshot{MCPAccessTickets: map[string]app.MCPAccessTicket{
-			"wrong": normalizeMCPAccessTicket(testMCPAccessTicket(now, "corrupt-ticket"), now),
-		}}},
-		{name: "binding key", snapshot: Snapshot{MCPBindings: map[string]app.MCPBinding{
-			"wrong": {ID: "binding", CreatedAt: now, UpdatedAt: now},
-		}}},
-		{name: "operation key", snapshot: Snapshot{MCPOperations: map[string]app.MCPOperation{
-			"wrong": {ID: "operation", CreatedAt: now, UpdatedAt: now},
-		}}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "state.json")
-			raw, err := json.Marshal(test.snapshot)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, raw, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := NewFileStore(path); err == nil || !strings.Contains(err.Error(), "validate MCP state") {
-				t.Fatalf("corrupt MCP state error=%v", err)
-			}
-		})
-	}
-}
-
-func TestFileStorePersistsRequestedMediaRequirements(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "requested-media-state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := mustCreateSessionWithScope(t, st, "AI · device", app.DefaultOwnerID, "", "mcp", false)
-	mustAddMessage(t, st, app.Message{
-		SessionID: session.ID, Role: "user", Content: "",
-		RequestedMedia: []app.MessageMediaLocator{{Name: "report.pdf", Caption: "Latest report"}},
-	})
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	messages := mustListMessages(t, reloaded, session.ID)
-	if len(messages) != 1 || strings.TrimSpace(messages[0].Content) != "" || len(messages[0].Attachments) != 0 ||
-		len(messages[0].RequestedMedia) != 1 || messages[0].RequestedMedia[0].Name != "report.pdf" ||
-		messages[0].RequestedMedia[0].Caption != "Latest report" {
-		t.Fatalf("requested media requirement did not survive file Store restart: %#v", messages)
 	}
 }
 
@@ -294,30 +109,10 @@ func TestMCPBindingRevocationTerminatesOnlyNonterminalOperations(t *testing.T) {
 }
 
 func TestMCPAccessRecordsCanBeDeletedIndividuallyAndByOwner(t *testing.T) {
-	t.Run("memory", func(t *testing.T) {
-		testMCPAccessRecordDeletion(t, NewMemoryStore())
-	})
-	t.Run("file", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "state.json")
-		st, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		otherTicketID := testMCPAccessRecordDeletion(t, st)
-		reloaded, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(mustListMCPAccessTickets(t, reloaded, app.DefaultOwnerID)) != 0 || len(mustListMCPBindings(t, reloaded, app.DefaultOwnerID)) != 0 {
-			t.Fatal("deleted MCP access records returned after FileStore restart")
-		}
-		if _, ok := mustGetMCPAccessTicket(t, reloaded, otherTicketID); !ok {
-			t.Fatal("owner-scoped deletion removed another owner's ticket after restart")
-		}
-	})
+	testMCPAccessRecordDeletion(t, NewMemoryStore())
 }
 
-func testMCPAccessRecordDeletion(t *testing.T, st testBackend) string {
+func testMCPAccessRecordDeletion(t *testing.T, st testBackend) {
 	t.Helper()
 	now := time.Now().UTC()
 	expired := testMCPAccessTicket(now, "expired-delete-hash")
@@ -396,7 +191,6 @@ func testMCPAccessRecordDeletion(t *testing.T, st testBackend) string {
 	if _, ok := mustGetMCPAccessTicket(t, st, other.ID); !ok {
 		t.Fatal("delete all removed another owner's ticket")
 	}
-	return other.ID
 }
 
 func TestMemoryStoreMCPRecordsCannotBeMutatedOutsideStore(t *testing.T) {
@@ -441,142 +235,6 @@ func TestMemoryStoreMCPRecordsCannotBeMutatedOutsideStore(t *testing.T) {
 		storedOperation.Invocation.Arguments["items"].([]any)[0].(map[string]any)["value"] != "original" ||
 		string(storedOperation.Result) != `{"value":"original"}` {
 		t.Fatalf("operation mutation escaped Store boundary: %#v", storedOperation)
-	}
-}
-
-func TestFileStoreDoesNotReturnOrRetainTicketWhenPersistenceFails(t *testing.T) {
-	parentFile := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(parentFile, []byte("occupied"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := NewFileStore(filepath.Join(parentFile, "state.json"))
-	if err == nil {
-		t.Fatal("FileStore unexpectedly opened a state path below a regular file")
-	}
-
-	st = newTestFileStore(filepath.Join(parentFile, "state.json"))
-	ticket, err := st.SaveMCPAccessTicket(t.Context(), testMCPAccessTicket(time.Now().UTC(), "must-not-survive"))
-	if err == nil || ticket.ID != "" || len(mustListMCPAccessTickets(t, st, "")) != 0 {
-		t.Fatalf("failed ticket persistence returned or retained a ticket: ticket=%#v count=%d err=%v", ticket, len(mustListMCPAccessTickets(t, st, "")), err)
-	}
-}
-
-func TestFileStoreRollsBackMCPStateWhenPersistenceFails(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	ticket, err := st.SaveMCPAccessTicket(t.Context(), testMCPAccessTicket(now, "rollback-hash"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Dir(path), []byte("occupied"), 0o600); err == nil {
-		t.Fatal("unexpectedly replaced the state directory with a file")
-	}
-	parentFile := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(parentFile, []byte("occupied"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st.path = filepath.Join(parentFile, "state.json")
-	peer := app.MCPPeerIdentity{DomainID: ticket.DomainID, DeviceID: "device-a", KeyThumbprint: "thumb-a", ISCPSessionID: "iscp-a"}
-	if binding, err := st.RedeemMCPAccessTicket(t.Context(), ticket.SecretHash, peer, now.Add(time.Second)); err == nil || binding.ID != "" {
-		t.Fatalf("failed redemption returned a binding: binding=%#v err=%v", binding, err)
-	}
-	stored, ok := mustGetMCPAccessTicket(t, st, ticket.ID)
-	if !ok || stored.Status != app.MCPAccessPending || stored.UseCount != 0 {
-		t.Fatalf("failed redemption consumed the ticket: %#v ok=%v", stored, ok)
-	}
-	if _, ok := mustFindMCPBindingForPeer(t, st, peer.DomainID, peer.DeviceID, peer.KeyThumbprint); ok {
-		t.Fatal("failed redemption retained a binding")
-	}
-}
-
-func TestFileStoreRollsBackBindingAndOperationsWhenRevocationPersistenceFails(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	ticket, err := st.SaveMCPAccessTicket(t.Context(), testMCPAccessTicket(now, "revoke-rollback-hash"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	peer := app.MCPPeerIdentity{DomainID: ticket.DomainID, DeviceID: "device-a", KeyThumbprint: "thumb-a", ISCPSessionID: "iscp-a"}
-	binding, err := st.RedeemMCPAccessTicket(t.Context(), ticket.SecretHash, peer, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	operation, _, err := st.CreateMCPOperation(t.Context(), app.MCPOperation{BindingID: binding.ID, IdempotencyKey: "revoke-rollback", Fingerprint: "revoke-rollback"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	parentFile := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(parentFile, []byte("occupied"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st.path = filepath.Join(parentFile, "state.json")
-	if revoked, err := st.RevokeMCPBinding(t.Context(), binding.ID, now.Add(time.Second)); err == nil || revoked.ID != "" {
-		t.Fatalf("failed revocation returned a binding: binding=%#v err=%v", revoked, err)
-	}
-	storedBinding, _ := mustGetMCPBinding(t, st, binding.ID)
-	storedOperation, _ := mustGetMCPOperation(t, st, operation.ID)
-	if storedBinding.Status != app.MCPBindingActive || storedOperation.State != app.MCPOperationRunning {
-		t.Fatalf("failed revocation was retained: binding=%#v operation=%#v", storedBinding, storedOperation)
-	}
-}
-
-func TestFileStoreRollsBackMCPRecordDeletionWhenPersistenceFails(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	ticket, err := st.SaveMCPAccessTicket(t.Context(), testMCPAccessTicket(now, "delete-rollback-hash"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	binding, err := st.RedeemMCPAccessTicket(t.Context(), ticket.SecretHash, app.MCPPeerIdentity{
-		DomainID: ticket.DomainID, DeviceID: "delete-rollback-device", KeyThumbprint: "delete-rollback-thumb", ISCPSessionID: "delete-rollback-iscp",
-	}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	operation, _, err := st.CreateMCPOperation(t.Context(), app.MCPOperation{BindingID: binding.ID, IdempotencyKey: "delete-rollback", Fingerprint: "delete-rollback"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	parentFile := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(parentFile, []byte("occupied"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st.path = filepath.Join(parentFile, "state.json")
-	if deleted, err := st.DeleteMCPAccessTicket(t.Context(), app.DefaultOwnerID, ticket.ID); err == nil || deleted.ID != "" {
-		t.Fatalf("failed ticket deletion returned a record: ticket=%#v err=%v", deleted, err)
-	}
-	if _, ok := mustGetMCPAccessTicket(t, st, ticket.ID); !ok {
-		t.Fatal("failed persistence removed the access ticket")
-	}
-	if deleted, err := st.DeleteMCPBinding(t.Context(), app.DefaultOwnerID, binding.ID); err == nil || deleted.ID != "" {
-		t.Fatalf("failed binding deletion returned a record: binding=%#v err=%v", deleted, err)
-	}
-	if _, ok := mustGetMCPBinding(t, st, binding.ID); !ok {
-		t.Fatal("failed persistence removed the binding")
-	}
-	if _, ok := mustGetMCPOperation(t, st, operation.ID); !ok {
-		t.Fatal("failed persistence removed the binding operation")
-	}
-	if deleted, err := st.DeleteMCPAccessRecords(t.Context(), app.DefaultOwnerID); err == nil || deleted.DeletedTickets != 0 || deleted.DeletedBindings != 0 {
-		t.Fatalf("failed bulk deletion returned counts: deleted=%#v err=%v", deleted, err)
-	}
-	if len(mustListMCPAccessTickets(t, st, app.DefaultOwnerID)) != 1 || len(mustListMCPBindings(t, st, app.DefaultOwnerID)) != 1 {
-		t.Fatal("failed bulk persistence removed MCP access records")
 	}
 }
 

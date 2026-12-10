@@ -39,11 +39,7 @@ func TestExecutionMedicineCompletionCommitsToSharedInventory(t *testing.T) {
 			cfg.Model.Guard.BaseURL = model.URL
 			cfg.Gateway.PairingRequired = true
 			cfg.Gateway.DeploymentID = "execution-medicine-test"
-			statePath := filepath.Join(root, "state.json")
-			shared, err := store.NewFileStore(statePath)
-			if err != nil {
-				t.Fatal(err)
-			}
+			shared := store.NewMemoryStore()
 			const token = "synthetic-medicine-workflow-test-token"
 			const install = "11111111-1111-4111-8111-111111111111"
 			if _, err := shared.RegisterClient(t.Context(), app.Client{ID: "medicine-client", OwnerID: "medicine-owner", Name: "fixture", TokenHash: hashSecret(token)}); err != nil {
@@ -150,11 +146,7 @@ func TestExecutionMedicineCompletionCommitsToSharedInventory(t *testing.T) {
 			if code, raw := request("POST", "/api/v1/executions", e); code != 202 {
 				t.Fatalf("execution replay %d %s", code, raw)
 			}
-			reopened, err := store.NewFileStore(statePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			box, err = reopened.ReadMedicineBox(t.Context(), "medicine-owner")
+			box, err = shared.ReadMedicineBox(t.Context(), "medicine-owner")
 			if err != nil {
 				t.Fatal(err)
 			}

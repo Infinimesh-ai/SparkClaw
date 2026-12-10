@@ -194,38 +194,9 @@ func s4RepositoryLikeType(expression ast.Expr) bool {
 	return false
 }
 
-func TestS0SnapshotShapeCharacterization(t *testing.T) {
-	want := []string{
-		"MedicineBoxes:medicine_boxes,omitempty", "Goals:goals,omitempty", "WorkbenchDrafts:workbench_drafts,omitempty", "EmailRecords:email_management_records,omitempty", "Sessions:sessions", "SessionRevision:session_revision,omitempty", "SessionTombstones:session_tombstones,omitempty", "Clients:clients", "OwnerProfile:owner_profile", "OwnerProfiles:owner_profiles,omitempty",
-		"PairingCodes:pairing_codes", "ISCPOnboardings:iscp_onboardings,omitempty", "MCPAccessTickets:mcp_access_tickets,omitempty",
-		"MCPBindings:mcp_bindings,omitempty", "MCPOperations:mcp_operations,omitempty", "Messages:messages", "RunFeedback:run_feedback",
-		"Runs:runs", "ModelCalls:model_calls", "ToolCalls:tool_calls", "DocumentRecords:document_records,omitempty", "Approvals:approvals",
-		"Reminders:reminders", "ReminderDelivery:reminder_delivery", "ConnectorSettings:connector_settings,omitempty",
-		"EmailProviderSettings:email_provider_settings,omitempty",
-		"NotificationBindings:notification_bindings", "PassiveNotifications:passive_notifications,omitempty",
-		"ExternalChatSessions:external_chat_sessions,omitempty", "ExternalChatMessages:external_chat_messages,omitempty",
-		"MessageReceives:message_receives,omitempty", "MessageDeliveries:message_deliveries,omitempty",
-		"ChannelInboxUpdates:channel_inbox_updates,omitempty", "WeixinChatSessions:weixin_chat_sessions,omitempty",
-		"WeixinChatMessages:weixin_chat_messages,omitempty", "CredentialSecrets:credential_secrets",
-		"BrowserAuthRecords:browser_auth_records,omitempty", "BrowserLoginBlocks:browser_login_blocks,omitempty", "Memories:memories",
-		"MemoryCandidates:memory_candidates", "AuditEvents:audit_events", "Events:events", "EvalRuns:eval_runs",
-		"ArtifactObjects:artifact_objects", "EpisodeSummaries:episode_summaries",
-	}
-	typeOfSnapshot := reflect.TypeOf(Snapshot{})
-	got := make([]string, 0, typeOfSnapshot.NumField())
-	for index := range typeOfSnapshot.NumField() {
-		field := typeOfSnapshot.Field(index)
-		got = append(got, field.Name+":"+field.Tag.Get("json"))
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Snapshot field/tag shape changed\n got: %#v\nwant: %#v", got, want)
-	}
-}
-
 type s0CharacterizationBackend struct {
-	name   string
-	store  testBackend
-	reopen func(t *testing.T) testBackend
+	name  string
+	store testBackend
 }
 
 func TestS0BackendNeutralContractCharacterization(t *testing.T) {
@@ -244,37 +215,13 @@ func TestS0BackendNeutralContractCharacterization(t *testing.T) {
 			t.Run("concurrency", func(t *testing.T) {
 				characterizeConcurrentIdempotency(t, backend.store)
 			})
-			if backend.reopen != nil {
-				t.Run("restart", func(t *testing.T) {
-					characterizeRestart(t, backend.store, backend.reopen)
-				})
-			}
 		})
 	}
 }
 
 func s0CharacterizationBackends(t *testing.T) []s0CharacterizationBackend {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "s0-characterization.json")
-	fileStore, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return []s0CharacterizationBackend{
-		{name: "memory", store: NewMemoryStore()},
-		{
-			name:  "file",
-			store: fileStore,
-			reopen: func(t *testing.T) testBackend {
-				t.Helper()
-				reloaded, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return reloaded
-			},
-		},
-	}
+	return []s0CharacterizationBackend{{name: "memory", store: NewMemoryStore()}}
 }
 
 func characterizeSuccessAbsenceOrderScopeAndClone(t *testing.T, st testBackend) {
@@ -408,49 +355,6 @@ func characterizeConcurrentIdempotency(t *testing.T, st testBackend) {
 	}
 }
 
-func characterizeRestart(t *testing.T, st testBackend, reopen func(t *testing.T) testBackend) {
-	t.Helper()
-	session := mustCreateSession(t, st, "restart")
-	message := mustAddMessage(t, st, app.Message{SessionID: session.ID, Role: "assistant", Content: "durable"})
-	profile := mustSaveOwnerProfile(t, st, app.OwnerProfile{ID: "owner-restart", DisplayName: "Restart", Preferences: map[string]string{"key": "value"}})
-	eventHead, err := st.MessageEventHead(t.Context(), session.ID)
-	if err != nil || eventHead == "" {
-		t.Fatalf("message event head before restart = %q err=%v", eventHead, err)
-	}
-	operation, created, err := st.CreateMCPOperation(t.Context(), app.MCPOperation{
-		BindingID: "binding-restart", IdempotencyKey: "idem-restart", Fingerprint: "restart",
-		Invocation: app.MCPInvocationContext{Arguments: map[string]any{"nested": map[string]any{"value": "durable"}}},
-		Result:     json.RawMessage(`{"value":"durable"}`),
-	})
-	if err != nil || !created {
-		t.Fatalf("create operation before restart: created=%v err=%v", created, err)
-	}
-	reloaded := reopen(t)
-	if got, ok := mustGetSession(t, reloaded, session.ID); !ok || got.Title != session.Title {
-		t.Fatalf("session did not survive restart: %#v ok=%v", got, ok)
-	}
-	if messages := mustListMessages(t, reloaded, session.ID); len(messages) != 1 || messages[0].ID != message.ID {
-		t.Fatalf("message did not survive restart: %#v", messages)
-	}
-	if got, ok := mustGetOwnerProfileByID(t, reloaded, profile.ID); !ok || got.Preferences["key"] != "value" {
-		t.Fatalf("owner profile did not survive restart: %#v ok=%v", got, ok)
-	}
-	page, err := reloaded.MessageEventsAfter(t.Context(), session.ID, "", 10)
-	if err != nil || len(page.Events) != 1 || page.NextCursor != eventHead || messageFromEvent(t, page.Events[0]).ID != message.ID {
-		t.Fatalf("message events did not survive restart: %#v err=%v", page, err)
-	}
-	gotOperation, ok := mustGetMCPOperation(t, reloaded, operation.ID)
-	if !ok || gotOperation.Invocation.Arguments["nested"].(map[string]any)["value"] != "durable" || s0JSONValue(t, gotOperation.Result, "value") != "durable" {
-		t.Fatalf("MCP operation did not survive restart: %#v ok=%v", gotOperation, ok)
-	}
-	gotOperation.Invocation.Arguments["nested"].(map[string]any)["value"] = "mutated-output"
-	gotOperation.Result[0] = '['
-	again, ok := mustGetMCPOperation(t, reloaded, operation.ID)
-	if !ok || again.Invocation.Arguments["nested"].(map[string]any)["value"] != "durable" || s0JSONValue(t, again.Result, "value") != "durable" {
-		t.Fatalf("reloaded MCP operation exposed backend aliases: %#v ok=%v", again, ok)
-	}
-}
-
 func s0JSONValue(t *testing.T, raw json.RawMessage, key string) any {
 	t.Helper()
 	decoded := map[string]any{}
@@ -458,13 +362,6 @@ func s0JSONValue(t *testing.T, raw json.RawMessage, key string) any {
 		t.Fatalf("decode JSON result: %v", err)
 	}
 	return decoded[key]
-}
-
-func TestS0DefectEvidenceLegacyFilePersistenceErrorsAreClosed(t *testing.T) {
-	source := readS0ProductionSources(t, "*file.go")
-	if strings.Contains(source, "s.persist()") || strings.Contains(source, "_ = s.persistSnapshot()") {
-		t.Fatal("legacy File persistence error discard returned after ExternalChatRepository migration")
-	}
 }
 
 func TestS0DefectEvidencePostgresExecResultsAreDiscarded(t *testing.T) {

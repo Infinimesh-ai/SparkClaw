@@ -2,8 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,102 +10,6 @@ import (
 
 func TestMemoryStoreExternalChatAndInboxParity(t *testing.T) {
 	testExternalChatAndInboxParity(t, NewMemoryStore())
-}
-
-func TestFileStoreExternalChatAndInboxParity(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway-state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	testExternalChatAndInboxParity(t, st)
-
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	chat, ok, err := reloaded.FindExternalChatSession(t.Context(), "bind_tg", "1001", "7")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || chat.Channel != "telegram" || chat.ExternalUserID != "42" {
-		t.Fatalf("external chat did not reload: %#v ok=%v", chat, ok)
-	}
-	retained, ok, err := reloaded.FindExternalChatMessageByExternalID(t.Context(), chat.ID, "502")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || retained.PendingReplyKind != "control_text" || retained.PendingReply != "请确认" || retained.DispatchAttempts != 1 {
-		t.Fatalf("pending reply state did not survive reload: %#v ok=%v", retained, ok)
-	}
-	inbox, ok, err := reloaded.FindChannelInboxUpdate(t.Context(), "bind_tg", "9001")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var payload struct {
-		UpdateID int64 `json:"update_id"`
-	}
-	if err := json.Unmarshal(inbox.Payload, &payload); err != nil {
-		t.Fatal(err)
-	}
-	if !ok || inbox.Status != "processing" || inbox.Attempts != 1 || payload.UpdateID != 9001 {
-		t.Fatalf("inbox did not reload: %#v ok=%v", inbox, ok)
-	}
-}
-
-func TestFileStoreReadsLegacyWeixinChatSnapshot(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway-state.json")
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	snapshot := Snapshot{
-		Sessions: map[string]app.Session{
-			"session_legacy": {ID: "session_legacy", Title: "微信会话", CreatedAt: now, UpdatedAt: now},
-		},
-		WeixinChatSessions: map[string]app.WeixinChatSession{
-			"wxchat_legacy": {
-				ID:              "wxchat_legacy",
-				BindingID:       "bind_weixin",
-				Channel:         "weixin",
-				ExternalUserID:  "wx-user",
-				LinkedSessionID: "session_legacy",
-				Status:          "active",
-			},
-		},
-		WeixinChatMessages: map[string]app.WeixinChatMessage{
-			"wxmsg_legacy": {
-				ID:                "wxmsg_legacy",
-				ChatSessionID:     "wxchat_legacy",
-				BindingID:         "bind_weixin",
-				ExternalMessageID: "provider-message",
-				Status:            "processed",
-			},
-		},
-	}
-	raw, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	chat, ok, err := st.FindExternalChatSession(t.Context(), "bind_weixin", "wx-user", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || chat.ID != "wxchat_legacy" || chat.ExternalChatID != "wx-user" {
-		t.Fatalf("legacy chat was not migrated: %#v ok=%v", chat, ok)
-	}
-	message, ok, err := st.FindExternalChatMessageByExternalID(t.Context(), chat.ID, "provider-message")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || message.ID != "wxmsg_legacy" || message.Channel != "weixin" {
-		t.Fatalf("legacy message was not migrated: %#v ok=%v", message, ok)
-	}
 }
 
 func testExternalChatAndInboxParity(t *testing.T, st testBackend) {

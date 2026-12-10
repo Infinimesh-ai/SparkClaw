@@ -13,42 +13,48 @@ const defaultRecoveryProbeInterval = 30 * time.Second
 type RuntimeOptions struct {
 	Backend          BackendKind
 	Timeouts         OperationTimeouts
-	File             FileStoreOptions
 	PostgresDSN      string
 	RecoveryInterval time.Duration
 }
 
-type repositorySet struct {
-	medicine            MedicineRepository
-	email               EmailRepository
-	emailPresentation   EmailPresentationRepository
-	iscpOnboarding      ISCPOnboardingRepository
-	owner               OwnerRepository
-	client              ClientRepository
-	credential          CredentialRepository
-	connector           ConnectorRepository
-	session             SessionRepository
-	conversation        ConversationRepository
-	run                 RunRepository
-	document            DocumentRepository
-	approval            ApprovalRepository
-	audit               AuditRepository
-	evaluation          EvaluationRepository
-	artifactMetadata    ArtifactMetadataRepository
-	browserState        BrowserStateRepository
-	memory              MemoryRepository
-	schedule            ScheduleRepository
-	passiveNotification PassiveNotificationRepository
-	deliveryRecord      DeliveryRecordRepository
-	externalChat        ExternalChatRepository
-	mcp                 MCPRepository
-	conversationSync    ConversationSyncRepository
-	emailSendLedger     EmailSendLedgerRepository
-	goal                GoalRepository
+// Repositories is every repository one backend implements. A new
+// repository changes this interface and the Memory and Postgres stores.
+type Repositories interface {
+	MedicineRepository
+	EmailRepository
+	EmailPresentationRepository
+	ISCPOnboardingRepository
+	OwnerRepository
+	ClientRepository
+	CredentialRepository
+	ConnectorRepository
+	SessionRepository
+	ConversationRepository
+	RunRepository
+	DocumentRepository
+	ApprovalRepository
+	AuditRepository
+	EvaluationRepository
+	ArtifactMetadataRepository
+	BrowserStateRepository
+	MemoryRepository
+	ScheduleRepository
+	PassiveNotificationRepository
+	DeliveryRecordRepository
+	ExternalChatRepository
+	MCPRepository
+	ConversationSyncRepository
+	EmailSendLedgerRepository
+	GoalRepository
 }
 
+var (
+	_ Repositories = (*MemoryStore)(nil)
+	_ Repositories = (*PostgresStore)(nil)
+)
+
 type Runtime struct {
-	repositories   repositorySet
+	repositories   Repositories
 	supervisor     *Supervisor
 	probe          func(context.Context) error
 	probeTimeout   time.Duration
@@ -66,7 +72,7 @@ type Runtime struct {
 func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 	backend := opts.Backend
 	if backend == "" {
-		backend = BackendFile
+		backend = BackendPostgres
 	}
 	supervisor := newSupervisor(backend, nil)
 	timeouts := normalizeOperationTimeouts(opts.Timeouts)
@@ -84,43 +90,22 @@ func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 	switch backend {
 	case BackendMemory:
 		memory := NewMemoryStoreWithOptions(timeouts)
-		runtime.repositories = newRepositorySet(memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory, memory)
-		runtime.repositories.conversationSync = memory
-		runtime.repositories.emailSendLedger = memory
-		runtime.repositories.goal = memory
+		runtime.repositories = memory
 		runtime.probe = func(context.Context) error { return probeMemoryStore(memory) }
-		runtime.closeBackend = func() error { return nil }
-	case BackendFile:
-		fileOpts := opts.File
-		fileOpts.ReadTimeout = timeouts.Read
-		fileOpts.WriteTimeout = timeouts.Write
-		fileOpts.TransactionTimeout = timeouts.Transaction
-		file, err := NewFileStoreWithOptions(fileOpts)
-		if err != nil {
-			return nil, err
-		}
-		file.timeouts.supervisor = supervisor
-		file.inner.operationTimeouts.supervisor = supervisor
-		runtime.repositories = newRepositorySet(file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file, file)
-		runtime.repositories.conversationSync = file
-		runtime.repositories.emailSendLedger = file
-		runtime.repositories.goal = file
-		runtime.probe = func(ctx context.Context) error { return probeFileStore(ctx, file) }
 		runtime.closeBackend = func() error { return nil }
 	case BackendPostgres:
 		postgres, err := NewPostgresStoreWithOptions(ctx, opts.PostgresDSN, timeouts)
 		if err != nil {
 			return nil, err
 		}
-		runtime.repositories = newRepositorySet(postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres, postgres)
-		runtime.repositories.conversationSync = postgres
-		runtime.repositories.emailSendLedger = postgres
-		runtime.repositories.goal = postgres
+		runtime.repositories = postgres
 		runtime.probe = func(ctx context.Context) error { return probePostgresStore(ctx, postgres) }
 		runtime.closeBackend = func() error {
 			postgres.Close()
 			return nil
 		}
+	case BackendFile:
+		return nil, errors.New("the file state backend was removed; set state.backend to postgres (or memory for tests)")
 	default:
 		return nil, fmt.Errorf("unsupported state backend %q", backend)
 	}
@@ -132,75 +117,39 @@ func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 	return runtime, nil
 }
 
-func newRepositorySet(
-	medicine MedicineRepository,
-	email EmailRepository,
-	emailPresentation EmailPresentationRepository,
-	iscpOnboarding ISCPOnboardingRepository,
-	owner OwnerRepository,
-	client ClientRepository,
-	credential CredentialRepository,
-	connector ConnectorRepository,
-	session SessionRepository,
-	conversation ConversationRepository,
-	run RunRepository,
-	document DocumentRepository,
-	approval ApprovalRepository,
-	audit AuditRepository,
-	evaluation EvaluationRepository,
-	artifactMetadata ArtifactMetadataRepository,
-	browserState BrowserStateRepository,
-	memory MemoryRepository,
-	schedule ScheduleRepository,
-	passiveNotification PassiveNotificationRepository,
-	deliveryRecord DeliveryRecordRepository,
-	externalChat ExternalChatRepository,
-	mcp MCPRepository,
-) repositorySet {
-	return repositorySet{medicine: medicine, email: email, emailPresentation: emailPresentation,
-		iscpOnboarding: iscpOnboarding, owner: owner, client: client,
-		credential: credential, connector: connector, session: session,
-		conversation: conversation, run: run, document: document,
-		approval: approval, audit: audit, evaluation: evaluation,
-		artifactMetadata: artifactMetadata, browserState: browserState, memory: memory,
-		schedule: schedule, passiveNotification: passiveNotification, deliveryRecord: deliveryRecord,
-		externalChat: externalChat, mcp: mcp,
-	}
-}
-
 func (r *Runtime) ISCPOnboardingRepository() ISCPOnboardingRepository {
-	return r.repositories.iscpOnboarding
+	return r.repositories
 }
-func (r *Runtime) OwnerRepository() OwnerRepository               { return r.repositories.owner }
-func (r *Runtime) ClientRepository() ClientRepository             { return r.repositories.client }
-func (r *Runtime) CredentialRepository() CredentialRepository     { return r.repositories.credential }
-func (r *Runtime) ConnectorRepository() ConnectorRepository       { return r.repositories.connector }
-func (r *Runtime) SessionRepository() SessionRepository           { return r.repositories.session }
-func (r *Runtime) ConversationRepository() ConversationRepository { return r.repositories.conversation }
+func (r *Runtime) OwnerRepository() OwnerRepository               { return r.repositories }
+func (r *Runtime) ClientRepository() ClientRepository             { return r.repositories }
+func (r *Runtime) CredentialRepository() CredentialRepository     { return r.repositories }
+func (r *Runtime) ConnectorRepository() ConnectorRepository       { return r.repositories }
+func (r *Runtime) SessionRepository() SessionRepository           { return r.repositories }
+func (r *Runtime) ConversationRepository() ConversationRepository { return r.repositories }
 
 // ConversationSyncRepository serves link-layer conversation sync.
 func (r *Runtime) ConversationSyncRepository() ConversationSyncRepository {
-	return r.repositories.conversationSync
+	return r.repositories
 }
-func (r *Runtime) RunRepository() RunRepository               { return r.repositories.run }
-func (r *Runtime) DocumentRepository() DocumentRepository     { return r.repositories.document }
-func (r *Runtime) ApprovalRepository() ApprovalRepository     { return r.repositories.approval }
-func (r *Runtime) AuditRepository() AuditRepository           { return r.repositories.audit }
-func (r *Runtime) EvaluationRepository() EvaluationRepository { return r.repositories.evaluation }
+func (r *Runtime) RunRepository() RunRepository               { return r.repositories }
+func (r *Runtime) DocumentRepository() DocumentRepository     { return r.repositories }
+func (r *Runtime) ApprovalRepository() ApprovalRepository     { return r.repositories }
+func (r *Runtime) AuditRepository() AuditRepository           { return r.repositories }
+func (r *Runtime) EvaluationRepository() EvaluationRepository { return r.repositories }
 func (r *Runtime) ArtifactMetadataRepository() ArtifactMetadataRepository {
-	return r.repositories.artifactMetadata
+	return r.repositories
 }
-func (r *Runtime) BrowserStateRepository() BrowserStateRepository { return r.repositories.browserState }
-func (r *Runtime) MemoryRepository() MemoryRepository             { return r.repositories.memory }
-func (r *Runtime) ScheduleRepository() ScheduleRepository         { return r.repositories.schedule }
+func (r *Runtime) BrowserStateRepository() BrowserStateRepository { return r.repositories }
+func (r *Runtime) MemoryRepository() MemoryRepository             { return r.repositories }
+func (r *Runtime) ScheduleRepository() ScheduleRepository         { return r.repositories }
 func (r *Runtime) PassiveNotificationRepository() PassiveNotificationRepository {
-	return r.repositories.passiveNotification
+	return r.repositories
 }
 func (r *Runtime) DeliveryRecordRepository() DeliveryRecordRepository {
-	return r.repositories.deliveryRecord
+	return r.repositories
 }
-func (r *Runtime) ExternalChatRepository() ExternalChatRepository { return r.repositories.externalChat }
-func (r *Runtime) MCPRepository() MCPRepository                   { return r.repositories.mcp }
+func (r *Runtime) ExternalChatRepository() ExternalChatRepository { return r.repositories }
+func (r *Runtime) MCPRepository() MCPRepository                   { return r.repositories }
 
 func (r *Runtime) Status() RuntimeStatus { return r.supervisor.Status() }
 
@@ -307,17 +256,17 @@ func boundedContext(parent context.Context, timeout time.Duration) (context.Cont
 	return context.WithTimeout(parent, timeout)
 }
 
-func (r *Runtime) EmailRepository() EmailRepository { return r.repositories.email }
+func (r *Runtime) EmailRepository() EmailRepository { return r.repositories }
 
 // GoalRepository persists 目标 documents.
-func (r *Runtime) GoalRepository() GoalRepository { return r.repositories.goal }
+func (r *Runtime) GoalRepository() GoalRepository { return r.repositories }
 
 func (r *Runtime) EmailSendLedgerRepository() EmailSendLedgerRepository {
-	return r.repositories.emailSendLedger
+	return r.repositories
 }
 
 func (r *Runtime) EmailPresentationRepository() EmailPresentationRepository {
-	return r.repositories.emailPresentation
+	return r.repositories
 }
 
-func (r *Runtime) MedicineRepository() MedicineRepository { return r.repositories.medicine }
+func (r *Runtime) MedicineRepository() MedicineRepository { return r.repositories }

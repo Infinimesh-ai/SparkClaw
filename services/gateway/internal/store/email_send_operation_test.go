@@ -2,17 +2,11 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 )
 
 func TestEmailSendOperationsAreDurableAndOneWay(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	file, err := NewFileStoreWithOptions(FileStoreOptions{Path: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, repo := range map[string]EmailSendLedgerRepository{"memory": NewMemoryStore(), "file": file} {
+	for name, repo := range map[string]EmailSendLedgerRepository{"memory": NewMemoryStore()} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			reserve := EmailSendOperationCommand{OwnerID: "owner", Action: "reserve", Operation: EmailSendOperation{OperationID: "email_send_1", Provider: "qq_mail", State: EmailSendReserved}}
@@ -49,12 +43,5 @@ func TestEmailSendOperationsAreDurableAndOneWay(t *testing.T) {
 				t.Fatalf("list = %+v err=%v", rows, err)
 			}
 		})
-	}
-	reopened, err := NewFileStoreWithOptions(FileStoreOptions{Path: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row, found, err := reopened.GetEmailSendOperation(context.Background(), "owner", "email_send_1"); err != nil || !found || row.State != EmailSendSent {
-		t.Fatalf("reopened row = %+v found=%v err=%v", row, found, err)
 	}
 }

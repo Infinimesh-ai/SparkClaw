@@ -3,24 +3,16 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestOwnerPreconditionMemoryAndFile(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+func TestOwnerPreconditionMemory(t *testing.T) {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo testBackend = NewMemoryStore()
-			if backend == "file" {
-				var err error
-				repo, err = NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
 			ctx := t.Context()
 			initial, err := repo.SaveOwnerProfile(WithOwnerProfilePrecondition(ctx, false, time.Time{}), app.OwnerProfile{ID: "conditional", DisplayName: "initial"})
 			if err != nil {

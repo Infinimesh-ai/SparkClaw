@@ -3,7 +3,6 @@ package store
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -25,17 +24,6 @@ func validateEmailRecord(r EmailRecord) error {
 	}
 	if identity.ID != "" && identity.ID != r.ID && r.Kind != "concern_link" {
 		return errEmailCorrupt
-	}
-	return nil
-}
-func validateEmailRecords(records map[string]EmailRecord) error {
-	for key, r := range records {
-		if key != emailRecordKey(r.Owner, r.Kind, r.ID) {
-			return fmt.Errorf("%w: mismatched identity", errEmailCorrupt)
-		}
-		if err := validateEmailRecord(r); err != nil {
-			return err
-		}
 	}
 	return nil
 }

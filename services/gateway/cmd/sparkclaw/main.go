@@ -213,15 +213,6 @@ func newStore(ctx context.Context, cfg config.Config) (*store.Runtime, error) {
 		Transaction: time.Duration(cfg.State.TransactionTimeoutSeconds) * time.Second,
 	}
 	switch cfg.State.Backend {
-	case "", "file":
-		return store.NewRuntime(ctx, store.RuntimeOptions{
-			Backend:  store.BackendFile,
-			Timeouts: timeouts,
-			File: store.FileStoreOptions{
-				Path: cfg.State.Path, EncryptAtRest: cfg.State.EncryptAtRest,
-				EncryptionKey: cfg.State.EncryptionKey, EncryptionKeyFile: cfg.State.EncryptionKeyFile,
-			},
-		})
 	case "memory":
 		return store.NewRuntime(ctx, store.RuntimeOptions{Backend: store.BackendMemory, Timeouts: timeouts})
 	case "postgres":

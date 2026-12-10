@@ -9,7 +9,7 @@ import (
 )
 
 func TestSessionDeleteClosesOwnedRecordsAndPreservesIsolation(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			harness := newSessionRepositoryHarness(t, backend)
 			target, err := harness.repository.CreateSession(t.Context(), "target")
@@ -25,31 +25,18 @@ func TestSessionDeleteClosesOwnedRecordsAndPreservesIsolation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if file, ok := harness.repository.(*FileStore); ok {
-				if err := file.persistSnapshot(); err != nil {
-					t.Fatal(err)
-				}
-			}
 
 			deleted, err := harness.repository.DeleteSession(t.Context(), target.ID)
 			if err != nil || !sessionsEqual(deleted, target) {
 				t.Fatalf("deleted=%#v err=%v", deleted, err)
 			}
 			assertSessionDeleteFixture(t, harness.memory, target.ID, other.ID)
-			if harness.restart != nil {
-				restarted := harness.restart(t)
-				file := restarted.(*FileStore)
-				assertSessionDeleteFixture(t, file.inner, target.ID, other.ID)
-				if _, found, err := restarted.GetSession(t.Context(), target.ID); err != nil || found {
-					t.Fatalf("deleted session after restart found=%v err=%v", found, err)
-				}
-			}
 		})
 	}
 }
 
 func TestMCPInvocationSessionDeleteClosesTerminalRequestRecords(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			harness := newSessionRepositoryHarness(t, backend)
 			target := mustCreateSessionWithScope(t, harness.repository, "AI · device", app.DefaultOwnerID, "", "mcp", true)
@@ -64,11 +51,6 @@ func TestMCPInvocationSessionDeleteClosesTerminalRequestRecords(t *testing.T) {
 			managed.Hidden = true
 			harness.memory.sessions[target.ID] = managed
 			harness.memory.mu.Unlock()
-			if file, ok := harness.repository.(*FileStore); ok {
-				if err := file.persistSnapshot(); err != nil {
-					t.Fatal(err)
-				}
-			}
 
 			if _, err := harness.repository.DeleteSession(t.Context(), target.ID); StoreErrorCodeOf(err) != StoreErrorConflict {
 				t.Fatalf("ordinary MCP deletion error=%v code=%q", err, StoreErrorCodeOf(err))

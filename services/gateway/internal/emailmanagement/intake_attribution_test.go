@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,18 +47,11 @@ func (b *attributionBrowser) CollectPageForOwner(ctx context.Context, owner stri
 	return b.splitRangeFixture.CollectPageForOwner(ctx, owner, request)
 }
 func TestIntakeFailureKeepsOnlyActualFailedInvocation(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		for _, scenario := range []string{"before_admission", "collection", "split", "split_admission", "split_contract"} {
 			t.Run(backend+"/"+scenario, func(t *testing.T) {
 				output := captureJobDiagnostics(t)
 				var base Repository = store.NewMemoryStore()
-				if backend == "file" {
-					file, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-					if err != nil {
-						t.Fatal(err)
-					}
-					base = file
-				}
 				repo := &attributionRepository{Repository: base}
 				s, intake, _ := newFixtureService(t, repo)
 				b := &attributionBrowser{splitRangeFixture: &splitRangeFixture{intakeFixture: intake}, failAt: 1}

@@ -30,19 +30,11 @@ func TestHostManagementSocketSurvivesAllUserRevocationsAndIsPrivate(t *testing.T
 	cfg.Storage.ArtifactDir = t.TempDir()
 	cfg.Workspaces.DefaultRoot = t.TempDir()
 	cfg.Workspaces.Allowlist = []string{cfg.Workspaces.DefaultRoot}
-	statePath := filepath.Join(t.TempDir(), "gateway-state.json")
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	if err := registerProvisionedDesktopClient(t.Context(), cfg, st); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.RevokeClient(t.Context(), "client-desktop"); err != nil {
-		t.Fatal(err)
-	}
-	st, err = store.NewFileStore(statePath)
-	if err != nil {
 		t.Fatal(err)
 	}
 	if err := registerProvisionedDesktopClient(t.Context(), cfg, st); err == nil {

@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 func medicineHTTPFixture(t *testing.T) (*Server, *store.MemoryStore) {

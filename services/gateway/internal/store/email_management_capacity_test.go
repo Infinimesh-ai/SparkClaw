@@ -1,10 +1,8 @@
 package store
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -20,72 +18,49 @@ func TestEmailManagementCapacityQualification(t *testing.T) {
 	if os.Getenv("SPARKCLAW_TEST_EMAIL_CAPACITY") != "1" {
 		t.Skip("set SPARKCLAW_TEST_EMAIL_CAPACITY=1 for 10,000-mail/1,000-job storage qualification")
 	}
-	for _, backend := range []string{"file", "postgres"} {
+	for _, backend := range []string{"postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			const owner = "capacity-owner"
 			var repo EmailRepository
 			var restart func() EmailRepository
 			var box app.EmailMailbox
-			if backend == "file" {
-				seed := NewMemoryStore()
-				f := &emailContractFixture{t: t, repo: seed, owner: owner}
-				var err error
-				box, err = seed.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: app.EmailProviderGmail, Address: "capacity@example.com", Enabled: true})
-				f.must(err)
-				_, err = emailMemoryRun(seed, t.Context(), OperationAdmitEmailDiscovery, owner, "capacity-fixture", nil, true, func(e *emailEngine) (struct{}, error) { return struct{}{}, seedEmailCapacity(e, box, 0, 10000, e.now) })
-				f.must(err)
-				raw, err := json.Marshal(seed.snapshot())
-				f.must(err)
-				path := filepath.Join(t.TempDir(), "capacity.json")
-				f.must(os.WriteFile(path, raw, 0600))
-				t.Logf("fixture mails=10000 captured=9000 conversations=900 queued_jobs=1000 file_bytes=%d", len(raw))
-				restart = func() EmailRepository {
-					s, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return s
+			dsn := newPostgresMigrationTestSchema(t)
+			s, err := NewPostgresStore(t.Context(), dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(s.Close)
+			box, err = s.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: EmailCommand{OwnerID: owner, CommandKey: "binding"}, Provider: app.EmailProviderGmail, Address: "capacity@example.com", Enabled: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Production admission accepts at most 100 mails per command. Keep
+			// fixture transactions equally bounded: seeding all 10,000 mails
+			// plus captured sources in one transaction exceeds the normal
+			// operation deadline before capacity measurements can even begin.
+			const seedBatchSize = 100
+			fixtureTime := postgresTime(time.Now())
+			var slowestSeedBatch time.Duration
+			for first := 0; first < 10000; first += seedBatchSize {
+				last := min(first+seedBatchSize, 10000)
+				started := time.Now()
+				_, err = emailPostgresRun(s, t.Context(), OperationAdmitEmailDiscovery, owner, fmt.Sprintf("capacity-fixture-%05d", first), nil, true, func(e *emailEngine) (struct{}, error) {
+					return struct{}{}, seedEmailCapacity(e, box, first, last, fixtureTime)
+				})
+				if err != nil {
+					t.Fatalf("seed mails [%d,%d): %v", first, last, err)
 				}
-				repo = restart()
-			} else {
-				dsn := newPostgresMigrationTestSchema(t)
-				s, err := NewPostgresStore(t.Context(), dsn)
+				slowestSeedBatch = max(slowestSeedBatch, time.Since(started))
+			}
+			t.Logf("fixture mails=10000 captured=9000 conversations=900 queued_jobs=1000 seed_batch_size=%d slowest_seed_batch=%s", seedBatchSize, slowestSeedBatch)
+			repo = s
+			restart = func() EmailRepository {
+				next, err := NewPostgresStore(t.Context(), dsn)
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(s.Close)
-				box, err = s.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: EmailCommand{OwnerID: owner, CommandKey: "binding"}, Provider: app.EmailProviderGmail, Address: "capacity@example.com", Enabled: true})
-				if err != nil {
-					t.Fatal(err)
-				}
-				// Production admission accepts at most 100 mails per command. Keep
-				// fixture transactions equally bounded: seeding all 10,000 mails
-				// plus captured sources in one transaction exceeds the normal
-				// operation deadline before capacity measurements can even begin.
-				const seedBatchSize = 100
-				fixtureTime := postgresTime(time.Now())
-				var slowestSeedBatch time.Duration
-				for first := 0; first < 10000; first += seedBatchSize {
-					last := min(first+seedBatchSize, 10000)
-					started := time.Now()
-					_, err = emailPostgresRun(s, t.Context(), OperationAdmitEmailDiscovery, owner, fmt.Sprintf("capacity-fixture-%05d", first), nil, true, func(e *emailEngine) (struct{}, error) {
-						return struct{}{}, seedEmailCapacity(e, box, first, last, fixtureTime)
-					})
-					if err != nil {
-						t.Fatalf("seed mails [%d,%d): %v", first, last, err)
-					}
-					slowestSeedBatch = max(slowestSeedBatch, time.Since(started))
-				}
-				t.Logf("fixture mails=10000 captured=9000 conversations=900 queued_jobs=1000 seed_batch_size=%d slowest_seed_batch=%s", seedBatchSize, slowestSeedBatch)
-				repo = s
-				restart = func() EmailRepository {
-					next, err := NewPostgresStore(t.Context(), dsn)
-					if err != nil {
-						t.Fatal(err)
-					}
-					t.Cleanup(next.Close)
-					return next
-				}
+				t.Cleanup(next.Close)
+				return next
 			}
 			start := time.Now()
 			repo = restart()

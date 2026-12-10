@@ -195,15 +195,15 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_S3_REGION", doc: "S3 region.", apply: envString(func(c *Config) *string { return &c.Storage.S3Region })},
 	{name: "SPARKCLAW_S3_ACCESS_KEY", doc: "S3 access key.", apply: envString(func(c *Config) *string { return &c.Storage.S3AccessKey })},
 	{name: "SPARKCLAW_S3_SECRET_KEY", doc: "S3 secret key.", apply: envString(func(c *Config) *string { return &c.Storage.S3SecretKey })},
-	{name: "SPARKCLAW_STATE_BACKEND", doc: "State store backend (memory, file, or postgres).", apply: envString(func(c *Config) *string { return &c.State.Backend })},
-	{name: "SPARKCLAW_STATE_PATH", doc: "File backend state path.", apply: envString(func(c *Config) *string { return &c.State.Path })},
+	{name: "SPARKCLAW_STATE_BACKEND", doc: "State store backend (postgres, or memory for tests).", apply: envString(func(c *Config) *string { return &c.State.Backend })},
+	{name: "SPARKCLAW_STATE_PATH", doc: "Anchor path for the Gateway's on-disk working directories.", apply: envString(func(c *Config) *string { return &c.State.Path })},
 	{name: "SPARKCLAW_STATE_DSN", doc: "Postgres backend DSN.", apply: envString(func(c *Config) *string { return &c.State.DSN })},
 	{name: "SPARKCLAW_POSTGRES_DSN", doc: "Postgres DSN; overrides SPARKCLAW_STATE_DSN when both are set.", apply: envString(func(c *Config) *string { return &c.State.DSN })},
 	{name: "SPARKCLAW_STATE_STARTUP_TIMEOUT_SECONDS", doc: "State store startup timeout (rejects non-integers).", apply: envIntStrict("SPARKCLAW_STATE_STARTUP_TIMEOUT_SECONDS", func(c *Config) *int { return &c.State.StartupTimeoutSeconds })},
 	{name: "SPARKCLAW_STATE_READ_TIMEOUT_SECONDS", doc: "State store read timeout (rejects non-integers).", apply: envIntStrict("SPARKCLAW_STATE_READ_TIMEOUT_SECONDS", func(c *Config) *int { return &c.State.ReadTimeoutSeconds })},
 	{name: "SPARKCLAW_STATE_WRITE_TIMEOUT_SECONDS", doc: "State store write timeout (rejects non-integers).", apply: envIntStrict("SPARKCLAW_STATE_WRITE_TIMEOUT_SECONDS", func(c *Config) *int { return &c.State.WriteTimeoutSeconds })},
 	{name: "SPARKCLAW_STATE_TRANSACTION_TIMEOUT_SECONDS", doc: "State store transaction timeout (rejects non-integers).", apply: envIntStrict("SPARKCLAW_STATE_TRANSACTION_TIMEOUT_SECONDS", func(c *Config) *int { return &c.State.TransactionTimeoutSeconds })},
-	{name: "SPARKCLAW_STATE_ENCRYPT_AT_REST", doc: "Encrypt the file state store (rejects unrecognized booleans).", apply: func(cfg *Config, value string) error {
+	{name: "SPARKCLAW_STATE_ENCRYPT_AT_REST", doc: "Unsupported; any true value is rejected (only the removed file backend encrypted state).", apply: func(cfg *Config, value string) error {
 		enabled, err := parseStoreBoolOverride("SPARKCLAW_STATE_ENCRYPT_AT_REST", value)
 		if err != nil {
 			return err
@@ -211,8 +211,8 @@ var envBindings = []envBinding{
 		cfg.State.EncryptAtRest = enabled
 		return nil
 	}},
-	{name: "SPARKCLAW_STATE_ENCRYPTION_KEY", doc: "File state encryption key (exclusive with the key file).", apply: envString(func(c *Config) *string { return &c.State.EncryptionKey })},
-	{name: "SPARKCLAW_STATE_ENCRYPTION_KEY_FILE", doc: "File holding the state encryption key.", apply: envString(func(c *Config) *string { return &c.State.EncryptionKeyFile })},
+	{name: "SPARKCLAW_STATE_ENCRYPTION_KEY", doc: "Unsupported; must be empty.", apply: envString(func(c *Config) *string { return &c.State.EncryptionKey })},
+	{name: "SPARKCLAW_STATE_ENCRYPTION_KEY_FILE", doc: "Unsupported; must be empty.", apply: envString(func(c *Config) *string { return &c.State.EncryptionKeyFile })},
 	{name: "SPARKCLAW_CREDENTIAL_KEY", doc: "Key protecting stored integration credentials.", apply: envString(func(c *Config) *string { return &c.State.CredentialKey })},
 	{name: "SPARKCLAW_CREDENTIAL_KEY_FILE", doc: "File holding the credential key; resolved to an absolute path.", apply: envString(func(c *Config) *string { return &c.State.CredentialKeyFile })},
 	{name: "SPARKCLAW_MODEL_HTTP_TIMEOUT_SECONDS", doc: "HTTP timeout for model server calls.", apply: envInt(func(c *Config) *int { return &c.Model.HTTPTimeoutSeconds })},

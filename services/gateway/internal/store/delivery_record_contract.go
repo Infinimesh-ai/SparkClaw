@@ -88,14 +88,6 @@ func cloneMessageReceive(record app.MessageReceiveRecord) app.MessageReceiveReco
 	return record
 }
 
-func cloneMessageReceiveMap(values map[string]app.MessageReceiveRecord) map[string]app.MessageReceiveRecord {
-	out := make(map[string]app.MessageReceiveRecord, len(values))
-	for id, record := range values {
-		out[id] = cloneMessageReceive(record)
-	}
-	return out
-}
-
 func prepareMessageDelivery(record, current app.MessageDeliveryRecord, now time.Time) (app.MessageDeliveryRecord, error) {
 	record.ID = app.DeliveryID(strings.TrimSpace(string(record.ID)))
 	record.OwnerID = strings.TrimSpace(record.OwnerID)
@@ -197,14 +189,6 @@ func cloneDeliveryRequest(request app.DeliveryRequest) app.DeliveryRequest {
 	return request
 }
 
-func cloneMessageDeliveryMap(values map[string]app.MessageDeliveryRecord) map[string]app.MessageDeliveryRecord {
-	out := make(map[string]app.MessageDeliveryRecord, len(values))
-	for id, record := range values {
-		out[id] = cloneMessageDelivery(record)
-	}
-	return out
-}
-
 func prepareChannelInboxUpdate(update, current app.ChannelInboxUpdate, now time.Time) (app.ChannelInboxUpdate, error) {
 	update.ID = strings.TrimSpace(update.ID)
 	update.BindingID = strings.TrimSpace(update.BindingID)
@@ -255,14 +239,6 @@ func cloneChannelInboxUpdate(update app.ChannelInboxUpdate) app.ChannelInboxUpda
 		}
 	}
 	return update
-}
-
-func cloneChannelInboxUpdateMap(values map[string]app.ChannelInboxUpdate) map[string]app.ChannelInboxUpdate {
-	out := make(map[string]app.ChannelInboxUpdate, len(values))
-	for id, update := range values {
-		out[id] = cloneChannelInboxUpdate(update)
-	}
-	return out
 }
 
 func sameOptionalString(current, candidate string) bool {

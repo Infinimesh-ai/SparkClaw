@@ -2,32 +2,21 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestClientRepositoryMemoryAndFileContract(t *testing.T) {
+func TestClientRepositoryMemoryContract(t *testing.T) {
 	for _, backend := range []struct {
 		name string
 		new  func(*testing.T) ClientRepository
 	}{
 		{name: "memory", new: func(*testing.T) ClientRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) ClientRepository {
-			repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return repository
-		}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
@@ -88,13 +77,6 @@ func TestClientRepositoryRegisterIsIdempotentAndNeverReactivates(t *testing.T) {
 		new  func(*testing.T) ClientRepository
 	}{
 		{name: "memory", new: func(*testing.T) ClientRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) ClientRepository {
-			value, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return value
-		}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			repository := testCase.new(t)
@@ -129,13 +111,6 @@ func TestClientRepositoryPointerIsolation(t *testing.T) {
 		new  func(*testing.T) ClientRepository
 	}{
 		{name: "memory", new: func(*testing.T) ClientRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) ClientRepository {
-			repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return repository
-		}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
@@ -192,9 +167,6 @@ func TestClientRepositoryTypedOutcomesAndValidationPrecedence(t *testing.T) {
 		new  func(*testing.T) ClientRepository
 	}{
 		{name: "memory", new: func(*testing.T) ClientRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) ClientRepository {
-			return mustNewClientFileStore(t, FileStoreOptions{Path: filepath.Join(t.TempDir(), "state.json")})
-		}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
@@ -273,9 +245,6 @@ func TestClientRepositoryCancellationAndTimeoutAcrossEveryMethod(t *testing.T) {
 		new  func(*testing.T) ClientRepository
 	}{
 		{name: "memory", new: func(*testing.T) ClientRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) ClientRepository {
-			return mustNewClientFileStore(t, FileStoreOptions{Path: filepath.Join(t.TempDir(), "state.json")})
-		}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
@@ -295,18 +264,6 @@ func TestClientRepositoryCancellationAndTimeoutAcrossEveryMethod(t *testing.T) {
 				}
 			}
 		})
-	}
-
-	fileStore := mustNewClientFileStore(t, FileStoreOptions{
-		Path: filepath.Join(t.TempDir(), "blocked.json"), TransactionTimeout: 20 * time.Millisecond,
-	})
-	if err := fileStore.admission.Acquire(context.Background(), fileAdmissionCapacity); err != nil {
-		t.Fatal(err)
-	}
-	_, err := fileStore.SavePairingCode(context.Background(), app.PairingCode{ID: "blocked", CodeHash: "blocked", ExpiresAt: time.Now().Add(time.Hour)})
-	fileStore.admission.Release(fileAdmissionCapacity)
-	if StoreErrorCodeOf(err) != StoreErrorTimeout {
-		t.Fatalf("File admission timeout = %v code=%q", err, StoreErrorCodeOf(err))
 	}
 }
 
@@ -333,42 +290,33 @@ func clientRepositoryErrorCalls(repository ClientRepository) []func(context.Cont
 
 func TestClientRepositoryOrderingLifecycleAndEventPointerIsolation(t *testing.T) {
 	created := time.Date(2026, 8, 20, 5, 0, 0, 123456789, time.UTC)
-	clients := map[string]app.Client{
-		"client-b": {ID: "client-b", Name: "B", TokenHash: "hash-b", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, CreatedAt: created},
-		"client-a": {ID: "client-a", Name: "A", TokenHash: "hash-a", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, CreatedAt: created},
-		"client-c": {ID: "client-c", Name: "C", TokenHash: "hash-c", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, CreatedAt: created.Add(time.Hour)},
-	}
 	memory := NewMemoryStore()
-	memory.loadSnapshot(Snapshot{Clients: clients})
-	path := filepath.Join(t.TempDir(), "ordered.json")
-	raw, err := json.Marshal(Snapshot{Clients: clients})
-	if err != nil {
-		t.Fatal(err)
+	for _, seed := range []struct {
+		client app.Client
+		at     time.Time
+	}{
+		{client: app.Client{ID: "client-b", Name: "B", TokenHash: "hash-b", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}, at: created},
+		{client: app.Client{ID: "client-a", Name: "A", TokenHash: "hash-a", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}, at: created},
+		{client: app.Client{ID: "client-c", Name: "C", TokenHash: "hash-c", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID}, at: created.Add(time.Hour)},
+	} {
+		memory.clientNow = func() time.Time { return seed.at }
+		if _, err := memory.RegisterClient(t.Context(), seed.client); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	fileStore := mustNewClientFileStore(t, FileStoreOptions{Path: path})
-	for _, backend := range []struct {
-		name       string
-		repository ClientRepository
-	}{{name: "memory", repository: memory}, {name: "file", repository: fileStore}} {
-		t.Run(backend.name+"/ordering", func(t *testing.T) {
-			listed, err := backend.repository.ListClients(t.Context())
-			if err != nil || len(listed) != 3 || listed[0].ID != "client-c" || listed[1].ID != "client-a" || listed[2].ID != "client-b" {
-				t.Fatalf("ordered clients = %#v err=%v", listed, err)
-			}
-		})
-	}
+	memory.clientNow = time.Now
+	t.Run("memory/ordering", func(t *testing.T) {
+		listed, err := memory.ListClients(t.Context())
+		if err != nil || len(listed) != 3 || listed[0].ID != "client-c" || listed[1].ID != "client-a" || listed[2].ID != "client-b" {
+			t.Fatalf("ordered clients = %#v err=%v", listed, err)
+		}
+	})
 
 	for _, backend := range []struct {
 		name string
 		new  func(*testing.T) testBackend
 	}{
 		{name: "memory", new: func(*testing.T) testBackend { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) testBackend {
-			return mustNewClientFileStore(t, FileStoreOptions{Path: filepath.Join(t.TempDir(), "events.json")})
-		}},
 	} {
 		t.Run(backend.name+"/lifecycle", func(t *testing.T) {
 			repository := backend.new(t)
@@ -444,10 +392,6 @@ func TestClientRepositoryNonRollbackHighWater(t *testing.T) {
 			memory := NewMemoryStore()
 			return memory, memory
 		}},
-		{name: "file", new: func(t *testing.T) (*MemoryStore, ClientRepository) {
-			fileStore := mustNewClientFileStore(t, FileStoreOptions{Path: filepath.Join(t.TempDir(), "clock.json")})
-			return fileStore.inner, fileStore
-		}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			memory, repository := backend.new(t)
@@ -485,225 +429,6 @@ func TestClientRepositoryNonRollbackHighWater(t *testing.T) {
 	}
 }
 
-func TestFileClientCommandsRollbackAllOwnedState(t *testing.T) {
-	newStore := func(t *testing.T) *FileStore {
-		return mustNewClientFileStore(t, FileStoreOptions{Path: filepath.Join(t.TempDir(), "state.json")})
-	}
-	assertRollback := func(t *testing.T, store *FileStore, before fileRollbackState) {
-		t.Helper()
-		if after := store.captureFileRollback(); !reflect.DeepEqual(after, before) {
-			t.Fatalf("client/pairing/audit/event state was not rolled back\nbefore=%#v\nafter=%#v", before, after)
-		}
-	}
-
-	t.Run("save pairing", func(t *testing.T) {
-		store := newStore(t)
-		fixed := time.Date(2026, 8, 20, 7, 0, 0, 0, time.UTC)
-		store.inner.clientNow = func() time.Time { return fixed }
-		before := store.captureFileRollback()
-		store.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-		candidate, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-fail", CodeHash: "pair-fail-hash", ExpiresAt: fixed.Add(time.Hour)})
-		if StoreErrorCodeOf(err) != StoreErrorDurability || !reflect.ValueOf(candidate).IsZero() {
-			t.Fatalf("save candidate=%#v err=%v", candidate, err)
-		}
-		assertRollback(t, store, before)
-		issued := store.inner.pairingWriteHighWater["pair-fail"]
-		if issued.IsZero() {
-			t.Fatal("failed pairing candidate did not advance high-water")
-		}
-		store.commitOps = osFileCommitOps{}
-		store.inner.clientNow = func() time.Time { return fixed.Add(-time.Hour) }
-		saved, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-fail", CodeHash: "pair-fail-hash", ExpiresAt: fixed.Add(time.Hour)})
-		if err != nil || !saved.CreatedAt.After(issued) {
-			t.Fatalf("retry = %#v err=%v issued=%s", saved, err, issued)
-		}
-	})
-
-	t.Run("claim pairing", func(t *testing.T) {
-		store := newStore(t)
-		pairing, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-claim-fail", CodeHash: "pair-claim-fail-hash", ExpiresAt: time.Now().Add(time.Hour)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		before := store.captureFileRollback()
-		store.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-		pairCandidate, clientCandidate, err := store.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-claim-fail", Name: "Claim", TokenHash: "client-claim-fail-hash"})
-		if StoreErrorCodeOf(err) != StoreErrorDurability || !reflect.ValueOf(pairCandidate).IsZero() || !reflect.ValueOf(clientCandidate).IsZero() {
-			t.Fatalf("claim pairing=%#v client=%#v err=%v", pairCandidate, clientCandidate, err)
-		}
-		assertRollback(t, store, before)
-		if store.inner.clientWriteHighWater["client-claim-fail"].IsZero() || !store.inner.pairingWriteHighWater[pairing.ID].After(pairing.CreatedAt) {
-			t.Fatalf("failed claim high-water client=%s pairing=%s", store.inner.clientWriteHighWater["client-claim-fail"], store.inner.pairingWriteHighWater[pairing.ID])
-		}
-	})
-
-	for _, command := range []string{"touch", "revoke"} {
-		t.Run(command, func(t *testing.T) {
-			store := newStore(t)
-			client := mustClaimTestClient(t, store, app.Client{ID: "client-" + command, Name: command, TokenHash: "hash-" + command})
-			before := store.captureFileRollback()
-			store.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-			if command == "touch" {
-				candidate, found, err := store.TouchClient(t.Context(), client.ID)
-				if StoreErrorCodeOf(err) != StoreErrorDurability || found || !reflect.ValueOf(candidate).IsZero() {
-					t.Fatalf("touch candidate=%#v found=%v err=%v", candidate, found, err)
-				}
-			} else {
-				candidate, err := store.RevokeClient(t.Context(), client.ID)
-				if StoreErrorCodeOf(err) != StoreErrorDurability || !reflect.ValueOf(candidate).IsZero() {
-					t.Fatalf("revoke candidate=%#v err=%v", candidate, err)
-				}
-			}
-			assertRollback(t, store, before)
-			if store.inner.clientWriteHighWater[client.ID].IsZero() {
-				t.Fatal("failed client mutation did not retain high-water")
-			}
-		})
-	}
-}
-
-func TestFileClientUnknownOutcomesReconcileAndSurviveEncryptedRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.enc")
-	options := FileStoreOptions{Path: path, EncryptAtRest: true, EncryptionKey: "client-contract-key"}
-	fileStore := mustNewClientFileStore(t, options)
-
-	fileStore.commitOps = &controlledFileCommitOps{failStage: "dir_sync", failRemaining: 1}
-	pairing, err := fileStore.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-unknown", CodeHash: "pair-unknown-hash", ExpiresAt: time.Now().Add(time.Hour)})
-	if StoreErrorCodeOf(err) != StoreErrorUnknownOutcome || pairing.ID == "" || fileStore.currentFileFence() == nil {
-		t.Fatalf("unknown save pairing=%#v err=%v fence=%v", pairing, err, fileStore.currentFileFence())
-	}
-	persistedPairing, found, err := fileStore.GetPairingCode(t.Context(), pairing.ID)
-	if err != nil || !found || !PairingCodesEqual(persistedPairing, pairing) || fileStore.currentFileFence() != nil {
-		t.Fatalf("save reconciliation=%#v found=%v err=%v fence=%v", persistedPairing, found, err, fileStore.currentFileFence())
-	}
-
-	fileStore.commitOps = &controlledFileCommitOps{failStage: "dir_sync", failRemaining: 1}
-	claimedPairing, client, err := fileStore.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-unknown", Name: "Unknown", TokenHash: "client-unknown-hash"})
-	if StoreErrorCodeOf(err) != StoreErrorUnknownOutcome || claimedPairing.ID == "" || client.ID == "" || fileStore.currentFileFence() == nil {
-		t.Fatalf("unknown claim pairing=%#v client=%#v err=%v fence=%v", claimedPairing, client, err, fileStore.currentFileFence())
-	}
-	persistedClient, found, err := fileStore.GetClient(t.Context(), client.ID)
-	if err != nil || !found || !ClientsEqual(persistedClient, client) || fileStore.currentFileFence() != nil {
-		t.Fatalf("claim reconciliation=%#v found=%v err=%v fence=%v", persistedClient, found, err, fileStore.currentFileFence())
-	}
-	persistedPairing, found, err = fileStore.GetPairingCode(t.Context(), pairing.ID)
-	if err != nil || !found || !PairingCodesEqual(persistedPairing, claimedPairing) {
-		t.Fatalf("claimed pairing=%#v found=%v err=%v", persistedPairing, found, err)
-	}
-
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !json.Valid(raw) || !strings.Contains(string(raw), `"ciphertext"`) || strings.Contains(string(raw), client.TokenHash) || strings.Contains(string(raw), client.Name) {
-		t.Fatalf("encrypted client snapshot exposed plaintext: %s", raw)
-	}
-	reloaded := mustNewClientFileStore(t, options)
-	gotClient, found, err := reloaded.GetClient(t.Context(), client.ID)
-	if err != nil || !found || !ClientsEqual(gotClient, client) {
-		t.Fatalf("encrypted client restart=%#v found=%v err=%v", gotClient, found, err)
-	}
-	gotPairing, found, err := reloaded.GetPairingCode(t.Context(), pairing.ID)
-	if err != nil || !found || !PairingCodesEqual(gotPairing, claimedPairing) {
-		t.Fatalf("encrypted pairing restart=%#v found=%v err=%v", gotPairing, found, err)
-	}
-}
-
-func TestFileClientSnapshotCompatibilityAndCorruption(t *testing.T) {
-	now := time.Date(2026, 8, 20, 8, 0, 0, 0, time.UTC)
-	zero := time.Time{}
-	validClient := app.Client{
-		ID: "client-valid", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID,
-		Name: "Valid", TokenHash: "client-valid-hash", CreatedAt: now,
-	}
-	validPairing := app.PairingCode{
-		ID: "pair-valid", CodeHash: "pair-valid-hash", Status: "pending",
-		ExpiresAt: now.Add(time.Hour), CreatedAt: now,
-	}
-	tests := []struct {
-		name      string
-		snapshot  Snapshot
-		wantError bool
-	}{
-		{name: "older schema without client fields", snapshot: Snapshot{}},
-		{name: "legacy blank client projection and hashes", snapshot: Snapshot{
-			Clients: map[string]app.Client{"client-legacy": {
-				ID: "client-legacy", Name: "", TokenHash: "", CreatedAt: now,
-			}},
-			PairingCodes: map[string]app.PairingCode{"pair-legacy": {
-				ID: "pair-legacy", CodeHash: "", Status: "pending", ExpiresAt: now.Add(time.Hour), CreatedAt: now,
-			}},
-		}},
-		{name: "client key mismatch", snapshot: Snapshot{Clients: map[string]app.Client{"wrong": validClient}}, wantError: true},
-		{name: "pairing key mismatch", snapshot: Snapshot{PairingCodes: map[string]app.PairingCode{"wrong": validPairing}}, wantError: true},
-		{name: "duplicate client token", snapshot: Snapshot{Clients: map[string]app.Client{
-			validClient.ID: validClient,
-			"client-other": {ID: "client-other", TokenHash: validClient.TokenHash, CreatedAt: now},
-		}}, wantError: true},
-		{name: "duplicate pairing hash", snapshot: Snapshot{PairingCodes: map[string]app.PairingCode{
-			validPairing.ID: validPairing,
-			"pair-other":    {ID: "pair-other", CodeHash: validPairing.CodeHash, Status: "pending", ExpiresAt: now.Add(time.Hour), CreatedAt: now},
-		}}, wantError: true},
-		{name: "zero client pointer", snapshot: Snapshot{Clients: map[string]app.Client{
-			validClient.ID: func() app.Client { changed := validClient; changed.LastSeenAt = &zero; return changed }(),
-		}}, wantError: true},
-		{name: "zero pairing pointer", snapshot: Snapshot{
-			Clients: map[string]app.Client{validClient.ID: validClient},
-			PairingCodes: map[string]app.PairingCode{"pair-claimed": {
-				ID: "pair-claimed", CodeHash: "claimed-hash", Status: "claimed", ExpiresAt: now.Add(time.Hour), CreatedAt: now,
-				ClaimedAt: &zero, ClientID: validClient.ID,
-			}},
-		}, wantError: true},
-		{name: "claimed pairing missing client", snapshot: Snapshot{PairingCodes: map[string]app.PairingCode{"pair-claimed": {
-			ID: "pair-claimed", CodeHash: "claimed-hash", Status: "claimed", ExpiresAt: now.Add(time.Hour), CreatedAt: now,
-			ClaimedAt: func() *time.Time { value := now; return &value }(), ClientID: "missing",
-		}}}, wantError: true},
-		{name: "invalid pairing status", snapshot: Snapshot{PairingCodes: map[string]app.PairingCode{"pair-invalid": {
-			ID: "pair-invalid", CodeHash: "invalid-hash", Status: "other", ExpiresAt: now.Add(time.Hour), CreatedAt: now,
-		}}}, wantError: true},
-	}
-
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "state.json")
-			raw, err := json.Marshal(testCase.snapshot)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, raw, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			fileStore, err := NewFileStore(path)
-			if testCase.wantError {
-				if err == nil {
-					t.Fatal("corrupt client snapshot was accepted")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if testCase.name != "legacy blank client projection and hashes" {
-				return
-			}
-			client, found, err := fileStore.GetClient(t.Context(), "client-legacy")
-			if err != nil || !found || client.OwnerID != app.DefaultOwnerID || client.ActorID != app.DefaultOwnerID || client.Name != "" || client.TokenHash != "" {
-				t.Fatalf("legacy client=%#v found=%v err=%v", client, found, err)
-			}
-			if _, found, err := fileStore.FindClientByTokenHash(t.Context(), ""); err != nil || found {
-				t.Fatalf("blank legacy token authenticated found=%v err=%v", found, err)
-			}
-			pairing, found, err := fileStore.GetPairingCode(t.Context(), "pair-legacy")
-			if err != nil || !found || pairing.CodeHash != "" {
-				t.Fatalf("legacy pairing=%#v found=%v err=%v", pairing, found, err)
-			}
-			if _, _, err := fileStore.ClaimPairingCode(t.Context(), pairing.ID, app.Client{Name: "Legacy", TokenHash: "legacy-token"}); StoreErrorCodeOf(err) != StoreErrorConflict {
-				t.Fatalf("blank legacy pairing claimed: %v", err)
-			}
-		})
-	}
-}
-
 func TestClientRepositoryUnknownErrorCandidatesAreExact(t *testing.T) {
 	pairing := app.PairingCode{ID: "pair-candidate", CodeHash: "hash", Status: "pending", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}
 	client := app.Client{ID: "client-candidate", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, Name: "Client", TokenHash: "token", CreatedAt: time.Now()}
@@ -721,13 +446,4 @@ func TestClientRepositoryUnknownErrorCandidatesAreExact(t *testing.T) {
 	if StoreErrorCodeOf(unknown) != StoreErrorUnknownOutcome {
 		t.Fatalf("unknown candidate error = %v", unknown)
 	}
-}
-
-func mustNewClientFileStore(t testing.TB, options FileStoreOptions) *FileStore {
-	t.Helper()
-	fileStore, err := NewFileStoreWithOptions(options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return fileStore
 }

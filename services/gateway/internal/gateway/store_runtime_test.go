@@ -79,7 +79,7 @@ func TestReadyzFailsClosedWhenCredentialVaultIsUnavailable(t *testing.T) {
 
 func TestMetricsExposeOnlyBoundedStoreLabels(t *testing.T) {
 	monitor := fixedStoreRuntimeMonitor{
-		status: store.RuntimeStatus{Backend: store.BackendFile, State: store.RuntimeStateReady, Ready: true, Durable: true},
+		status: store.RuntimeStatus{Backend: store.BackendPostgres, State: store.RuntimeStateReady, Ready: true, Durable: true},
 		metrics: []store.OperationMetric{{
 			Operation: store.OperationRunSave, Repository: "RunRepository", Mode: "write",
 			Outcome: string(store.StoreErrorUnknownOutcome), Count: 2, DurationSeconds: 1.25,
@@ -94,7 +94,7 @@ func TestMetricsExposeOnlyBoundedStoreLabels(t *testing.T) {
 	}
 	body := response.Body.String()
 	for _, required := range []string{
-		`sparkclaw_store_ready{backend="file"} 1`,
+		`sparkclaw_store_ready{backend="postgres"} 1`,
 		`repository="RunRepository"`,
 		`operation="run.save"`,
 		`outcome="unknown_outcome"`,

@@ -22,16 +22,13 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 )
 
-func TestExecutionEvidenceFileBackendExportsFrozenDocumentOnDemand(t *testing.T) {
+func TestExecutionEvidenceExportsFrozenDocumentOnDemand(t *testing.T) {
 	root := t.TempDir()
 	cfg := agentTestConfig()
 	cfg.Workspaces.DefaultRoot, cfg.Workspaces.Allowlist = root, []string{root}
 	cfg.Storage.TraceDir, cfg.Storage.ArtifactDir = filepath.Join(root, "traces"), filepath.Join(root, "artifacts")
 	cfg.Storage.ExecutionEvidence.Enabled = true
-	st, err := store.NewFileStore(filepath.Join(root, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	session := storetest.MustCreateSessionWithScope(t, st, "evaluation", app.DefaultOwnerID, root, "web", false)
 	hub := toolhub.New(cfg, st)
 	defer hub.Close()

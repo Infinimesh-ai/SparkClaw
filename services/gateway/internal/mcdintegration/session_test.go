@@ -307,13 +307,10 @@ func TestRevokeRacesHealthAndCancelsRead(t *testing.T) {
 	}
 }
 
-func TestFileVaultRestartNoSecretsInReceiptsAndCiphertextTamper(t *testing.T) {
+func TestVaultRestartNoSecretsInReceiptsAndCiphertextTamper(t *testing.T) {
 	root := t.TempDir()
-	state, key := filepath.Join(root, "state.json"), filepath.Join(root, "key")
-	st, err := store.NewFileStore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := filepath.Join(root, "key")
+	st := store.NewMemoryStore()
 	v := credential.New(st, credential.Options{KeyFile: key, AutoCreate: true})
 	e := fixture(t)
 	c, _ := NewConnection(v, &fakeRunner{}, e.Identity, e.ConnectionID, nil)
@@ -321,20 +318,18 @@ func TestFileVaultRestartNoSecretsInReceiptsAndCiphertextTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(state)
+	stored, err := st.ListCredentialSecrets(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
+	raw, _ := json.Marshal(stored)
 	public, _ := json.Marshal(receipt)
 	for _, value := range [][]byte{raw, public} {
 		if bytes.Contains(value, []byte("SYNTHETIC")) {
 			t.Fatal("credential leaked")
 		}
 	}
-	st, err = store.NewFileStore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Restart: new vault and connection over the same repository.
 	v = credential.New(st, credential.Options{KeyFile: key})
 	c, _ = NewConnection(v, &fakeRunner{}, e.Identity, e.ConnectionID, nil)
 	if _, err = c.Read(t.Context(), execution(e), "store_get", json.RawMessage(`{}`)); err != nil {

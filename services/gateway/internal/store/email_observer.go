@@ -137,14 +137,3 @@ func (s *PostgresStore) ApplyEmailObserver(ctx context.Context, c EmailObserverC
 	}
 	return emailPostgresRun(s, ctx, OperationApplyEmailObserver, c.OwnerID, c.CommandKey, c, true, func(e *emailEngine) (EmailObserverResult, error) { return emailObserver(e, c) })
 }
-func (s *FileStore) ApplyEmailObserver(ctx context.Context, c EmailObserverCommand) (EmailObserverResult, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationApplyEmailObserver, fileAdmissionCapacity)
-	if err != nil {
-		return EmailObserverResult{}, err
-	}
-	defer release()
-	if c.CommandKey == "" {
-		return EmailObserverResult{}, errEmailCommandInvalid(ctx, OperationApplyEmailObserver)
-	}
-	return emailFileRun(s, ctx, OperationApplyEmailObserver, c.OwnerID, c.CommandKey, c, true, func(e *emailEngine) (EmailObserverResult, error) { return emailObserver(e, c) })
-}

@@ -79,16 +79,9 @@ func legacyPlainMail(t *testing.T, repo Repository, version string) (*Service, *
 }
 
 func TestExplicitReanalysisPreservesSourceAndOldRepresentation(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo Repository = store.NewMemoryStore()
-			if backend == "file" {
-				fileRepo, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = fileRepo
-			}
 			s, browser, mail, old := legacyPlainMail(t, repo, "captured-mime-v5-safe-render")
 			capture, _, err := repo.GetEmailCapture(t.Context(), "email-owner", mail.CaptureID)
 			if err != nil {

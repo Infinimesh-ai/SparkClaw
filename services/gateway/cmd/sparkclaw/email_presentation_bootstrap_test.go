@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -13,9 +12,9 @@ import (
 // Exercise the same typed Runtime -> backend assembly used by bootstrap;
 // direct concrete-store fixtures would not catch a missing repository field.
 func TestBackendRuntimeWiresEmailPresentationRepository(t *testing.T) {
-	for _, kind := range []store.BackendKind{store.BackendMemory, store.BackendFile} {
+	for _, kind := range []store.BackendKind{store.BackendMemory} {
 		t.Run(string(kind), func(t *testing.T) {
-			runtime, err := store.NewRuntime(t.Context(), store.RuntimeOptions{Backend: kind, File: store.FileStoreOptions{Path: filepath.Join(t.TempDir(), "state.json")}})
+			runtime, err := store.NewRuntime(t.Context(), store.RuntimeOptions{Backend: kind})
 			if err != nil {
 				t.Fatal(err)
 			}

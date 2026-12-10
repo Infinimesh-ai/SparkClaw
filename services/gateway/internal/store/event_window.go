@@ -60,14 +60,7 @@ func (s *MemoryStore) ReadEventWindow(ctx context.Context, after string, limit i
 	}
 	return out, operationContextError(OperationAuditEventWindow, ctx)
 }
-func (s *FileStore) ReadEventWindow(ctx context.Context, after string, limit int, tail bool) (EventWindow, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationAuditEventWindow, 1)
-	if err != nil {
-		return EventWindow{}, err
-	}
-	defer release()
-	return s.inner.ReadEventWindow(ctx, after, limit, tail)
-}
+
 func (s *PostgresStore) ReadEventWindow(ctx context.Context, after string, limit int, tail bool) (EventWindow, error) {
 	ctx, cancel := operationContext(ctx, OperationAuditEventWindow, s.operationTimeouts)
 	defer cancel()
@@ -126,5 +119,4 @@ func (s *PostgresStore) ReadEventWindow(ctx context.Context, after string, limit
 }
 
 var _ EventWindowReader = (*MemoryStore)(nil)
-var _ EventWindowReader = (*FileStore)(nil)
 var _ EventWindowReader = (*PostgresStore)(nil)

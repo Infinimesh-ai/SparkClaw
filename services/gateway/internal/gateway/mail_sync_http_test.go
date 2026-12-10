@@ -3,6 +3,12 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
@@ -11,11 +17,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
-	"net/http/httptest"
-	"path/filepath"
-	"strings"
-	"testing"
-	"time"
 )
 
 func TestExecutionMailHTTPInstallationSnapshotAndVerifiedAttachment(t *testing.T) {

@@ -1387,50 +1387,13 @@ func TestMemoryRetentionPrunesExpiredMemories(t *testing.T) {
 	cfg.Memory.RetentionDays = 7
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	session := app.Session{ID: "s_retention", OwnerID: app.DefaultOwnerID, Title: "Memory retention", Source: "webchat", CreatedAt: now, UpdatedAt: now}
-	run := app.AgentRun{ID: "run_retention", SessionID: session.ID, State: "completed", ModelLane: "fast", Risk: app.RiskRead, StartedAt: now}
-	old := app.Memory{
-		ID:        "mem_old_retention",
-		Kind:      "profile",
-		Content:   "SparkClaw old retention memory",
-		SourceID:  run.ID,
-		CreatedAt: now.AddDate(0, 0, -30),
-	}
-	fresh := app.Memory{
-		ID:        "mem_fresh_retention",
-		Kind:      "profile",
-		Content:   "SparkClaw fresh retention memory",
-		SourceID:  run.ID,
-		CreatedAt: now,
-	}
-	statePath := filepath.Join(root, "state.json")
-	snapshot := store.Snapshot{
-		Sessions: map[string]app.Session{
-			session.ID: session,
-		},
-		Runs: map[string]app.AgentRun{
-			run.ID: run,
-		},
-		Memories: map[string]app.Memory{
-			old.ID:   old,
-			fresh.ID: fresh,
-		},
-	}
-	raw, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(statePath, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
+	repository := &memoryPruneRecorder{MemoryStore: st}
+	fresh := mustSeedAcceptedMemory(t, st, "run_retention", "SparkClaw fresh retention memory")
 
 	tools := toolhub.New(cfg, st)
 	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	server := New(cfg, st, tools, runtime)
+	server := New(cfg, repository, tools, runtime)
 	ts := httptest.NewServer(server.Handler())
 	defer ts.Close()
 
@@ -1450,14 +1413,9 @@ func TestMemoryRetentionPrunesExpiredMemories(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
 		t.Fatal(err)
 	}
+	repository.assertRetentionCutoff(t, now, cfg.Memory.RetentionDays)
 	if len(decoded.Memories) != 1 || decoded.Memories[0].ID != fresh.ID {
-		t.Fatalf("retention did not prune old memory: %#v", decoded.Memories)
-	}
-	if oldMatches := mustSearchMemories(t, st, "old retention"); len(oldMatches) != 0 {
-		t.Fatalf("old memory remained in store: %#v", oldMatches)
-	}
-	if !hasGatewayAuditType(mustGatewayListAudit(t, st, session.ID), "memory.pruned") {
-		t.Fatalf("retention prune was not audited: %#v", mustGatewayListAudit(t, st, session.ID))
+		t.Fatalf("retention pruned a fresh memory: %#v", decoded.Memories)
 	}
 }
 
@@ -2327,6 +2285,7 @@ func TestAPITokenProtectsAPIRoutes(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(root)
 	cfg.Gateway.APIToken = "secret-token"
+	cfg.State.Backend, cfg.State.DSN = "memory", ""
 	cfg.State.EncryptAtRest = true
 	cfg.State.EncryptionKey = "state-secret"
 	cfg.Tools.Web.Search.Enabled = true

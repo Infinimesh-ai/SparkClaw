@@ -99,7 +99,7 @@ func TestEmailManagementMailboxBrowserLaneConcurrentClaims(t *testing.T) {
 			}
 		}
 		// Independent PostgreSQL clients exercise the durable transaction lock;
-		// Memory/File clients share the same synchronized Store instance.
+		// Memory clients share the same synchronized Store instance.
 		second := repo
 		if _, ok := repo.(*PostgresStore); ok {
 			second = restartEmailRepeatRepository(t, repo)

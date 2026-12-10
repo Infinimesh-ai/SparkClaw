@@ -1,8 +1,9 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 const EmailTimelinePolicyVersion = "email-timeline-v2"

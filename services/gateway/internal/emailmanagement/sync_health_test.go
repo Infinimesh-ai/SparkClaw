@@ -2,8 +2,6 @@ package emailmanagement
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -101,12 +99,8 @@ func TestSyncHealthUsesProgressAndActualSchedule(t *testing.T) {
 	}
 }
 
-func TestSyncHealthEmptyCollectionPersistsOnDefaultFileStore(t *testing.T) {
-	statePath := filepath.Join(t.TempDir(), "state.json")
-	repo, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestSyncHealthEmptyCollectionPersistsInRepository(t *testing.T) {
+	repo := store.NewMemoryStore()
 	s, browser, _ := newFixtureService(t, repo)
 	s.browser = &emptyPageFixture{intakeFixture: browser}
 	owner := "email-owner"
@@ -150,12 +144,7 @@ func TestSyncHealthEmptyCollectionPersistsOnDefaultFileStore(t *testing.T) {
 	if err != nil || len(otherJobs) != 0 {
 		t.Fatalf("job kind filter leaked discover jobs: %+v %v", otherJobs, err)
 	}
-	reopened, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.repository = reopened
-	saved, _, err := reopened.GetEmailMailbox(t.Context(), owner, box.ID)
+	saved, _, err := repo.GetEmailMailbox(t.Context(), owner, box.ID)
 	if err != nil || !saved.IntakeEnabledAt.Equal(start) {
 		t.Fatalf("saved=%+v err=%v", saved, err)
 	}
@@ -165,12 +154,12 @@ func TestSyncHealthEmptyCollectionPersistsOnDefaultFileStore(t *testing.T) {
 	if err != nil || health.State != SyncHealthStalled {
 		t.Fatalf("health=%+v err=%v", health, err)
 	}
-	unchanged, _, _ := reopened.GetEmailMailbox(t.Context(), owner, box.ID)
+	unchanged, _, _ := repo.GetEmailMailbox(t.Context(), owner, box.ID)
 	after, _ := json.Marshal(unchanged)
 	if string(original) != string(after) {
 		t.Fatal("health check changed mailbox")
 	}
-	paused, err := reopened.BindEmailMailbox(t.Context(), store.EmailBindCommand{EmailCommand: command(owner, "pause-health"), Provider: box.Provider, Address: box.Address, ExpectedVersion: saved.Version, Enabled: false})
+	paused, err := repo.BindEmailMailbox(t.Context(), store.EmailBindCommand{EmailCommand: command(owner, "pause-health"), Provider: box.Provider, Address: box.Address, ExpectedVersion: saved.Version, Enabled: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +167,7 @@ func TestSyncHealthEmptyCollectionPersistsOnDefaultFileStore(t *testing.T) {
 	if err != nil || health.State != SyncHealthPaused {
 		t.Fatalf("health=%+v err=%v", health, err)
 	}
-	resumed, err := reopened.BindEmailMailbox(t.Context(), store.EmailBindCommand{EmailCommand: command(owner, "resume-health"), Provider: box.Provider, Address: box.Address, ExpectedVersion: paused.Version, Enabled: true})
+	resumed, err := repo.BindEmailMailbox(t.Context(), store.EmailBindCommand{EmailCommand: command(owner, "resume-health"), Provider: box.Provider, Address: box.Address, ExpectedVersion: paused.Version, Enabled: true})
 	if err != nil || !resumed.IntakeEnabledAt.After(start) || !resumed.PollThrough.Equal(saved.PollThrough) {
 		t.Fatalf("resume=%+v err=%v", resumed, err)
 	}
@@ -186,48 +175,5 @@ func TestSyncHealthEmptyCollectionPersistsOnDefaultFileStore(t *testing.T) {
 	health, err = s.ProviderSyncHealth(t.Context(), owner, app.EmailProviderGmail)
 	if err != nil || health.State == SyncHealthStalled {
 		t.Fatalf("health=%+v err=%v", health, err)
-	}
-	// A pre-upgrade File snapshot has no receive-enabled timestamp. Its
-	// original watermark still detects stale sync; a check must not backfill
-	// it with today's time and conceal a historical outage.
-	raw, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var snapshot store.Snapshot
-	if err = json.Unmarshal(raw, &snapshot); err != nil {
-		t.Fatal(err)
-	}
-	for key, record := range snapshot.EmailRecords {
-		if record.Kind != "mailbox" {
-			continue
-		}
-		var fields map[string]json.RawMessage
-		if err = json.Unmarshal(record.Data, &fields); err != nil {
-			t.Fatal(err)
-		}
-		delete(fields, "intake_enabled_at")
-		record.Data, err = json.Marshal(fields)
-		if err != nil {
-			t.Fatal(err)
-		}
-		snapshot.EmailRecords[key] = record
-	}
-	raw, err = json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(statePath, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	legacy, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.repository = legacy
-	now = now.Add(time.Hour)
-	health, err = s.ProviderSyncHealth(t.Context(), owner, app.EmailProviderGmail)
-	if err != nil || health.State != SyncHealthStalled {
-		t.Fatalf("legacy health=%+v err=%v", health, err)
 	}
 }

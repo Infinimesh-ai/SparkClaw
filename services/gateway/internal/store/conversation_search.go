@@ -77,15 +77,6 @@ func (s *MemoryStore) SearchConversations(ctx context.Context, ownerID, deviceID
 	return out, nil
 }
 
-func (s *FileStore) SearchConversations(ctx context.Context, ownerID, deviceID, query string, limit int) (ConversationSearch, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncSearch, 1)
-	if err != nil {
-		return ConversationSearch{}, err
-	}
-	defer release()
-	return s.inner.SearchConversations(ctx, ownerID, deviceID, query, limit)
-}
-
 // likeContainsPattern escapes query for LIKE/ILIKE ... ESCAPE '\' and wraps
 // it so it matches as a substring.
 func likeContainsPattern(query string) string {

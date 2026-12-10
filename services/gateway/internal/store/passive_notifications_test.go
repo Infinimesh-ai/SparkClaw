@@ -3,8 +3,6 @@ package store
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -46,41 +44,6 @@ func TestMemoryStorePassiveNotificationIdempotencyAndOwnerScope(t *testing.T) {
 	}
 	if got := mustCountUnreadPassiveNotifications(t, st, notification.OwnerID); got != 0 {
 		t.Fatalf("unread count after read = %d", got)
-	}
-}
-
-func TestFileStorePassiveNotificationSurvivesRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := testPassiveNotification("notification-1", "endpoint-1", "delivery-1", "fingerprint-1")
-	second := testPassiveNotification("notification-2", "endpoint-1", "delivery-2", "fingerprint-2")
-	second.CreatedAt = first.CreatedAt.Add(time.Second)
-	if _, inserted, err := st.CreatePassiveNotification(t.Context(), first); err != nil || !inserted {
-		t.Fatalf("create first = %v, %v", inserted, err)
-	}
-	if _, inserted, err := st.CreatePassiveNotification(t.Context(), second); err != nil || !inserted {
-		t.Fatalf("create second = %v, %v", inserted, err)
-	}
-	if count, err := st.MarkAllPassiveNotificationsRead(t.Context(), first.OwnerID, time.Time{}); err != nil || count != 2 {
-		t.Fatalf("mark all read = %d, %v", count, err)
-	}
-
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := mustListPassiveNotifications(t, reloaded, first.OwnerID, "", 10)
-	if len(items) != 2 || items[0].ID != second.ID || items[0].ReadAt == nil || items[1].ReadAt == nil {
-		t.Fatalf("reloaded notifications = %#v", items)
-	}
-	if _, inserted, err := reloaded.CreatePassiveNotification(t.Context(), first); err != nil || inserted {
-		t.Fatalf("restart duplicate = %v, %v", inserted, err)
-	}
-	if after := mustListPassiveNotifications(t, reloaded, first.OwnerID, first.ID, 10); len(after) != 1 || after[0].ID != second.ID {
-		t.Fatalf("notifications after cursor = %#v", after)
 	}
 }
 
@@ -228,73 +191,6 @@ func TestPassiveNotificationRevisionSignalsInboxChanges(t *testing.T) {
 	}
 	if got := mustPassiveNotificationRevision(t, st, "other-owner"); got != 0 {
 		t.Fatalf("foreign owner revision = %d", got)
-	}
-}
-
-func TestFileStoreSnapshotRebuildsPassiveNotificationIndex(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notification := testPassiveNotification("notification-1", "endpoint-1", "delivery-1", "fingerprint-1")
-	if _, inserted, err := st.CreatePassiveNotification(t.Context(), notification); err != nil || !inserted {
-		t.Fatalf("create = %v, %v", inserted, err)
-	}
-
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The snapshot never persists the derived index; dedup after reload proves
-	// it was rebuilt from the notification records.
-	if _, inserted, err := reloaded.CreatePassiveNotification(t.Context(), notification); err != nil || inserted {
-		t.Fatalf("reload dedup = %v, %v", inserted, err)
-	}
-	tampered := notification
-	tampered.Fingerprint = "fingerprint-tampered"
-	if _, _, err := reloaded.CreatePassiveNotification(t.Context(), tampered); !errors.Is(err, ErrPassiveNotificationConflict) {
-		t.Fatalf("reload conflict error = %v", err)
-	}
-
-	// Prune persists through the decorator and survives another reload.
-	second := testPassiveNotification("notification-2", "endpoint-1", "delivery-2", "fingerprint-2")
-	second.CreatedAt = time.Now().UTC().Add(time.Second)
-	if _, inserted, err := reloaded.CreatePassiveNotification(t.Context(), second); err != nil || !inserted {
-		t.Fatalf("create second = %v, %v", inserted, err)
-	}
-	if removed := mustPrunePassiveNotifications(t, reloaded, time.Time{}, 1); removed != 1 {
-		t.Fatalf("prune removed %d", removed)
-	}
-	final, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := mustListPassiveNotifications(t, final, app.DefaultOwnerID, "", 10)
-	if len(items) != 1 || items[0].ID != second.ID {
-		t.Fatalf("persisted survivors = %#v", items)
-	}
-}
-
-func TestFileStoreLoadsLegacySnapshotWithoutPassiveNotificationFields(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	// A pre-inbox snapshot has no passive_notifications key at all.
-	if err := os.WriteFile(path, []byte(`{"sessions":{},"clients":{}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notification := testPassiveNotification("notification-1", "endpoint-1", "delivery-1", "fingerprint-1")
-	if _, inserted, err := st.CreatePassiveNotification(t.Context(), notification); err != nil || !inserted {
-		t.Fatalf("create on legacy snapshot = %v, %v", inserted, err)
-	}
-	if _, inserted, err := st.CreatePassiveNotification(t.Context(), notification); err != nil || inserted {
-		t.Fatalf("dedup on legacy snapshot = %v, %v", inserted, err)
-	}
-	if got := mustPassiveNotificationRevision(t, st, app.DefaultOwnerID); got == 0 {
-		t.Fatal("revision did not track legacy-snapshot store")
 	}
 }
 

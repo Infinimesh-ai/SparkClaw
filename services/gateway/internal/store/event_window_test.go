@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,17 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestEventWindowMemoryFileBoundaries(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+func TestEventWindowMemoryBoundaries(t *testing.T) {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo testBackend = NewMemoryStore()
-			if backend == "file" {
-				var err error
-				repo, err = NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
 			reader := repo.(EventWindowReader)
 			for i := 0; i < 3; i++ {
 				if _, err := repo.SaveOwnerProfile(t.Context(), app.OwnerProfile{ID: fmt.Sprintf("owner-%d", i)}); err != nil {

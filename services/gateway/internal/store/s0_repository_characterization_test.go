@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -107,11 +106,7 @@ func s0DimensionSubtestName(dimension string) string {
 
 func newS0RepositoryBackends(t *testing.T) []s0CharacterizationBackend {
 	t.Helper()
-	fileStore, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return []s0CharacterizationBackend{{name: "memory", store: NewMemoryStore()}, {name: "file", store: fileStore}}
+	return []s0CharacterizationBackend{{name: "memory", store: NewMemoryStore()}}
 }
 
 func characterizeS0OwnerRepository(t *testing.T, st testBackend, dimension string) {
@@ -726,50 +721,6 @@ func characterizeS0ArtifactMetadataRepository(t *testing.T, st testBackend, dime
 	default:
 		t.Fatalf("unexpected ArtifactMetadataRepository dimension %q", dimension)
 	}
-}
-
-func TestS0FileRepositoryRestartGaps(t *testing.T) {
-	t.Run("ScheduleRepository", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "schedule.json")
-		st, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reminder := mustSaveReminder(t, st, app.Reminder{ID: "reminder-restart", Text: "restart", DueTime: time.Now().UTC(), Status: "pending"})
-		mustSaveReminderDelivery(t, st, app.ReminderDelivery{ID: "delivery-restart", ReminderID: reminder.ID, Status: "sent", Attempt: 1})
-		reloaded, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, ok := mustGetReminder(t, reloaded, reminder.ID); !ok || got.LastDeliveryID != "delivery-restart" || got.Status != "sent" {
-			t.Fatalf("reminder did not survive restart: %#v ok=%v", got, ok)
-		}
-		if got := mustListReminderDeliveries(t, reloaded, reminder.ID); len(got) != 1 || got[0].ID != "delivery-restart" {
-			t.Fatalf("reminder delivery did not survive restart: %#v", got)
-		}
-	})
-	t.Run("ConnectorRepository", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "connector.json")
-		st, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		binding := mustCreateNotificationBindingFixture(t, st, app.NotificationBinding{ID: "binding-restart", OwnerID: "owner-s0", Channel: "telegram", Status: "active", Scopes: []string{"send"}})
-		email, err := st.UpdateEmailProviderSetting(t.Context(), app.EmailProviderSetting{OwnerID: "owner-s0", Provider: app.EmailProviderGmail, Enabled: true, Default: true}, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reloaded, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, ok := mustGetNotificationBindingFixture(t, reloaded, binding.ID); !ok || len(got.Scopes) != 1 || got.Scopes[0] != "send" {
-			t.Fatalf("notification binding did not survive restart: %#v ok=%v", got, ok)
-		}
-		if got, ok, err := reloaded.GetEmailProviderSetting(t.Context(), "owner-s0", app.EmailProviderGmail); err != nil || !ok || got.Version != email.Version || !got.Default {
-			t.Fatalf("email provider setting did not survive restart: %#v ok=%v err=%v", got, ok, err)
-		}
-	})
 }
 
 func TestS0AuditRepositoryMutableValuesAreIsolated(t *testing.T) {

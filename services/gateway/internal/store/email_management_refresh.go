@@ -3,8 +3,9 @@ package store
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 type emailRefreshIntent struct {

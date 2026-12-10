@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,35 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestEvaluationRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exerciseEvaluationRepositoryContract(t, repository, restart)
-		})
-	}
+func TestEvaluationRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exerciseEvaluationRepositoryContract(t, repository)
 }
 
-func exerciseEvaluationRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseEvaluationRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	at := time.Date(2026, 8, 21, 10, 0, 0, 123456789, time.FixedZone("contract", 8*60*60))
 	completedAt := at.Add(time.Minute)
@@ -100,12 +76,6 @@ func exerciseEvaluationRepositoryContract(t *testing.T, repository testBackend, 
 		t.Fatalf("evaluation event scope = %#v", events[len(events)-1])
 	}
 
-	if restart != nil {
-		repository = restart()
-		if updated, found, err := repository.GetEvalRun(t.Context(), "eval-b"); err != nil || !found || updated.Summary != "updated" {
-			t.Fatalf("evaluation restart = %#v found=%t err=%v", updated, found, err)
-		}
-	}
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := repository.SaveEvalRun(canceled, app.EvalRun{ID: "eval-cancel"}); StoreErrorCodeOf(err) != StoreErrorCanceled {
@@ -239,5 +209,5 @@ func TestPostgresEvaluationRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	exerciseEvaluationRepositoryContract(t, repository, nil)
+	exerciseEvaluationRepositoryContract(t, repository)
 }

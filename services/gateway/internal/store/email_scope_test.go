@@ -3,26 +3,20 @@ package store
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestEmailScopeCountsValidityAndCursorBinding(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo EmailRepository
 			switch backend {
 			case "memory":
 				repo = NewMemoryStore()
-			case "file":
-				s, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
 			case "postgres":
 				s, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 				if err != nil {

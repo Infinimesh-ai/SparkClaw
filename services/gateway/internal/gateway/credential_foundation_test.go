@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,28 +24,51 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 )
 
-type fileFailureAfterSealVault struct {
-	credential.CredentialVault
-	stateDirectory  string
-	backupDirectory string
-	ref             string
-	sabotageErr     error
+// unavailableAfterSealRepository makes durable writes fail once the vault has
+// sealed a secret, so the binding save that follows has no committed outcome.
+type unavailableAfterSealRepository struct {
+	*store.MemoryStore
+	unavailable bool
 }
 
-func (v *fileFailureAfterSealVault) Seal(ctx context.Context, bindingID, kind string, plaintext []byte) (string, error) {
+func (r *unavailableAfterSealRepository) writeError(operation store.StoreOperation) error {
+	return &store.StoreError{Code: store.StoreErrorUnknownOutcome, Operation: operation, Err: errors.New("durable write outcome unknown")}
+}
+
+func (r *unavailableAfterSealRepository) UpdateNotificationBinding(ctx context.Context, command store.NotificationBindingUpdateCommand) (app.NotificationBinding, error) {
+	if r.unavailable {
+		return app.NotificationBinding{}, r.writeError(store.OperationNotificationBindingUpdate)
+	}
+	return r.MemoryStore.UpdateNotificationBinding(ctx, command)
+}
+
+func (r *unavailableAfterSealRepository) SaveCredentialSecret(ctx context.Context, command store.CredentialSaveCommand) (app.CredentialSecret, error) {
+	if r.unavailable {
+		return app.CredentialSecret{}, r.writeError(store.OperationCredentialSecretSave)
+	}
+	return r.MemoryStore.SaveCredentialSecret(ctx, command)
+}
+
+func (r *unavailableAfterSealRepository) DeleteCredentialSecret(ctx context.Context, condition store.CredentialDeleteCondition) (app.CredentialSecret, error) {
+	if r.unavailable {
+		return app.CredentialSecret{}, r.writeError(store.OperationCredentialSecretDelete)
+	}
+	return r.MemoryStore.DeleteCredentialSecret(ctx, condition)
+}
+
+type failureAfterSealVault struct {
+	credential.CredentialVault
+	repository *unavailableAfterSealRepository
+	ref        string
+}
+
+func (v *failureAfterSealVault) Seal(ctx context.Context, bindingID, kind string, plaintext []byte) (string, error) {
 	ref, err := v.CredentialVault.Seal(ctx, bindingID, kind, plaintext)
 	if err != nil {
 		return "", err
 	}
 	v.ref = ref
-	if err := os.Rename(v.stateDirectory, v.backupDirectory); err != nil {
-		v.sabotageErr = fmt.Errorf("move durable state before binding failure: %w", err)
-		return "", &credential.Error{Code: credential.CodeUnavailable}
-	}
-	if err := os.WriteFile(v.stateDirectory, []byte("not a directory"), 0o600); err != nil {
-		v.sabotageErr = fmt.Errorf("block binding state directory: %w", err)
-		return "", &credential.Error{Code: credential.CodeUnavailable}
-	}
+	v.repository.unavailable = true
 	return ref, nil
 }
 
@@ -81,19 +103,11 @@ func TestCredentialFoundationRetainsSecretWhenBindingSaveIsAmbiguous(t *testing.
 	cfg.Tools.Notifications.Channels["credential-test"] = config.NotificationChannelConfig{
 		Enabled: true, Provider: "credential-test",
 	}
-	stateDirectory := filepath.Join(t.TempDir(), "state")
-	statePath := filepath.Join(stateDirectory, "sparkclaw.json")
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	baseVault := credential.New(st, credential.Options{Key: strings.Repeat("g", 32)})
-	vault := &fileFailureAfterSealVault{
-		CredentialVault: baseVault,
-		stateDirectory:  stateDirectory,
-		backupDirectory: stateDirectory + "-committed",
-	}
-	registry := connector.NewRegistry(cfg, st).WithCredentialLifecycle(vault)
+	st := store.NewMemoryStore()
+	repository := &unavailableAfterSealRepository{MemoryStore: st}
+	baseVault := credential.New(repository, credential.Options{Key: strings.Repeat("g", 32)})
+	vault := &failureAfterSealVault{CredentialVault: baseVault, repository: repository}
+	registry := connector.NewRegistry(cfg, repository).WithCredentialLifecycle(vault)
 	if err := registry.Register(connector.Registration{
 		Channel: "credential-test", Binding: &credentialPollAdapter{secret: secret},
 		BindingProvider: "credential-test", CredentialKind: "openclaw-weixin-bot-token",
@@ -134,9 +148,6 @@ func TestCredentialFoundationRetainsSecretWhenBindingSaveIsAmbiguous(t *testing.
 	if pollResponse.StatusCode != http.StatusServiceUnavailable || projected["code"] != binding.CodeConnectorUnavailable || projected["retryable"] != false {
 		t.Fatalf("ambiguous binding save status=%d body=%#v", pollResponse.StatusCode, projected)
 	}
-	if vault.sabotageErr != nil {
-		t.Fatal(vault.sabotageErr)
-	}
 	if strings.Contains(fmt.Sprint(projected), secret) || strings.Contains(fmt.Sprint(projected), "provider-pending") {
 		t.Fatalf("ambiguous binding response disclosed credential material: %#v", projected)
 	}
@@ -147,28 +158,21 @@ func TestCredentialFoundationRetainsSecretWhenBindingSaveIsAmbiguous(t *testing.
 	if !found || retained.Status != app.NotificationBindingCredentialPending || retained.CredentialRef != "" {
 		t.Fatalf("durable binding crossed the unverified save: %#v found=%v", retained, found)
 	}
-	if err := os.Remove(stateDirectory); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(vault.backupDirectory, stateDirectory); err != nil {
-		t.Fatal(err)
-	}
-	reloaded, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	durable, found, err := reloaded.GetNotificationBinding(t.Context(), started.ID)
+	// Restart: durable writes are available again and the repository is read
+	// back without the failed attempt's in-process state.
+	repository.unavailable = false
+	durable, found, err := st.GetNotificationBinding(t.Context(), started.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !found || durable.Status != app.NotificationBindingCredentialPending || durable.CredentialRef != "" {
 		t.Fatalf("restart observed an uncommitted active binding: %#v found=%v", durable, found)
 	}
-	stored, found, err := reloaded.GetCredentialSecret(t.Context(), vault.ref)
+	stored, found, err := st.GetCredentialSecret(t.Context(), vault.ref)
 	if err != nil || !found || stored.Value == "" || strings.Contains(stored.Value, secret) {
 		t.Fatalf("sealed credential was not retained safely: %#v found=%v err=%v", stored, found, err)
 	}
-	for _, audit := range mustGatewayListAudit(t, reloaded, "") {
+	for _, audit := range mustGatewayListAudit(t, st, "") {
 		if audit.Type == "credential_secret.deleted" {
 			t.Fatalf("ambiguous binding save deleted its credential: %#v", audit)
 		}

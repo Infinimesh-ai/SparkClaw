@@ -3,7 +3,6 @@ package emailmanagement
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -42,11 +41,7 @@ func (f *qqRetryPageFixture) CollectPageForOwner(ctx context.Context, owner stri
 }
 
 func TestQQFailedOriginalRetryPreservesReceiptTimeAfterRestart(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "state.json")
-	repo, err := store.NewFileStore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo := store.NewMemoryStore()
 	s, base, _ := newFixtureService(t, repo)
 	browser := &qqRetryPageFixture{qqMarkReadPageFixture: &qqMarkReadPageFixture{intakeFixture: base}}
 	s.browser = browser
@@ -68,11 +63,6 @@ func TestQQFailedOriginalRetryPreservesReceiptTimeAfterRestart(t *testing.T) {
 	if err != nil || failed.PendingFailureCount != 1 || browser.markCalls != 0 {
 		t.Fatalf("failed original must remain pending and unread: %+v %v", failed, err)
 	}
-	reopened, err := store.NewFileStore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.repository = reopened
 	now = now.Add(time.Minute)
 	if _, err = s.Sync(t.Context(), "email-owner", box.ID); err != nil {
 		t.Fatal(err)
@@ -80,11 +70,11 @@ func TestQQFailedOriginalRetryPreservesReceiptTimeAfterRestart(t *testing.T) {
 	if worked, err := s.workOne(t.Context(), []string{app.EmailJobDiscover}); err != nil || !worked {
 		t.Fatalf("retry collection: %t %v", worked, err)
 	}
-	recovered, _, err := reopened.GetEmailMailbox(t.Context(), "email-owner", box.ID)
+	recovered, _, err := repo.GetEmailMailbox(t.Context(), "email-owner", box.ID)
 	if err != nil || recovered.PendingFailureCount != 0 || recovered.LastSyncErrorCode != "" || recovered.RefreshPending || !recovered.PollThrough.Equal(now) {
 		t.Fatalf("retry still blocks the mailbox: %+v %v", recovered, err)
 	}
-	mails, err := reopened.ListEmailMails(t.Context(), store.EmailQuery{OwnerID: "email-owner", MailboxID: box.ID, Limit: 10})
+	mails, err := repo.ListEmailMails(t.Context(), store.EmailQuery{OwnerID: "email-owner", MailboxID: box.ID, Limit: 10})
 	if err != nil || len(mails.Items) != 1 || mails.Items[0].CaptureState != app.EmailCaptureComplete {
 		t.Fatalf("original not recovered: %+v %v", mails, err)
 	}

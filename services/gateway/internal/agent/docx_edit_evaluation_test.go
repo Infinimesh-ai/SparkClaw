@@ -234,10 +234,9 @@ func TestRealFastDOCXSectionImprovementSelection(t *testing.T) {
 	}
 }
 
-func TestDOCXEditFileStoreEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
+func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 	testRoot := t.TempDir()
 	workspace := filepath.Join(testRoot, "workspace")
-	statePath := filepath.Join(testRoot, "state", "sparkclaw-state.json")
 	artifactPath := filepath.Join(testRoot, "artifacts")
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
 		t.Fatal(err)
@@ -251,16 +250,12 @@ func TestDOCXEditFileStoreEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 	}
 
 	cfg := agentTestConfig()
-	cfg.State.Backend = "file"
-	cfg.State.Path = statePath
+	cfg.State.Backend = "memory"
 	cfg.Workspaces.DefaultRoot = workspace
 	cfg.Workspaces.Allowlist = []string{workspace}
 	cfg.Storage.TraceDir = filepath.Join(testRoot, "traces")
 	cfg.Storage.ArtifactDir = artifactPath
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	session := storetest.MustCreateSessionWithScope(t, st, "file-backed DOCX evaluation", app.DefaultOwnerID, workspace, "web", false)
 	hub := toolhub.New(cfg, st)
 	defer func() { _ = hub.Close() }()
@@ -388,18 +383,11 @@ func TestDOCXEditFileStoreEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 		!hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow_step.evidence_provisioned") {
 		t.Fatalf("real DOCX path omitted decision/evidence audit records")
 	}
-	if _, err := os.Stat(statePath); err != nil {
-		t.Fatalf("default file-backed state was not persisted: %v", err)
-	}
-	reloaded, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	persistedRun, ok := testGetRun(reloaded, run.ID)
-	documentRecords := mustListAgentDocumentRecords(t, reloaded, session.OwnerID, session.ID, 10)
-	if !ok || persistedRun.State != "completed" || len(storetest.MustListApprovals(t, reloaded, app.ApprovalStatusApproved)) != 1 ||
+	persistedRun, ok := testGetRun(st, run.ID)
+	documentRecords := mustListAgentDocumentRecords(t, st, session.OwnerID, session.ID, 10)
+	if !ok || persistedRun.State != "completed" || len(storetest.MustListApprovals(t, st, app.ApprovalStatusApproved)) != 1 ||
 		len(documentRecords) < 2 {
-		t.Fatalf("file-backed reload lost DOCX workflow state: run=%#v approvals=%#v documents=%#v", persistedRun, storetest.MustListApprovals(t, reloaded, app.ApprovalStatusApproved), documentRecords)
+		t.Fatalf("repository lost DOCX workflow state: run=%#v approvals=%#v documents=%#v", persistedRun, storetest.MustListApprovals(t, st, app.ApprovalStatusApproved), documentRecords)
 	}
 }
 

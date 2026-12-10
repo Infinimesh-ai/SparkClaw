@@ -27,10 +27,7 @@ func TestTextStructurePreservesBlankLinesUTF8CRLFAndModelIndependentIdentity(t *
 	cfg := configtest.MustLoadDefault()
 	cfg.Workspaces.DefaultRoot = root
 	cfg.Workspaces.Allowlist = []string{root}
-	fileStore, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	fileStore := store.NewMemoryStore()
 	hub := New(cfg, fileStore)
 	defer hub.Close()
 	index, _, err := hub.ensureDocumentIndex(t.Context(), path)

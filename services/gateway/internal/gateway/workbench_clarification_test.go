@@ -14,7 +14,7 @@ import (
 
 func TestWorkbenchSignedFileChoiceSurvivesRestartAndPublishesOnce(t *testing.T) {
 	root := t.TempDir()
-	s, st := admissionFileServer(t, root)
+	s, st := admissionServer(t, root)
 	session, err := st.CreateSessionWithScope(t.Context(), "signed selection", app.DefaultOwnerID, root, "webchat", false)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestWorkbenchSignedFileChoiceSurvivesRestartAndPublishesOnce(t *testing.T) 
 		t.Fatal("clarification performed publication")
 	}
 	s.executions.Close()
-	restarted, _ := admissionFileServer(t, root)
+	restarted, _ := admissionServerOver(t, root, st)
 	secondID := testWorkbenchRequestID()
 	body := `{"request_id":"` + secondID + `","content":"2"}`
 	second := admissionHTTP(restarted, "POST", route, admissionToken, body)

@@ -1,27 +1,19 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestEmailClassificationManualRulesAndDurability(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo EmailRepository
-			var filePath string
 			switch backend {
 			case "memory":
 				repo = NewMemoryStore()
-			case "file":
-				filePath = filepath.Join(t.TempDir(), "state.json")
-				s, err := NewFileStore(filePath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
 			case "postgres":
 				s, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 				if err != nil {
@@ -84,15 +76,6 @@ func TestEmailClassificationManualRulesAndDurability(t *testing.T) {
 			after := f.parse(f.capture(f.admit("after", at.Add(3*time.Minute))), "<after@test>")
 			if after.Classification.Source != "model" {
 				t.Fatal("disabled rule applied")
-			}
-			if backend == "file" {
-				reopened, err := NewFileStore(filePath)
-				f.must(err)
-				saved, ok, err := reopened.GetEmailMail(t.Context(), f.owner, first.ID)
-				f.must(err)
-				if !ok || saved.Classification.Source != "manual" {
-					t.Fatal("manual choice not durable")
-				}
 			}
 		})
 	}

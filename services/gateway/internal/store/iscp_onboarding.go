@@ -4,27 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
-
-func normalizePersistedISCPOnboardings(onboardings map[string]app.ISCPOnboarding) error {
-	for key, onboarding := range onboardings {
-		normalized, err := normalizeISCPOnboarding(onboarding, time.Now().UTC())
-		if err != nil {
-			return fmt.Errorf("invalid persisted ISCP onboarding %q: %w", key, err)
-		}
-		if normalized.ID != key {
-			return fmt.Errorf("persisted ISCP onboarding key %q does not match payload ID", key)
-		}
-		onboardings[key] = normalized
-	}
-	return nil
-}
 
 func normalizeISCPOnboarding(onboarding app.ISCPOnboarding, now time.Time) (app.ISCPOnboarding, error) {
 	if onboarding.SchemaVersion == 0 {

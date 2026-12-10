@@ -196,12 +196,6 @@ func emailUnique(items []string) []string {
 	sort.Strings(out)
 	return out
 }
-func emailRequire(ok bool, message string) error {
-	if !ok {
-		return fmt.Errorf("%w: %s", errEmailInvalid, message)
-	}
-	return nil
-}
 
 var errEmailInvalid = errors.New("invalid email command")
 var errEmailConflict = errors.New("email state changed")

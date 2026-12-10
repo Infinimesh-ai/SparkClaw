@@ -44,14 +44,6 @@ func cloneMessages(messages []app.Message) []app.Message {
 	return out
 }
 
-func cloneMessageMap(values map[string][]app.Message) map[string][]app.Message {
-	out := make(map[string][]app.Message, len(values))
-	for sessionID, messages := range values {
-		out[sessionID] = cloneMessages(messages)
-	}
-	return out
-}
-
 func findMessageByID(values map[string][]app.Message, id string) (app.Message, bool) {
 	for _, messages := range values {
 		for _, message := range messages {

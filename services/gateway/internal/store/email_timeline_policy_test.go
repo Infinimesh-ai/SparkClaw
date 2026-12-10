@@ -2,10 +2,11 @@ package store
 
 import (
 	"fmt"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestEmailTimelineRetiresOnlyLegacyJobsInBoundedDurableBatches(t *testing.T) {
@@ -42,8 +43,6 @@ func TestEmailTimelineRetiresOnlyLegacyJobsInBoundedDurableBatches(t *testing.T)
 		switch s := repo.(type) {
 		case *MemoryStore:
 			_, err = emailMemoryRun(s, t.Context(), OperationRequestEmailJob, f.owner, "seed-retirement", nil, true, seed)
-		case *FileStore:
-			_, err = emailFileRun(s, t.Context(), OperationRequestEmailJob, f.owner, "seed-retirement", nil, true, seed)
 		case *PostgresStore:
 			_, err = emailPostgresRun(s, t.Context(), OperationRequestEmailJob, f.owner, "seed-retirement", nil, true, seed)
 		}
@@ -74,11 +73,6 @@ func TestEmailTimelineRetiresOnlyLegacyJobsInBoundedDurableBatches(t *testing.T)
 		}
 		if _, ok, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}, LeaseDuration: time.Minute}); err != nil || !ok {
 			t.Fatalf("old leases blocked new discovery: %v %v", ok, err)
-		}
-		if file, ok := repo.(*FileStore); ok {
-			reopened, err := NewFileStore(file.path)
-			f.must(err)
-			repo, f.repo = reopened, reopened
 		}
 		second, err := repo.ActivateEmailTimelinePolicy(t.Context(), c)
 		f.must(err)

@@ -165,10 +165,6 @@ func newPlaywrightLiveStoreRuntime(ctx context.Context, cfg config.Config) (*sto
 	}
 	return store.NewRuntime(ctx, store.RuntimeOptions{
 		Backend: store.BackendKind(cfg.State.Backend), Timeouts: timeouts,
-		File: store.FileStoreOptions{
-			Path: cfg.State.Path, EncryptAtRest: cfg.State.EncryptAtRest,
-			EncryptionKey: cfg.State.EncryptionKey, EncryptionKeyFile: cfg.State.EncryptionKeyFile,
-		},
 		PostgresDSN: cfg.State.DSN,
 	})
 }

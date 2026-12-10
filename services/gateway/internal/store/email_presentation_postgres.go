@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 

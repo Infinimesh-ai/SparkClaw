@@ -13,7 +13,6 @@ import (
 type sessionRepositoryHarness struct {
 	repository SessionRepository
 	memory     *MemoryStore
-	restart    func(testing.TB) SessionRepository
 }
 
 func newSessionRepositoryHarness(t testing.TB, backend string) sessionRepositoryHarness {
@@ -22,32 +21,14 @@ func newSessionRepositoryHarness(t testing.TB, backend string) sessionRepository
 	case "memory":
 		memory := NewMemoryStore()
 		return sessionRepositoryHarness{repository: memory, memory: memory}
-	case "file":
-		path := t.TempDir() + "/state.json"
-		file, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return sessionRepositoryHarness{
-			repository: file,
-			memory:     file.inner,
-			restart: func(t testing.TB) SessionRepository {
-				t.Helper()
-				restarted, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return restarted
-			},
-		}
 	default:
 		t.Fatalf("unknown backend %q", backend)
 		return sessionRepositoryHarness{}
 	}
 }
 
-func TestSessionRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+func TestSessionRepositoryMemoryContract(t *testing.T) {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			harness := newSessionRepositoryHarness(t, backend)
 			initialNow := time.Date(2026, 8, 21, 8, 30, 0, 999, time.FixedZone("test", 8*60*60))
@@ -120,14 +101,6 @@ func TestSessionRepositoryMemoryAndFileContract(t *testing.T) {
 			}
 			if _, err := harness.repository.ListSessions(canceled); StoreErrorCodeOf(err) != StoreErrorCanceled {
 				t.Fatalf("canceled list error = %v", err)
-			}
-
-			if harness.restart != nil {
-				restarted := harness.restart(t)
-				stored, found, err := restarted.GetSession(t.Context(), updated.ID)
-				if err != nil || !found || !sessionsEqual(stored, updated) {
-					t.Fatalf("restart session = %#v found=%v err=%v", stored, found, err)
-				}
 			}
 		})
 	}

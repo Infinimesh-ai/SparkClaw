@@ -12,7 +12,6 @@ import (
 
 var (
 	_ SessionRepository = (*MemoryStore)(nil)
-	_ SessionRepository = (*FileStore)(nil)
 	_ SessionRepository = (*PostgresStore)(nil)
 )
 

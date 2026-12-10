@@ -412,11 +412,7 @@ func TestBrowserSearchWorkflowUsesCanonicalQueryInsteadOfModelRewrite(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			requestedQuery = ""
 			root := t.TempDir()
-			statePath := filepath.Join(root, "state.json")
-			st, err := store.NewFileStore(statePath)
-			if err != nil {
-				t.Fatal(err)
-			}
+			st := store.NewMemoryStore()
 			cfg := agentTestConfig()
 			cfg.Workspaces.DefaultRoot = root
 			cfg.Workspaces.Allowlist = []string{root}
@@ -450,15 +446,11 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"web.search","arguments":{"query":"хо
 			if got := result.ToolCalls[0].Arguments["query"]; got != want || requestedQuery != want {
 				t.Fatalf("workflow did not execute the frozen query: tool=%#v provider=%q want=%q", got, requestedQuery, want)
 			}
-			reopened, err := store.NewFileStore(statePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			run, found, err := reopened.GetRun(t.Context(), result.Run.ID)
+			run, found, err := st.GetRun(t.Context(), result.Run.ID)
 			if err != nil || !found || run.Workflow == nil || run.Workflow.Route.Slots.Query != want {
 				t.Fatalf("cold reopen lost frozen route: run=%+v found=%t err=%v", run, found, err)
 			}
-			call, found, err := reopened.GetToolCall(t.Context(), result.ToolCalls[0].ID)
+			call, found, err := st.GetToolCall(t.Context(), result.ToolCalls[0].ID)
 			if err != nil || !found || call.Arguments["query"] != want {
 				t.Fatalf("cold reopen lost executed query: call=%+v found=%t err=%v", call, found, err)
 			}

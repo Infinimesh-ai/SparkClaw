@@ -16,9 +16,9 @@ import (
 
 const continuationToken = "second-client-test-token"
 
-func pendingWorkbenchFixture(t *testing.T, state string) (*Server, *store.FileStore, app.Session, execution.WorkbenchBinding, app.AgentRun, app.ToolCall) {
+func pendingWorkbenchFixture(t *testing.T, state string) (*Server, *store.MemoryStore, app.Session, execution.WorkbenchBinding, app.AgentRun, app.ToolCall) {
 	t.Helper()
-	s, st := admissionFileServer(t, t.TempDir())
+	s, st := admissionServer(t, t.TempDir())
 	session := storetest.MustCreateSessionWithScope(t, st, "continuation", app.DefaultOwnerID, s.cfg.Workspaces.DefaultRoot, "webchat", false)
 	if _, err := st.RegisterClient(t.Context(), app.Client{ID: "second", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, Name: "second", TokenHash: hashSecret(continuationToken)}); err != nil {
 		t.Fatal(err)

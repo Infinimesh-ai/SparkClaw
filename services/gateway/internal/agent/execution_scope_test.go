@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -17,21 +16,13 @@ import (
 )
 
 func TestExecutionScopeEquivalentWeatherAcrossWorkbenchRepositories(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			cfg := agentTestConfig()
 			cfg.Workspaces.DefaultRoot = t.TempDir()
 			cfg.Workspaces.Allowlist = []string{cfg.Workspaces.DefaultRoot}
 			cfg.Storage.ArtifactBackend, cfg.Storage.ArtifactDir = "filesystem", t.TempDir()
 			var hostStore ExecutionRepository = store.NewMemoryStore()
-			statePath := filepath.Join(t.TempDir(), "workbench.json")
-			if backend == "file" {
-				var err error
-				hostStore, err = store.NewFileStore(statePath)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
 			hub := toolhub.New(cfg, hostStore)
 			t.Cleanup(func() { _ = hub.Close() })
 			hub.ReplaceInfoAdapters(nil, &transientWeatherAdapter{})
@@ -83,18 +74,6 @@ func TestExecutionScopeEquivalentWeatherAcrossWorkbenchRepositories(t *testing.T
 			}
 			if _, found, err := hostStore.GetRun(t.Context(), scopeResult.Run.ID); err != nil || found {
 				t.Fatalf("scope run leaked to host: found=%t err=%v", found, err)
-			}
-			if backend == "file" {
-				restored, err := store.NewFileStore(statePath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if saved, found, err := restored.GetRun(t.Context(), hostResult.Run.ID); err != nil || !found || saved.State != "completed" {
-					t.Fatalf("host result did not survive ordinary restart: found=%t err=%v", found, err)
-				}
-				if _, found, err := restored.GetRun(t.Context(), scopeResult.Run.ID); err != nil || found {
-					t.Fatalf("scope content appeared after host restart: found=%t err=%v", found, err)
-				}
 			}
 		})
 	}

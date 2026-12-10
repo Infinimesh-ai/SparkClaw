@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,31 +19,14 @@ func newConversationRepositoryHarness(t testing.TB, backend string) conversation
 	switch backend {
 	case "memory":
 		return conversationRepositoryHarness{store: NewMemoryStore()}
-	case "file":
-		path := filepath.Join(t.TempDir(), "state.json")
-		file, err := NewFileStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return conversationRepositoryHarness{
-			store: file,
-			restart: func(t testing.TB) testBackend {
-				t.Helper()
-				restarted, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return restarted
-			},
-		}
 	default:
 		t.Fatalf("unknown backend %q", backend)
 		return conversationRepositoryHarness{}
 	}
 }
 
-func TestConversationRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+func TestConversationRepositoryMemoryContract(t *testing.T) {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			harness := newConversationRepositoryHarness(t, backend)
 			session := mustCreateSession(t, harness.store, "New SparkClaw Session")
@@ -122,21 +104,12 @@ func TestConversationRepositoryMemoryAndFileContract(t *testing.T) {
 			if missing, err := harness.store.ListMessages(t.Context(), "missing"); err != nil || missing == nil || len(missing) != 0 {
 				t.Fatalf("normal absence = %#v err=%v", missing, err)
 			}
-
-			if harness.restart != nil {
-				restarted := harness.restart(t)
-				persisted := mustListMessages(t, restarted, session.ID)
-				persistedPage := mustMessageEventsAfter(t, restarted, session.ID, "", 10)
-				if len(persisted) != 2 || len(persistedPage.Events) != 2 {
-					t.Fatalf("restart messages=%#v events=%#v", persisted, persistedPage)
-				}
-			}
 		})
 	}
 }
 
 func TestConversationRepositoryHonorsCancellation(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			store := newConversationRepositoryHarness(t, backend).store
 			session := mustCreateSession(t, store, "cancel")

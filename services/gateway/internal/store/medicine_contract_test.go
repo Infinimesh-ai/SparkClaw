@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
@@ -116,30 +115,6 @@ func medicineContract(t *testing.T, repo medicine.Repository) {
 	}
 }
 func TestMedicineMemoryContract(t *testing.T) { medicineContract(t, NewMemoryStore()) }
-func TestMedicineFileContractAndRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	repo, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	medicineContract(t, repo)
-	before, err := repo.ReadMedicineBox(t.Context(), "medicine-owner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	after, err := reopened.ReadMedicineBox(t.Context(), "medicine-owner")
-	if err != nil || !reflect.DeepEqual(before, after) {
-		t.Fatal("restart lost state", err)
-	}
-	receipt, found, err := reopened.GetMedicineOperation(t.Context(), "medicine-owner", "first")
-	if err != nil || !found || len(receipt.Batch.Items) != 2 {
-		t.Fatal(receipt, err)
-	}
-}
 func TestMedicinePostgresContract(t *testing.T) {
 	dsn := newPostgresMigrationTestSchema(t)
 	repo, err := NewPostgresStore(t.Context(), dsn)
@@ -160,13 +135,6 @@ func TestMedicinePostgresContract(t *testing.T) {
 }
 func TestMedicineConcurrentBatchCAS(t *testing.T) {
 	t.Run("memory", func(t *testing.T) { medicineConcurrentBatchCAS(t, NewMemoryStore()) })
-	t.Run("file", func(t *testing.T) {
-		repo, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		medicineConcurrentBatchCAS(t, repo)
-	})
 	t.Run("postgres", func(t *testing.T) {
 		repo, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 		if err != nil {
@@ -211,76 +179,9 @@ func medicineConcurrentBatchCAS(t *testing.T, repo medicine.Repository) {
 		t.Fatal(success, conflict)
 	}
 }
-func TestMedicineFileAtomicPersistenceFaults(t *testing.T) {
-	for _, stage := range []string{"encode", "write", "file_sync", "rename", "dir_sync"} {
-		t.Run(stage, func(t *testing.T) {
-			repo, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err = repo.ApplyMedicineBatch(t.Context(), "owner", medicineTestBatch("before", 1)); err != nil {
-				t.Fatal(err)
-			}
-			repo.commitOps = &controlledFileCommitOps{failStage: stage, failRemaining: 1, renameApplied: stage == "rename"}
-			_, err = repo.ApplyMedicineBatch(t.Context(), "owner", medicineTestBatch("after", 2))
-			if err == nil {
-				t.Fatal("fault not observed")
-			}
-			submitted := stage == "rename" || stage == "dir_sync"
-			if submitted && StoreErrorCodeOf(err) != StoreErrorUnknownOutcome {
-				t.Fatal(err)
-			}
-			if !submitted && StoreErrorCodeOf(err) != StoreErrorDurability {
-				t.Fatal(err)
-			}
-			result, found, err := repo.GetMedicineOperation(t.Context(), "owner", "after")
-			if err != nil || found != submitted {
-				t.Fatal(result, found, err)
-			}
-			box, err := repo.ReadMedicineBox(t.Context(), "owner")
-			expected := 1
-			if submitted {
-				expected = 3
-			}
-			if err != nil || len(box.Items) != expected || len(box.Events) != expected {
-				t.Fatal("partial batch", box, err)
-			}
-			reopened, err := NewFileStore(repo.path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			persisted, err := reopened.ReadMedicineBox(t.Context(), "owner")
-			if err != nil || !reflect.DeepEqual(box, persisted) {
-				t.Fatal("restart partial", err)
-			}
-		})
-	}
-}
 
 var _ medicine.Repository = (*MemoryStore)(nil)
-var _ medicine.Repository = (*FileStore)(nil)
 var _ medicine.Repository = (*PostgresStore)(nil)
-
-func TestMedicineFileCorruptInventoryRefused(t *testing.T) {
-	repo, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = repo.ApplyMedicineBatch(t.Context(), "owner", medicineTestBatch("create", 1)); err != nil {
-		t.Fatal(err)
-	}
-	repo.inner.mu.Lock()
-	state := repo.inner.medicineBoxes["owner"]
-	state.Items[0].Version = 0
-	repo.inner.medicineBoxes["owner"] = state
-	repo.inner.mu.Unlock()
-	if err = repo.persistSnapshot(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = NewFileStore(repo.path); err == nil {
-		t.Fatal("corrupt medicine inventory was silently accepted")
-	}
-}
 
 func TestMedicinePostgresReceiptFailureRollsBackWholeBatch(t *testing.T) {
 	repo, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))

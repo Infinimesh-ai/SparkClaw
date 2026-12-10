@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,19 +10,12 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestCredentialRepositoryMemoryAndFileContract(t *testing.T) {
+func TestCredentialRepositoryMemoryContract(t *testing.T) {
 	backends := []struct {
 		name string
 		new  func(*testing.T) CredentialRepository
 	}{
 		{name: "memory", new: func(*testing.T) CredentialRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) CredentialRepository {
-			st, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return st
-		}},
 	}
 	for _, backend := range backends {
 		t.Run(backend.name, func(t *testing.T) {
@@ -129,15 +120,5 @@ func TestCredentialSecretJSONRedactionAndDigestCompleteness(t *testing.T) {
 		if credentialSecretDigest(variant) == base {
 			t.Fatalf("digest ignored field variant %d", index)
 		}
-	}
-}
-
-func TestFileStoreRejectsEncryptedCredentialEnvelopeWithoutKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	if err := os.WriteFile(path, []byte(`{"ciphertext":"opaque"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewFileStore(path); err == nil || !strings.Contains(err.Error(), "requires state encryption") {
-		t.Fatalf("encrypted snapshot without key error = %v", err)
 	}
 }

@@ -103,10 +103,7 @@ func TestRenderWeatherCardCreatesMediaPNGFromDedicatedLookup(t *testing.T) {
 	configureTestInfoCredentials(&cfg)
 	cfg.Workspaces.DefaultRoot = root
 	cfg.Workspaces.Allowlist = []string{root}
-	st, err := store.NewFileStore(filepath.Join(root, "gateway-state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	session := storetest.MustCreateSessionWithScope(t, st, "weather", app.DefaultOwnerID, root, "web", false)
 	runID := "run_weather"
 	testSaveRun(st, app.AgentRun{
@@ -151,12 +148,8 @@ func TestRenderWeatherCardCreatesMediaPNGFromDedicatedLookup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, mediaPath)); err != nil {
 		t.Fatalf("weather card was not written: %v", err)
 	}
-	reloaded, err := store.NewFileStore(filepath.Join(root, "gateway-state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if call, ok := testGetToolCall(reloaded, "tc_weather"); !ok || call.Tool != "weather.lookup" {
-		t.Fatalf("default file backend did not persist the weather lookup boundary: %#v ok=%t", call, ok)
+	if call, ok := testGetToolCall(st, "tc_weather"); !ok || call.Tool != "weather.lookup" {
+		t.Fatalf("repository did not persist the weather lookup boundary: %#v ok=%t", call, ok)
 	}
 }
 

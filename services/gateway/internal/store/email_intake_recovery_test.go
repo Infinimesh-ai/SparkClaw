@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -16,12 +15,6 @@ func intakeRecoveryRepo(t *testing.T, backend string) EmailRepository {
 	switch backend {
 	case "memory":
 		return NewMemoryStore()
-	case "file":
-		s, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
 	default:
 		s, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 		if err != nil {
@@ -38,7 +31,7 @@ func intakeBind(owner, key string, operation *EmailIntakeOperation, version int6
 	return EmailBindCommand{EmailCommand: EmailCommand{OwnerID: owner, CommandKey: key}, Provider: app.EmailProviderGmail, Address: "owner@example.test", Enabled: true, ExpectedVersion: version, IntakeOperation: operation}
 }
 func TestEmailIntakeRecoveryContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			repo := intakeRecoveryRepo(t, backend)
 			ctx := t.Context()
@@ -121,7 +114,7 @@ func TestEmailIntakeRecoveryContract(t *testing.T) {
 	}
 }
 func TestEmailIntakeConcurrentCommitAndRecovery(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			repo := intakeRecoveryRepo(t, backend)
 			for n := 0; n < 8; n++ {
@@ -166,76 +159,6 @@ func TestEmailIntakeConcurrentCommitAndRecovery(t *testing.T) {
 				if versions[app.EmailProviderGmail] != 1 {
 					t.Fatal("duplicate version advance", versions)
 				}
-			}
-		})
-	}
-}
-func TestEmailIntakeFileRecoveryDurability(t *testing.T) {
-	for _, stage := range []string{"write", "dir_sync"} {
-		t.Run(stage, func(t *testing.T) {
-			file := filepath.Join(t.TempDir(), "state.json")
-			repo, err := NewFileStore(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			operation := intakeOperation("a", 0)
-			repo.commitOps = &controlledFileCommitOps{failStage: stage, failRemaining: 1}
-			_, err = repo.ResolveEmailIntake(t.Context(), "owner", operation)
-			want := StoreErrorDurability
-			if stage == "dir_sync" {
-				want = StoreErrorUnknownOutcome
-			}
-			if StoreErrorCodeOf(err) != want {
-				t.Fatal(err)
-			}
-			repo, err = NewFileStore(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			resolved, err := repo.ResolveEmailIntake(t.Context(), "owner", operation)
-			if err != nil || resolved.Version != 1 || resolved.State != EmailIntakeNotApplied {
-				t.Fatal(resolved, err)
-			}
-			_, err = repo.BindEmailMailbox(t.Context(), intakeBind("owner", "late", nil, 0))
-			if StoreErrorCodeOf(err) != StoreErrorConflict {
-				t.Fatal("restarted fence lost", err)
-			}
-		})
-	}
-}
-
-func TestEmailIntakeBindProofSurvivesFileCommitUncertainty(t *testing.T) {
-	for _, stage := range []string{"write", "dir_sync"} {
-		t.Run(stage, func(t *testing.T) {
-			file := filepath.Join(t.TempDir(), "state.json")
-			repo, err := NewFileStore(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			operation := intakeOperation("a", 0)
-			repo.commitOps = &controlledFileCommitOps{failStage: stage, failRemaining: 1}
-			_, err = repo.BindEmailMailbox(t.Context(), intakeBind("owner", "original-bind", &operation, 0))
-			want := StoreErrorDurability
-			if stage == "dir_sync" {
-				want = StoreErrorUnknownOutcome
-			}
-			if StoreErrorCodeOf(err) != want {
-				t.Fatal(err)
-			}
-			repo, err = NewFileStore(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			resolved, err := repo.ResolveEmailIntake(t.Context(), "owner", operation)
-			if err != nil {
-				t.Fatal(err)
-			}
-			state := EmailIntakeNotApplied
-			if stage == "dir_sync" {
-				state = EmailIntakeCommitted
-			}
-			if resolved.State != state || resolved.Version != 1 {
-				t.Fatal(resolved)
 			}
 		})
 	}

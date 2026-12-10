@@ -9,18 +9,8 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func conversationSearchBackends(t *testing.T) map[string]conversationSyncBackend {
-	backends := conversationSyncBackends(t)
-	fs, err := NewFileStoreWithOptions(FileStoreOptions{Path: t.TempDir() + "/state.json"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	backends["file"] = fs
-	return backends
-}
-
 func TestSearchConversationsMatchesTitlesAndContentWithinScope(t *testing.T) {
-	for name, s := range conversationSearchBackends(t) {
+	for name, s := range conversationSyncBackends(t) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			owner := "owner-search-" + strings.ToLower(app.NewID("o"))

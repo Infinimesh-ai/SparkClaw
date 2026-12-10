@@ -171,30 +171,6 @@ func cloneMCPOperation(operation app.MCPOperation) app.MCPOperation {
 	return operation
 }
 
-func cloneMCPAccessTicketMap(values map[string]app.MCPAccessTicket) map[string]app.MCPAccessTicket {
-	out := make(map[string]app.MCPAccessTicket, len(values))
-	for key, value := range values {
-		out[key] = cloneMCPAccessTicket(value)
-	}
-	return out
-}
-
-func cloneMCPBindingMap(values map[string]app.MCPBinding) map[string]app.MCPBinding {
-	out := make(map[string]app.MCPBinding, len(values))
-	for key, value := range values {
-		out[key] = cloneMCPBinding(value)
-	}
-	return out
-}
-
-func cloneMCPOperationMap(values map[string]app.MCPOperation) map[string]app.MCPOperation {
-	out := make(map[string]app.MCPOperation, len(values))
-	for key, value := range values {
-		out[key] = cloneMCPOperation(value)
-	}
-	return out
-}
-
 func mcpRecordsEqual(left, right any) bool {
 	leftJSON, leftErr := json.Marshal(left)
 	rightJSON, rightErr := json.Marshal(right)

@@ -2,7 +2,6 @@ package store
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -11,23 +10,13 @@ import (
 )
 
 func TestDocumentReadScopeSurvivesRepositoryRoundTrip(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repository testBackend
 			var reopen func() testBackend
 			switch backend {
 			case "memory":
 				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				reopen = func() testBackend {
-					st, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return st
-				}
-				repository = reopen()
 			case "postgres":
 				dsn := os.Getenv("SPARKCLAW_TEST_POSTGRES_DSN")
 				if dsn == "" {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,32 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestExternalChatRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exerciseExternalChatRepositoryContract(t, repository, restart)
-		})
-	}
+func TestExternalChatRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exerciseExternalChatRepositoryContract(t, repository)
 }
 
 func TestPostgresExternalChatRepositoryConfiguredContract(t *testing.T) {
@@ -52,10 +28,10 @@ func TestPostgresExternalChatRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	exerciseExternalChatRepositoryContract(t, repository, nil)
+	exerciseExternalChatRepositoryContract(t, repository)
 }
 
-func exerciseExternalChatRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseExternalChatRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	if sessions, err := repository.ListExternalChatSessions(t.Context(), "", ""); err != nil || sessions == nil || len(sessions) != 0 {
 		t.Fatalf("initial sessions = %#v err=%v", sessions, err)
@@ -154,17 +130,6 @@ func exerciseExternalChatRepositoryContract(t *testing.T, repository testBackend
 		t.Fatalf("missing message found=%t err=%v", ok, err)
 	}
 
-	if restart != nil {
-		reloaded := restart()
-		persistedSession, ok, err := reloaded.GetExternalChatSession(t.Context(), session.ID)
-		if err != nil || !ok || persistedSession.CreatedAt != originalSessionCreatedAt || persistedSession.DisplayName != session.DisplayName {
-			t.Fatalf("restarted session = %#v found=%t err=%v", persistedSession, ok, err)
-		}
-		persistedMessage, ok, err := reloaded.GetExternalChatMessage(t.Context(), message.ID)
-		if err != nil || !ok || persistedMessage.CreatedAt != originalMessageCreatedAt || persistedMessage.Status != "processed" {
-			t.Fatalf("restarted message = %#v found=%t err=%v", persistedMessage, ok, err)
-		}
-	}
 }
 
 func assertCanceledExternalChatOperations(t *testing.T, repository ExternalChatRepository) {

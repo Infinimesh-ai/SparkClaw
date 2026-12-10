@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -347,13 +346,9 @@ func TestBindingLifecycleRecoveryFailureBlocksWorkersAndRetainsState(t *testing.
 	}
 }
 
-func TestBindingLifecycleFileRestartRetainsCleanupProofAndTerminalIDs(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "connector-recovery.json")
+func TestBindingLifecycleRestartRetainsCleanupProofAndTerminalIDs(t *testing.T) {
 	key := strings.Repeat("r", 32)
-	st, err := store.NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	vault := credential.New(st, credential.Options{Key: key})
 
 	pending := storetest.MustCreateNotificationBinding(t, st, app.NotificationBinding{
@@ -395,12 +390,8 @@ func TestBindingLifecycleFileRestartRetainsCleanupProofAndTerminalIDs(t *testing
 	legacyRevoking.Status = app.NotificationBindingRevoking
 	legacyRevoking = storetest.MustUpdateNotificationBinding(t, st, legacyActive, legacyRevoking)
 
-	reloaded, err := store.NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reloadedVault := credential.New(reloaded, credential.Options{Key: key})
-	registry := NewRegistry(lifecycleTestConfig(), reloaded).WithCredentialLifecycle(reloadedVault)
+	reloadedVault := credential.New(st, credential.Options{Key: key})
+	registry := NewRegistry(lifecycleTestConfig(), st).WithCredentialLifecycle(reloadedVault)
 	registerLifecycleTestConnector(t, registry, &lifecycleTestAdapter{}, nil, "alpha-token")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -408,25 +399,25 @@ func TestBindingLifecycleFileRestartRetainsCleanupProofAndTerminalIDs(t *testing
 		t.Fatal(err)
 	}
 
-	failed, found := storetest.MustGetNotificationBinding(t, reloaded, pending.ID)
+	failed, found := storetest.MustGetNotificationBinding(t, st, pending.ID)
 	if !found || failed.Status != app.NotificationBindingFailed {
 		t.Fatalf("pending recovery=%#v found=%v", failed, found)
 	}
-	revoked, found := storetest.MustGetNotificationBinding(t, reloaded, revoking.ID)
+	revoked, found := storetest.MustGetNotificationBinding(t, st, revoking.ID)
 	if !found || revoked.Status != app.NotificationBindingRevoked || revoked.RevokedAt == nil {
 		t.Fatalf("revoking recovery=%#v found=%v", revoked, found)
 	}
-	legacyRevoked, found := storetest.MustGetNotificationBinding(t, reloaded, legacyRevoking.ID)
+	legacyRevoked, found := storetest.MustGetNotificationBinding(t, st, legacyRevoking.ID)
 	if !found || legacyRevoked.Status != app.NotificationBindingRevoked || legacyRevoked.RevokedAt == nil {
 		t.Fatalf("legacy revoking recovery=%#v found=%v", legacyRevoked, found)
 	}
 	for _, ref := range []string{pendingRef, revokingRef, legacyRef} {
-		if secret, found, err := reloaded.GetCredentialSecret(t.Context(), ref); err != nil || found || secret.Ref != "" {
+		if secret, found, err := st.GetCredentialSecret(t.Context(), ref); err != nil || found || secret.Ref != "" {
 			t.Fatalf("credential %q survived recovery: %#v found=%v err=%v", ref, secret, found, err)
 		}
 	}
 	for _, terminal := range []app.NotificationBinding{failed, revoked, legacyRevoked} {
-		candidate, err := reloaded.CreateNotificationBinding(t.Context(), app.NotificationBinding{
+		candidate, err := st.CreateNotificationBinding(t.Context(), app.NotificationBinding{
 			ID: terminal.ID, OwnerID: terminal.OwnerID, ActorID: terminal.ActorID,
 			Channel: terminal.Channel, Provider: terminal.Provider, Status: app.NotificationBindingStarting,
 		})

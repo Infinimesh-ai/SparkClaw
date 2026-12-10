@@ -1,8 +1,9 @@
 package agent
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"testing"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestApprovalObservesLivePolicyRevocation(t *testing.T) {

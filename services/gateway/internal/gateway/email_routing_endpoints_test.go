@@ -3,14 +3,15 @@ package gateway
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 func TestEmailRoutingHTTPRejectsMalformedAndForeignRequests(t *testing.T) {

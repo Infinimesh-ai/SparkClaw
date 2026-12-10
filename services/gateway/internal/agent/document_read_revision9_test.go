@@ -137,13 +137,9 @@ func TestDocumentReadR9OutlineCursorCannotCrossContainers(t *testing.T) {
 	}
 }
 
-func TestDocumentReadR9FileStoreRuntimeExpandsThenReadsSubtree(t *testing.T) {
+func TestDocumentReadR9StoreRuntimeExpandsThenReadsSubtree(t *testing.T) {
 	root := t.TempDir()
-	statePath := filepath.Join(root, "state.json")
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	cfg := agentTestConfig()
 	cfg.Workspaces.DefaultRoot, cfg.Workspaces.Allowlist = root, []string{root}
 	cfg.Storage.TraceDir, cfg.Storage.ArtifactDir = filepath.Join(root, "traces"), filepath.Join(root, "artifacts")
@@ -263,13 +259,9 @@ func TestDocumentReadR9FileStoreRuntimeExpandsThenReadsSubtree(t *testing.T) {
 	if strings.Join(names, ",") != "document.outline,document.outline,document.read_range" || steps.Load() != 2 {
 		t.Fatalf("runtime skipped layered discovery: calls=%v steps=%d", names, steps.Load())
 	}
-	reopened, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved, found, err := reopened.GetRun(t.Context(), run.ID)
+	saved, found, err := st.GetRun(t.Context(), run.ID)
 	if err != nil || !found {
-		t.Fatalf("run did not survive file reopen: %v", err)
+		t.Fatalf("run was not persisted: %v", err)
 	}
 	var expanded []string
 	var budgets []docindex.StructureBudget

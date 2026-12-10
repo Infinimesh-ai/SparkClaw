@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,49 +50,27 @@ func TestRetentionSweepPrunesExpiredMemoriesAndNotifications(t *testing.T) {
 	cfg.PassiveNotifications.RetentionDays = 7
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	session := app.Session{ID: "s_retention_sweep", OwnerID: app.DefaultOwnerID, Title: "Retention sweep", Source: "webchat", CreatedAt: now, UpdatedAt: now}
-	run := app.AgentRun{ID: "run_retention_sweep", SessionID: session.ID, State: "completed", ModelLane: "fast", Risk: app.RiskRead, StartedAt: now}
-	oldMemory := app.Memory{
-		ID: "mem_old_sweep", Kind: "profile", Content: "SparkClaw old sweep memory",
-		SourceID: run.ID, CreatedAt: now.AddDate(0, 0, -30),
-	}
-	freshMemory := app.Memory{
-		ID: "mem_fresh_sweep", Kind: "profile", Content: "SparkClaw fresh sweep memory",
-		SourceID: run.ID, CreatedAt: now,
-	}
+	st := store.NewMemoryStore()
+	repository := &memoryPruneRecorder{MemoryStore: st}
+	freshMemory := mustSeedAcceptedMemory(t, st, "run_retention_sweep", "SparkClaw fresh sweep memory")
 	oldNotification := testPassiveNotificationForRetention("sweep-old", now.AddDate(0, 0, -30))
 	freshNotification := testPassiveNotificationForRetention("sweep-fresh", now)
-	snapshot := store.Snapshot{
-		Sessions: map[string]app.Session{session.ID: session},
-		Runs:     map[string]app.AgentRun{run.ID: run},
-		Memories: map[string]app.Memory{oldMemory.ID: oldMemory, freshMemory.ID: freshMemory},
-		PassiveNotifications: map[string]app.PassiveNotification{
-			oldNotification.ID:   oldNotification,
-			freshNotification.ID: freshNotification,
-		},
-	}
-	raw, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	statePath := filepath.Join(root, "state.json")
-	if err := os.WriteFile(statePath, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
+	for _, notification := range []app.PassiveNotification{oldNotification, freshNotification} {
+		if _, inserted, err := st.CreatePassiveNotification(t.Context(), notification); err != nil || !inserted {
+			t.Fatalf("seed notification = %v, %v", inserted, err)
+		}
 	}
 
 	tools := toolhub.New(cfg, st)
 	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	server := New(cfg, st, tools, runtime)
+	server := New(cfg, repository, tools, runtime)
 
 	server.runRetentionSweep(t.Context())
 
+	repository.assertRetentionCutoff(t, now, cfg.Memory.RetentionDays)
 	memories := mustSearchMemories(t, st, "sweep")
 	if len(memories) != 1 || memories[0].ID != freshMemory.ID {
-		t.Fatalf("sweep did not prune old memory: %#v", memories)
+		t.Fatalf("sweep pruned a fresh memory: %#v", memories)
 	}
 	notifications := mustListRetentionNotifications(t, st)
 	if len(notifications) != 1 || notifications[0].ID != freshNotification.ID {

@@ -1,9 +1,10 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestEmailHistoryFailurePersistsPerThreadAndClearsOnRecovery(t *testing.T) {
@@ -22,11 +23,6 @@ func TestEmailHistoryFailurePersistsPerThreadAndClearsOnRecovery(t *testing.T) {
 		job := f.claim(app.EmailJobThreadSync)
 		_, err = repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: f.lease(job), ErrorCode: "email_pinned_message_unavailable"})
 		f.must(err)
-		if file, ok := repo.(*FileStore); ok {
-			reopened, err := NewFileStore(file.path)
-			f.must(err)
-			repo, f.repo = reopened, reopened
-		}
 		// Ordinary discovery succeeds later and clears the mailbox error only.
 		_, err = repo.AdmitEmailDiscovery(t.Context(), EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Coverage: "partial", ObservedAt: time.Now()})
 		f.must(err)

@@ -12,7 +12,6 @@ import (
 
 var (
 	_ ConversationSyncRepository = (*MemoryStore)(nil)
-	_ ConversationSyncRepository = (*FileStore)(nil)
 	_ ConversationSyncRepository = (*PostgresStore)(nil)
 )
 
@@ -31,61 +30,6 @@ func sessionPreview(content string) string {
 func (s *MemoryStore) bumpSessionRevisionLocked(session *app.Session) {
 	s.sessionRevision++
 	session.Revision = s.sessionRevision
-}
-
-// backfillConversationSyncLocked assigns sequence numbers and revisions to
-// state written before conversation sync existed.
-func (s *MemoryStore) backfillConversationSyncLocked() {
-	if s.sessionTombstones == nil {
-		s.sessionTombstones = map[string]app.SessionChange{}
-	}
-	ids := make([]string, 0, len(s.sessions))
-	for id := range s.sessions {
-		ids = append(ids, id)
-	}
-	slices.SortFunc(ids, func(a, b string) int {
-		if c := s.sessions[a].UpdatedAt.Compare(s.sessions[b].UpdatedAt); c != 0 {
-			return c
-		}
-		return strings.Compare(a, b)
-	})
-	for _, id := range ids {
-		session := s.sessions[id]
-		messages := s.messages[id]
-		changed := false
-		var max int64
-		for _, m := range messages {
-			if m.Seq > max {
-				max = m.Seq
-			}
-		}
-		for i := range messages {
-			if messages[i].Seq == 0 {
-				max++
-				messages[i].Seq = max
-				changed = true
-			}
-		}
-		if session.LastSeq < max {
-			session.LastSeq = max
-			changed = true
-		}
-		if session.Preview == "" && len(messages) > 0 {
-			latest := messages[0]
-			for _, m := range messages {
-				if m.Seq > latest.Seq {
-					latest = m
-				}
-			}
-			session.Preview = sessionPreview(latest.Content)
-			changed = true
-		}
-		if session.Revision == 0 || changed {
-			s.bumpSessionRevisionLocked(&session)
-		}
-		s.sessions[id] = session
-		s.messages[id] = messages
-	}
 }
 
 func (s *MemoryStore) SessionChanges(ctx context.Context, ownerID, deviceID string, cursor int64, limit int) ([]app.SessionChange, error) {
@@ -219,61 +163,3 @@ func (s *MemoryStore) FindMessageByClientID(ctx context.Context, sessionID, clie
 }
 
 // FileStore delegates reads to the in-memory state and persists writes.
-
-func (s *FileStore) SessionChanges(ctx context.Context, ownerID, deviceID string, cursor int64, limit int) ([]app.SessionChange, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncChanges, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.SessionChanges(ctx, ownerID, deviceID, cursor, limit)
-}
-
-func (s *FileStore) CreateDeviceSession(ctx context.Context, title, ownerID, workspaceRoot, deviceID string) (app.Session, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncCreate, fileAdmissionCapacity)
-	if err != nil {
-		return app.Session{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationConversationSyncCreate, func(ctx context.Context) (app.Session, error) {
-		return s.inner.CreateDeviceSession(ctx, title, ownerID, workspaceRoot, deviceID)
-	})
-}
-
-func (s *FileStore) SessionHeader(ctx context.Context, id string) (app.Session, bool, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncHeader, 1)
-	if err != nil {
-		return app.Session{}, false, err
-	}
-	defer release()
-	return s.inner.SessionHeader(ctx, id)
-}
-
-func (s *FileStore) ListMessagePage(ctx context.Context, sessionID string, beforeSeq, afterSeq int64, limit int) ([]app.Message, bool, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncPage, 1)
-	if err != nil {
-		return nil, false, err
-	}
-	defer release()
-	return s.inner.ListMessagePage(ctx, sessionID, beforeSeq, afterSeq, limit)
-}
-
-func (s *FileStore) SetSessionArchived(ctx context.Context, id string, archived bool) (app.Session, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncArchive, fileAdmissionCapacity)
-	if err != nil {
-		return app.Session{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationConversationSyncArchive, func(ctx context.Context) (app.Session, error) {
-		return s.inner.SetSessionArchived(ctx, id, archived)
-	})
-}
-
-func (s *FileStore) FindMessageByClientID(ctx context.Context, sessionID, clientMessageID string) (app.Message, bool, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationConversationSyncFindClient, 1)
-	if err != nil {
-		return app.Message{}, false, err
-	}
-	defer release()
-	return s.inner.FindMessageByClientID(ctx, sessionID, clientMessageID)
-}

@@ -229,9 +229,9 @@ func Default() Config {
 			S3Region:          "us-east-1",
 		},
 		State: StateConfig{
-			Backend:                   "file",
+			Backend:                   "postgres",
 			Path:                      "./data/memory/gateway-state.json",
-			DSN:                       "",
+			DSN:                       "postgres://sparkclaw:sparkclaw@localhost:5432/sparkclaw?sslmode=disable",
 			StartupTimeoutSeconds:     180,
 			ReadTimeoutSeconds:        10,
 			WriteTimeoutSeconds:       30,

@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,13 +14,6 @@ func TestEmailProviderSettingsContract(t *testing.T) {
 		new  func(*testing.T) ConnectorRepository
 	}{
 		{name: "memory", new: func(*testing.T) ConnectorRepository { return NewMemoryStore() }},
-		{name: "file", new: func(t *testing.T) ConnectorRepository {
-			st, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return st
-		}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)

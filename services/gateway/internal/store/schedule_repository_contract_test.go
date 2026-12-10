@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,33 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestScheduleRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exerciseScheduleRepositoryContract(t, repository, restart)
-			exerciseWorkbenchScheduleContract(t, repository, restart)
-		})
-	}
+func TestScheduleRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exerciseScheduleRepositoryContract(t, repository)
+	exerciseWorkbenchScheduleContract(t, repository)
 }
 
 func TestPostgresScheduleRepositoryConfiguredContract(t *testing.T) {
@@ -55,11 +30,11 @@ func TestPostgresScheduleRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	exerciseScheduleRepositoryContract(t, repository, nil)
-	exerciseWorkbenchScheduleContract(t, repository, nil)
+	exerciseScheduleRepositoryContract(t, repository)
+	exerciseWorkbenchScheduleContract(t, repository)
 }
 
-func exerciseScheduleRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseScheduleRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	base := time.Date(2026, 8, 21, 14, 30, 0, 123456789, time.FixedZone("contract", 8*60*60))
 	firstInput := scheduleContractReminder("schedule-a", "pending", base.Add(time.Hour), base)
@@ -179,17 +154,6 @@ func exerciseScheduleRepositoryContract(t *testing.T, repository testBackend, re
 	}
 
 	assertCanceledScheduleOperations(t, repository, replaced)
-	if restart != nil {
-		reloaded := restart()
-		persisted, ok := mustGetReminder(t, reloaded, due.ID)
-		if !ok || persisted.Status != "sent" || persisted.SentAt == nil || !persisted.SentAt.Equal(delivery.SentAt) {
-			t.Fatalf("restarted reminder = %#v found=%t", persisted, ok)
-		}
-		persistedDeliveries := mustListReminderDeliveries(t, reloaded, due.ID)
-		if len(persistedDeliveries) != 1 || persistedDeliveries[0].CreatedAt != delivery.CreatedAt || persistedDeliveries[0].SentAt != delivery.SentAt {
-			t.Fatalf("restarted deliveries = %#v", persistedDeliveries)
-		}
-	}
 }
 
 func scheduleContractReminder(id, status string, due, created time.Time) app.Reminder {
@@ -234,52 +198,6 @@ func assertCanceledScheduleOperations(t *testing.T, repository ScheduleRepositor
 		t.Run("canceled "+check.name, func(t *testing.T) {
 			if err := check.call(); StoreErrorCodeOf(err) != StoreErrorCanceled {
 				t.Fatalf("error = %v code=%q", err, StoreErrorCodeOf(err))
-			}
-		})
-	}
-}
-
-func TestFileScheduleRepositoryDefiniteFailuresRestoreAggregate(t *testing.T) {
-	tests := []struct {
-		name  string
-		setup func(*testing.T, *FileStore) func() error
-	}{
-		{name: "save", setup: func(t *testing.T, repository *FileStore) func() error {
-			return func() error {
-				_, err := repository.SaveReminder(t.Context(), scheduleContractReminder("file-save", "pending", time.Now().Add(time.Hour), time.Now()))
-				return err
-			}
-		}},
-		{name: "update", setup: func(t *testing.T, repository *FileStore) func() error {
-			stored := mustSaveReminder(t, repository, scheduleContractReminder("file-update", "pending", time.Now().Add(time.Hour), time.Now()))
-			stored.Text = "updated"
-			return func() error {
-				_, err := repository.UpdatePendingReminder(t.Context(), stored, stored.UpdatedAt)
-				return err
-			}
-		}},
-		{name: "delivery", setup: func(t *testing.T, repository *FileStore) func() error {
-			stored := mustSaveReminder(t, repository, scheduleContractReminder("file-delivery", "sending", time.Now().Add(-time.Hour), time.Now()))
-			return func() error {
-				_, err := repository.SaveReminderDelivery(t.Context(), app.ReminderDelivery{ID: "file-delivery-result", ReminderID: stored.ID, Status: "sent"})
-				return err
-			}
-		}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			command := test.setup(t, repository)
-			before := repository.captureFileRollback()
-			repository.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-			if err := command(); StoreErrorCodeOf(err) != StoreErrorDurability || !errorsIsFileCommitInjected(err) {
-				t.Fatalf("error=%v code=%q", err, StoreErrorCodeOf(err))
-			}
-			if after := repository.captureFileRollback(); !reflect.DeepEqual(after, before) {
-				t.Fatal("failed schedule command retained record, delivery, audit, or event state")
 			}
 		})
 	}

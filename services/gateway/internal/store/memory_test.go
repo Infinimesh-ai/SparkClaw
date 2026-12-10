@@ -402,40 +402,40 @@ func TestMemoryStoreBrowserLoginBlockReadsDoNotMutateStoredState(t *testing.T) {
 func TestMemoryStoreFindActiveBrowserLoginBlockPicksNewestStoredUpdate(t *testing.T) {
 	base := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
 	st := NewMemoryStore()
-	st.loadSnapshot(Snapshot{
-		BrowserLoginBlocks: map[string]app.BrowserLoginBlock{
-			"blogin-old": {
-				ID: "blogin-old", SessionID: "s1", RunID: "r1", Version: 2,
-				SchemaVersion: app.BrowserHandoffSchemaVersion,
-				Status:        app.BrowserHandoffStatusWaitingOwner,
-				CreatedAt:     base, UpdatedAt: base.Add(time.Minute),
-			},
-			"blogin-new": {
-				ID: "blogin-new", SessionID: "s1", RunID: "r2", Version: 4,
-				SchemaVersion: app.BrowserHandoffSchemaVersion,
-				Status:        app.BrowserHandoffStatusValidatingVisible,
-				CreatedAt:     base, UpdatedAt: base.Add(2 * time.Minute),
-			},
-			"blogin-resolved": {
-				ID: "blogin-resolved", SessionID: "s1", RunID: "r3", Version: 9,
-				SchemaVersion: app.BrowserHandoffSchemaVersion,
-				Status:        app.BrowserHandoffStatusResolved,
-				CreatedAt:     base, UpdatedAt: base.Add(3 * time.Minute),
-			},
-			"blogin-tie-a": {
-				ID: "blogin-tie-a", SessionID: "s2", RunID: "r4", Version: 1,
-				SchemaVersion: app.BrowserHandoffSchemaVersion,
-				Status:        app.BrowserHandoffStatusWaitingOwner,
-				CreatedAt:     base, UpdatedAt: base,
-			},
-			"blogin-tie-b": {
-				ID: "blogin-tie-b", SessionID: "s2", RunID: "r5", Version: 1,
-				SchemaVersion: app.BrowserHandoffSchemaVersion,
-				Status:        app.BrowserHandoffStatusWaitingOwner,
-				CreatedAt:     base, UpdatedAt: base,
-			},
+	st.mu.Lock()
+	st.browserLoginBlocks = map[string]app.BrowserLoginBlock{
+		"blogin-old": {
+			ID: "blogin-old", SessionID: "s1", RunID: "r1", Version: 2,
+			SchemaVersion: app.BrowserHandoffSchemaVersion,
+			Status:        app.BrowserHandoffStatusWaitingOwner,
+			CreatedAt:     base, UpdatedAt: base.Add(time.Minute),
 		},
-	})
+		"blogin-new": {
+			ID: "blogin-new", SessionID: "s1", RunID: "r2", Version: 4,
+			SchemaVersion: app.BrowserHandoffSchemaVersion,
+			Status:        app.BrowserHandoffStatusValidatingVisible,
+			CreatedAt:     base, UpdatedAt: base.Add(2 * time.Minute),
+		},
+		"blogin-resolved": {
+			ID: "blogin-resolved", SessionID: "s1", RunID: "r3", Version: 9,
+			SchemaVersion: app.BrowserHandoffSchemaVersion,
+			Status:        app.BrowserHandoffStatusResolved,
+			CreatedAt:     base, UpdatedAt: base.Add(3 * time.Minute),
+		},
+		"blogin-tie-a": {
+			ID: "blogin-tie-a", SessionID: "s2", RunID: "r4", Version: 1,
+			SchemaVersion: app.BrowserHandoffSchemaVersion,
+			Status:        app.BrowserHandoffStatusWaitingOwner,
+			CreatedAt:     base, UpdatedAt: base,
+		},
+		"blogin-tie-b": {
+			ID: "blogin-tie-b", SessionID: "s2", RunID: "r5", Version: 1,
+			SchemaVersion: app.BrowserHandoffSchemaVersion,
+			Status:        app.BrowserHandoffStatusWaitingOwner,
+			CreatedAt:     base, UpdatedAt: base,
+		},
+	}
+	st.mu.Unlock()
 	for i := 0; i < 5; i++ {
 		active, ok := mustFindActiveBrowserLoginBlock(t, st, "s1")
 		if !ok || active.ID != "blogin-new" || active.Version != 4 ||

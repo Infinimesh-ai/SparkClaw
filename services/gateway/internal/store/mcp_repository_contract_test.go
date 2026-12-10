@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -130,13 +129,8 @@ type mcpContractBackend struct {
 
 func newMCPContractBackends(t *testing.T) []mcpContractBackend {
 	t.Helper()
-	fileRepository, err := NewFileStore(filepath.Join(t.TempDir(), "mcp-contract.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	return []mcpContractBackend{
 		{name: "memory", repository: NewMemoryStore()},
-		{name: "file", repository: fileRepository},
 	}
 }
 

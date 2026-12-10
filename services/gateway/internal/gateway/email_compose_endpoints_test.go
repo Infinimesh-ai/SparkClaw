@@ -3,10 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +11,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 type replyPolishAnalyzer struct {

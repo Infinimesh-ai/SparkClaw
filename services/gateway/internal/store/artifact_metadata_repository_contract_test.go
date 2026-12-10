@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,35 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestArtifactMetadataRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exerciseArtifactMetadataRepositoryContract(t, repository, restart)
-		})
-	}
+func TestArtifactMetadataRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exerciseArtifactMetadataRepositoryContract(t, repository)
 }
 
-func exerciseArtifactMetadataRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseArtifactMetadataRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	at := time.Date(2026, 8, 21, 10, 0, 0, 123456789, time.FixedZone("contract", 8*60*60))
 	first := mustSaveArtifactObject(t, repository, app.ArtifactObject{
@@ -100,12 +76,6 @@ func exerciseArtifactMetadataRepositoryContract(t *testing.T, repository testBac
 		t.Fatalf("artifact event scope = %#v", events[len(events)-1])
 	}
 
-	if restart != nil {
-		repository = restart()
-		if object, found := mustFindArtifactObjectByURI(t, repository, "artifact://moved", "session-artifact", "run-b"); !found || object.ID != moved.ID {
-			t.Fatalf("artifact restart = %#v found=%t", object, found)
-		}
-	}
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := repository.SaveArtifactObject(canceled, app.ArtifactObject{ID: "artifact-cancel"}); StoreErrorCodeOf(err) != StoreErrorCanceled {
@@ -239,5 +209,5 @@ func TestPostgresArtifactMetadataRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	exerciseArtifactMetadataRepositoryContract(t, repository, nil)
+	exerciseArtifactMetadataRepositoryContract(t, repository)
 }

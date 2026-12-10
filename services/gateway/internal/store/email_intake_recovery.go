@@ -96,25 +96,10 @@ func (s *MemoryStore) GetEmailProviderVersions(ctx context.Context, owner string
 func (s *PostgresStore) GetEmailProviderVersions(ctx context.Context, owner string) (map[string]int64, error) {
 	return emailPostgresRun(s, ctx, OperationGetEmailProviderVersions, owner, "", nil, false, emailProviderVersions)
 }
-func (s *FileStore) GetEmailProviderVersions(ctx context.Context, owner string) (map[string]int64, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGetEmailProviderVersions, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.GetEmailProviderVersions(ctx, owner)
-}
+
 func (s *MemoryStore) ResolveEmailIntake(ctx context.Context, owner string, o EmailIntakeOperation) (EmailIntakeResolution, error) {
 	return emailMemoryRun(s, ctx, OperationResolveEmailIntake, owner, "", nil, true, func(e *emailEngine) (EmailIntakeResolution, error) { return emailResolveIntake(e, o) })
 }
 func (s *PostgresStore) ResolveEmailIntake(ctx context.Context, owner string, o EmailIntakeOperation) (EmailIntakeResolution, error) {
 	return emailPostgresRun(s, ctx, OperationResolveEmailIntake, owner, "", nil, true, func(e *emailEngine) (EmailIntakeResolution, error) { return emailResolveIntake(e, o) })
-}
-func (s *FileStore) ResolveEmailIntake(ctx context.Context, owner string, o EmailIntakeOperation) (EmailIntakeResolution, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationResolveEmailIntake, fileAdmissionCapacity)
-	if err != nil {
-		return EmailIntakeResolution{}, err
-	}
-	defer release()
-	return emailFileRun(s, ctx, OperationResolveEmailIntake, owner, "", nil, true, func(e *emailEngine) (EmailIntakeResolution, error) { return emailResolveIntake(e, o) })
 }

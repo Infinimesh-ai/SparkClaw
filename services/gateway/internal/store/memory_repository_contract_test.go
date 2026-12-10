@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,35 +13,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestMemoryRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exerciseMemoryRepositoryContract(t, repository, restart)
-		})
-	}
+func TestMemoryRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exerciseMemoryRepositoryContract(t, repository)
 }
 
-func exerciseMemoryRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseMemoryRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	session := mustCreateSession(t, repository, "memory contract")
 	run := app.AgentRun{ID: "run-memory-contract", SessionID: session.ID, State: "completed", StartedAt: time.Now().UTC()}
@@ -160,18 +136,6 @@ func exerciseMemoryRepositoryContract(t *testing.T, repository testBackend, rest
 	for _, eventType := range []string{"memory_candidate.created", "memory_candidate.accepted", "memory.updated", "memory.deleted", "memory.pruned"} {
 		if !hasAuditType(audits, eventType) || !hasEventType(events, eventType) {
 			t.Fatalf("missing lifecycle %q audits=%#v events=%#v", eventType, audits, events)
-		}
-	}
-
-	if restart != nil {
-		repository = restart()
-		pending, err = repository.ListMemoryCandidates(t.Context(), "pending")
-		if err != nil || len(pending) != 1 || pending[0].ID != "candidate-a" {
-			t.Fatalf("candidate restart = %#v err=%v", pending, err)
-		}
-		memories, err := repository.SearchMemories(t.Context(), "")
-		if err != nil || len(memories) != 0 {
-			t.Fatalf("memory restart = %#v err=%v", memories, err)
 		}
 	}
 
@@ -465,5 +429,5 @@ func TestPostgresMemoryRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	exerciseMemoryRepositoryContract(t, repository, nil)
+	exerciseMemoryRepositoryContract(t, repository)
 }

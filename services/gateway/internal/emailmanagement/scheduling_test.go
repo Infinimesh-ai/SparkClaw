@@ -2,7 +2,6 @@ package emailmanagement
 
 import (
 	"context"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,11 +55,8 @@ func (b *idleDiscoveryBrowser) DiscoverForOwner(ctx context.Context, owner strin
 }
 
 func TestLongDiscoveryCompletionWaitsBeforeNextScanAndAcrossRestart(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "state.json")
-	repo, err := store.NewFileStore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo := store.NewMemoryStore()
+	var err error
 	s, fixture, _ := newFixtureService(t, repo)
 	s.opts.ScanInterval = time.Minute
 	browser := &idleDiscoveryBrowser{intakeFixture: fixture}
@@ -92,11 +88,6 @@ func TestLongDiscoveryCompletionWaitsBeforeNextScanAndAcrossRestart(t *testing.T
 	if err != nil || len(discover) != 1 || discover[0].State != app.EmailJobQueued || time.Until(discover[0].NextAttemptAt) < 55*time.Second {
 		t.Fatalf("missing durable idle interval: %+v %v", jobs, err)
 	}
-	reopened, err := store.NewFileStore(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.repository = reopened
 	if err = s.plan(t.Context()); err != nil {
 		t.Fatal(err)
 	}

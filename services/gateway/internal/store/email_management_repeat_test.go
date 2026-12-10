@@ -12,15 +12,10 @@ func restartEmailRepeatRepository(t *testing.T, repo EmailRepository) EmailRepos
 	t.Helper()
 	switch s := repo.(type) {
 	case *MemoryStore:
-		next := NewMemoryStore()
-		next.loadSnapshot(s.snapshot())
-		return next
-	case *FileStore:
-		next, err := NewFileStore(s.path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return next
+		// MemoryStore has no durable form; the same instance stands in for
+		// the restarted Gateway so the repeat check still runs against the
+		// repository state rather than in-flight caller state.
+		return s
 	case *PostgresStore:
 		next, err := NewPostgresStore(t.Context(), s.db.Config().ConnString())
 		if err != nil {

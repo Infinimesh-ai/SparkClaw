@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,18 +11,12 @@ import (
 
 func emailManagementBackends(t *testing.T, exercise func(*testing.T, EmailRepository)) {
 	t.Helper()
-	for _, name := range []string{"memory", "file", "postgres"} {
+	for _, name := range []string{"memory", "postgres"} {
 		t.Run(name, func(t *testing.T) {
 			var repo EmailRepository
 			switch name {
 			case "memory":
 				repo = NewMemoryStore()
-			case "file":
-				s, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
 			case "postgres":
 				s, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 				if err != nil {

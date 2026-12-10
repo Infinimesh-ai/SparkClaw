@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,10 +13,7 @@ import (
 
 func TestHostAndSubmittedConversationUseSameContextSelection(t *testing.T) {
 	ctx := t.Context()
-	host, err := store.NewFileStore(filepath.Join(t.TempDir(), "workbench.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	host := store.NewMemoryStore()
 	submitted := store.NewMemoryStore()
 	now := time.Now().UTC()
 	var selections [][]string

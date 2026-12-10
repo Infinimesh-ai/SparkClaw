@@ -271,7 +271,7 @@ func TestPostgresOwnerSaveIsAtomicAndClassifiesOutcomes(t *testing.T) {
 		{name: "audit safe transport", execErrors: []error{nil, nil, safePostgresRetryError{errors.New("not sent")}}, wantCode: StoreErrorUnavailable, wantRollback: 1},
 		{name: "event unsafe transport", execErrors: []error{nil, nil, nil, errors.New("submission uncertain")}, wantCode: StoreErrorUnknownOutcome, wantCandidate: true, wantTerminate: 1},
 		{name: "commit uncertain", commitErr: errors.New("commit uncertain"), wantCode: StoreErrorUnknownOutcome, wantCandidate: true, wantTerminate: 1},
-		{name: "safe rollback failure retains cleanup", execErrors: []error{nil, safePostgresRetryError{errors.New("not sent")}}, rollbackErr: errFileCleanupInjected, terminateErr: errFileCommitInjected, wantCode: StoreErrorUnavailable, wantRollback: 1, wantTerminate: 1},
+		{name: "safe rollback failure retains cleanup", execErrors: []error{nil, safePostgresRetryError{errors.New("not sent")}}, rollbackErr: errors.New("injected rollback failure"), terminateErr: errors.New("injected terminate failure"), wantCode: StoreErrorUnavailable, wantRollback: 1, wantTerminate: 1},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			transaction := &fakeOnboardingPostgresTx{

@@ -3,42 +3,14 @@ package store
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestAggregateReadsMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			want := runAggregateReadContract(t, repository)
-			if restart != nil {
-				assertAggregateReads(t, restart(), want)
-			}
-		})
-	}
+func TestAggregateReadsMemoryContract(t *testing.T) {
+	runAggregateReadContract(t, NewMemoryStore())
 }
 
 func TestAggregateReadsPostgresContract(t *testing.T) {

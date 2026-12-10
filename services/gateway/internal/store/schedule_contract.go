@@ -95,14 +95,6 @@ func cloneReminder(reminder app.Reminder) app.Reminder {
 	return reminder
 }
 
-func cloneReminderMap(values map[string]app.Reminder) map[string]app.Reminder {
-	out := make(map[string]app.Reminder, len(values))
-	for id, reminder := range values {
-		out[id] = cloneReminder(reminder)
-	}
-	return out
-}
-
 func sortReminders(reminders []app.Reminder) {
 	slices.SortFunc(reminders, func(a, b app.Reminder) int {
 		if order := a.DueTime.Compare(b.DueTime); order != 0 {

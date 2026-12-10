@@ -50,14 +50,10 @@ func TestVaultDeterministicSealReplayAndIsolation(t *testing.T) {
 	}
 }
 
-func TestVaultFileBackendPersistsOnlyCiphertext(t *testing.T) {
+func TestVaultKeyFilePersistsOnlyCiphertext(t *testing.T) {
 	dir := t.TempDir()
-	statePath := filepath.Join(dir, "gateway-state.json")
 	keyPath := filepath.Join(dir, "secrets", "credential.key")
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	vault := New(st, Options{KeyFile: keyPath, AutoCreate: true})
 	if err := vault.Ready(); err != nil {
 		t.Fatal(err)
@@ -67,12 +63,9 @@ func TestVaultFileBackendPersistsOnlyCiphertext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(raw, token) || !bytes.Contains(raw, []byte("AES-256-GCM")) {
-		t.Fatalf("file snapshot leaked plaintext or missed envelope: %s", raw)
+	stored, found, err := st.GetCredentialSecret(t.Context(), ref)
+	if err != nil || !found || strings.Contains(stored.Value, string(token)) || !strings.Contains(stored.Value, "AES-256-GCM") {
+		t.Fatalf("stored credential leaked plaintext or missed envelope: %#v found=%v err=%v", stored, found, err)
 	}
 	info, err := os.Stat(keyPath)
 	if err != nil {
@@ -81,11 +74,7 @@ func TestVaultFileBackendPersistsOnlyCiphertext(t *testing.T) {
 	if info.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("credential key permissions are too broad: %o", info.Mode().Perm())
 	}
-	reloaded, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := New(reloaded, Options{KeyFile: keyPath}).Open(t.Context(), ref)
+	reopened, err := New(st, Options{KeyFile: keyPath}).Open(t.Context(), ref)
 	if err != nil || !bytes.Equal(reopened, token) {
 		t.Fatalf("reopened=%q err=%v", reopened, err)
 	}

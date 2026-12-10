@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,35 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestBrowserStateRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exerciseBrowserStateRepositoryContract(t, repository, restart)
-		})
-	}
+func TestBrowserStateRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exerciseBrowserStateRepositoryContract(t, repository)
 }
 
-func exerciseBrowserStateRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseBrowserStateRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	expiresAt := time.Date(2099, 9, 21, 12, 0, 0, 123456789, time.FixedZone("contract", 8*60*60))
 	authB, err := repository.SaveBrowserAuthRecord(t.Context(), app.BrowserAuthRecord{
@@ -162,18 +138,6 @@ func exerciseBrowserStateRepositoryContract(t *testing.T, repository testBackend
 	events, err := repository.EventsAfter(t.Context(), "session-browser", "")
 	if err != nil || !hasEventType(events, "browser_login_block."+app.BrowserHandoffStatusValidatingVisible) {
 		t.Fatalf("browser lifecycle events = %#v err=%v", events, err)
-	}
-
-	if restart != nil {
-		repository = restart()
-		persisted, found, err := repository.GetBrowserLoginBlock(t.Context(), updated.ID)
-		if err != nil || !found || persisted.Version != updated.Version || persisted.ResumeArgs["state"] != "updated" {
-			t.Fatalf("browser restart = %#v found=%t err=%v", persisted, found, err)
-		}
-		persistedAuth, found, err := repository.GetBrowserAuthRecord(t.Context(), revoked.ID)
-		if err != nil || !found || persistedAuth.Status != app.BrowserAuthStatusRevoked {
-			t.Fatalf("browser auth restart = %#v found=%t err=%v", persistedAuth, found, err)
-		}
 	}
 
 	canceled, cancel := context.WithCancel(t.Context())
@@ -445,7 +409,7 @@ func TestPostgresBrowserStateRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	// Memory/File keep no referential constraints; Postgres enforces the
+	// Memory keeps no referential constraints; Postgres enforces the
 	// sessions/agent_runs foreign keys the contract blocks point at.
 	if _, err := repository.db.Exec(context.Background(), `
 INSERT INTO sessions (id, title) VALUES ('session-browser', 'browser contract');
@@ -455,5 +419,5 @@ INSERT INTO agent_runs (id, session_id, state, model_lane, risk_level) VALUES
 `); err != nil {
 		t.Fatal(err)
 	}
-	exerciseBrowserStateRepositoryContract(t, repository, nil)
+	exerciseBrowserStateRepositoryContract(t, repository)
 }

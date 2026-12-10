@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -64,39 +63,5 @@ func TestMemoryStoreListsAllConnectorSettingsInStableOwnerChannelOrder(t *testin
 		settings[1].OwnerID != "owner-a" || settings[1].Channel != "telegram" ||
 		settings[2].OwnerID != "owner-b" || settings[2].Channel != "weixin" {
 		t.Fatalf("all-owner connector setting order = %#v", settings)
-	}
-}
-
-func TestFileStorePersistsConnectorSettingVersion(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "connector-state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	created, err := st.UpdateConnectorSetting(t.Context(), app.ConnectorSetting{
-		OwnerID: app.DefaultOwnerID, Channel: "weixin", Enabled: true, ISCPEnabled: true, LANAccessEnabled: true, UpdatedBy: app.DefaultOwnerID,
-	}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, ok, err := reloaded.GetConnectorSetting(t.Context(), app.DefaultOwnerID, "weixin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || got.Version != created.Version || !got.Enabled || !got.ISCPEnabled || !got.LANAccessEnabled || got.UpdatedBy != app.DefaultOwnerID {
-		t.Fatalf("connector setting did not round trip: %#v ok=%v", got, ok)
-	}
-	if _, err := reloaded.UpdateConnectorSetting(t.Context(), app.ConnectorSetting{
-		OwnerID: app.DefaultOwnerID, Channel: "weixin", Enabled: false,
-	}, 0); !errors.Is(err, ErrConnectorSettingConflict) {
-		t.Fatalf("reloaded connector CAS error = %v", err)
-	}
-	all, err := reloaded.ListAllConnectorSettings(t.Context())
-	if err != nil || len(all) != 1 || all[0].OwnerID != app.DefaultOwnerID || all[0].Channel != "weixin" {
-		t.Fatalf("file all-owner connector settings = %#v, %v", all, err)
 	}
 }

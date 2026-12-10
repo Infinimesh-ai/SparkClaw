@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +49,7 @@ func TestMemoryRuntimePublishesTypedRepositoriesAndMetrics(t *testing.T) {
 }
 
 func TestSupervisorCountsNestedOperationOnceAndUsesTypedOutcome(t *testing.T) {
-	supervisor := newSupervisor(BackendFile, nil)
+	supervisor := newSupervisor(BackendPostgres, nil)
 	supervisor.recordProbe(nil)
 	timeouts := normalizeOperationTimeouts(OperationTimeouts{})
 	timeouts.supervisor = supervisor
@@ -67,7 +66,7 @@ func TestSupervisorCountsNestedOperationOnceAndUsesTypedOutcome(t *testing.T) {
 
 func TestSupervisorHealthTransitionsRequireProbeRecovery(t *testing.T) {
 	now := time.Date(2026, 8, 22, 1, 0, 0, 0, time.UTC)
-	supervisor := newSupervisor(BackendFile, func() time.Time { return now })
+	supervisor := newSupervisor(BackendPostgres, func() time.Time { return now })
 	supervisor.recordProbe(nil)
 	finish := func(operation StoreOperation, code StoreErrorCode) {
 		span, admitted := supervisor.begin(operation)
@@ -119,51 +118,6 @@ func TestMemorySupervisorTreatsIntentionalNonDurabilityAsHealthy(t *testing.T) {
 	span.finish(context.Background())
 	if status := supervisor.Status(); status.Ready || status.ReasonCode != string(StoreErrorCorrupt) {
 		t.Fatalf("memory corruption did not fail its invariant: %#v", status)
-	}
-}
-
-func TestFileRuntimeProbeDoesNotChangeSnapshot(t *testing.T) {
-	statePath := filepath.Join(t.TempDir(), "state", "sparkclaw.json")
-	runtime, err := NewRuntime(context.Background(), RuntimeOptions{
-		Backend: BackendFile,
-		File:    FileStoreOptions{Path: statePath},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
-	if _, err := os.Stat(statePath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("startup probe created state snapshot: %v", err)
-	}
-	if _, err := runtime.SessionRepository().CreateSession(context.Background(), "probe-isolation"); err != nil {
-		t.Fatal(err)
-	}
-	metrics := runtime.Metrics()
-	if len(metrics) != 1 || metrics[0].Operation != OperationSessionCreate || metrics[0].Count != 1 {
-		t.Fatalf("file delegation did not retain one outer operation span: %#v", metrics)
-	}
-	before, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := runtime.Probe(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	after, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(after) != string(before) {
-		t.Fatal("file probe changed the state snapshot")
-	}
-	entries, err := os.ReadDir(filepath.Dir(statePath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".sparkclaw-probe-") {
-			t.Fatalf("file probe left temporary path %q", entry.Name())
-		}
 	}
 }
 

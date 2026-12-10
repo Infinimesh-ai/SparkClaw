@@ -108,18 +108,10 @@ const firstLocalFile = "11111111-1111-4111-8111-111111111111"
 const secondLocalFile = "22222222-2222-4222-8222-222222222222"
 
 func TestComposeAttachmentsFrozenBytesReachSinkOnceAfterReplyLoss(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			root := t.TempDir()
-			state := filepath.Join(t.TempDir(), "state.json")
 			var repo Repository = store.NewMemoryStore()
-			if backend == "file" {
-				file, err := store.NewFileStore(state)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = file
-			}
 			box, err := repo.BindEmailMailbox(t.Context(), store.EmailBindCommand{EmailCommand: store.EmailCommand{OwnerID: "owner", CommandKey: "bind"}, Provider: "gmail", Address: "owner@example.test", Boundary: time.Now()})
 			if err != nil {
 				t.Fatal(err)
@@ -172,13 +164,6 @@ func TestComposeAttachmentsFrozenBytesReachSinkOnceAfterReplyLoss(t *testing.T) 
 			}
 			if _, err = os.Stat(filepath.Join(root, browser.staged)); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("staged file survived: %v", err)
-			}
-			if backend == "file" {
-				reopened, err := store.NewFileStore(state)
-				if err != nil {
-					t.Fatal(err)
-				}
-				service.repository = reopened
 			}
 			reads := objects.reads
 			replay, err := service.SendDraft(ctx, "owner", draft.ID, draft.Version, "confirmed-click")

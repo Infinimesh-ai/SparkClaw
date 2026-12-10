@@ -3,9 +3,10 @@ package store
 import (
 	"encoding/base64"
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func emailVerificationValidity(m app.EmailMail, at time.Time) string {

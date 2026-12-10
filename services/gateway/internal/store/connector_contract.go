@@ -337,14 +337,6 @@ func cloneNotificationBinding(binding app.NotificationBinding) app.NotificationB
 	return binding
 }
 
-func cloneNotificationBindingMap(values map[string]app.NotificationBinding) map[string]app.NotificationBinding {
-	out := make(map[string]app.NotificationBinding, len(values))
-	for id, binding := range values {
-		out[id] = cloneNotificationBinding(binding)
-	}
-	return out
-}
-
 func notificationBindingsEqual(left, right app.NotificationBinding) bool {
 	left = cloneNotificationBinding(left)
 	right = cloneNotificationBinding(right)

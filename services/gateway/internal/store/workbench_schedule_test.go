@@ -3,15 +3,13 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func exerciseWorkbenchScheduleContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exerciseWorkbenchScheduleContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	due := time.Date(2026, 10, 6, 10, 0, 0, 0, time.UTC)
 	input := scheduleContractReminder("workbench-occurrence", "pending", due, due.Add(-time.Hour))
@@ -31,12 +29,9 @@ func exerciseWorkbenchScheduleContract(t *testing.T, repository testBackend, res
 	if _, err := repository.AdvanceWorkbenchSchedule(t.Context(), original.ID, original.UpdatedAt, due.Add(time.Minute), record); !errors.Is(err, ErrReminderConflict) {
 		t.Fatalf("duplicate advance err=%v", err)
 	}
-	if restart != nil {
-		repository = restart()
-	}
 	persisted, ok := mustGetReminder(t, repository, original.ID)
 	if !ok || !persisted.DueTime.Equal(updated.DueTime) || !persisted.ScheduleSpec.WorkbenchOwned {
-		t.Fatalf("restart lost definition: %#v", persisted)
+		t.Fatalf("persisted definition: %#v", persisted)
 	}
 	if records := mustListReminderDeliveries(t, repository, original.ID); len(records) != 1 || records[0].Status != "missed" {
 		t.Fatalf("atomic ledger = %#v", records)
@@ -64,26 +59,6 @@ func exerciseWorkbenchScheduleContract(t *testing.T, repository testBackend, res
 	cancel()
 	if _, err := repository.AdvanceWorkbenchSchedule(ctx, result.ID, result.UpdatedAt, due.Add(3*time.Minute), record); StoreErrorCodeOf(err) != StoreErrorCanceled {
 		t.Fatalf("canceled advance = %v", err)
-	}
-}
-
-func TestFileWorkbenchOccurrenceRollbackRestoresDefinitionAndLedger(t *testing.T) {
-	st, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	due := time.Now().UTC()
-	input := scheduleContractReminder("file-occurrence", "pending", due, due.Add(-time.Hour))
-	input.ScheduleSpec.WorkbenchOwned = true
-	saved := mustSaveReminder(t, st, input)
-	before := st.captureFileRollback()
-	st.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-	_, err = st.AdvanceWorkbenchSchedule(t.Context(), saved.ID, saved.UpdatedAt, due.Add(time.Hour), app.ReminderDelivery{ID: "occurrence", ReminderID: saved.ID, Status: "submitted"})
-	if StoreErrorCodeOf(err) != StoreErrorDurability {
-		t.Fatalf("advance failure = %v", err)
-	}
-	if after := st.captureFileRollback(); !reflect.DeepEqual(before, after) {
-		t.Fatal("failed commit retained claim, occurrence ledger, audit, or event")
 	}
 }
 

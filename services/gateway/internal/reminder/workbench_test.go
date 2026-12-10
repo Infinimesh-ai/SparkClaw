@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -142,17 +141,9 @@ func saveWorkbenchSchedule(t *testing.T, st testScheduleRepository, id string, d
 }
 
 func TestWorkbenchSchedulerOfflineAndRestartPermanentlyMissOccurrences(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			var st testScheduleRepository = store.NewMemoryStore()
-			path := filepath.Join(t.TempDir(), "workbench.json")
-			if backend == "file" {
-				file, err := store.NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				st = file
-			}
 			due := time.Date(2026, 10, 6, 10, 0, 0, 0, time.UTC)
 			schedule := saveWorkbenchSchedule(t, st, "offline", due, "minutely")
 			now := due.Add(2*time.Minute + time.Second)
@@ -174,13 +165,6 @@ func TestWorkbenchSchedulerOfflineAndRestartPermanentlyMissOccurrences(t *testin
 				if record.Status != "missed" {
 					t.Fatalf("record = %#v", record)
 				}
-			}
-			if backend == "file" {
-				file, err := store.NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				st = file
 			}
 			// Restart must still leave every past occurrence skipped.
 			scheduler = NewMessageScheduler(st, messagecontrol.NewScheduleRegistry(st), publisher, 0)

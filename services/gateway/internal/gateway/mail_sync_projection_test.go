@@ -1,14 +1,15 @@
 package gateway
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mailsync"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mailsync"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 // This fixture deletes only synthetic typed mail. Client-cache deletion never

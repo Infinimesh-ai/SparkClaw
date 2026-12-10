@@ -2,7 +2,6 @@ package emailmanagement
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,16 +20,9 @@ func (b *blockedIntakeDiscovery) DiscoverForOwner(ctx context.Context, owner str
 	return b.Browser.DiscoverForOwner(ctx, owner, r)
 }
 func TestIntakeRecoveryFencesLiveDiscoveryAndEnablesWithoutMailbox(t *testing.T) {
-	for _, file := range []bool{false, true} {
-		t.Run(map[bool]string{false: "memory", true: "file"}[file], func(t *testing.T) {
+	for _, backend := range []string{"memory"} {
+		t.Run(backend, func(t *testing.T) {
 			var repo Repository = store.NewMemoryStore()
-			if file {
-				s, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
-			}
 			service, browser, _ := newFixtureService(t, repo)
 			gate := &blockedIntakeDiscovery{Browser: browser, started: make(chan struct{}), release: make(chan struct{})}
 			service.browser = gate

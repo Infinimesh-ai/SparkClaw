@@ -2,7 +2,6 @@ package emailautomation
 
 import (
 	"context"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -62,20 +61,13 @@ func (s *sentReadRunner) Read(ctx context.Context, p Provider, r ReadRequest) (R
 }
 
 func TestSentReadControllerPinsUniqueOwnerMailboxAndPreservesSource(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			root, request, result, _, _ := sentCaptureFixture(t)
 			var repo interface {
 				Repository
 				BindEmailMailbox(context.Context, store.EmailBindCommand) (app.EmailMailbox, error)
 			} = store.NewMemoryStore()
-			if backend == "file" {
-				f, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = f
-			}
 			checked := time.Now().UTC()
 			setting, err := repo.UpdateEmailProviderSetting(t.Context(), app.EmailProviderSetting{OwnerID: "owner", Provider: "gmail", Account: "default", Enabled: true, State: app.EmailStateReady, LastCheckedAt: &checked}, 0)
 			if err != nil {

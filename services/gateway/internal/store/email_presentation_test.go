@@ -2,26 +2,19 @@ package store
 
 import (
 	"fmt"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestEmailPresentationContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo EmailRepository
-			filePath := filepath.Join(t.TempDir(), "state.json")
 			switch backend {
 			case "memory":
 				repo = NewMemoryStore()
-			case "file":
-				s, err := NewFileStore(filePath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
 			case "postgres":
 				s, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 				if err != nil {
@@ -66,18 +59,6 @@ func TestEmailPresentationContract(t *testing.T) {
 			en := ensure(english, false)
 			if en.ID == zh.ID {
 				t.Fatal("language key collision")
-			}
-			if backend == "file" {
-				reopened, err := NewFileStore(filePath)
-				f.must(err)
-				repo = reopened
-				f.repo = reopened
-				presentations = reopened
-				got, err := presentations.ReadEmailPresentations(t.Context(), q)
-				f.must(err)
-				if got[0].State != "queued" {
-					t.Fatal("queued language job was not durable")
-				}
 			}
 			first := f.claim(app.EmailJobPresentation)
 			second := f.claim(app.EmailJobPresentation)

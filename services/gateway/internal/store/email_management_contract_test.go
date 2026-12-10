@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -126,19 +125,12 @@ func emailFixture(t *testing.T, repo EmailRepository) *emailContractFixture {
 	return f
 }
 func TestEmailManagementContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo EmailRepository
 			switch backend {
 			case "memory":
 				repo = NewMemoryStore()
-			case "file":
-				p := filepath.Join(t.TempDir(), "state.json")
-				s, err := NewFileStore(p)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
 			case "postgres":
 				dsn := newPostgresMigrationTestSchema(t)
 				s, err := NewPostgresStore(t.Context(), dsn)
@@ -261,26 +253,5 @@ func TestEmailManagementExpiredLeaseAndConcurrentClaim(t *testing.T) {
 	_, err = f.repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: f.lease(old)})
 	if StoreErrorCodeOf(err) != StoreErrorConflict {
 		t.Fatalf("stale worker finished new lease: %v", err)
-	}
-}
-func TestEmailManagementFileRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	s, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := emailFixture(t, s)
-	m := f.admit("restart", time.Now())
-	s, err = NewFileStore(path)
-	f.must(err)
-	loaded, ok, err := s.GetEmailMail(t.Context(), f.owner, m.ID)
-	f.must(err)
-	if !ok || loaded.ID != m.ID {
-		t.Fatal("admitted identity lost on restart")
-	}
-	j, ok, err := s.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}})
-	f.must(err)
-	if !ok || j.TargetID != m.ID {
-		t.Fatal("durable capture intent lost on restart")
 	}
 }

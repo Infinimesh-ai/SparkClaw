@@ -33,14 +33,6 @@ func cloneMemoryCandidate(candidate app.MemoryCandidate) app.MemoryCandidate {
 	return candidate
 }
 
-func cloneMemoryCandidateMap(values map[string]app.MemoryCandidate) map[string]app.MemoryCandidate {
-	out := make(map[string]app.MemoryCandidate, len(values))
-	for id, candidate := range values {
-		out[id] = cloneMemoryCandidate(candidate)
-	}
-	return out
-}
-
 func normalizeMemory(memory app.Memory) app.Memory {
 	memory.CreatedAt = postgresTime(memory.CreatedAt)
 	return memory

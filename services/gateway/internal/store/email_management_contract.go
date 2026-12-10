@@ -339,7 +339,6 @@ type EmailCommandReceipt struct {
 
 var (
 	_ EmailRepository = (*MemoryStore)(nil)
-	_ EmailRepository = (*FileStore)(nil)
 	_ EmailRepository = (*PostgresStore)(nil)
 )
 

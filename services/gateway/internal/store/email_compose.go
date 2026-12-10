@@ -2,9 +2,10 @@ package store
 
 import (
 	"context"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 // EmailDraft is owner-isolated. A frozen snapshot is never edited after Send.

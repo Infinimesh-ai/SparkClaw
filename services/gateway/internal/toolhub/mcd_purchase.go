@@ -3,10 +3,11 @@ package toolhub
 import (
 	"context"
 	"errors"
+	"reflect"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
-	"reflect"
 )
 
 func mcdPurchaseDefinitions() []app.ToolDefinition {

@@ -3,17 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 )
 
-func cloneMedicineBoxes(rows map[string]medicine.State) map[string]medicine.State {
-	out := map[string]medicine.State{}
-	for owner, state := range rows {
-		out[owner] = medicine.CloneState(state)
-	}
-	return out
-}
 func (s *MemoryStore) medicineStateLocked(owner string) medicine.State {
 	state, ok := s.medicineBoxes[owner]
 	if !ok {
@@ -116,40 +110,4 @@ func (s *MemoryStore) GetMedicineOperation(ctx context.Context, owner, id string
 	}
 	out, ok := medicineOperation(s.medicineStateLocked(owner), id)
 	return out, ok, nil
-}
-func (s *FileStore) ReadMedicineBox(ctx context.Context, owner string) (medicine.Box, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationMedicineRead, 1)
-	if err != nil {
-		return medicine.Box{}, err
-	}
-	defer release()
-	return s.inner.ReadMedicineBox(ctx, owner)
-}
-func (s *FileStore) GetMedicineOperation(ctx context.Context, owner, id string) (medicine.OperationResult, bool, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationMedicineOperationGet, 1)
-	if err != nil {
-		return medicine.OperationResult{}, false, err
-	}
-	defer release()
-	return s.inner.GetMedicineOperation(ctx, owner, id)
-}
-func (s *FileStore) ApplyMedicineBatch(ctx context.Context, owner string, batch medicine.Batch) (medicine.Receipt, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationMedicineApply, fileAdmissionCapacity)
-	if err != nil {
-		return medicine.Receipt{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationMedicineApply, func(ctx context.Context) (medicine.Receipt, error) {
-		return s.inner.ApplyMedicineBatch(ctx, owner, batch)
-	})
-}
-func (s *FileStore) ImportMedicines(ctx context.Context, owner string, req medicine.ImportRequest) (medicine.ImportResult, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationMedicineImport, fileAdmissionCapacity)
-	if err != nil {
-		return medicine.ImportResult{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationMedicineImport, func(ctx context.Context) (medicine.ImportResult, error) {
-		return s.inner.ImportMedicines(ctx, owner, req)
-	})
 }

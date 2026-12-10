@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,16 +11,7 @@ import (
 )
 
 func TestRunRepositoryContract(t *testing.T) {
-	t.Run("memory", func(t *testing.T) {
-		runRunRepositoryContract(t, NewMemoryStore(), "session-run-memory")
-	})
-	t.Run("file", func(t *testing.T) {
-		repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		runRunRepositoryContract(t, repository, "session-run-file")
-	})
+	runRunRepositoryContract(t, NewMemoryStore(), "session-run-memory")
 }
 
 func TestPostgresRunRepositoryContract(t *testing.T) {

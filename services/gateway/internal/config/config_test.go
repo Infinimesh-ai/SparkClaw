@@ -259,7 +259,7 @@ func TestLoadDefaultsOptionalFeaturesOff(t *testing.T) {
 	if cfg.Tools.Notifications.Channels["telegram"].Enabled {
 		t.Fatalf("Telegram should be disabled by default: %#v", cfg.Tools.Notifications.Channels["telegram"])
 	}
-	if cfg.State.Backend != "file" {
+	if cfg.State.Backend != "postgres" {
 		t.Fatalf("default state backend changed: %#v", cfg.State)
 	}
 	if len(cfg.MCPServers) != 0 {
@@ -786,8 +786,8 @@ func TestLoadOptionalFeatureCompatibilityMatrix(t *testing.T) {
 			if cfg.Tools.Web.Search.Enabled != (test.webSearch == "true") || cfg.Speech.Enabled != (test.speech == "true") || cfg.Tools.Notifications.Channels["telegram"].Enabled != (test.telegram == "true") {
 				t.Fatalf("feature matrix mismatch: web=%v speech=%v telegram=%v", cfg.Tools.Web.Search.Enabled, cfg.Speech.Enabled, cfg.Tools.Notifications.Channels["telegram"].Enabled)
 			}
-			if cfg.State.Backend != "file" {
-				t.Fatalf("feature matrix left the default file backend: %#v", cfg.State)
+			if cfg.State.Backend != "postgres" {
+				t.Fatalf("feature matrix left the default postgres backend: %#v", cfg.State)
 			}
 		})
 	}
@@ -1260,30 +1260,14 @@ func TestLoadRejectsLegacyModelCapacityEnvironment(t *testing.T) {
 	}
 }
 
-func TestLoadAppliesStateEncryptionEnvironment(t *testing.T) {
-	t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "true")
-	t.Setenv("SPARKCLAW_STATE_ENCRYPTION_KEY", "env-secret")
-
-	cfg, err := Load("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cfg.State.EncryptAtRest || cfg.State.EncryptionKey != "env-secret" {
-		t.Fatalf("state encryption env did not apply: %#v", cfg.State)
-	}
-	if cfg.State.EncryptionKeyFile != "" {
-		t.Fatalf("unexpected state encryption key file: %#v", cfg.State)
-	}
-}
-
 func TestLoadValidatesStateConfiguration(t *testing.T) {
-	t.Run("normalizes backend and default file path", func(t *testing.T) {
-		t.Setenv("SPARKCLAW_STATE_BACKEND", " FiLe ")
+	t.Run("normalizes backend and default state path", func(t *testing.T) {
+		t.Setenv("SPARKCLAW_STATE_BACKEND", " PoStGrEs ")
 		cfg, err := Load("")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.State.Backend != "file" || !filepath.IsAbs(cfg.State.Path) || cfg.State.StartupTimeoutSeconds != 180 ||
+		if cfg.State.Backend != "postgres" || !filepath.IsAbs(cfg.State.Path) || cfg.State.StartupTimeoutSeconds != 180 ||
 			cfg.State.ReadTimeoutSeconds != 10 || cfg.State.WriteTimeoutSeconds != 30 || cfg.State.TransactionTimeoutSeconds != 60 {
 			t.Fatalf("normalized state config = %#v", cfg.State)
 		}
@@ -1307,19 +1291,14 @@ func TestLoadValidatesStateConfiguration(t *testing.T) {
 		}
 	})
 
-	t.Run("file path required", func(t *testing.T) {
-		t.Setenv("SPARKCLAW_STATE_BACKEND", "file")
-		t.Setenv("SPARKCLAW_STATE_PATH", "   ")
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "state.path") {
-			t.Fatalf("missing file path error = %v", err)
-		}
-	})
-
 	t.Run("postgres DSN required", func(t *testing.T) {
-		t.Setenv("SPARKCLAW_STATE_BACKEND", "postgres")
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(`{"state":{"backend":"postgres","dsn":""}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		t.Setenv("SPARKCLAW_STATE_DSN", "")
 		t.Setenv("SPARKCLAW_POSTGRES_DSN", "")
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "state.dsn") {
+		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "state.dsn") {
 			t.Fatalf("missing postgres DSN error = %v", err)
 		}
 	})
@@ -1417,83 +1396,34 @@ func TestLoadValidatesStateOperationTimeoutOverrides(t *testing.T) {
 	}
 }
 
-func TestLoadValidatesStateEncryptionBooleanOverride(t *testing.T) {
-	for _, value := range []string{"0", "false", "no", "off", "FALSE"} {
-		t.Run(value, func(t *testing.T) {
-			t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", value)
-			cfg, err := Load("")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if cfg.State.EncryptAtRest {
-				t.Fatalf("%q parsed true", value)
+// State encryption was implemented only by the removed file backend; the
+// knobs are rejected rather than silently storing plaintext.
+func TestLoadRejectsStateEncryptionKnobs(t *testing.T) {
+	for name, value := range map[string]string{
+		"SPARKCLAW_STATE_ENCRYPT_AT_REST":     "true",
+		"SPARKCLAW_STATE_ENCRYPTION_KEY":      "secret",
+		"SPARKCLAW_STATE_ENCRYPTION_KEY_FILE": "/tmp/state.key",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, value)
+			if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "not supported") {
+				t.Fatalf("%s=%s error = %v", name, value, err)
 			}
 		})
 	}
-	t.Run("malformed", func(t *testing.T) {
-		t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "sometimes")
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "SPARKCLAW_STATE_ENCRYPT_AT_REST") {
-			t.Fatalf("malformed encryption boolean error = %v", err)
-		}
-	})
+	t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "false")
+	if _, err := Load(""); err != nil {
+		t.Fatalf("explicit false rejected: %v", err)
+	}
 }
 
-func TestLoadValidatesEncryptedFileStateKeySource(t *testing.T) {
-	t.Run("key file", func(t *testing.T) {
-		keyFile := filepath.Join(t.TempDir(), "state.key")
-		if err := os.WriteFile(keyFile, []byte("file-secret\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "true")
-		t.Setenv("SPARKCLAW_STATE_ENCRYPTION_KEY_FILE", keyFile)
-		cfg, err := Load("")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cfg.State.EncryptionKeyFile != keyFile || cfg.State.EncryptionKey != "" {
-			t.Fatalf("key-file state config = %#v", cfg.State)
-		}
-	})
-
-	t.Run("missing", func(t *testing.T) {
-		t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "true")
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "exactly one") {
-			t.Fatalf("missing key source error = %v", err)
-		}
-	})
-
-	t.Run("both", func(t *testing.T) {
-		keyFile := filepath.Join(t.TempDir(), "state.key")
-		if err := os.WriteFile(keyFile, []byte("file-secret"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "true")
-		t.Setenv("SPARKCLAW_STATE_ENCRYPTION_KEY", "direct-secret")
-		t.Setenv("SPARKCLAW_STATE_ENCRYPTION_KEY_FILE", keyFile)
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "exactly one") {
-			t.Fatalf("dual key source error = %v", err)
-		}
-	})
-
-	t.Run("unreadable", func(t *testing.T) {
-		t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "true")
-		t.Setenv("SPARKCLAW_STATE_ENCRYPTION_KEY_FILE", filepath.Join(t.TempDir(), "missing.key"))
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "state.encryption_key_file") {
-			t.Fatalf("unreadable key file error = %v", err)
-		}
-	})
-
-	t.Run("empty", func(t *testing.T) {
-		keyFile := filepath.Join(t.TempDir(), "state.key")
-		if err := os.WriteFile(keyFile, []byte(" \n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("SPARKCLAW_STATE_ENCRYPT_AT_REST", "true")
-		t.Setenv("SPARKCLAW_STATE_ENCRYPTION_KEY_FILE", keyFile)
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "must not be empty") {
-			t.Fatalf("empty key file error = %v", err)
-		}
-	})
+// The file state backend was removed (refactor plan D3): configuring it
+// fails startup with a clear error instead of falling back.
+func TestLoadRejectsFileStateBackend(t *testing.T) {
+	t.Setenv("SPARKCLAW_STATE_BACKEND", "file")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "no longer supported") {
+		t.Fatalf("file backend error = %v", err)
+	}
 }
 
 func TestLoadAppliesCredentialKeyEnvironment(t *testing.T) {

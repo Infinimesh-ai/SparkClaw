@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,13 +17,8 @@ type connectorContractBackend struct {
 
 func newConnectorContractBackends(t *testing.T) []connectorContractBackend {
 	t.Helper()
-	fileStore, err := NewFileStore(filepath.Join(t.TempDir(), "connector-contract.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	return []connectorContractBackend{
 		{name: "memory", store: NewMemoryStore()},
-		{name: "file", store: fileStore},
 	}
 }
 
@@ -351,8 +345,6 @@ func setConnectorContractClock(t *testing.T, st testBackend, now func() time.Tim
 	switch concrete := st.(type) {
 	case *MemoryStore:
 		concrete.connectorNow = now
-	case *FileStore:
-		concrete.inner.connectorNow = now
 	default:
 		t.Fatalf("unsupported connector contract backend %T", st)
 	}

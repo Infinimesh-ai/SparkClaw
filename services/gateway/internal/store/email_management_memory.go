@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 type emailMemoryRecords struct {

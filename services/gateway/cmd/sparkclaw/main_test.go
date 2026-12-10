@@ -179,7 +179,7 @@ func (d recordingMainResultDeliverer) DeliverWorkflowResult(ctx context.Context,
 	return app.DeliveryReceipt{}, errors.New("workflow result has no text part")
 }
 
-func TestAllOptionalFeaturesComposeWithFileBackend(t *testing.T) {
+func TestAllOptionalFeaturesComposeWithMemoryBackend(t *testing.T) {
 	root := t.TempDir()
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = true
@@ -194,8 +194,7 @@ func TestAllOptionalFeaturesComposeWithFileBackend(t *testing.T) {
 	cfg.Workspaces.Allowlist = []string{cfg.Workspaces.DefaultRoot}
 	cfg.Storage.TraceDir = root + "/traces"
 	cfg.Storage.ArtifactDir = root + "/artifacts"
-	cfg.State.Backend = "file"
-	cfg.State.Path = root + "/state.json"
+	cfg.State.Backend = "memory"
 	cfg.State.CredentialKey = "01234567890123456789012345678901"
 	cfg.State.CredentialKeyFile = ""
 
@@ -231,7 +230,7 @@ func TestAllOptionalFeaturesComposeWithFileBackend(t *testing.T) {
 	if err := json.Unmarshal(readyRaw, &ready); err != nil {
 		t.Fatal(err)
 	}
-	if ready.StateBackend != "file" || !ready.Speech.Enabled || !ready.Speech.Ready {
+	if ready.StateBackend != "memory" || !ready.Speech.Enabled || !ready.Speech.Ready {
 		t.Fatalf("unexpected all-enabled readiness: %#v", ready)
 	}
 
@@ -301,11 +300,10 @@ func TestNewStoreHonorsCanceledStartupContext(t *testing.T) {
 }
 
 func TestNewStorePropagatesOperationTimeouts(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			cfg := config.Default()
 			cfg.State.Backend = backend
-			cfg.State.Path = filepath.Join(t.TempDir(), "state.json")
 			cfg.State.ReadTimeoutSeconds = 7
 			cfg.State.WriteTimeoutSeconds = 19
 			cfg.State.TransactionTimeoutSeconds = 23
@@ -315,11 +313,7 @@ func TestNewStorePropagatesOperationTimeouts(t *testing.T) {
 			}
 			defer storeRuntime.Close(context.Background())
 			value := reflect.ValueOf(storeRuntime.SessionRepository()).Elem()
-			fieldName := "operationTimeouts"
-			if backend == "file" {
-				fieldName = "timeouts"
-			}
-			timeouts := value.FieldByName(fieldName)
+			timeouts := value.FieldByName("operationTimeouts")
 			read := time.Duration(timeouts.FieldByName("Read").Int())
 			write := time.Duration(timeouts.FieldByName("Write").Int())
 			transaction := time.Duration(timeouts.FieldByName("Transaction").Int())
@@ -338,8 +332,7 @@ func TestProductionAssemblyPersistsScheduledWebMessage(t *testing.T) {
 	cfg.Workspaces.Allowlist = []string{cfg.Workspaces.DefaultRoot}
 	cfg.Storage.TraceDir = filepath.Join(root, "traces")
 	cfg.Storage.ArtifactDir = filepath.Join(root, "artifacts")
-	cfg.State.Backend = "file"
-	cfg.State.Path = filepath.Join(root, "gateway-state.json")
+	cfg.State.Backend = "memory"
 
 	storeRuntime, err := newStore(context.Background(), cfg)
 	if err != nil {
@@ -401,16 +394,9 @@ func TestProductionAssemblyPersistsScheduledWebMessage(t *testing.T) {
 	if !ok || stored.Status != "sent" || stored.LastDeliveryID != deliveries[0].ID {
 		t.Fatalf("scheduled Web delivery state was not completed: %#v", stored)
 	}
-	reloaded, err := store.NewFileStore(cfg.State.Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messages := storetest.MustListMessages(t, reloaded, session.ID); len(messages) != 2 || messages[0].Content != "该喝水了吗？" || messages[1].Role != "assistant" {
-		t.Fatalf("scheduled Web message did not survive file-state reload: %#v", messages)
-	}
 }
 
-func TestDefaultFileBackendProductionEntryReadsStructuredDocument(t *testing.T) {
+func TestProductionEntryReadsStructuredDocument(t *testing.T) {
 	root := t.TempDir()
 	workspace := filepath.Join(root, "workspace")
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
@@ -420,8 +406,7 @@ func TestDefaultFileBackendProductionEntryReadsStructuredDocument(t *testing.T) 
 		t.Fatal(err)
 	}
 	cfg := config.Default()
-	cfg.State.Backend = ""
-	cfg.State.Path = filepath.Join(root, "gateway-state.json")
+	cfg.State.Backend = "memory"
 	cfg.Workspaces.DefaultRoot = workspace
 	cfg.Workspaces.Allowlist = []string{workspace}
 
@@ -441,10 +426,7 @@ func TestDefaultFileBackendProductionEntryReadsStructuredDocument(t *testing.T) 
 	output := result.Output.(map[string]any)
 	documentOutput := output["document"].(map[string]any)
 	if output["truncated"] != false || documentOutput["representation_version"] != "structured_document_v1" || documentOutput["id"] == "" {
-		t.Fatalf("default file backend did not execute the structured document path: %#v", output)
-	}
-	if _, err := os.Stat(cfg.State.Path); err != nil {
-		t.Fatalf("default file backend did not persist production state: %v", err)
+		t.Fatalf("production entry did not execute the structured document path: %#v", output)
 	}
 }
 

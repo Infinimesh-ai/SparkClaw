@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/jackc/pgx/v5"
-	"time"
 )
 
 const medicineItemColumns = `id,name,category,quantity,unit,COALESCE(to_char(expires_on,'YYYY-MM-DD'),''),no_expiry,location,usage,notes,version,created_at,updated_at`

@@ -42,10 +42,7 @@ func TestRealSearchRoutingAcceptance(t *testing.T) {
 	cfg.Workspaces.Allowlist = []string{root}
 	cfg.Storage.TraceDir = filepath.Join(root, "traces")
 	cfg.Storage.ArtifactDir = filepath.Join(root, "artifacts")
-	st, err := store.NewFileStore(filepath.Join(root, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	hub := toolhub.New(cfg, st)
 	defer hub.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)

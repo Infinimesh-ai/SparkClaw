@@ -45,14 +45,6 @@ func cloneWorkbenchDraft(draft app.WorkbenchDraft) app.WorkbenchDraft {
 	return draft
 }
 
-func cloneWorkbenchDrafts(drafts map[string]app.WorkbenchDraft) map[string]app.WorkbenchDraft {
-	out := make(map[string]app.WorkbenchDraft, len(drafts))
-	for key, draft := range drafts {
-		out[key] = cloneWorkbenchDraft(draft)
-	}
-	return out
-}
-
 func (s *MemoryStore) workbenchDraftSessionLocked(ownerID, sessionID string) bool {
 	if sessionID == "" {
 		return true
@@ -107,24 +99,4 @@ func (s *MemoryStore) SaveWorkbenchDraft(ctx context.Context, ownerID, sessionID
 	draft.UpdatedAt = nextRepositoryTime(time.Now().UTC(), current.UpdatedAt)
 	s.workbenchDrafts[key] = cloneWorkbenchDraft(draft)
 	return cloneWorkbenchDraft(draft), nil
-}
-
-func (s *FileStore) GetWorkbenchDraft(ctx context.Context, ownerID, sessionID string) (app.WorkbenchDraft, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationWorkbenchDraftGet, 1)
-	if err != nil {
-		return app.WorkbenchDraft{}, err
-	}
-	defer release()
-	return s.inner.GetWorkbenchDraft(ctx, ownerID, sessionID)
-}
-
-func (s *FileStore) SaveWorkbenchDraft(ctx context.Context, ownerID, sessionID string, draft app.WorkbenchDraft) (app.WorkbenchDraft, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationWorkbenchDraftSave, fileAdmissionCapacity)
-	if err != nil {
-		return app.WorkbenchDraft{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationWorkbenchDraftSave, func(ctx context.Context) (app.WorkbenchDraft, error) {
-		return s.inner.SaveWorkbenchDraft(ctx, ownerID, sessionID, draft)
-	})
 }

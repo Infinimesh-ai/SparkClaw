@@ -43,14 +43,6 @@ func clonePassiveNotification(notification app.PassiveNotification) app.PassiveN
 	return notification
 }
 
-func clonePassiveNotificationMap(values map[string]app.PassiveNotification) map[string]app.PassiveNotification {
-	out := make(map[string]app.PassiveNotification, len(values))
-	for id, notification := range values {
-		out[id] = clonePassiveNotification(notification)
-	}
-	return out
-}
-
 func normalizePassiveNotificationLimit(limit int) int {
 	if limit <= 0 || limit > maxPassiveNotificationLimit {
 		return defaultPassiveNotificationLimit

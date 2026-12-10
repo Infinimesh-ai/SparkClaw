@@ -110,10 +110,6 @@ func preparePendingApprovalUpdate(command ApprovalUpdateCommand, current app.App
 	return candidate, nil
 }
 
-func prepareApprovalResolution(current app.Approval, status app.ApprovalStatus, note string, now time.Time) (app.Approval, bool, error) {
-	return prepareApprovalInputResolution(current, status, note, now, app.ApprovalInputSubmission{})
-}
-
 func prepareApprovalInputResolution(current app.Approval, status app.ApprovalStatus, note string, now time.Time, input app.ApprovalInputSubmission) (app.Approval, bool, error) {
 	status = app.ApprovalStatus(strings.TrimSpace(string(status)))
 	if status != app.ApprovalStatusApproved && status != app.ApprovalStatusRejected && status != app.ApprovalStatusResolvedElsewhere {

@@ -94,8 +94,6 @@ func seedSupersededMember(t *testing.T, repo EmailRepository, owner string, mail
 	switch backend := repo.(type) {
 	case *MemoryStore:
 		_, err = emailMemoryRun(backend, t.Context(), OperationChangeEmailAssignment, owner, "", nil, true, seed)
-	case *FileStore:
-		_, err = emailFileRun(backend, t.Context(), OperationChangeEmailAssignment, owner, "", nil, true, seed)
 	case *PostgresStore:
 		_, err = emailPostgresRun(backend, t.Context(), OperationChangeEmailAssignment, owner, "", nil, true, seed)
 	default:

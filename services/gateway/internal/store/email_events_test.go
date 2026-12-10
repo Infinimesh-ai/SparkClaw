@@ -1,10 +1,10 @@
 package store
 
 import (
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func activateEvents(t *testing.T, f *emailContractFixture) {
@@ -152,12 +152,8 @@ func TestEmailEventsNotificationAndMixedProjection(t *testing.T) {
 		}
 	})
 }
-func TestEmailEventsPolicyFencesLegacyAndSurvivesFileRestart(t *testing.T) {
-	filename := filepath.Join(t.TempDir(), "state.json")
-	repo, err := NewFileStore(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestEmailEventsPolicyFencesLegacyAndRearmsOnSameRepository(t *testing.T) {
+	repo := NewMemoryStore()
 	f := emailFixture(t, repo)
 	m := f.parse(f.capture(f.admit("legacy", time.Now())), "<legacy@example.com>")
 	legacy := f.claim(app.EmailJobMessageSummary)
@@ -172,41 +168,38 @@ func TestEmailEventsPolicyFencesLegacyAndSurvivesFileRestart(t *testing.T) {
 		t.Fatalf("legacy summary published: %v", err)
 	}
 	f.drain()
-	resumed, err := NewFileStore(filename)
-	f.must(err)
-	f.repo = resumed
 	for _, kind := range []string{app.EmailJobRelationshipCheck} {
-		_, found, err := resumed.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{kind}})
+		_, found, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{kind}})
 		f.must(err)
 		if found {
 			t.Fatalf("disabled %s claimed", kind)
 		}
 	}
-	p, err := resumed.EnsureEmailPresentations(t.Context(), EmailPresentationCommand{EmailCommand: f.command(), Query: EmailPresentationQuery{OwnerID: f.owner, TargetKind: "mail", TargetIDs: []string{m.ID}, Language: "zh"}, Retry: true})
+	p, err := repo.EnsureEmailPresentations(t.Context(), EmailPresentationCommand{EmailCommand: f.command(), Query: EmailPresentationQuery{OwnerID: f.owner, TargetKind: "mail", TargetIDs: []string{m.ID}, Language: "zh"}, Retry: true})
 	f.must(err)
 	if len(p) != 1 || p[0].State != "queued" {
 		t.Fatalf("mail presentation not rearmed %+v", p)
 	}
-	mailPresentation, found, err := resumed.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobPresentation}})
+	mailPresentation, found, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobPresentation}})
 	f.must(err)
 	if !found || mailPresentation.TargetID != p[0].ID {
 		t.Fatalf("mail presentation not claimable: found=%t job=%+v", found, mailPresentation)
 	}
-	m, found, err = resumed.GetEmailMail(t.Context(), f.owner, m.ID)
+	m, found, err = repo.GetEmailMail(t.Context(), f.owner, m.ID)
 	f.must(err)
 	if !found {
-		t.Fatal("mail missing after restart")
+		t.Fatal("mail missing after policy activation")
 	}
 	m = manualEvent(t, f, m, "", "Legacy purchase")
-	conversation, err := resumed.EnsureEmailPresentations(t.Context(), EmailPresentationCommand{EmailCommand: f.command(), Query: EmailPresentationQuery{OwnerID: f.owner, TargetKind: "conversation", TargetIDs: []string{m.ConversationID}, Language: "zh"}, Retry: true})
+	conversation, err := repo.EnsureEmailPresentations(t.Context(), EmailPresentationCommand{EmailCommand: f.command(), Query: EmailPresentationQuery{OwnerID: f.owner, TargetKind: "conversation", TargetIDs: []string{m.ConversationID}, Language: "zh"}, Retry: true})
 	f.must(err)
 	if len(conversation) != 1 || conversation[0].State != "suspended" {
 		t.Fatalf("conversation overview rearmed %+v", conversation)
 	}
 	for i := 0; i < 3; i++ {
-		job, err := resumed.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobMessageSummary, TargetID: m.ID, Rearm: true, ForceAnalysis: true})
+		job, err := repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobMessageSummary, TargetID: m.ID, Rearm: true, ForceAnalysis: true})
 		f.must(err)
-		target, _, err := resumed.GetEmailAnalysisTarget(t.Context(), f.owner, job.Kind, m.ID)
+		target, _, err := repo.GetEmailAnalysisTarget(t.Context(), f.owner, job.Kind, m.ID)
 		f.must(err)
 		if !emailHasSourceSummaryPolicy(target) || job.InputFingerprint == legacy.InputFingerprint {
 			t.Fatal("retry revived legacy summary dependencies")

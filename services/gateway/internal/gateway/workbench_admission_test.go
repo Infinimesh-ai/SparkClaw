@@ -55,14 +55,17 @@ func persistAdmittedStreamFixture(t *testing.T, ctx context.Context, st interfac
 
 const admissionToken = "workbench-admission-test-client-token"
 
-func admissionFileServer(t *testing.T, root string) (*Server, *store.FileStore) {
+func admissionServer(t *testing.T, root string) (*Server, *store.MemoryStore) {
+	t.Helper()
+	return admissionServerOver(t, root, store.NewMemoryStore())
+}
+
+// admissionServerOver builds a Gateway over an existing repository; calling it
+// again with the same root and repository simulates a Gateway restart.
+func admissionServerOver(t *testing.T, root string, st *store.MemoryStore) (*Server, *store.MemoryStore) {
 	t.Helper()
 	cfg := testConfig(root)
 	cfg.Gateway.PairingRequired = true
-	st, err := store.NewFileStore(cfg.State.Path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, found, err := st.GetClient(t.Context(), "host-client"); err != nil {
 		t.Fatal(err)
 	} else if !found {
@@ -106,7 +109,7 @@ func readAdmissionStatus(t *testing.T, w *httptest.ResponseRecorder) workbenchRe
 
 func TestWorkbenchRequestPersistsOnceAcrossRestartAndGETDoesNotWrite(t *testing.T) {
 	root := t.TempDir()
-	s, st := admissionFileServer(t, root)
+	s, st := admissionServer(t, root)
 	session, err := st.CreateSessionWithScope(t.Context(), "stable admission", app.DefaultOwnerID, root, "webchat", false)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +145,7 @@ func TestWorkbenchRequestPersistsOnceAcrossRestartAndGETDoesNotWrite(t *testing.
 		t.Fatalf("accepted changed attachment %d %s", w.Code, w.Body.String())
 	}
 	s.executions.Close()
-	s2, st2 := admissionFileServer(t, root)
+	s2, st2 := admissionServerOver(t, root, st)
 	ledger := filepath.Join(root, "workbench-state.json.execution", "control.json")
 	before, err := os.ReadFile(ledger)
 	if err != nil {
@@ -180,7 +183,7 @@ func TestWorkbenchRequestPersistsOnceAcrossRestartAndGETDoesNotWrite(t *testing.
 func TestWorkbenchDraftClearIsCASAfterAdmissionAndDuplicatesPreserveNewDraft(t *testing.T) {
 	for _, newer := range []bool{false, true} {
 		t.Run(fmt.Sprint("newer=", newer), func(t *testing.T) {
-			s, st := admissionFileServer(t, t.TempDir())
+			s, st := admissionServer(t, t.TempDir())
 			session := storetest.MustCreateSession(t, st, "draft admission")
 			draft, err := st.SaveWorkbenchDraft(t.Context(), app.DefaultOwnerID, session.ID, app.WorkbenchDraft{Content: "sent draft"})
 			if err != nil {
@@ -314,7 +317,7 @@ func TestWorkbenchCancelAndClientRevocationCancelAdmittedRunWithoutReplay(t *tes
 }
 
 func TestWorkbenchDoesNotDeclareUnpersistedResultComplete(t *testing.T) {
-	s, st := admissionFileServer(t, t.TempDir())
+	s, st := admissionServer(t, t.TempDir())
 	session := storetest.MustCreateSession(t, st, "missing durable result")
 	s.streamMessage = func(ctx context.Context, sessionID, _ string, _ []agent.MessageAttachment, _ app.MessageIngressContext, _ agent.StreamHandler) (agent.Result, error) {
 		lease := ctx.Value(admittedWorkbenchKey{}).(*execution.WorkbenchLease)
@@ -338,7 +341,7 @@ type failedStartedWriter struct{ *httptest.ResponseRecorder }
 func (failedStartedWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestWorkbenchLostStartedResponseRetainsOwnerInputBeforeClearingDraft(t *testing.T) {
-	s, st := admissionFileServer(t, t.TempDir())
+	s, st := admissionServer(t, t.TempDir())
 	session := storetest.MustCreateSession(t, st, "lost started response")
 	draft, err := st.SaveWorkbenchDraft(t.Context(), app.DefaultOwnerID, session.ID, app.WorkbenchDraft{Content: "preserve exact submitted content"})
 	if err != nil {
@@ -379,7 +382,7 @@ func TestWorkbenchLostStartedResponseRetainsOwnerInputBeforeClearingDraft(t *tes
 func TestWorkbenchCanceledOrRevokedPendingApprovalCannotExecute(t *testing.T) {
 	for _, revoke := range []bool{false, true} {
 		t.Run(fmt.Sprint("revoke=", revoke), func(t *testing.T) {
-			s, st := admissionFileServer(t, t.TempDir())
+			s, st := admissionServer(t, t.TempDir())
 			session := storetest.MustCreateSessionWithScope(t, st, "fenced approval", app.DefaultOwnerID, s.cfg.Workspaces.DefaultRoot, "webchat", false)
 			if _, err := st.RegisterClient(t.Context(), app.Client{ID: "second", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, Name: "second", TokenHash: hashSecret("second-client-test-token")}); err != nil {
 				t.Fatal(err)

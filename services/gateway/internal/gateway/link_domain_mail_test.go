@@ -30,16 +30,13 @@ const linkTestOwner = "iscp-owner"
 
 // linkGatewayFixture is a Gateway with one registered desktop client and
 // the link runtime's receipts and domain objects, without a connection.
-func linkGatewayFixture(t *testing.T) (*Server, *store.FileStore) {
+func linkGatewayFixture(t *testing.T) (*Server, *store.MemoryStore) {
 	t.Helper()
 	root := t.TempDir()
 	cfg := testConfig(root)
 	cfg.Gateway.DeploymentID = "link-test-deployment"
-	repository, err := store.NewFileStore(filepath.Join(root, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = repository.RegisterClient(t.Context(), app.Client{ID: "link-desktop-client", OwnerID: linkTestOwner, ActorID: linkTestOwner, Name: "Link desktop", TokenHash: hashSecret("synthetic-link-client")}); err != nil {
+	repository := store.NewMemoryStore()
+	if _, err := repository.RegisterClient(t.Context(), app.Client{ID: "link-desktop-client", OwnerID: linkTestOwner, ActorID: linkTestOwner, Name: "Link desktop", TokenHash: hashSecret("synthetic-link-client")}); err != nil {
 		t.Fatal(err)
 	}
 	tools := toolhub.New(cfg, repository)
@@ -92,8 +89,8 @@ func linkDirect(ctx context.Context, s *Server, method string, args any, key str
 
 func newLinkMailFixture(t *testing.T, backend string) (*Server, *emailHTTPFixture) {
 	t.Helper()
-	server, file := linkGatewayFixture(t)
-	var repo emailHTTPRepository = file
+	server, shared := linkGatewayFixture(t)
+	var repo emailHTTPRepository = shared
 	if backend == "memory" {
 		repo = store.NewMemoryStore()
 	}
@@ -134,7 +131,7 @@ func comparableMailJSON(t *testing.T, body []byte) any {
 }
 
 func TestLinkMailReadsMatchTheHostWebChat(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory", "shared"} {
 		t.Run(backend, func(t *testing.T) {
 			server, f := newLinkMailFixture(t, backend)
 			first := f.receive("link-first", time.Now().Add(-time.Hour))
@@ -216,7 +213,7 @@ func TestLinkMailFilesAreDomainObjects(t *testing.T) {
 }
 
 func TestLinkMailChangesReplayAndStayOwnerScoped(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory", "shared"} {
 		t.Run(backend, func(t *testing.T) {
 			server, f := newLinkMailFixture(t, backend)
 			mail := f.receive("link-mutations", time.Now())

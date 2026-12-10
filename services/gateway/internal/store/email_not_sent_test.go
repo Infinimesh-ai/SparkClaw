@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,20 +11,9 @@ func negativeProof(invocation string) *app.EmailNotSentProof {
 	return &app.EmailNotSentProof{SchemaVersion: 1, Kind: "pre_dispatch_failure", InvocationID: invocation, TaskID: "original-task", IntentDigest: strings.Repeat("a", 64), ResourceDigest: strings.Repeat("b", 64), BindingDigest: strings.Repeat("c", 64), LedgerEpoch: 2, Reason: "EMAIL_ATTACHMENT_UPLOAD_UNVERIFIED"}
 }
 func TestEmailDraftNegativeProofRequiresOriginalAttemptAndCAS(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo EmailComposeRepository = NewMemoryStore()
-			file := filepath.Join(t.TempDir(), "state.json")
-			reopen := func() {
-				s, err := NewFileStore(file)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = s
-			}
-			if backend == "file" {
-				reopen()
-			}
 			if backend == "postgres" {
 				s, err := NewPostgresStore(t.Context(), newPostgresMigrationTestSchema(t))
 				if err != nil {
@@ -78,13 +66,6 @@ func TestEmailDraftNegativeProofRequiresOriginalAttemptAndCAS(t *testing.T) {
 			}
 			if failed.Draft.State != "failed" || failed.Draft.ConfirmationSource != "runtime_not_sent_proof" || failed.Draft.Snapshot.InvocationID != proof.InvocationID || failed.Draft.Snapshot.Receipt.NotSent.IntentDigest != proof.IntentDigest || failed.Draft.SendKey != "original-click" {
 				t.Fatalf("lost original attempt: %+v", failed.Draft)
-			}
-			if backend == "file" {
-				reopen()
-				rows, err := repo.ListEmailDrafts(t.Context(), "owner", saved.Draft.ID)
-				if err != nil || len(rows) != 1 || rows[0].Receipt.NotSent.ResourceDigest != proof.ResourceDigest {
-					t.Fatalf("proof not durable: %+v %v", rows, err)
-				}
 			}
 			if _, err = repo.ChangeEmailDraft(t.Context(), command); err == nil {
 				t.Fatal("stale proof CAS overwrote resolved draft")

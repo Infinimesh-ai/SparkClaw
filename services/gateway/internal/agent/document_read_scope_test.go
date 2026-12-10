@@ -77,13 +77,9 @@ func TestScopedDocumentReadContinuesOneFrozenRange(t *testing.T) {
 	}
 }
 
-func TestScopedDocumentReadTaskFactsSurviveFileStoreReopen(t *testing.T) {
+func TestScopedDocumentReadTaskFactsPersistInRepository(t *testing.T) {
 	root := t.TempDir()
-	statePath := filepath.Join(root, "state.json")
-	st, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := store.NewMemoryStore()
 	cfg := agentTestConfig()
 	cfg.Workspaces.DefaultRoot, cfg.Workspaces.Allowlist = root, []string{root}
 	cfg.Storage.TraceDir, cfg.Storage.ArtifactDir = filepath.Join(root, "traces"), filepath.Join(root, "artifacts")
@@ -98,11 +94,7 @@ func TestScopedDocumentReadTaskFactsSurviveFileStoreReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := store.NewFileStore(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	run, found, err := reopened.GetRun(t.Context(), result.Run.ID)
+	run, found, err := st.GetRun(t.Context(), result.Run.ID)
 	if err != nil || !found || run.Workflow == nil {
 		t.Fatalf("run lost after reopen: %v", err)
 	}

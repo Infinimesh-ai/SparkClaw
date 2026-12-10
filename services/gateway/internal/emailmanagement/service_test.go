@@ -200,10 +200,7 @@ func newFixtureService(t *testing.T, repo Repository) (*Service, *intakeFixture,
 }
 
 func TestTimerToDurableConversationAndOwnerDownload(t *testing.T) {
-	repo, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo := store.NewMemoryStore()
 	s, browser, _ := newFixtureService(t, repo)
 	box, err := s.Configure(t.Context(), "email-owner", app.EmailProviderGmail, true, 0)
 	if err != nil {

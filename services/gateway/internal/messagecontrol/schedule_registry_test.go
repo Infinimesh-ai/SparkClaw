@@ -1,7 +1,6 @@
 package messagecontrol
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,12 +9,8 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
 
-func TestScheduleRegistryPersistsSpecInFileStore(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := store.NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestScheduleRegistryPersistsSpecInStore(t *testing.T) {
+	st := store.NewMemoryStore()
 	session := storetest.MustCreateSession(t, st, "Timer")
 	now := time.Now().UTC()
 	schedule := app.MessageSchedule{
@@ -30,11 +25,7 @@ func TestScheduleRegistryPersistsSpecInFileStore(t *testing.T) {
 	if _, err := NewScheduleRegistry(st).Save(t.Context(), schedule); err != nil {
 		t.Fatal(err)
 	}
-	reloaded, err := store.NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, ok, err := NewScheduleRegistry(reloaded).Get(t.Context(), schedule.ID)
+	got, ok, err := NewScheduleRegistry(st).Get(t.Context(), schedule.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

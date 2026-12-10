@@ -1,9 +1,10 @@
 package agent
 
 import (
+	"testing"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
-	"testing"
 )
 
 func TestAIChatFourSiblingBranches(t *testing.T) {

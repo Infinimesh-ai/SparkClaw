@@ -3,42 +3,14 @@ package store
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestLatestModelCallsByLaneMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			runLatestModelCallsByLaneContract(t, repository)
-			if restart != nil {
-				runLatestModelCallsByLaneReadAssertions(t, restart())
-			}
-		})
-	}
+func TestLatestModelCallsByLaneMemoryContract(t *testing.T) {
+	runLatestModelCallsByLaneContract(t, NewMemoryStore())
 }
 
 func TestLatestModelCallsByLanePostgresContract(t *testing.T) {

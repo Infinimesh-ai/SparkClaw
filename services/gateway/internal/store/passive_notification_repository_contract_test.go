@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,32 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestPassiveNotificationRepositoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			exercisePassiveNotificationRepositoryContract(t, repository, restart)
-		})
-	}
+func TestPassiveNotificationRepositoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	exercisePassiveNotificationRepositoryContract(t, repository)
 }
 
 func TestPostgresPassiveNotificationRepositoryConfiguredContract(t *testing.T) {
@@ -53,10 +28,10 @@ func TestPostgresPassiveNotificationRepositoryConfiguredContract(t *testing.T) {
 	}
 	defer repository.Close()
 	truncatePostgresStore(t, repository)
-	exercisePassiveNotificationRepositoryContract(t, repository, nil)
+	exercisePassiveNotificationRepositoryContract(t, repository)
 }
 
-func exercisePassiveNotificationRepositoryContract(t *testing.T, repository testBackend, restart func() testBackend) {
+func exercisePassiveNotificationRepositoryContract(t *testing.T, repository testBackend) {
 	t.Helper()
 	base := time.Date(2026, 8, 21, 14, 30, 0, 123456789, time.FixedZone("contract", 8*60*60))
 	owner := "owner-passive-contract"
@@ -192,16 +167,6 @@ func exercisePassiveNotificationRepositoryContract(t *testing.T, repository test
 		}
 	}
 	assertCanceledPassiveNotificationOperations(t, repository, first)
-	if restart != nil {
-		reloaded := restart()
-		persisted, found := mustGetPassiveNotification(t, reloaded, owner, first.ID)
-		if !found || persisted.ReadAt == nil || !persisted.ReadAt.Equal(storedReadAt) {
-			t.Fatalf("restarted notification=%#v found=%t", persisted, found)
-		}
-		if replayed, inserted, err := reloaded.CreatePassiveNotification(t.Context(), firstInput); err != nil || inserted || replayed.ID != first.ID {
-			t.Fatalf("restart replay=%#v inserted=%t err=%v", replayed, inserted, err)
-		}
-	}
 }
 
 func passiveNotificationContractFixture(ownerID, id, endpointID, key, fingerprint string, createdAt time.Time) app.PassiveNotification {
@@ -257,58 +222,6 @@ func assertCanceledPassiveNotificationOperations(t *testing.T, repository Passiv
 		t.Run("canceled "+check.name, func(t *testing.T) {
 			if err := check.call(); StoreErrorCodeOf(err) != StoreErrorCanceled {
 				t.Fatalf("error=%v code=%q", err, StoreErrorCodeOf(err))
-			}
-		})
-	}
-}
-
-func TestFilePassiveNotificationRepositoryDefiniteFailuresRestoreAggregate(t *testing.T) {
-	tests := []struct {
-		name  string
-		setup func(*testing.T, *FileStore) func() error
-	}{
-		{name: "create", setup: func(t *testing.T, repository *FileStore) func() error {
-			return func() error {
-				_, _, err := repository.CreatePassiveNotification(t.Context(), passiveNotificationContractFixture("owner-file", "file-create", "endpoint-file", "key-create", "fingerprint-create", time.Now()))
-				return err
-			}
-		}},
-		{name: "mark read", setup: func(t *testing.T, repository *FileStore) func() error {
-			stored := mustCreatePassiveNotification(t, repository, passiveNotificationContractFixture("owner-file", "file-read", "endpoint-file", "key-read", "fingerprint-read", time.Now()))
-			return func() error {
-				_, err := repository.MarkPassiveNotificationRead(t.Context(), stored.OwnerID, stored.ID, time.Now())
-				return err
-			}
-		}},
-		{name: "mark all", setup: func(t *testing.T, repository *FileStore) func() error {
-			stored := mustCreatePassiveNotification(t, repository, passiveNotificationContractFixture("owner-file", "file-all", "endpoint-file", "key-all", "fingerprint-all", time.Now()))
-			return func() error {
-				_, err := repository.MarkAllPassiveNotificationsRead(t.Context(), stored.OwnerID, time.Now())
-				return err
-			}
-		}},
-		{name: "prune", setup: func(t *testing.T, repository *FileStore) func() error {
-			mustCreatePassiveNotification(t, repository, passiveNotificationContractFixture("owner-file", "file-prune", "endpoint-file", "key-prune", "fingerprint-prune", time.Now()))
-			return func() error {
-				_, err := repository.PrunePassiveNotifications(t.Context(), time.Now().Add(time.Hour), 0)
-				return err
-			}
-		}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			command := test.setup(t, repository)
-			before := repository.captureFileRollback()
-			repository.commitOps = &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-			if err := command(); StoreErrorCodeOf(err) != StoreErrorDurability || !errorsIsFileCommitInjected(err) {
-				t.Fatalf("error=%v code=%q", err, StoreErrorCodeOf(err))
-			}
-			if after := repository.captureFileRollback(); !reflect.DeepEqual(after, before) {
-				t.Fatal("failed passive notification command retained record, index, audit, or revision state")
 			}
 		})
 	}

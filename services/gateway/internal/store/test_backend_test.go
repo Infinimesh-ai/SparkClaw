@@ -28,6 +28,5 @@ type testBackend interface {
 
 var (
 	_ testBackend = (*MemoryStore)(nil)
-	_ testBackend = (*FileStore)(nil)
 	_ testBackend = (*PostgresStore)(nil)
 )

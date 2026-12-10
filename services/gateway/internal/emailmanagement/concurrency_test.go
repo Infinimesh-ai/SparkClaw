@@ -3,7 +3,6 @@ package emailmanagement
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -106,16 +105,9 @@ func (b *concurrentIntakeBrowser) next(t *testing.T) browserCall {
 }
 
 func TestThreeMailboxesReceiveConcurrentlyAndEachCapturesSerially(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
+	for _, backend := range []string{"memory"} {
 		t.Run(backend, func(t *testing.T) {
 			var repo Repository = store.NewMemoryStore()
-			if backend == "file" {
-				file, err := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				repo = file
-			}
 			s, fixture, _ := newFixtureService(t, repo)
 			s.opts.ScanInterval = time.Minute
 			s.opts.JobTimeout = 20 * time.Second

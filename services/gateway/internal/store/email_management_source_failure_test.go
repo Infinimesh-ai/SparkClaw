@@ -31,11 +31,6 @@ func TestEmailSourceFailureRecoveryCASAndImmutableBytes(t *testing.T) {
 		c := sourceFailureCommand(f, m)
 		lost, err := repo.ReportEmailSourceFailure(t.Context(), c)
 		f.must(err)
-		if file, ok := repo.(*FileStore); ok {
-			reopened, err := NewFileStore(file.path)
-			f.must(err)
-			repo, f.repo = reopened, reopened
-		}
 		_, err = repo.ReportEmailSourceFailure(t.Context(), c)
 		f.must(err)
 		if lost.CaptureState != app.EmailCaptureSourceMissing || lost.CaptureID != m.CaptureID || lost.QualifiedFailureCount != 0 {

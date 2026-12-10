@@ -637,57 +637,32 @@ func normalizeStateConfig(state *StateConfig) error {
 	if state.TransactionTimeoutSeconds < 1 || state.TransactionTimeoutSeconds > 900 {
 		return errors.New("state.transaction_timeout_seconds must be between 1 and 900")
 	}
-	switch state.Backend {
-	case "memory", "postgres":
-		// Encryption at rest is only implemented by the file backend; accepting
-		// the knobs here would silently store plaintext.
-		if state.EncryptAtRest || strings.TrimSpace(state.EncryptionKey) != "" || state.EncryptionKeyFile != "" {
-			return fmt.Errorf("state.encrypt_at_rest and encryption keys are only supported by the file backend, not %q", state.Backend)
-		}
-		if state.Backend == "postgres" && state.DSN == "" {
-			return errors.New("state.dsn is required when state.backend is postgres")
-		}
-		return nil
-	case "file":
-		if state.Path == "" {
-			return errors.New("state.path is required when state.backend is file")
-		}
+	if state.EncryptAtRest || strings.TrimSpace(state.EncryptionKey) != "" || state.EncryptionKeyFile != "" {
+		// Only the removed file backend encrypted state; accepting the knobs
+		// would silently store plaintext.
+		return errors.New("state.encrypt_at_rest and state encryption keys are not supported by the memory or postgres backends")
+	}
+	if state.Path != "" {
+		// state.path anchors the Gateway's on-disk working directories
+		// (execution, mail sync) next to the state.
 		path, err := filepath.Abs(state.Path)
 		if err != nil {
 			return fmt.Errorf("resolve state.path: %w", err)
 		}
 		state.Path = filepath.Clean(path)
-		if !filepath.IsAbs(state.Path) {
-			return errors.New("state.path must resolve to an absolute path")
-		}
-		if state.EncryptionKeyFile != "" {
-			keyFile, err := filepath.Abs(state.EncryptionKeyFile)
-			if err != nil {
-				return fmt.Errorf("resolve state.encryption_key_file: %w", err)
-			}
-			state.EncryptionKeyFile = filepath.Clean(keyFile)
-		}
-		if !state.EncryptAtRest {
-			return nil
-		}
-		directConfigured := strings.TrimSpace(state.EncryptionKey) != ""
-		fileConfigured := state.EncryptionKeyFile != ""
-		if directConfigured == fileConfigured {
-			return errors.New("encrypted file state requires exactly one of state.encryption_key or state.encryption_key_file")
-		}
-		if !fileConfigured {
-			return nil
-		}
-		raw, err := os.ReadFile(state.EncryptionKeyFile)
-		if err != nil {
-			return fmt.Errorf("read state.encryption_key_file: %w", err)
-		}
-		if strings.TrimSpace(string(raw)) == "" {
-			return errors.New("state.encryption_key_file must not be empty")
+	}
+	switch state.Backend {
+	case "memory":
+		return nil
+	case "postgres":
+		if state.DSN == "" {
+			return errors.New("state.dsn is required when state.backend is postgres")
 		}
 		return nil
+	case "file":
+		return errors.New(`state.backend "file" is no longer supported; use "postgres" (or "memory" for tests)`)
 	default:
-		return errors.New("state.backend must be memory, file, or postgres")
+		return errors.New("state.backend must be memory or postgres")
 	}
 }
 

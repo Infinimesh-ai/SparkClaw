@@ -92,14 +92,6 @@ func goalStoreError(ctx context.Context, operation StoreOperation, err error) er
 
 // ---------- memory ----------
 
-func cloneGoalDocs(rows map[string]goal.Doc) map[string]goal.Doc {
-	out := make(map[string]goal.Doc, len(rows))
-	for id, doc := range rows {
-		out[id] = doc.Clone()
-	}
-	return out
-}
-
 // goalQuestionWindow is how long closed questions stay in the document:
 // declined proposals keep quiet that long (design 4.13).
 const goalQuestionWindow = goal.ProposalQuietDays * 24 * time.Hour
@@ -512,85 +504,7 @@ func (s *MemoryStore) PurgeGoal(ctx context.Context, owner, id string) error {
 
 // ---------- file ----------
 
-func (s *FileStore) ListGoals(ctx context.Context, owner string) ([]goal.Doc, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalList, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.ListGoals(ctx, owner)
-}
-
-func (s *FileStore) GetGoal(ctx context.Context, owner, id string, limit int) (goal.Doc, bool, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalGet, 1)
-	if err != nil {
-		return goal.Doc{}, false, err
-	}
-	defer release()
-	return s.inner.GetGoal(ctx, owner, id, limit)
-}
-
-func (s *FileStore) ListGoalRecords(ctx context.Context, owner, id string, beforeSeq int64, limit int) ([]goal.Record, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalRecords, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.ListGoalRecords(ctx, owner, id, beforeSeq, limit)
-}
-
-func (s *FileStore) ListGoalDigests(ctx context.Context, owner, id string, beforeSeq int64, limit int) ([]goal.Digest, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalDigests, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.ListGoalDigests(ctx, owner, id, beforeSeq, limit)
-}
-
-func (s *FileStore) ListGoalSessions(ctx context.Context, owner string) ([]goal.SessionLink, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalSessionList, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.ListGoalSessions(ctx, owner)
-}
-
-func (s *FileStore) ApplyGoalChange(ctx context.Context, owner string, change goal.Change) (goal.Doc, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalApply, fileAdmissionCapacity)
-	if err != nil {
-		return goal.Doc{}, err
-	}
-	defer release()
-	return runFileCommand(s, ctx, OperationGoalApply, func(ctx context.Context) (goal.Doc, error) {
-		return s.inner.ApplyGoalChange(ctx, owner, change)
-	})
-}
-
-func (s *FileStore) ListExpiredGoals(ctx context.Context, before time.Time, limit int) ([]goal.Doc, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalExpiredList, 1)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return s.inner.ListExpiredGoals(ctx, before, limit)
-}
-
-func (s *FileStore) PurgeGoal(ctx context.Context, owner, id string) error {
-	ctx, release, err := s.admitMigrated(ctx, OperationGoalPurge, fileAdmissionCapacity)
-	if err != nil {
-		return err
-	}
-	defer release()
-	_, err = runFileCommand(s, ctx, OperationGoalPurge, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, s.inner.PurgeGoal(ctx, owner, id)
-	})
-	return err
-}
-
 var (
 	_ GoalRepository = (*MemoryStore)(nil)
-	_ GoalRepository = (*FileStore)(nil)
 	_ GoalRepository = (*PostgresStore)(nil)
 )

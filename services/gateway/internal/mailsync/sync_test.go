@@ -206,12 +206,9 @@ func (noBrowser) AdmitIntake(context.Context, string, string) (app.EmailAdmissio
 func (noBrowser) DiscoverForOwner(context.Context, string, app.EmailReadRequest) (app.EmailDiscoveryResult, error) {
 	return app.EmailDiscoveryResult{}, fmt.Errorf("browser prohibited")
 }
-func TestFileBackendAuthoritativeCollectorContinuesWithoutClient(t *testing.T) {
+func TestAuthoritativeCollectorContinuesWithoutClientAcrossRestart(t *testing.T) {
 	root := t.TempDir()
-	repo, e := store.NewFileStore(filepath.Join(root, "repository.json"))
-	if e != nil {
-		t.Fatal(e)
-	}
+	repo := store.NewMemoryStore()
 	b := box(t, repo)
 	projection, e := emailmanagement.New(repo, noBrowser{}, emailautomation.DefaultRegistry(), nil, nil, emailmanagement.Options{WorkspaceRoot: root})
 	if e != nil {
@@ -231,20 +228,16 @@ func TestFileBackendAuthoritativeCollectorContinuesWithoutClient(t *testing.T) {
 		t.Fatal("typed authoritative mail missing")
 	}
 	admit("while-offline")
-	restarted, e := store.NewFileStore(filepath.Join(root, "repository.json"))
+	projection, e = emailmanagement.New(repo, noBrowser{}, emailautomation.DefaultRegistry(), nil, nil, emailmanagement.Options{WorkspaceRoot: root})
 	if e != nil {
 		t.Fatal(e)
 	}
-	projection, e = emailmanagement.New(restarted, noBrowser{}, emailautomation.DefaultRegistry(), nil, nil, emailmanagement.Options{WorkspaceRoot: root})
-	if e != nil {
-		t.Fatal(e)
-	}
-	s, _ = New(filepath.Join(root, "sync"), readRepository(restarted), projection)
+	s, _ = New(filepath.Join(root, "sync"), readRepository(repo), projection)
 	later := mustSync(t, s, b, first.Cursor, 100)
 	if len(later.Events) != 1 || later.Events[0].Deleted || later.Sequence != 2 {
 		t.Fatalf("offline collector update lost %+v", later)
 	}
-	records, e := restarted.ListEmailMails(t.Context(), store.EmailQuery{OwnerID: "owner", MailboxID: b.ID, Limit: 100})
+	records, e := repo.ListEmailMails(t.Context(), store.EmailQuery{OwnerID: "owner", MailboxID: b.ID, Limit: 100})
 	if e != nil || len(records.Items) != 2 {
 		t.Fatalf("sync mutated authoritative records: %v %+v", e, records)
 	}

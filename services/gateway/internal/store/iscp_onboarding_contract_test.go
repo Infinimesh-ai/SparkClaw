@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -14,13 +12,6 @@ import (
 func TestISCPOnboardingRepositoryContract(t *testing.T) {
 	factories := map[string]func(*testing.T) ISCPOnboardingRepository{
 		"memory": func(*testing.T) ISCPOnboardingRepository { return NewMemoryStore() },
-		"file": func(t *testing.T) ISCPOnboardingRepository {
-			repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return repository
-		},
 	}
 	for name, factory := range factories {
 		t.Run(name, func(t *testing.T) {
@@ -76,36 +67,5 @@ func TestMemoryISCPOnboardingObservesTimeoutAfterLockAdmission(t *testing.T) {
 	repository.mu.Unlock()
 	if err := <-done; StoreErrorCodeOf(err) != StoreErrorTimeout {
 		t.Fatalf("lock timeout error = %v code=%q", err, StoreErrorCodeOf(err))
-	}
-}
-
-func TestFileISCPOnboardingConcurrentDuplicateHasOneWinner(t *testing.T) {
-	repository, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	receipt := testISCPOnboarding(time.Now().UTC(), "receipt-concurrent", app.DefaultOwnerID)
-	results := make(chan error, 8)
-	var wait sync.WaitGroup
-	for range 8 {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			_, err := repository.SaveISCPOnboarding(context.Background(), receipt)
-			results <- err
-		}()
-	}
-	wait.Wait()
-	close(results)
-	successes := 0
-	for err := range results {
-		if err == nil {
-			successes++
-		} else if !errors.Is(err, ErrISCPOnboardingConflict) {
-			t.Fatalf("unexpected duplicate save error: %v", err)
-		}
-	}
-	if successes != 1 {
-		t.Fatalf("successful duplicate saves = %d, want 1", successes)
 	}
 }

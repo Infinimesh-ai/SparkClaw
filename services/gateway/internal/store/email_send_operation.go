@@ -49,7 +49,6 @@ type EmailSendOperationResult struct {
 }
 
 var _ EmailSendLedgerRepository = (*MemoryStore)(nil)
-var _ EmailSendLedgerRepository = (*FileStore)(nil)
 var _ EmailSendLedgerRepository = (*PostgresStore)(nil)
 
 var emailSendOperationID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
@@ -152,15 +151,6 @@ func (s *PostgresStore) GetEmailSendOperation(ctx context.Context, owner, id str
 	out, err := emailPostgresRun(s, ctx, OperationGetEmailSendOperation, owner, "", nil, false, func(e *emailEngine) (emailSendOperationLookup, error) { return getEmailSendOperation(e, id) })
 	return out.Operation, out.Found, err
 }
-func (s *FileStore) GetEmailSendOperation(ctx context.Context, owner, id string) (EmailSendOperation, bool, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationGetEmailSendOperation, fileAdmissionCapacity)
-	if err != nil {
-		return EmailSendOperation{}, false, err
-	}
-	defer release()
-	out, err := emailFileRun(s, ctx, OperationGetEmailSendOperation, owner, "", nil, false, func(e *emailEngine) (emailSendOperationLookup, error) { return getEmailSendOperation(e, id) })
-	return out.Operation, out.Found, err
-}
 
 func (s *MemoryStore) ChangeEmailSendOperation(ctx context.Context, c EmailSendOperationCommand) (EmailSendOperationResult, error) {
 	return emailMemoryRun(s, ctx, OperationChangeEmailSendOperation, c.OwnerID, "", nil, true, func(e *emailEngine) (EmailSendOperationResult, error) { return changeEmailSendOperation(e, c) })
@@ -173,20 +163,4 @@ func (s *PostgresStore) ChangeEmailSendOperation(ctx context.Context, c EmailSen
 }
 func (s *PostgresStore) ListEmailSendOperations(ctx context.Context, owner string, states []string) ([]EmailSendOperation, error) {
 	return emailPostgresRun(s, ctx, OperationListEmailSendOperations, owner, "", nil, false, func(e *emailEngine) ([]EmailSendOperation, error) { return listEmailSendOperations(e, states) })
-}
-func (s *FileStore) ChangeEmailSendOperation(ctx context.Context, c EmailSendOperationCommand) (EmailSendOperationResult, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationChangeEmailSendOperation, fileAdmissionCapacity)
-	if err != nil {
-		return EmailSendOperationResult{}, err
-	}
-	defer release()
-	return emailFileRun(s, ctx, OperationChangeEmailSendOperation, c.OwnerID, "", nil, true, func(e *emailEngine) (EmailSendOperationResult, error) { return changeEmailSendOperation(e, c) })
-}
-func (s *FileStore) ListEmailSendOperations(ctx context.Context, owner string, states []string) ([]EmailSendOperation, error) {
-	ctx, release, err := s.admitMigrated(ctx, OperationListEmailSendOperations, fileAdmissionCapacity)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	return emailFileRun(s, ctx, OperationListEmailSendOperations, owner, "", nil, false, func(e *emailEngine) ([]EmailSendOperation, error) { return listEmailSendOperations(e, states) })
 }

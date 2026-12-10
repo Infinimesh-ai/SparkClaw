@@ -2,6 +2,7 @@ package toolhub
 
 import (
 	"fmt"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/docindex"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 )

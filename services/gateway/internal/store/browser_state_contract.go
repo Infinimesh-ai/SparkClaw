@@ -27,19 +27,3 @@ func cloneBrowserLoginBlock(block app.BrowserLoginBlock) app.BrowserLoginBlock {
 	}
 	return block
 }
-
-func cloneBrowserAuthRecordMap(values map[string]app.BrowserAuthRecord) map[string]app.BrowserAuthRecord {
-	out := make(map[string]app.BrowserAuthRecord, len(values))
-	for id, record := range values {
-		out[id] = cloneBrowserAuthRecord(record)
-	}
-	return out
-}
-
-func cloneBrowserLoginBlockMap(values map[string]app.BrowserLoginBlock) map[string]app.BrowserLoginBlock {
-	out := make(map[string]app.BrowserLoginBlock, len(values))
-	for id, block := range values {
-		out[id] = cloneBrowserLoginBlock(block)
-	}
-	return out
-}

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -9,25 +8,6 @@ import (
 
 func TestMemoryStoreMessageLifecycleParity(t *testing.T) {
 	testMessageLifecycleParity(t, NewMemoryStore())
-}
-
-func TestFileStoreMessageLifecycleRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	testMessageLifecycleParity(t, st)
-	reloaded, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, ok, err := reloaded.FindMessageReceive(t.Context(), "endpoint-a", "native-a"); err != nil || !ok || got.Status != "duplicate" || len(got.Transitions) != 3 {
-		t.Fatalf("receive lifecycle did not reload: %#v ok=%v err=%v", got, ok, err)
-	}
-	if got, ok, err := reloaded.FindMessageDeliveryByIdempotency(t.Context(), "owner-a", "actor-a", "web-key-a"); err != nil || !ok || got.Status != app.DeliverySucceeded || got.Receipt == nil {
-		t.Fatalf("send lifecycle did not reload: %#v ok=%v err=%v", got, ok, err)
-	}
 }
 
 func testMessageLifecycleParity(t *testing.T, st testBackend) {

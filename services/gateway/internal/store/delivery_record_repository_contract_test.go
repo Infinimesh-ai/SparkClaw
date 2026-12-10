@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -21,13 +20,8 @@ type deliveryRecordContractBackend struct {
 func newDeliveryRecordContractBackends(t *testing.T) []deliveryRecordContractBackend {
 	t.Helper()
 	memoryStore := NewMemoryStore()
-	fileStore, err := NewFileStore(filepath.Join(t.TempDir(), "delivery-record-contract.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	return []deliveryRecordContractBackend{
 		{name: "memory", repository: memoryStore, store: memoryStore},
-		{name: "file", repository: fileStore, store: fileStore},
 	}
 }
 

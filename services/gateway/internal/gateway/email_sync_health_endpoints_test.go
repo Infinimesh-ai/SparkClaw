@@ -15,12 +15,12 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
-// Only age the returned fixture record; preserve the real default File store
-// and all production query, owner isolation and transport code underneath it.
-type syncHealthEndpointRepository struct{ *store.FileStore }
+// Only age the returned fixture record; preserve the real store and all
+// production query, owner isolation and transport code underneath it.
+type syncHealthEndpointRepository struct{ *store.MemoryStore }
 
 func (s syncHealthEndpointRepository) ListEmailMailboxes(ctx context.Context, owner string) ([]app.EmailMailbox, error) {
-	boxes, err := s.FileStore.ListEmailMailboxes(ctx, owner)
+	boxes, err := s.MemoryStore.ListEmailMailboxes(ctx, owner)
 	for i := range boxes {
 		boxes[i].IntakeEnabledAt = time.Now().Add(-2 * time.Hour)
 		boxes[i].PollThrough = time.Now().Add(-time.Hour)

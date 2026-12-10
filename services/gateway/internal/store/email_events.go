@@ -3,10 +3,11 @@ package store
 import (
 	"encoding/json"
 	"errors"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 const EmailEventPolicyVersion = "email-management-v4-source-events"

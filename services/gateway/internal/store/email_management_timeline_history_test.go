@@ -17,9 +17,9 @@ func timelineHistoryRows(t *testing.T, repo EmailRepository, owner string) map[s
 	var rows map[string]EmailRecord
 	switch s := repo.(type) {
 	case *MemoryStore:
-		rows = s.snapshot().EmailRecords
-	case *FileStore:
-		rows = s.inner.snapshot().EmailRecords
+		s.mu.RLock()
+		rows = cloneEmailRecords(s.emailRecords)
+		s.mu.RUnlock()
 	case *PostgresStore:
 		query, err := s.db.Query(t.Context(), `SELECT owner_id,kind,id,parent,related,state,search_text,sort_key,payload FROM email_management_records WHERE owner_id=$1`, owner)
 		if err != nil {
@@ -161,8 +161,6 @@ func TestEmailTimelinePreservesLegacyEmptyKeyHistory(t *testing.T) {
 		switch s := repo.(type) {
 		case *MemoryStore:
 			_, err = emailMemoryRun(s, t.Context(), OperationCommitEmailSync, f.owner, "", nil, true, seed)
-		case *FileStore:
-			_, err = emailFileRun(s, t.Context(), OperationCommitEmailSync, f.owner, "", nil, true, seed)
 		case *PostgresStore:
 			_, err = emailPostgresRun(s, t.Context(), OperationCommitEmailSync, f.owner, "", nil, true, seed)
 		}

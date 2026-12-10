@@ -3,43 +3,16 @@ package store
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestRecentHistoryMemoryAndFileContract(t *testing.T) {
-	for _, backend := range []string{"memory", "file"} {
-		t.Run(backend, func(t *testing.T) {
-			var repository testBackend
-			var restart func() testBackend
-			switch backend {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				restart = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			session := mustCreateSession(t, repository, "recent history")
-			runRecentHistoryContract(t, repository, session.ID)
-			if restart != nil {
-				runRecentHistoryReadAssertions(t, restart(), session.ID)
-			}
-		})
-	}
+func TestRecentHistoryMemoryContract(t *testing.T) {
+	repository := NewMemoryStore()
+	session := mustCreateSession(t, repository, "recent history")
+	runRecentHistoryContract(t, repository, session.ID)
 }
 
 func TestRecentHistoryPostgresContract(t *testing.T) {

@@ -1,85 +1,16 @@
 package store
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestEmailManagementFileUnknownOutcomeAndRollback(t *testing.T) {
-	for _, stage := range []string{"write", "dir_sync"} {
-		t.Run(stage, func(t *testing.T) {
-			s, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			f := emailFixture(t, s)
-			c := EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, ObservedAt: time.Now(), Cursor: "next", Coverage: "partial", Members: []EmailDiscoveryMember{{ProviderMessageID: "durable", ProviderSelectionID: "durable", Direction: "inbound"}}}
-			s.commitOps = &controlledFileCommitOps{failStage: stage, failRemaining: 1}
-			_, err = s.AdmitEmailDiscovery(t.Context(), c)
-			want := StoreErrorDurability
-			if stage == "dir_sync" {
-				want = StoreErrorUnknownOutcome
-			}
-			if StoreErrorCodeOf(err) != want {
-				t.Fatalf("outcome %v want %s", err, want)
-			}
-			receipt, found, err := s.ReconcileEmailCommand(t.Context(), f.owner, c.CommandKey)
-			f.must(err)
-			mails, err := s.ListEmailMails(t.Context(), EmailQuery{OwnerID: f.owner})
-			f.must(err)
-			jobs, err := s.ListEmailJobs(t.Context(), EmailQuery{OwnerID: f.owner})
-			f.must(err)
-			box, _, err := s.GetEmailMailbox(t.Context(), f.owner, f.box.ID)
-			f.must(err)
-			if stage == "write" {
-				if found || len(mails.Items) != 0 || len(jobs) != 0 || box.Cursor != "" {
-					t.Fatal("definite failure retained partial aggregate")
-				}
-			} else {
-				if !found || len(mails.Items) != 1 || len(jobs) != 1 || box.Cursor != "next" || receipt.ContentHash == "" {
-					t.Fatal("unknown commit did not reconcile whole aggregate")
-				}
-				replayed, err := s.AdmitEmailDiscovery(t.Context(), c)
-				f.must(err)
-				if replayed.Mails[0].ID != mails.Items[0].ID {
-					t.Fatal("lost response duplicated mail")
-				}
-			}
-		})
-	}
-}
-func TestEmailManagementCorruptSnapshotRejected(t *testing.T) {
+func TestEmailManagementRefreshIntentIsDurableAcrossBoundedExpansion(t *testing.T) {
+	var err error
 	s := NewMemoryStore()
-	f := emailFixture(t, s)
-	f.admit("corrupt", time.Now())
-	snapshot := s.snapshot()
-	for key, r := range snapshot.EmailRecords {
-		if r.Kind == "mail" {
-			r.Owner = "wrong-owner"
-			snapshot.EmailRecords[key] = r
-			break
-		}
-	}
-	raw, err := json.Marshal(snapshot)
-	f.must(err)
-	path := filepath.Join(t.TempDir(), "state.json")
-	f.must(os.WriteFile(path, raw, 0600))
-	if _, err = NewFileStore(path); err == nil {
-		t.Fatal("mismatched persisted owner was accepted")
-	}
-}
-func TestEmailManagementRefreshIntentSurvivesFileRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	s, err := NewFileStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	f := emailFixture(t, s)
 	mails := []app.EmailMail{}
 	for _, id := range []string{"a", "b", "c"} {
@@ -98,9 +29,8 @@ func TestEmailManagementRefreshIntentSurvivesFileRestart(t *testing.T) {
 	f.parse(f.capture(f.admit("parent", time.Now())), "<parent@fixture>")
 	_, err = s.ExpandEmailRefresh(t.Context(), EmailRefreshCommand{EmailCommand: f.command(), Limit: 1})
 	f.must(err)
-	s, err = NewFileStore(path)
-	f.must(err)
-	f.repo = s
+	// The remaining refresh intent must be read back from the repository,
+	// not carried in the caller, so draining resumes it on the same store.
 	f.drain()
 	for _, m := range mails {
 		target, _, err := s.GetEmailAnalysisTarget(t.Context(), f.owner, app.EmailJobMessageSummary, m.ID)
@@ -352,38 +282,6 @@ func TestEmailManagementExplicitDependencyWindowsReplacePriorSelection(t *testin
 	})
 }
 
-func TestEmailManagementIdleFileCommandsDoNotRewriteSnapshot(t *testing.T) {
-	s, err := NewFileStore(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := emailFixture(t, s)
-	before, err := s.GetEmailOwnerStatus(t.Context(), f.owner)
-	f.must(err)
-	ops := &controlledFileCommitOps{failStage: "encode", failRemaining: 1}
-	s.commitOps = ops
-	for n := 0; n < 10; n++ {
-		_, found, err := s.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}})
-		f.must(err)
-		if found {
-			t.Fatal("idle fixture has a job")
-		}
-		result, err := s.ExpandEmailRefresh(t.Context(), EmailRefreshCommand{EmailCommand: f.command(), Limit: 50})
-		f.must(err)
-		if result.Remaining || result.Processed != 0 {
-			t.Fatal("idle fixture has a refresh")
-		}
-	}
-	after, err := s.GetEmailOwnerStatus(t.Context(), f.owner)
-	f.must(err)
-	if after.Revision != before.Revision || ops.failRemaining != 1 {
-		t.Fatal("idle polling mutated or encoded the File snapshot")
-	}
-	_, err = s.AdmitEmailDiscovery(t.Context(), EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, ObservedAt: time.Now(), Members: []EmailDiscoveryMember{{ProviderMessageID: "real-write", ProviderSelectionID: "real-write", Direction: "inbound"}}})
-	if StoreErrorCodeOf(err) != StoreErrorDurability {
-		t.Fatalf("actual mutation bypassed durable replacement: %v", err)
-	}
-}
 func TestEmailManagementFreshCapturePrecedesHistoryBacklog(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)

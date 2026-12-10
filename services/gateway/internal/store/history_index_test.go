@@ -3,7 +3,6 @@ package store
 import (
 	"fmt"
 	"math/rand/v2"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,42 +14,13 @@ import (
 // ListRecentEpisodeSummaries walk. Records arrive in shuffled order, every
 // tool call is saved twice (started, then completed) as the runtime does, one
 // record moves to a new StartedAt on re-save, and episodes tie on CreatedAt so
-// the ID tie-break is exercised. The File backend reloads the snapshot so the
-// rebuilt index is checked as well.
+// the ID tie-break is exercised.
 func TestHistoryIndexesStayOrderedUnderOutOfOrderWritesAndResaves(t *testing.T) {
-	for _, backend := range []struct {
-		name  string
-		count int
-	}{{name: "memory", count: 3000}, {name: "file", count: 40}} {
-		t.Run(backend.name, func(t *testing.T) {
-			var repository testBackend
-			var reopen func() testBackend
-			switch backend.name {
-			case "memory":
-				repository = NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				file, err := NewFileStore(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				repository = file
-				reopen = func() testBackend {
-					reloaded, err := NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return reloaded
-				}
-			}
-			session := mustCreateSession(t, repository, "history index")
-			moved := writeShuffledHistory(t, repository, session.ID, backend.count)
-			assertHistoryIndexOrder(t, repository, session.ID, backend.count, moved)
-			if reopen != nil {
-				assertHistoryIndexOrder(t, reopen(), session.ID, backend.count, moved)
-			}
-		})
-	}
+	const count = 3000
+	repository := NewMemoryStore()
+	session := mustCreateSession(t, repository, "history index")
+	moved := writeShuffledHistory(t, repository, session.ID, count)
+	assertHistoryIndexOrder(t, repository, session.ID, count, moved)
 }
 
 func writeShuffledHistory(t testing.TB, repository testBackend, sessionID string, count int) app.ToolCall {
@@ -153,79 +123,5 @@ func BenchmarkMemoryStoreSaveToolCallLongSession(b *testing.B) {
 		if _, err := repository.SaveToolCall(ctx, call); err != nil {
 			b.Fatal(err)
 		}
-	}
-}
-
-// BenchmarkMemoryStoreRebuildHistoryIndexes measures the snapshot-load path
-// the File backend runs at startup for a session with 4000 tool calls and
-// 4000 episode summaries.
-func BenchmarkMemoryStoreRebuildHistoryIndexes(b *testing.B) {
-	repository := NewMemoryStore()
-	session := mustCreateSession(b, repository, "benchmark")
-	ctx := b.Context()
-	for index := range 4000 {
-		started := recentHistoryBase.Add(time.Duration(index) * time.Second)
-		if _, err := repository.SaveToolCall(ctx, app.ToolCall{
-			ID: fmt.Sprintf("tool-%08d", index), SessionID: session.ID, RunID: fmt.Sprintf("run-%08d", index),
-			Tool: "files.read", Status: app.ToolCallStatusCompleted, StartedAt: started, CompletedAt: &started,
-		}); err != nil {
-			b.Fatal(err)
-		}
-		if _, err := repository.SaveEpisodeSummary(ctx, app.EpisodeSummary{
-			ID: fmt.Sprintf("episode-%08d", index), SessionID: session.ID, RunID: fmt.Sprintf("run-%08d", index),
-			Goal: "goal", Outcome: "completed", CreatedAt: started,
-		}); err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.ResetTimer()
-	for b.Loop() {
-		repository.mu.Lock()
-		repository.rebuildHistoryIndexesLocked()
-		repository.mu.Unlock()
-	}
-}
-
-// TestRebuildHistoryIndexesHandlesLongSessionsOnLoad loads one session with
-// 60000 tool calls and 60000 episode summaries through the snapshot path the
-// File backend uses at startup. Re-sorting the per-session index once per
-// record made this quadratic and exceeded the default test timeout; the
-// collect-then-sort rebuild finishes in well under a second.
-func TestRebuildHistoryIndexesHandlesLongSessionsOnLoad(t *testing.T) {
-	const count = 60000
-	sessionID := "session-long"
-	snapshot := Snapshot{
-		Sessions:         map[string]app.Session{sessionID: {ID: sessionID, Title: "long", CreatedAt: recentHistoryBase, UpdatedAt: recentHistoryBase}},
-		ToolCalls:        make(map[string]app.ToolCall, count),
-		EpisodeSummaries: make(map[string]app.EpisodeSummary, count),
-	}
-	for index := range count {
-		started := recentHistoryBase.Add(time.Duration(index) * time.Second)
-		id := fmt.Sprintf("tool-%08d", index)
-		snapshot.ToolCalls[id] = app.ToolCall{
-			ID: id, SessionID: sessionID, RunID: fmt.Sprintf("run-%08d", index), Tool: "files.read",
-			Status: app.ToolCallStatusCompleted, StartedAt: started, CompletedAt: &started,
-		}
-		episodeID := fmt.Sprintf("episode-%08d", index)
-		snapshot.EpisodeSummaries[episodeID] = app.EpisodeSummary{
-			ID: episodeID, SessionID: sessionID, RunID: fmt.Sprintf("run-%08d", index), Goal: "goal", Outcome: "completed", CreatedAt: started,
-		}
-	}
-	repository := NewMemoryStore()
-	repository.loadSnapshot(snapshot)
-
-	cutoff := recentHistoryBase.Add(24 * time.Hour)
-	tools, err := repository.ListRecentToolCalls(t.Context(), sessionID, cutoff, "", 3)
-	if err != nil || len(tools) != 3 || tools[0].ID != fmt.Sprintf("tool-%08d", count-1) || tools[2].ID != fmt.Sprintf("tool-%08d", count-3) {
-		t.Fatalf("recent tools after load = %#v err=%v", tools, err)
-	}
-	episodes, err := repository.ListRecentEpisodeSummaries(t.Context(), sessionID, cutoff, 3)
-	if err != nil || len(episodes) != 3 || episodes[0].ID != fmt.Sprintf("episode-%08d", count-1) || episodes[2].ID != fmt.Sprintf("episode-%08d", count-3) {
-		t.Fatalf("recent episodes after load = %#v err=%v", episodes, err)
-	}
-	repository.mu.RLock()
-	defer repository.mu.RUnlock()
-	if len(repository.toolCallIDsBySession[sessionID]) != count || len(repository.episodeIDsBySession[sessionID]) != count {
-		t.Fatalf("rebuilt index sizes = %d tools, %d episodes", len(repository.toolCallIDsBySession[sessionID]), len(repository.episodeIDsBySession[sessionID]))
 	}
 }

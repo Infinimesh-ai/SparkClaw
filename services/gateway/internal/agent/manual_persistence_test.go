@@ -19,23 +19,13 @@ type manualPersistenceRepository interface {
 }
 
 func TestManualCompletedToolCallPersistence(t *testing.T) {
-	for _, backend := range []string{"memory", "file", "postgres"} {
+	for _, backend := range []string{"memory", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
 			var repository manualPersistenceRepository
 			var reopen func() manualPersistenceRepository
 			switch backend {
 			case "memory":
 				repository = store.NewMemoryStore()
-			case "file":
-				path := filepath.Join(t.TempDir(), "state.json")
-				open := func() manualPersistenceRepository {
-					repo, err := store.NewFileStore(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return repo
-				}
-				repository, reopen = open(), open
 			case "postgres":
 				dsn := os.Getenv("SPARKCLAW_TEST_POSTGRES_DSN")
 				if dsn == "" {

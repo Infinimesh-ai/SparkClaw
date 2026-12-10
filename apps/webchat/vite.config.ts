@@ -12,7 +12,6 @@ export default defineConfig(({ mode }) => {
       proxy: {
         "/api/speech/realtime": { target: gatewayTarget, ws: true },
         "/api": gatewayTarget,
-        "/mcp": gatewayTarget,
         "/healthz": gatewayTarget,
         "/readyz": gatewayTarget
       }

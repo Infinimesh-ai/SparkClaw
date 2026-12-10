@@ -41,9 +41,8 @@ Uncommitted changes to preserve include:
 
 - Bilingual design, index, changelog, and runtime documentation; the new main design is still untracked.
 - `scripts/install-browser.sh`, `scripts/sparkclaw-browser-launcher.sh`, `scripts/test_browser_bridge.py`, and `tools/browser-bridge/test/relay-connection.test.mjs`: preceding standalone Chromium debugger-banner/lifecycle changes, not Electron implementation.
-- `.gitignore`, untracked `tools/browser-surface-host/`, and its Chinese mirror: historical diagnostic code only. Run its tests only through the checked-in Xvfb runner; do not connect it to production.
 
-Environment observed: Linux ARM64, host Node `v26.2.0`, npm `11.17.0`, Electron `44.4.3`, bundled Chromium `152.0.7977.130`, and Electron Node `24.21.0`. Xvfb is used solely for disposable qualification. The historical anchor fixture and the product runtime currently use the same Electron version but retain separate purposes and dependency scopes.
+Environment observed: Linux ARM64, host Node `v26.2.0`, npm `11.17.0`, Electron `44.4.3`, bundled Chromium `152.0.7977.130`, and Electron Node `24.21.0`. Xvfb is used solely for disposable qualification.
 
 ## Code Entry Points
 
@@ -125,15 +124,6 @@ npm run qualify:desktop
 npm run package:desktop
 npm run qualify:desktop-artifacts
 git diff --check
-```
-
-Historical native-window boundary diagnostics, isolated from the live Bridge and
-production profile:
-
-```sh
-npm ci --prefix tools/browser-surface-host/test/electron-anchor
-make -C tools/browser-surface-host test
-make -C tools/browser-surface-host test-electron-anchor
 ```
 
 New Electron tests/CI must specify isolated displays and temporary data directories. Run Gateway tests appropriate to actual changes. Use the Docs mirror/link check in `.github/workflows/ci.yml`; new Markdown documents need English/Chinese counterparts.

@@ -106,32 +106,6 @@ jobs:
           print(f"checked {len(base)} project markdown files")
           PY
 
-  browser-surface-electron-anchor:
-    name: Browser surface Electron anchor (isolated X11)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-          cache: npm
-          cache-dependency-path: tools/browser-surface-host/test/electron-anchor/package-lock.json
-      - name: Install isolated X11 qualification dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            apparmor build-essential libx11-dev libxtst6 x11-utils xvfb
-          npm ci --prefix tools/browser-surface-host/test/electron-anchor
-      - name: Permit user namespaces for the disposable Electron executable
-        run: |
-          sudo python3 scripts/configure-ci-userns.py \
-            "$(bash scripts/resolve-ci-electron.sh ./tools/browser-surface-host/test/electron-anchor/node_modules/electron)"
-      - name: Run synthetic surface-host regression checks
-        run: make -C tools/browser-surface-host test
-      - name: Qualify the disposable Electron anchor
-        run: make -C tools/browser-surface-host test-electron-anchor
-
   desktop-electron-adapter:
     name: Desktop Electron adapter (isolated display)
     runs-on: ubuntu-24.04

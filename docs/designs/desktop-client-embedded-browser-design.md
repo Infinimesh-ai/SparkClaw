@@ -44,11 +44,8 @@ approach does not mean the current Chrome extension can be loaded unchanged.
 The sole target architecture excludes external Chromium window adoption,
 `surface-host`, X11 reparenting, dedicated/nested X servers, Xephyr, Xpra,
 remote-window streaming, CEF, and a custom Chromium fork. They are neither
-implementation stages nor automatic fallbacks. The retired
-[surface-host experiment](../../tools/browser-surface-host/README.md) is historical
-diagnostic source only, with no product-runtime or release role. Its isolated
-Electron-anchor suite qualifies only the old native-window boundary and does not
-qualify the Electron adapter or `WebContentsView` architecture.
+implementation stages nor automatic fallbacks. The retired surface-host
+experiment and its Electron-anchor suite have been removed from the repository.
 
 ## Current Baseline And Scope
 

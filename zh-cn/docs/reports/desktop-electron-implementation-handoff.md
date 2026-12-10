@@ -41,9 +41,8 @@ WebChat 的可选桌面能力已改为先显示单一浏览器入口，再进入
 
 - 双语设计／索引／Changelog／运行时说明；新主设计文件尚未跟踪。
 - `scripts/install-browser.sh`、`scripts/sparkclaw-browser-launcher.sh`、`scripts/test_browser_bridge.py`、`tools/browser-bridge/test/relay-connection.test.mjs`：前序独立 Chromium 的调试提示／生命周期改动，不能随手覆盖或当成新 Electron 实现。
-- `.gitignore` 和未跟踪的 `tools/browser-surface-host/`、中文镜像：仅作历史诊断；只能通过仓库内 Xvfb runner 测试，不得连接生产环境。
 
-本机为 Linux ARM64；宿主 Node `v26.2.0`、npm `11.17.0`、Electron `44.4.3`、其自带 Chromium `152.0.7977.130`、Electron Node `24.21.0`。Xvfb 仅用于一次性资格测试。历史锚点夹具与产品运行时目前使用同一 Electron 版本，但用途和依赖范围仍相互独立。
+本机为 Linux ARM64；宿主 Node `v26.2.0`、npm `11.17.0`、Electron `44.4.3`、其自带 Chromium `152.0.7977.130`、Electron Node `24.21.0`。Xvfb 仅用于一次性资格测试。
 
 ## 代码入口与迁移注意点
 
@@ -125,14 +124,6 @@ npm run qualify:desktop
 npm run package:desktop
 npm run qualify:desktop-artifacts
 git diff --check
-```
-
-与在线 Bridge 及生产 Profile 隔离的历史原生窗口边界诊断：
-
-```sh
-npm ci --prefix tools/browser-surface-host/test/electron-anchor
-make -C tools/browser-surface-host test
-make -C tools/browser-surface-host test-electron-anchor
 ```
 
 新增 Electron 测试入口及 CI 时明确隔离 Display 和临时数据目录；必要的 Gateway 测试按实际修改范围运行。Markdown 使用 `.github/workflows/ci.yml` 的 Docs 镜像／链接检查；新增文档需有中英文对应文件。

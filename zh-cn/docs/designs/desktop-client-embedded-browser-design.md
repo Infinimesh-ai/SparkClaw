@@ -36,10 +36,8 @@ Playwright MCP、固定 Playwright CLI/provider 脚本，以及 Browser Bridge �
 
 唯一目标方案排除外部 Chromium 窗口接管、`surface-host`、X11 reparent、专用或嵌套
 X Server、Xephyr、Xpra、远程窗口串流、CEF 和自定义 Chromium 分支。
-它们既不是实施阶段，也不是自动回退路径。已退役的
-[surface-host 实验](../../tools/browser-surface-host/README.md)仅保留历史诊断源码，
-不承担产品运行或发布职责。其隔离 Electron 锚点套件只验证旧原生窗口边界，
-不能验收 Electron Adapter 或 `WebContentsView` 架构。
+它们既不是实施阶段，也不是自动回退路径。已退役的 surface-host 实验及其
+Electron 锚点套件已从仓库删除。
 
 ## 当前基线与范围
 

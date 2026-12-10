@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -178,7 +179,9 @@ func (s *PostgresStore) SaveMessageDelivery(ctx context.Context, record app.Mess
 		current = byID
 	}
 	if current.ID != "" && current.ID != candidate.ID {
-		if !messageDeliveryIdentityEqual(current, candidate) {
+		// The idempotency key is held by another record: replay it when it is
+		// the same request, conflict otherwise.
+		if idempotency.Decide(true, messageDeliveryIdentityEqual(current, candidate)) == idempotency.Conflict {
 			return app.MessageDeliveryRecord{}, deliveryRecordPostgresBusinessError(ctx, OperationMessageDeliverySave, StoreErrorConflict, session, transaction, release, ErrMessageDeliveryConflict)
 		}
 		if err := rollbackPostgresTransaction(ctx, session, transaction, release, nil); err != nil {
@@ -314,7 +317,10 @@ func (s *PostgresStore) SaveChannelInboxUpdate(ctx context.Context, update app.C
 		current = byID
 	}
 	if current.ID != "" && current.ID != candidate.ID {
-		if current.BindingID != candidate.BindingID || current.ExternalID != candidate.ExternalID || current.Channel != candidate.Channel {
+		// The (binding, external ID) key is held by another update: replay it
+		// for the same request, conflict otherwise.
+		sameRequest := current.BindingID == candidate.BindingID && current.ExternalID == candidate.ExternalID && current.Channel == candidate.Channel
+		if idempotency.Decide(true, sameRequest) == idempotency.Conflict {
 			return app.ChannelInboxUpdate{}, deliveryRecordPostgresBusinessError(ctx, OperationChannelInboxUpdateSave, StoreErrorConflict, session, transaction, release, ErrChannelInboxUpdateConflict)
 		}
 		if err := rollbackPostgresTransaction(ctx, session, transaction, release, nil); err != nil {

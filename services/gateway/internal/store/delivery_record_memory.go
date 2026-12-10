@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 )
 
 func (s *MemoryStore) SaveMessageReceive(ctx context.Context, record app.MessageReceiveRecord) (app.MessageReceiveRecord, error) {
@@ -143,7 +144,9 @@ func (s *MemoryStore) SaveMessageDelivery(ctx context.Context, record app.Messag
 			return app.MessageDeliveryRecord{}, storeError(ctx, OperationMessageDeliverySave, StoreErrorConflict, ErrMessageDeliveryConflict)
 		}
 		if candidate.ID != record.ID {
-			if !messageDeliveryIdentityEqual(candidate, record) {
+			// The idempotency key is held by another record: replay it when it
+			// is the same request, conflict otherwise.
+			if idempotency.Decide(true, messageDeliveryIdentityEqual(candidate, record)) == idempotency.Conflict {
 				return app.MessageDeliveryRecord{}, storeError(ctx, OperationMessageDeliverySave, StoreErrorConflict, ErrMessageDeliveryConflict)
 			}
 			return cloneMessageDelivery(candidate), nil
@@ -260,7 +263,9 @@ func (s *MemoryStore) SaveChannelInboxUpdate(ctx context.Context, update app.Cha
 			return app.ChannelInboxUpdate{}, storeError(ctx, OperationChannelInboxUpdateSave, StoreErrorConflict, ErrChannelInboxUpdateConflict)
 		}
 		if candidate.ID != update.ID {
-			if candidate.Channel != update.Channel {
+			// The (binding, external ID) key is held by another update: replay
+			// it for the same channel, conflict otherwise.
+			if idempotency.Decide(true, candidate.Channel == update.Channel) == idempotency.Conflict {
 				return app.ChannelInboxUpdate{}, storeError(ctx, OperationChannelInboxUpdateSave, StoreErrorConflict, ErrChannelInboxUpdateConflict)
 			}
 			return cloneChannelInboxUpdate(candidate), nil

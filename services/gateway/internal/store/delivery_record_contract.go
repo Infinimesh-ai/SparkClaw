@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 )
 
 const defaultDeliveryRecordLimit = 100
@@ -261,35 +262,25 @@ type channelInboxUpdateReconciler interface {
 }
 
 func ReconcileMessageReceiveWrite(ctx context.Context, repository messageReceiveReconciler, candidate app.MessageReceiveRecord, writeErr error) (app.MessageReceiveRecord, error) {
-	if writeErr == nil {
-		return candidate, nil
-	}
-	if StoreErrorCodeOf(writeErr) != StoreErrorUnknownOutcome {
-		return app.MessageReceiveRecord{}, writeErr
-	}
-	actual, found, err := repository.FindMessageReceive(ctx, candidate.SourceEndpointID, candidate.NativeMessageID)
-	if err != nil {
-		return app.MessageReceiveRecord{}, errors.Join(writeErr, err)
-	}
-	if found && reflect.DeepEqual(actual, cloneMessageReceive(candidate)) {
-		return actual, nil
-	}
-	return app.MessageReceiveRecord{}, writeErr
+	return idempotency.Reconcile(ctx, idempotency.Reconciliation[app.MessageReceiveRecord]{
+		Unknown: IsUnknownOutcome,
+		Read: func(ctx context.Context) (app.MessageReceiveRecord, bool, error) {
+			return repository.FindMessageReceive(ctx, candidate.SourceEndpointID, candidate.NativeMessageID)
+		},
+		Matches: func(actual app.MessageReceiveRecord) bool {
+			return reflect.DeepEqual(actual, cloneMessageReceive(candidate))
+		},
+	}, candidate, writeErr)
 }
 
 func ReconcileChannelInboxUpdateWrite(ctx context.Context, repository channelInboxUpdateReconciler, candidate app.ChannelInboxUpdate, writeErr error) (app.ChannelInboxUpdate, error) {
-	if writeErr == nil {
-		return candidate, nil
-	}
-	if StoreErrorCodeOf(writeErr) != StoreErrorUnknownOutcome {
-		return app.ChannelInboxUpdate{}, writeErr
-	}
-	actual, found, err := repository.FindChannelInboxUpdate(ctx, candidate.BindingID, candidate.ExternalID)
-	if err != nil {
-		return app.ChannelInboxUpdate{}, errors.Join(writeErr, err)
-	}
-	if found && reflect.DeepEqual(actual, cloneChannelInboxUpdate(candidate)) {
-		return actual, nil
-	}
-	return app.ChannelInboxUpdate{}, writeErr
+	return idempotency.Reconcile(ctx, idempotency.Reconciliation[app.ChannelInboxUpdate]{
+		Unknown: IsUnknownOutcome,
+		Read: func(ctx context.Context) (app.ChannelInboxUpdate, bool, error) {
+			return repository.FindChannelInboxUpdate(ctx, candidate.BindingID, candidate.ExternalID)
+		},
+		Matches: func(actual app.ChannelInboxUpdate) bool {
+			return reflect.DeepEqual(actual, cloneChannelInboxUpdate(candidate))
+		},
+	}, candidate, writeErr)
 }

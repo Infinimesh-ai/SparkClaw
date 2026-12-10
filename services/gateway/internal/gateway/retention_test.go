@@ -197,3 +197,24 @@ func TestRetentionSweepSurvivesArtifactBackendWithoutListing(t *testing.T) {
 		t.Fatalf("failed listing kept a stale cursor: %q", server.pptxSealedSweepCursor)
 	}
 }
+
+func TestLedgerRetentionSweepAgesOutLedgerRows(t *testing.T) {
+	root := t.TempDir()
+	cfg := testConfig(root)
+	st := store.NewMemoryStore()
+	if _, err := st.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-ledger", CodeHash: "pair-ledger-hash", ExpiresAt: time.Now().UTC().Add(5 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	tools := toolhub.New(cfg, st)
+	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
+	server := New(cfg, st, tools, runtime)
+
+	server.runRetentionSweep(t.Context())
+	if _, found, err := st.GetPairingCode(t.Context(), "pair-ledger"); err != nil || !found {
+		t.Fatalf("sweep removed a live pairing code: found=%v err=%v", found, err)
+	}
+	server.applyLedgerRetention(t.Context(), time.Now().Add(store.PairingCodeRetention+time.Hour))
+	if _, found, err := st.GetPairingCode(t.Context(), "pair-ledger"); err != nil || found {
+		t.Fatalf("ledger sweep kept an aged-out pairing code: found=%v err=%v", found, err)
+	}
+}

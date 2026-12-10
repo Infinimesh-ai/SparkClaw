@@ -42,7 +42,8 @@ func (s *MemoryStore) ApplyMedicineBatch(ctx context.Context, owner string, batc
 	if err := operationContextError(OperationMedicineApply, ctx); err != nil {
 		return medicine.Receipt{}, err
 	}
-	next, receipt, err := medicine.ApplyBatch(owner, s.medicineStateLocked(owner), batch, time.Now().UTC())
+	now := time.Now().UTC()
+	next, receipt, err := medicine.ApplyBatch(owner, s.medicineStateLocked(owner), batch, now)
 	if err != nil {
 		return medicine.Receipt{}, err
 	}
@@ -52,6 +53,7 @@ func (s *MemoryStore) ApplyMedicineBatch(ctx context.Context, owner string, batc
 	if next.Sequence != s.medicineStateLocked(owner).Sequence {
 		s.appendEventLocked("medicine.changed", "", "", map[string]any{"owner_id": owner, "operation_id": batch.OperationID})
 	}
+	s.recordMedicineReceiptLocked(owner, batch.OperationID, s.medicineStateLocked(owner), next, now)
 	s.medicineBoxes[owner] = next
 	return cloneMedicineValue(receipt), nil
 }
@@ -66,7 +68,8 @@ func (s *MemoryStore) ImportMedicines(ctx context.Context, owner string, req med
 	if err := operationContextError(OperationMedicineImport, ctx); err != nil {
 		return medicine.ImportResult{}, err
 	}
-	next, result, err := medicine.ApplyImport(owner, s.medicineStateLocked(owner), req, time.Now().UTC())
+	now := time.Now().UTC()
+	next, result, err := medicine.ApplyImport(owner, s.medicineStateLocked(owner), req, now)
 	if err != nil {
 		return medicine.ImportResult{}, err
 	}
@@ -76,6 +79,7 @@ func (s *MemoryStore) ImportMedicines(ctx context.Context, owner string, req med
 	if next.Sequence != s.medicineStateLocked(owner).Sequence {
 		s.appendEventLocked("medicine.changed", "", "", map[string]any{"owner_id": owner, "operation_id": req.OperationID})
 	}
+	s.recordMedicineReceiptLocked(owner, req.OperationID, s.medicineStateLocked(owner), next, now)
 	s.medicineBoxes[owner] = next
 	return cloneMedicineValue(result), nil
 }

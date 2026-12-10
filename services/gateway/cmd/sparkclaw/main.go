@@ -204,6 +204,7 @@ type backend struct {
 	store.GoalRepository
 	store.ConversationSyncRepository
 	store.EmailSendLedgerRepository
+	store.LedgerRetentionRepository
 }
 
 func newStore(ctx context.Context, cfg config.Config) (*store.Runtime, error) {
@@ -250,5 +251,6 @@ func backendFromRuntime(runtime *store.Runtime) backend {
 		ExternalChatRepository:        runtime.ExternalChatRepository(),
 		MCPRepository:                 runtime.MCPRepository(),
 		GoalRepository:                runtime.GoalRepository(),
+		LedgerRetentionRepository:     runtime.LedgerRetentionRepository(),
 	}
 }

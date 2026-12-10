@@ -199,6 +199,8 @@ OperationPassiveNotificationMarkAll   passive_notification.mark_all_read        
 OperationPassiveNotificationPrune     passive_notification.prune                    PassiveNotificationRepository  PrunePassiveNotifications                 write  transaction
 OperationPassiveNotificationRevision  passive_notification.revision                 PassiveNotificationRepository  PassiveNotificationRevision               read   read
 
+OperationLedgerPrune                  ledger.prune                                  LedgerRetentionRepository      PruneLedgers                              write  transaction
+
 OperationMessageReceiveSave           message_receive.save                          DeliveryRecordRepository       SaveMessageReceive                        write  transaction
 OperationMessageReceiveGet            message_receive.get                           DeliveryRecordRepository       GetMessageReceive                         read   read
 OperationMessageReceiveFind           message_receive.find                          DeliveryRecordRepository       FindMessageReceive                        read   read

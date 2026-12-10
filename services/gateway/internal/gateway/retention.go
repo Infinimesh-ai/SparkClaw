@@ -25,8 +25,9 @@ const retentionSweepTimeout = time.Minute
 const pptxSealedSweepLimit = 200
 
 // StartRetentionSweeps runs the retention coordinator that owns the
-// destructive pruning of expired memories, passive notifications and sealed
-// PPTX candidates that were never published within their approval TTL. Pruning
+// destructive pruning of expired memories, passive notifications, sealed
+// PPTX candidates that were never published within their approval TTL,
+// purged goals and aged-out ledger rows. Pruning
 // lives here on a ticker rather than in request handlers because GET
 // endpoints must stay side-effect free (engineering baseline rule 7). The
 // first sweep runs immediately so short-lived processes still age data out;
@@ -60,6 +61,27 @@ func (s *Server) runRetentionSweep(ctx context.Context) {
 	}
 	s.applyPPTXSealedCandidateRetention(sweepCtx)
 	s.applyGoalRetention(sweepCtx, time.Now())
+	s.applyLedgerRetention(sweepCtx, time.Now())
+}
+
+// ledgerPruneSweepLimit bounds the rows one sweep removes per ledger table.
+// Hourly sweeps of a thousand rows per table outpace any write rate a single
+// owner produces while keeping one sweep inside retentionSweepTimeout.
+const ledgerPruneSweepLimit = 1000
+
+// applyLedgerRetention ages out the idempotency ledgers and short-lived
+// records past their windows (store/ledger_retention.go, docs/store.md).
+func (s *Server) applyLedgerRetention(ctx context.Context, now time.Time) {
+	result, err := s.store.PruneLedgers(ctx, now, ledgerPruneSweepLimit)
+	if err != nil {
+		slog.Warn("ledger retention sweep incomplete", "removed", result.Total(), "code", store.StoreErrorCodeOf(err))
+		return
+	}
+	if result.Total() > 0 {
+		slog.Info("ledger retention sweep", "message_receives", result.MessageReceives, "message_deliveries", result.MessageDeliveries,
+			"channel_inbox_updates", result.ChannelInboxUpdates, "medicine_receipts", result.MedicineReceipts,
+			"iscp_onboardings", result.ISCPOnboardings, "pairing_codes", result.PairingCodes, "eval_runs", result.EvalRuns)
+	}
 }
 
 // applyPPTXSealedCandidateRetention runs one bounded sweep over the sealed

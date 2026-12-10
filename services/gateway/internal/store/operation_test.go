@@ -667,6 +667,7 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 		OperationGoalSessionList:             {ID: OperationGoalSessionList, Repository: "GoalRepository", Method: "ListGoalSessions", Mode: operationRead, Timeout: timeoutRead},
 		OperationGoalExpiredList:             {ID: OperationGoalExpiredList, Repository: "GoalRepository", Method: "ListExpiredGoals", Mode: operationRead, Timeout: timeoutRead},
 		OperationGoalPurge:                   {ID: OperationGoalPurge, Repository: "GoalRepository", Method: "PurgeGoal", Mode: operationWrite, Timeout: timeoutTransaction},
+		OperationLedgerPrune:                 {ID: OperationLedgerPrune, Repository: "LedgerRetentionRepository", Method: "PruneLedgers", Mode: operationWrite, Timeout: timeoutTransaction},
 	}
 	if len(operationSpecs) != len(want) {
 		t.Fatalf("operation spec count = %d, want %d", len(operationSpecs), len(want))

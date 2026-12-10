@@ -10,7 +10,10 @@ import (
 )
 
 type MemoryStore struct {
-	medicineBoxes                     map[string]medicine.State
+	medicineBoxes map[string]medicine.State
+	// medicineReceiptAt records when each medicine receipt was written, by
+	// owner and operation ID, for ledger retention.
+	medicineReceiptAt                 map[string]map[string]time.Time
 	goalDocs                          map[string]goal.Doc
 	transientContentAdmission         func(any) error
 	mu                                sync.RWMutex
@@ -91,6 +94,7 @@ func NewMemoryStoreWithOptions(timeouts OperationTimeouts) *MemoryStore {
 	defaultOwner := app.DefaultOwnerProfile()
 	return &MemoryStore{
 		medicineBoxes:                     map[string]medicine.State{},
+		medicineReceiptAt:                 map[string]map[string]time.Time{},
 		goalDocs:                          map[string]goal.Doc{},
 		operationTimeouts:                 normalizeOperationTimeouts(timeouts),
 		workbenchDrafts:                   map[string]app.WorkbenchDraft{},

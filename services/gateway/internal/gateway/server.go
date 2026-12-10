@@ -70,6 +70,7 @@ type Repository interface {
 	store.MCPRepository
 	store.ConversationSyncRepository
 	store.GoalRepository
+	store.LedgerRetentionRepository
 	DeleteMCPInvocationSession(context.Context, string) (app.Session, error)
 	ListEmailMailboxes(context.Context, string) ([]app.EmailMailbox, error)
 }

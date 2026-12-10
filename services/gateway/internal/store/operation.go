@@ -176,6 +176,7 @@ const (
 	OperationPassiveNotificationMarkAll  StoreOperation = "passive_notification.mark_all_read"
 	OperationPassiveNotificationPrune    StoreOperation = "passive_notification.prune"
 	OperationPassiveNotificationRevision StoreOperation = "passive_notification.revision"
+	OperationLedgerPrune                 StoreOperation = "ledger.prune"
 	OperationMessageReceiveSave          StoreOperation = "message_receive.save"
 	OperationMessageReceiveGet           StoreOperation = "message_receive.get"
 	OperationMessageReceiveFind          StoreOperation = "message_receive.find"
@@ -422,6 +423,7 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationPassiveNotificationMarkAll:  {ID: OperationPassiveNotificationMarkAll, Repository: "PassiveNotificationRepository", Method: "MarkAllPassiveNotificationsRead", Mode: operationWrite, Timeout: timeoutWrite},
 	OperationPassiveNotificationPrune:    {ID: OperationPassiveNotificationPrune, Repository: "PassiveNotificationRepository", Method: "PrunePassiveNotifications", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationPassiveNotificationRevision: {ID: OperationPassiveNotificationRevision, Repository: "PassiveNotificationRepository", Method: "PassiveNotificationRevision", Mode: operationRead, Timeout: timeoutRead},
+	OperationLedgerPrune:                 {ID: OperationLedgerPrune, Repository: "LedgerRetentionRepository", Method: "PruneLedgers", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationMessageReceiveSave:          {ID: OperationMessageReceiveSave, Repository: "DeliveryRecordRepository", Method: "SaveMessageReceive", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationMessageReceiveGet:           {ID: OperationMessageReceiveGet, Repository: "DeliveryRecordRepository", Method: "GetMessageReceive", Mode: operationRead, Timeout: timeoutRead},
 	OperationMessageReceiveFind:          {ID: OperationMessageReceiveFind, Repository: "DeliveryRecordRepository", Method: "FindMessageReceive", Mode: operationRead, Timeout: timeoutRead},

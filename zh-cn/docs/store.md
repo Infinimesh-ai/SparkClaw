@@ -141,6 +141,25 @@ Gateway 是 application schema 的唯一 authority。`internal/store/migrations`
 checksum 漂移、未知或缺口 version、歧义 legacy identity 与 catalog drift 都会令 startup 失败。
 PostgreSQL integration test 保留原有 `SPARKCLAW_TEST_POSTGRES_DSN` gate；未配置时继续 skip。
 
+### Ledger 保留期
+
+Gateway 的每小时保留协调器在两个 backend 上调用 `LedgerRetentionRepository.PruneLedgers`。
+每次清理每张表最多删除 1000 行，从最旧的开始。幂等 ledger 的保留期必须长于仍可能对其记录
+重放或 reconciliation 的最长时间，因此下表为每个窗口写明了这段时间。窗口是
+`internal/store/ledger_retention.go` 中的常量而不是配置项，因为取值过小会破坏去重。
+
+| 表 | 删除的行 | 计时起点 | 窗口 | 最长重放或 reconciliation |
+|---|---|---|---|---|
+| `message_receive_records` | 全部 | `updated_at` | 30 天 | Telegram 对未确认的 update 最多重投 24 小时；微信只重投已存游标之后的消息，`external_chat_messages` 还会再去重一次；写入的 reconciliation 在同一次调用内完成 |
+| `channel_inbox_updates` | `completed`、`canceled`、`failed` | `updated_at` | 7 天 | Telegram 的 24 小时重投；`pending`、`processing` 与 `retry_wait` 是进行中的工作，保留 |
+| `message_delivery_records` | `sent`、`partially_sent`、`failed` | `updated_at` | 30 天 | 幂等键只在同一次发送重试期间重复；`outcome_unknown` 与进行中的行留给 reconciliation |
+| `medicine_operation_receipts` | 全部 | `created_at`（migration 0029） | 90 天 | 桌面端在下次同步时通过 `medicine.operations.get` 对挂起的修改做 reconciliation，之前可能长时间离线；工具路径在同一次调用内完成。清理同时减少 `receipt_count`，归还 65536 条回执上限内的容量 |
+| `iscp_onboardings` | 全部 | `created_at` | 30 天 | 在进程内、票据有效期内（最多 30 分钟）完成 reconciliation |
+| `pairing_codes` | 全部 | `expires_at` | 7 天 | 配对码有效 5 分钟，只在过期前做 reconciliation |
+| `eval_runs` | 全部 | `completed_at`，否则 `started_at` | 90 天 | 仅为历史，没有 reconciliation |
+
+某个键被清理后，重复该键的请求按新请求处理。
+
 ## 配置
 
 Store 设置在 `config.Load` 阶段失败，而不是等到第一次持久化操作。`state.backend` 必须恰为

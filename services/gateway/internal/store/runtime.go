@@ -46,6 +46,7 @@ type Repositories interface {
 	ConversationSyncRepository
 	EmailSendLedgerRepository
 	GoalRepository
+	LedgerRetentionRepository
 }
 
 var (
@@ -262,6 +263,11 @@ func (r *Runtime) EmailRepository() EmailRepository { return r.repositories }
 func (r *Runtime) GoalRepository() GoalRepository { return r.repositories }
 
 func (r *Runtime) EmailSendLedgerRepository() EmailSendLedgerRepository {
+	return r.repositories
+}
+
+// LedgerRetentionRepository ages out ledger rows past their retention window.
+func (r *Runtime) LedgerRetentionRepository() LedgerRetentionRepository {
 	return r.repositories
 }
 

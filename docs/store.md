@@ -177,6 +177,28 @@ Checksum drift, unknown or gapped versions, ambiguous legacy identities, and
 catalog drift fail startup. PostgreSQL integration tests retain the existing
 `SPARKCLAW_TEST_POSTGRES_DSN` gate and skip when it is not configured.
 
+### Ledger retention
+
+The Gateway's hourly retention coordinator calls
+`LedgerRetentionRepository.PruneLedgers` on both backends. Each sweep removes
+at most 1000 rows per table, oldest first. The window of an idempotency ledger
+must exceed the longest period in which anything can still replay or reconcile
+against its rows, so each window below names that period. The windows are
+constants in `internal/store/ledger_retention.go`, not configuration, because
+a smaller value would break deduplication.
+
+| Table | Rows removed | Age from | Window | Longest replay or reconciliation |
+|---|---|---|---|---|
+| `message_receive_records` | all | `updated_at` | 30 days | Telegram redelivers an unconfirmed update for at most 24 hours; WeChat redelivers only after its stored cursor, and `external_chat_messages` dedupes again; write reconciliation runs in the same call |
+| `channel_inbox_updates` | `completed`, `canceled`, `failed` | `updated_at` | 7 days | Telegram's 24-hour redelivery; `pending`, `processing` and `retry_wait` rows are live work and are kept |
+| `message_delivery_records` | `sent`, `partially_sent`, `failed` | `updated_at` | 30 days | an idempotency key repeats only while one send is retried; `outcome_unknown` and in-flight rows are kept for reconciliation |
+| `medicine_operation_receipts` | all | `created_at` (migration 0029) | 90 days | the desktop reconciles a pending mutation through `medicine.operations.get` on its next sync, which may follow a long time offline; the tool path reconciles in the same call. Pruning also lowers `receipt_count`, which returns capacity under the 65536-receipt cap |
+| `iscp_onboardings` | all | `created_at` | 30 days | in-process reconciliation while the ticket is valid (at most 30 minutes) |
+| `pairing_codes` | all | `expires_at` | 7 days | a code lives five minutes and is reconciled only until it expires |
+| `eval_runs` | all | `completed_at`, else `started_at` | 90 days | history only; nothing reconciles against it |
+
+Once a key is pruned, a request that repeats it is treated as new.
+
 ## Configuration
 
 Store settings fail during `config.Load`, not at the first persistence

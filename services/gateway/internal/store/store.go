@@ -327,6 +327,16 @@ type PassiveNotificationRepository interface {
 	PassiveNotificationRevision(context.Context, string) (uint64, error)
 }
 
+// LedgerRetentionRepository ages out the idempotency ledgers and short-lived
+// records that otherwise grow without bound (docs/store.md, "Ledger
+// retention"). Each table has its own window in ledger_retention.go.
+type LedgerRetentionRepository interface {
+	// PruneLedgers removes, per table, up to limit rows that are past their
+	// retention window at now, oldest first (limit <= 0 uses the default).
+	// Rows that reconciliation may still read are never removed.
+	PruneLedgers(context.Context, time.Time, int) (LedgerPruneResult, error)
+}
+
 type DeliveryRecordRepository interface {
 	SaveMessageReceive(context.Context, app.MessageReceiveRecord) (app.MessageReceiveRecord, error)
 	GetMessageReceive(context.Context, string) (app.MessageReceiveRecord, bool, error)
@@ -434,6 +444,8 @@ var (
 	_ ExternalChatRepository     = (*PostgresStore)(nil)
 	_ MCPRepository              = (*MemoryStore)(nil)
 	_ MCPRepository              = (*PostgresStore)(nil)
+	_ LedgerRetentionRepository  = (*MemoryStore)(nil)
+	_ LedgerRetentionRepository  = (*PostgresStore)(nil)
 )
 
 var _ PassiveNotificationRepository = (*MemoryStore)(nil)

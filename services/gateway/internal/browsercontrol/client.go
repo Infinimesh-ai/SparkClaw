@@ -316,6 +316,7 @@ type controllerCodeProjection struct {
 // the single table both sides of the Controller contract are held to;
 // TestControllerErrorCodesMatchTheSharedTable fails when the two drift.
 var controllerCodeProjections = map[string]controllerCodeProjection{
+	"browser_action_not_applied":     {CodeActionNotApplied, false, "controller proved the page did not take the action"},
 	"browser_busy":                   {CodeBusy, true, "controller reported a busy profile"},
 	"browser_cleanup_pending":        {CodeCleanupPending, true, "controller has not yet proved task page cleanup"},
 	"browser_controller_stale":       {CodeControllerStale, false, "controller generation changed"},

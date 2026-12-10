@@ -20,6 +20,9 @@ function command(action, b, additional, { id = crypto.randomUUID(), timeout = 25
   const body = { schema_version: 1, command_id: id, digest: "", binding: b, timeout_ms: timeout, ...additional };
   body.digest = controllerDigest(`browser.controller.${action}`, body); return envelope(action, body);
 }
+// An execute callback returns { [CONTROLLER_RESPONSE]: { status, payload } } to
+// answer with a raw Controller response, such as an error.
+const CONTROLLER_RESPONSE = Symbol("controller-response");
 async function fixture(t, { execute, acquire } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "sx-forwarder-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -39,6 +42,7 @@ async function fixture(t, { execute, acquire } = {}) {
       }
       if (action === "release") return { status: 200, payload: { schema_version: 1, state: "released", profile_id: "client_embedded", controller_generation: body.controller_generation, session_generation: body.session_generation } };
       const result = execute ? await execute(body, options) : { text: "fixture" };
+      if (result?.[CONTROLLER_RESPONSE]) return result[CONTROLLER_RESPONSE];
       return { status: 200, payload: { schema_version: 1, state: "completed", profile_id: "client_embedded", lane: "mcp", session_id: body.session_id,
         credential_generation: 7, controller_generation: body.controller_generation, session_generation: body.session_generation,
         page_generation: body.page_generation + (["page.navigate", "page.fill", "page.click", "tabs.close"].includes(body.operation) ? 1 : 0), operation: body.operation, result } };
@@ -297,6 +301,40 @@ test("durable local cancellation still refuses the same task after a fresh autho
   assert.equal((await f.send(command("acquire", b, { wait_timeout_ms: 0, session_ttl_ms: 600000 }))).body.outcome,"not_dispatched");
   assert.equal(f.calls.length,commandCount);
   await f.acquireTask({ ...b, local_task_id: "fresh-B" });
+});
+
+test("a write the Controller proves was not applied fails without an unknown fence and keeps the session", async t => {
+  const answers = [];
+  const f = await fixture(t, { execute: async () => answers.shift() ?? { text: "fixture" } });
+  const b = binding(); const lease = await f.acquireTask(b);
+  const fill = (ref) => command("execute", b, { lease, operation: "page.fill", arguments: { ref, text: "en" } });
+  const reject = (status, payload) => ({ [CONTROLLER_RESPONSE]: { status, payload: { error: "browser action was not applied to the page", retryable: false, ...payload } } });
+  // A select element refused fill, and a ref from an old snapshot: nothing reached the page.
+  answers.push(reject(422, { code: "browser_action_not_applied", not_applied: true }), reject(409, { code: "browser_page_stale", not_applied: true }),
+    reject(400, { code: "invalid_request", not_applied: true }));
+  for (const expected of ["browser_action_not_applied", "browser_page_stale", "browser_action_not_applied"]) {
+    const request = fill("e5");
+    const reply = await f.send(request);
+    assert.equal(reply.body.outcome, "failed"); assert.equal(reply.body.error_code, expected);
+    assert.equal(f.forwarder.journal.rows.get(request.body.command_id).state, "failed");
+    // A duplicate delivery reports the settled failure without dispatching again.
+    f.forwarder.flights.clear();
+    assert.equal((await f.send(request)).body.outcome, "failed");
+  }
+  assert.deepEqual(f.forwarder.snapshot().unknown_writes, []);
+  assert.ok(!f.lifecycle.includes("controller_call_failed")); assert.equal(f.runtime.state, "busy");
+  // The model can retry on another target in the same session.
+  const retried = fill("e6");
+  const done = await f.send(retried);
+  assert.equal(done.body.outcome, "completed");
+  assert.equal(f.calls.filter(row => row.action === "execute").length, 4);
+
+  // An error without the Controller's proof, even with the same code, stays unknown.
+  answers.push(reject(422, { code: "browser_action_not_applied" }));
+  const unproven = command("execute", b, { lease: f.forwarder.lease.value, operation: "page.fill", arguments: { ref: "e7", text: "en" } });
+  const reply = await f.send(unproven);
+  assert.equal(reply.body.outcome, "unknown"); assert.equal(f.forwarder.journal.rows.get(unproven.body.command_id).state, "unknown");
+  assert.ok(f.lifecycle.includes("controller_call_failed"));
 });
 
 test("a local failure before dispatch reports unavailability, not a busy profile", async t => {

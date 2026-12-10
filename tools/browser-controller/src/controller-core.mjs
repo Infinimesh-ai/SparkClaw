@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import operations from "./generic-operations.json" with { type: "json" };
 
 import { ControllerError } from "./errors.mjs";
+import { notApplied } from "./mcp-errors.mjs";
 import {
   MAX_SESSION_TTL_MS,
   MAX_WAIT_MS,
@@ -197,22 +198,28 @@ export class BrowserController {
   }
 
   async execute(input) {
-    requireExactObject(input, [
-      "session_id",
-      "controller_generation",
-      "session_generation",
-      "page_generation",
-      "operation",
-      "arguments",
-    ]);
-    const active = this.#requireActiveSession(input);
-    const operation = parseID(input.operation, "operation");
-    if (active.lane !== "mcp" || !GENERIC_OPERATIONS.has(operation)) {
-      throw new ControllerError("browser_operation_unavailable", "browser operation is unavailable", {
-        status: 400,
-      });
+    let active, operation, args;
+    try {
+      requireExactObject(input, [
+        "session_id",
+        "controller_generation",
+        "session_generation",
+        "page_generation",
+        "operation",
+        "arguments",
+      ]);
+      active = this.#requireActiveSession(input);
+      operation = parseID(input.operation, "operation");
+      if (active.lane !== "mcp" || !GENERIC_OPERATIONS.has(operation)) {
+        throw new ControllerError("browser_operation_unavailable", "browser operation is unavailable", {
+          status: 400,
+        });
+      }
+      args = parseOperationArguments(input.arguments);
+    } catch (error) {
+      // Nothing reached the browser: a rejected request is not applied.
+      throw notApplied(error);
     }
-    const args = parseOperationArguments(input.arguments);
     let result;
     try {
       result = await active.client.execute(operation, args);

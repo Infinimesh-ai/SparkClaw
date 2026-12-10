@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 
 const logPath = process.env.FAKE_MCP_LOG;
 let navigatingReads = 0;
+// Errors the next write calls (click, type, select) answer with, in order.
+const writeErrors = JSON.parse(process.env.FAKE_MCP_WRITE_ERRORS || "[]");
 const golden = JSON.parse(fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), "playwright-golden.json"),
   "utf8",
@@ -64,6 +66,11 @@ function respond(id, result) {
 }
 
 function callTool(name, args) {
+  const write = name === "browser_type" || name === "browser_select_option" ||
+    name === "browser_evaluate" && args.target && args.function.includes("element.click");
+  if (write && writeErrors.length > 0) {
+    return { content: [{ type: "text", text: JSON.stringify({ isError: true, error: writeErrors.shift() }, null, 2) }], isError: true };
+  }
   switch (name) {
     case "browser_tabs":
       return callTabs(args);

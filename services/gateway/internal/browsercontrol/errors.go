@@ -21,6 +21,10 @@ const (
 	CodeVaultUnavailable      = "browser_control_vault_unavailable"
 	CodeWriteUnknown          = "browser_write_outcome_unknown"
 	CodeResultUnavailable     = "browser_result_unavailable"
+	// CodeActionNotApplied: the browser proved the page did not take the
+	// action (for example, fill on a <select>). Nothing changed and no
+	// reconciliation is needed; another target may succeed.
+	CodeActionNotApplied = "browser_action_not_applied"
 )
 
 type Error struct {
@@ -59,6 +63,8 @@ func (e *Error) Error() string {
 		return "browser action outcome requires reconciliation; do not repeat the action"
 	case CodeResultUnavailable:
 		return "browser operation completed but its result is unavailable; do not repeat the action"
+	case CodeActionNotApplied:
+		return "browser action was not applied: the target element cannot take this action; choose another target"
 	default:
 		return "browser control operation failed"
 	}

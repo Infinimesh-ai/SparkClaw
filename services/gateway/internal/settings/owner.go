@@ -14,6 +14,13 @@ import (
 // Owner reads the owner profile, or a new one with its defaults. found is
 // false for the new one.
 func (s *Service) Owner(ctx context.Context, p Principal) (app.OwnerProfile, bool, error) {
+	if p.Host {
+		profile, err := s.owners.GetOwnerProfile(ctx)
+		if err != nil {
+			return app.OwnerProfile{}, false, errors.Join(ErrOwnerUnavailable, err)
+		}
+		return profile, true, nil
+	}
 	profile, found, err := s.owners.GetOwnerProfileByID(ctx, p.OwnerID)
 	if err != nil {
 		return app.OwnerProfile{}, false, errors.Join(ErrOwnerUnavailable, err)

@@ -18,12 +18,9 @@ func CheckBindingID(id string) error {
 	return invalid("binding id is invalid")
 }
 
-// CheckBindingFilter accepts the channel and status a binding list is
-// filtered by; both may be empty.
-func CheckBindingFilter(channel, status string) error {
-	if channel != "" && channel != "weixin" && channel != "telegram" {
-		return invalid("binding channel must be weixin or telegram")
-	}
+// CheckBindingStatus accepts the status a binding list is filtered by;
+// empty is any status.
+func CheckBindingStatus(status string) error {
 	switch status {
 	case "", app.NotificationBindingStarting, app.NotificationBindingWaitingScan, app.NotificationBindingWaitingConfirm,
 		app.NotificationBindingCredentialPending, app.NotificationBindingActive, app.NotificationBindingRevoking,
@@ -34,11 +31,11 @@ func CheckBindingFilter(channel, status string) error {
 	}
 }
 
-// CheckBindingStart accepts starting a binding of channel: Weixin binds by
-// scanning a QR code and takes no credential; Telegram takes a bot token.
-func CheckBindingStart(channel, credentialSecret, botToken string) error {
-	if channel != "weixin" && channel != "telegram" || channel == "weixin" && (credentialSecret != "" || botToken != "") {
-		return invalid("binding channel must be weixin, without a credential, or telegram")
+// CheckBindingCredential accepts the credential of starting a binding of
+// channel: Weixin binds by scanning a QR code and takes none.
+func CheckBindingCredential(channel, credentialSecret, botToken string) error {
+	if channel == "weixin" && (credentialSecret != "" || botToken != "") {
+		return invalid("a Weixin binding takes no credential")
 	}
 	return nil
 }

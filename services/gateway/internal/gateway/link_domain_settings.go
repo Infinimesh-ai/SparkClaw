@@ -146,6 +146,11 @@ type settingsBrowserTokenArgs struct {
 
 func settingsInvalid() domainReply { return replyCode(http.StatusBadRequest, "invalid_input") }
 
+// linkBindingChannel reports whether devices bind channel: their settings
+// screens offer WeChat and Telegram only. The host WebChat's API binds any
+// registered connector.
+func linkBindingChannel(channel string) bool { return channel == "weixin" || channel == "telegram" }
+
 func init() {
 	credential := func(method string) linkDomainMethod {
 		return linkDomainMethod{Mutation: true, Call: func(ctx context.Context, s *Server, req *link.Request, raw json.RawMessage) (any, error) {
@@ -208,13 +213,13 @@ func init() {
 		"settings.credentials.delete":   credential("settings.credentials.delete"),
 
 		"settings.bindings.list": linkReply(false, func(ctx context.Context, s *Server, p requestPrincipal, args settingsBindingsListArgs) domainReply {
-			if settings.CheckBindingFilter(args.Channel, args.Status) != nil {
+			if args.Channel != "" && !linkBindingChannel(args.Channel) || settings.CheckBindingStatus(args.Status) != nil {
 				return settingsInvalid()
 			}
 			return s.notificationBindings(ctx, p, args.Channel, args.Status)
 		}),
 		"settings.bindings.start": linkReply(true, func(ctx context.Context, s *Server, p requestPrincipal, args settingsBindingStartArgs) domainReply {
-			if settings.CheckBindingStart(args.Channel, args.CredentialSecret, args.BotToken) != nil {
+			if !linkBindingChannel(args.Channel) || settings.CheckBindingCredential(args.Channel, args.CredentialSecret, args.BotToken) != nil {
 				return settingsInvalid()
 			}
 			return s.notificationBindingStart(ctx, p, args.Channel, args.notificationBindingStart)

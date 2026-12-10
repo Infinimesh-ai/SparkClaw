@@ -206,7 +206,23 @@ func (s *Server) claimPairing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listNotificationBindings(w http.ResponseWriter, r *http.Request) {
-	s.notificationBindings(r.Context(), principalForRequest(r), strings.TrimSpace(r.URL.Query().Get("channel")), strings.TrimSpace(r.URL.Query().Get("status"))).write(w)
+	channel, status := strings.TrimSpace(r.URL.Query().Get("channel")), strings.TrimSpace(r.URL.Query().Get("status"))
+	if err := settings.CheckBindingStatus(status); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	s.notificationBindings(r.Context(), principalForRequest(r), channel, status).write(w)
+}
+
+// bindingIDFromPath is the binding id of the route, or false after
+// answering an invalid one.
+func bindingIDFromPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("id")
+	if err := settings.CheckBindingID(id); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return "", false
+	}
+	return id, true
 }
 
 // notificationBindings lists the bindings of the principal's endpoint.
@@ -245,12 +261,7 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateConnector(w http.ResponseWriter, r *http.Request) {
 	if s.connectors == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("connector control is unavailable"))
-		return
-	}
-	channel := strings.ToLower(strings.TrimSpace(r.PathValue("channel")))
-	if channel == "" {
-		writeError(w, http.StatusBadRequest, errors.New("channel is required"))
+		writeError(w, http.StatusServiceUnavailable, settings.ErrConnectorUnavailable)
 		return
 	}
 	var input struct {
@@ -258,18 +269,15 @@ func (s *Server) updateConnector(w http.ResponseWriter, r *http.Request) {
 		ExpectedVersion *int64 `json:"expected_version"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	if err := readJSON(r, &input); err != nil || input.Enabled == nil || input.ExpectedVersion == nil || *input.ExpectedVersion < 0 {
+	if err := readJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("enabled and a non-negative expected_version are required"))
 		return
 	}
-	principal := principalForRequest(r)
-	status, err := s.connectors.SetEnabled(r.Context(), principal.OwnerID, principal.ActorID, channel, *input.Enabled, *input.ExpectedVersion)
+	status, err := s.settingsService().SetConnector(r.Context(), httpSettingsPrincipal(r), settings.ConnectorChange{
+		Channel: r.PathValue("channel"), Enabled: input.Enabled, ExpectedVersion: input.ExpectedVersion,
+	})
 	if err != nil {
-		httpStatus := http.StatusBadRequest
-		if errors.Is(err, store.ErrConnectorSettingConflict) {
-			httpStatus = http.StatusConflict
-		}
-		writeError(w, httpStatus, err)
+		writeSettingsError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -290,6 +298,10 @@ func (s *Server) startNotificationBinding(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusBadRequest, errors.New("invalid notification binding request"))
 			return
 		}
+	}
+	if err := settings.CheckBindingCredential(strings.ToLower(strings.TrimSpace(r.PathValue("channel"))), input.CredentialSecret, input.BotToken); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
 	}
 	s.notificationBindingStart(r.Context(), principalForRequest(r), r.PathValue("channel"), input).write(w)
 }
@@ -336,7 +348,9 @@ func (s *Server) ownedNotificationBinding(ctx context.Context, principal request
 }
 
 func (s *Server) getNotificationBinding(w http.ResponseWriter, r *http.Request) {
-	s.notificationBinding(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := bindingIDFromPath(w, r); ok {
+		s.notificationBinding(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 func (s *Server) notificationBinding(ctx context.Context, principal requestPrincipal, id string) domainReply {
@@ -348,7 +362,9 @@ func (s *Server) notificationBinding(ctx context.Context, principal requestPrinc
 }
 
 func (s *Server) pollNotificationBinding(w http.ResponseWriter, r *http.Request) {
-	s.notificationBindingPoll(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := bindingIDFromPath(w, r); ok {
+		s.notificationBindingPoll(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 // notificationBindingPoll advances a pending binding.
@@ -371,7 +387,10 @@ func (s *Server) notificationBindingPoll(ctx context.Context, principal requestP
 }
 
 func (s *Server) openNotificationBindingBrowser(w http.ResponseWriter, r *http.Request) {
-	bindingID := strings.TrimSpace(r.PathValue("id"))
+	bindingID, ok := bindingIDFromPath(w, r)
+	if !ok {
+		return
+	}
 	binding, ok, err := s.store.GetNotificationBinding(r.Context(), bindingID)
 	if err != nil {
 		writeConnectorError(w, err)
@@ -420,7 +439,9 @@ func (s *Server) closeNotificationBindingBrowser(ctx context.Context, binding ap
 }
 
 func (s *Server) revokeNotificationBinding(w http.ResponseWriter, r *http.Request) {
-	s.notificationBindingRevoke(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := bindingIDFromPath(w, r); ok {
+		s.notificationBindingRevoke(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 // notificationBindingRevoke revokes a binding and closes its login window.
@@ -499,7 +520,9 @@ func (s *Server) getNotificationBindingLoginURL(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, errors.New("invalid notification binding login request"))
 		return
 	}
-	s.notificationBindingLoginURL(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := bindingIDFromPath(w, r); ok {
+		s.notificationBindingLoginURL(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 func (s *Server) notificationBindingLoginURL(ctx context.Context, principal requestPrincipal, id string) domainReply {

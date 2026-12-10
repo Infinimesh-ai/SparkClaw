@@ -38,6 +38,9 @@ type Integrations interface {
 type Principal struct {
 	OwnerID string
 	ActorID string
+	// Host is the host WebChat's own session without a paired client; it
+	// reads and changes the default owner profile.
+	Host bool
 }
 
 // Typed failures. Entry points map them onto their protocol; the store or
@@ -60,6 +63,9 @@ var (
 type InvalidError struct{ Reason string }
 
 func (e *InvalidError) Error() string { return e.Reason }
+
+// ErrorCode is the code every entry reports for invalid settings input.
+func (e *InvalidError) ErrorCode() string { return "invalid_input" }
 
 func invalid(reason string) error { return &InvalidError{Reason: reason} }
 

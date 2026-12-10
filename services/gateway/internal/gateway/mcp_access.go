@@ -18,6 +18,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpaccess"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/settings"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -28,6 +29,10 @@ func (s *Server) issueMCPAccessTicket(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+	}
+	if err := settings.CheckTicketRequest(input.DomainID, input.TTLSeconds); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
 	}
 	answer := s.mcpTicketIssue(r.Context(), principalForRequest(r), input)
 	if !answer.failed() {
@@ -147,8 +152,21 @@ func (s *Server) mcpTickets(ctx context.Context, principal requestPrincipal) dom
 	return reply(http.StatusOK, map[string]any{"tickets": tickets})
 }
 
+// mcpRecordIDFromPath is the ticket or binding id of the route, or false
+// after answering an invalid one.
+func mcpRecordIDFromPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("id")
+	if err := settings.CheckRecordID(id); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return "", false
+	}
+	return id, true
+}
+
 func (s *Server) revokeMCPAccessTicket(w http.ResponseWriter, r *http.Request) {
-	s.mcpTicketRevoke(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := mcpRecordIDFromPath(w, r); ok {
+		s.mcpTicketRevoke(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 func (s *Server) mcpTicketRevoke(ctx context.Context, principal requestPrincipal, id string) domainReply {
@@ -174,7 +192,9 @@ func (s *Server) mcpTicketRevoke(ctx context.Context, principal requestPrincipal
 }
 
 func (s *Server) deleteMCPAccessTicket(w http.ResponseWriter, r *http.Request) {
-	s.mcpTicketDelete(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := mcpRecordIDFromPath(w, r); ok {
+		s.mcpTicketDelete(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 func (s *Server) mcpTicketDelete(ctx context.Context, principal requestPrincipal, id string) domainReply {
@@ -204,7 +224,9 @@ func (s *Server) mcpBindings(ctx context.Context, principal requestPrincipal) do
 }
 
 func (s *Server) revokeMCPBinding(w http.ResponseWriter, r *http.Request) {
-	s.mcpBindingRevoke(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := mcpRecordIDFromPath(w, r); ok {
+		s.mcpBindingRevoke(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 func (s *Server) mcpBindingRevoke(ctx context.Context, principal requestPrincipal, id string) domainReply {
@@ -231,7 +253,9 @@ func (s *Server) mcpBindingRevoke(ctx context.Context, principal requestPrincipa
 }
 
 func (s *Server) deleteMCPBinding(w http.ResponseWriter, r *http.Request) {
-	s.mcpBindingDelete(r.Context(), principalForRequest(r), r.PathValue("id")).write(w)
+	if id, ok := mcpRecordIDFromPath(w, r); ok {
+		s.mcpBindingDelete(r.Context(), principalForRequest(r), id).write(w)
+	}
 }
 
 func (s *Server) mcpBindingDelete(ctx context.Context, principal requestPrincipal, id string) domainReply {

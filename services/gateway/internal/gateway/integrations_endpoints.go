@@ -36,36 +36,28 @@ func (s *Server) getIntegration(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) addInfoCredential(w http.ResponseWriter, r *http.Request) {
-	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
-		return
-	}
-	var input integrationconfig.AddInfoCredentialInput
-	if err := readIntegrationJSON(w, r, &input); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid Info credential request", "code": "credential_invalid"})
-		return
-	}
-	status, err := s.integrations.AddInfoCredential(r.Context(), input)
-	if err != nil {
-		writeIntegrationError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, status)
+	s.addIntegrationCredential(w, r, integrationconfig.InfoID)
 }
 
 func (s *Server) addLocalMindCredential(w http.ResponseWriter, r *http.Request) {
-	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
+	s.addIntegrationCredential(w, r, integrationconfig.LocalMindID)
+}
+
+func (s *Server) addIntegrationCredential(w http.ResponseWriter, r *http.Request, id string) {
+	// A body that is not one JSON credential is a request error of this
+	// route, answered with its own code.
+	unreadable := false
+	status, err := s.settingsService().AddCredential(r.Context(), settings.CredentialChange{IntegrationID: id}, func(target any) error {
+		err := readIntegrationJSON(w, r, target)
+		unreadable = err != nil
+		return err
+	})
+	if unreadable {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "code": "credential_invalid"})
 		return
 	}
-	var input integrationconfig.AddLocalMindCredentialInput
-	if err := readIntegrationJSON(w, r, &input); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid LocalMind credential request", "code": "credential_invalid"})
-		return
-	}
-	status, err := s.integrations.AddLocalMindCredential(r.Context(), input)
 	if err != nil {
-		writeIntegrationError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, status)
@@ -73,46 +65,41 @@ func (s *Server) addLocalMindCredential(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) activateIntegrationCredential(w http.ResponseWriter, r *http.Request) {
 	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
+		writeError(w, http.StatusServiceUnavailable, settings.ErrIntegrationUnavailable)
 		return
 	}
 	var input struct {
 		CredentialID string `json:"credential_id"`
 		UseOperator  bool   `json:"use_operator"`
 	}
-	if err := readIntegrationJSON(w, r, &input); err != nil || (!input.UseOperator && strings.TrimSpace(input.CredentialID) == "") {
+	if err := readIntegrationJSON(w, r, &input); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid active credential request", "code": "credential_invalid"})
 		return
 	}
-	status, err := s.integrations.Activate(r.Context(), strings.TrimSpace(r.PathValue("id")), strings.TrimSpace(input.CredentialID), input.UseOperator)
+	change := settings.CredentialChange{IntegrationID: strings.TrimSpace(r.PathValue("id"))}
+	status, err := s.settingsService().ActivateCredential(r.Context(), change, strings.TrimSpace(input.CredentialID), input.UseOperator)
 	if err != nil {
-		writeIntegrationError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
 }
 
 func (s *Server) checkIntegrationCredential(w http.ResponseWriter, r *http.Request) {
-	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
-		return
-	}
-	status, err := s.integrations.Check(r.Context(), strings.TrimSpace(r.PathValue("id")), strings.TrimSpace(r.PathValue("credential_id")))
+	change := settings.CredentialChange{IntegrationID: strings.TrimSpace(r.PathValue("id"))}
+	status, err := s.settingsService().CheckCredential(r.Context(), change, strings.TrimSpace(r.PathValue("credential_id")))
 	if err != nil {
-		writeIntegrationError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
 }
 
 func (s *Server) deleteIntegrationCredential(w http.ResponseWriter, r *http.Request) {
-	if s.integrations == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("integration configuration is unavailable"))
-		return
-	}
-	status, err := s.integrations.Delete(r.Context(), strings.TrimSpace(r.PathValue("id")), strings.TrimSpace(r.PathValue("credential_id")))
+	change := settings.CredentialChange{IntegrationID: strings.TrimSpace(r.PathValue("id"))}
+	status, err := s.settingsService().DeleteCredential(r.Context(), change, strings.TrimSpace(r.PathValue("credential_id")))
 	if err != nil {
-		writeIntegrationError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)

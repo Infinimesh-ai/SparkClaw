@@ -1,4 +1,4 @@
-package toolhub
+package mcd
 
 import (
 	"context"
@@ -12,8 +12,8 @@ import (
 // McDonald's definitions are callable only by the deterministic ordering
 // workflow. Manual tools, external MCP clients and other model profiles cannot
 // turn the reversible cart's approval exemption into a generic write surface.
-func (h *ToolHub) requireMCDWorkflow(ctx context.Context, session, id string, nodes ...app.WorkflowNodeID) (app.AgentRun, error) {
-	run, ok, err := h.store.GetRun(ctx, id)
+func (h hub) requireMCDWorkflow(ctx context.Context, session, id string, nodes ...app.WorkflowNodeID) (app.AgentRun, error) {
+	run, ok, err := h.Repository().GetRun(ctx, id)
 	if err != nil {
 		return run, err
 	}

@@ -78,13 +78,6 @@ func infoEnabled(cfg config.Config) bool {
 	return cfg.Tools.Web.Search.Enabled
 }
 
-// mcdBacked binds a McDonald's tool to the selection backend it needs; its
-// authorization bit is the toolspec Grant.
-func mcdBacked(registration toolRegistration) toolRegistration {
-	registration.available = func(h *ToolHub) bool { return h.mcdSelection() != nil }
-	return registration
-}
-
 func workflowRegistration(base toolRegistration, capability string, qualifiers map[string]string, summary, whenToUse, whenNotToUse string, effects ...app.ToolEffect) toolRegistration {
 	base.capabilities = []app.CapabilityDescriptor{{Name: capability, Qualifiers: qualifiers}}
 	base.directory = app.ToolDirectoryMetadata{
@@ -166,12 +159,6 @@ func documentEditRegistration(run toolExecutor, format, operation, summary strin
 // definition in defaultDefinitions().
 var toolRegistry = func() map[string]toolRegistration {
 	registry := map[string]toolRegistration{
-		"mcd.selection.read":  mcdBacked(mcdReadRegistration()),
-		"mcd.cart.read":       mcdBacked(mcdCartRegistration("read")),
-		"mcd.cart.write":      mcdBacked(mcdCartRegistration("write")),
-		"mcd.quote.prepare":   mcdBacked(mcdCartRegistration("quote")),
-		"mcd.purchase.commit": mcdBacked(mcdPurchaseRegistration(true)),
-		"mcd.purchase.status": mcdBacked(mcdPurchaseRegistration(false)),
 		"observation.read": workflowRegistration(toolRegistration{run: ctxArgsSessionRun((*ToolHub).observationRead)}, app.ToolCapabilityObservationRead, nil,
 			"Read a bounded window from current-session persisted evidence.",
 			"Use only when a compacted observation points to an artifact and the active stage needs evidence not already provisioned.",
@@ -186,16 +173,16 @@ var toolRegistry = func() map[string]toolRegistration {
 			"Do not use for public Web search, knowledge-index search, or file mutation.", app.ToolEffectWorkspaceRead),
 		"images.inspect": documentReadRegistration(ctxArgsSessionRun((*ToolHub).imageInspect), []string{app.DocumentFormatImage},
 			"Inspect one explicitly identified image with Fast visual semantics and, when OCR is enabled, verbatim in-image Markdown with explicit text/no-text classification."),
-		"files.write_draft":              legacyDocumentMutationRegistration(ctxArgs((*ToolHub).filesWriteDraft), "Create a governed draft file in the workspace."),
-		"file.delete":                    documentDeletionRegistration(ctxArgs((*ToolHub).fileDelete), "Move a governed workspace file to recoverable trash."),
-		"memory.search":                  {resource: resourceWorkbenchMemory, run: argsSessionContext((*ToolHub).memorySearch)},
-		"memory.write_candidate":         {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
-		"memory.propose":                 {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
-		"memory.write_sensitive":         {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
-		toolspec.EmailSend:               emailSendRegistration(),
-		toolspec.EmailRead:               emailReadRegistration(),
-		toolspec.EmailList:               emailListRegistration(),
-		"ai_chat.export":                 aiChatRegistration(),
+		"files.write_draft":      legacyDocumentMutationRegistration(ctxArgs((*ToolHub).filesWriteDraft), "Create a governed draft file in the workspace."),
+		"file.delete":            documentDeletionRegistration(ctxArgs((*ToolHub).fileDelete), "Move a governed workspace file to recoverable trash."),
+		"memory.search":          {resource: resourceWorkbenchMemory, run: argsSessionContext((*ToolHub).memorySearch)},
+		"memory.write_candidate": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
+		"memory.propose":         {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
+		"memory.write_sensitive": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
+		toolspec.EmailSend:       emailSendRegistration(),
+		toolspec.EmailRead:       emailReadRegistration(),
+		toolspec.EmailList:       emailListRegistration(),
+		"ai_chat.export":         aiChatRegistration(),
 		"web.search": workflowRegistration(toolRegistration{enabled: infoEnabled, run: ctxArgsSessionRun((*ToolHub).webSearchTool)}, app.ToolCapabilityWebDiscovery,
 			map[string]string{app.CapabilityQualifierProvider: app.CapabilityProviderInfo},
 			"Discover public web sources when the target URL is unknown.",

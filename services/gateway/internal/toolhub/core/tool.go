@@ -8,6 +8,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -51,6 +52,9 @@ type Host interface {
 	RunNodeAdapter(ctx context.Context, script string, request map[string]any) (map[string]any, error)
 	// InspectImage runs images.inspect on one workspace image.
 	InspectImage(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error)
+	// MCDSelection is the McDonald's ordering resource of the run's execution
+	// scope or hub; nil when none is bound.
+	MCDSelection() *mcddining.Selection
 }
 
 // Executor runs one tool against a Host.
@@ -61,7 +65,10 @@ type Executor func(host Host, ctx context.Context, name string, args map[string]
 // tool's toolspec.Spec.
 type Registration struct {
 	// Enabled gates the tool on config; nil means always available.
-	Enabled      func(cfg config.Config) bool
+	Enabled func(cfg config.Config) bool
+	// Available reports whether the Host holds the backend the tool needs;
+	// nil means always available.
+	Available    func(host Host) bool
 	Run          Executor
 	Capabilities []app.CapabilityDescriptor
 	Directory    app.ToolDirectoryMetadata

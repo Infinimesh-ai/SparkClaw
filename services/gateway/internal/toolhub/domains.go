@@ -7,8 +7,10 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 )
 
@@ -18,6 +20,7 @@ import (
 var domainRegistrars = []func(core.Registrar){
 	weather.Register,
 	browser.Register,
+	mcd.Register,
 }
 
 // domainTools are the tools the domain packages declared, in registration
@@ -68,8 +71,13 @@ func withDomainRegistrations(registry map[string]toolRegistration) map[string]to
 			panic(fmt.Sprintf("toolhub: domain tool %q shadows a static tool", name))
 		}
 		run := tool.Registration.Run
+		var available func(*ToolHub) bool
+		if hostAvailable := tool.Registration.Available; hostAvailable != nil {
+			available = func(h *ToolHub) bool { return hostAvailable(h) }
+		}
 		registry[name] = toolRegistration{
-			enabled: tool.Registration.Enabled,
+			available: available,
+			enabled:   tool.Registration.Enabled,
 			run: func(h *ToolHub, ctx context.Context, name string, args map[string]any, sessionID, runID string) (Result, error) {
 				return run(h, ctx, name, args, sessionID, runID)
 			},
@@ -117,6 +125,11 @@ func (h *ToolHub) RunNodeAdapter(ctx context.Context, script string, request map
 // InspectImage runs images.inspect (core.Host).
 func (h *ToolHub) InspectImage(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
 	return h.imageInspect(ctx, args, sessionID, runID)
+}
+
+// MCDSelection is the run's McDonald's ordering resource (core.Host).
+func (h *ToolHub) MCDSelection() *mcddining.Selection {
+	return h.mcdSelection()
 }
 
 var _ core.Host = (*ToolHub)(nil)

@@ -20,6 +20,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/gateway"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/happyapproval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
@@ -63,8 +64,8 @@ func newGatewayServices(
 	tools.WithIntegrationRuns(integrationRuns)
 	runtime = runtime.WithIntegrationRuns(integrationRuns)
 	// 目标: goal documents, their daily Info searches and main-chat goal
-	// creation (goals design 5). The Server is bound once it exists.
-	goalBackend := gateway.NewGoalAgentBackend(st.GoalRepository, tools.SearchInfo)
+	// creation (goals design 5). The goals service is bound once the Server exists.
+	goalBackend := goals.NewAgentBackend(st.GoalRepository, tools.SearchInfo)
 	runtime = runtime.WithGoals(goalBackend)
 	vault := credential.New(st, credential.Options{
 		Key:        cfg.State.CredentialKey,
@@ -195,7 +196,7 @@ func newGatewayServices(
 		gateway.WithMCDSelection(mcdSelection),
 		gateway.WithJingSiRuntime(jingsiRuntime),
 	)
-	goalBackend.Bind(server)
+	goalBackend.Bind(server.GoalService())
 	if scheduledPublisher != nil {
 		scheduledPublisher.goals = server
 	}

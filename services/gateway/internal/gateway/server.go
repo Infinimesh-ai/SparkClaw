@@ -24,6 +24,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailmanagement"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscpbridge"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscppairing"
@@ -126,6 +127,8 @@ type Server struct {
 	streamWG                  sync.WaitGroup
 	approvals                 *approval.Service
 	approvalsOnce             sync.Once
+	goals                     *goals.Service
+	goalsOnce                 sync.Once
 	sessionMessageAdmissions  sync.Map
 	pairing                   *pairingCoordinator
 	clientConnections         *clientConnectionRegistry

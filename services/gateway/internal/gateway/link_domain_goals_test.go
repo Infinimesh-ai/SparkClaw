@@ -12,6 +12,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -26,7 +27,7 @@ type goalTestRig struct {
 	desk    *linkclient.Client
 	ctx     context.Context
 	repo    *store.MemoryStore
-	backend *GoalAgentBackend
+	backend *goals.AgentBackend
 	quota   bool
 }
 
@@ -34,14 +35,14 @@ func newGoalTestRig(t *testing.T) *goalTestRig {
 	t.Helper()
 	b := newLinkTestBackend(t)
 	rig := &goalTestRig{b: b, repo: b.server.store.(*store.MemoryStore)}
-	rig.backend = NewGoalAgentBackend(rig.repo, func(ctx context.Context, query string) (websearch.Result, error) {
+	rig.backend = goals.NewAgentBackend(rig.repo, func(ctx context.Context, query string) (websearch.Result, error) {
 		if rig.quota {
 			return websearch.Result{}, &infinimeshinfo.APIError{StatusCode: 402, Code: "QUOTA_EXCEEDED"}
 		}
 		return websearch.Result{Query: query}, nil
 	})
 	b.server.runtime = b.server.runtime.WithGoals(rig.backend)
-	rig.backend.Bind(b.server)
+	rig.backend.Bind(b.server.goalService())
 	phone, _, phoneRec, _ := newLinkTestDevice(t, b, contract.ClassPhone, contract.Conditions{Screen: contract.ScreenSmall, Attachments: true})
 	desk, _, deskRec, _ := newLinkTestDevice(t, b, contract.ClassDesktop, contract.Conditions{Screen: contract.ScreenLarge, Attachments: true})
 	writeLinkDirectory(t, b.stateDir, phoneRec, deskRec)
@@ -526,7 +527,7 @@ func TestGoalRetentionPurgesAfterThirtyDays(t *testing.T) {
 	r := newGoalTestRig(t)
 	s := r.b.server
 	kept, keptSession := r.confirmedGoal(t)
-	dir := goalObjectsDir(s.cfg.Workspaces.DefaultRoot, kept)
+	dir := goals.ObjectsDir(s.cfg.Workspaces.DefaultRoot, kept)
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) == 0 {
 		t.Fatalf("goal files %v %v", entries, err)
 	}

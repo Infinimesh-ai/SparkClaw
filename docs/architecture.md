@@ -5,20 +5,78 @@
 This document is the current implementation source of truth. Component contracts
 and explicitly marked target designs are linked from the [documentation index](index.md).
 
-## Workbench deployments and convergence
+## System overview
 
-Relationship reconfirmed by the user on 2026-10-09: SparkX is the desktop client
-and SparkClaw is its business backend. All business logic belongs to SparkClaw:
+SparkClaw is the business backend. Its clients are the Mac desktop client SparkX,
+the phone client and the watch client. All business logic belongs to SparkClaw:
 intent interpretation, model calls, workflow/tool orchestration, permission and
-approval decisions, mail processing and authoritative execution results. SparkX
-owns presentation, user input, local persistence, connection handling and access
-to its host's resources. Local integrity checks and host adapters enforce that
-data boundary; they do not constitute another business engine or replace backend
-validation. A local timer submits an ordinary backend task, not a local workflow.
+approval decisions, mail processing and authoritative execution results. A client
+owns presentation, user input, its connection and access to its own device's
+resources. Local integrity checks and host adapters enforce that data boundary;
+they do not constitute another business engine or replace backend validation. A
+desktop timer submits an ordinary backend task, not a local workflow.
 
-Devices join through the console. The desktop uses a single link contract over LAN or ISCP Relay for conversations, business calls and reverse browser operations. Gateway derives authorization from the connected device’s principal and conditions. See the [client link layer design](client-link-layer-design.md) and [link contract](link-contract.md).
+```text
+SparkX (Mac)   Phone   Watch
+     LinkClient: probes LAN and ISCP together, prefers LAN
+        │                        │
+   LAN connector            ISCP Relay → ISCP connector (link-connector process)
+   (inside the Gateway)          │
+        └──────────┬─────────────┘
+                   ▼
+   Gateway link entry (internal/link): sees only the Principal
+                   │
+   Gateway business services ── Store (PostgreSQL in product deployments)
+                   │
+   Host WebChat ── Gateway HTTP interface on the same host
+```
 
-The backend stores conversations, messages and their attachments. The desktop caches conversation data for offline reading and keeps local drafts, file selections and schedules. The backend mail service owns the mailbox, mail drafts and send records. The desktop mail cache is a projection of that mailbox.
+### Clients and the link layer
+
+Clients reach the Gateway only through the link layer. A device joins a domain
+through the console, which binds it and issues its access credential; the
+self-hosted console is the development environment of the same method. All
+business traffic then uses the link contract `sparkclaw.link.v1` over one of two
+paths: the LAN connector, a listener inside the Gateway with pinned TLS and
+WebSocket, or the ISCP Relay, terminated by the separate ISCP connector process.
+Each client's `LinkClient` probes both paths, prefers LAN, falls back to the Relay
+and resumes from its cursor after a switch. A connector verifies the device and
+hands the Gateway a Principal (owner, device ID, device class); business code never
+sees Grants, sessions or the Relay. The console is the only place to join and
+revoke devices.
+
+The contract carries conversation sync, messages, run status and approvals; business
+domains such as mail, medicine and settings as typed `domain.call` methods; and
+device capabilities such as embedded browser control as reverse calls over the same
+connection. Features are limited only by what a device can do: the phone has no
+built-in browser and so has no browser-automation entry; the watch uses a pull
+profile without subscriptions. No client works while the backend is unreachable:
+operations fail at once and nothing is queued locally. See the
+[client link layer design](client-link-layer-design.md), the
+[link contract](link-contract.md) and the
+[self-hosted console design](self-hosted-console-design.md).
+
+### Conversations and storage
+
+The backend stores conversations, messages and their attachments. Each of the
+three clients shows only the conversations created on it; the host WebChat and
+message channels such as WeChat see all of them. The desktop caches conversation
+data for offline reading and keeps local drafts, file selections and schedules.
+The backend mail service owns the mailbox, mail drafts and send records; the
+desktop mail cache is a projection of that mailbox.
+
+Product deployments run the PostgreSQL Store (`SPARKCLAW_STATE_BACKEND=postgres`).
+The memory backend serves transient execution state, evaluations and tests. The
+file backend is being removed ([refactoring plan](architecture-refactor-plan.md)
+decision D3). See [Store](store.md).
+
+### Host WebChat
+
+Host WebChat is the local management surface on the Gateway's host. It uses the
+Gateway's HTTP interface directly and is not a device transport. It reads and writes
+the same conversation tables as the link layer and sees every conversation.
+
+### Shared execution
 
 The desktop main process accepts up to five local attachments totaling 10 MiB for outgoing mail. It checks the selected local files and uploads device-scoped link objects that expire after 24 hours. The mail method receives the object references. A retry after an uncertain send reconciles the original operation.
 
@@ -29,30 +87,34 @@ unavailable, and never autosaves or resends on recovery. Revocation, locking or 
 identity change clears the editor. These temporary inputs do not replace the
 backend's authoritative draft version or explicit send confirmation.
 
-Host WebChat accesses its host workspace over HTTP. Device clients synchronize backend conversations and messages over the link.
-
-Both use the common context selector, live model/provider runtime, ToolHub
-registry, active policy and execution control. `internal/execution` owns request
-identity, deadlines, cancellation, approval continuation and result state;
-`agent.WithExecutionScope` supplies the admitted repository, artifacts and resources
-without constructing another business runtime. Unsupported scoped resources are
-reported as unavailable; an embedded desktop browser is not the host acquisition
-browser and does not grant access to arbitrary host files or history.
+Host WebChat and the link entry use the common context selector, live
+model/provider runtime, ToolHub registry, active policy and execution control.
+`internal/execution` owns request identity, deadlines, cancellation, approval
+continuation and result state; `agent.WithExecutionScope` supplies the admitted
+repository, artifacts and resources without constructing another business runtime.
+Unsupported scoped resources are reported as unavailable; an embedded desktop
+browser is not the host acquisition browser and does not grant access to arbitrary
+host files or history.
 
 Host and desktop drafts share revisioned editing behavior with their own adapters.
 Host submission records a durable request fence and user message before clearing
 the submitted draft. Unknown submissions reconcile the original request without
-replay. Each workbench triggers its own schedules: an occurrence due offline is
-permanently missed, while recurring definitions retain future occurrences. Closing
-a WebChat tab does not stop the host scheduler; a desktop main process needs a
-usable authenticated connection and suspension breaks its availability window.
+replay. Host WebChat and the desktop each trigger their own schedules: an occurrence
+due offline is permanently missed, while recurring definitions retain future
+occurrences. Closing a WebChat tab does not stop the host scheduler; a desktop main
+process needs a usable authenticated connection and suspension breaks its
+availability window.
 
-The source branch implements the [convergence design](archive/workbench-runtime-convergence-design.md).
-See the [implementation ledger](archive/workbench-convergence-implementation.md) for tests
-and remaining hardware limits, and the [matched release guide](archive/workbench-release.md)
-for `/api/v1` paths and fresh storage. This implementation is merged into local main as of 2026-10-08. Deployment,
-installed application updates and real-data operations require their own scope.
-Frozen external protocol and retention contracts remain unchanged.
+### Retired and transitional transports
+
+The former workbench transport (the in-Gateway ISCP responder, its operation table
+and per-domain adapters) was retired on 2026-11-20; see the
+[workbench retirement migration](workbench-retirement-migration.md). The node
+issuer and its control forwarder are stopped. The legacy ISCP Bridge, the LAN-direct
+`POST /mcp` entry and local ISCP pairing still exist in source for LocalMind's MCP
+access and are removed in phase 2 of the
+[refactoring plan](architecture-refactor-plan.md). Records of the retired
+components are in the [archive](archive/index.md).
 
 ## Product Boundary
 

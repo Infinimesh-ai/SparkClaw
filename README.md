@@ -6,7 +6,7 @@
 
 SparkClaw turns local models into a bounded, auditable personal workflow system. It is designed for a single owner on a local AI workstation, with local-first data handling, explicit tool contracts, approval-gated risky actions, traces, artifacts and repeatable evals. The current local-model shape uses one responsive `fast` MoE chat model, plus a resident guard endpoint. The `deep` model is temporarily excluded from the default product runtime.
 
-WebChat and the SparkX desktop are supported workbenches. WebChat keeps history and files on the deployment host; desktop keeps them on its own host. Both use the execution service, while mail remains backend-authoritative. See the [implementation record](docs/archive/workbench-convergence-implementation.md) and [matched release guide](docs/archive/workbench-release.md) for verification and fresh-storage requirements.
+Clients — the SparkX desktop on Mac, the phone and the watch — join through the console and reach the Gateway only through the link layer, over LAN or the ISCP Relay. The backend stores conversations, messages and their attachments; each client shows only the conversations created on it. Host WebChat is the local management surface on the Gateway's host. See the [architecture](docs/architecture.md) and the [client link layer design](docs/client-link-layer-design.md).
 
 The project is past the initial planning stage. This README is the entry point;
 the [documentation index](docs/index.md) lists the complete current set. Start

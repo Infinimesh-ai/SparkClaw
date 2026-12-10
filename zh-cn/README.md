@@ -6,7 +6,7 @@
 
 SparkClaw 将本地模型变成一个有边界、可审计的个人工作流系统。它面向单个本地 AI 工作站 owner，强调本地优先的数据处理、明确的工具契约、危险动作审批、trace、artifact 和可重复评测。当前本地模型形态使用一个响应快的 `fast` MoE chat 模型，并常驻 guard 端点；`deep` 模型暂不接入默认产品 runtime。
 
-WebChat 与 SparkX 桌面端都是正常支持的工作台。WebChat 的历史和文件保存在部署主机，桌面端保存在桌面主机；两者使用执行服务，邮件仍以后端为权威。验证与全新存储要求见[实施记录](docs/archive/workbench-convergence-implementation.md)和[配套发布指南](docs/archive/workbench-release.md)。
+客户端（Mac 上的 SparkX 桌面端、手机和手表）经控制台加入，只通过连接层（局域网或 ISCP Relay）访问 Gateway。后端保存会话、消息和会话附件；各客户端只显示在本设备创建的会话。主机 WebChat 是 Gateway 所在主机上的本地管理界面。详见[架构](docs/architecture.md)和[三端连接层设计](docs/client-link-layer-design.md)。
 
 项目已经过了早期规划阶段。本 README 是入口；完整当前文档集合见
 [文档索引](docs/index.md)。建议从以下文档开始：

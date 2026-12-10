@@ -210,12 +210,12 @@ func (r Runtime) resumeExternalSendApproval(ctx context.Context, run app.AgentRu
 	if err != nil || approval == nil {
 		return Result{}, false, err
 	}
-	now := time.Now().UTC()
-	run.CompletedAt = &now
+	state := "blocked"
 	auditType, summary := "message.control.send_approved", "External send approved for the frozen endpoint and content"
 	switch approval.Status {
 	case app.ApprovalStatusApproved:
-		run.State = "completed"
+		state = "completed"
+		run.State = state
 		content, err := r.workflowResultContent(ctx, run, run.Summary)
 		if err != nil {
 			return Result{}, true, err
@@ -225,22 +225,28 @@ func (r Runtime) resumeExternalSendApproval(ctx context.Context, run app.AgentRu
 			return Result{}, true, err
 		}
 		if !approved {
-			run.State = "blocked"
+			state = "blocked"
 			auditType, summary = "message.control.send_approval_invalid", "External send approval no longer matches the endpoint or content"
 		}
 	case app.ApprovalStatusPending:
 		return Result{}, false, nil
 	default:
-		run.State = "blocked"
 		auditType, summary = "message.control.send_rejected", "Owner did not approve the external send"
 	}
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, true, fmt.Errorf("persist external send resume: %w", err)
-	}
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: run.SessionID, RunID: run.ID, Actor: "message_control", Type: auditType, Summary: summary,
-		Fields: map[string]any{"approval_id": approval.ID, "endpoint_id": cleanOptionalString(approval.Arguments["endpoint_id"])},
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "external send resume", State: state, Summary: run.Summary, Now: time.Now().UTC(), Trail: runTrailNone,
+		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
+			r.addAudit(ctx, app.AuditEvent{
+				SessionID: run.SessionID, RunID: run.ID, Actor: "message_control", Type: auditType, Summary: summary,
+				Fields: map[string]any{"approval_id": approval.ID, "endpoint_id": cleanOptionalString(approval.Arguments["endpoint_id"])},
+			})
+			return ctx
+		},
 	})
+	if err != nil {
+		return Result{}, true, err
+	}
+	run = finished.Run
 	result, err := r.resultForExistingRun(ctx, run)
 	if err != nil {
 		return Result{}, true, err

@@ -267,22 +267,16 @@ func (r Runtime) CompleteRunIfApprovalsResolved(ctx context.Context, runID strin
 			return nil
 		}
 	}
-	now := time.Now().UTC()
+	state := "completed"
 	for _, approval := range approvalsForRun(approvals, runID) {
-		if approval.Status != app.ApprovalStatusRejected && !isLegacyExternalSendApproval(approval) {
-			continue
+		if approval.Status == app.ApprovalStatusRejected || isLegacyExternalSendApproval(approval) {
+			state = "blocked"
+			break
 		}
-		run.State = "blocked"
-		run.CompletedAt = &now
-		_, err := r.saveRun(ctx, run)
-		if err == nil && r.integrationRuns != nil {
-			r.integrationRuns.Forget(runID)
-		}
-		return err
 	}
-	run.State = "completed"
-	run.CompletedAt = &now
-	_, err = r.saveRun(ctx, run)
+	_, err = r.finishRun(ctx, run, runFinish{
+		Label: "approval-resolved", State: state, Summary: run.Summary, Now: time.Now().UTC(), Trail: runTrailNone,
+	})
 	if err == nil && r.integrationRuns != nil {
 		r.integrationRuns.Forget(runID)
 	}

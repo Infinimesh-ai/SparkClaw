@@ -480,38 +480,26 @@ func containsTargetKind(values []app.TargetKind, expected app.TargetKind) bool {
 }
 
 func (r Runtime) blockWorkflowSetup(ctx context.Context, run app.AgentRun, goal string, setupErr error) (Result, error) {
-	now := time.Now().UTC()
 	if run.Workflow != nil {
 		run.Workflow.Status = app.WorkflowStatusBlocked
 	}
-	run.State = "blocked"
-	run.CompletedAt = &now
 	code := workflowFailureSetup
 	if modelrouter.IsUnavailable(setupErr) {
 		code = workflowFailureModelUnavailable
 	}
-	run.Summary = ownerWorkflowFailureMessage(code, run, goal)
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, err
-	}
-	r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.blocked", workflowFailureSetup, workflowFailureDiagnostic(setupErr), nil)
-	assistant, err := r.store.AddMessage(ctx, app.Message{
-		SessionID: run.SessionID,
-		RunID:     run.ID,
-		Role:      "assistant",
-		Content:   run.Summary,
-		CreatedAt: now,
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "workflow setup failure", State: "blocked", Summary: ownerWorkflowFailureMessage(code, run, goal),
+		Now: time.Now().UTC(), Goal: goal, Records: runRecordsNone,
+		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
+			r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.blocked", workflowFailureSetup, workflowFailureDiagnostic(setupErr), nil)
+			return ctx
+		},
+		Message: runMessageText,
 	})
 	if err != nil {
-		return Result{}, fmt.Errorf("persist workflow setup failure: %w", err)
-	}
-	episode := summarizeEpisode(goal, run, nil, nil, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
 		return Result{}, err
 	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, nil, nil, nil, &episode)
-	return Result{Run: run, Message: assistant, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
+	return Result{Run: finished.Run, Message: finished.Message, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
 }
 
 func (r Runtime) runWorkflowStream(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowProfile, stageContext workflowStageContext, visibleTools []app.ToolDefinition, history agentContextSnapshot, emit StreamHandler) workflowExecutionResult {

@@ -16,7 +16,6 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/delivery"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
@@ -117,16 +116,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 	}
 
 	now := time.Now().UTC()
-	if len(workflowExecution.Approvals) > 0 {
-		run.State = "approval_pending"
-		run.CompletedAt = nil
-	} else if run.Workflow.Status == app.WorkflowStatusSucceeded {
-		run.State = "completed"
-		run.CompletedAt = &now
-	} else {
-		run.State = "blocked"
-		run.CompletedAt = &now
-	}
+	setRunState(&run, resumedWorkflowRunState(run, workflowExecution), now)
 	storedToolCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
 	if err != nil {
 		return Result{}, true, err
@@ -160,36 +150,24 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		workflowExecution.Approvals = append(workflowExecution.Approvals, *sendApproval)
 		currentToolCalls = append(currentToolCalls, *sendCall)
 	}
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, true, err
-	}
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, true, err
-	}
-	allApprovals := approvalsForRun(storedApprovals, run.ID)
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, true, err
-	}
-	episode := summarizeEpisode(content, run, currentToolCalls, allApprovals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, true, err
-	}
 	route := run.Workflow.Route
-	workflowResult, err := r.workflowResultForRun(ctx, run, route, run.Workflow.ReturnRoute, run.Summary, workflowExecution.FailureCode)
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "resumed workflow", State: run.State, Summary: run.Summary, Now: now, Goal: content,
+		Records: runRecordsGivenCalls, ToolCalls: currentToolCalls,
+		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			return r.workflowResultForRun(ctx, run, route, run.Workflow.ReturnRoute, run.Summary, workflowExecution.FailureCode)
+		},
+		Message: runMessageProjectedUnlessEndpointMedia,
+		AfterMessage: func(ctx context.Context, run app.AgentRun) {
+			r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "workflow_dispatcher", Type: auditType, Summary: string(run.Workflow.Status)})
+		},
+	})
 	if err != nil {
 		return Result{}, true, err
 	}
-	assistant, err := r.persistWorkflowAssistantMessage(ctx, run, workflowResult, now)
-	if err != nil {
-		return Result{}, true, fmt.Errorf("persist resumed workflow response: %w", err)
-	}
-	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "workflow_dispatcher", Type: auditType, Summary: string(run.Workflow.Status)})
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, currentToolCalls, allApprovals, feedback, &episode)
 	return Result{
-		Run: run, Message: assistant, ToolCalls: workflowExecution.ToolCalls, Approvals: workflowExecution.Approvals, RouteDecision: &route,
-		WorkflowResult: workflowResult,
+		Run: finished.Run, Message: finished.Message, ToolCalls: workflowExecution.ToolCalls, Approvals: workflowExecution.Approvals, RouteDecision: &route,
+		WorkflowResult: finished.WorkflowResult,
 	}, true, nil
 }
 
@@ -267,40 +245,32 @@ func (r Runtime) dispatchMatchedWorkflow(ctx context.Context, run app.AgentRun, 
 }
 
 func (r Runtime) completeTerminalRoute(ctx context.Context, run app.AgentRun, goal string, returnRoute app.ReturnRoute, route app.RouteDecision) (Result, error) {
-	now := time.Now().UTC()
-	run.CompletedAt = &now
-	run.State = "blocked"
+	state := "blocked"
 	if route.Status == app.RouteClarify {
-		run.State = "clarification_required"
+		state = "clarification_required"
 	}
 	timer := run.MessageContext != nil && run.MessageContext.Source.Kind == app.MessageSourceTimer
-	run.Summary = routingFailure(route).text(textlang.IsChinese(goal), timer)
-	proposal, _ := ctx.Value(clarificationProposalKey{}).(*clarificationProposal)
-	if proposal != nil {
-		run.Summary = proposal.Text
+	summary := routingFailure(route).text(textlang.IsChinese(goal), timer)
+	finish := runFinish{
+		Label: "terminal route", State: state, Summary: summary, Now: time.Now().UTC(), Goal: goal,
+		Records: runRecordsNone,
+		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			return r.workflowResultForTerminalRoute(ctx, run, route, returnRoute, run.Summary)
+		},
+		Message: runMessageText,
 	}
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, err
+	if proposal, _ := ctx.Value(clarificationProposalKey{}).(*clarificationProposal); proposal != nil {
+		finish.Summary = proposal.Text
+		finish.Clarification = proposal.Record
 	}
-	message := app.Message{SessionID: run.SessionID, RunID: run.ID, Role: "assistant", Content: run.Summary, CreatedAt: now}
-	if proposal != nil {
-		message.Clarification = proposal.Record
-	}
-	assistant, err := r.store.AddMessage(ctx, message)
-	if err != nil {
-		return Result{}, fmt.Errorf("persist terminal route response: %w", err)
-	}
-	episode := summarizeEpisode(goal, run, nil, nil, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, err
-	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, nil, nil, nil, &episode)
-	result, err := r.workflowResultForTerminalRoute(ctx, run, route, returnRoute, run.Summary)
+	finished, err := r.finishRun(ctx, run, finish)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Run: run, Message: assistant, Clarification: assistant.Clarification, RouteDecision: &route, WorkflowResult: result, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
+	return Result{
+		Run: finished.Run, Message: finished.Message, Clarification: finished.Message.Clarification, RouteDecision: &route,
+		WorkflowResult: finished.WorkflowResult, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{},
+	}, nil
 }
 
 func (r Runtime) workflowResultForRun(ctx context.Context, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowFailureCode) (*app.WorkflowResult, error) {

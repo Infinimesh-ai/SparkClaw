@@ -300,7 +300,7 @@ func pickText(zh bool, chinese, english string) string {
 }
 
 // finishGoalRun persists the reply, attaches any goal card and completes
-// the run.
+// the run. The reply is stored before finishRun saves the final state.
 func (r Runtime) finishGoalRun(ctx context.Context, in goalRunInput, route app.RouteDecision, state, reply string, card map[string]any) (Result, error) {
 	ctx = context.WithoutCancel(ctx)
 	now := time.Now().UTC()
@@ -321,27 +321,33 @@ func (r Runtime) finishGoalRun(ctx context.Context, in goalRunInput, route app.R
 			})
 		}
 	}
-	run.State, run.CompletedAt, run.Summary = state, &now, reply
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, err
-	}
 	status := app.WorkflowResultSucceeded
 	if state != "completed" {
 		status = app.WorkflowResultBlocked
 	}
-	ownerID, authorization, err := r.workflowResultIdentity(ctx, run)
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "goal", State: state, Summary: reply, Now: now, Trail: runTrailNone,
+		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			ownerID, authorization, err := r.workflowResultIdentity(ctx, run)
+			if err != nil {
+				return nil, err
+			}
+			return &app.WorkflowResult{
+				SchemaVersion: app.WorkflowResultSchemaVersion, ID: "workflow_result_" + run.ID, RunID: run.ID, OwnerID: ownerID, Authorization: authorization,
+				Status: status, CapabilityPath: append([]app.CapabilityID(nil), route.CapabilityPath...), Workflow: app.WorkflowContractRef{ID: app.WorkflowGoalManage, Revision: 1},
+				Content:     app.MessageContent{Parts: []app.MessagePart{{ID: "result_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: reply}}},
+				ReturnRoute: workflowResultReturnRoute(status, in.route),
+			}, nil
+		},
+		AfterMessage: func(ctx context.Context, run app.AgentRun) {
+			r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "goal_workflow", Type: "goal.run.finished", Summary: state,
+				Fields: map[string]any{"goal_id": in.action.GoalID, "operation": in.action.Operation, "trigger": in.action.Trigger}})
+		},
+	})
 	if err != nil {
 		return Result{}, err
 	}
-	result := &app.WorkflowResult{
-		SchemaVersion: app.WorkflowResultSchemaVersion, ID: "workflow_result_" + run.ID, RunID: run.ID, OwnerID: ownerID, Authorization: authorization,
-		Status: status, CapabilityPath: append([]app.CapabilityID(nil), route.CapabilityPath...), Workflow: app.WorkflowContractRef{ID: app.WorkflowGoalManage, Revision: 1},
-		Content:     app.MessageContent{Parts: []app.MessagePart{{ID: "result_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: reply}}},
-		ReturnRoute: workflowResultReturnRoute(status, in.route),
-	}
-	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "goal_workflow", Type: "goal.run.finished", Summary: state,
-		Fields: map[string]any{"goal_id": in.action.GoalID, "operation": in.action.Operation, "trigger": in.action.Trigger}})
-	return Result{Run: run, Message: message, RouteDecision: &route, WorkflowResult: result, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
+	return Result{Run: finished.Run, Message: message, RouteDecision: &route, WorkflowResult: finished.WorkflowResult, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
 }
 
 // applyGoalChange computes a change from the current document and writes

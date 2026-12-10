@@ -11,7 +11,6 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -896,110 +895,61 @@ func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, sessionID string, 
 }
 
 func (r Runtime) finishBrowserLoginBlockedRun(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock, summary string, calls []app.ToolCall, approvals []app.Approval) (Result, error) {
-	now := time.Now().UTC()
-	run.State = "browser_login_blocked"
-	run.CompletedAt = nil
-	run.Summary = summary
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, fmt.Errorf("persist browser login blocked run: %w", err)
-	}
-	storedToolCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "browser login blocked", State: "browser_login_blocked", Summary: summary, Now: time.Now().UTC(),
+		Goal: block.OriginalGoal, Result: r.browserLoginRunResult, Message: runMessageProjected,
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("load browser login tool calls: %w", err)
+		return Result{}, err
 	}
-	allToolCalls := toolCallsForRun(storedToolCalls, run.ID)
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, fmt.Errorf("load browser login approvals: %w", err)
-	}
-	allApprovals := approvalsForRun(storedApprovals, run.ID)
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load browser login feedback: %w", err)
-	}
-	episode := summarizeEpisode(block.OriginalGoal, run, allToolCalls, allApprovals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, fmt.Errorf("persist browser login episode: %w", err)
-	}
-	var workflowResult *app.WorkflowResult
-	if run.Workflow != nil {
-		var err error
-		workflowResult, err = r.workflowResultForRun(ctx, run, run.Workflow.Route, run.Workflow.ReturnRoute, summary)
-		if err != nil {
-			return Result{}, err
-		}
-	}
-	assistant, err := r.store.AddMessage(ctx, workflowResultMessage(run, workflowResult, run.Summary, now))
-	if err != nil {
-		return Result{}, fmt.Errorf("persist browser login response: %w", err)
-	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, allToolCalls, allApprovals, feedback, &episode)
 	if len(calls) == 0 {
-		calls = allToolCalls
+		calls = finished.ToolCalls
 	}
 	if len(approvals) == 0 {
-		approvals = allApprovals
+		approvals = finished.Approvals
 	}
-	result := Result{Run: run, Message: assistant, ToolCalls: calls, Approvals: approvals}
-	if run.Workflow != nil {
-		route := run.Workflow.Route
+	result := Result{Run: finished.Run, Message: finished.Message, ToolCalls: calls, Approvals: approvals}
+	if finished.Run.Workflow != nil {
+		route := finished.Run.Workflow.Route
 		result.RouteDecision = &route
-		result.WorkflowResult = workflowResult
+		result.WorkflowResult = finished.WorkflowResult
 	}
 	return result, nil
 }
 
+// browserLoginRunResult is the workflow result of a run that a browser login
+// handoff paused or ended; a run without a workflow has none.
+func (r Runtime) browserLoginRunResult(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+	if run.Workflow == nil {
+		return nil, nil
+	}
+	return r.workflowResultForRun(ctx, run, run.Workflow.Route, run.Workflow.ReturnRoute, run.Summary)
+}
+
 func (r Runtime) finishBrowserLoginCanceledRun(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock) (Result, error) {
-	now := time.Now().UTC()
 	if run.Workflow != nil {
 		run.Workflow.Status = app.WorkflowStatusBlocked
 	}
-	run.State = "cancelled"
-	run.CompletedAt = &now
-	run.Summary = "已取消浏览器登录交接，原任务没有继续执行。可见浏览器页面保持打开。"
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, fmt.Errorf("persist canceled browser run: %w", err)
-	}
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: run.SessionID, RunID: run.ID, Actor: "owner",
-		Type: "browser_login_block.canceled", Summary: block.LastError,
-		Fields: browserLoginBlockRuntimeFields(block, nil),
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "canceled browser", State: "cancelled", Summary: "已取消浏览器登录交接，原任务没有继续执行。可见浏览器页面保持打开。",
+		Now: time.Now().UTC(), Goal: block.OriginalGoal,
+		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
+			r.addAudit(ctx, app.AuditEvent{
+				SessionID: run.SessionID, RunID: run.ID, Actor: "owner",
+				Type: "browser_login_block.canceled", Summary: block.LastError,
+				Fields: browserLoginBlockRuntimeFields(block, nil),
+			})
+			return ctx
+		},
+		Result: r.browserLoginRunResult, Message: runMessageProjected,
 	})
-
-	storedToolCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
 	if err != nil {
-		return Result{}, fmt.Errorf("load canceled browser tool calls: %w", err)
+		return Result{}, err
 	}
-	toolCalls := toolCallsForRun(storedToolCalls, run.ID)
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, fmt.Errorf("load canceled browser approvals: %w", err)
-	}
-	approvals := approvalsForRun(storedApprovals, run.ID)
-	episode := summarizeEpisode(block.OriginalGoal, run, toolCalls, approvals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, fmt.Errorf("persist canceled browser episode: %w", err)
-	}
-	var workflowResult *app.WorkflowResult
-	if run.Workflow != nil {
-		var err error
-		workflowResult, err = r.workflowResultForRun(ctx, run, run.Workflow.Route, run.Workflow.ReturnRoute, run.Summary)
-		if err != nil {
-			return Result{}, err
-		}
-	}
-	assistant, err := r.store.AddMessage(ctx, workflowResultMessage(run, workflowResult, run.Summary, now))
-	if err != nil {
-		return Result{}, fmt.Errorf("persist canceled browser login response: %w", err)
-	}
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load canceled browser feedback: %w", err)
-	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, toolCalls, approvals, feedback, &episode)
-	return Result{Run: run, Message: assistant, ToolCalls: toolCalls, Approvals: approvals, WorkflowResult: workflowResult}, nil
+	return Result{
+		Run: finished.Run, Message: finished.Message, ToolCalls: finished.ToolCalls, Approvals: finished.Approvals,
+		WorkflowResult: finished.WorkflowResult,
+	}, nil
 }
 
 func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall) (*app.BrowserResultEvidence, string) {
@@ -1127,8 +1077,7 @@ func (r Runtime) finishMatchedBrowserHandoffResume(ctx context.Context, run app.
 		return Result{}, errors.New("browser handoff disappeared during hidden validation")
 	}
 	if current.Status == app.BrowserHandoffStatusWaitingOwner {
-		result.Run.State = "browser_login_blocked"
-		result.Run.CompletedAt = nil
+		setRunState(&result.Run, "browser_login_blocked", time.Now().UTC())
 		if result.Run.Workflow != nil {
 			result.Run.Workflow.Status = app.WorkflowStatusRunning
 		}
@@ -1218,13 +1167,13 @@ func (r Runtime) resolveBrowserHandoffResult(ctx context.Context, result Result,
 // Persistence failures keep the session closed rather than bypassing the block.
 func (r Runtime) retireClosedWorkbenchBrowserBlock(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock) error {
 	now := time.Now().UTC()
-	if run.State == "browser_login_blocked" || run.State == "approval_pending" {
-		run.State = "blocked"
-		run.CompletedAt = &now
+	if runStateWaitsForOwner(run.State) {
 		if run.Workflow != nil {
 			run.Workflow.Status = app.WorkflowStatusBlocked
 		}
-		if _, err := r.saveRun(ctx, run); err != nil {
+		if _, err := r.finishRun(ctx, run, runFinish{
+			Label: "closed workbench", State: "blocked", Summary: run.Summary, Now: now, Trail: runTrailNone,
+		}); err != nil {
 			return err
 		}
 	}

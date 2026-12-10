@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -65,55 +64,35 @@ func (r Runtime) completeIntegrationCredentialChangedRun(ctx context.Context, ru
 	if err := r.stopPendingApprovalsForIntegrationChange(ctx, run.ID, cause); err != nil {
 		return Result{}, err
 	}
-	run.State = "cancelled"
-	run.CompletedAt = &now
-	run.Summary = cause.Error()
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, fmt.Errorf("persist credential-changed run: %w", err)
-	}
-	storedToolCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load credential-changed tool calls: %w", err)
-	}
-	toolCalls := toolCallsForRun(storedToolCalls, run.ID)
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, fmt.Errorf("load credential-changed approvals: %w", err)
-	}
-	approvals := approvalsForRun(storedApprovals, run.ID)
-
 	var route *app.RouteDecision
-	var workflowResult *app.WorkflowResult
-	if run.Workflow != nil {
-		value := run.Workflow.Route
-		route = &value
-		workflowResult, err = r.workflowResultForRun(ctx, run, value, run.Workflow.ReturnRoute, run.Summary)
-	} else if run.MessageContext != nil {
-		value := run.MessageContext.Route
-		route = &value
-		workflowResult, err = r.workflowResultForDispatchFailure(ctx, run, value, run.MessageContext.ReturnRoute, run.Summary)
-	}
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "credential-changed", State: "cancelled", Summary: cause.Error(), Now: now,
+		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			var workflowResult *app.WorkflowResult
+			var err error
+			if run.Workflow != nil {
+				value := run.Workflow.Route
+				route = &value
+				workflowResult, err = r.workflowResultForRun(ctx, run, value, run.Workflow.ReturnRoute, run.Summary)
+			} else if run.MessageContext != nil {
+				value := run.MessageContext.Route
+				route = &value
+				workflowResult, err = r.workflowResultForDispatchFailure(ctx, run, value, run.MessageContext.ReturnRoute, run.Summary)
+			}
+			if err != nil {
+				return nil, err
+			}
+			setIntegrationCredentialChangeResultError(workflowResult, cause)
+			return workflowResult, nil
+		},
+		Message: runMessageProjectedUnlessEndpointMedia,
+	})
 	if err != nil {
 		return Result{}, err
 	}
-	setIntegrationCredentialChangeResultError(workflowResult, cause)
-	assistant, err := r.persistWorkflowAssistantMessage(ctx, run, workflowResult, now)
-	if err != nil {
-		return Result{}, fmt.Errorf("persist credential-changed response: %w", err)
-	}
-	episode := summarizeEpisode("", run, toolCalls, approvals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, fmt.Errorf("persist credential-changed episode: %w", err)
-	}
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load credential-changed feedback: %w", err)
-	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, toolCalls, approvals, feedback, &episode)
 	return Result{
-		Run: run, Message: assistant, ToolCalls: toolCalls, Approvals: approvals,
-		RouteDecision: route, WorkflowResult: workflowResult,
+		Run: finished.Run, Message: finished.Message, ToolCalls: finished.ToolCalls, Approvals: finished.Approvals,
+		RouteDecision: route, WorkflowResult: finished.WorkflowResult,
 	}, nil
 }
 

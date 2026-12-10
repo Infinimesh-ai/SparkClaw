@@ -325,43 +325,16 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	executionContent := executionContentForRun(messageplane.ModelProjection(agentContent, resourceContext), run)
 	guard, guardErr := r.classifyWithGuard(ctx, sessionID, run.ID, agentContent)
 	if guardErr == nil && guardStopsRun(guard.Verdict) {
-		now := time.Now().UTC()
 		run.ModelLane = "guard"
-		run.State = "blocked"
-		run.CompletedAt = &now
-		run.Summary = guardBlockedSummary(guard)
-		if run, err = r.saveRun(ctx, run); err != nil {
-			return Result{}, fmt.Errorf("persist blocked run: %w", err)
-		}
-		assistant, err := r.store.AddMessage(ctx, app.Message{
-			SessionID: sessionID,
-			RunID:     run.ID,
-			Role:      "assistant",
-			Content:   run.Summary,
-			CreatedAt: now,
+		finished, err := r.finishRun(ctx, run, runFinish{
+			Label: "blocked", State: "blocked", Summary: guardBlockedSummary(guard), Now: time.Now().UTC(),
+			Goal: visibleContent, Message: runMessageText,
 		})
 		if err != nil {
-			return Result{}, fmt.Errorf("persist guard response: %w", err)
+			return Result{}, err
 		}
-		storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)
-		if err != nil {
-			return Result{}, fmt.Errorf("load blocked run tool calls: %w", err)
-		}
-		allToolCalls := toolCallsForRun(storedToolCalls, run.ID)
-		storedApprovals, err := r.store.ListApprovals(ctx, "")
-		if err != nil {
-			return Result{}, fmt.Errorf("load blocked run approvals: %w", err)
-		}
-		allApprovals := approvalsForRun(storedApprovals, run.ID)
-		feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-		if err != nil {
-			return Result{}, fmt.Errorf("load blocked run feedback: %w", err)
-		}
-		episode := summarizeEpisode(visibleContent, run, allToolCalls, allApprovals, run.Summary, now)
-		if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-			return Result{}, fmt.Errorf("persist blocked run episode: %w", err)
-		}
-		r.writeTrace(ctx, run, modelrouter.ChatResult{}, allToolCalls, allApprovals, feedback, &episode)
+		run = finished.Run
+		assistant := finished.Message
 		route := app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteBlocked, CatalogRevision: r.capabilities.Revision(), Reason: guard.Reason}
 		run.MessageContext.Route = route
 		if run, err = r.saveRun(ctx, run); err != nil {
@@ -561,8 +534,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 
 	now := time.Now().UTC()
 	if credentialChange != nil {
-		run.State = "cancelled"
-		run.CompletedAt = &now
+		setRunState(&run, "cancelled", now)
 	} else {
 		finalizeWorkflowRunState(&run, execution, now)
 	}
@@ -622,36 +594,26 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 
 		}
 	}
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, fmt.Errorf("persist completed run: %w", err)
-	}
-	allToolCalls := currentToolCalls
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, fmt.Errorf("load completed run approvals: %w", err)
-	}
-	allApprovals := approvalsForRun(storedApprovals, run.ID)
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load completed run feedback: %w", err)
-	}
-	episode := summarizeEpisode(visibleContent, run, allToolCalls, allApprovals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, fmt.Errorf("persist completed run episode: %w", err)
-	}
-
-	workflowResult, err := r.workflowResultForRun(ctx, run, route, returnRoute, run.Summary, execution.FailureCode)
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "completed", State: run.State, Summary: run.Summary, Now: now, Goal: visibleContent,
+		Records: runRecordsGivenCalls, ToolCalls: currentToolCalls, Chat: execution.Chat,
+		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			workflowResult, err := r.workflowResultForRun(ctx, run, route, returnRoute, run.Summary, execution.FailureCode)
+			if err != nil {
+				return nil, err
+			}
+			setIntegrationCredentialChangeResultError(workflowResult, credentialChange)
+			return workflowResult, nil
+		},
+		Message: runMessageProjectedUnlessEndpointMedia,
+	})
 	if err != nil {
 		return Result{}, err
 	}
-	setIntegrationCredentialChangeResultError(workflowResult, credentialChange)
-	assistant, err := r.persistWorkflowAssistantMessage(ctx, run, workflowResult, now)
-	if err != nil {
-		return Result{}, fmt.Errorf("persist workflow response: %w", err)
-	}
-	r.writeTrace(ctx, run, execution.Chat, allToolCalls, allApprovals, feedback, &episode)
-	result := Result{Run: run, Message: assistant, ToolCalls: toolCalls, Approvals: approvals, RouteDecision: &route, WorkflowResult: workflowResult}
-	return result, nil
+	return Result{
+		Run: finished.Run, Message: finished.Message, ToolCalls: toolCalls, Approvals: approvals, RouteDecision: &route,
+		WorkflowResult: finished.WorkflowResult,
+	}, nil
 }
 
 const ownerQuestionTooLongMessage = "问题过长，当前无法解析。请缩短问题后重试。"
@@ -673,8 +635,7 @@ func (r Runtime) rejectOwnerQuestion(ctx context.Context, sessionID, requestedRu
 		route.Reason = reasonCode
 	}
 	run := app.AgentRun{
-		ID: requestedRunID, SessionID: sessionID, State: "blocked", Risk: app.RiskRead,
-		StartedAt: now, CompletedAt: &now, Summary: summary,
+		ID: requestedRunID, SessionID: sessionID, Risk: app.RiskRead, StartedAt: now,
 		MessageContext: &app.MessageRunContext{
 			OwnerID: envelope.OwnerID, Authorization: envelope.Authorization, Source: envelope.Source,
 			RequestContent: envelope.Content, MediaLocators: append([]app.MessageMediaLocator(nil), envelope.MediaLocators...),
@@ -684,58 +645,37 @@ func (r Runtime) rejectOwnerQuestion(ctx context.Context, sessionID, requestedRu
 	if run.ID == "" {
 		run.ID = app.NewID("run")
 	}
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, fmt.Errorf("persist oversized owner question run: %w", err)
-	}
-	ctx = r.executionEvidenceContext(ctx, run)
-	defer r.finishUnsealedEvidence(ctx, run.ID)
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: sessionID, RunID: run.ID, Actor: "model_router", Type: "owner_question.rejected",
-		Summary: auditSummary,
-		Fields:  map[string]any{"reason_code": reasonCode, "admission": admissionErr.Error()},
+	// The run is created finished; its execution evidence binds once it is saved.
+	var evidenceCtx context.Context
+	defer func() {
+		if evidenceCtx != nil {
+			r.finishUnsealedEvidence(evidenceCtx, run.ID)
+		}
+	}()
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "oversized owner question", State: "blocked", Summary: summary, Now: now,
+		Records: runRecordsNone, Trail: runTrailTraceOnly,
+		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
+			evidenceCtx = r.executionEvidenceContext(ctx, run)
+			r.addAudit(evidenceCtx, app.AuditEvent{
+				SessionID: sessionID, RunID: run.ID, Actor: "model_router", Type: "owner_question.rejected",
+				Summary: auditSummary,
+				Fields:  map[string]any{"reason_code": reasonCode, "admission": admissionErr.Error()},
+			})
+			return evidenceCtx
+		},
+		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			return r.workflowResultForTerminalRoute(ctx, run, route, envelope.ReturnRoute, summary)
+		},
+		Message: runMessageText,
 	})
-	assistant, err := r.store.AddMessage(ctx, app.Message{
-		SessionID: sessionID, RunID: run.ID, Role: "assistant", Content: summary, CreatedAt: now,
-	})
-	if err != nil {
-		return Result{}, fmt.Errorf("persist oversized owner question response: %w", err)
-	}
-	workflowResult, err := r.workflowResultForTerminalRoute(ctx, run, route, envelope.ReturnRoute, summary)
 	if err != nil {
 		return Result{}, err
 	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, nil, nil, nil, nil)
 	return Result{
-		Run: run, Message: assistant, RouteDecision: &route, WorkflowResult: workflowResult,
+		Run: finished.Run, Message: finished.Message, RouteDecision: &route, WorkflowResult: finished.WorkflowResult,
 		ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{},
 	}, nil
-}
-
-func finalizeWorkflowRunState(run *app.AgentRun, execution workflowExecutionResult, now time.Time) {
-	switch {
-	case execution.BrowserLoginBlock != nil:
-		run.State = "browser_login_blocked"
-		run.CompletedAt = nil
-	case len(execution.Approvals) > 0:
-		run.State = "approval_pending"
-		run.CompletedAt = nil
-	case execution.Cancelled:
-		run.State = "cancelled"
-		run.CompletedAt = &now
-	case run.Workflow != nil && run.Workflow.Status == app.WorkflowStatusBlocked:
-		run.State = "blocked"
-		run.CompletedAt = &now
-	case execution.BlockedAnswer && strings.TrimSpace(execution.FinalAnswer) != "":
-		run.State = "blocked"
-		run.CompletedAt = &now
-	case run.Workflow != nil && run.Workflow.Status == app.WorkflowStatusSucceeded && !execution.Halted:
-		run.State = "completed"
-		run.CompletedAt = &now
-	default:
-		run.State = "failed"
-		run.CompletedAt = &now
-	}
 }
 
 func (r Runtime) resultForExistingRun(ctx context.Context, run app.AgentRun) (Result, error) {
@@ -870,71 +810,47 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 // workflow runtime. The generic model/tool loop those runs relied on has been
 // removed, so the only safe continuation is a fresh, workflow-routed request.
 func (r Runtime) completeRetiredLegacyRun(ctx context.Context, run app.AgentRun, goal, auditType, auditSummary string) (Result, error) {
-	now := time.Now().UTC()
-	run.State = "blocked"
-	run.CompletedAt = &now
-	run.Summary = retiredLegacyRunMessage
-	var err error
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, fmt.Errorf("persist retired workflow run: %w", err)
-	}
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: run.SessionID,
-		RunID:     run.ID,
-		Actor:     "runtime",
-		Type:      auditType,
-		Summary:   auditSummary,
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "retired workflow", State: "blocked", Summary: retiredLegacyRunMessage, Now: time.Now().UTC(), Goal: goal,
+		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
+			r.addAudit(ctx, app.AuditEvent{
+				SessionID: run.SessionID,
+				RunID:     run.ID,
+				Actor:     "runtime",
+				Type:      auditType,
+				Summary:   auditSummary,
+			})
+			return ctx
+		},
+		Result:  r.unmatchedRunResult,
+		Message: runMessagePresented,
+		Presentation: func(_ context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			return &app.WorkflowResult{Content: workflowResultTextContent(run.Summary)}, nil
+		},
 	})
+	if err != nil {
+		return Result{}, err
+	}
+	return unmatchedRunResultFor(finished), nil
+}
 
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, fmt.Errorf("load retired workflow approvals: %w", err)
+// unmatchedRunResult is the workflow result of a run that has no persisted
+// workflow plan; a run without a message context has none.
+func (r Runtime) unmatchedRunResult(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+	if run.MessageContext == nil {
+		return nil, nil
 	}
-	allApprovals := approvalsForRun(storedApprovals, run.ID)
-	storedToolCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load retired workflow tool calls: %w", err)
-	}
-	currentToolCalls := toolCallsForRun(storedToolCalls, run.ID)
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, fmt.Errorf("load retired workflow feedback: %w", err)
-	}
-	episode := summarizeEpisode(goal, run, currentToolCalls, allApprovals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, fmt.Errorf("persist retired workflow episode: %w", err)
-	}
-	var workflowResult *app.WorkflowResult
-	if run.MessageContext != nil {
-		route := run.MessageContext.Route
-		var err error
-		workflowResult, err = r.workflowResultForUnmatched(ctx, run, route, run.MessageContext.ReturnRoute, run.Summary)
-		if err != nil {
-			return Result{}, err
-		}
-	}
-	presentationResult := workflowResult
-	if presentationResult == nil {
-		presentationResult = &app.WorkflowResult{Content: workflowResultTextContent(run.Summary)}
-	}
-	assistant, err := r.store.AddMessage(ctx, r.messageWithWorkflowResult(app.Message{
-		SessionID: run.SessionID,
-		RunID:     run.ID,
-		Role:      "assistant",
-		Content:   run.Summary,
-		CreatedAt: now,
-	}, presentationResult))
-	if err != nil {
-		return Result{}, fmt.Errorf("persist retired workflow response: %w", err)
-	}
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, currentToolCalls, allApprovals, feedback, &episode)
-	result := Result{Run: run, Message: assistant, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}
-	if run.MessageContext != nil {
-		route := run.MessageContext.Route
+	return r.workflowResultForUnmatched(ctx, run, run.MessageContext.Route, run.MessageContext.ReturnRoute, run.Summary)
+}
+
+func unmatchedRunResultFor(finished finishedRun) Result {
+	result := Result{Run: finished.Run, Message: finished.Message, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}
+	if finished.Run.MessageContext != nil {
+		route := finished.Run.MessageContext.Route
 		result.RouteDecision = &route
-		result.WorkflowResult = workflowResult
+		result.WorkflowResult = finished.WorkflowResult
 	}
-	return result, nil
+	return result
 }
 
 func (r Runtime) completeRunAfterTerminalApprovedAction(ctx context.Context, sessionID string, run app.AgentRun, content string, seedCalls []app.ToolCall) (Result, bool, error) {
@@ -954,73 +870,35 @@ func (r Runtime) completeRunAfterTerminalApprovedAction(ctx context.Context, ses
 	if strings.TrimSpace(summary) == "" {
 		return Result{}, false, nil
 	}
-	now := time.Now().UTC()
-	run.State = "completed"
-	run.CompletedAt = &now
-	run.Summary = summary
-	if run, err = r.saveRun(ctx, run); err != nil {
-		return Result{}, false, fmt.Errorf("persist approved workflow run: %w", err)
-	}
-	storedApprovals, err := r.store.ListApprovals(ctx, "")
-	if err != nil {
-		return Result{}, false, fmt.Errorf("load approved workflow approvals: %w", err)
-	}
-	allApprovals := approvalsForRun(storedApprovals, run.ID)
-	feedback, err := r.store.ListRunFeedback(ctx, run.ID)
-	if err != nil {
-		return Result{}, false, fmt.Errorf("load approved workflow feedback: %w", err)
-	}
-	episode := summarizeEpisode(content, run, currentToolCalls, allApprovals, run.Summary, now)
-	if _, err := r.store.SaveEpisodeSummary(ctx, episode); err != nil {
-		return Result{}, false, fmt.Errorf("persist approved workflow episode: %w", err)
-	}
-	var workflowResult *app.WorkflowResult
-	if run.MessageContext != nil {
-		route := run.MessageContext.Route
-		var err error
-		workflowResult, err = r.workflowResultForUnmatched(ctx, run, route, run.MessageContext.ReturnRoute, run.Summary)
-		if err != nil {
-			return Result{}, false, err
-		}
-	}
-	presentationResult := workflowResult
-	if presentationResult == nil {
-		resultContent, err := r.workflowResultContentFromToolCalls(ctx, run, run.Summary)
-		if err != nil {
-			return Result{}, false, err
-		}
-		presentationResult = &app.WorkflowResult{Content: resultContent}
-	}
-	assistantMessage := r.messageWithWorkflowResult(app.Message{
-		SessionID: sessionID,
-		RunID:     run.ID,
-		Role:      "assistant",
-		Content:   run.Summary,
-		CreatedAt: now,
-	}, presentationResult)
-	assistant, err := r.store.AddMessage(ctx, assistantMessage)
-	if err != nil {
-		return Result{}, false, fmt.Errorf("persist approved workflow response: %w", err)
-	}
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: sessionID,
-		RunID:     run.ID,
-		Actor:     "runtime",
-		Type:      "workflow_step.resume_terminal_action",
-		Summary:   "Completed run after approved terminal action",
-		Fields: map[string]any{
-			"tool": last.Tool,
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "approved workflow", State: "completed", Summary: summary, Now: time.Now().UTC(), Goal: content,
+		Records: runRecordsGivenCalls, ToolCalls: currentToolCalls,
+		Result:  r.unmatchedRunResult,
+		Message: runMessagePresented,
+		Presentation: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
+			resultContent, err := r.workflowResultContentFromToolCalls(ctx, run, run.Summary)
+			if err != nil {
+				return nil, err
+			}
+			return &app.WorkflowResult{Content: resultContent}, nil
+		},
+		AfterMessage: func(ctx context.Context, run app.AgentRun) {
+			r.addAudit(ctx, app.AuditEvent{
+				SessionID: sessionID,
+				RunID:     run.ID,
+				Actor:     "runtime",
+				Type:      "workflow_step.resume_terminal_action",
+				Summary:   "Completed run after approved terminal action",
+				Fields: map[string]any{
+					"tool": last.Tool,
+				},
+			})
 		},
 	})
-
-	r.writeTrace(ctx, run, modelrouter.ChatResult{}, currentToolCalls, allApprovals, feedback, &episode)
-	result := Result{Run: run, Message: assistant, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}
-	if run.MessageContext != nil {
-		route := run.MessageContext.Route
-		result.RouteDecision = &route
-		result.WorkflowResult = workflowResult
+	if err != nil {
+		return Result{}, false, err
 	}
-	return result, true, nil
+	return unmatchedRunResultFor(finished), true, nil
 }
 
 func (r Runtime) chatWorkflowFinalAnswer(ctx context.Context, run app.AgentRun, modelOperation modelcapacity.Operation, spanID, lane, system, user string, emit StreamHandler) (modelrouter.ChatResult, error) {

@@ -43,7 +43,7 @@ func (r Runtime) dispatchClientSchedulePresentation(ctx context.Context, run app
 		return Result{}, true, err
 	}
 	now := time.Now().UTC()
-	run.State, run.CompletedAt = "completed", &now
+	state := "completed"
 	zh := textlang.IsChinese(goal)
 	summary := "Requested opening your local schedules on this desktop."
 	if zh {
@@ -54,29 +54,29 @@ func (r Runtime) dispatchClientSchedulePresentation(ctx context.Context, run app
 	case "show":
 		action = &app.ClientAction{SchemaVersion: 1, Type: app.ClientActionScheduleShow, ActionID: binding.RequestID, RequestID: binding.RequestID, ConversationID: binding.ConversationID, Timezone: binding.Capability.Timezone, DateStart: selection["date_start"], DateEnd: selection["date_end"], ExpiresAt: now.Add(5 * time.Minute)}
 	case "clarify":
-		run.State = "clarification_required"
+		state = "clarification_required"
 		summary = "Which date range would you like to view in your local schedules?"
 		if zh {
 			summary = "你想查看哪个日期范围的本机日程？"
 		}
 	case "unsupported":
-		run.State = "blocked"
+		state = "blocked"
 		summary = "This desktop can display local schedules. Reading their contents for analysis or making changes is not supported by this display action."
 		if zh {
 			summary = "当前可打开本机日程查看；此展示操作暂不支持读取日程内容进行分析或修改。"
 		}
 	}
-	run.Summary = summary
-	run, err = r.saveRun(ctx, run)
+	finished, err := r.finishRun(ctx, run, runFinish{
+		Label: "client presentation", State: state, Summary: summary, Now: now, Trail: runTrailNone,
+		Message: runMessageText,
+		AfterMessage: func(ctx context.Context, run app.AgentRun) {
+			r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "client_presentation", Type: "client.schedule.presentation", Summary: selection["mode"], Fields: map[string]any{"request_id": binding.RequestID, "capability": app.ClientActionScheduleShow}})
+		},
+	})
 	if err != nil {
 		return Result{}, true, err
 	}
-	message, err := r.store.AddMessage(ctx, app.Message{SessionID: run.SessionID, RunID: run.ID, Role: "assistant", Content: summary, CreatedAt: now})
-	if err != nil {
-		return Result{}, true, err
-	}
-	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "client_presentation", Type: "client.schedule.presentation", Summary: selection["mode"], Fields: map[string]any{"request_id": binding.RequestID, "capability": app.ClientActionScheduleShow}})
-	return Result{Run: run, Message: message, RouteDecision: &route, ClientAction: action, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, true, nil
+	return Result{Run: finished.Run, Message: finished.Message, RouteDecision: &route, ClientAction: action, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, true, nil
 }
 
 func (r Runtime) selectClientScheduleView(ctx context.Context, run app.AgentRun, p app.ClientPresentation, goal string) (map[string]string, error) {

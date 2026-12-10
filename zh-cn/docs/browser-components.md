@@ -25,7 +25,7 @@ Chromium148 可能延迟 managed storage 回调，实测约五秒；上游油猴
 
 已停用的 ChatGPT Exporter 仅在精确旧 UUID 且属于系统脚本时，通过油猴原生导入队列移除；普通用户副本保留。r8 兼容补丁还处理原生首次安装检查晚于受管导入的时序：仅当 UUID、system 标记及源码 UTF-8 SHA-256 均与清单匹配时，才认定为产品下发来源。未知身份和被改动源码继续接受原生拒绝检查，升级会重新同步此前被阻止的固定脚本。
 
-仅为专用 profile 中的产品扩展开启已有 userScripts 能力；停止浏览器后才写 profile。就绪检查读取扩展 LevelDB 的临时私有快照，不直接修改数据库；核对已消费代次、精确脚本 UUID、版本、enabled/system 标记、原生 `evilness` 为零、旧受管脚本已移除、独立更新关闭、源码／依赖哈希及权限。快照竞争失败会有界重试。安装后的执行另行验证；[验收报告](ai-conversation-live-eval-20260910.md)区分原生安装与 Bridge 夹具证据，以及真实平台覆盖范围。
+仅为专用 profile 中的产品扩展开启已有 userScripts 能力；停止浏览器后才写 profile。就绪检查读取扩展 LevelDB 的临时私有快照，不直接修改数据库；核对已消费代次、精确脚本 UUID、版本、enabled/system 标记、原生 `evilness` 为零、旧受管脚本已移除、独立更新关闭、源码／依赖哈希及权限。快照竞争失败会有界重试。安装后的执行另行验证；[验收报告](reports/ai-conversation-live-eval-20260910.md)区分原生安装与 Bridge 夹具证据，以及真实平台覆盖范围。
 
 ## 操作
 

@@ -31,7 +31,7 @@ source fragments for large extraction tasks (at most 16 fragments per batch,
 24 batches). Summary contract 3 carries the original task through section/merge
 processing and keys cached summaries by that task; revision 6 keeps contract 2. Unsupported visual content remains
 partial while useful acquired text can be presented. See the
-[evaluation and current limits](document-workflow-evaluation-20261105.md).
+[evaluation and current limits](reports/document-workflow-evaluation-20261105.md).
 Revision 9 uses the [source-bound structure tree](document-structure-tree-design.md):
 the first outline shows the whole top-level extent, and `node_id` expands a
 container before content selection. Bounded leads and previews are navigation,
@@ -75,7 +75,7 @@ records processed/missing pages separately from native shape coverage. Model
 observations do not certify exact object parsing or semantic completeness.
 Unavailable rendering and unprocessed pages remain explicit; source changes or
 render integrity failures stop the read. Continuations do not repeat image calls.
-See the [location and visual evaluation](document-workflow-evaluation-20261109.md).
+See the [location and visual evaluation](reports/document-workflow-evaluation-20261109.md).
 
 See [Unified structure and evaluation evidence](document-structure-and-evaluation-design.md).
 `document.edit` revision 7 reads one exact

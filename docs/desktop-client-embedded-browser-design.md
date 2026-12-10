@@ -24,7 +24,7 @@
 > through the LAN (or colocated loopback). Earlier Linux qualification does not qualify
 > the new client store, remote adapter or Mac package.
 
-Implementation resumption: read the [Electron implementation handoff](desktop-electron-implementation-handoff.md)
+Implementation resumption: read the [Electron implementation handoff](reports/desktop-electron-implementation-handoff.md)
 for the current code state, ordered work, qualification gates, and desktop test boundaries.
 
 ## Decision Summary
@@ -68,8 +68,8 @@ A newly discovered cross-project change requires an accepted central decision
 before implementation; it must not be hidden inside the adapter.
 
 Implementation evidence and the remaining owner gates are recorded in the
-[Electron handoff](desktop-electron-implementation-handoff.md) and the
-[desktop release and cutover plan](desktop-release-plan.md).
+[Electron handoff](reports/desktop-electron-implementation-handoff.md) and the
+[desktop release and cutover plan](reports/desktop-release-plan.md).
 
 The first delivery target remains Linux/ARM64 on the managed DGX Spark desktop.
 Electron uses the host's supported display backend normally; the application
@@ -195,7 +195,7 @@ view is hidden, detached from presentation, or the workbench is minimized.
 **2026-10-23 implementation:** this replaces the historical fixed visible viewport
 at the owner's request. Existing tabs, explicit selection, input ownership,
 occlusion and collapse controls remain. See the
-[combined follow-up and acceptance](desktop-browser-follow-up-2026-10-23.md).
+[combined follow-up and acceptance](reports/desktop-browser-follow-up-2026-10-23.md).
 
 Display states remain `idle`, `agent_running`, `login_required`,
 `checking_login`, `completed`, and `failed`. Browser/view availability is separate

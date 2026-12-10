@@ -461,7 +461,7 @@ The live limit-1 overflow check is not a real burst of more than 50 messages. Re
 
 ## 17. Read-path performance follow-up
 
-See the [2026-09-16 performance report](email-sync-performance-20260916.md) for same-workload before/after results, retained failures, local durability timings and measurement boundaries. The older diagnostic totals above are historical observations, not the new comparison baseline. This follow-up does not change timeline/retry semantics or claim cross-poll session caching.
+See the [2026-09-16 performance report](reports/email-sync-performance-20260916.md) for same-workload before/after results, retained failures, local durability timings and measurement boundaries. The older diagnostic totals above are historical observations, not the new comparison baseline. This follow-up does not change timeline/retry semantics or claim cross-poll session caching.
 
 ## 18. Cross-round page and connection reuse
 

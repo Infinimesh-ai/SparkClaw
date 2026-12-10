@@ -14,7 +14,7 @@ Payment is fixed to upstream's current McDonald's wallet channel, `ARCHCARD`. Th
 
 The baseline is SparkClaw `32143be1fa81519413c1b6271ac21a0e781c1787` and [pinned EzMcDonalds](https://github.com/Chiiz0/EzMcDonalds/tree/2497334e4ff1b2331773a36890db74136b288537), version `0.1.0a50`, MIT licensed. Adapters reuse its protocol, product parsing and transaction protections. Pin revisions and retain attribution; do not automatically track a moving upstream branch.
 
-A real Mac → work2 → Mac test completed at 16:19 Asia/Shanghai on 2026-11-12: [redacted evidence](evidence/ezmcd-credential-portability-2026-11-12.json).
+A real Mac → work2 → Mac test completed at 16:19 Asia/Shanghai on 2026-11-12: [redacted evidence](reports/evidence/ezmcd-credential-portability-2026-11-12.json).
 
 | Area | Observed evidence | Integration implication |
 |---|---|---|
@@ -256,7 +256,7 @@ Each purchase intent has a stable `purchase_id`; stages have stable operation ke
 | Purchase authority, imported quotes, budgets, attempts, orders and payment claims | The sole payment Mac's local ledger, sharing member-level budgets across aliases and restarts |
 | Deduplication and concurrency | Each host persists necessary scoped IDs, digests, epochs, enumerated states and deadlines, including revocation high-water marks, preparation tombstones and authority-consumption state; excludes meal bodies, credentials and complete orders |
 
-Preserve applicable limits and the 24-hour rule from the [workbench implementation](archive/workbench-convergence-implementation.md) and [original R3 resource boundary](client-r3-implementation.md#frozen-storage-identity-and-capacity). The desktop baseline includes 32 MiB/task and 256 MiB/Owner temporary content, and 8 MiB results. Session and quote schemas must impose narrower encoded-size limits without expanding common capacity policy. Execution disk resources continue to use isolated tmpfs; undelivered content uses encrypted spool storage.
+Preserve applicable limits and the 24-hour rule from the [workbench implementation](archive/workbench-convergence-implementation.md) and [original R3 resource boundary](reports/client-r3-implementation.md#frozen-storage-identity-and-capacity). The desktop baseline includes 32 MiB/task and 256 MiB/Owner temporary content, and 8 MiB results. Session and quote schemas must impose narrower encoded-size limits without expanding common capacity policy. Execution disk resources continue to use isolated tmpfs; undelivered content uses encrypted spool storage.
 
 Upstream SQLite combines accounts, cart preparations, quotes and payments. Do not deploy that database as a permanent work2 history store. Use a temporary backend Store adapter plus independent durable minimal fences, delivering full receipts to Mac. Commit a fence before any network write. After a crash, lost temporary Store state becomes unresolved instead of executable again. Insufficient evidence remains unknown. Eligible expired local selection intents may be explicitly retired under upstream rules while retaining original keys; payment claims cannot be retired to unlock retries.
 

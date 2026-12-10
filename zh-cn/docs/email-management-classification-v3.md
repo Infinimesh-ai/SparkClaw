@@ -213,7 +213,7 @@ Store 事务内保证目标／版本唯一有效执行，发布校验源、规�
 
 验证包括全量 Go 测试／构建／vet，连接独立真实 PostgreSQL 的针对性 race 测试，三后端成员纠正、旧结果拦截、重启恢复及 100 次刷新收敛测试，WebChat 125 项测试／生产构建／669 个国际化键，Controller 235 项测试，以及双语文档检查。这些是隔离验证，不替代 30 分钟真实空闲观察、生产容量验收或真实邮箱端到端验收。本次未部署、未更改收信开关、未发送真实邮件。
 
-合成模型证据保留在[验收元数据](../../docs/evaluation/email-source-events-v4/qualification-metadata.json)、[失败基线](../../docs/evaluation/email-source-events-v4/baseline.json)、[首轮新留出集](../../docs/evaluation/email-source-events-v4/fresh-holdout.json)和[最终新留出集](../../docs/evaluation/email-source-events-v4/final-fresh-holdout.json)。修正通用提示与单次事件身份约束后，新冻结的最终十二例得到分类 6/6、事件判断 6/6 符合预期，其中四例自动归属、两例按预期待确认。保留此前失败，中间复测属于调参样本内结果。模型别名未固定到不可变检查点，样本很小，**不能证明**前述生产准确率／误差阈值。最终六例分类全部升级正文，尚未证明主题优先的效率收益。验证类邮件追加事件要求双方有相同且明确的非秘密单次事件标识，否则保持待确认，以降低无依据合并、接受自动覆盖率下降。
+合成模型证据保留在[验收元数据](../../docs/reports/evaluation/email-source-events-v4/qualification-metadata.json)、[失败基线](../../docs/reports/evaluation/email-source-events-v4/baseline.json)、[首轮新留出集](../../docs/reports/evaluation/email-source-events-v4/fresh-holdout.json)和[最终新留出集](../../docs/reports/evaluation/email-source-events-v4/final-fresh-holdout.json)。修正通用提示与单次事件身份约束后，新冻结的最终十二例得到分类 6/6、事件判断 6/6 符合预期，其中四例自动归属、两例按预期待确认。保留此前失败，中间复测属于调参样本内结果。模型别名未固定到不可变检查点，样本很小，**不能证明**前述生产准确率／误差阈值。最终六例分类全部升级正文，尚未证明主题优先的效率收益。验证类邮件追加事件要求双方有相同且明确的非秘密单次事件标识，否则保持待确认，以降低无依据合并、接受自动覆盖率下降。
 
 ## 9. Remote 部署 — 2026-09-10
 

@@ -344,7 +344,7 @@ extractions and zero false extractions, passing the gates on this fixed corpus.
 This is a post-correction in-sample check, not a blind held-out or production-mailbox accuracy claim.
 The profile was sparkclaw-product-v1, returning the sparkclaw-fast alias; the checkpoint was not pinned.
 Baseline, recheck, prompts and hashes are retained in the
-[evaluation metadata](evaluation/email-analysis-v2/qualification-metadata.json). Provider labels are
+[evaluation metadata](reports/evaluation/email-analysis-v2/qualification-metadata.json). Provider labels are
 synthetic metadata, not browser qualification. Four separate real-model bilingual presentation smoke
 cases pass with the v4 prompt; Chinese titles were manually inspected. Nonempty Chinese generated
 fields containing no Chinese characters cannot publish ready. Exact redundant classification-enum
@@ -387,7 +387,7 @@ is rejected. Native reply/editor behavior still requires actual provider-page qu
 proof failure is not evidence that every live mailbox layout has been qualified.
 
 Provider-page preparation evidence is retained separately in
-[native-prepare.json](evaluation/email-analysis-v2/native-prepare.json). It records each provider/mode,
+[native-prepare.json](reports/evaluation/email-analysis-v2/native-prepare.json). It records each provider/mode,
 account and original-message proof, private-slot fills, recipient/content hash readback, and owned-draft
 and tab cleanup. The harness prohibits the Send selector; preparation passes do not establish dispatch,
 receipt detection or delivery. Existing user drafts remain protected, and a protected-draft refusal is

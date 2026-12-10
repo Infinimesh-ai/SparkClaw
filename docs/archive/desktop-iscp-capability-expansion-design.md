@@ -338,7 +338,7 @@ Both downloaded SHA-256 values match their inputs. The predeclared limits were 9
 
 Validation: 65 Linux Go packages passed (six additional packages have no tests), Go build/vet, focused race checks, real PostgreSQL 18 CAS/event-window/reopen tests, 186 desktop tests, 227 WebChat tests/build, both generated contract checks and 110 bilingual documentation mirrors. The native application test uses Electron 44.4.3 / Chromium 152.0.7977.130. The unsigned Mac arm64 candidate ZIP was built without replacing the installed application. Its SHA-256 is `f9de06ab7f5b8bfa4d272b27feb8ba795d407f61127dfdbdb046f337b974aff1`. Native business tests retain their explicitly controlled model/provider scope.
 
-The separate native Browser Host fixture uses real `WebContentsView`, the production Broker and adapters, and encrypted host polling through the pinned issuer/local Relay. It read and filled the controlled page, returned an 18,609-byte PNG, then lost a click reply after the actual effect. Both journals retained one `unknown`; repeating that command was rejected and the click count remained one. Direct Gateway HTTP and Host WebSocket attempts were zero. On macOS the fixture explicitly activates the app/dock and disables occluded-window and renderer backgrounding so its compositor produces frames. This qualifies that foreground fixture configuration; it does not establish screenshot behavior under the production app's default background settings. The machine-readable [qualification summary](../evidence/iscp-expansion-2026-10-09.json) records these limits with source/artifact hashes.
+The separate native Browser Host fixture uses real `WebContentsView`, the production Broker and adapters, and encrypted host polling through the pinned issuer/local Relay. It read and filled the controlled page, returned an 18,609-byte PNG, then lost a click reply after the actual effect. Both journals retained one `unknown`; repeating that command was rejected and the click count remained one. Direct Gateway HTTP and Host WebSocket attempts were zero. On macOS the fixture explicitly activates the app/dock and disables occluded-window and renderer backgrounding so its compositor produces frames. This qualifies that foreground fixture configuration; it does not establish screenshot behavior under the production app's default background settings. The machine-readable [qualification summary](../reports/evidence/iscp-expansion-2026-10-09.json) records these limits with source/artifact hashes.
 
 Storage and recovery: execution control v3, issuer state v2, desktop SQLite v8 (migration from v6/v7 preserves local history). Old binaries must not open newer ledgers. Objects and execution results retain a 24-hour recovery window; in-progress transfers expire after one hour. Domain receipts use an encrypted bounded journal (65,536 records / 512 MiB), reserving result space before effects. Generic files/mail attachments allow 64 MiB, execution inputs/results 8 MiB, execution context 1 MiB and task staging 32 MiB. Recorded audio is bounded by the configured ASR upload limit and 25 MiB. Native screenshots retain their existing 64 KiB capture limit and 96 KiB reply-JSON limit. Manifests expose effective limits, rather than treating generic file capacity as every domain's capacity. Revocation rejects subsequent delivery immediately at the authorization fence; disk objects then expire under the bounded janitor.
 
@@ -366,7 +366,7 @@ The user deferred ASR and TTS acceptance. Their existing provider gates remain
 closed; passing general regression tests does not qualify microphone recognition,
 playback or duplex behavior. The remaining non-audio implementation and local
 acceptance follow-up is recorded in
-[the qualification evidence](../evidence/iscp-workspace-mail-2026-10-09.json).
+[the qualification evidence](../reports/evidence/iscp-workspace-mail-2026-10-09.json).
 
 **Boundary correction:** workspace means the originating SparkX installation's
 desktop-local workbench data, as already defined in the [convergence
@@ -472,7 +472,7 @@ It separately exercises the 10 MiB object-transfer ceiling. The mail save/send
 deadline is bounded at 180 seconds across desktop and ISCP layers; unrelated RPC
 deadlines remain unchanged. Real-provider delivery and ASR/TTS are outside this
 controlled qualification. Results are recorded in
-[the corrected evidence](../evidence/iscp-desktop-mail-boundary-2026-10-09.json).
+[the corrected evidence](../reports/evidence/iscp-desktop-mail-boundary-2026-10-09.json).
 
 The integrated source passed 65 Linux Go test packages, build/vet, focused race,
 real PostgreSQL manifest/CAS/restart checks, 216 Desktop tests, 239 WebChat tests,
@@ -512,8 +512,8 @@ login, mail delivery or ASR/TTS acceptance.
 The candidate is installed on the Mac and the existing work2 Gateway, WebChat
 and mailbox console are upgraded with recoverable backups. Database, models,
 TLS, deployment, Owner, Client and desktop installation identities are preserved.
-See the [installed evidence](../evidence/iscp-work2-native-2026-10-09.json) and
-[provider read evidence](../evidence/mail-provider-live-read-2026-10-09.json).
+See the [installed evidence](../reports/evidence/iscp-work2-native-2026-10-09.json) and
+[provider read evidence](../reports/evidence/mail-provider-live-read-2026-10-09.json).
 Earlier deployment statements are historical checkpoints.
 
 The actual SparkX UI completed model tasks and read the same imported desktop
@@ -567,7 +567,7 @@ confirmed ready, controlled shutdown released all owned processes/cgroups and ex
 as exit status 1; this proves bounded cleanup, not a successful zero exit. Six
 real-listener regressions and Linux Controller 169 tests pass. The pre-change
 60-second timeout and the limitation of its phase-less logs remain recorded in
-[shutdown evidence](../evidence/browser-controller-shutdown-2026-10-09.json).
+[shutdown evidence](../reports/evidence/browser-controller-shutdown-2026-10-09.json).
 
 Standing authorization is revision 2, permanent until manual deletion, with 71
 qualified non-audio operations and renewing short Grants. Docker Relay/Issuer and
@@ -583,7 +583,7 @@ SparkX is at `1b22eddc`, which also includes the direct HTTPS reconciliation
 deadline fix. Only an exact POST draft/reconcile request receives the 180-second
 budget; ordinary reads retain 30 seconds and earlier caller cancellation remains
 effective. The actual TLS regression passed. Browser Reader assets and policy
-are unchanged. See the [real-send evidence](../evidence/mail-provider-send-2026-10-10.json).
+are unchanged. See the [real-send evidence](../reports/evidence/mail-provider-send-2026-10-10.json).
 
 QQ passes both direct HTTPS and ISCP: one native confirmation per successful
 attempt, a provider send receipt, a separate captured inbound original, and an
@@ -609,7 +609,7 @@ Callout; a bounded observation later saw it become interactive at approximately
 the existing five-second menu deadline. The candidate must wait for a uniquely
 owned, truly interactive and stable action before binding it. The subsequent native
 chooser/input qualification is recorded in section 9.8. See the
-[diagnostic evidence](../evidence/outlook-native-menu-diagnostic-2026-10-10.json).
+[diagnostic evidence](../reports/evidence/outlook-native-menu-diagnostic-2026-10-10.json).
 
 The older `.16` ISCP attempt has no sufficient durable negative proof and remains
 unknown. Its record is preserved and it is not automatically retried. A separate
@@ -658,7 +658,7 @@ fences; its remaining regressions and upload validation are being completed.
 Send and inbound-byte qualification remain pending.
 The old `.16` ISCP unknown record remains preserved; its separate replacement
 has not been approved or sent. Detailed current results are in the
-[mail evidence](../evidence/mail-provider-send-2026-10-10.json).
+[mail evidence](../reports/evidence/mail-provider-send-2026-10-10.json).
 
 ## 9.9. Outlook upload and real-send qualification (2026-10-10)
 
@@ -676,7 +676,7 @@ byte manifest, with no pending state or extra card. Final verification evaluates
 the same DOM function twice while embedding it once, remaining below the existing
 32 KiB Host inspection limit. The exact final adapter passed a fixed 158-byte
 upload and final inspection on work2, with no Send and normal owned cleanup.
-[Upload qualification](../evidence/outlook-native-upload-diagnostic-2026-10-10.json)
+[Upload qualification](../reports/evidence/outlook-native-upload-diagnostic-2026-10-10.json)
 also records the earlier failure and the intermediate candidate separately.
 
 The release also acknowledges accepted reconciliation as pending before returning
@@ -700,7 +700,7 @@ recovery succeeded. The QQ cleanup failure and Outlook action timeout are being
 investigated; temporal proximity does not establish a unique causal chain. The
 old `.16` unknown record remains preserved.
 Current receipts and exact versions are in the
-[mail evidence](../evidence/mail-provider-send-2026-10-10.json).
+[mail evidence](../reports/evidence/mail-provider-send-2026-10-10.json).
 
 Controller now uses `KillMode=mixed`, retaining its 60-second deadline and final
 cgroup SIGKILL fallback. Four isolated real-systemd cases pass. The subsequent
@@ -734,8 +734,8 @@ cleanup fences remain enforced. The source race fails three baseline regressions
 the final package passes 25 Host cases, Linux Controller 221 cases (107 explicit
 environment gates), 70 actual Chromium/CLI attachment cases and 38 paired recovery
 cases. Reproduction, projections, install and whole-set rollback also pass. See
-[Host evidence](../evidence/browser-host-pending-admission-2026-10-10.json) and
-[paired release qualification](../evidence/browser-host-pending-release-2026-10-10.json).
+[Host evidence](../reports/evidence/browser-host-pending-admission-2026-10-10.json) and
+[paired release qualification](../reports/evidence/browser-host-pending-release-2026-10-10.json).
 This fixes a demonstrated race; it does not retrospectively prove the precise
 cause of the separate `.19` Outlook timeout.
 
@@ -754,7 +754,7 @@ recipient/body and contains exactly one attachment. The received file was copied
 through native ISCP into this Mac's ClientStore; actual disk bytes match the
 approved 158-byte SHA-256. The old `.16` unknown draft remains version 7 and was
 never resent or cleared. Exact receipts and historical attempts remain in the
-[mail evidence](../evidence/mail-provider-send-2026-10-10.json).
+[mail evidence](../reports/evidence/mail-provider-send-2026-10-10.json).
 
 Temporary mail diagnostic logging is removed. Shutdown released every owned
 process and cgroup in 3.342 seconds, without timeout, SIGKILL or cleanup fence;
@@ -891,7 +891,7 @@ new real mail was sent. The final app is normally launched in ISCP mode with the
 original mailbox popup open.
 
 Deployment, installed artifact hashes, test results and native observations are
-recorded in [restoration evidence](../evidence/mail-popup-restoration-2026-10-10.json).
+recorded in [restoration evidence](../reports/evidence/mail-popup-restoration-2026-10-10.json).
 The original four send records and old Outlook unknown/version 7 remain intact;
 this restoration does not authorize additional real emails. Section 9.11 remains
 the backlog, including physical same-subnet LAN and deferred ASR/TTS. Actual
@@ -1148,7 +1148,7 @@ a source change; installed clients and running Gateways are not updated by it.
 **Owner review follow-up:** the fixed, centered task viewport and small-panel
 disappearance are an open display defect. Fullscreen/widening below is a
 workaround, not normal-browser experience acceptance. See the
-[retained findings and six follow-up items](../desktop-browser-follow-up-2026-10-23.md).
+[retained findings and six follow-up items](../reports/desktop-browser-follow-up-2026-10-23.md).
 
 The owner's later authorization to push, deploy work2 and install the Mac client
 supersedes the earlier source-only checkpoint. The installed Mac package remains
@@ -1208,7 +1208,7 @@ WebChat, App-CLI and resident service PIDs remain unchanged; all 106 prior unkno
 receipts remain with zero additions. Initial deployment-script parsing and bundle
 permission failures occurred before service cutover and are retained in evidence.
 
-See the [redacted acceptance receipt](../evidence/desktop-browser-reverse-2026-10-23.json).
+See the [redacted acceptance receipt](../reports/evidence/desktop-browser-reverse-2026-10-23.json).
 Private traces and screenshots stay in the operator's protected evidence directory.
 InfiniCenter decisions 0035/0049 remain proposed; no shared ISCP contract changes
 or cross-project acceptance are asserted.

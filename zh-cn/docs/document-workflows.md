@@ -23,7 +23,7 @@ XLSX、文本和 Markdown 无论大小都先提供结构；Fast 选择语义任�
 Revision 7 展开选中的章节／工作表容器，将原文采集与模型证据预算分开，并为大提取任务
 提供有界原文片段筛选（每批最多 16 个片段、最多 24 批）。总结契约 3 将原始任务传入
 分节及合并处理，并按任务隔离缓存；revision 6 保留契约 2。未支持的视觉内容保持部分完成，同时可返回已读取的有用文字。
-详见[评估与当前限制](document-workflow-evaluation-20261105.md)。
+详见[评估与当前限制](reports/document-workflow-evaluation-20261105.md)。
 Revision 9 使用[绑定源文件的结构树](document-structure-tree-design.md)：首次 outline 展示完整的
 顶层范围，随后可通过 `node_id` 展开容器，再选择内容。首句和预览只用于导航，不计入内容获取。
 运行时记录展开路径与预算降级，结构预算占 Fast 阶段证据预算的
@@ -53,7 +53,7 @@ PPTX 范围读取与总结还会读取选定页的渲染图像，每次最多八
 绑定来源哈希、PDF/PNG 哈希、页码及模型调用。`visual_coverage` 单独记录已处理／未处理页，
 不改写原生 shape 覆盖率；模型观察不保证逐对象精确解析或语义完整。
 渲染不可用、未处理页保持显式限制；来源变化或渲染完整性错误会停止读取。续读不重复图像调用。
-详见[定位与图形评估](document-workflow-evaluation-20261109.md)。
+详见[定位与图形评估](reports/document-workflow-evaluation-20261109.md)。
 
 详见[统一结构与评估证据](document-structure-and-evaluation-design.md)。
 `document.edit` revision 7 读取一个明确文件，通过显式 Workflow 决策节点解析一个受支持

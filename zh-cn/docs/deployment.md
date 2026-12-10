@@ -155,7 +155,7 @@ launcher 配置。产品不再监听 `18795`，普通工作台也不再使用 pa
 已登录桌面端会把新 Token 与已经验证的公开后端身份打包，使目标桌面端只需复制一份连接
 凭据；普通浏览器仍显示原始 Token，并提示应在已登录 SparkX 桌面端签发桌面连接凭据。
 桌面主进程通过 Electron safeStorage 保存加密凭据；Mac 由 Keychain 保护，Linux 拒绝明文
-回退。[R3 阶段记录](client-r3-implementation.md)区分这些已实现范围与尚未完成的任务执行、
+回退。[R3 阶段记录](reports/client-r3-implementation.md)区分这些已实现范围与尚未完成的任务执行、
 邮箱同步及 Mac 实机验收。
 
 每台设备独立签发连接凭据，同一设备后续连接复用安全存储的 Token，不能复制预置 Desktop Token 到其他设备。

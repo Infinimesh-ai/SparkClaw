@@ -96,5 +96,5 @@ SPARKCLAW_STREAM_FIXTURE_LINUX_IMAGE=<prepared-image> \
 最终桌面 593 项通过（1 项跳过）、WebChat 561 项通过、生产构建通过；Linux Go 5,680 项
 通过（含子测试，203 项跳过），build／vet 通过；137 份 Markdown 及双语镜像和链接检查通过。
 真实模型把明天算成今天、或扩大为全部的失败记录保留，后续日历解析和绑定原请求时间的计算
-修复了这些问题。[验收回执](../../docs/evidence/desktop-schedule-presentation-2026-10-30.json)
+修复了这些问题。[验收回执](../../docs/reports/evidence/desktop-schedule-presentation-2026-10-30.json)
 记录源码、摘要、确切范围及保留诊断。本轮未安装桌面、部署 Gateway 或修改共享契约。

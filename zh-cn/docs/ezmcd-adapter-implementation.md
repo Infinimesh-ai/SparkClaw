@@ -2,17 +2,17 @@
 
 > Language: 简体中文 | [English](../../docs/ezmcd-adapter-implementation.md)
 
-日期：2026-11-16。**本工作树源码已实现 P0–P4 及已确认的 R4 单一点餐 Workflow；真实产品发布验收尚未完成，三个启用开关均默认关闭。** 没有新增真实订单或付款；11 月 16 日源码尚未重新打包、安装或部署。参见[分端设计](ezmcd-split-integration-design.md)、[点餐 R4](mcd-ordering-workflow-refactor-design.md)及历史 [11 月 13 日实现证据](../../docs/evidence/ezmcd-product-implementation-2026-11-13.json)。
+日期：2026-11-16。**本工作树源码已实现 P0–P4 及已确认的 R4 单一点餐 Workflow；真实产品发布验收尚未完成，三个启用开关均默认关闭。** 没有新增真实订单或付款；11 月 16 日源码尚未重新打包、安装或部署。参见[分端设计](ezmcd-split-integration-design.md)、[点餐 R4](mcd-ordering-workflow-refactor-design.md)及历史 [11 月 13 日实现证据](../../docs/reports/evidence/ezmcd-product-implementation-2026-11-13.json)。
 
 ## 交接和真实证据
 
 引用的上游交接对话完成了一笔明确授权的 ¥14.90 `ARCHCARD` 订单，该授权已经消耗。原账号、操作键和交易账本仍是事实依据；这笔订单不代表 SparkClaw 新工作流通过付款验收，也不授权再买一餐。公开交接修复以校验和固定的补丁叠加在上游 `2497334e4ff1b2331773a36890db74136b288537`（0.1.0a50，MIT）上，适配器版本为 `sparkclaw-mcd-handoff-v3`。打补丁后的上游测试 787 项通过、2 项跳过。
 
-[11 月 13 日 G1](../../docs/evidence/ezmcd-handoff-g1-2026-11-13.json)核对已安装的 7.0.451 二进制，完成真实 v4 会员和 v5 订单列表只读请求，确认账号文件、原账本、观测时间均未变化。此前当前版本的 v5 阻塞已解除，历史失败报告保持原样；没有重启采样器或延长观测有效期。
+[11 月 13 日 G1](../../docs/reports/evidence/ezmcd-handoff-g1-2026-11-13.json)核对已安装的 7.0.451 二进制，完成真实 v4 会员和 v5 订单列表只读请求，确认账号文件、原账本、观测时间均未变化。此前当前版本的 v5 阻塞已解除，历史失败报告保持原样；没有重启采样器或延长观测有效期。
 
-[11 月 12 日指定取餐 G2](../../docs/evidence/ezmcd-g2-selected-handoff-2026-11-12.json)保留为真实 work2 → 全新 Mac Store 的历史证据：门店 `3330613`、`locker-in`、19:30，完整报价与取餐回执跨端保存，购买摘要一致，原始 120 秒有效期不变，重复导入及五类拒绝检查通过，Mac 持久化未发送前撤销。普通 `eat-in` 路径尚未验收。更早 18:30 的 UNKNOWN 切换记录仍保留在原账本，只追加独立的过期意图退休回执，没有重试或改写为成功。
+[11 月 12 日指定取餐 G2](../../docs/reports/evidence/ezmcd-g2-selected-handoff-2026-11-12.json)保留为真实 work2 → 全新 Mac Store 的历史证据：门店 `3330613`、`locker-in`、19:30，完整报价与取餐回执跨端保存，购买摘要一致，原始 120 秒有效期不变，重复导入及五类拒绝检查通过，Mac 持久化未发送前撤销。普通 `eat-in` 路径尚未验收。更早 18:30 的 UNKNOWN 切换记录仍保留在原账本，只追加独立的过期意图退休回执，没有重试或改写为成功。
 
-[会话基础验证](../../docs/evidence/ezmcd-session-foundation-2026-11-12.json)通过认证 SSH 验证 work2 加密持久化、新进程读取、续租和撤销，与产品 ISCP 验收分别记录。[初始失败](../../docs/evidence/ezmcd-p0-qualification-2026-11-12.json)和[凭据可移植性证据](../../docs/evidence/ezmcd-credential-portability-2026-11-12.json)继续保留。
+[会话基础验证](../../docs/reports/evidence/ezmcd-session-foundation-2026-11-12.json)通过认证 SSH 验证 work2 加密持久化、新进程读取、续租和撤销，与产品 ISCP 验收分别记录。[初始失败](../../docs/reports/evidence/ezmcd-p0-qualification-2026-11-12.json)和[凭据可移植性证据](../../docs/reports/evidence/ezmcd-credential-portability-2026-11-12.json)继续保留。
 
 ## 已实现职责
 
@@ -102,7 +102,7 @@ Linux x86_64 在目标平台运行 `scripts/package-ezmcd-runtime.py --build …
 
 ## 验证与剩余发布门槛
 
-[机器可读证据](../../docs/evidence/ezmcd-product-implementation-2026-11-13.json)记录命令、数量、manifest 和局限。覆盖 Python 账本／授权／崩溃／重复操作契约、跨语言规范化、本机到真实 Python 的准备与模拟付款／重启、加密 ISCP 夹具协商及恢复、Go race、桌面与前端回归、源码／运行时契约，以及原设置导航的可视检查。付款夹具替换外部 provider，无法访问官方服务。
+[机器可读证据](../../docs/reports/evidence/ezmcd-product-implementation-2026-11-13.json)记录命令、数量、manifest 和局限。覆盖 Python 账本／授权／崩溃／重复操作契约、跨语言规范化、本机到真实 Python 的准备与模拟付款／重启、加密 ISCP 夹具协商及恢复、Go race、桌面与前端回归、源码／运行时契约，以及原设置导航的可视检查。付款夹具替换外部 provider，无法访问官方服务。
 
 本轮 macOS Go 全量检查仍保留历史基线的三组 `/dev/shm` 相关 gateway 失败，临时路径重跑边界见上文。历史 Linux 证据单独保留，不代表本轮已完成配对产品发布。Node 26 前端测试使用 `NODE_OPTIONS=--no-experimental-webstorage`，由 jsdom 管理浏览器存储。历史初次前端失败、桌面计时失败及修正后的通过结果均保留，不改写失败证据。
 

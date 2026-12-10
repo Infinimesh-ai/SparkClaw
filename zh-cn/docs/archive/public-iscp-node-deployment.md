@@ -585,7 +585,7 @@ ClientStore；没有复制或迁移原客户端数据库。一条真实模型请
 认证及启动选择与冷态指纹一致。已安装应用没有被替换，测试后恢复了正常启动。
 本轮验证的是最新版安装包内应用，不代表已经覆盖安装用户原应用。
 
-[脱敏部署回执](../../../docs/evidence/live-stream-rollout-2026-10-18.json)记录
+[脱敏部署回执](../../../docs/reports/evidence/live-stream-rollout-2026-10-18.json)记录
 摘要、数量与范围，完整私有证据和旧程序由操作者保留。既有公共契约未变，
 InfiniCenter 0036 的上游标准化仍为 proposed。
 
@@ -612,7 +612,7 @@ InfiniCenter 0036 的上游标准化仍为 proposed。
 为 `delivered`，没有重复提交模型请求。再次启动后最终消息与摘要仍一致；原有九项
 设置和定时任务创建／取消通过。现已恢复普通启动，移除诊断环境覆盖及调试启动参数。
 
-[脱敏安装回执](../../../docs/evidence/local-client-upgrade-2026-10-18.json)记录上述检查。
+[脱敏安装回执](../../../docs/reports/evidence/local-client-upgrade-2026-10-18.json)记录上述检查。
 私有证据和旧应用位于 `/Users/dev/.cache/sparkclaw-upgrades/20261018-bef007e8`。
 既有公共契约及上游标准化状态不变。
 
@@ -628,7 +628,7 @@ helper及277个应用文件／符号链接一致性通过。冷态检查确认�
 原记录及22条消息不变，无结构迁移、数据库复制或备份。72个保护配置文件中71个
 字节一致，一个授权仅正常更新ID、有效期与签名，连接身份和权限保持。已恢复普通
 启动。本次产品源码仅改CSS，不改流式实现或服务端。
-见[脱敏回执](../../../docs/evidence/composer-mail-alignment-2026-10-18.json)。
+见[脱敏回执](../../../docs/reports/evidence/composer-mail-alignment-2026-10-18.json)。
 
 ## 16. 本机浏览器修复已安装（2026-10-20）
 
@@ -652,7 +652,7 @@ Linux全部75个测试包通过。macOS全量检查遇到Linux专用的 `/dev/sh
 安装版原会话、九个设置栏目、活跃设备及邮件弹窗／焦点恢复通过。收起原生网页后
 重新打开窗口，对话保持可见。已恢复无检查参数的普通启动。本次没有模型任务或
 服务端部署，跨项目契约不变。安装包仍未签名及公证。
-见[脱敏安装回执](../../../docs/evidence/desktop-browser-fixes-install-2026-10-20.json)。
+见[脱敏安装回执](../../../docs/reports/evidence/desktop-browser-fixes-install-2026-10-20.json)。
 
 ## 17. 回执保留与浏览器自动启用已发布（2026-10-20）
 
@@ -684,7 +684,7 @@ work2 Gateway已使用新镜像，启用业务结果七天保留、最早到期�
 
 首次旧Docker拒绝 `COPY --chmod`，以及将可变事件／控制日志纳入逐字节不变断言
 的验证错误均保留于私有证据。改用兼容构建语法并按明确记录类型核对后通过。
-见[脱敏发布回执](../../../docs/evidence/receipt-browser-rollout-2026-10-20.json)。
+见[脱敏发布回执](../../../docs/reports/evidence/receipt-browser-rollout-2026-10-20.json)。
 
 `094deb8f`远端CI**未全绿**。run39380313739的Docs、Gateway race、WebChat和ASR
 通过，但Gateway临时目录清理竞态、Electron就绪／SUID沙箱配置及Compose错误文案
@@ -718,7 +718,7 @@ Gateway代理健康检查通过。两个服务各有root私有重建配方，固
 已安装客户端通过ISCP协商新增连接能力，连接状态、通知绑定及MCP访问读取成功。
 原会话、9个设置栏目和8个连接入口保留。首次设置读取出现一次HTTP503，
 使用既有“重试读取”后清除，并读出原微信绑定和Info状态。普通重启后浏览器自动
-注册成功，检查参数已移除。见[脱敏发布回执](../../../docs/evidence/three-feature-rollout-2026-10-20.json)。
+注册成功，检查参数已移除。见[脱敏发布回执](../../../docs/reports/evidence/three-feature-rollout-2026-10-20.json)。
 
 远端CI run39392771879 **未全绿**：Docs、WebChat、Gateway race和ASR通过，
 此前已记录的临时目录清理竞态、Electron就绪/SUID沙箱配置及Compose错误文案断言

@@ -296,7 +296,7 @@ separate from actual Send qualification; no real Send was executed in this incre
 The 120-case real Fast classification baseline failed and is retained. General prompt corrections
 passed the same frozen corpus on recheck; this is in-sample synthetic evidence, not production accuracy
 or a replacement for the earlier assignment/summary/receiving gates. The model alias is not a pinned
-checkpoint. See [metadata](evaluation/email-analysis-v2/qualification-metadata.json) and design section 8
+checkpoint. See [metadata](reports/evaluation/email-analysis-v2/qualification-metadata.json) and design section 8
 for exact coverage and limits. Receiving timeliness remains explicitly deferred by the owner.
 
 Current engineering checks include the full Go suite, build/vet, scoped race, real PostgreSQL Store,

@@ -18,7 +18,7 @@
 > export retain their current paths.
 
 Candidate locations, hashes, engineering prerequisites and final owner steps are in the
-[candidate acceptance guide](desktop-browser-controller-candidate-acceptance.md).
+[candidate acceptance guide](reports/desktop-browser-controller-candidate-acceptance.md).
 
 The [read-only execution and handback design](desktop-browser-interaction-control-design.md)
 retains the task-page input lock during agent execution and enables user interaction only after
@@ -543,7 +543,7 @@ Failed re-verification clears cached bundle proof; subsequent cleanup cannot res
 | P1 Local runtime | Reproducible manifest, client entry, process supervision, association map, retained-view lifecycle; installed package runs local fixtures offline | Current ARM64 offline fixtures pass. Linux dpkg installation and purge pass in a private root |
 | P2 ISCP | Registry/projections, service/client/host, strict forwarder, journal/fence integration, chunks; isolated Relay failure-injection and no business bypass | Integrated; process-scoped Relay failure and original-request recovery pass through TEST1 on both ARM64 platforms (§15.5) |
 | P3 Native acceptance | Installed Mac ARM64 and Linux ARM64 desktop through TEST1 to real work2; G1–G4 of the [ISCP expansion design](archive/desktop-iscp-capability-expansion-design.md), §11 matrix, latency versus recorded old-path baseline | TEST1 route, Mac Dock and Linux host checks pass within scope. The owner accepted performance and signed off the recorded candidate scope |
-| P4 Cutover | Paired Gateway + Mac/Linux packages, old-path deletion, verified rollback and retained-data checks | D2 source and isolated paired rehearsal complete. See the [acceptance handbook](desktop-browser-controller-candidate-acceptance.md) §9. Production rollout awaits authorization |
+| P4 Cutover | Paired Gateway + Mac/Linux packages, old-path deletion, verified rollback and retained-data checks | D2 source and isolated paired rehearsal complete. See the [acceptance handbook](reports/desktop-browser-controller-candidate-acceptance.md) §9. Production rollout awaits authorization |
 
 Capture the old-path performance/UI baseline before deletion. P0–P3 may use isolated candidate
 builds; production has no dual-path runtime selector. The owner requested continued implementation
@@ -1995,11 +1995,11 @@ an unbounded Cartesian product of faults is not an acceptance requirement.
 | R01 | Target-route positive work, bounded Relay block/recovery, all required process coverage and zero bypass now pass on both ARM64 platforms in §15.5; retain scoped G1–G4 evidence | TEST1 access restored; dedicated acceptance node active; this does not close R02 or the other P3 gates |
 | R02 | §15.6 measures the new path on Mac over the WAN, 12 samples with a per-call breakdown; the old path's WAN figure is an estimate. The owner accepts the shortfall, so this no longer gates adoption | Linux multi-sample, screenshot/chunk throughput and an old-path WAN measurement were not done |
 | R03 | Review complete within the isolated scope: §15.2 maps all 13 tools; §15 maps A01–A09; source inheritance and missing native semantic boundaries checked | TEST1 and unqualified platform/UI/install gates remain under their own IDs; no automatic P3 promotion |
-| R04 | Owner confirmed actual mouse close and Dock reopen with the original conversation, selected tab and window dimensions retained | Current Mac candidate and dedicated TEST1 profile. The [acceptance handbook](desktop-browser-controller-candidate-acceptance.md) §8 records the result |
+| R04 | Owner confirmed actual mouse close and Dock reopen with the original conversation, selected tab and window dimensions retained | Current Mac candidate and dedicated TEST1 profile. The [acceptance handbook](reports/desktop-browser-controller-candidate-acceptance.md) §8 records the result |
 | R05 | Current deb passes actual GNOME/X11 candidate work and separately private-root installation, offline launch and purge. Current Mac native offline effects pass (§15.5) | Paired system installation is part of R07. Preserve the renderer sandbox and existing installed host state |
 | R06 | §15.6 locates a later submit failure at the client's response authorization check. Source `b7551a9a` adds private, correlated classes for future occurrences | Earlier reads and the later root cause remain unclassified. Preserve original requests and unknowns |
 | R07 | Source `50300074` removes the §10 legacy paths. Matching Gateway, helpers and both clients passed isolated upgrade and rollback with the original data and pending fences | The existing issuer stayed in service during rehearsal. Production rollout awaits authorization |
-| R08 | Owner accepted the recorded candidate scope on 2026-11-10 and approved the isolated rehearsal | See the [acceptance handbook](desktop-browser-controller-candidate-acceptance.md) §8 for the signed scope and outstanding account checks |
+| R08 | Owner accepted the recorded candidate scope on 2026-11-10 and approved the isolated rehearsal | See the [acceptance handbook](reports/desktop-browser-controller-candidate-acceptance.md) §8 for the signed scope and outstanding account checks |
 
 Native authorization/revocation for G1 and write boundaries for G3 have isolated evidence; so do
 G2 real-model persistent effects and G4 zero bypass. They do not automatically close this design's
@@ -2313,14 +2313,14 @@ issuer/Gateway remain active for further qualification; the old isolated lab act
 stopped. Evidence is indexed in `candidate-1f7f20ee-index-test1-v1.json` under the private cache,
 with the immutable `b175325b` index as parent. No passwords, tokens or private keys belong in it.
 At this checkpoint, performance, actual Dock interaction, host integration, D2 and owner experience
-were pending. See §15.6 and the [acceptance handbook](desktop-browser-controller-candidate-acceptance.md)
+were pending. See §15.6 and the [acceptance handbook](reports/desktop-browser-controller-candidate-acceptance.md)
 for subsequent results.
 
 
 ### 15.6 WAN performance measurement and submit-failure location
 
 The owner decided to accept the new path's performance shortfall and adopt it. This section
-records the measurements; the [acceptance handbook](desktop-browser-controller-candidate-acceptance.md)
+records the measurements; the [acceptance handbook](reports/desktop-browser-controller-candidate-acceptance.md)
 §2, §3 and §6 hold the full tables, the rerun command and the next tasks.
 
 The unmodified `1f7f20ee` Mac ARM64 candidate ran 12 consecutive, independently approved

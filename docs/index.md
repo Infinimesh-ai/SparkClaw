@@ -7,7 +7,7 @@
 - [Retiring App-CLI: mail over Automation Script MCP](app-cli-retirement-automation-script-migration.md) and [mail userscripts handler contract](mail-userscripts-contract.md) — current mail runtime: userscripts in the Automation Script extension called through MCP, send ledger in Gateway; App-CLI removed 2026-11-27.
 - [Workbench transport migration](workbench-retirement-migration.md) — retired components and verification status.
 - [Drafts](workbench-drafts.md), [host schedules](workbench-host-scheduler.md), [desktop schedules](desktop-scheduling.md) — persistence and due-time behavior.
-- [Workbench implementation](archive/workbench-convergence-implementation.md), [matched release](archive/workbench-release.md) and [R3 acceptance](client-r3-implementation.md) — earlier deployment and qualification records.
+- [Workbench implementation](archive/workbench-convergence-implementation.md), [matched release](archive/workbench-release.md) and [R3 acceptance](reports/client-r3-implementation.md) — earlier deployment and qualification records.
 
 ## Start Here
 
@@ -42,8 +42,8 @@
 | [Desktop local file browser design](desktop-local-file-browser-design.md) | Design and initial implementation: signed-in Files entry, computer-wide local tree, isolated preview tabs, offline renderers and client-only boundaries; source/candidate evidence and remaining release gates |
 | [Medicine box UI adapted from open-medkit](medicine-box-open-medkit-adaptation-design.md) | Settled design: stats, search, expiry filters, default cards, detail with quick quantity adjustment; fields name/expiry/quantity/location/usage/notes with a v1→v2 local migration; photo and text entry sharing one confirmed review; both phases implemented, not released |
 | [Medicine box query and edit routing](medicine-query-routing-design.md) | Local source implementation of design draft 4: box data moves to Gateway storage with mail-style client sync; top-level route `medicine` with box query (records and symptom advice), batch box create/update with direct writes for clear fields and an approval form for missing or ambiguous fields, and medicine information (Info or direct model, Info on decision failure); three paired-release phases; source tests and browser interaction checks recorded; not deployed or installed |
-| [Electron desktop browser implementation handoff](desktop-electron-implementation-handoff.md) | Implemented phase record, code entry points, qualification evidence, and remaining owner acceptance gates |
-| [Desktop release and cutover plan](desktop-release-plan.md) | Candidate hashes, install/update/uninstall policy, target-host acceptance, atomic cutover, and whole-release rollback |
+| [Electron desktop browser implementation handoff](reports/desktop-electron-implementation-handoff.md) | Implemented phase record, code entry points, qualification evidence, and remaining owner acceptance gates |
+| [Desktop release and cutover plan](reports/desktop-release-plan.md) | Candidate hashes, install/update/uninstall policy, target-host acceptance, atomic cutover, and whole-release rollback |
 | [Web and desktop shared local backend design](archive/local-shared-backend-design.md) | Implemented baseline: shared Gateway/PostgreSQL and client refresh; R3 replaces shared non-mail storage and loopback-only desktop placement |
 | [macOS desktop design R3](archive/macos-lan-desktop-design.md) | Reassesses R2.1/R2.2: local non-mail data, backend mail sync, LAN identity and unified embedded-only browser control; historical design; scoped native evidence and remaining hardware gates |
 | [Mac source synchronization and connection guide](archive/macos-connection-guide.md) | Matched Mac source/build commands; commit-specific connection and hardware qualification |

@@ -6,7 +6,7 @@
 
 Current source release: follow the [matched workbench release guide](workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](workbench-convergence-implementation.md) for exact validation boundaries.
 
-See the [Mac acceptance record](../macos-r3-acceptance.md) for the subsequent native ARM64 build, launch, qualification-tool repairs and actual M01–M12 status. This guide's original “current Linux environment” statements describe source delivery and do not restrict a later local Mac session explicitly authorized by the user.
+See the [Mac acceptance record](../reports/macos-r3-acceptance.md) for the subsequent native ARM64 build, launch, qualification-tool repairs and actual M01–M12 status. This guide's original “current Linux environment” statements describe source delivery and do not restrict a later local Mac session explicitly authorized by the user.
 
 Companions: [Client and backend architecture R3](client-backend-architecture-design.md) and [macOS desktop design R3](macos-lan-desktop-design.md).
 
@@ -14,7 +14,7 @@ Date: 2026-10-06. Main contains the desktop workbench and packaging entrypoints.
 
 ## 1. Build and qualification responsibilities
 
-Validate backend/shared behavior on Linux; build the matching desktop architecture and qualify native behavior on Mac. Record source delivery, build, deployment and physical qualification separately with exact SHAs. Existing ARM64 builds and GUI evidence are in the [dual-host record](../macos-r3-dual-host-acceptance.md); full M01–M12 remains incomplete, and each release requires its own validation. Normal source builds do not require remote Mac access.
+Validate backend/shared behavior on Linux; build the matching desktop architecture and qualify native behavior on Mac. Record source delivery, build, deployment and physical qualification separately with exact SHAs. Existing ARM64 builds and GUI evidence are in the [dual-host record](../reports/macos-r3-dual-host-acceptance.md); full M01–M12 remains incomplete, and each release requires its own validation. Normal source builds do not require remote Mac access.
 
 ## 2. Source delivery record
 
@@ -22,7 +22,7 @@ Each build handoff identifies the pushed remote/branch and exact commit SHA, req
 
 Include lockfiles, necessary build configuration, source and versioned managed assets in the delivery. The Mac may check out the full repository, including backend source, but builds the client without deploying Linux Gateway, models or App-CLI Registry/Executor. The client package includes UI, ClientStore, Browser Host Agent, Electron/Bridge and verified page assets; exclude server database dumps, credentials, private test data and platform-incompatible binaries.
 
-Mac ARM64 and x64 packaging scripts now exist. This tranche supports local conversations/files, device management, secure login, explicit task execution/output delivery, mailbox cache/sync, one-time and recurring workbench-local schedules and browser Host control; see the [phase ledger](../client-r3-implementation.md). Mac ARM64 builds and partial physical qualification have evidence; signing, notarization and full physical qualification remain incomplete. Packages are unsigned development builds (`mac.identity=null`), audited against the public client allowlist before distributables are created.
+Mac ARM64 and x64 packaging scripts now exist. This tranche supports local conversations/files, device management, secure login, explicit task execution/output delivery, mailbox cache/sync, one-time and recurring workbench-local schedules and browser Host control; see the [phase ledger](../reports/client-r3-implementation.md). Mac ARM64 builds and partial physical qualification have evidence; signing, notarization and full physical qualification remain incomplete. Packages are unsigned development builds (`mac.identity=null`), audited against the public client allowlist before distributables are created.
 
 ## 3. Synchronize and build on Mac
 

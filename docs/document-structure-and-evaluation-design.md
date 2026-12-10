@@ -623,7 +623,7 @@ failed run remains distinct from the passing qualification.
 
 ### 12.2 Real-task orchestration feedback
 
-The [2026-11-05 evaluation](document-workflow-evaluation-20261105.md) tests owner
+The [2026-11-05 evaluation](reports/document-workflow-evaluation-20261105.md) tests owner
 files and generated fixtures using real models and sealed internal capture. It
 records baseline failures, bounded-budget failures, maintenance verification and
 revision 7 improvements. A workflow remains one unit while its nodes acquire

@@ -20,7 +20,7 @@ Detach 清理，以及 QQ 邮箱、Outlook 和 Gmail 三个已登录账户的只
 复制或导出浏览器认证或 Bridge Credential，也没有调用邮件 Send。
 
 新的开发会话开始修改前，应先阅读包含当前状态基线和精确开发起点的
-[Playwright Extension 迁移交接文档](playwright-extension-migration-handoff.md)。
+[Playwright Extension 迁移交接文档](reports/playwright-extension-migration-handoff.md)。
 
 本文是 Playwright 实现及其迁移门槛的规范记录。
 [浏览器邮箱 Workflow 设计](browser-email-workflow-design.md)与

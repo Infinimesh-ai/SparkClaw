@@ -15,7 +15,7 @@
 > 范围：SparkX 经 ISCP 的通用浏览器自动化。邮件、provider 脚本和 AI 对话导出保持现有路径。
 
 候选路径、摘要、工程前置条件及所有者最终步骤见
-[候选验收指南](desktop-browser-controller-candidate-acceptance.md)。
+[候选验收指南](reports/desktop-browser-controller-candidate-acceptance.md)。
 
 [执行期间只读与结束后交还设计](desktop-browser-interaction-control-design.md)保留 agent 执行期间的任务页输入锁，
 仅在本次浏览器任务结束且执行清理完成后开放保留页的用户操作。本期不做共享交互或新增暂停／继续协议。
@@ -461,7 +461,7 @@ Electron adapter 将 debugger 限制在任务持有的页面／frame／弹窗，
 | P1 本地 runtime | 可复现 manifest、客户端入口、进程监管、归属映射和保留视图生命周期；已安装包离线跑通本地 fixture | 两端当前 ARM64 离线检查通过。Linux 在私有根目录通过 dpkg 安装及卸载 |
 | P2 ISCP | 注册／投影、service／client／host、严格转发器、journal／fence、分块；隔离 Relay 故障注入与无业务旁路 | 已接入。两端 ARM64 经 TEST1 通过进程级 Relay 断线和原请求恢复（§15.5） |
 | P3 原生验收 | 已安装 Mac ARM64 和 Linux ARM64 桌面经 TEST1 连接真实 work2；满足 [ISCP 扩展设计](archive/desktop-iscp-capability-expansion-design.md) G1–G4、§11 矩阵，并与旧路径记录比较延迟 | TEST1 链路、Mac Dock 和 Linux 宿主检查在各自范围内通过。所有者已接受实测性能并签收记录范围 |
-| P4 切换 | Gateway 与 Mac／Linux 包成对发布，删除旧路径，验证回滚与数据保留 | D2 和隔离成对演练已完成，见 [验收手册](desktop-browser-controller-candidate-acceptance.md) §9。生产发布待授权 |
+| P4 切换 | Gateway 与 Mac／Linux 包成对发布，删除旧路径，验证回滚与数据保留 | D2 和隔离成对演练已完成，见 [验收手册](reports/desktop-browser-controller-candidate-acceptance.md) §9。生产发布待授权 |
 
 删除前记录旧路径性能／UI 基线。P0–P3 可使用隔离候选构建；生产不保留双路径 runtime 选择器。
 所有者已要求持续实施并保留最终验收；候选版本准备正在推进，生产发布遵循执行时的所有者授权。
@@ -1592,11 +1592,11 @@ TEST1、剩余原生/离线/安装和真实 Dock 覆盖、WAN、P3/D2/P4、所�
 | R01 | §15.5 已完成两类 ARM64 在目标链路的原生正向、限定 Relay 阻断/恢复、全部必需进程覆盖及零旁路；保留 G1–G4 的证据范围 | TEST1 访问已恢复，专用验收节点运行中；不因此关闭 R02 或其他 P3 门禁 |
 | R02 | §15.6 已实测 Mac 新链路公网 12 样本及逐调用分解；旧路径公网值仅为估算。所有者已接受性能不足，不再作为接入门槛 | Linux 多样本、截图/分块吞吐及旧路径公网实测未做 |
 | R03 | 隔离范围内复核完成：§15.2 对应全部 13 个工具，§15 对应 A01–A09；源码继承和缺少的原生语义边界已核对 | TEST1 及未验收平台/UI/安装仍归各自编号，不自动提升为 P3 完成 |
-| R04 | 所有者完成实际鼠标关闭和 Dock 重开，确认保留原会话、标签及窗口尺寸 | 当前 Mac 候选和独立 TEST1 档案，见 [验收手册](desktop-browser-controller-candidate-acceptance.md) §8 |
+| R04 | 所有者完成实际鼠标关闭和 Dock 重开，确认保留原会话、标签及窗口尺寸 | 当前 Mac 候选和独立 TEST1 档案，见 [验收手册](reports/desktop-browser-controller-candidate-acceptance.md) §8 |
 | R05 | 当前 deb 在实际 GNOME/X11 桌面通过候选任务，并在私有根目录通过安装、离线启动及卸载。当前 Mac 原生离线操作通过（§15.5） | 系统安装随 R07 成对验证，保留渲染沙箱和宿主现有安装 |
 | R06 | §15.6 将后续提交失败定位到客户端响应授权检查。源码 `b7551a9a` 为后续复现记录私有错误类别 | 早期读取失败及后续失败的底层原因均未分类，保留原请求及 unknown |
 | R07 | 源码 `50300074` 删除 §10 的活动旧路径。匹配的 Gateway、helper 及两端客户端通过原数据和未决 fence 下的隔离升级及回滚 | 演练沿用原 issuer，生产发布待单独授权 |
-| R08 | 所有者于 2026-11-10 按记录范围签收，并允许进入隔离演练 | 签收范围与待复核的账号操作见 [验收手册](desktop-browser-controller-candidate-acceptance.md) §8 |
+| R08 | 所有者于 2026-11-10 按记录范围签收，并允许进入隔离演练 | 签收范围与待复核的账号操作见 [验收手册](reports/desktop-browser-controller-candidate-acceptance.md) §8 |
 
 G1 的原生授权/撤权和 G3 的各写入边界已有隔离证据；G2 的真实模型和持久效果、G4 的零旁路
 也有隔离证据。它们不自动关闭本设计另行要求的 TEST1/P3。P0 的剩余项归 R02，P1 归 R05，
@@ -1851,13 +1851,13 @@ work2 三个生产容器的恢复后 ID/镜像/配置/挂载、健康和启动�
 独立 work2 issuer/Gateway 保持运行以继续验收，旧隔离实验活动仍停用。私有缓存的
 `candidate-1f7f20ee-index-test1-v1.json` 索引新证据，以不可变 `b175325b` 索引为父记录，
 不得包含密码、令牌或私钥。此检查点后继续执行性能、Dock、宿主集成、D2 和所有者体验验收，
-后续结果见 §15.6 和 [验收手册](desktop-browser-controller-candidate-acceptance.md)。
+后续结果见 §15.6 和 [验收手册](reports/desktop-browser-controller-candidate-acceptance.md)。
 
 
 ### 15.6 公网性能实测及提交失败定位
 
 所有者决定接受新链路的性能不足并接入。本节记录实测值，完整表格、复测命令和后续任务见
-[验收手册](desktop-browser-controller-candidate-acceptance.md) §2、§3、§6。
+[验收手册](reports/desktop-browser-controller-candidate-acceptance.md) §2、§3、§6。
 
 未改动的 `1f7f20ee` Mac ARM64 候选经公网 TEST1 Relay 连接 work2 专用验收 Gateway 和
 真实模型，连续 12 个独立审批的表单填写任务全部成功。完整任务中位数 26.3 s，范围

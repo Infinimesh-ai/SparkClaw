@@ -154,7 +154,7 @@ contenteditable, page isolation, cleanup and renderer/main-process recovery.
 
 Live receipt-only tests do not establish production notification latency,
 multi-recipient sends, replies, attachments or every account-switch scenario.
-[Sanitized live evidence](../evaluation/app-cli-live-mail-20260929.json) records each
+[Sanitized live evidence](../reports/evaluation/app-cli-live-mail-20260929.json) records each
 attempt, marker, task outcome and private-log digest without account addresses,
 credentials or mailbox contents. The initial extraction evidence below remains
 a historical record. The [new seven-job App-CLI CI](https://github.com/ZZZZJJJ0928/App-CLI/actions/runs/36562915676)
@@ -208,7 +208,7 @@ The final candidate is `0.3.0-sparkclaw.11`, App-CLI source `9da7cfd`, freeze
 commit `c08d396`, runtime digest
 `748eb24a2a9646e274d777680f9ff54ac0b77bf6b58a8e191fddd2efd0996000`.
 The post-fix consumer is `41caf5a`, including Outlook receipt precision fix
-`44e0dac`. [Sanitized closeout evidence](../evaluation/app-cli-closeout-20260930.json)
+`44e0dac`. [Sanitized closeout evidence](../reports/evaluation/app-cli-closeout-20260930.json)
 retains each attempt, request digest, outcome, artifact pin and remaining gate.
 Scope is the existing three accounts; account switching is deferred by the user
 and attachment sending is out of scope.
@@ -366,7 +366,7 @@ shutdown, page/reaping failures and multiple handle cleanup. macOS passes **152*
 tests with **25** platform/browser skips; isolated Linux passes **169** with **8**
 actual-Chromium skips. No running service was changed during this check; a new
 target-host graceful stop still needs coordinated validation. See the
-[sanitized evidence and inference limits](../evidence/browser-controller-shutdown-2026-10-09.json).
+[sanitized evidence and inference limits](../reports/evidence/browser-controller-shutdown-2026-10-09.json).
 
 ## Controller systemd stop ordering: 2026-10-10
 
@@ -397,7 +397,7 @@ signal trace and original CLI error; this is a demonstrated configuration hazard
 not proof of its unique historical cause. The error still cannot prove that an
 owned browser page is absent; cleanup fences and their operator recovery rules
 are unchanged. Real deployed graceful shutdown remains a separate acceptance
-gate. See [sanitized systemd evidence](../evidence/browser-controller-stop-order-2026-10-10.json).
+gate. See [sanitized systemd evidence](../reports/evidence/browser-controller-stop-order-2026-10-10.json).
 
 ## Rebuild and consume a release
 
@@ -485,7 +485,7 @@ is evidence for the initial extraction only. Windows skipped four POSIX
 transport tests; non-POSIX Runtime v2 cleanup and SparkClaw cloud CI remain
 outside that result.
 
-Machine-readable sanitized evidence: [app-cli-extraction.json](../evaluation/app-cli-extraction.json).
+Machine-readable sanitized evidence: [app-cli-extraction.json](../reports/evaluation/app-cli-extraction.json).
 
 If page cleanup cannot be proven, the Host writes a private `cleanup-fence.json`
 in its `cli-runtime` directory. Reaping a daemon does not erase this fence;
@@ -526,7 +526,7 @@ prove non-delivery. Gateway resolves only the same draft version and send attemp
 retains the original evidence, then allows a new review. Unknown or dispatching
 attempts remain fenced and are never resent automatically.
 
-[Candidate evidence](../evidence/mail-native-attachments-candidate-2026-10-09.json)
+[Candidate evidence](../reports/evidence/mail-native-attachments-candidate-2026-10-09.json)
 records 59 combination tests, 12 real Chromium fixtures, paired artifact
 reproduction and install/rollback checks. These checks do not establish actual
 provider dispatch, delivery or incoming attachment acceptance.

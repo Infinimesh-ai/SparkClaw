@@ -206,7 +206,7 @@ SPARKCLAW_TEST_EMAIL_MODEL_CONFIG='<reviewed-real-model-config>' go test ./inter
 
 120 条真实 Fast 分类首轮未达门槛，结果已保留。修正通用提示词后，同一固定语料复测通过；
 这是合成语料上的修正后复测，不是生产准确率，也不替代原先归属／摘要／收件门槛。
-模型别名没有固定底层 checkpoint。准确范围见[元数据](../../docs/evaluation/email-analysis-v2/qualification-metadata.json)
+模型别名没有固定底层 checkpoint。准确范围见[元数据](../../docs/reports/evaluation/email-analysis-v2/qualification-metadata.json)
 和设计第 8 节。收件及时性按用户明确决定继续留待后续。
 
 当前工程检查覆盖完整 Go suite、build／vet、相关 race、真实 PostgreSQL Store、118 项前端测试、

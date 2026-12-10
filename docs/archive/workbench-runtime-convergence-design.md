@@ -63,7 +63,7 @@ The following preserves the `9b92968d` source inventory before this refactor. Ol
 
 Current desktop execution has real constraints: bounded submitted context, temporary repositories, memory-backed tool workspace, restricted tools, result save/ACK and online single-run schedules. WebChat uses host repositories and existing message/schedule services. These are explicit convergence work items; changing names alone does not remove them.
 
-Historical source delivery, main merge, deployment and hardware qualification are different facts. Preserve dated evidence in the [implementation ledger](../client-r3-implementation.md) and [Mac/Linux acceptance record](../macos-r3-dual-host-acceptance.md), including incomplete acceptance cases.
+Historical source delivery, main merge, deployment and hardware qualification are different facts. Preserve dated evidence in the [implementation ledger](../reports/client-r3-implementation.md) and [Mac/Linux acceptance record](../reports/macos-r3-dual-host-acceptance.md), including incomplete acceptance cases.
 
 ## 3. Target responsibilities
 

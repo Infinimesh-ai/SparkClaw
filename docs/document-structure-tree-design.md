@@ -5,7 +5,7 @@
 Status: T1–T5 implemented in local source, 2026-11-09. It extends the
 [unified document structure design](document-structure-and-evaluation-design.md)
 and is evaluated separately from the
-[2026-11-09 location/visual evaluation](document-workflow-evaluation-20261109.md).
+[2026-11-09 location/visual evaluation](reports/document-workflow-evaluation-20261109.md).
 
 ## 1. Problem And Scope
 

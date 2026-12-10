@@ -25,7 +25,7 @@ email send was invoked.
 
 For the concise current-state baseline and the exact starting point for a new
 development session, read the dated
-[Playwright Extension migration handoff](playwright-extension-migration-handoff.md)
+[Playwright Extension migration handoff](reports/playwright-extension-migration-handoff.md)
 before making changes.
 
 This document is the normative record of the Playwright implementation and its

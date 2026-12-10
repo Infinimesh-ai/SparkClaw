@@ -8,7 +8,7 @@
 
 ## 实现与验收记录（2026-10-30）
 
-工作区基于 `022ed7706380f63cad27b577aa92cb31d80b4633`，该提交号不包含本轮未提交改动。源码已接通正常 dispatcher，主机 WebChat 和桌面端共用请求拆分、只交付及签名选择规则。证据摘要在[验收清单](../../docs/evidence/conversation-file-context-2026-10-30.json)。第 1 节保留改动前的失败现场。
+工作区基于 `022ed7706380f63cad27b577aa92cb31d80b4633`，该提交号不包含本轮未提交改动。源码已接通正常 dispatcher，主机 WebChat 和桌面端共用请求拆分、只交付及签名选择规则。证据摘要在[验收清单](../../docs/reports/evidence/conversation-file-context-2026-10-30.json)。第 1 节保留改动前的失败现场。
 
 ### 已完成实现
 

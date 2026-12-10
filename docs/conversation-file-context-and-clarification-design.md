@@ -8,7 +8,7 @@
 
 ## Implementation and acceptance record (2026-10-30)
 
-The workspace is based on `022ed7706380f63cad27b577aa92cb31d80b4633`; that commit excludes this turn's uncommitted changes. The normal dispatcher now uses the implementation, with shared split, delivery-only and signed-selection rules for host WebChat and desktop. The [acceptance manifest](evidence/conversation-file-context-2026-10-30.json) summarizes evidence. Section 1 preserves the original failure.
+The workspace is based on `022ed7706380f63cad27b577aa92cb31d80b4633`; that commit excludes this turn's uncommitted changes. The normal dispatcher now uses the implementation, with shared split, delivery-only and signed-selection rules for host WebChat and desktop. The [acceptance manifest](reports/evidence/conversation-file-context-2026-10-30.json) summarizes evidence. Section 1 preserves the original failure.
 
 ### Completed implementation
 

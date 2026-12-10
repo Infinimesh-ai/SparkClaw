@@ -308,7 +308,7 @@ Memory、默认 File（含快照恢复）、PostgreSQL 与迁移均须同时覆�
 
 这是修正后的同语料验证，不是盲测或真实邮箱准确率承诺。模型配置为 sparkclaw-product-v1，服务返回
 sparkclaw-fast 别名，未固定底层 checkpoint。首轮、复测、提示词及哈希元数据保留在
-[评测记录](../../docs/evaluation/email-analysis-v2/qualification-metadata.json)。三服务商名称只是合成样本元数据，
+[评测记录](../../docs/reports/evaluation/email-analysis-v2/qualification-metadata.json)。三服务商名称只是合成样本元数据，
 不代表实机页面验收。语言投影 v4 另有四条真实中英文合成 smoke 通过，中文标题已逐项检查。非空中文生成字段若完全不含中文，
 禁止发布 ready；只在中文生成说明中清理精确重复的分类英文括注，不触碰原始证据。归档烟测报告保留清理前
 的真实原始输出，证据范围单独记录。
@@ -339,7 +339,7 @@ source_pending；不编造 RFC Message-ID、原始文件或提供商身份。若
 禁止改绑已确认来源。原生回复／编辑器行为仍需真实提供商页面验证，安全拒绝不等于所有线上页面均已验证。
 
 逐服务商页面准备证据独立保存在
-[native-prepare.json](../../docs/evaluation/email-analysis-v2/native-prepare.json)，记录各模式的账号与原邮件证明、
+[native-prepare.json](../../docs/reports/evaluation/email-analysis-v2/native-prepare.json)，记录各模式的账号与原邮件证明、
 私密槽位填写、收件人／内容哈希回读，以及自建草稿和标签页清理。测试禁止调用发送按钮；准备通过不等于
 发送动作、回执识别或投递已验证。用户已有草稿保持不动，已有草稿保护性拒绝与准备成功分别记录。
 

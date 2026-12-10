@@ -4,7 +4,7 @@
 
 状态：T1–T5 已在本地源码实现，2026-11-09。本文扩展
 [统一文档结构设计](document-structure-and-evaluation-design.md)，与
-[2026-11-09 位置与视觉评估](document-workflow-evaluation-20261109.md)分开评估。
+[2026-11-09 位置与视觉评估](reports/document-workflow-evaluation-20261109.md)分开评估。
 
 ## 1. 问题与范围
 

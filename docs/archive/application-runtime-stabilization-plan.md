@@ -19,7 +19,7 @@ of scope; it is designed separately when requirements rise (section 5).
 
 Audit baseline: SparkClaw `db9ca9cf`; pinned App-CLI `.41`, source
 `bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3`. The original audit read source and retained evidence without rerunning tests or inspecting a live system. Current source tests are recorded in section 2 and the change cards. The
-[acceptance list](../desktop-browser-follow-up-2026-10-23.md) retains the historical `.39` checkpoints; current loaded `.41` evidence is recorded in section 2 and change cards 12–17.
+[acceptance list](../reports/desktop-browser-follow-up-2026-10-23.md) retains the historical `.39` checkpoints; current loaded `.41` evidence is recorded in section 2 and change cards 12–17.
 
 Existing ownership is kept: the App-CLI Registry owns capabilities, schemas and authorization; the
 Executor and ledger own task identity, effects, results, ACK and recovery; the Controller Browser

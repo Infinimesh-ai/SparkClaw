@@ -472,7 +472,7 @@ Linux 上运行，macOS 存在原有 `/dev/shm` fixture 失败。141 份项目 M
 
 ### 12.2 真实任务编排反馈
 
-[2026-11-05 评估](document-workflow-evaluation-20261105.md) 用真实模型、封存的
+[2026-11-05 评估](reports/document-workflow-evaluation-20261105.md) 用真实模型、封存的
 内部采集测试用户文件和补充样例，记录基线失败、小预算失败、维护结果核验和
 revision 7 改进。仍是一个 workflow，节点内可续读并分批判断原文片段相关性。
 原文采集、模型相关性判断和最终模型实际可见范围分别记录。历史 revision 4/5/6

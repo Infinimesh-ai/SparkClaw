@@ -49,7 +49,7 @@ Outlook 同时识别 `Conversation`（会话 ID、投递时间、邮件数量、
 
 Gmail 发出测试邮件，以及仅打开该次新测试邮件，均未增加观察器提示。QQ→Outlook 的 `SCW-mail-caf877ff1057662d` 已核验原文，并提供了实际 `RowAdded`／`RowModified` 会话样本。Gmail→Outlook 的 `SCW-mail-82a4fa1a8b1dff80` 则进入垃圾邮件，暴露了 `Item` 结构；虽已按唯一标记在网页确认，限定窗口内未核验到 Reader 收件箱原文，因此不计为 Reader 成功收件。这是实际文件夹覆盖边界，不能写成邮件未送达。
 
-主动关闭自有观察页发现了恢复缺陷：旧页清理报错会在 daemon 已安全回收后仍阻止重建。现已区分已退役页面和进程归属检查失败。最终恢复与来信验证，以及紧凑的现场指标，记录在[证据文件](../../docs/email-resident-observer-validation.json)。
+主动关闭自有观察页发现了恢复缺陷：旧页清理报错会在 daemon 已安全回收后仍阻止重建。现已区分已退役页面和进程归属检查失败。最终恢复与来信验证，以及紧凑的现场指标，记录在[证据文件](../../docs/reports/evidence/email-resident-observer-validation.json)。
 
 ## 复验入口
 

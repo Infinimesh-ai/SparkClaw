@@ -18,7 +18,7 @@ App-CLI 当前只有一个应用模块（`runtimes/browser/applications/mail`）
 
 审计基线：SparkClaw `db9ca9cf`；固定 App-CLI `.41`，源码
 `bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3`。原审计读取源码和既有证据，未重跑测试或检查实机；本轮源码测试见第 2 节与修改卡。
-[验收清单](../desktop-browser-follow-up-2026-10-23.md)保留历史 `.39` 检查点；当前实际加载 `.41` 的证据见第 2 节和修改卡 12–17。
+[验收清单](../reports/desktop-browser-follow-up-2026-10-23.md)保留历史 `.39` 检查点；当前实际加载 `.41` 的证据见第 2 节和修改卡 12–17。
 
 保留现有分工：App-CLI Registry 负责能力/schema/授权，Executor 与账本负责任务身份、效果、结果、
 ACK 和恢复，Controller Browser Host 负责页面/profile、资源队列和租约，邮件模块负责服务商操作

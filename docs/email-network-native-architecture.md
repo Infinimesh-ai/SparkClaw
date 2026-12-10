@@ -597,7 +597,7 @@ for its Sent verification loop; these have different measurement boundaries
 from passive network timestamps. This single pair measures about 72% lower API
 wall time, not a latency guarantee. Raw response IDs stay in private evidence;
 their hashes and exact equality checks are in
-[the qualification evidence](evidence/mail-native-replay-2026-10-22.json).
+[the qualification evidence](reports/evidence/mail-native-replay-2026-10-22.json).
 
 The .34 run preserved all 93 unknown rows and added none. Across this authorized
 continuation, four fresh test messages were sent (a .32 baseline, the .33
@@ -630,7 +630,7 @@ three Gateway containers (.32 03:49–07:24, .33 07:24–08:10, .34 since 08:10)
 read-only SQL over `email_management_records`. Nothing on work2 changed.
 Identifiers were not exported; subjects were compared by SHA-256 inside the
 probe. Details are in
-[the candidate and arrival evidence](evidence/mail-push-candidates-2026-10-22.json).
+[the candidate and arrival evidence](reports/evidence/mail-push-candidates-2026-10-22.json).
 
 | Release | QQ | Outlook | Gmail |
 | --- | --- | --- | --- |

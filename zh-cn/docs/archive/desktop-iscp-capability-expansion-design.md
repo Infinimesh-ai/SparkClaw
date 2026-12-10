@@ -335,7 +335,7 @@ P1–P5 复用既有领域服务，没有另造执行器，也没有任意 HTTP 
 
 验证：Linux Go 65 个有测试的包通过（另六个包无测试），Go build／vet、针对性 race、真实 PostgreSQL 18 CAS／事件窗口／重新连接测试、Desktop 186 项、WebChat 227 项与构建、两个生成契约检查、110 份双语文档镜像检查通过。原生应用使用 Electron 44.4.3／Chromium 152.0.7977.130。Mac arm64 未签名候选 ZIP 已构建，未覆盖现有安装，SHA-256 为 `f9de06ab7f5b8bfa4d272b27feb8ba795d407f61127dfdbdb046f337b974aff1`。原生业务测试仍受其明确标注的受控模型／provider 范围限制。
 
-独立 Browser Host 原生 fixture 使用真实 `WebContentsView`、生产 Broker 和适配器，通过固定 issuer／本地 Relay 加密轮询宿主。受控页面读取、填写和截图成功，PNG 为 18,609 字节；实际点击生效后丢失回执，两端账本各保留一条 `unknown`，重复该命令被拒绝，点击计数仍为一。Gateway HTTP 直连和 Host WebSocket 尝试均为零。macOS fixture 明确激活应用／Dock，并关闭窗口遮挡和 renderer 后台节流，使合成器能产生帧。这只验证该前台 fixture 配置，不代表生产应用默认后台设置的截图行为已经验收。[机器可读验收摘要](../../../docs/evidence/iscp-expansion-2026-10-09.json) 同时保留这些限制与源码／产物 hash。
+独立 Browser Host 原生 fixture 使用真实 `WebContentsView`、生产 Broker 和适配器，通过固定 issuer／本地 Relay 加密轮询宿主。受控页面读取、填写和截图成功，PNG 为 18,609 字节；实际点击生效后丢失回执，两端账本各保留一条 `unknown`，重复该命令被拒绝，点击计数仍为一。Gateway HTTP 直连和 Host WebSocket 尝试均为零。macOS fixture 明确激活应用／Dock，并关闭窗口遮挡和 renderer 后台节流，使合成器能产生帧。这只验证该前台 fixture 配置，不代表生产应用默认后台设置的截图行为已经验收。[机器可读验收摘要](../../../docs/reports/evidence/iscp-expansion-2026-10-09.json) 同时保留这些限制与源码／产物 hash。
 
 存储与恢复：执行控制 v3、issuer 状态 v2、桌面 SQLite v8（v6／v7 迁移保留本机历史）。旧程序不得打开新版账本。对象和执行结果保留 24 小时，未完成上传一小时过期。领域回执使用加密有界账本（65,536 条／512 MiB），在产生副作用前预留结果空间。普通文件／邮件附件最大 64 MiB，执行输入／结果 8 MiB，执行上下文 1 MiB，单任务暂存 32 MiB。录音受实际 ASR 上传配置与 25 MiB 上限共同约束。原生截图保留 64 KiB capture、96 KiB reply JSON 限制。能力清单公布实际业务上限，不把普通文件容量当成所有领域容量。撤销后后续交付在授权检查处被拒绝；磁盘对象按有界清理器的 TTL 清除。
 
@@ -359,7 +359,7 @@ node apps/desktop/test/run-host-iscp-native-qualification.mjs /private/tmp/brows
 
 ## 9.3 非语音补充验收与仅限 workspace 的附件，2026-10-09
 
-用户明确暂缓 ASR 与 TTS 验收，其既有 provider 开放条件保持不变；普通回归测试通过不代表麦克风识别、播放或双向语音验收。其余非语音实现与本地验收补充结果见[机器可读证据](../../../docs/evidence/iscp-workspace-mail-2026-10-09.json)。
+用户明确暂缓 ASR 与 TTS 验收，其既有 provider 开放条件保持不变；普通回归测试通过不代表麦克风识别、播放或双向语音验收。其余非语音实现与本地验收补充结果见[机器可读证据](../../../docs/reports/evidence/iscp-workspace-mail-2026-10-09.json)。
 
 **数据边界纠正：**workspace 指发起请求的 SparkX 安装在桌面宿主机上的工作台数据，沿用[收敛设计](workbench-runtime-convergence-design.md)的既有定义，并非 Gateway Owner workspace。此前基于 Gateway 路径的实现及其附件验收证据已被替代；这是实现理解错误，不是用户新提出的数据边界。
 
@@ -383,7 +383,7 @@ Gateway 将已校验的传输字节冻结到私有发送目录，仅供 provider
 
 ## 9.4 桌面本机附件边界纠正，2026-10-09
 
-原生验收 fixture 现在将桌面用户数据建在所有 Gateway Docker 挂载范围之外，同时在 Gateway 放置内容不同的同名干扰文件。测试导入生产 SparkX main／preload／renderer，选择已归属的本地文件 ID，验证加密传输、接收字节一致、本机文件损坏后拒发，以及删除本机源文件后仍可核对原发送回执；另覆盖 10 MiB 对象传输上限。邮件保存／发送在桌面和 ISCP 各层统一使用有界 180 秒期限，其他 RPC 期限不变。此受控验收不包含真实 provider 投递及 ASR／TTS。结果见[纠正后的证据](../../../docs/evidence/iscp-desktop-mail-boundary-2026-10-09.json)。
+原生验收 fixture 现在将桌面用户数据建在所有 Gateway Docker 挂载范围之外，同时在 Gateway 放置内容不同的同名干扰文件。测试导入生产 SparkX main／preload／renderer，选择已归属的本地文件 ID，验证加密传输、接收字节一致、本机文件损坏后拒发，以及删除本机源文件后仍可核对原发送回执；另覆盖 10 MiB 对象传输上限。邮件保存／发送在桌面和 ISCP 各层统一使用有界 180 秒期限，其他 RPC 期限不变。此受控验收不包含真实 provider 投递及 ASR／TTS。结果见[纠正后的证据](../../../docs/reports/evidence/iscp-desktop-mail-boundary-2026-10-09.json)。
 
 集成代码通过 Linux Go 65 个测试包、build／vet、定向 race、真实 PostgreSQL 清单／CAS／重启验证、Desktop 216 项、WebChat 239 项与生产构建、Linux 本机文件边界 27 项及 110 份双语镜像检查。原生邮件六项边界与恢复检查通过，受控接收端三次发送各生效一次、一次原回执核对。10 MiB 本机文件传输并保存供审阅耗时 43.727 秒，接收字节与哈希一致。Gateway 未挂载桌面数据目录，原生直连业务 HTTP／WS 尝试和 Chromium 业务 URL 事件均为零。首轮原生测试发现的本机错误码映射缺陷已修正，并通过整轮重跑。
 
@@ -399,8 +399,8 @@ Gateway 将已校验的传输字节冻结到私有发送目录，仅供 provider
 
 候选包已安装到 Mac，work2 的现有 Gateway、WebChat 和邮箱登录台已升级，
 并保留可恢复备份。数据库、模型、TLS、部署、Owner、Client 及桌面安装标识
-均保留。参见[已安装环境证据](../../../docs/evidence/iscp-work2-native-2026-10-09.json)
-及[邮箱读取证据](../../../docs/evidence/mail-provider-live-read-2026-10-09.json)。
+均保留。参见[已安装环境证据](../../../docs/reports/evidence/iscp-work2-native-2026-10-09.json)
+及[邮箱读取证据](../../../docs/reports/evidence/mail-provider-live-read-2026-10-09.json)。
 前文的部署状态属于历史检查点。
 
 真实 SparkX 界面分别通过 ISCP 与直连 HTTPS 完成模型任务，并读取同一个桌面
@@ -438,7 +438,7 @@ PostgreSQL、邮件及执行状态、浏览器配置、版本指针和服务配�
 2.606 秒内退出，所有属主进程和 cgroup 清空，无超时或 SIGKILL；原取消错误
 仍以退出码 1 保留，这证明了有界清理，不代表退出码为零。新增 6 项真实监听器
 回归及 Linux Controller 169 项通过。修复前的 60 秒超时、旧日志无法证明唯一
-执行路径的限制保留在[停机证据](../../../docs/evidence/browser-controller-shutdown-2026-10-09.json)中。
+执行路径的限制保留在[停机证据](../../../docs/reports/evidence/browser-controller-shutdown-2026-10-09.json)中。
 
 长期授权为 revision 2，永久有效直至手动删除，开放 71 个已验证的非语音操作，
 短期 Grant 自动续期。此验收环境需要 Docker Relay/Issuer 和通向 work2 的
@@ -452,7 +452,7 @@ work2 已部署 `75418c75` 的 Gateway 与成套 App-CLI `.17`；SparkX 已安�
 `1b22eddc`，另补齐直连 HTTPS 的发送结果核对时限。只有精确的 POST
 draft/reconcile 请求放宽为 180 秒，普通读取仍为 30 秒，调用方提前取消仍有效，
 真实 TLS 回归通过。浏览器 Reader 文件和策略未改变。详见
-[真实发送证据](../../../docs/evidence/mail-provider-send-2026-10-10.json)。
+[真实发送证据](../../../docs/reports/evidence/mail-provider-send-2026-10-10.json)。
 
 QQ 已通过直连 HTTPS 与 ISCP 两种方式的完整链路：每次成功尝试仅原生确认一次，
 取得服务商发送回执，采集独立的真实收件原文，并通过 SparkX 将附件复制到所选
@@ -470,7 +470,7 @@ failed／版本 5。第一次核对在 Executor 中完成，但桌面收到结�
 透明且不可交互的 Callout 中；有界观察随后看到它在原有五秒菜单期限附近变为
 可交互。候选修复必须等待唯一、归属明确、真正可交互且稳定的选项后再绑定。
 后续原生选择器及 input 校验见 9.8 节。详见
-[诊断证据](../../../docs/evidence/outlook-native-menu-diagnostic-2026-10-10.json)。
+[诊断证据](../../../docs/reports/evidence/outlook-native-menu-diagnostic-2026-10-10.json)。
 
 较早的 `.16` ISCP 尝试缺少充分的持久负向证明，继续保留为 unknown，不自动
 重试。已另存一份补充草稿，但尚未批准或发送。ASR/TTS 与物理同子网局域网
@@ -506,7 +506,7 @@ socket 测试已复现原因：核对入队时先返回旧的 uncertain 终态�
 结果产生前停止等待。候选在准入时发布 pending，同时保留原尝试以及重启／取消
 栅栏；其余回归及附件校验正在完成，发送及入站字节验收仍待完成。旧 `.16` ISCP unknown 记录继续保留，另存的补测草稿
 尚未批准或发送。当前明细见
-[邮件证据](../../../docs/evidence/mail-provider-send-2026-10-10.json)。
+[邮件证据](../../../docs/reports/evidence/mail-provider-send-2026-10-10.json)。
 
 ## 9.9. Outlook 上传与真实发送验收（2026-10-10）
 
@@ -521,7 +521,7 @@ Outlook 的实际问题是空无障碍提示被误判失败，同时新附件卡
 已验证字节清单，且没有进行中状态或额外卡片。最终检查仍执行两次相同 DOM
 函数，但只嵌入一次，保留 Host 的 32 KiB 上限。最终候选适配器已在 work2
 以同一 158 字节文件完成真实上传和最终复核，未点击发送，临时资源正常清理。
-[上传证据](../../../docs/evidence/outlook-native-upload-diagnostic-2026-10-10.json)
+[上传证据](../../../docs/reports/evidence/outlook-native-upload-diagnostic-2026-10-10.json)
 分别保留原失败、中间候选和最终字节的结果。
 
 本版本还修复了状态核对入队后先返回旧结果的问题：接纳时先发布 pending，
@@ -538,7 +538,7 @@ Outlook 直连 HTTPS 已通过真实发送、独立收件原文及原生 ClientS
 任务页均为零后，仅归档并移除 Host 围栏及已退出的会话；恢复后的首次核对成功。
 QQ 清理失败与 Outlook 动作超时的关联仍在调查，不能仅凭时间接近断言唯一因果。
 旧 `.16` 未知记录继续保留。
-各次回执及版本见[邮件证据](../../../docs/evidence/mail-provider-send-2026-10-10.json)。
+各次回执及版本见[邮件证据](../../../docs/reports/evidence/mail-provider-send-2026-10-10.json)。
 
 Controller 改为 `KillMode=mixed`，保留 60 秒停止期限和最终整组 SIGKILL 兜底。
 4 项真实隔离 systemd 夹具通过。随后生产停机时，全部受控进程和进程组退出，
@@ -564,8 +564,8 @@ Host 修复将等待准入与已准入的页面权限分开：等待中的 watch
 取消、过期或 epoch 变化后的晚到准入会先收尾，再清理自有资源；原授权期限和清理保护
 保持有效。三个基线回归能重现原缺陷；最终包通过 25 项 Host、Linux Controller 221 项
 （107 项显式环境门控）、70 项真实 Chromium／CLI 附件和 38 项配对恢复测试，重建、投影、
-安装及整套回退也通过。参见 [Host 证据](../../../docs/evidence/browser-host-pending-admission-2026-10-10.json)
-和[配套发布资格](../../../docs/evidence/browser-host-pending-release-2026-10-10.json)。
+安装及整套回退也通过。参见 [Host 证据](../../../docs/reports/evidence/browser-host-pending-admission-2026-10-10.json)
+和[配套发布资格](../../../docs/reports/evidence/browser-host-pending-release-2026-10-10.json)。
 这是对已复现竞态的修复，不据此倒推 `.19` Outlook 超时的唯一原因。
 
 | 邮箱与链路 | 真实发送 | 独立收件原文 | 原生桌面附件落盘 |
@@ -580,7 +580,7 @@ Host 修复将等待准入与已准入的页面权限分开：等待中的 watch
 独立收件的 19,317 字节 MIME 匹配批准的收件人与正文，且只有一个附件；随后经原生 ISCP
 复制到这台 Mac 的 ClientStore，磁盘实际字节与批准的 158 字节 SHA-256 一致。
 旧 `.16` 未知草稿仍为版本 7，没有重发或清除。精确回执及所有历史尝试保留在
-[邮箱证据](../../../docs/evidence/mail-provider-send-2026-10-10.json)。
+[邮箱证据](../../../docs/reports/evidence/mail-provider-send-2026-10-10.json)。
 
 临时邮箱诊断日志已关闭。停止服务时，全部自有进程与 cgroup 在 3.342 秒内清理完成，
 没有超时、SIGKILL 或清理保护；Controller 的退出状态 1 如实保留。随后全部服务恢复，
@@ -680,7 +680,7 @@ Relay 协议。已经失效的本地测试凭据仅通过原正式协议恢复�
 下载验证。本次没有新增真实发送。最终应用已按原配置正常启动为 ISCP 模式，并
 打开原邮箱弹窗供验收。
 
-部署、安装产物指纹、测试和原生操作记录见[恢复证据](../../../docs/evidence/mail-popup-restoration-2026-10-10.json)。
+部署、安装产物指纹、测试和原生操作记录见[恢复证据](../../../docs/reports/evidence/mail-popup-restoration-2026-10-10.json)。
 原四组发送记录和旧 Outlook unknown／版本 7 保持不变；本次恢复不授权新增真实邮件。
 9.11 节待办继续保留，包括同子网物理 LAN 和暂缓的 ASR/TTS。实际直连验证仍使用
 现有 work2 固定证书 HTTPS 入口。
@@ -866,7 +866,7 @@ Cookie 留在后端浏览器配置目录。桌面端加密操作日志可能为�
 
 **负责人复核补充：** 固定居中的任务视口、小面板整页消失属于未解决的显示缺陷。
 下文的全屏/加宽是临时绕行，不代表正常浏览器体验通过。详见
-[原因调查与六项后续问题留存](../desktop-browser-follow-up-2026-10-23.md)。
+[原因调查与六项后续问题留存](../reports/desktop-browser-follow-up-2026-10-23.md)。
 
 负责人后续批准推送、部署 work2 和安装 Mac，取代此前“仅源码”的历史检查点。
 Mac 保持已安装的配套 `c804402a` 包（296 个文件/链接）；work2 保持 App-CLI `.36`、
@@ -910,7 +910,7 @@ job、三个 mailbox 和派生 counter 前进，新增 26 条均为同步命令�
 不等同于事务冻结快照。受保护配置、WebChat、App-CLI 和常驻服务 PID 不变，106 条原
 unknown 全保留且零新增。部署脚本最初的解析/包权限失败都发生在切换服务前，证据保留。
 
-见[脱敏验收收据](../../../docs/evidence/desktop-browser-reverse-2026-10-23.json)。私密 trace 和截图
+见[脱敏验收收据](../../../docs/reports/evidence/desktop-browser-reverse-2026-10-23.json)。私密 trace 和截图
 保留在操作员受保护证据目录。InfiniCenter 0035/0049 仍为 proposed；不宣称共享 ISCP
 契约变更或跨项目验收。
 

@@ -30,7 +30,7 @@
 | 环节 | 已核对的现状 | 本次需要完善 |
 |---|---|---|
 | QQ 历史原型 | 旧独立脚本用于普通文件夹第一页及原件读取试验，已被受管 Reader 替代，2026-09-17 删除原型及专属测试 | 当前功能与验收见[时间线设计](email-timeline-incremental-sync-design.md)，本表缺口仅为历史记录 |
-| QQ 真实证据 | 已验证小样本 EML 和定向往来链搜索；见 [QQ 试验记录](qq-internal-api-trial.md) | 不把试验当作完整邮箱覆盖；油猴实际安装执行尚未验证 |
+| QQ 真实证据 | 已验证小样本 EML 和定向往来链搜索；见 [QQ 试验记录](reports/qq-internal-api-trial.md) | 不把试验当作完整邮箱覆盖；油猴实际安装执行尚未验证 |
 | Gmail／Outlook | 已有浏览器邮件采集链路，不能等同于已具备 QQ 同类网络直读 userscript | 分别观察当前网页实际请求，实现独立适配器并验证完整原件获取 |
 | 油猴安装 | `configs/browser-components.json` 与 `scripts/browser_components.py` 管理固定版本油猴、两个 AI 导出脚本；支持稳定 UUID、哈希、原生 `jsonImport` 和就绪检查 | 纳入三个邮件脚本；现有安装器按 `tools/browser-userscripts/` 读取源文件，需确定邮件脚本的唯一发行位置 |
 | 增量采集 | [接收设计](email-management-stage-2-intake.md)已有近期／未读双通道、时间区间、重叠窗口、分页确认与恢复；默认空闲间隔 20 分钟、每页至多 50 封 | 复用可靠进度语义，取消未读发现通道；仅按部署下界、接收／变更时间和入库状态确定采集范围 |

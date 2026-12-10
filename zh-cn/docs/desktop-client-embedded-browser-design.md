@@ -19,7 +19,7 @@
 > 后端专用浏览器仅是采集／操作资源。各客户端本地保存非邮箱数据，通过 LAN（或同机回环）连接；
 > 既有 Linux 验收不证明新增本地存储、远程适配器或 Mac 安装包已通过。
 
-继续实施前请读 [Electron 实施交接](desktop-electron-implementation-handoff.md)，其中记录
+继续实施前请读 [Electron 实施交接](reports/desktop-electron-implementation-handoff.md)，其中记录
 当前代码状态、待办顺序、验收门槛及桌面测试边界。
 
 ## 决策摘要
@@ -54,8 +54,8 @@ Browser Controller，以及已验证的 Electron `44.4.3`／自带 Chromium
 审计、provider 副作用语义、JingSi Runtime v1 及其他跨项目契约保持原有约束。
 若实施中发现跨项目变更，必须先取得中枢 accepted 决策，不能藏在适配层中实施。
 
-实施证据及剩余用户门槛见 [Electron 实施交接](desktop-electron-implementation-handoff.md)
-和[桌面发布与切换方案](desktop-release-plan.md)。
+实施证据及剩余用户门槛见 [Electron 实施交接](reports/desktop-electron-implementation-handoff.md)
+和[桌面发布与切换方案](reports/desktop-release-plan.md)。
 
 首个交付目标仍为受管 DGX Spark 桌面的 Linux/ARM64。Electron 正常使用宿主支持的
 显示后端，不操纵其他应用的原生窗口，不启动第二个显示服务器。
@@ -151,7 +151,7 @@ renderer 视口；过期操作在派发前拒绝，已开始的写操作继续�
 隐藏、移出呈现层或最小化时，后台渲染和定时器仍须满足 provider 执行需要。
 
 **2026-10-23 已实现：** 按负责人要求替代历史固定可见视口，保留原标签页、显式选择、
-输入控制权、遮挡与收起操作。见[统一后续清单及验收](desktop-browser-follow-up-2026-10-23.md)。
+输入控制权、遮挡与收起操作。见[统一后续清单及验收](reports/desktop-browser-follow-up-2026-10-23.md)。
 
 显示状态保留 `idle`、`agent_running`、`login_required`、`checking_login`、
 `completed`、`failed`。浏览器／视图可用性与任务状态独立；renderer 丢失不是任务完成。

@@ -15,7 +15,7 @@
 
 审计：**2026-10-26，Asia/Shanghai**，源码 `c2b85311`。
 仓内发行清单固定 App-CLI `.41` / `bcc55506`；
-原审计引用的[验收记录](../desktop-browser-follow-up-2026-10-23.md)为历史 `.39` 状态，未读取实机。
+原审计引用的[验收记录](../reports/desktop-browser-follow-up-2026-10-23.md)为历史 `.39` 状态，未读取实机。
 当前 `.41` 已加载版本和安装证据见第 12–17 节，不反向改写原审计。
 
 **实施状态：S1–S4 source_verified 且已部署。第 14–16 节记录 Linux 原生只读资格、已部署的通用 manual-call 外键修复及精确制品故障验收。授权 unknown 清理完成，最终观测为 0。完整 S5 邮件验收仍未通过：QQ 正文校验、Outlook 额外 LF、QQ/Outlook 独立 Sent 原件待完成；2026-10-27 解锁后的原桌面连接复核已通过（修改卡 17）。D05/D09 延期。** 不改 App-CLI `.41`、UI、公开码、调度，不增加自动过期，不推送。
@@ -60,7 +60,7 @@ revision/lease fencing、原件清单、清理隔离、私有耗时记录。应�
 
 ## 3. 已留存实机证据仍不能证明什么
 
-[验收记录](../desktop-browser-follow-up-2026-10-23.md)保留了以下历史事实：
+[验收记录](../reports/desktop-browser-follow-up-2026-10-23.md)保留了以下历史事实：
 
 | 历史用例 | 已证明 | 缺失证据 / 局限 |
 |---|---|---|
@@ -176,7 +176,7 @@ M1 使下一次失败能明确归属，M2/M3 使证据可直接使用。D08 不�
 
 - 负责方/状态：SparkClaw 发行验收，2026-10-26。负责人已授权 S5 部署及 Mac 安装验收；不推送、不发真实邮件、不改 App-CLI `.41` 约束仍有效，unknown 永不重发。S1–S4 保持 `source_verified`，不是 `deployed` 或 `accepted`。
 - 目标/失败：安装精确的当前阶段组合，验证恢复、诊断和原 UI。旧 `.41` stage 包含 `2396381e`，不能证明 S1–S4。完整保全流水线目前在解码或停止服务前的资源预检受阻；环境门槛失败不算产品失败。
-- 准确范围：不可变 SparkClaw `0f46702a18e9b8fc8bb4e4fbe43341e097fd7af3` 与不变 App-CLI `bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3`。私有构建/暂存/备份证据在 `~/.cache/sparkclaw-upgrades/20261026-runtime-s5-0f46702a`；仓库改动为本双语检查点、方案第 2 节、跟进记录和[公开证据摘要](../../../docs/evidence/runtime-stabilization-s5-2026-10-26.json)。不改 UI、公开码、调度、公共核心或运行时源码。
+- 准确范围：不可变 SparkClaw `0f46702a18e9b8fc8bb4e4fbe43341e097fd7af3` 与不变 App-CLI `bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3`。私有构建/暂存/备份证据在 `~/.cache/sparkclaw-upgrades/20261026-runtime-s5-0f46702a`；仓库改动为本双语检查点、方案第 2 节、跟进记录和[公开证据摘要](../../../docs/reports/evidence/runtime-stabilization-s5-2026-10-26.json)。不改 UI、公开码、调度、公共核心或运行时源码。
 - 准备/结果：已构建 Go Gateway/bridge、Linux/macOS 独立诊断二进制；Node 26 Mac DMG/ZIP 构建及包审计通过。全部 2,964 个受控源文件仍匹配 pin。work2 四个缓存制品 SHA 和 bundle 校验通过；Gateway 与诊断 `-h` 成功，未 bootstrap 运行时。Mac 6 个 profile、97 张表冷备逐项一致；旧/新应用清单各 296 项，仍安装旧应用。
 - 制品资格：实际 Darwin 诊断二进制完成 25 次合成调用（24 次预期 exit 0、一个无效参数 exit 2），owner/principal/ledger owner 隔离、unknown `inspect_without_resend` 和 file/static ledger/active WAL 的字节/权限/mtime/清单一致性均通过。10 项 OS 拒写探针通过，没有生产 ACK 或服务商操作。4 项 harness 负控制先失败；首轮合成 draft/snapshot 不一致产生冲突证据，夹具失败已单独保留。根重新校验 89 个证据文件并独立核验前后快照一致。Mac 包 82 个源文件、24 个已构建 UI 文件匹配，仅正常 package 元数据删减不同。私有准入/维护原型在保留红测试后分别通过 21 / 9 项，但仍不可执行生产操作。全部 134 个双语文档检查通过；TeamSkills 仍有相同 37 项既有元数据错误，不计通过。
 - 当前实机证据：05:44:17 UTC，work2 仍为 `9eab082c` / `.39`，同一个健康 Gateway 容器/镜像和三个 active unit。这是新鲜健康观察，不是完整数据保全或 unknown 集合检查。Mac 在安装前已显示 HTTP 503，不能用远端健康覆盖这一问题。
@@ -247,7 +247,7 @@ local storage、sessions 和 service-worker storage 均保留。
   这些记录。本轮未实施签发器修复或契约变更；S5 完整验收等待原身份恢复和剩余 UI 检查。
 - 回退边界：保留旧源码/镜像/容器、运行时/组件、unit 与 Mac 应用；必要时只恢复
   匹配发行版本，不用旧业务数据库/profile 备份掩盖差异。无推送、真实发送、unknown
-  重试或 App-CLI 源码修改。见[定向证据摘要](../../../docs/evidence/runtime-stabilization-s5-scoped-2026-10-26.json)。
+  重试或 App-CLI 源码修改。见[定向证据摘要](../../../docs/reports/evidence/runtime-stabilization-s5-scoped-2026-10-26.json)。
 
 ## 13. S5 签发器容量修复与一次性清理 — 已部署，UI 检查通过
 
@@ -320,7 +320,7 @@ local storage、sessions 和 service-worker storage 均保留。
   保留冷备和旧 binary，但不得恢复已删凭证历史、旧 generation 或业务数据库来掩盖
   差异。换回旧 binary 需逐 aggregate 验证满足其 4 MiB/1024 record 行为，并有下一次
   必需更新空间；不静默恢复已取消的 SQL 限额。
-  公开脱敏证据：[签发器容量清理 S5 摘要](../../../docs/evidence/issuer-capacity-cleanup-s5-2026-10-26.json)。
+  公开脱敏证据：[签发器容量清理 S5 摘要](../../../docs/reports/evidence/issuer-capacity-cleanup-s5-2026-10-26.json)。
 
 ## 14. S4 Linux 只读账本保护 — 已安装，限定范围验收通过
 
@@ -348,7 +348,7 @@ local storage、sessions 和 service-worker storage 均保留。
   `/opt/sparkclaw/releases/20261026-email-diagnostics-ad7ae6d7/bin/sparkclaw-email-diagnose`，
   SHA-256 `ad7ae6d7c8af85721d73823c642ed64893903e50cf76ba84fd66c42c24b386cf`。
   Gateway 仍为 `0f46702a`、App-CLI 仍 `.41`，本次 CLI 安装无需重启服务。
-  [脱敏验收证据](../../../docs/evidence/s4-linux-readonly-acceptance-2026-10-26.json)
+  [脱敏验收证据](../../../docs/reports/evidence/s4-linux-readonly-acceptance-2026-10-26.json)
   分开记录源码、原生资格和实际读取。
 - 剩余限制：要求合格 namespace/mount/seccomp 权限及 Node 26，不自动提权。
   缺 WAL/SHM 的冷态 WAL 数据库可能仍 incomplete；不创建源 sidecar、不自动采用 immutable。
@@ -405,7 +405,7 @@ local storage、sessions 和 service-worker storage 均保留。
   正常取消、原 60 秒间隔下真实文件续租失败、trace 失败、latency 初始化失败及真实 ENOSPC
   写入降级通过。Controller/服务商为模拟，不冒充真实服务商拒绝、实际 `.41` 账本恢复、
   Browser Host D03、桌面 recorder 或 PostgreSQL 续租故障覆盖。
-  见[制品证据](../../../docs/evidence/s5-installed-fault-acceptance-2026-10-26.json)。
+  见[制品证据](../../../docs/reports/evidence/s5-installed-fault-acceptance-2026-10-26.json)。
 - 部署证据：第一次启动在语义索引 embedding 第 4/5 批触及原有 20 秒截止时间而失败；
   独立审查后额外正常启动一次转为健康，未改产品超时或调度。Docker 创建态的
   `OomKillDisable` null/false 差异、健康启动时正常进行的三项采集均曾使运维校验停止，
@@ -440,8 +440,8 @@ local storage、sessions 和 service-worker storage 均保留。
   根因修复。旧 Gateway 容器/镜像停止保留，可经审查回退；不能恢复已删历史、旧 epoch 或
   凭证掩盖变化。删除 alias 后 legacy caller 可能分配新 op3，不能声称所有旧 caller ID 永久
   不可能再次调用；运行时自动 unknown 重发保护不变。不推送、不处理 InfiniCenter。
-- 证据：[业务/部署/清理](../../../docs/evidence/s5-business-acceptance-2026-10-26.json)、
-  [源码资格](../../../docs/evidence/s5-manual-persistence-fix-2026-10-26.json)。
+- 证据：[业务/部署/清理](../../../docs/reports/evidence/s5-business-acceptance-2026-10-26.json)、
+  [源码资格](../../../docs/reports/evidence/s5-manual-persistence-fix-2026-10-26.json)。
 - 文档验证：实际 CI 双语镜像/链接检查通过（134 个项目 Markdown），`git diff --check` 通过。独立 Team-Skills 检查仍有 37 个既有 lesson frontmatter 错误和 56 个警告，新 lesson 不在失败列表；未混入无关修复。
 
 ## 17. S5 最终桌面连接复核——手动解锁后通过
@@ -455,7 +455,7 @@ local storage、sessions 和 service-worker storage 均保留。
   enrollment profile；launch/profile/身份/连接配置共 7 个文件与升级前冷态基线完全相同。
   原生 CUA 观察和私有哈希比对支持以上结论。
 - 结果/文件：最终桌面连接关卡通过；已更新方案第 2 节、当前待办及
-  [脱敏证据](../../../docs/evidence/s5-desktop-recheck-2026-10-27.json)。第 13 节的完整 UI/退出
+  [脱敏证据](../../../docs/reports/evidence/s5-desktop-recheck-2026-10-27.json)。第 13 节的完整 UI/退出
   重启结果保留；本次为限定范围复核，不冒充重新做全量回归或新的远端数据盘点。
 - 局限/回退：最初 503 根因尚未证实，正常恢复不等于源码修复。QQ 草稿正文、Outlook 额外
   LF、QQ/Outlook 独立 Sent 原件仍未通过。不改 `.41`、UI、公开码、调度；无部署、发信、
@@ -464,7 +464,7 @@ local storage、sessions 和 service-worker storage 均保留。
 
 ## 18. 已授权推送与服务版本对齐
 
-- 负责人/范围：2026-10-27 负责人明确要求提交推送当前工作区、升级相关服务。已有 13 个提交已发布至 `ebc35697`；work2 从 `0f46702a` 快进至该版本，工作区干净。此前“不推送”描述均保留为历史检查点。推送前保留原提交本地备份，并从未发布历史清理两处本机证据目录；制品与源码别名见[发行证据](../../../docs/evidence/service-version-reconciliation-2026-10-27.json)。
+- 负责人/范围：2026-10-27 负责人明确要求提交推送当前工作区、升级相关服务。已有 13 个提交已发布至 `ebc35697`；work2 从 `0f46702a` 快进至该版本，工作区干净。此前“不推送”描述均保留为历史检查点。推送前保留原提交本地备份，并从未发布历史清理两处本机证据目录；制品与源码别名见[发行证据](../../../docs/reports/evidence/service-version-reconciliation-2026-10-27.json)。
 - 实际版本：运行中 Gateway 二进制 SHA256 仍为 `2bb5267d…f9e2fec`，构建来源 `adaca175d`；完整 Gateway 源码树与发布版本相同，manual 修复现为 `78505227`（原 `d97cfcf1`）。已安装 Linux 诊断工具仍为 `ad7ae6d7…b386cf`。Controller、Desktop、WebChat、bridge、helper、脚本及配置自已验收的 `0f46702a` 部署后没有新的运行代码；Mac 安装包 296 项与原验收清单完全一致。现有服务已包含本次修复，因此只同步源码，无需重复构建或重启。
 - 验证：远端 5 个容器身份/进程/配置哈希、3 个 owner 服务进程及私有配置哈希前后一致。使用原生产 Node TLS 校验，Gateway `/healthz`、`/readyz`、WebChat 页面和 JavaScript 音频 worklet 均为 HTTP 200。原桌面邮件入口加载 121 项、未查看 115，正常关闭回到 Owner 工作台；未打开单封邮件或提交新草稿/发信、重解析、手动同步。复核同一完整 Gateway 源码此前 77 包全量 Go 验证（5,610 通过、203 跳过）及 build/vet/定向 race 日志哈希；本次仅源码同步，未重复执行这些测试。
 - CI：当前发布运行已通过 Docs、WebChat、ASR、Gateway race，Gateway 尚在运行；Compose、Electron anchor、Desktop qualification 的失败特征分别与上一 `db9ca9cf` CI 相同，不能报告全绿。保留错误端口探测及 Python 3.14 对现有 CA 的严格校验失败；最终服务检查使用原生产 Node TLS 客户端，未修改证书或信任设置。
@@ -477,7 +477,7 @@ local storage、sessions 和 service-worker storage 均保留。
 - 原失败：北京时间 13:21:16 的刷新请求已持久受理，Gmail 和 Outlook 完成，QQ 仍 pending。QQ 成功水位停在 10 月 24 日 03:48:28，未解决的列表失败始于 03:50:01。本次手动尝试于 13:21:53 返回 `email_script_invalid_output`。
 - 根因/证据：有界只读取得 App-CLI `.41` 五个任务的原始结果，每份均含七份采集原件，其中包括当天 13:08:36 到达的新信。QQ 旧失败邮件的重试目标遗漏 `received_at`，而其持久 `SourceTime` 及本轮列表目标均保留该时间；严格目标比较因此拒绝整页。把五份原始结果送入不变解码器均重现拒绝，仅补齐请求及回显重试目标的接收时间后，七份原件全部通过解码。私有邮件标识及结果不公开。
 - 范围/机制：`internal/emailmanagement/page_intake.go` 为 QQ 重试保留已存的接收时间，沿用 Outlook 已有路径。严格页面/原件/定位校验、Gmail 行为、来源身份、失败历史、发信保护、调度、App-CLI 及原 UI 不变；无需改库或共享契约。
-- 验收：文件存储回归先复现旧失败在重启后阻塞后续手动刷新，再验证修复后的来源恢复及水位前进。受影响测试及 race 通过。Linux 全量首轮通过 77 包（5,611 项通过、203 跳过），build/vet 和 Linux amd64 交叉构建通过。仅 Gateway 部署及原桌面验证通过；[脱敏证据](../../../docs/evidence/qq-sync-retry-recovery-2026-10-27.json) 记录实际加载制品及保留的诊断/准备失败。
+- 验收：文件存储回归先复现旧失败在重启后阻塞后续手动刷新，再验证修复后的来源恢复及水位前进。受影响测试及 race 通过。Linux 全量首轮通过 77 包（5,611 项通过、203 跳过），build/vet 和 Linux amd64 交叉构建通过。仅 Gateway 部署及原桌面验证通过；[脱敏证据](../../../docs/reports/evidence/qq-sync-retry-recovery-2026-10-27.json) 记录实际加载制品及保留的诊断/准备失败。
 - 回退/局限：只回退 Gateway 修改，存储兼容。本问题属于接收链路，与 QQ 发信正文校验、Outlook 额外 LF 及独立 Sent 原件验收分别处理。
 
 - 现网结果：原手动请求于 13:36:54 完成，七份原件全部 complete 且解析成功（六条新邮件、一条旧待恢复来源）。13:08 的新信已在原 QQ 视图显示，摘要、完整正文及 `.eml` 入口可见。QQ 自动轮询继续前进、监听恢复，原列表失败已解决并保留历史；最终 Gmail/Outlook 无同步错误。验证时正常阅读将这一条标记为已查看。
@@ -492,5 +492,5 @@ local storage、sessions 和 service-worker storage 均保留。
 - 修复：Outlook/QQ 原文恢复改用保留 manifest 的 `received_display_text` 中原始 ISO 收件观测，验证 manifest 哈希与 provider/account/message/capture 绑定。manifest 的 `received_at` 也可能是 EML Date，不能作为替代。未抓取失败仍保留最初发现时间，Gmail 目标格式保持不变。
 - 失败隔离：历史来源缺少可信收件证据时，保留该封开放失败并省略显式重试目标；新列表仍可采集邮件，也可重新发现该旧 ID。被省略的重试仍接受既有原文哈希/冲突校验。不宣称已恢复区间外且缺少该证据的历史来源。精确定位符、描述符和凭据校验、共享协议、存储、UI、调度、App-CLI `.41` 均不变。
 - 回归：文件存储覆盖三邮箱的未抓取失败、解析后来源丢失、旧 manifest 无收件证据；关闭重开后手动刷新，旧失败继续待处理，新原文 complete，水位推进且刷新收敛。修复前 Outlook/QQ 的解析/历史四例失败，修复后九例全过。六例真实解码覆盖列表内/区间外旧失败与新原文共存，并拒绝改动结果定位符；八例负向凭据保持身份与哈希校验。最初夹具中的解析状态名称及最终检查跳过逻辑已在有效复现前校正，原日志保留。
-- 验证与部署：最终结果见[脱敏复查证据](../../../docs/evidence/provider-retry-isolation-2026-10-27.json)。未发信或重试 unknown/send 记录；回滚两个 Gateway 实现文件即可，持久化格式不变。
+- 验证与部署：最终结果见[脱敏复查证据](../../../docs/reports/evidence/provider-retry-isolation-2026-10-27.json)。未发信或重试 unknown/send 记录；回滚两个 Gateway 实现文件即可，持久化格式不变。
 - 最终结果：work2 已运行 `c379e56f`（二进制 `31c10d03…a1d4a103`）；77 包、5,637 通过/203 跳过，build/vet/交叉构建及三项受影响 race 均通过。14:03 三邮箱 watching、水位推进、刷新已收敛、开放失败为 0，原 TLS 校验下 health/ready 均为 200。58 保护任务/367 事件、103 草稿/快照与三账号绑定/设置完整一致。首次复核因正常采集活动暂停；定向续验保留原进程，待静默后通过全部原检查。只读元数据探针的不存在列失败保留。远端源码已干净快进，旧 Gateway 可回退；无推送或新发信。134 项项目 Markdown 检查通过；共享技能仍有既存 37 错误/62 告警。

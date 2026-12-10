@@ -198,7 +198,7 @@ normal browser still displays the raw token and directs desktop enrollment to a
 signed-in SparkX desktop.
 The desktop main owns login and encrypted credential persistence through
 Electron safeStorage; Mac uses Keychain, and Linux rejects plaintext fallback.
-The [R3 phase ledger](client-r3-implementation.md) distinguishes these scoped
+The [R3 phase ledger](reports/client-r3-implementation.md) distinguishes these scoped
 implementations from pending execution, mailbox and Mac hardware qualification.
 
 Each device receives a separate connection credential and reuses its securely

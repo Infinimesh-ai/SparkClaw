@@ -97,7 +97,7 @@ Service Worker 数据库或修改已消费导入记录。
 
 续验通过：App-CLI Python **86** 项、运行时/邮件 **283** 项（无跳过）、Controller **123** 项（含实际 Chromium 下载）、资格验证脚本 **8** 项、Go emailautomation/browsercontrol 包，以及生成投影、受管 preload、干净成套安装/篡改/混版拒绝/整组回退。完整隔离 Electron 验证还覆盖普通浏览器操作、非邮件公共 Registry 调用、textarea/contenteditable 的后注入私密值、页面隔离、清理及 renderer/main 进程恢复。
 
-本轮 receipt-only 实测不代表生产通知延迟、多收件人、回复、附件及全部账户切换路径均已验收。[脱敏实测证据](../../../docs/evaluation/app-cli-live-mail-20260929.json)记录各次尝试、标记、任务结果和私有日志摘要，不包含邮箱地址、凭据或原始邮件。下面的初始阶段证据保留为历史记录。[本次新七任务 App-CLI CI](https://github.com/ZZZZJJJ0928/App-CLI/actions/runs/36562915676)在 `6a46352`（发行源码 `99a59e9`）全部通过，覆盖 Windows/macOS/Linux 的 Python 3.11/3.13 和生命周期运行时。QQ 原生发送确认在最终复验后仍未通过；本轮实际发出的七封测试邮件均有独立校验的接收端原件。
+本轮 receipt-only 实测不代表生产通知延迟、多收件人、回复、附件及全部账户切换路径均已验收。[脱敏实测证据](../../../docs/reports/evaluation/app-cli-live-mail-20260929.json)记录各次尝试、标记、任务结果和私有日志摘要，不包含邮箱地址、凭据或原始邮件。下面的初始阶段证据保留为历史记录。[本次新七任务 App-CLI CI](https://github.com/ZZZZJJJ0928/App-CLI/actions/runs/36562915676)在 `6a46352`（发行源码 `99a59e9`）全部通过，覆盖 Windows/macOS/Linux 的 Python 3.11/3.13 和生命周期运行时。QQ 原生发送确认在最终复验后仍未通过；本轮实际发出的七封测试邮件均有独立校验的接收端原件。
 
 ## 合并主分支后的收尾清单：2026-09-30
 
@@ -122,7 +122,7 @@ Service Worker 数据库或修改已消费导入记录。
 
 ## 合并后收尾实测：2026-09-30
 
-**有界验收仍有未通过门槛，尚未接受生产启用。** 工作区先提交再合并，主分支合并落点 `6a6f665`；原 SparkClaw worktree 及已合并分支已清理，私有状态另行备份。最终候选为 `0.3.0-sparkclaw.11`，App-CLI 源码 `9da7cfd`，冻结提交 `c08d396`，运行时摘要 `748eb24a2a9646e274d777680f9ff54ac0b77bf6b58a8e191fddd2efd0996000`；消费端复验提交 `41caf5a` 包含 Outlook 精度修复 `44e0dac`。[本次脱敏收尾证据](../../../docs/evaluation/app-cli-closeout-20260930.json)保留各次尝试、请求摘要、结果、制品固定值及剩余门槛。只使用现有三个账户；用户要求账户切换待验，附件发送不扩充范围。
+**有界验收仍有未通过门槛，尚未接受生产启用。** 工作区先提交再合并，主分支合并落点 `6a6f665`；原 SparkClaw worktree 及已合并分支已清理，私有状态另行备份。最终候选为 `0.3.0-sparkclaw.11`，App-CLI 源码 `9da7cfd`，冻结提交 `c08d396`，运行时摘要 `748eb24a2a9646e274d777680f9ff54ac0b77bf6b58a8e191fddd2efd0996000`；消费端复验提交 `41caf5a` 包含 Outlook 精度修复 `44e0dac`。[本次脱敏收尾证据](../../../docs/reports/evaluation/app-cli-closeout-20260930.json)保留各次尝试、请求摘要、结果、制品固定值及剩余门槛。只使用现有三个账户；用户要求账户切换待验，附件发送不扩充范围。
 
 App-CLI 修复共享页并发初始化、watch/有限读取执行通道、空闲清理及失败的部分采集保留监听、兼容 binding 后访问原任务、仅 journal 对账、续期响应、Gmail 最小化编辑器恢复和首次活动租约窗口。SparkClaw 修复通用资源预约、产品/缓存订阅身份及草稿的嵌套 Nginx 代理。Outlook 重试时间按 PostgreSQL 微秒存储精度比较，其他身份字段和定位信息保持精确校验；只有显式原件恢复才绑定已保存目标，其余保留新发现的候选。独立登录探针使用新 invocation，避免与先前不可变授权冲突。冻结契约及授权时间窗均不变。
 
@@ -169,7 +169,7 @@ work2 停止日志显示 Executor 于 UTC 09:14:26 退出，Controller 随后达
 
 现在 feed 关闭失败后，Controller 仍尝试 factory 和普通 reservation 清理。Host 拥有的应用 reservation 由 factory 完成资源清理；失败时保持围栏，不虚假完成业务任务。driver 等待所有拥有的 handle 清理结束，并在 `finally` 关闭私有事件连接/监听器，保留原错误与持久清理围栏。App-CLI `.15`、Reader 资产、授权边界及服务停止期限均不变。
 
-新增 **6** 项真实类组合回归包含两个 Unix 监听器、未完成请求体的真实 HTTP 请求、普通 MCP reservation、Executor 停止后的取消失败、正常关闭、页面/进程回收失败及多 handle 清理。macOS **152** 项通过、**25** 项平台/浏览器跳过；隔离 Linux **169** 项通过、**8** 项真实 Chromium 跳过。本次检查未修改运行服务，新代码在目标主机的优雅停止仍需协调验证。详见[脱敏证据与推断边界](../../../docs/evidence/browser-controller-shutdown-2026-10-09.json)。
+新增 **6** 项真实类组合回归包含两个 Unix 监听器、未完成请求体的真实 HTTP 请求、普通 MCP reservation、Executor 停止后的取消失败、正常关闭、页面/进程回收失败及多 handle 清理。macOS **152** 项通过、**25** 项平台/浏览器跳过；隔离 Linux **169** 项通过、**8** 项真实 Chromium 跳过。本次检查未修改运行服务，新代码在目标主机的优雅停止仍需协调验证。详见[脱敏证据与推断边界](../../../docs/reports/evidence/browser-controller-shutdown-2026-10-09.json)。
 
 ## Controller 的 systemd 停止顺序：2026-10-10
 
@@ -177,7 +177,7 @@ work2 停止日志显示 Executor 于 UTC 09:14:26 退出，Controller 随后达
 
 [可执行验证脚本](../../../scripts/qualify-controller-stop-order.py) 使用纯 Python 父进程、detached 子进程和私有 Unix socket，运行四个隔离的 `systemd --user` transient unit，不连接 Browser、不读取应用数据。显式排空屏障让信号投递顺序可观察：`control-group` 先终止子进程，随后清理失败（exit 1）；`mixed` 允许父进程先关闭拥有的资源，父子正常退出。`mixed` 下主进程失败（exit 7）和夹具三秒停止超时，均会触发最终 SIGKILL 收割余留进程。四项在 systemd 259 上全部通过，cgroup 为空，夹具 PID/unit 无残留，现有服务未改变。生产停止期限仍为 60 秒。在具备用户管理器的 Linux 上运行 `python3 scripts/qualify-controller-stop-order.py`，匹配的 setup 脚本须位于同目录。安装脚本 **13** 项测试、Python 编译及 shell 语法检查也通过。
 
-归档 QQ 的 `tab-list / process_exit_page_closed` 事件缺少旧 PID 信号轨迹和原始 CLI 错误；这里证明了配置风险，未证明该历史事件的唯一原因。此错误仍不能证明浏览器任务页已经不存在，清理围栏及操作员恢复规则不变。真实部署的优雅停止仍须独立验收。详见[脱敏 systemd 证据](../../../docs/evidence/browser-controller-stop-order-2026-10-10.json)。
+归档 QQ 的 `tab-list / process_exit_page_closed` 事件缺少旧 PID 信号轨迹和原始 CLI 错误；这里证明了配置风险，未证明该历史事件的唯一原因。此错误仍不能证明浏览器任务页已经不存在，清理围栏及操作员恢复规则不变。真实部署的优雅停止仍须独立验收。详见[脱敏 systemd 证据](../../../docs/reports/evidence/browser-controller-stop-order-2026-10-10.json)。
 
 ## 构建与消费发行
 
@@ -221,7 +221,7 @@ SparkClaw 抽离及后续修复已合并到 main；供应商实现仍在 App-CLI
 
 最终验收应激活匹配的 Gateway/Controller/Desktop，确认正常浏览器任务页，再检查冷热读取、通知、账户变化及其余发送模式。原[七任务 App-CLI CI](https://github.com/ZZZZJJJ0928/App-CLI/actions/runs/36552474114)仅证明初始抽离版本；Windows 跳过了 4 项 POSIX 传输测试，非 POSIX Runtime v2 清理和 SparkClaw 云端 CI 不在其通过范围。
 
-脱敏的机器可读证据：[app-cli-extraction.json](../../../docs/evaluation/app-cli-extraction.json)。
+脱敏的机器可读证据：[app-cli-extraction.json](../../../docs/reports/evaluation/app-cli-extraction.json)。
 
 无法证明任务页清理成功时，Host 在私有 `cli-runtime` 写入 `cleanup-fence.json`。回收 daemon 不会清除此围栏；应用准入以 `browser_cleanup_pending` 拒绝（Gateway 为 `email_browser_cleanup_pending`，检查连接时显示可读提示），并最多每 10 分钟记录一次 `application_cleanup_fenced`。
 
@@ -242,7 +242,7 @@ QQ 附件就绪行契约仍需真实服务商验收。
 仅缺少发送日志不能证明未发送。Gateway 只解析同一草稿版本和发送尝试，保留
 原证据后才允许重新审核。未知或已经提交的尝试继续受隔离，不会自动重发。
 
-[候选证据](../../../docs/evidence/mail-native-attachments-candidate-2026-10-09.json)
+[候选证据](../../../docs/reports/evidence/mail-native-attachments-candidate-2026-10-09.json)
 记录了 59 项组合测试、12 项真实 Chromium fixture、配套构建复现及安装回滚检查。
 这些检查不等于真实服务商发送、送达或收件附件验收。
 

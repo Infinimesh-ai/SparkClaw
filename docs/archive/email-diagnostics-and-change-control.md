@@ -18,7 +18,7 @@ that the plan's steps reference; it is not a separate roadmap.
 
 Audit: **2026-10-26, Asia/Shanghai**, source `c2b85311`. The checked-in
 release manifest pins App-CLI `.41` / `bcc55506`.
-The original audit referenced the historical `.39` [acceptance record](../desktop-browser-follow-up-2026-10-23.md) and did not inspect a live host. Current `.41` loaded-version and installation evidence is recorded in sections 12–17; it does not retroactively change the audit.
+The original audit referenced the historical `.39` [acceptance record](../reports/desktop-browser-follow-up-2026-10-23.md) and did not inspect a live host. Current `.41` loaded-version and installation evidence is recorded in sections 12–17; it does not retroactively change the audit.
 
 **Implementation status:** S1–S4 are source_verified and deployed. Cards 14–16 record native Linux read-only qualification, the deployed generic manual-call FK repair and exact-artifact fault acceptance. Authorized unknown cleanup is complete; final observed unknown count is zero. Full S5 mail acceptance remains incomplete: QQ body validation, Outlook extra LF, and QQ/Outlook independent Sent originals remain open. The unlocked original desktop connection recheck passed on 2026-10-27 (card 17). D05/D09 are deferred. No App-CLI `.41`, UI, public-code, scheduling or automatic-expiry change; no push.
 
@@ -68,7 +68,7 @@ connect them. A generic logger alone cannot repair these gaps.
 
 ## 3. What the retained live evidence cannot establish
 
-The [acceptance record](../desktop-browser-follow-up-2026-10-23.md) preserves:
+The [acceptance record](../reports/desktop-browser-follow-up-2026-10-23.md) preserves:
 
 | Historical case | Proven | Missing evidence / limitation |
 |---|---|---|
@@ -201,7 +201,7 @@ cross-project changes require an accepted InfiniCenter decision.
 
 - Owner/status: SparkClaw release acceptance, 2026-10-26. The owner authorized S5 deployment and Mac installation/acceptance. Push, real email and App-CLI `.41` changes remain prohibited; unknown is never resent. S1–S4 stay `source_verified`, not `deployed` or `accepted`.
 - Goal/failure: install the exact current-stage combination and verify recovery, diagnosis and original UI. Old `.41` staging contains `2396381e`, so it cannot qualify S1–S4. The complete preservation pipeline currently fails its resource precheck before decoding or stopping a service; no product failure is inferred from this environment gate.
-- Exact scope: immutable SparkClaw `0f46702a18e9b8fc8bb4e4fbe43341e097fd7af3` and unchanged App-CLI `bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3`. Private build/staging/backup evidence lives under `~/.cache/sparkclaw-upgrades/20261026-runtime-s5-0f46702a`; the repository change is this bilingual checkpoint, plan section 2, follow-up and the [public evidence summary](../evidence/runtime-stabilization-s5-2026-10-26.json). No UI, public codes, scheduling, shared core or runtime source is changed.
+- Exact scope: immutable SparkClaw `0f46702a18e9b8fc8bb4e4fbe43341e097fd7af3` and unchanged App-CLI `bcc55506cc933f981668e3b2d1ed1eba1bf4c6a3`. Private build/staging/backup evidence lives under `~/.cache/sparkclaw-upgrades/20261026-runtime-s5-0f46702a`; the repository change is this bilingual checkpoint, plan section 2, follow-up and the [public evidence summary](../reports/evidence/runtime-stabilization-s5-2026-10-26.json). No UI, public codes, scheduling, shared core or runtime source is changed.
 - Preparation/results: Go Gateway/bridge and standalone Linux/macOS diagnostic binaries built; Node 26 Mac DMG/ZIP built with the package audit. All 2,964 tracked source blobs still match the pin. Four work2 cache artifacts passed SHA checks and bundle verification; Gateway and diagnostic `-h` succeeded without runtime bootstrap. Mac cold backup preserves all 6 profiles and 97 tables exactly; old and candidate app manifests contain 296 entries each. The old app remains installed.
 - Artifact qualification: the actual Darwin diagnostic binary passed 25 synthetic invocations (24 expected exit 0, one invalid-argument exit 2), owner/principal/ledger-owner isolation, unknown `inspect_without_resend`, and exact file/static-ledger/active-WAL bytes/mode/mtime/inventory. Ten OS write-denial probes passed; no production ACK or provider operation ran. Four harness negative controls failed first. An initial inconsistent synthetic draft/snapshot produced conflicting evidence; that fixture failure is retained separately. Root rehashed 89 evidence files and independently verified before/after equality. Mac package inspection matches 82 source files and 24 built UI files; only normal package metadata omissions differ. Private admission and maintenance prototypes pass 21 and 9 tests after their retained red runs, but remain non-executable in production. All 134 bilingual docs pass; TeamSkills still reports the same 37 pre-existing metadata errors and is not counted as passed.
 - Current live evidence: at 05:44:17 UTC, work2 still runs source `9eab082c` / `.39`, the same healthy Gateway container/image and three active units. This is a fresh health observation, not a full data-preservation or unknown-set check. The Mac showed a pre-existing HTTP 503 before installation; this remains separate from remote health.
@@ -299,7 +299,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
   files and Mac bundle. Restore only the matched release if needed; never restore
   business databases/profile backups to conceal differences. No push, real send,
   unknown retry or App-CLI source change occurred. See the
-  [focused evidence summary](../evidence/runtime-stabilization-s5-scoped-2026-10-26.json).
+  [focused evidence summary](../reports/evidence/runtime-stabilization-s5-scoped-2026-10-26.json).
 
 ## 13. S5 issuer capacity repair and one-time cleanup — deployed; UI checks passed
 
@@ -397,7 +397,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
   old generation or business databases to hide changes. Returning to the old binary
   requires every current aggregate to satisfy its 4 MiB/1,024-record behavior and have
   room for the required update; do not silently reinstate the removed SQL limit.
-  Public redacted evidence: [issuer capacity cleanup S5 summary](../evidence/issuer-capacity-cleanup-s5-2026-10-26.json).
+  Public redacted evidence: [issuer capacity cleanup S5 summary](../reports/evidence/issuer-capacity-cleanup-s5-2026-10-26.json).
 
 ## 14. S4 Linux read-only ledger guard — installed; scoped acceptance passed
 
@@ -435,7 +435,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
   `/opt/sparkclaw/releases/20261026-email-diagnostics-ad7ae6d7/bin/sparkclaw-email-diagnose`,
   SHA-256 `ad7ae6d7c8af85721d73823c642ed64893903e50cf76ba84fd66c42c24b386cf`.
   Gateway remains `0f46702a`, App-CLI remains `.41`; no service restart for this install.
-  [Redacted acceptance evidence](../evidence/s4-linux-readonly-acceptance-2026-10-26.json)
+  [Redacted acceptance evidence](../reports/evidence/s4-linux-readonly-acceptance-2026-10-26.json)
   separates source, native qualification and actual reads.
 - Remaining limits: requires suitable namespace/mount/seccomp permissions and Node 26;
   there is no automatic privilege elevation. A cold WAL database with no WAL/SHM may
@@ -513,7 +513,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
   interval, trace failure, latency initialization failure and real ENOSPC sink
   degradation passed. Controller/provider are synthetic; this does not qualify real
   provider rejection, real `.41` ledger recovery, Browser Host D03, desktop recorder
-  or PostgreSQL lease faults. See [artifact evidence](../evidence/s5-installed-fault-acceptance-2026-10-26.json).
+  or PostgreSQL lease faults. See [artifact evidence](../reports/evidence/s5-installed-fault-acceptance-2026-10-26.json).
 - Deployment evidence: the first start failed while building semantic embeddings
   (batch 4 of 5, existing 20-second deadline). One separately reviewed additional
   start became healthy; no product timeout or scheduling change. Docker's created
@@ -565,8 +565,8 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
   to mask changes. Deleted aliases can let a legacy caller allocate a new op3 identity;
   no claim that all old caller IDs become permanently impossible. Runtime automatic
   unknown resend protection remains unchanged. No push or InfiniCenter work.
-- Evidence: [business/deployment/cleanup](../evidence/s5-business-acceptance-2026-10-26.json),
-  [source qualification](../evidence/s5-manual-persistence-fix-2026-10-26.json).
+- Evidence: [business/deployment/cleanup](../reports/evidence/s5-business-acceptance-2026-10-26.json),
+  [source qualification](../reports/evidence/s5-manual-persistence-fix-2026-10-26.json).
 - Documentation validation: the actual CI mirror/link check passed for 134 project Markdown files and `git diff --check` passed. The separate Team-Skills check still reports 37 pre-existing lesson frontmatter errors and 56 warnings; the new lesson is not among those failures. No unrelated lesson repair is included.
 
 ## 17. S5 final desktop connection recheck — passed after manual unlock
@@ -585,7 +585,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
   seven launch/profile/identity/connection configuration files matched the pre-upgrade
   cold baseline. CUA observations and a private hash comparison support these checks.
 - Result / files: the final desktop connection gate is now passed; section 2 and the
-  current follow-up list are updated, with [redacted evidence](../evidence/s5-desktop-recheck-2026-10-27.json).
+  current follow-up list are updated, with [redacted evidence](../reports/evidence/s5-desktop-recheck-2026-10-27.json).
   Earlier full UI/quit-relaunch checks remain in card 13; this is a scoped follow-up,
   not a new full regression or a new remote inventory.
 - Limits / rollback: the initial 503 cause is unproved; normal recovery is not a
@@ -596,7 +596,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
 
 ## 18. Authorized publication and service version reconciliation
 
-- Owner/scope: on 2026-10-27 the owner authorized committing/pushing the current workspace and upgrading related services. Thirteen existing commits are published at `ebc35697`; work2 fast-forwarded from `0f46702a` to this revision with a clean checkout. Earlier no-push statements describe their historical checkpoints. Two local evidence-directory fields were sanitized throughout the unpublished history after retaining the original commits locally; artifact/source aliases are recorded in the [release evidence](../evidence/service-version-reconciliation-2026-10-27.json).
+- Owner/scope: on 2026-10-27 the owner authorized committing/pushing the current workspace and upgrading related services. Thirteen existing commits are published at `ebc35697`; work2 fast-forwarded from `0f46702a` to this revision with a clean checkout. Earlier no-push statements describe their historical checkpoints. Two local evidence-directory fields were sanitized throughout the unpublished history after retaining the original commits locally; artifact/source aliases are recorded in the [release evidence](../reports/evidence/service-version-reconciliation-2026-10-27.json).
 - Loaded versions: the running Gateway binary remains SHA256 `2bb5267d…f9e2fec`, built from `adaca175d`; its complete Gateway source tree equals the published source (manual repair now `78505227`, historically `d97cfcf1`). The installed Linux diagnostic binary remains `ad7ae6d7…b386cf`. Controller, Desktop, WebChat, bridge, helper, scripts and configuration have no new runtime code since the accepted `0f46702a` deployment. All 296 Mac bundle entries match the accepted manifest. Existing services already contain the requested fixes, so source synchronization requires no rebuild or restart.
 - Verification: all five remote container identities/processes/configuration hashes and three owner service processes match before/after; private configuration hashes are exact. Gateway `/healthz` and `/readyz`, WebChat and the JavaScript audio worklet return HTTP 200 with the existing production Node TLS verification. Original desktop mail navigation loads 121 items, 115 unviewed, then returns to the Owner workbench. No individual mail, new draft/send, reanalysis or manual sync was submitted. The prior exact-source 77-package Go qualification (5,610 pass / 203 skip), build/vet and targeted-race logs were rehashed; those tests were not rerun for this source-only synchronization.
 - CI: the published run passes Docs, WebChat, ASR and Gateway race at this checkpoint; Gateway is still running. Compose, Electron anchor and Desktop qualification fail with the same respective signatures found in the previous `db9ca9cf` CI run. This release is not reported CI-green. Wrong-port probes and Python 3.14's stricter existing-CA rejection are retained separately; the final service checks use the existing production Node TLS client without changing trust settings.
@@ -609,7 +609,7 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
 - Observed failure: the 13:21:16 Asia/Shanghai refresh was durably accepted. Gmail and Outlook settled; QQ remained pending. Its successful watermark was 2026-10-24 03:48:28, and the open list failure started at 03:50:01. The manual attempt at 13:21:53 returned `email_script_invalid_output`.
 - Cause/evidence: five bounded, read-only App-CLI `.41` task reads contained seven collected originals, including the 13:08:36 arrival. The retained QQ failure's retry target omitted `received_at`, although its stored `SourceTime` and the fresh listed candidate retained that observation. Exact target comparison rejected the entire page. Replaying all five original result envelopes through the unchanged decoder reproduced rejection; restoring only the request/echoed retry timestamp accepted all seven captures. Private mail identifiers and envelopes are not published.
 - Scope/mechanism: `internal/emailmanagement/page_intake.go` now preserves stored receipt time for QQ retries, as it already did for Outlook. Strict page/capture/locator verification, Gmail behavior, source identity, failure history, send protection, schedules, App-CLI and original UI remain unchanged. No database rewrite or new shared contract is needed.
-- Acceptance: the file-store regression first reproduces a retained failure blocking the following manual refresh after restart, then passes with source recovery and watermark advancement. Existing affected tests and race tests pass. Linux qualification passed all 77 packages (5,611 tests passed / 203 skipped), build/vet and Linux amd64 cross-build; the original full suite passed on its first run. Gateway-only deployment and original desktop verification passed; [redacted evidence](../evidence/qq-sync-retry-recovery-2026-10-27.json) records the exact loaded artifact and retained diagnostic/setup failures.
+- Acceptance: the file-store regression first reproduces a retained failure blocking the following manual refresh after restart, then passes with source recovery and watermark advancement. Existing affected tests and race tests pass. Linux qualification passed all 77 packages (5,611 tests passed / 203 skipped), build/vet and Linux amd64 cross-build; the original full suite passed on its first run. Gateway-only deployment and original desktop verification passed; [redacted evidence](../reports/evidence/qq-sync-retry-recovery-2026-10-27.json) records the exact loaded artifact and retained diagnostic/setup failures.
 - Rollback/limits: revert the Gateway-only change; persistence is compatible. This intake defect is separate from QQ send-body validation, Outlook extra LF and independent Sent-original acceptance.
 
 - Live result: the existing manual request settled at 13:36:54; all seven originals are complete and parsed (six new mail rows and one recovered pending original). The 13:08 arrival is visible in the original QQ view with summary, complete body and `.eml` entry. QQ automatic polling advances, watching resumes and the original list failure is resolved with history retained. Final Gmail/Outlook errors are clear. Opening the reported mail normally marked that one item viewed.
@@ -624,5 +624,5 @@ IndexedDB, local storage, sessions and service-worker storage were retained.
 - Repair: Outlook/QQ source recovery now obtains the original ISO receipt observation from `received_display_text` in the retained, hash-verified manifest, with provider/account/message/capture identity checks. Manifest `received_at` can also be EML Date and is not used as a substitute. Never-captured retries retain their original discovery timestamp; Gmail target shape stays unchanged.
 - Failure isolation: a historical source without qualified receipt evidence stays an open individual failure and is omitted from explicit retry targets. Freshly listed mail can still be collected, including the old ID if rediscovered; retained original hash/conflict checks apply even to omitted retries. The change does not claim to repair an out-of-interval historical source lacking that evidence. Exact locator/descriptor/receipt validation, shared wire protocol, storage, UI, scheduling and App-CLI `.41` are unchanged.
 - Regression: the file-store test covers all three providers with an uncaptured failure, parsed-source loss and a legacy manifest without receipt evidence. After close/reopen and manual refresh, the old failure remains pending, the new original is complete, the watermark advances and refresh settles. Before the repair, the four Outlook/QQ parsed/legacy cases fail; after it, all nine pass. Six actual decoder cases cover listed and out-of-interval retry failures beside a new capture, and reject changed outcome locators. Eight negative manifest-evidence cases retain strict identity/hash checks. Initial fixture mistakes (parse-state name and final-check skips) were corrected before the meaningful red run and their logs retained.
-- Qualification and deployment: final results are recorded in [redacted follow-up evidence](../evidence/provider-retry-isolation-2026-10-27.json). No email was sent or unknown/send record retried. Revert the two Gateway implementation files for rollback; persistence is unchanged.
+- Qualification and deployment: final results are recorded in [redacted follow-up evidence](../reports/evidence/provider-retry-isolation-2026-10-27.json). No email was sent or unknown/send record retried. Revert the two Gateway implementation files for rollback; persistence is unchanged.
 - Final result: `c379e56f` is deployed on work2 (binary `31c10d03…a1d4a103`), with 77 packages / 5,637 passed / 203 skipped, build/vet/cross-build and three affected race suites green. At 14:03 all providers are watching, watermarks have advanced, refresh is settled and open failures are zero; TLS-verified health/ready are 200. All 58 protected tasks / 367 events, 103 drafts/snapshots and three account bindings/settings are exact. The first readback stopped on normal collection activity; the reviewed continuation kept the same process, waited for quiet and passed all original checks. A metadata probe's nonexistent-column failure is retained. Source fast-forwarded cleanly; old Gateway remains for rollback. No push or new send. All 134 project Markdown checks pass; shared skill checks retain 37 existing errors / 62 warnings.

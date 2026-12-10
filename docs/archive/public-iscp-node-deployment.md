@@ -744,7 +744,7 @@ fingerprints. The installed application was not replaced and its normal launch
 was restored after testing. This verifies the latest package, not an installation
 of it over the user's existing app.
 
-The [sanitized deployment receipt](../evidence/live-stream-rollout-2026-10-18.json)
+The [sanitized deployment receipt](../reports/evidence/live-stream-rollout-2026-10-18.json)
 records hashes, counts and scope. Full private evidence and old programs are
 retained by the operator. Existing public contracts are unchanged; InfiniCenter
 0036 upstream standardization remains proposed.
@@ -785,7 +785,7 @@ A subsequent restart preserved the final message/digest; the original nine setti
 entries and schedule-create/cancel interaction pass. Normal launch is restored,
 with diagnostic environment overrides and inspector arguments removed.
 
-The [sanitized installation receipt](../evidence/local-client-upgrade-2026-10-18.json)
+The [sanitized installation receipt](../reports/evidence/local-client-upgrade-2026-10-18.json)
 records these checks. Private evidence and the previous app are under
 `/Users/dev/.cache/sparkclaw-upgrades/20261018-bef007e8`. Existing public contracts
 and upstream standardization status are unchanged.
@@ -806,7 +806,7 @@ schema change or database copies/backups. Of 72 protected configuration files,
 71 are byte-identical; one grant renewed only its ID, validity times and signature,
 preserving connection identity and permissions. Normal launch is restored. This
 CSS-only source change does not alter the streaming implementation or servers.
-See the [sanitized receipt](../evidence/composer-mail-alignment-2026-10-18.json).
+See the [sanitized receipt](../reports/evidence/composer-mail-alignment-2026-10-18.json).
 
 ## 16. Local browser fixes installed (2026-10-20)
 
@@ -839,7 +839,7 @@ the window leaves the conversation unobscured. Normal launch is restored without
 inspection arguments. No model task or server deployment is performed;
 cross-project contracts remain unchanged. Packages remain unsigned and
 unnotarized. See the
-[sanitized installation receipt](../evidence/desktop-browser-fixes-install-2026-10-20.json).
+[sanitized installation receipt](../reports/evidence/desktop-browser-fixes-install-2026-10-20.json).
 
 ## 17. Receipt retention and automatic browser rollout (2026-10-20)
 
@@ -883,7 +883,7 @@ application and compatible server rollback are retained.
 Initial old-Docker `COPY --chmod` rejection and overly broad comparisons of
 mutable event/control journals remain in private evidence. The corrected image
 build and scoped preservation checks pass. See the
-[sanitized rollout receipt](../evidence/receipt-browser-rollout-2026-10-20.json).
+[sanitized rollout receipt](../reports/evidence/receipt-browser-rollout-2026-10-20.json).
 
 Remote CI for `094deb8f` is **not green**. Run39380313739 passes Docs, Gateway
 race, WebChat and ASR, but fails the Gateway temporary-directory cleanup race,
@@ -928,7 +928,7 @@ conversation, nine settings sections and eight connection entries remain.
 One initial settings read returned HTTP503; the existing Retry loading action
 cleared it and loaded the original Weixin binding and Info status. A normal
 restart restores automatic browser registration; inspection arguments are removed.
-See the [sanitized rollout receipt](../evidence/three-feature-rollout-2026-10-20.json).
+See the [sanitized rollout receipt](../reports/evidence/three-feature-rollout-2026-10-20.json).
 
 Remote CI run39392771879 is **not green**: Docs, WebChat, Gateway race and ASR
 pass, while the same previously recorded temporary-directory cleanup race,

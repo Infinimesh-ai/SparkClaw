@@ -6,7 +6,7 @@
 
 当前源码发布：全新存储、登记、API 路径与重启行为见[配套工作台发布指南](workbench-release.md)；具体验证边界见[实施记录](workbench-convergence-implementation.md)。
 
-后续 Mac 本机 ARM64 构建、启动、验收工具修复及 M01–M12 实际状态见[Mac 验收记录](../macos-r3-acceptance.md)。本指南原来的“当前 Linux 环境”描述属于源码交付阶段，不限制用户明确授权的后续 Mac 本机会话。
+后续 Mac 本机 ARM64 构建、启动、验收工具修复及 M01–M12 实际状态见[Mac 验收记录](../reports/macos-r3-acceptance.md)。本指南原来的“当前 Linux 环境”描述属于源码交付阶段，不限制用户明确授权的后续 Mac 本机会话。
 
 配套文档：[客户端与后端架构 R3](client-backend-architecture-design.md) 和 [macOS 桌面端设计 R3](macos-lan-desktop-design.md)。
 
@@ -14,7 +14,7 @@
 
 ## 1. 构建与验收分工
 
-在 Linux 验证后端及共享行为，在 Mac 本机编译对应架构的桌面包并验证原生宿主。源码交付、构建、部署与实机验收分别记录准确 SHA 和结果。已有 ARM64 构建与 GUI 证据见[双机记录](../macos-r3-dual-host-acceptance.md)，完整 M01–M12 尚未完成；新版本需要自己的验证记录。无需为正常源码构建配置远程 Mac 登录。
+在 Linux 验证后端及共享行为，在 Mac 本机编译对应架构的桌面包并验证原生宿主。源码交付、构建、部署与实机验收分别记录准确 SHA 和结果。已有 ARM64 构建与 GUI 证据见[双机记录](../reports/macos-r3-dual-host-acceptance.md)，完整 M01–M12 尚未完成；新版本需要自己的验证记录。无需为正常源码构建配置远程 Mac 登录。
 
 ## 2. 源码交付记录
 
@@ -22,7 +22,7 @@
 
 交付包含锁文件、必要构建配置、源码及版本化受管资产。Mac 可以同步完整仓库（包含后端源码），但只构建客户端，不部署 Linux Gateway、模型或 App-CLI Registry／Executor。客户端安装包包含 UI、ClientStore、Browser Host Agent、Electron／Bridge 和已验证页面资产，不包含服务端数据库转储、凭据、私有测试数据或不兼容平台的二进制。
 
-Mac ARM64／x64 本机打包脚本已经实现。本批支持本机对话／文件、设备管理、安全登录、明确任务执行／输出交付、邮箱缓存／同步、单次在线定时任务及浏览器 Host 控制，见[阶段记录](../client-r3-implementation.md)。已有 Mac ARM64 构建及部分实机证据；签名、公证和完整实机验收未完成。当前包为未签名开发构建（`mac.identity=null`），生成安装包前执行公开客户端白名单审计，不能视为正式签名发行版。
+Mac ARM64／x64 本机打包脚本已经实现。本批支持本机对话／文件、设备管理、安全登录、明确任务执行／输出交付、邮箱缓存／同步、单次在线定时任务及浏览器 Host 控制，见[阶段记录](../reports/client-r3-implementation.md)。已有 Mac ARM64 构建及部分实机证据；签名、公证和完整实机验收未完成。当前包为未签名开发构建（`mac.identity=null`），生成安装包前执行公开客户端白名单审计，不能视为正式签名发行版。
 
 ## 3. Mac 同步代码与构建
 

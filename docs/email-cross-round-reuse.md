@@ -4,7 +4,7 @@ Language: English | [简体中文](../zh-cn/docs/email-cross-round-reuse.md)
 
 ## Scope
 
-This extends the [first performance optimization](email-sync-performance-20260916.md): that version reused a task page within a batch, but recreated the page and CLI connection for the next poll. The new path keeps a bounded, Controller-owned read page and connection between successful time-range collection rounds. Sending, manual login and generic browser sessions do not use this pool.
+This extends the [first performance optimization](reports/email-sync-performance-20260916.md): that version reused a task page within a batch, but recreated the page and CLI connection for the next poll. The new path keeps a bounded, Controller-owned read page and connection between successful time-range collection rounds. Sending, manual login and generic browser sessions do not use this pool.
 
 Each provider has at most one retained lease (QQ, Gmail and consumer Outlook: at most three). Reuse requires the same owner scope, mailbox account, browser credential generation/token and registered script source checksum. The idle expiry is 30 minutes; the fixed two-hour age limit was removed on 2026-09-23. Idle expiry or an identity change closes the old owned page and connection before creating another. Restarting the Controller clears this in-memory pool. Pausing receiving stops scheduled mail requests but does not immediately close an idle page; the idle timer still applies. A mailbox website may generate its own background traffic.
 

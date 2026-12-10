@@ -14,7 +14,7 @@
 
 设计基于 SparkClaw `32143be1fa81519413c1b6271ac21a0e781c1787`，以及 [EzMcDonalds 固定提交](https://github.com/Chiiz0/EzMcDonalds/tree/2497334e4ff1b2331773a36890db74136b288537)，上游版本 `0.1.0a50`、MIT 许可。后续通过固定版本的适配层使用其协议、商品解析和交易保护；保留许可声明，不跟随浮动分支自动升级。
 
-2026-11-12 16:19（Asia/Shanghai）完成了真实 Mac → work2 → Mac 验证：[脱敏结果](../../docs/evidence/ezmcd-credential-portability-2026-11-12.json)。
+2026-11-12 16:19（Asia/Shanghai）完成了真实 Mac → work2 → Mac 验证：[脱敏结果](../../docs/reports/evidence/ezmcd-credential-portability-2026-11-12.json)。
 
 | 项目 | 已取得的证据 | 对接入的含义 |
 |---|---|---|
@@ -256,7 +256,7 @@ sequenceDiagram
 | 购买授权、报价导入、预算、attempt、订单与付款声明 | 唯一支付 Mac 的本机交易账本；按会员身份共享预算，不能因新别名或重启重置 |
 | 去重与并发控制 | work2 和 Mac 各自持久保存必要的作用域 ID、摘要、epoch、枚举状态和时限，包括撤销高水位、购买准备墓碑与授权消费状态；不含菜品正文、凭据或完整订单 |
 
-沿用[工作台实施记录](archive/workbench-convergence-implementation.md)和[原 R3 资源边界](../../docs/client-r3-implementation.md#frozen-storage-identity-and-capacity)中仍适用的限额与 24 小时交付规则。当前 desktop 基线包含 32 MiB／任务、256 MiB／Owner 临时内容及 8 MiB 结果上限；新增会话与报价结构还需收窄自己的编码大小上限，不能借接入扩大公共容量政策。执行临时磁盘继续使用既有隔离 tmpfs，待交付内容使用加密 spool。
+沿用[工作台实施记录](archive/workbench-convergence-implementation.md)和[原 R3 资源边界](../../docs/reports/client-r3-implementation.md#frozen-storage-identity-and-capacity)中仍适用的限额与 24 小时交付规则。当前 desktop 基线包含 32 MiB／任务、256 MiB／Owner 临时内容及 8 MiB 结果上限；新增会话与报价结构还需收窄自己的编码大小上限，不能借接入扩大公共容量政策。执行临时磁盘继续使用既有隔离 tmpfs，待交付内容使用加密 spool。
 
 上游默认 SQLite 同时持久化账户、购物车准备、报价和支付记录，不能整库放在 work2 长期运行。后端使用临时 Store 适配器，加独立持久最小去重控制；完整回执交给 Mac。网络写入前必须先提交去重声明。进程崩溃后，即使临时 Store 丢失，也只能恢复为待核对，不能再次发送。无足够证据时保持未知；允许按上游规则明确退役过期的本地选餐意图，但保留原键，且不得退役支付声明来解锁重试。
 

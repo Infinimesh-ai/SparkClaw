@@ -140,5 +140,5 @@ build, 5,680 Linux Go tests including subtests (203 skips), Go build/vet, and
 137 Markdown sources plus their mirrors/links. Native real-model failures that
 misdated tomorrow or broadened it to all dates are retained; the calendar parser
 and clock-bound arithmetic address those failures. The source, hashes, exact
-scope and retained diagnostics are in the [validation receipt](evidence/desktop-schedule-presentation-2026-10-30.json).
+scope and retained diagnostics are in the [validation receipt](reports/evidence/desktop-schedule-presentation-2026-10-30.json).
 No installed app, production Gateway, shared contract or deployment was changed.

@@ -7,12 +7,12 @@
 > 历史设计：当前工作台行为与全新初始化路径以[架构](../architecture.md)、[实施记录](workbench-convergence-implementation.md)和[发布指南](workbench-release.md)为准。下文保留原有日期下的设计理由与验收证据。
 
 > 当前适用范围（2026-10-06）：R3 源码已进入 main，后续合并和限定范围的生产部署记录在
-> [Mac/Linux 后续验收](../macos-r3-dual-host-acceptance.md)。[工作台与执行服务统一重构方案](workbench-runtime-convergence-design.md)
+> [Mac/Linux 后续验收](../reports/macos-r3-dual-host-acceptance.md)。[工作台与执行服务统一重构方案](workbench-runtime-convergence-design.md)
 > 明确当前产品方向：WebChat 同样拥有本地持久化，只是与执行服务同机；两种工作台共用业务模型。
 > 用户同时确认研发阶段直接切换，无须旧设备兼容或现有数据迁移。下文带日期的阶段门属于原交付
 > 范围，当前初始化与发布规则以新方案为准。WebChat 属于正常工作台，资源和外部契约边界仍适用。
 
-日期：2026-10-03。P0–P5 Linux／共享源码与适用隔离检查完成，具体交付范围及剩余阶段门见[实施与验收记录](../client-r3-implementation.md)。状态：用户已确认产品边界、不迁移旧测试数据、离线任务策略，以及第 2 节后端临时处理／控制记录边界和未交付结果最长 24 小时的保留规则；Mac 验收与生产架构切换待完成。本文是 SparkClaw 自有客户端的目标架构；[架构](../architecture.md)、[Store](../store.md) 和 [WebChat](../webchat.md) 中标明的内容仍描述现行实现。本文不表示已经部署、清除数据或修改已接受的跨项目契约。
+日期：2026-10-03。P0–P5 Linux／共享源码与适用隔离检查完成，具体交付范围及剩余阶段门见[实施与验收记录](../reports/client-r3-implementation.md)。状态：用户已确认产品边界、不迁移旧测试数据、离线任务策略，以及第 2 节后端临时处理／控制记录边界和未交付结果最长 24 小时的保留规则；Mac 验收与生产架构切换待完成。本文是 SparkClaw 自有客户端的目标架构；[架构](../architecture.md)、[Store](../store.md) 和 [WebChat](../webchat.md) 中标明的内容仍描述现行实现。本文不表示已经部署、清除数据或修改已接受的跨项目契约。
 
 ## 1. 已确认的边界
 
@@ -54,7 +54,7 @@
 
 未交付结果的绝对到期时间为生成时间加 24 小时，重连、重试和服务重启不延长；客户端确认后提前清理，到期后停止交付并清理。启动恢复须先检查期限，不能重新提供已过期内容。输入／中间数据按任务需要及执行期限清理，服务配置与最小防重记录不套用结果的 24 小时清理规则。
 
-每任务／Owner 容量、租约时长和控制记录保留期已冻结并验证，见[实施记录](../client-r3-implementation.md#冻结的存储身份与容量)；必要参数未配置或容量耗尽时拒绝接纳。后端不提供无限期结果收件箱；没有其他持久副本时，也不能承诺无限离线恢复。
+每任务／Owner 容量、租约时长和控制记录保留期已冻结并验证，见[实施记录](../reports/client-r3-implementation.md#冻结的存储身份与容量)；必要参数未配置或容量耗尽时拒绝接纳。后端不提供无限期结果收件箱；没有其他持久副本时，也不能承诺无限离线恢复。
 
 ## 3. 拓扑与连接
 
@@ -97,11 +97,11 @@ flowchart LR
 
 后续启动可以使用有效本机凭据恢复连接，但每次访问仍由服务端鉴权。凭据失效／吊销、主动退出或切换到不同后端身份时重新登录；临时断网显示服务不可用，不能当作已获得新授权，也不必把有效凭据当作错误而清空。退出登录清除对应登录凭据并停止受保护通道，不删除客户端本地对话／文件。
 
-解锁只赋予当前客户端访问范围内的服务权限，不是全局打开后端、关闭鉴权或自动同意工具写操作。浏览器执行仍需独立宿主授权和任务权限；邮箱长期留在后端、非邮箱各端本地保存的规则不变。现有 WebChat 输入 Token 和桌面预配置凭据仅是可复用基线，R3 首次登录门和主进程安全保存已有 Linux／共享实现；服务端安装身份注册已实现，Mac Keychain 实机验收仍待完成，见[阶段记录](../client-r3-implementation.md)。
+解锁只赋予当前客户端访问范围内的服务权限，不是全局打开后端、关闭鉴权或自动同意工具写操作。浏览器执行仍需独立宿主授权和任务权限；邮箱长期留在后端、非邮箱各端本地保存的规则不变。现有 WebChat 输入 Token 和桌面预配置凭据仅是可复用基线，R3 首次登录门和主进程安全保存已有 Linux／共享实现；服务端安装身份注册已实现，Mac Keychain 实机验收仍待完成，见[阶段记录](../reports/client-r3-implementation.md)。
 
 ### 3.2 凭据领取与设备管理
 
-本节定义所需行为。后端主机领取／恢复 CLI、设置入口及桌面主进程登录解锁已实现；适用检查与剩余阶段门见[实施记录](../client-r3-implementation.md)。当前代码已有逐客户端凭据体系：`GET /api/clients` 查看设备、`POST /api/clients` 签发独立凭据、`POST /api/clients/{id}/revoke` 撤销设备、`GET /api/workbench/identity` 验证登录身份。签发必须带已认证的管理身份及 `Idempotency-Key`；未登录用户不能直接领取。`PairedClientsSettings` 已接入设置侧栏、Inspector 和 SettingsPanel，并有真实路由链测试。
+本节定义所需行为。后端主机领取／恢复 CLI、设置入口及桌面主进程登录解锁已实现；适用检查与剩余阶段门见[实施记录](../reports/client-r3-implementation.md)。当前代码已有逐客户端凭据体系：`GET /api/clients` 查看设备、`POST /api/clients` 签发独立凭据、`POST /api/clients/{id}/revoke` 撤销设备、`GET /api/workbench/identity` 验证登录身份。签发必须带已认证的管理身份及 `Idempotency-Key`；未登录用户不能直接领取。`PairedClientsSettings` 已接入设置侧栏、Inspector 和 SettingsPanel，并有真实路由链测试。
 
 凭据是设备长期使用的服务访问 Token，不是每次连接重新生成的验证码。每个安装实例单独签发；首次输入后，后续启动、短暂断网和 WSS 重连复用有效凭据。连接代次可以改变，client_id 和有效凭据不随之改变。此阶段复用已签发 Token，不引入额外换发端点。明文只在领取时展示；后端持久保存校验哈希及设备管理元数据，不提供明文回查。现有签发接口为同键重试在内存中暂存明文最多 10 分钟；这不是可恢复的长期凭据库。
 
@@ -224,4 +224,4 @@ P0 冻结数据分类、协议／保留预算、全新存储初始化方案及�
 | A20 | 同一设备重连／重启复用有效凭据，不同设备身份不同；撤销拒绝 API 并关闭受保护通道，不影响其他设备、后台邮箱或后端重启，也不删除客户端本地历史 |
 | A21 | 签发超时／丢响应以同 key 恢复且不重复创建设备；暂存过期或后端重启后明确引导撤销重发；重复初始化不重显，全部用户设备失联时仅经受控本机恢复，不复活旧凭据 |
 
-Linux／共享 PASS、适用 PARTIAL 证据及 NOT_RUN Mac／生产阶段门见[实施记录](../client-r3-implementation.md)。以往共享数据库与 Electron 验收只证明旧实现。平台细节见 [Mac 设计](macos-lan-desktop-design.md) 和 [Mac 连接指南](macos-connection-guide.md)。
+Linux／共享 PASS、适用 PARTIAL 证据及 NOT_RUN Mac／生产阶段门见[实施记录](../reports/client-r3-implementation.md)。以往共享数据库与 Electron 验收只证明旧实现。平台细节见 [Mac 设计](macos-lan-desktop-design.md) 和 [Mac 连接指南](macos-connection-guide.md)。

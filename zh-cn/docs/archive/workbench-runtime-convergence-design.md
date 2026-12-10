@@ -60,7 +60,7 @@ SparkClaw 保留 WebChat 和桌面工作台，两者都拥有本地持久化，�
 
 现有桌面执行有真实约束：有界提交上下文、临时仓储、内存文件系统工作区、受限工具、结果保存后 ACK，以及在线单次定时任务。WebChat 使用主机仓储和既有消息／调度服务。这些都是明确的收敛工作项，改名本身不能消除差异。
 
-历史源码交付、主分支合并、部署与实机验收是不同事实。[实施记录](../client-r3-implementation.md)与 [Mac/Linux 验收记录](../macos-r3-dual-host-acceptance.md)中的日期、证据及未完成项目继续保留。
+历史源码交付、主分支合并、部署与实机验收是不同事实。[实施记录](../reports/client-r3-implementation.md)与 [Mac/Linux 验收记录](../reports/macos-r3-dual-host-acceptance.md)中的日期、证据及未完成项目继续保留。
 
 ## 3. 目标职责
 

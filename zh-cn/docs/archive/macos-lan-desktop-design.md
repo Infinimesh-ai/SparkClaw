@@ -4,9 +4,9 @@
 
 > 历史设计：当前工作台行为与全新初始化路径以[架构](../architecture.md)、[实施记录](workbench-convergence-implementation.md)和[发布指南](workbench-release.md)为准。下文保留原有日期下的设计理由与验收证据。
 
-后续 Mac 本机已取得部分原生构建和隔离验收证据，详见[Mac 实际记录](../macos-r3-acceptance.md)。本文的完整 M01–M12 目标继续适用，未执行项目仍待验。
+后续 Mac 本机已取得部分原生构建和隔离验收证据，详见[Mac 实际记录](../reports/macos-r3-acceptance.md)。本文的完整 M01–M12 目标继续适用，未执行项目仍待验。
 
-日期：2026-10-03。版本：R3。状态：产品边界已确认，Linux／共享本地数据拆分、LAN 控制已实现，Mac 实机验收待完成。跨平台目标以[客户端与后端架构 R3](client-backend-architecture-design.md) 为准。本文同时取代原 R2.1 和中间修订 R2.2，P0–P5 Linux／共享源码、适用检查及剩余 Mac 阶段门见[实施记录](../client-r3-implementation.md)，不表示生产部署或 Mac 实机验收通过。
+日期：2026-10-03。版本：R3。状态：产品边界已确认，Linux／共享本地数据拆分、LAN 控制已实现，Mac 实机验收待完成。跨平台目标以[客户端与后端架构 R3](client-backend-architecture-design.md) 为准。本文同时取代原 R2.1 和中间修订 R2.2，P0–P5 Linux／共享源码、适用检查及剩余 Mac 阶段门见[实施记录](../reports/client-r3-implementation.md)，不表示生产部署或 Mac 实机验收通过。
 
 **Mac 呈现业务结果，持久保存自己的非邮箱用户数据，并且只在内嵌浏览器中执行获授权的浏览器命令。Linux 后端负责业务处理及邮箱权威存储。** Linux 客户端也遵循相同规则，包括与后端同机部署时。
 
@@ -47,17 +47,17 @@
 
 首次登录必须由用户输入 SparkClaw 服务凭据，后端验证并绑定本安装身份后才解锁服务；不能随源码或安装包预置已解锁状态。同机 Linux 遵循同一规则。Mac 主进程通过受控认证流程把登录凭据保存到 Keychain，后续有效凭据可恢复连接；失效、吊销、退出或切换后端需重新登录。首次成功前不发任务、不同步邮箱、不接收可执行浏览器命令；解锁不替代宿主授权。详见统一架构的[首次登录规则](client-backend-architecture-design.md#31-首次登录与服务解锁)。
 
-凭据领取与管理按统一架构的[3.2 节](client-backend-architecture-design.md#32-凭据领取与设备管理)实施：首次凭据由后端主机受控初始化入口为目标设备独立签发；已有登录设备可在“设置 → 设备与凭据”新增设备。名称、client_id、创建／最后活跃时间和撤销状态可查，旧 Token 明文不可查。新 Token 仅领取时显示并支持复制／收起，遗失需撤销后重发；同一 Mac 的有效凭据跨连接复用，不能每次重连生成新身份，也不能复制 Linux 预置 Desktop Token。首次领取／恢复工具、设置路由、v2 LAN 加载器和安全桌面登录已有 Linux／共享实现；Mac Keychain 与实机验收仍待完成，见[实施记录](../client-r3-implementation.md)。
+凭据领取与管理按统一架构的[3.2 节](client-backend-architecture-design.md#32-凭据领取与设备管理)实施：首次凭据由后端主机受控初始化入口为目标设备独立签发；已有登录设备可在“设置 → 设备与凭据”新增设备。名称、client_id、创建／最后活跃时间和撤销状态可查，旧 Token 明文不可查。新 Token 仅领取时显示并支持复制／收起，遗失需撤销后重发；同一 Mac 的有效凭据跨连接复用，不能每次重连生成新身份，也不能复制 Linux 预置 Desktop Token。首次领取／恢复工具、设置路由、v2 LAN 加载器和安全桌面登录已有 Linux／共享实现；Mac Keychain 与实机验收仍待完成，见[实施记录](../reports/client-r3-implementation.md)。
 
 实现时把 Keychain 项限定到经验证的部署／Owner／客户端身份。撤销当前设备后停止受保护通道、清除对应 Keychain 凭据并回到登录；保留本地历史与文件，后端邮箱和其他设备继续工作。全部用户设备无法登录时走后端部署用户的受控恢复流程，不能在 Mac 匿名请求新凭据。后端重启、签发丢响应和一次性明文过期按统一架构处理，不能从客户端静默重复签发。
 
-严格 v1 回环解析器继续用于 Linux／qualification。已另行实现无密钥的 v2 HTTPS 描述，核验部署、Owner、公开 CA／主机名及证书指纹，凭据身份保留在主进程安全 vault。宿主权限和服务端安装身份绑定已实现，见[阶段记录](../client-r3-implementation.md)。
+严格 v1 回环解析器继续用于 Linux／qualification。已另行实现无密钥的 v2 HTTPS 描述，核验部署、Owner、公开 CA／主机名及证书指纹，凭据身份保留在主进程安全 vault。宿主权限和服务端安装身份绑定已实现，见[阶段记录](../reports/client-r3-implementation.md)。
 
 工作台凭据允许范围内的业务请求，独立的协议宿主授权允许浏览器命令。2026-10-20起，桌面主进程在连接验证通过后自动获取并刷新该授权，HTTPS局域网和ISCP均适用；用户无需配置或点击本机浏览器授权。任务审批和未知写入核对仍独立保留。Mac main 主动建立 WSS 控制通道，注册宿主身份、运行代次与能力，不开放 Mac 入站监听或裸远程 CDP。宿主绑定经认证的 Owner／客户端安装实例；重连产生新连接代次并撤销旧租约。
 
 Host 只接收实际 TLS 到达 Gateway 的连接。可设置 `gateway.tls_cert_file`／`gateway.tls_key_file` 启用原生 TLS，或使用 HTTPS upstream 代理；仅终止 TLS 后转发 HTTP 及可伪造转发头均不能代替。证书／私钥由部署用户配置，源码交付不修改现有服务，详见 [Mac 连接指南](macos-connection-guide.md)。
 
-R3 API、封闭 context／Host 信封和限制已实现，见[实施记录](../client-r3-implementation.md#协议与客户端组合)。旧本地 relay 仅用于验收回归；生产内嵌控制使用明确授权的固定证书出站 WSS。
+R3 API、封闭 context／Host 信封和限制已实现，见[实施记录](../reports/client-r3-implementation.md#协议与客户端组合)。旧本地 relay 仅用于验收回归；生产内嵌控制使用明确授权的固定证书出站 WSS。
 
 ## 4. Mac 上的统一浏览器适配层
 

@@ -28,7 +28,7 @@ The generic fixture set has four positive and seventeen negative cases; executio
 
 Native qualification uses a fresh PostgreSQL 18 container, the production continuous Relay and encrypted Endpoint, the actual helper private pipe, production Electron entrypoint/ClientStore, and the original renderer. It blocks desktop/Gateway business HTTP. Evidence contains correlation IDs, lengths, digests, timings and build fingerprints, not answer text or credentials. Animation-frame observation is a compositor-paint proxy. Cross-process clock uncertainty is measured; end-to-end percentile claims use its conservative upper bound.
 
-The [sanitized evidence receipt](../evidence/iscp-stream-2026-10-18.json) records source revisions, executable/module hashes, original receipt hashes, test-log hashes and all 23 durable deliveries. The production implementation ends at `a43100bd`, the additional blocked-pipe regression at `c3a524d2`, and the opt-in fixtures at `6962371b`.
+The [sanitized evidence receipt](../reports/evidence/iscp-stream-2026-10-18.json) records source revisions, executable/module hashes, original receipt hashes, test-log hashes and all 23 durable deliveries. The production implementation ends at `a43100bd`, the additional blocked-pipe regression at `c3a524d2`, and the opt-in fixtures at `6962371b`.
 
 | Native case | Observed result | Scope |
 | --- | --- | --- |

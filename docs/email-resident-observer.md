@@ -55,7 +55,7 @@ Two complete three-provider idle/Reader control windows produced zero hints for 
 
 Gmail outgoing sends and opening only the new Gmail test message did not increase its hint count. QQ → Outlook `SCW-mail-caf877ff1057662d` supplied the original verified `RowAdded`/`RowModified` conversation evidence. Gmail → Outlook `SCW-mail-82a4fa1a8b1dff80` instead landed in Junk and exposed the received `Item` variant. That message was visible by its unique marker, but its Reader inbox original was not verified in the allotted query window; it is not counted as a successful Reader receipt. This is an explicit folder-coverage boundary, not an inferred delivery failure.
 
-A forced owned-page close exposed a recovery bug: a stale-page cleanup error could stop reconstruction even after the daemon had been safely reaped. Recovery now distinguishes a retired page from a failed process-ownership fence. The final qualification result and compact measurements are recorded in [the evidence file](email-resident-observer-validation.json).
+A forced owned-page close exposed a recovery bug: a stale-page cleanup error could stop reconstruction even after the daemon had been safely reaped. Recovery now distinguishes a retired page from a failed process-ownership fence. The final qualification result and compact measurements are recorded in [the evidence file](reports/evidence/email-resident-observer-validation.json).
 
 ## Reproduce
 

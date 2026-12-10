@@ -7,13 +7,14 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // CardSummary is the grounded answer once a weather card is rendered.
 func CardSummary(calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "media.render_weather_card" || !workflowprofile.ToolCallCompleted(call) {
+		if call.Tool != toolspec.MediaRenderWeatherCard || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
 		result, ok := workflowprofile.AnyMap(call.Result)
@@ -37,7 +38,7 @@ func CardSummary(calls []app.ToolCall) (string, bool) {
 func FailureSummary(calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "media.render_weather_card" {
+		if call.Tool != toolspec.MediaRenderWeatherCard {
 			continue
 		}
 		if workflowprofile.ToolCallCompleted(call) {

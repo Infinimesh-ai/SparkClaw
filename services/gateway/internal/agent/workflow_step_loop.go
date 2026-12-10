@@ -14,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const (
@@ -1264,7 +1265,7 @@ func repeatedToolFailureMessage(goal string, calls []app.ToolCall) string {
 		return ownerIncomplete(chinese, stepFailed)
 	}
 	last := calls[len(calls)-1]
-	if last.Tool == "images.inspect" {
+	if last.Tool == toolspec.ImagesInspect {
 		return ownerIncomplete(chinese, ownerSentence{
 			"图片理解模型连续请求失败，请稍后重试，或换一张更清晰的图片。",
 			"Image understanding failed repeatedly. Please try again later or use a clearer picture.",

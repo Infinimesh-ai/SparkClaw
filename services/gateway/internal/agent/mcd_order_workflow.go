@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type mcdOrderProfile struct{}
@@ -28,7 +29,7 @@ func (mcdOrderProfile) RoutingSemantics() workflowRoutingSemantics {
 }
 func (p mcdOrderProfile) Resolve(_ app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	names := []string{"guard", "intent", "context", "menu", "offer", "cart", "quote", "pay", "settle"}
-	scopes := [][]string{{"mcd.purchase.status"}, {}, {app.ToolCapabilityMCDSelection}, {app.ToolCapabilityMCDSelection}, {app.ToolCapabilityMCDSelection}, {app.ToolCapabilityMCDSelection, "mcd.cart.read", "mcd.cart.write"}, {"mcd.cart.read", "mcd.cart.write", "mcd.cart.quote"}, {"mcd.purchase.commit"}, {"mcd.purchase.status", "mcd.cart.quote"}}
+	scopes := [][]string{{toolspec.MCDPurchaseStatus}, {}, {app.ToolCapabilityMCDSelection}, {app.ToolCapabilityMCDSelection}, {app.ToolCapabilityMCDSelection}, {app.ToolCapabilityMCDSelection, toolspec.MCDCartRead, toolspec.MCDCartWrite}, {toolspec.MCDCartRead, toolspec.MCDCartWrite, "mcd.cart.quote"}, {toolspec.MCDPurchaseCommit}, {toolspec.MCDPurchaseStatus, "mcd.cart.quote"}}
 	nodes := make([]app.WorkflowNode, 0, len(names))
 	for i, name := range names {
 		// The input capability remains registered when ordering is unavailable so

@@ -216,7 +216,7 @@ func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, r
 	out := make([]app.ToolDefinition, len(definitions))
 	copy(out, definitions)
 	for index := range out {
-		if out[index].Name != "browser.assess_goal" {
+		if out[index].Name != toolspec.BrowserAssessGoal {
 			continue
 		}
 		schema := cloneAnyMap(out[index].InputSchema)

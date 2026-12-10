@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type documentReadCoverage struct {
@@ -22,7 +23,7 @@ type documentReadCoverage struct {
 func projectPDFReadCoverage(call app.ToolCall, output map[string]any) documentReadCoverage {
 	document, _ := anyMap(output["document"])
 	format := strings.ToLower(strings.TrimSpace(firstNonEmptyString(document["format"], output["kind"])))
-	if call.Tool != "pdf.extract_text" && format != app.DocumentFormatPDF {
+	if call.Tool != toolspec.PDFExtractText && format != app.DocumentFormatPDF {
 		return documentReadCoverage{}
 	}
 	stats, _ := anyMap(document["stats"])

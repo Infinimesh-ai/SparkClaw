@@ -11,6 +11,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
@@ -30,7 +31,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 	if run.Workflow.Nodes[stage.WorkflowNodeID].Stage == "apply_batch" {
 		found := false
 		for _, call := range calls {
-			if call.RunID != run.ID || call.WorkflowNodeID != stage.WorkflowNodeID || call.Tool != "notify.ask_approval" || !toolCallCompleted(call) {
+			if call.RunID != run.ID || call.WorkflowNodeID != stage.WorkflowNodeID || call.Tool != toolspec.NotifyAskApproval || !toolCallCompleted(call) {
 				continue
 			}
 			approval, ok, e := r.store.GetApproval(ctx, call.ApprovalID)
@@ -69,7 +70,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 		items := []medicine.Item{}
 		found := false
 		for _, call := range calls {
-			if call.RunID == run.ID && call.Tool == "medicine.box.read" && call.WorkflowNodeID == "read_box" && toolCallCompleted(call) {
+			if call.RunID == run.ID && call.Tool == toolspec.MedicineBoxRead && call.WorkflowNodeID == "read_box" && toolCallCompleted(call) {
 				var out struct {
 					Items []medicine.Item `json:"items"`
 				}
@@ -123,7 +124,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 	}
 	writeTools := []app.ToolDefinition{}
 	for _, tool := range tools {
-		if tool.Name == "medicine.box.write" {
+		if tool.Name == toolspec.MedicineBoxWrite {
 			writeTools = append(writeTools, tool)
 		}
 	}
@@ -147,7 +148,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 			result.FinalAnswer = medicineReceiptText(receipt)
 			if batch.Operation == medicine.OperationCreate {
 				for _, previous := range calls {
-					if previous.RunID == run.ID && previous.Tool == "medicine.box.read" && toolCallCompleted(previous) {
+					if previous.RunID == run.ID && previous.Tool == toolspec.MedicineBoxRead && toolCallCompleted(previous) {
 						var snapshot struct {
 							Items []medicine.Item `json:"items"`
 						}
@@ -180,7 +181,7 @@ func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, 
 	result := workflowExecutionResult{Observations: append([]workflowObservation{}, obs...)}
 	var def *app.ToolDefinition
 	for i := range tools {
-		if tools[i].Name == "notify.ask_approval" {
+		if tools[i].Name == toolspec.NotifyAskApproval {
 			def = &tools[i]
 			break
 		}
@@ -359,7 +360,7 @@ func (r Runtime) medicineBatchApprovalSummary(ctx context.Context, runID string,
 	if run, ok, err := r.store.GetRun(ctx, runID); err == nil && ok {
 		if calls, err := r.store.ListToolCalls(ctx, run.SessionID); err == nil {
 			for _, call := range calls {
-				if call.RunID != runID || call.Tool != "medicine.box.read" || !toolCallCompleted(call) {
+				if call.RunID != runID || call.Tool != toolspec.MedicineBoxRead || !toolCallCompleted(call) {
 					continue
 				}
 				var snapshot struct {
@@ -396,7 +397,7 @@ func (r Runtime) medicineBatchApprovalSummary(ctx context.Context, runID string,
 func approvedMedicineReceipt(calls []app.ToolCall) (string, bool) {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
-		if call.Tool != "medicine.box.write" || call.Status != app.ToolCallStatusCompletedAfterApproval {
+		if call.Tool != toolspec.MedicineBoxWrite || call.Status != app.ToolCallStatusCompletedAfterApproval {
 			continue
 		}
 		var receipt medicine.Receipt

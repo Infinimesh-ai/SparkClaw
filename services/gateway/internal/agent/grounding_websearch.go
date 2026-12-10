@@ -11,6 +11,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -36,7 +37,7 @@ func webSearchAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) 
 	}
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "web.search" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.WebSearch || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)
@@ -86,7 +87,7 @@ const (
 func renderInfoSearchQueries(calls []app.ToolCall) (string, bool) {
 	sections := []string{}
 	for _, call := range calls {
-		if call.Tool != "web.search" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.WebSearch || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)
@@ -110,7 +111,7 @@ func renderInfoSearchQueries(calls []app.ToolCall) (string, bool) {
 func latestCompletedWebSearchIsInfo(calls []app.ToolCall) bool {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
-		if call.Tool != "web.search" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.WebSearch || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)

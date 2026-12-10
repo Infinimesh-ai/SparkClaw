@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type agentDocumentRouteGrounding struct {
@@ -149,7 +150,7 @@ func (r agentDocumentFormatPolicyRegistry) policyForResult(call app.ToolCall, ou
 	if policy, ok := r.format(format); ok {
 		return policy, true
 	}
-	if call.Tool == "pdf.extract_text" {
+	if call.Tool == toolspec.PDFExtractText {
 		return r.format(app.DocumentFormatPDF)
 	}
 	return agentDocumentFormatPolicy{}, false
@@ -379,7 +380,7 @@ func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
 		},
 		ScopeDirectory: scopePPTXDirectoryEntries,
 		SliceWorkflowEvidence: func(run app.AgentRun, tool string, output any, mode workflowEvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
-			if mode != workflowEvidenceStructured || tool != "files.read" || run.Workflow == nil {
+			if mode != workflowEvidenceStructured || tool != toolspec.FilesRead || run.Workflow == nil {
 				return slicePersistedToolEvidenceForRequest(tool, output, mode, maxBytes, ownerRequest), nil
 			}
 			outputMap, ok := outputAsMap(output)
@@ -419,7 +420,7 @@ func materializePPTXMutationSchemas(definitions []app.ToolDefinition, _ app.Dire
 				delete(properties, name)
 			}
 			switch projected[index].Name {
-			case "pptx.update_slide", "pptx.duplicate_slide", "pptx.delete_slide":
+			case toolspec.PPTXUpdateSlide, toolspec.PPTXDuplicateSlide, toolspec.PPTXDeleteSlide:
 				delete(properties, "slide_index")
 			}
 			for _, name := range []string{"updates", "template_updates"} {

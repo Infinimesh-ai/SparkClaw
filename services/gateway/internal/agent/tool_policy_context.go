@@ -265,11 +265,11 @@ func (r Runtime) validateContextBoundToolApproval(ctx context.Context, call app.
 // semantically and keep their direct cancel.
 func ownerRecordChangeClass(run app.AgentRun, tool string, args map[string]any) app.PolicyChangeClass {
 	switch tool {
-	case "medicine.box.write":
+	case toolspec.MedicineBoxWrite:
 		if batch, ok := anyMap(args["batch"]); ok && stringValue(batch["operation"]) == medicine.OperationDelete {
 			return app.PolicyChangeOwnerRecordDelete
 		}
-	case "reminders.cancel":
+	case toolspec.RemindersCancel:
 		if run.MessageContext != nil && run.MessageContext.IntentDecision != nil {
 			return app.PolicyChangeOwnerRecordDelete
 		}

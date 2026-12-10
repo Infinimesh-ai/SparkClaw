@@ -1587,7 +1587,7 @@ func browserModeForToolPlan(stageContext workflowStageContext, tool string) stri
 	if mode == "autonomous" || mode == "collaborative" {
 		return mode
 	}
-	if tool == "browser.read" {
+	if tool == toolspec.BrowserRead {
 		return "autonomous"
 	}
 	return "collaborative"
@@ -1695,7 +1695,7 @@ func observationSummary(name string, output any) string {
 			if relPath := strings.TrimSpace(stringValue(v["rel_path"])); relPath != "" && relPath != "<nil>" {
 				visiblePath = relPath
 			}
-			if name == "files.read" {
+			if name == toolspec.FilesRead {
 				return fmt.Sprintf("%s completed. path=%q already_read=true. Reuse this observation in the current run; avoid rereading the same file with the same scope/full content unless using a different range, larger max_bytes, a different section, after context compaction, or to confirm the file changed.", name, visiblePath)
 			}
 			return fmt.Sprintf("%s wrote/read %v.", name, visiblePath)
@@ -1776,11 +1776,11 @@ func approvalSummary(name string, args map[string]any) string {
 		return pptxApprovalSummary(name, args)
 	}
 	switch name {
-	case "shell.exec_sandboxed":
+	case toolspec.ShellExecSandboxed:
 		return "Run sandboxed shell command: " + stringValue(args["command"])
-	case "file.delete":
+	case toolspec.FileDelete:
 		return "Move file to SparkClaw trash: " + stringValue(args["path"])
-	case "memory.write_sensitive":
+	case toolspec.MemoryWriteSensitive:
 		return "Write sensitive memory after owner approval"
 	case toolspec.EmailSend:
 		provider := strings.TrimSpace(stringValue(args["provider"]))
@@ -1791,29 +1791,29 @@ func approvalSummary(name string, args map[string]any) string {
 			"Send one email via %s account %q. Recipient: %q. Subject: %q. Full body: %q",
 			provider, stringValue(args["account_hint"]), stringValue(args["recipient"]), stringValue(args["subject"]), stringValue(args["body"]),
 		)
-	case "docx.replace_paragraph":
+	case toolspec.DOCXReplaceParagraph:
 		return "修改 Word 文档段落：" + stringValue(args["path"])
-	case "docx.insert_paragraph":
+	case toolspec.DOCXInsertParagraph:
 		return "在 Word 文档中插入段落：" + stringValue(args["path"])
-	case "docx.delete_paragraph":
+	case toolspec.DOCXDeleteParagraph:
 		return "删除 Word 文档段落：" + stringValue(args["path"])
-	case "docx.set_text_style":
+	case toolspec.DOCXSetTextStyle:
 		return "调整 Word 文档段落样式：" + stringValue(args["path"])
-	case "office.replace_text":
+	case toolspec.OfficeReplaceText:
 		return "修改 Office 文档文本：" + stringValue(args["path"])
-	case "text.replace_text":
+	case toolspec.TextReplaceText:
 		return "修改文本文件内容：" + stringValue(args["path"])
-	case "pdf.transform":
+	case toolspec.PDFTransform:
 		return "对 PDF 文档执行 " + stringValue(args["operation"]) + " 操作：" + stringValue(args["path"])
-	case "xlsx.update_cell":
+	case toolspec.XLSXUpdateCell:
 		return "修改 Excel 表格单元格：" + stringValue(args["path"])
-	case "xlsx.insert_row":
+	case toolspec.XLSXInsertRow:
 		return "在 Excel 表格中插入行：" + stringValue(args["path"])
-	case "xlsx.delete_row":
+	case toolspec.XLSXDeleteRow:
 		return "删除 Excel 表格行：" + stringValue(args["path"])
-	case "xlsx.update_row":
+	case toolspec.XLSXUpdateRow:
 		return "修改 Excel 表格行：" + stringValue(args["path"])
-	case "xlsx.append_row":
+	case toolspec.XLSXAppendRow:
 		return "在 Excel 表格末尾追加行：" + stringValue(args["path"])
 	default:
 		return "Approve " + name
@@ -1822,11 +1822,11 @@ func approvalSummary(name string, args map[string]any) string {
 
 func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string, args map[string]any) string {
 	switch name {
-	case "medicine.box.write":
+	case toolspec.MedicineBoxWrite:
 		if summary, ok := r.medicineBatchApprovalSummary(ctx, runID, args); ok {
 			return summary
 		}
-	case "reminders.cancel":
+	case toolspec.RemindersCancel:
 		if r.tools != nil {
 			if summary, ok := r.tools.ReminderCancelSummary(ctx, stringValue(args["reminder_id"])); ok {
 				return summary
@@ -1834,7 +1834,7 @@ func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string,
 		}
 		return "取消定时任务：" + stringValue(args["reminder_id"])
 	}
-	if name == "mcd.purchase.commit" {
+	if name == toolspec.MCDPurchaseCommit {
 		run, ok, err := r.store.GetRun(ctx, runID)
 		if err == nil && ok && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowMCDOrder && run.Workflow.MCDOrder != nil {
 			return mcdPaymentSummary(args, run.Workflow.MCDOrder.Quote)

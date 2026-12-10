@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const documentLocateEvidenceNodeID app.WorkflowNodeID = "document_locate_evidence"
@@ -169,7 +170,7 @@ func (r Runtime) currentDOCXReadEvidence(ctx context.Context, run app.AgentRun, 
 	}
 	if !ok || call.RunID != run.ID || call.SessionID != run.SessionID ||
 		call.WorkflowID != app.WorkflowDocumentEdit || call.WorkflowNodeID != documentLocateEvidenceNodeID ||
-		call.ScopeRevision != locateState.ScopeRevision || call.Tool != "files.read" || !toolCallCompleted(call) {
+		call.ScopeRevision != locateState.ScopeRevision || call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
 		return docxReadEvidence{}, false, nil
 	}
 	result, ok := anyMap(call.Result)
@@ -412,7 +413,7 @@ func (r Runtime) revalidateApprovedDOCXMutation(ctx context.Context, call app.To
 	if err := validateDOCXMutationAgainstEvidence(call.Tool, operation, call.Arguments, initial); err != nil {
 		return err
 	}
-	read, err := r.tools.Execute(ctx, "files.read", map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
+	read, err := r.tools.Execute(ctx, toolspec.FilesRead, map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
 	if err != nil {
 		return fmt.Errorf("approved DOCX mutation source could not be reread: %w", err)
 	}

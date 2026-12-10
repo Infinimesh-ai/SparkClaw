@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type provisionedWorkflowEvidence struct {
@@ -209,12 +210,12 @@ func workflowCoverageForProvisionedEvidence(tool string, output any, text string
 		CompleteForConsumer: strings.TrimSpace(text) != "",
 	}
 	if outputMap, ok := outputAsMap(output); ok {
-		if (tool == "files.read" || tool == "pdf.extract_text" || tool == "images.inspect") && !fileReadComplete(outputMap) {
+		if (tool == toolspec.FilesRead || tool == toolspec.PDFExtractText || tool == toolspec.ImagesInspect) && !fileReadComplete(outputMap) {
 			coverage.Source = workflowCoveragePartial
 			coverage.CompleteForConsumer = false
 			coverage.Omissions = append(coverage.Omissions, "source_read_incomplete")
 		}
-		if tool == "browser.snapshot" {
+		if tool == toolspec.BrowserSnapshot {
 			coverage.Source = workflowCoverageComplete
 			coverage.Target = workflowCoverageBounded
 			coverage.Candidate = workflowCoverageBounded
@@ -293,7 +294,7 @@ func workflowLaneForRun(run app.AgentRun) string {
 }
 
 func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode workflowEvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
-	if tool == "browser.snapshot" && mode == workflowEvidenceStructured {
+	if tool == toolspec.BrowserSnapshot && mode == workflowEvidenceStructured {
 		if projection, handled := browserWorkflowEvidenceProjection(run, output, maxBytes); handled {
 			if strings.TrimSpace(projection) == "" {
 				return "", errors.New("required browser transition evidence exceeds the stage evidence budget")

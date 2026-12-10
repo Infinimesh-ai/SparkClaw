@@ -9,6 +9,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func groundedBrowserAutomationSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
@@ -38,7 +39,7 @@ func browserVerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (st
 	}
 	for index := len(calls) - 1; index > snapshotIndex; index-- {
 		call := calls[index]
-		if call.Tool != "browser.assess_goal" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.BrowserAssessGoal || !toolCallCompleted(call) {
 			continue
 		}
 		assessment := browserOutcomePayload(call.Result)
@@ -161,11 +162,11 @@ func latestBrowserResultSnapshot(calls []app.ToolCall) int {
 			return -1
 		}
 		switch call.Tool {
-		case "browser.snapshot":
+		case toolspec.BrowserSnapshot:
 			return index
-		case "browser.status":
+		case toolspec.BrowserStatus:
 			continue
-		case "browser.assess_goal":
+		case toolspec.BrowserAssessGoal:
 			assessment := browserOutcomePayload(call.Result)
 			if assessment["status"] == "succeeded" && boolLikeValue(assessment["goal_satisfied"]) {
 				continue
@@ -201,7 +202,7 @@ func browserResultAnswer(goal, resultURL string, snapshot map[string]any, result
 func browserInteractionFailureAnswerFromCalls(calls []app.ToolCall) (string, bool) {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
-		if call.Tool != "browser.click" || call.Status == app.ToolCallStatusCompleted {
+		if call.Tool != toolspec.BrowserClick || call.Status == app.ToolCallStatusCompleted {
 			continue
 		}
 		// Prose matching is the fallback for records persisted before
@@ -217,13 +218,13 @@ func browserInteractionFailureAnswerFromCalls(calls []app.ToolCall) (string, boo
 func browserTabsAnswerFromCalls(calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if strings.HasPrefix(call.Tool, "browser.") && call.Tool != "browser.list_tabs" && call.Tool != "browser.status" {
+		if strings.HasPrefix(call.Tool, "browser.") && call.Tool != toolspec.BrowserListTabs && call.Tool != toolspec.BrowserStatus {
 			return "", false
 		}
 		if strings.HasPrefix(call.Tool, "browser.") && !toolCallCompleted(call) {
 			return "", false
 		}
-		if call.Tool != "browser.list_tabs" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.BrowserListTabs || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)
@@ -270,7 +271,7 @@ func browserTabsAnswerFromCalls(calls []app.ToolCall) (string, bool) {
 func browserScreenshotAnswerFromCalls(goal, fallback string, calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "browser.screenshot" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.BrowserScreenshot || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)
@@ -333,7 +334,7 @@ func asksForBrowserScreenshot(goal string) bool {
 
 func isBrowserAutomationPlan(name string) bool {
 	switch name {
-	case "browser.status", "browser.list_tabs", "browser.open", "browser.focus", "browser.close", "browser.navigate", "browser.snapshot", "browser.screenshot", "browser.visual_inspect", "browser.wait", "browser.click", "browser.validate_transition", "browser.assess_goal", "browser.type", "browser.select":
+	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserValidateTransition, toolspec.BrowserAssessGoal, toolspec.BrowserType, toolspec.BrowserSelect:
 		return true
 	default:
 		return false
@@ -352,7 +353,7 @@ func groundedBrowserReadSummary(goal, fallback string, calls []app.ToolCall) (st
 
 func hasCompletedBrowserRead(calls []app.ToolCall) bool {
 	for _, call := range calls {
-		if call.Tool == "browser.read" && toolCallCompleted(call) {
+		if call.Tool == toolspec.BrowserRead && toolCallCompleted(call) {
 			return true
 		}
 	}
@@ -362,7 +363,7 @@ func hasCompletedBrowserRead(calls []app.ToolCall) bool {
 func browserReadFallbackFailure(calls []app.ToolCall) string {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
-		if call.Tool != "browser.read" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.BrowserRead || !toolCallCompleted(call) {
 			continue
 		}
 		result, _ := anyMap(call.Result)
@@ -395,7 +396,7 @@ func browserReadFallbackFailure(calls []app.ToolCall) string {
 func browserReadUnavailableFallback(calls []app.ToolCall) string {
 	sources := []string{}
 	for _, call := range calls {
-		if call.Tool != "browser.read" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.BrowserRead || !toolCallCompleted(call) {
 			continue
 		}
 		result, _ := anyMap(call.Result)

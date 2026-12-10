@@ -77,7 +77,7 @@ func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Appro
 		}
 		return call, nil
 	}
-	if call.Tool == "notify.ask_approval" {
+	if call.Tool == toolspec.NotifyAskApproval {
 		now := time.Now().UTC()
 		if isLegacyExternalSendApproval(approval) {
 			call.Status = app.ToolCallStatusFailedAfterApproval

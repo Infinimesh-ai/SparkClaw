@@ -8,6 +8,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
@@ -53,7 +54,7 @@ func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
 		return fmt.Errorf("browser form control %q already has a completed draft action", element.Attributes["name"])
 	}
 	valueKey := "text"
-	if plan.Name == "browser.select" {
+	if plan.Name == toolspec.BrowserSelect {
 		valueKey = "value"
 	}
 	if !toolhub.BrowserDraftValueAllowed(run.Workflow.Route.Slots.Query, stringValue(plan.Args[valueKey])) {
@@ -79,7 +80,7 @@ func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run ap
 	refs := currentBrowserSnapshotRefs(node.OutcomeRefs)
 	out := make([]app.ToolDefinition, 0, len(definitions))
 	for _, definition := range definitions {
-		if definition.Name != "browser.type" && definition.Name != "browser.select" {
+		if definition.Name != toolspec.BrowserType && definition.Name != toolspec.BrowserSelect {
 			out = append(out, definition)
 			continue
 		}

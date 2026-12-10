@@ -12,6 +12,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const (
@@ -106,7 +107,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessio
 		block.WorkflowID = run.Workflow.Plan.ProfileID
 		block.WorkflowRevision = run.Workflow.Plan.ProfileRevision
 		if isManagedBrowserWorkflow(block.WorkflowID) {
-			block.ResumeTool = "browser.snapshot"
+			block.ResumeTool = toolspec.BrowserSnapshot
 		}
 		if len(run.Workflow.ActiveNodeIDs) == 1 {
 			block.WorkflowNodeID = run.Workflow.ActiveNodeIDs[0]
@@ -160,14 +161,14 @@ func (r Runtime) recentBrowserURLForLoginBlock(ctx context.Context, sessionID, r
 }
 
 func browserToolMayCreateLoginBlock(tool string) bool {
-	return tool == "browser.read" || strings.HasPrefix(tool, "browser.")
+	return tool == toolspec.BrowserRead || strings.HasPrefix(tool, "browser.")
 }
 
 func browserLoginResumeTool(tool string) string {
-	if tool == "browser.read" {
+	if tool == toolspec.BrowserRead {
 		return tool
 	}
-	return "browser.read"
+	return toolspec.BrowserRead
 }
 
 func browserLoginToolFields(call app.ToolCall) map[string]any {
@@ -230,7 +231,7 @@ func normalizeBrowserLoginFieldsFromObservation(call app.ToolCall, fields map[st
 
 func browserToolCanInferLoginBlock(tool string) bool {
 	switch tool {
-	case "browser.read", "browser.open", "browser.navigate", "browser.snapshot", "browser.wait", "browser.click", "browser.type", "browser.select", "browser.press":
+	case toolspec.BrowserRead, toolspec.BrowserOpen, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserType, toolspec.BrowserSelect, "browser.press":
 		return true
 	default:
 		return false
@@ -554,7 +555,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	resumeCalls := []app.ToolCall{}
 	resumeApprovals := []app.Approval{}
 	tabPlan := toolPlan{
-		Name: "browser.list_tabs",
+		Name: toolspec.BrowserListTabs,
 		Args: visibleBrowserResumeArgs(block, "browser_login_block_resume"),
 	}
 	// Tab discovery and the authenticated read are Runtime login preflight.
@@ -708,7 +709,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		snapshotArgs["interaction_goal"] = goal
 	}
 	snapshotCall, snapshotApproval, _, err := r.runToolPlan(ctx, sessionID, run.ID, toolPlan{
-		Name: "browser.snapshot",
+		Name: toolspec.BrowserSnapshot,
 		Args: snapshotArgs,
 	})
 	if err != nil {
@@ -846,7 +847,7 @@ func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, sessionID string, 
 	}
 	if target != "" {
 		openPlan := toolPlan{
-			Name: "browser.open",
+			Name: toolspec.BrowserOpen,
 			Args: map[string]any{
 				"url":                target,
 				"browser_mode":       "collaborative",
@@ -1511,7 +1512,7 @@ type browserTabTarget struct {
 }
 
 func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (browserTabTarget, bool) {
-	if (call.Tool != "browser.list_tabs" && call.Tool != "browser.open") || !toolCallCompleted(call) {
+	if (call.Tool != toolspec.BrowserListTabs && call.Tool != toolspec.BrowserOpen) || !toolCallCompleted(call) {
 		return browserTabTarget{}, false
 	}
 	result, ok := anyMap(call.Result)

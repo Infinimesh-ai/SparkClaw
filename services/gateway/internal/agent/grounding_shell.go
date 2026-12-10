@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func groundedShellSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
@@ -22,7 +23,7 @@ func groundedShellSummary(goal, fallback string, calls []app.ToolCall) (string, 
 func shellAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "shell.exec_sandboxed" {
+		if call.Tool != toolspec.ShellExecSandboxed {
 			continue
 		}
 		if call.Status == app.ToolCallStatusApprovalPending {

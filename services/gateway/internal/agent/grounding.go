@@ -11,6 +11,7 @@ import (
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // Fallback strategy identifiers recorded in fallback.policy_applied audit events.
@@ -249,7 +250,7 @@ func hasNonReadFailedTool(calls []app.ToolCall) bool {
 
 func isReadOnlyEvidenceTool(tool string) bool {
 	switch tool {
-	case "files.read", "files.search", "browser.read", "web.search", "memory.search", "pdf.extract_text":
+	case toolspec.FilesRead, toolspec.FilesSearch, toolspec.BrowserRead, toolspec.WebSearch, toolspec.MemorySearch, toolspec.PDFExtractText:
 		return true
 	default:
 		return false

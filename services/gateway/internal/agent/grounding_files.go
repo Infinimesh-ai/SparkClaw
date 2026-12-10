@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func groundedFileReadSummary(goal, fallback string, calls []app.ToolCall) (string, string, bool) {
@@ -21,7 +22,7 @@ func groundedFileReadSummary(goal, fallback string, calls []app.ToolCall) (strin
 
 func hasCompletedFileRead(calls []app.ToolCall) bool {
 	for _, call := range calls {
-		if call.Tool == "files.read" && toolCallCompleted(call) {
+		if call.Tool == toolspec.FilesRead && toolCallCompleted(call) {
 			return true
 		}
 	}
@@ -32,7 +33,7 @@ func fileReadFallbackFailure(calls []app.ToolCall) string {
 	paths := []string{}
 	truncated := false
 	for _, call := range calls {
-		if call.Tool != "files.read" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
 			continue
 		}
 		result, _ := anyMap(call.Result)
@@ -77,7 +78,7 @@ func groundedFileSearchSummary(goal, fallback string, calls []app.ToolCall) (str
 func fileSearchAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "files.search" || call.Status != app.ToolCallStatusCompleted {
+		if call.Tool != toolspec.FilesSearch || call.Status != app.ToolCallStatusCompleted {
 			continue
 		}
 		result, ok := anyMap(call.Result)

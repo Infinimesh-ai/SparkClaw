@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func groundedCodeDiagnosticsSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
@@ -50,7 +51,7 @@ func asksForCodeDiagnostics(goal string) bool {
 
 func pendingShellCall(calls []app.ToolCall) *app.ToolCall {
 	for i := len(calls) - 1; i >= 0; i-- {
-		if calls[i].Tool == "shell.exec_sandboxed" && calls[i].Status == app.ToolCallStatusApprovalPending {
+		if calls[i].Tool == toolspec.ShellExecSandboxed && calls[i].Status == app.ToolCallStatusApprovalPending {
 			return &calls[i]
 		}
 	}

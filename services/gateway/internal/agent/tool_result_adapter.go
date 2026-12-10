@@ -9,6 +9,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -125,7 +126,7 @@ func buildToolResultMessage(input toolResultAdapterInput) toolResultMessage {
 		}
 	}
 	projectionLimit := input.EvidenceLimit
-	if call.Tool == "web.search" {
+	if call.Tool == toolspec.WebSearch {
 		messageBudget := input.MaxBytes / 2
 		if projectionLimit <= 0 || messageBudget < projectionLimit {
 			projectionLimit = messageBudget
@@ -175,12 +176,12 @@ func markObservationReadAvailable(structured map[string]any, observationRef, too
 	if structured == nil || strings.TrimSpace(observationRef) == "" {
 		return
 	}
-	if tool == "web.search" {
+	if tool == toolspec.WebSearch {
 		return
 	}
 	hint := "Evidence is bounded; use observation.read with artifact_uri for another persisted window."
 	if existing := strings.TrimSpace(stringValue(structured["next_step_hint"])); existing != "" && existing != "<nil>" {
-		if strings.Contains(existing, "observation.read") {
+		if strings.Contains(existing, toolspec.ObservationRead) {
 			return
 		}
 		hint = existing + " " + hint
@@ -204,14 +205,14 @@ func fileReadDocumentSummary(output map[string]any) string {
 func modelVisibleToolSummary(call app.ToolCall, output any, fallback string) string {
 	outputMap, _ := anyMap(output)
 	switch {
-	case call.Tool == "files.read" || call.Capability == app.ToolCapabilityDocumentRead:
+	case call.Tool == toolspec.FilesRead || call.Capability == app.ToolCapabilityDocumentRead:
 		if outputMap != nil {
 			return fileReadDocumentSummary(outputMap)
 		}
 		return "document read completed"
 	case strings.HasPrefix(call.Tool, "browser."):
 		parts := []string{call.Tool + " completed"}
-		if call.Tool == "browser.snapshot" && outputMap != nil {
+		if call.Tool == toolspec.BrowserSnapshot && outputMap != nil {
 			if snapshot, ok := browserSnapshotPayload(outputMap); ok {
 				for _, key := range []string{"controls_total", "controls_returned", "truncated"} {
 					if value, exists := snapshot[key]; exists && usefulStructuredValue(value) {
@@ -223,7 +224,7 @@ func modelVisibleToolSummary(call app.ToolCall, output any, fallback string) str
 		return strings.Join(parts, " ")
 	case toolResultCategoryForCall(call) == "document_mutation":
 		return call.Tool + " completed"
-	case call.Tool == "web.search" && outputMap != nil && strings.TrimSpace(stringValue(outputMap["provider"])) == websearch.InfoProviderName:
+	case call.Tool == toolspec.WebSearch && outputMap != nil && strings.TrimSpace(stringValue(outputMap["provider"])) == websearch.InfoProviderName:
 		return "web.search completed with a typed untrusted Info aggregate"
 	default:
 		return fallback
@@ -232,21 +233,21 @@ func modelVisibleToolSummary(call app.ToolCall, output any, fallback string) str
 
 func toolResultCategory(tool string) string {
 	switch {
-	case tool == "images.inspect":
+	case tool == toolspec.ImagesInspect:
 		return "image"
-	case tool == "observation.read":
+	case tool == toolspec.ObservationRead:
 		return "observation"
-	case tool == "files.read" || tool == "files.search":
+	case tool == toolspec.FilesRead || tool == toolspec.FilesSearch:
 		return "file"
-	case tool == "weather.lookup":
+	case tool == toolspec.WeatherLookup:
 		return "weather"
-	case tool == "web.search":
+	case tool == toolspec.WebSearch:
 		return "web_search"
-	case tool == "browser.read":
+	case tool == toolspec.BrowserRead:
 		return "browser_read"
 	case strings.HasPrefix(tool, "browser."):
 		return "browser"
-	case strings.HasPrefix(tool, "docx.") || strings.HasPrefix(tool, "pptx.") || strings.HasPrefix(tool, "xlsx.") || strings.HasPrefix(tool, "pdf.") || strings.HasPrefix(tool, "office.") || tool == "files.write_draft":
+	case strings.HasPrefix(tool, "docx.") || strings.HasPrefix(tool, "pptx.") || strings.HasPrefix(tool, "xlsx.") || strings.HasPrefix(tool, "pdf.") || strings.HasPrefix(tool, "office.") || tool == toolspec.FilesWriteDraft:
 		return "document_mutation"
 	case strings.HasPrefix(tool, "shell.") || strings.HasPrefix(tool, "code."):
 		return "execution"
@@ -297,7 +298,7 @@ func toolResultStructuredFields(call app.ToolCall, output any, observationRef st
 				fields[key] = value
 			}
 		}
-		if call.Tool == "files.read" {
+		if call.Tool == toolspec.FilesRead {
 			fields["already_read"] = true
 		}
 		if value, ok := outputMap["status"]; ok && usefulStructuredValue(value) {
@@ -333,7 +334,7 @@ func toolResultStructuredFields(call app.ToolCall, output any, observationRef st
 
 func projectModelVisibleToolStructuredFields(call app.ToolCall, fields map[string]any) map[string]any {
 	projected := cloneAnyMap(fields)
-	if call.Tool == "files.read" || call.Capability == app.ToolCapabilityDocumentRead {
+	if call.Tool == toolspec.FilesRead || call.Capability == app.ToolCapabilityDocumentRead {
 		for _, key := range []string{
 			"path", "rel_path", "kind", "bytes", "content_type", "offset", "max_bytes", "total_bytes", "next_offset",
 			"output_path", "operation", "paragraph_index", "slide_index", "page", "pages", "sheet", "cell", "row", "column",
@@ -407,7 +408,7 @@ func addTypedStructuredFields(fields map[string]any, call app.ToolCall, output m
 			fields["next_step_hint"] = "If content is truncated or insufficient, read the same URL again with a narrower target or larger max_bytes."
 		}
 	case "file":
-		if call.Tool == "files.read" || call.Capability == app.ToolCapabilityDocumentRead {
+		if call.Tool == toolspec.FilesRead || call.Capability == app.ToolCapabilityDocumentRead {
 			fields["already_read"] = true
 			sourceTruncated := boolValue(output["truncated"])
 			readComplete := fileReadComplete(output)
@@ -442,7 +443,7 @@ func addTypedStructuredFields(fields map[string]any, call app.ToolCall, output m
 			}
 		}
 	case "browser":
-		if call.Tool == "browser.snapshot" {
+		if call.Tool == toolspec.BrowserSnapshot {
 			fields["next_step_hint"] = browserSnapshotEvidenceHint
 		}
 		fields["stale_refs_warning"] = "Browser refs can become stale after navigation or page changes; refresh snapshot before acting on old refs."
@@ -493,13 +494,13 @@ func compactBrowserToolStructuredFields(tool string, fields map[string]any) map[
 		"browser_mode", "presentation", "surface_visible", "next_step_hint",
 	}
 	switch tool {
-	case "browser.read":
+	case toolspec.BrowserRead:
 		keys = append(keys,
 			"url", "final_url", "title", "truncated", "status_code", "extractor", "readability_status",
 			"needs_structure_snapshot", "structure_snapshot_reasons", "read_mode", "rendered",
 			"auth_challenge_detected", "login_handoff_required", "browser_session_error",
 		)
-	case "browser.snapshot":
+	case toolspec.BrowserSnapshot:
 		keys = append(keys,
 			"url", "title", "page_id", "snapshot_id", "previous_snapshot_id", "digest", "repeated",
 			"auth_challenge_detected", "login_handoff_required",
@@ -519,7 +520,7 @@ func compactBrowserToolStructuredFields(tool string, fields map[string]any) map[
 			compact[key] = value
 		}
 	}
-	if tool == "browser.snapshot" {
+	if tool == toolspec.BrowserSnapshot {
 		compact["next_step_hint"] = browserSnapshotEvidenceHint
 	}
 	return compact
@@ -672,7 +673,7 @@ func toolResultEvidenceForRequest(call app.ToolCall, output any, evidenceLimit i
 }
 
 func infoEvidenceProjection(call app.ToolCall, output map[string]any, maxBytes int) (websearch.InfoEvidenceProjection, bool) {
-	if call.Tool != "web.search" {
+	if call.Tool != toolspec.WebSearch {
 		return websearch.InfoEvidenceProjection{}, false
 	}
 	frozenQuery := strings.TrimSpace(stringValue(call.Arguments["query"]))
@@ -711,7 +712,7 @@ func countLinkableInfoSources(sources []websearch.InfoEvidenceSource) int {
 }
 
 func imageEvidence(tool string, output map[string]any, evidenceLimit int) []toolEvidence {
-	if tool != "images.inspect" {
+	if tool != toolspec.ImagesInspect {
 		return nil
 	}
 	if evidenceLimit <= 0 {
@@ -741,7 +742,7 @@ func imageEvidence(tool string, output map[string]any, evidenceLimit int) []tool
 }
 
 func webSearchEvidence(tool string, output map[string]any) []toolEvidence {
-	if tool != "web.search" {
+	if tool != toolspec.WebSearch {
 		return nil
 	}
 	results := compactWebSearchResults(output, 5)
@@ -773,7 +774,7 @@ func browserReadEvidence(tool string, output map[string]any, evidenceLimit int) 
 	if evidenceLimit <= 0 {
 		evidenceLimit = defaultToolResultEvidenceLimit
 	}
-	if tool != "browser.read" {
+	if tool != toolspec.BrowserRead {
 		return nil
 	}
 	evidence := []toolEvidence{}
@@ -850,7 +851,7 @@ func browserAutomationEvidence(tool string, output map[string]any, evidenceLimit
 		}
 	}
 	switch tool {
-	case "browser.snapshot":
+	case toolspec.BrowserSnapshot:
 		if snapshot, ok := browserSnapshotPayload(output); ok {
 			projection := browserInteractionSnapshotProjection(snapshot)
 			if raw, err := json.Marshal(projection); err == nil {
@@ -868,7 +869,7 @@ func browserAutomationEvidence(tool string, output map[string]any, evidenceLimit
 				Truncated: len([]rune(snapshot)) > evidenceLimit,
 			}}
 		}
-	case "browser.open", "browser.navigate", "browser.wait", "browser.list_tabs", "browser.status", "browser.focus", "browser.close":
+	case toolspec.BrowserOpen, toolspec.BrowserNavigate, toolspec.BrowserWait, toolspec.BrowserListTabs, toolspec.BrowserStatus, toolspec.BrowserFocus, toolspec.BrowserClose:
 		return nil
 	}
 	if text != "" && text != "<nil>" {
@@ -929,15 +930,15 @@ func slicePersistedToolEvidenceForRequest(tool string, output any, mode workflow
 	if mode == workflowEvidenceStructured {
 		if outputMap, ok := outputAsMap(output); ok {
 			switch {
-			case tool == "browser.snapshot":
+			case tool == toolspec.BrowserSnapshot:
 				if snapshot, ok := browserSnapshotPayload(outputMap); ok {
 					return sliceBrowserSnapshotEvidence(snapshot, maxBytes)
 				}
-			case tool == "files.read" || tool == "pdf.extract_text" || tool == "images.inspect":
+			case tool == toolspec.FilesRead || tool == toolspec.PDFExtractText || tool == toolspec.ImagesInspect:
 				return sliceDocumentStructuredEvidenceForRequest(outputMap, maxBytes, ownerRequest)
-			case tool == "document.search":
+			case tool == toolspec.DocumentSearch:
 				return sliceDocumentSearchEvidence(outputMap, maxBytes)
-			case tool == "document.outline":
+			case tool == toolspec.DocumentOutline:
 				if _, tree := outputMap["structure_budget"]; tree {
 					// Tree discovery is already bounded by a share of the stage
 					// budget. Keep that complete level in compact/minimal variants;
@@ -1483,7 +1484,7 @@ func truncateByStrategy(tool, text string, limit int) string {
 			return focused
 		}
 		return headTailText(text, limit)
-	case tool == "files.read" || tool == "browser.read" || tool == "web.search":
+	case tool == toolspec.FilesRead || tool == toolspec.BrowserRead || tool == toolspec.WebSearch:
 		return rangeOrHeadTailText(text, limit)
 	default:
 		return trimForEpisode(text, limit)
@@ -1713,11 +1714,11 @@ func fallbackToolResultMessage(call app.ToolCall, summary string, maxBytes int) 
 	}
 	if strings.TrimSpace(call.ObservationRef) != "" {
 		structured["artifact_uri"] = call.ObservationRef
-		if call.Tool != "web.search" {
+		if call.Tool != toolspec.WebSearch {
 			structured["next_step_hint"] = "Evidence is bounded; use observation.read with artifact_uri for another persisted window."
 		}
 	}
-	if call.Tool == "files.read" {
+	if call.Tool == toolspec.FilesRead {
 		structured["already_read"] = true
 	}
 	msg := map[string]any{

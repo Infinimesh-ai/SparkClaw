@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const (
@@ -297,8 +298,8 @@ func isDocumentContextCall(call app.ToolCall) bool {
 		return true
 	}
 	tool := strings.TrimSpace(call.Tool)
-	return tool == "files.read" || tool == "images.inspect" || tool == "pdf.extract_text" ||
-		tool == "pdf.transform" || tool == "text.replace_text" || isDocumentContextTool(tool)
+	return tool == toolspec.FilesRead || tool == toolspec.ImagesInspect || tool == toolspec.PDFExtractText ||
+		tool == toolspec.PDFTransform || tool == toolspec.TextReplaceText || isDocumentContextTool(tool)
 }
 
 func recentDocumentMessageReferences(messages []app.Message) []documentContextReference {

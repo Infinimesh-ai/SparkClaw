@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (s *mcdOrderStage) cart(requote bool) error {
@@ -27,7 +28,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	}
 	args := s.contextArgs()
 	args["operation"] = "cart_snapshot"
-	snapshot, err := s.tool("mcd.cart.read", args)
+	snapshot, err := s.tool(toolspec.MCDCartRead, args)
 	if err != nil {
 		return err
 	}
@@ -57,7 +58,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 		if mcdText(cart["cart_ref"]) == "" {
 			return errors.New("mcd_snapshot_ref_missing")
 		}
-		if _, err = s.tool("mcd.cart.write", args); err != nil {
+		if _, err = s.tool(toolspec.MCDCartWrite, args); err != nil {
 			return err
 		}
 	}
@@ -69,7 +70,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 		args = s.contextArgs()
 		args["operation"] = "cart_add_configured"
 		args["items"] = planned
-		added, addErr := s.tool("mcd.cart.write", args)
+		added, addErr := s.tool(toolspec.MCDCartWrite, args)
 		if addErr != nil {
 			return addErr
 		}
@@ -83,7 +84,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	}
 	args = s.contextArgs()
 	args["operation"] = "cart_snapshot"
-	snapshot, err = s.tool("mcd.cart.read", args)
+	snapshot, err = s.tool(toolspec.MCDCartRead, args)
 	if err != nil {
 		return err
 	}
@@ -112,7 +113,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	args = s.contextArgs()
 	args["operation"] = "checkout_quote_pickup"
 	args["cart_ref"] = cart["cart_ref"]
-	picked, err := s.tool("mcd.cart.write", args)
+	picked, err := s.tool(toolspec.MCDCartWrite, args)
 	if err != nil {
 		return err
 	}

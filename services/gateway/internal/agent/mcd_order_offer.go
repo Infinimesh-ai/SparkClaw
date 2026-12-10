@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type mcdCouponChoice struct {
@@ -203,7 +204,7 @@ func (s *mcdOrderStage) quote() error {
 		args["operation"] = "checkout_quote"
 		args["source_quote_ref"] = s.state.SourceQuoteRef
 		s.state.QuoteCount++
-		out, err := s.tool("mcd.quote.prepare", args)
+		out, err := s.tool(toolspec.MCDQuotePrepare, args)
 		if err != nil {
 			return err
 		}
@@ -226,7 +227,7 @@ func (s *mcdOrderStage) quote() error {
 			hasCoupons = hasCoupons || l.CouponName != ""
 		}
 		if hasCoupons && s.state.QuoteCount < 2 {
-			aborted, err := s.tool("mcd.quote.prepare", map[string]any{"operation": "checkout_abort"})
+			aborted, err := s.tool(toolspec.MCDQuotePrepare, map[string]any{"operation": "checkout_abort"})
 			if err != nil || aborted["non_dispatch_proven"] != true {
 				return errors.New("mcd_abort_unconfirmed")
 			}

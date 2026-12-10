@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // An owner's text-requested external send pauses after its result exists and
@@ -20,7 +21,7 @@ import (
 // approved once) never reach this gate.
 const (
 	externalSendApprovalAction = "delivery.external_send"
-	externalSendApprovalTool   = "notify.ask_approval"
+	externalSendApprovalTool   = toolspec.NotifyAskApproval
 	externalSendPreviewRunes   = 500
 )
 

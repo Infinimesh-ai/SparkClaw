@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const mcdUnavailable = "麦当劳点餐暂不可用，请在 SparkX 连接设置中连接麦当劳账号"
@@ -147,7 +148,7 @@ func (s *mcdOrderStage) read(op string, extra map[string]any) (map[string]any, e
 	for k, v := range extra {
 		args[k] = v
 	}
-	out, err := s.tool("mcd.selection.read", args)
+	out, err := s.tool(toolspec.MCDSelectionRead, args)
 	if err != nil {
 		return nil, err
 	}

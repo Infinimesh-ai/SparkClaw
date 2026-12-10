@@ -8,6 +8,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type pptxWorkflowEditEvidence struct {
@@ -102,7 +103,7 @@ func (r Runtime) currentPPTXWorkflowSourceSHA256(ctx context.Context, run app.Ag
 	}
 	if !ok || call.RunID != run.ID || call.SessionID != run.SessionID || call.WorkflowID != app.WorkflowDocumentEdit ||
 		call.WorkflowNodeID != documentLocateEvidenceNodeID || call.ScopeRevision != state.ScopeRevision ||
-		call.Tool != "files.read" || !toolCallCompleted(call) {
+		call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
 		return "", nil
 	}
 	result, ok := anyMap(call.Result)
@@ -163,7 +164,7 @@ func (r Runtime) pptxSlideShapeText(ctx context.Context, run app.AgentRun, expec
 	calls := toolCallsForRun(storedCalls, run.ID)
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "files.read" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)
@@ -371,7 +372,7 @@ func (r Runtime) currentPPTXWorkflowEditEvidence(ctx context.Context, run app.Ag
 	}
 	if !ok || call.RunID != run.ID || call.SessionID != run.SessionID || call.WorkflowID != app.WorkflowDocumentEdit ||
 		call.WorkflowNodeID != documentLocateEvidenceNodeID || call.ScopeRevision != state.ScopeRevision ||
-		call.Tool != "files.read" || !toolCallCompleted(call) {
+		call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
 		return pptxWorkflowEditEvidence{}, errors.New("PPTX edit localization evidence does not belong to the active workflow run")
 	}
 	result, ok := anyMap(call.Result)
@@ -473,7 +474,7 @@ func (r Runtime) revalidateApprovedPPTXMutation(ctx context.Context, call app.To
 	if err := validatePPTXEditAgainstEvidence(run, operation, call.Arguments, initial); err != nil {
 		return err
 	}
-	read, err := r.tools.Execute(ctx, "files.read", map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
+	read, err := r.tools.Execute(ctx, toolspec.FilesRead, map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
 	if err != nil {
 		return fmt.Errorf("approved PPTX mutation source could not be reread: %w", err)
 	}
@@ -554,11 +555,11 @@ func normalizePPTXEvidenceText(value string) string {
 func pptxApprovalSummary(name string, args map[string]any) string {
 	path := strings.TrimSpace(stringValue(args["path"]))
 	switch name {
-	case "pptx.replace_text":
+	case toolspec.PPTXReplaceText:
 		return "替换演示文稿中的明确文本：" + path
-	case "pptx.update_slide":
+	case toolspec.PPTXUpdateSlide:
 		return fmt.Sprintf("修改演示文稿第 %d 页：%s", intLikeValue(args["slide_index"]), path)
-	case "pptx.update_deck":
+	case toolspec.PPTXUpdateDeck:
 		indexes := []string{}
 		for _, value := range anySlice(args["slide_updates"]) {
 			update, ok := anyMap(value)
@@ -567,11 +568,11 @@ func pptxApprovalSummary(name string, args map[string]any) string {
 			}
 		}
 		return "修改演示文稿第 " + strings.Join(indexes, "、") + " 页：" + path
-	case "pptx.add_slide":
+	case toolspec.PPTXAddSlide:
 		return fmt.Sprintf("在演示文稿第 %d 页后新增一页：%s", intLikeValue(args["after_slide_index"]), path)
-	case "pptx.duplicate_slide":
+	case toolspec.PPTXDuplicateSlide:
 		return fmt.Sprintf("复制演示文稿第 %d 页：%s", intLikeValue(args["slide_index"]), path)
-	case "pptx.delete_slide":
+	case toolspec.PPTXDeleteSlide:
 		return fmt.Sprintf("删除演示文稿第 %d 页：%s", intLikeValue(args["slide_index"]), path)
 	default:
 		return "批准演示文稿修改：" + path

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workbench"
 )
 
@@ -506,7 +507,7 @@ func compactToolResultMessageForContext(decoded toolResultMessage) string {
 }
 
 func modelProjectionRestrictedTool(call app.ToolCall) bool {
-	return call.Tool == "files.read" || call.Capability == app.ToolCapabilityDocumentRead ||
+	return call.Tool == toolspec.FilesRead || call.Capability == app.ToolCapabilityDocumentRead ||
 		toolResultCategoryForCall(call) == "document_mutation" || strings.HasPrefix(call.Tool, "browser.")
 }
 
@@ -549,7 +550,7 @@ func persistedToolMessageHasRuntimeFields(call app.ToolCall, structured map[stri
 }
 
 func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []toolEvidence) []toolEvidence {
-	if call.Tool == "files.read" || call.Capability == app.ToolCapabilityDocumentRead {
+	if call.Tool == toolspec.FilesRead || call.Capability == app.ToolCapabilityDocumentRead {
 		allowed := map[string]bool{
 			"content_full": true, "content_excerpt": true, "document.paragraphs": true,
 			"document.tables": true, "document.pages": true,

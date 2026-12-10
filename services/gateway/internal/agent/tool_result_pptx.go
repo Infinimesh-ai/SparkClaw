@@ -11,6 +11,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	documentcontract "github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const pptxBusinessProjectionSchema = "pptx_business_projection_v1"
@@ -300,7 +301,7 @@ func pptxScopedOperationContext(blocks, layoutShapes, slideLayouts []any, scope,
 }
 
 func (r Runtime) projectPPTXLocalizationPersistence(ctx context.Context, runID string, call app.ToolCall, output any) (any, error) {
-	if call.WorkflowID != app.WorkflowDocumentEdit || call.WorkflowNodeID != documentLocateEvidenceNodeID || call.Tool != "files.read" || r.store == nil {
+	if call.WorkflowID != app.WorkflowDocumentEdit || call.WorkflowNodeID != documentLocateEvidenceNodeID || call.Tool != toolspec.FilesRead || r.store == nil {
 		return output, nil
 	}
 	run, ok, err := r.store.GetRun(ctx, runID)

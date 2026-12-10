@@ -1,6 +1,9 @@
 package agent
 
-import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
+)
 
 func materializePDFTransformSchemas(definitions []app.ToolDefinition, view app.DirectoryView, entryIDs []app.ToolDirectoryEntryID) []app.ToolDefinition {
 	if len(entryIDs) != 1 {
@@ -20,7 +23,7 @@ func materializePDFTransformSchemas(definitions []app.ToolDefinition, view app.D
 	}
 	projected := append([]app.ToolDefinition(nil), definitions...)
 	for index := range projected {
-		if projected[index].Name == "pdf.transform" {
+		if projected[index].Name == toolspec.PDFTransform {
 			projected[index].InputSchema = schema
 		}
 	}

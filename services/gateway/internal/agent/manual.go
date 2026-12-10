@@ -141,7 +141,7 @@ func (r Runtime) InvokeToolManually(ctx context.Context, name string, args map[s
 			return ManualInvocation{}, fmt.Errorf("load sealed PPTX visual warning: %w", prepareErr)
 		}
 	}
-	if name == "notify.ask_approval" {
+	if name == toolspec.NotifyAskApproval {
 		summary, _ := args["summary"].(string)
 		reason, _ := args["reason"].(string)
 		if reason == "" {

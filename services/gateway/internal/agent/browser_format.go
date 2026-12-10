@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func browserAutomationObservationDetail(output any) string {
@@ -34,12 +35,12 @@ func browserAutomationObservationDetail(output any) string {
 			text = browserAutomationContentText(outputMap)
 		}
 	}
-	if tool == "browser.snapshot" {
+	if tool == toolspec.BrowserSnapshot {
 		if summary := summarizeBrowserSnapshotText(text); summary != "" {
 			fields = append(fields, "\n"+summary)
 		}
 	}
-	if tool == "browser.open" || tool == "browser.navigate" || tool == "browser.wait" {
+	if tool == toolspec.BrowserOpen || tool == toolspec.BrowserNavigate || tool == toolspec.BrowserWait {
 		if page := summarizeBrowserPageListText(text); page != "" {
 			fields = append(fields, "\n"+page)
 		}
@@ -68,12 +69,12 @@ func browserAutomationResultObservationDetail(result browserautomation.Result) s
 			text = browserAutomationContentText(outputMap)
 		}
 	}
-	if tool == "browser.snapshot" {
+	if tool == toolspec.BrowserSnapshot {
 		if summary := summarizeBrowserSnapshotText(text); summary != "" {
 			fields = append(fields, "\n"+summary)
 		}
 	}
-	if tool == "browser.open" || tool == "browser.navigate" || tool == "browser.wait" {
+	if tool == toolspec.BrowserOpen || tool == toolspec.BrowserNavigate || tool == toolspec.BrowserWait {
 		if page := summarizeBrowserPageListText(text); page != "" {
 			fields = append(fields, "\n"+page)
 		}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func assessBrowserAuthentication(call app.ToolCall, fields map[string]any) browserauth.Assessment {
@@ -66,7 +67,7 @@ func assessBrowserAuthentication(call app.ToolCall, fields map[string]any) brows
 		}
 	}
 	if challenge {
-		if call.Tool == "browser.open" || call.Tool == "browser.navigate" {
+		if call.Tool == toolspec.BrowserOpen || call.Tool == toolspec.BrowserNavigate {
 			return browserauth.Assessment{
 				State:      browserauth.Unknown,
 				Confidence: "untrusted_page_text",

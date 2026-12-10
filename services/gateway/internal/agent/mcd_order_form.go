@@ -11,6 +11,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const mcdCancelOption = "__cancel_order__"
@@ -39,11 +40,11 @@ func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candi
 	if err := app.ValidateApprovalInputForm(form); err != nil {
 		return err
 	}
-	capability, err := s.runtime.materializedWorkflowCapability(s.ctx, s.run.ID, s.stage.WorkflowNodeID, s.stage.ScopeRevision, "notify.ask_approval")
+	capability, err := s.runtime.materializedWorkflowCapability(s.ctx, s.run.ID, s.stage.WorkflowNodeID, s.stage.ScopeRevision, toolspec.NotifyAskApproval)
 	if err != nil {
 		return err
 	}
-	def, ok := s.runtime.tools.Definition("notify.ask_approval")
+	def, ok := s.runtime.tools.Definition(toolspec.NotifyAskApproval)
 	if !ok || !s.runtime.policy.MayExpose(def).Allowed {
 		return errors.New("mcd_form_unavailable")
 	}
@@ -58,10 +59,10 @@ func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candi
 		return err
 	}
 	args := map[string]any{"summary": "请确认点餐信息", "reason": "确认本次订单的准确选择", "input_context": map[string]any{"mcd_state_digest": snapshotDigest, "candidate_form": form}}
-	if err = s.runtime.tools.Validate("notify.ask_approval", args); err != nil {
+	if err = s.runtime.tools.Validate(toolspec.NotifyAskApproval, args); err != nil {
 		return err
 	}
-	call := app.ToolCall{ID: app.NewID("tc"), SessionID: s.run.SessionID, RunID: s.run.ID, Tool: "notify.ask_approval", Risk: app.RiskDraft, Status: app.ToolCallStatusApprovalPending, Arguments: args, StartedAt: now, WorkflowID: s.stage.WorkflowID, WorkflowNodeID: s.stage.WorkflowNodeID, ScopeRevision: s.stage.ScopeRevision, Capability: capability, ApprovalID: id, ObservationSummary: "Waiting for ordering details"}
+	call := app.ToolCall{ID: app.NewID("tc"), SessionID: s.run.SessionID, RunID: s.run.ID, Tool: toolspec.NotifyAskApproval, Risk: app.RiskDraft, Status: app.ToolCallStatusApprovalPending, Arguments: args, StartedAt: now, WorkflowID: s.stage.WorkflowID, WorkflowNodeID: s.stage.WorkflowNodeID, ScopeRevision: s.stage.ScopeRevision, Capability: capability, ApprovalID: id, ObservationSummary: "Waiting for ordering details"}
 	approval := app.Approval{ID: id, Source: app.ApprovalSourceTool, SessionID: s.run.SessionID, RunID: s.run.ID, ToolCallID: call.ID, Tool: call.Tool, Risk: app.RiskDraft, Status: app.ApprovalStatusPending, Summary: "请确认点餐信息", Reason: "确认本次订单的准确选择", Arguments: args, ArgumentsImmutable: true, CreatedAt: now, InputForm: form}
 	if _, err = s.runtime.saveToolCall(s.ctx, call); err != nil {
 		return err

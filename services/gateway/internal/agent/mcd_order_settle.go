@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (s *mcdOrderStage) guard() error {
@@ -14,7 +15,7 @@ func (s *mcdOrderStage) guard() error {
 		return nil
 	}
 	if s.runtime.tools.MCDStatusAvailable() {
-		status, err := s.tool("mcd.purchase.status", nil)
+		status, err := s.tool(toolspec.MCDPurchaseStatus, nil)
 		if err != nil {
 			s.state.StopReply = "上一单付款结果尚未确认，暂不能再次下单"
 			if err.Error() == "mcd_status_unavailable_without_pending_purchase" {
@@ -33,7 +34,7 @@ func (s *mcdOrderStage) guard() error {
 		}
 		policy := mcdMap(status["policy"])
 		if len(policy) == 0 {
-			snapshot, err := s.tool("mcd.purchase.status", map[string]any{"operation": "policy"})
+			snapshot, err := s.tool(toolspec.MCDPurchaseStatus, map[string]any{"operation": "policy"})
 			if err != nil {
 				s.state.StopReply = mcdUnavailable
 				return nil
@@ -65,7 +66,7 @@ func (s *mcdOrderStage) lastPaymentCall() (*app.ToolCall, int, error) {
 	count := 0
 	for i := range calls {
 		c := &calls[i]
-		if c.RunID == s.run.ID && c.WorkflowNodeID == "pay" && c.Tool == "mcd.purchase.commit" {
+		if c.RunID == s.run.ID && c.WorkflowNodeID == "pay" && c.Tool == toolspec.MCDPurchaseCommit {
 			count++
 			if last == nil || c.StartedAt.After(last.StartedAt) {
 				last = c
@@ -121,13 +122,13 @@ func (s *mcdOrderStage) pay() error {
 		return errors.New("mcd_payment_limit_changed")
 	}
 	s.state.PaymentQueued = true
-	_, err = s.tool("mcd.purchase.commit", args)
+	_, err = s.tool(toolspec.MCDPurchaseCommit, args)
 	return err
 }
 func (s *mcdOrderStage) settle() error {
 	if !s.state.PaymentQueued || s.state.StopReply == mcdCancelled {
 		if s.state.QuoteCount > 0 {
-			result, err := s.tool("mcd.quote.prepare", map[string]any{"operation": "checkout_abort"})
+			result, err := s.tool(toolspec.MCDQuotePrepare, map[string]any{"operation": "checkout_abort"})
 			if err != nil || result["non_dispatch_proven"] != true {
 				s.state.StopReply = "订单准备状态尚未确认，暂不能再次下单"
 				return nil
@@ -157,7 +158,7 @@ func (s *mcdOrderStage) settle() error {
 			case <-timer.C:
 			}
 		}
-		status, err := s.tool("mcd.purchase.status", nil)
+		status, err := s.tool(toolspec.MCDPurchaseStatus, nil)
 		if err != nil {
 			continue
 		}
@@ -192,7 +193,7 @@ func (s *mcdOrderStage) settleUndispatchedPayment() (string, bool, error) {
 	if err != nil || last == nil || last.Error == "" || toolCallCompleted(*last) {
 		return "", false, err
 	}
-	result, err := s.tool("mcd.quote.prepare", map[string]any{"operation": "checkout_abort"})
+	result, err := s.tool(toolspec.MCDQuotePrepare, map[string]any{"operation": "checkout_abort"})
 	if err != nil || result["non_dispatch_proven"] != true {
 		return "", false, nil
 	}

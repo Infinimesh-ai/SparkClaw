@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func groundedDocumentPendingApprovalSummary(goal string, calls []app.ToolCall) (string, bool) {
@@ -43,7 +44,7 @@ func isDocumentMutationTool(tool string) bool {
 		return true
 	}
 	switch tool {
-	case "text.replace_text", "office.replace_text", "pdf.transform":
+	case toolspec.TextReplaceText, toolspec.OfficeReplaceText, toolspec.PDFTransform:
 		return true
 	default:
 		return false

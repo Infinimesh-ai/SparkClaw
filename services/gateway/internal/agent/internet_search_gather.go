@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // browser.internet_search revision 3 (docs/evidence-gathering-loop-design.md,
@@ -82,7 +83,7 @@ var (
 // GatherCallCheck admits a follow-up query only within the request's time
 // scope and canonicalizes it like the routed query.
 func (browserInternetSearchProfile) GatherCallCheck(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string) {
-	if !internetSearchGathers(state) || tool != "web.search" {
+	if !internetSearchGathers(state) || tool != toolspec.WebSearch {
 		return args, ""
 	}
 	query := strings.TrimSpace(stringValue(args["query"]))

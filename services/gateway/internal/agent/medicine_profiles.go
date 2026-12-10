@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type medicineBoxQueryProfile struct{}
@@ -135,7 +136,7 @@ func (medicineDrugInfoProfile) Assess(_ *app.WorkflowState, o app.ToolOutcome) a
 }
 func (medicineBoxEditProfile) Assess(_ *app.WorkflowState, o app.ToolOutcome) app.NodeAssessment {
 	a := terminalGenericAssessment(o, "medicine_batch_committed", "medicine_batch_failed")
-	if o.Tool == "notify.ask_approval" && (o.Status == app.ToolCallStatusCompletedAfterApproval) {
+	if o.Tool == toolspec.NotifyAskApproval && (o.Status == app.ToolCallStatusCompletedAfterApproval) {
 		a.Status = app.AssessmentNeedsMoreEvidence
 		a.ReasonCode = "medicine_fields_completed"
 	}

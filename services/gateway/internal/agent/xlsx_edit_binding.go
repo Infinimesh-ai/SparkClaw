@@ -8,6 +8,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type xlsxEditEvidence struct {
@@ -127,7 +128,7 @@ func (r Runtime) currentXLSXReadDocument(ctx context.Context, run app.AgentRun, 
 	}
 	if !ok || call.RunID != run.ID || call.SessionID != run.SessionID ||
 		call.WorkflowID != app.WorkflowDocumentEdit || call.WorkflowNodeID != documentLocateEvidenceNodeID ||
-		call.ScopeRevision != locateState.ScopeRevision || call.Tool != "files.read" || !toolCallCompleted(call) {
+		call.ScopeRevision != locateState.ScopeRevision || call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
 		return nil, false, nil
 	}
 	result, ok := anyMap(call.Result)

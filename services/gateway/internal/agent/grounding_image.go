@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func groundedImageInspectSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
@@ -13,7 +14,7 @@ func groundedImageInspectSummary(goal, fallback string, calls []app.ToolCall) (s
 	}
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "images.inspect" || !toolCallCompleted(call) {
+		if call.Tool != toolspec.ImagesInspect || !toolCallCompleted(call) {
 			continue
 		}
 		result, ok := anyMap(call.Result)

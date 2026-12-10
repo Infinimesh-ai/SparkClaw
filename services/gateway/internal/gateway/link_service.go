@@ -43,6 +43,8 @@ type linkRuntime struct {
 	objects   *linkObjects
 	domainObj *linkDomainObjects
 	speech    *linkSpeech
+	// mcpParts holds MCP responses too large for one frame (link_mcp.go).
+	mcpParts *linkMCPParts
 	// push holds device push registrations; pushSender is nil when APNs
 	// is not configured.
 	push       *linkPushRegistry
@@ -81,6 +83,7 @@ func (s *Server) StartLink(opts LinkOptions) error {
 	rt := &linkRuntime{opts: opts, service: link.NewService(), directory: link.NewDirectory(opts.StateDir), stop: make(chan struct{}), clients: map[string]bool{}}
 	rt.service.Backend = "sparkclaw"
 	rt.runs = newLinkRunHub()
+	rt.mcpParts = newLinkMCPParts()
 	receipts, err := openLinkReceipts(filepath.Join(opts.StateDir, "receipts.json"))
 	if err != nil {
 		return err

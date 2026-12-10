@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -25,6 +26,17 @@ type linkDomainMethod struct {
 	// the receipt journal on retry.
 	Mutation bool
 	Call     func(ctx context.Context, s *Server, req *link.Request, args json.RawMessage) (any, error)
+	// Classes lists the device classes that may call the method. Empty
+	// means the three client classes (contract.ClientClasses).
+	Classes []string
+}
+
+// allowsClass reports whether a device of class may call the method.
+func (m linkDomainMethod) allowsClass(class string) bool {
+	if len(m.Classes) == 0 {
+		return contract.ClientClass(class)
+	}
+	return slices.Contains(m.Classes, class)
 }
 
 // linkArgs decodes a domain method's typed arguments. Unknown fields are
@@ -122,11 +134,18 @@ func registerLinkDomain(domain string, methods map[string]linkDomainMethod) {
 	}
 }
 
-func (s *Server) linkDomainNames() []string {
+// linkDomainNames lists the domains with at least one method a device of
+// class may call.
+func (s *Server) linkDomainNames(class string) []string {
 	linkDomainsMu.RLock()
 	seen := map[string]bool{}
-	for d := range linkDomains {
-		seen[d] = true
+	for d, methods := range linkDomains {
+		for _, m := range methods {
+			if m.allowsClass(class) {
+				seen[d] = true
+				break
+			}
+		}
 	}
 	linkDomainsMu.RUnlock()
 	out := make([]string, 0, len(seen))
@@ -175,6 +194,9 @@ func (s *Server) linkDomainCall(ctx context.Context, req *link.Request) (any, er
 	linkDomainsMu.RUnlock()
 	if !ok {
 		return nil, link.Errorf(contract.CodeUnsupportedCapability, "domain method %s.%s is not available", p.Domain, p.Method)
+	}
+	if !method.allowsClass(req.Principal.Class) {
+		return nil, link.ClassRefusal(req.Principal.Class, p.Method)
 	}
 	if p.ArgsObject != "" {
 		// Arguments too large for one frame were uploaded as a domain object

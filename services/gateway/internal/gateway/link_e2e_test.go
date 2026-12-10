@@ -55,6 +55,12 @@ func writeLinkDirectory(t *testing.T, dir string, devices ...consoleapi.DeviceRe
 func newLinkTestBackend(t *testing.T) *linkTestBackend {
 	t.Helper()
 	s, _ := credentialServer(t)
+	return startLinkTestBackend(t, s)
+}
+
+// startLinkTestBackend brings up the link entry of s with a LAN connector.
+func startLinkTestBackend(t *testing.T, s *Server) *linkTestBackend {
+	t.Helper()
 	lifecycle, stop := context.WithCancel(context.Background())
 	s.BindLifecycleContext(lifecycle)
 	// Unix socket paths are limited to ~104 bytes on macOS.

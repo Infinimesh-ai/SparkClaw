@@ -43,6 +43,7 @@ func (s *Server) registerLinkHandlers(svc *link.Service) {
 	svc.Handle(contract.OpDomainCall, s.linkDomainCall)
 	svc.Handle(contract.OpProjectionSnapshot, s.linkProjectionSnapshot)
 	svc.Handle(contract.OpProjectionActivity, s.linkProjectionActivity)
+	svc.Handle(contract.OpMCPDispatch, s.linkMCPDispatch)
 }
 
 func linkTime(t time.Time) string {
@@ -107,7 +108,7 @@ func (s *Server) linkDeviceDescribe(ctx context.Context, req *link.Request) (any
 			return nil, err
 		}
 	}
-	return contract.DeviceDescribeResult{Principal: req.Principal.Principal, Features: s.link.service.Features(req.Principal.Class, req.Principal.Conditions, req.Principal.Profile), Domains: s.linkDomainNames(), Backend: "sparkclaw", DeploymentID: s.cfg.Gateway.DeploymentID}, nil
+	return contract.DeviceDescribeResult{Principal: req.Principal.Principal, Features: s.link.service.Features(req.Principal.Class, req.Principal.Conditions, req.Principal.Profile), Domains: s.linkDomainNames(req.Principal.Class), Backend: "sparkclaw", DeploymentID: s.cfg.Gateway.DeploymentID}, nil
 }
 
 func (s *Server) linkSyncChanges(ctx context.Context, req *link.Request) (any, error) {

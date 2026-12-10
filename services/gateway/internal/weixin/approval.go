@@ -3,16 +3,17 @@ package weixin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 )
 
 func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, externalID, retryID, text string, receivedAt time.Time) (bool, error) {
-	approval, ok, err := d.pendingApprovalForChatSession(ctx, chatSession)
+	pending, ok, err := d.pendingApprovalForChatSession(ctx, chatSession)
 	if err != nil {
 		return true, fmt.Errorf("load pending approval: %w", err)
 	}
@@ -33,7 +34,7 @@ func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMes
 		ExternalMessageID: externalID,
 		Content:           text,
 		ContextToken:      inbound.ContextToken,
-		LinkedRunID:       approval.RunID,
+		LinkedRunID:       pending.RunID,
 		Status:            "received",
 		CreatedAt:         receivedAt,
 	})
@@ -42,66 +43,54 @@ func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMes
 	}
 	decision, ok := parseApprovalReply(text)
 	if !ok {
-		_, err := d.finishControlReply(ctx, inbound, chatSession, record, weixinApprovalPrompt(approval), approval.RunID, "needs_clear_approval_reply")
+		_, err := d.finishControlReply(ctx, inbound, chatSession, record, weixinApprovalPrompt(pending), pending.RunID, "needs_clear_approval_reply")
 		return true, err
 	}
-	if decision {
-		candidate, err := d.store.ResolveApproval(ctx, approval.ID, app.ApprovalStatusApproved, "confirmed from vx")
-		resolved, err := store.ReconcileApprovalWrite(ctx, d.store, candidate, err)
-		if err != nil {
-			return true, err
-		}
-		if _, err := d.runtime.ExecuteApprovedToolCall(ctx, resolved); err != nil {
-			_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, "确认失败："+err.Error(), approval.RunID, "failed")
-			return true, sendErr
-		}
-		if result, resumed, err := d.runtime.ResumeRunAfterApproval(ctx, approval.SessionID, approval.RunID); err != nil {
-			return true, err
-		} else if resumed {
-			if len(result.Approvals) > 0 {
-				_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, weixinApprovalPrompt(result.Approvals[len(result.Approvals)-1]), result.Run.ID, "processed")
-				return true, sendErr
-			}
-			ingress := weixinIngress(inbound, chatSession, "approval:"+approval.ID)
-			_, deliveryErr := d.finishWorkflowReply(ctx, record, result, ingress)
-			return true, deliveryErr
-		}
-		if err := d.runtime.CompleteRunIfApprovalsResolved(ctx, approval.RunID); err != nil {
-			return true, err
-		}
-		if call, ok, err := d.store.GetToolCall(ctx, resolved.ToolCallID); err != nil {
-			return true, err
-		} else if ok {
-			if answer := weixinApprovedToolAnswer(call); answer != "" {
-				_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, answer, approval.RunID, "processed")
-				return true, sendErr
-			}
-		}
-		_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, "已确认并执行。", approval.RunID, "processed")
-		return true, sendErr
-	}
-	candidate, err := d.store.ResolveApproval(ctx, approval.ID, app.ApprovalStatusRejected, "rejected from vx")
-	resolved, err := store.ReconcileApprovalWrite(ctx, d.store, candidate, err)
+	approvals, err := d.approvalService()
 	if err != nil {
 		return true, err
 	}
-	if call, ok, err := d.store.GetToolCall(ctx, resolved.ToolCallID); err != nil {
+	request := approval.Decision{ApprovalID: pending.ID, Status: app.ApprovalStatusRejected, Note: "rejected from vx", RejectReason: "user rejected approval from vx"}
+	if decision {
+		request.Status, request.Note = app.ApprovalStatusApproved, "confirmed from vx"
+	}
+	outcome, err := approvals.Decide(ctx, request, func(candidate app.Approval) bool {
+		return candidate.SessionID == chatSession.LinkedSessionID
+	})
+	reply := func(text, runID, status string) (bool, error) {
+		_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, text, runID, status)
+		return true, sendErr
+	}
+	var executionErr *approval.ExecutionError
+	switch {
+	case errors.Is(err, approval.ErrNotFound), errors.Is(err, approval.ErrAlreadyResolved),
+		errors.Is(err, approval.ErrMCPNotWaiting), errors.Is(err, approval.ErrMCPUnavailable):
+		return reply("这项确认已经处理过了。", pending.RunID, "processed")
+	case errors.Is(err, approval.ErrInputRequired), errors.Is(err, approval.ErrResolveOnHost):
+		return reply("这项确认需要在 SparkClaw 应用里完成。", pending.RunID, "processed")
+	case errors.As(err, &executionErr):
+		return reply("确认失败："+executionErr.Cause.Error(), pending.RunID, "failed")
+	case err != nil:
 		return true, err
-	} else if ok {
-		now := time.Now().UTC()
-		call.Status = app.ToolCallStatusRejected
-		call.Error = "user rejected approval from vx"
-		call.CompletedAt = &now
-		candidate, saveErr := d.store.SaveToolCall(ctx, call)
-		if _, saveErr = store.ReconcileToolCallWrite(ctx, d.store, candidate, saveErr); saveErr != nil {
-			return true, saveErr
+	}
+	if !decision {
+		return reply("已取消，本次需要确认的操作没有执行。", outcome.Approval.RunID, "processed")
+	}
+	if continuation := outcome.Continuation; continuation != nil && continuation.Resumed {
+		result := continuation.Result
+		if len(result.Approvals) > 0 {
+			return reply(weixinApprovalPrompt(result.Approvals[len(result.Approvals)-1]), result.Run.ID, "processed")
+		}
+		ingress := weixinIngress(inbound, chatSession, "approval:"+pending.ID)
+		_, deliveryErr := d.finishWorkflowReply(ctx, record, result, ingress)
+		return true, deliveryErr
+	}
+	if outcome.Call != nil {
+		if answer := weixinApprovedToolAnswer(*outcome.Call); answer != "" {
+			return reply(answer, pending.RunID, "processed")
 		}
 	}
-	if err := d.runtime.CompleteRunIfApprovalsResolved(ctx, resolved.RunID); err != nil {
-		return true, err
-	}
-	_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, "已取消，本次需要确认的操作没有执行。", resolved.RunID, "processed")
-	return true, sendErr
+	return reply("已确认并执行。", pending.RunID, "processed")
 }
 
 func (d *Dispatcher) pendingApprovalForChatSession(ctx context.Context, chatSession app.ExternalChatSession) (app.Approval, bool, error) {

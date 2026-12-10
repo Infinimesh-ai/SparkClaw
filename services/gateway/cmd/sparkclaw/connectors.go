@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/binding"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connector"
@@ -31,6 +32,7 @@ func newConnectorAssembly(
 	cfg config.Config,
 	st backend,
 	runtime connectorruntime.AgentRuntime,
+	approvals *approval.Service,
 	transcriber speech.Transcriber,
 	endpoints *messagecontrol.EndpointRegistry,
 	vault *credential.Vault,
@@ -57,7 +59,7 @@ func newConnectorAssembly(
 		st,
 		telegramConfig,
 		vault,
-		telegram.NewDispatcher(st, runtime, cfg, telegramSpeechTranscriber{transcriber: transcriber}).WithResultDeliverer(resultDeliverer),
+		telegram.NewDispatcher(st, runtime, cfg, telegramSpeechTranscriber{transcriber: transcriber}).WithResultDeliverer(resultDeliverer).WithApprovals(approvals),
 	)
 	if err := registry.Register(connector.Registration{
 		Channel:         "telegram",
@@ -88,7 +90,7 @@ func newConnectorAssembly(
 	weixinSyncer := weixin.NewSyncer(st).
 		WithCredentialVault(vault).
 		WithConfig(cfg).
-		WithDispatcher(weixin.NewDispatcherWithConfig(st, runtime, cfg).WithCredentialVault(vault).WithResultDeliverer(resultDeliverer))
+		WithDispatcher(weixin.NewDispatcherWithConfig(st, runtime, cfg).WithCredentialVault(vault).WithResultDeliverer(resultDeliverer).WithApprovals(approvals))
 	weixinNotifications := notification.NewWeixinAdapter("weixin", weixinConfig, st, vault)
 	if err := registry.Register(connector.Registration{
 		Channel:         "weixin",

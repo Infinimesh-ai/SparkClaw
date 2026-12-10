@@ -13,6 +13,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	approvalsvc "github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -66,6 +67,10 @@ type GatewayAdapter struct {
 	// deliverResult sends a result that an approval released to an external
 	// endpoint. Set once before serving via ConfigureResultDelivery.
 	deliverResult func(context.Context, agent.Result) error
+
+	// approvals applies the shared approval decision rules. Set once before
+	// serving via ConfigureApprovals.
+	approvals *approvalsvc.Service
 
 	mu         sync.Mutex
 	mutationMu sync.Mutex
@@ -139,7 +144,7 @@ type ApprovalView struct {
 }
 
 func NewGatewayAdapter(st Repository, runtime RuntimeProvider) *GatewayAdapter {
-	return &GatewayAdapter{
+	adapter := &GatewayAdapter{
 		store:          st,
 		runtime:        runtime,
 		manifest:       DefaultManifest(),
@@ -147,6 +152,32 @@ func NewGatewayAdapter(st Repository, runtime RuntimeProvider) *GatewayAdapter {
 		operations:     map[string]*operationRecord{},
 		mutations:      map[string]mutationRecord{},
 	}
+	// A standalone adapter gets its own service; the gateway shares one
+	// through ConfigureApprovals.
+	if repository, ok := st.(approvalsvc.Repository); ok {
+		adapter.approvals = approvalsvc.NewService(repository, providedRuntime{provider: adapter.runtime})
+	}
+	return adapter
+}
+
+type providedRuntime struct{ provider RuntimeProvider }
+
+func (r providedRuntime) ExecuteApprovedToolCall(ctx context.Context, approval app.Approval) (app.ToolCall, error) {
+	return r.provider().ExecuteApprovedToolCall(ctx, approval)
+}
+
+func (r providedRuntime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID string) (agent.Result, bool, error) {
+	return r.provider().ResumeRunAfterApproval(ctx, sessionID, runID)
+}
+
+func (r providedRuntime) CompleteRunIfApprovalsResolved(ctx context.Context, runID string) error {
+	return r.provider().CompleteRunIfApprovalsResolved(ctx, runID)
+}
+
+// ConfigureApprovals shares the gateway's approval service so Bridge
+// decisions run the same checks under the same lock as every other entry.
+func (a *GatewayAdapter) ConfigureApprovals(service *approvalsvc.Service) {
+	a.approvals = service
 }
 
 // ConfigureResultDelivery lets an approval resolved over the bridge send the
@@ -608,48 +639,45 @@ func (a *GatewayAdapter) resolveApproval(ctx context.Context, req Request, princ
 		return newResponse(req, "error", nil, nil, bridgeError(CodeStaleState, "approval is no longer pending", false), now)
 	}
 
-	candidate, err := a.store.ResolveApproval(ctx, approval.ID, decision, payload.Note)
-	resolved, err := store.ReconcileApprovalWrite(ctx, a.store, candidate, err)
-	if err != nil {
+	if a.approvals == nil {
+		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "approval service is unavailable", true), now)
+	}
+	outcome, err := a.approvals.Decide(ctx, approvalsvc.Decision{
+		ApprovalID: approval.ID, Status: decision, Note: payload.Note, RejectReason: "owner rejected approval",
+	}, func(current app.Approval) bool {
+		return current.SessionID == approval.SessionID && ApprovalPreviewHash(current) == payload.PreviewHash
+	})
+	var executionErr *approvalsvc.ExecutionError
+	switch {
+	case err == nil:
+	case errors.As(err, &executionErr):
+		return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved operation failed", false), now)
+	case errors.Is(err, approvalsvc.ErrInputRequired), errors.Is(err, approvalsvc.ErrResolveOnHost):
+		return newResponse(req, "error", nil, nil, bridgeError(CodePermissionDenied, "approval must be decided in the SparkClaw app", false), now)
+	case errors.Is(err, approvalsvc.ErrStoreUnavailable):
+		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "approval state is temporarily unavailable", true), now)
+	case errors.Is(err, approvalsvc.ErrNotFound), errors.Is(err, approvalsvc.ErrAlreadyResolved),
+		errors.Is(err, approvalsvc.ErrMCPNotWaiting), errors.Is(err, approvalsvc.ErrMCPUnavailable):
+		return newResponse(req, "error", nil, nil, bridgeError(CodeStaleState, "approval is no longer pending", false), now)
+	case outcome.Approval.Status == decision:
+		// The decision is recorded; resuming or completing its run failed.
+		return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved run could not continue", false), now)
+	default:
 		return newResponse(req, "error", nil, nil, bridgeError(CodeStaleState, "approval could not be resolved", false), now)
 	}
-	var call *app.ToolCall
+	resolved, call := outcome.Approval, outcome.Call
 	var result *agent.Result
-	if decision == app.ApprovalStatusApproved {
-		executed, execErr := a.runtime().ExecuteApprovedToolCall(ctx, resolved)
-		if execErr != nil {
-			return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved operation failed", false), now)
-		}
-		call = &executed
-		if resumed, resumedOK, resumeErr := a.runtime().ResumeRunAfterApproval(ctx, resolved.SessionID, resolved.RunID); resumeErr != nil {
-			return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved run could not resume", false), now)
-		} else if resumedOK {
-			result = &resumed
-			if resumed.WorkflowResult != nil && resumed.WorkflowResult.ReturnRoute.Mode == app.ReturnToEndpoint {
-				if a.deliverResult == nil {
-					return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved result delivery is unavailable", false), now)
-				}
-				if err := a.deliverResult(ctx, resumed); err != nil {
-					return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved result could not be delivered", false), now)
-				}
+	if continuation := outcome.Continuation; continuation != nil && continuation.Resumed {
+		resumed := continuation.Result
+		result = &resumed
+		if resumed.WorkflowResult != nil && resumed.WorkflowResult.ReturnRoute.Mode == app.ReturnToEndpoint {
+			if a.deliverResult == nil {
+				return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved result delivery is unavailable", false), now)
+			}
+			if err := a.deliverResult(ctx, resumed); err != nil {
+				return newResponse(req, "error", nil, nil, bridgeError(CodeInternal, "approved result could not be delivered", false), now)
 			}
 		}
-	} else if rejected, found, readErr := a.store.GetToolCall(ctx, resolved.ToolCallID); readErr != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "tool call state is temporarily unavailable", true), now)
-	} else if found {
-		completedAt := time.Now().UTC()
-		rejected.Status = app.ToolCallStatusRejected
-		rejected.Error = "owner rejected approval"
-		rejected.CompletedAt = &completedAt
-		persisted, saveErr := a.store.SaveToolCall(ctx, rejected)
-		persisted, saveErr = store.ReconcileToolCallWrite(ctx, a.store, persisted, saveErr)
-		if saveErr != nil {
-			return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "tool call decision is temporarily unavailable", true), now)
-		}
-		call = &persisted
-	}
-	if err := a.runtime().CompleteRunIfApprovalsResolved(ctx, resolved.RunID); err != nil {
-		return newResponse(req, "error", nil, nil, bridgeError(CodeTemporarilyUnavailable, "run completion is temporarily unavailable", true), now)
 	}
 	response := newResponse(req, "ok", map[string]any{
 		"approval":  ApprovalView{Approval: resolved, PreviewHash: ApprovalPreviewHash(resolved)},

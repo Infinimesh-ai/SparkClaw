@@ -564,14 +564,14 @@ func TestValidateMCPApprovalRequiresLiveOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	approval := app.Approval{RunID: "run-approval"}
-	if err := server.validateMCPApproval(t.Context(), approval); err != nil {
+	if err := server.approvalService().CheckMCPOperation(t.Context(), approval); err != nil {
 		t.Fatalf("live local approval was rejected: %v", err)
 	}
 	operation.State = app.MCPOperationCancelled
 	if _, err := st.UpdateMCPOperation(t.Context(), operation, operation.Version); err != nil {
 		t.Fatal(err)
 	}
-	if err := server.validateMCPApproval(t.Context(), approval); err == nil {
+	if err := server.approvalService().CheckMCPOperation(t.Context(), approval); err == nil {
 		t.Fatal("approval succeeded after the MCP operation became terminal")
 	}
 }

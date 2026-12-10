@@ -13,6 +13,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connectorruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
@@ -43,6 +44,22 @@ type Dispatcher struct {
 	cfg         config.Config
 	channelCfg  config.NotificationChannelConfig
 	results     connectorruntime.ResultDeliverer
+	approvals   *approval.Service
+}
+
+// WithApprovals shares the gateway's approval service so Telegram applies the
+// same decision rules under the same per-approval lock as every other entry.
+func (d *Dispatcher) WithApprovals(service *approval.Service) *Dispatcher {
+	copy := *d
+	copy.approvals = service
+	return &copy
+}
+
+func (d *Dispatcher) approvalService() (*approval.Service, error) {
+	if d.approvals != nil {
+		return d.approvals, nil
+	}
+	return nil, errors.New("telegram approval service is unavailable")
 }
 
 func (d *Dispatcher) WithResultDeliverer(deliverer connectorruntime.ResultDeliverer) *Dispatcher {
@@ -56,7 +73,7 @@ func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntim
 	if len(transcribers) > 0 && transcribers[0] != nil {
 		transcriber = transcribers[0]
 	}
-	return &Dispatcher{
+	dispatcher := &Dispatcher{
 		store:       st,
 		runtime:     connectorruntime.NewAgentBridge(runtime),
 		transcriber: transcriber,
@@ -64,6 +81,12 @@ func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntim
 		cfg:         cfg,
 		channelCfg:  cfg.Tools.Notifications.Channels["telegram"],
 	}
+	// Standalone dispatchers (tests, tools) get their own service; the
+	// gateway replaces it with the shared one through WithApprovals.
+	if repository, ok := st.(approval.Repository); ok && runtime != nil {
+		dispatcher.approvals = approval.NewService(repository, runtime)
+	}
+	return dispatcher
 }
 
 func (d *Dispatcher) WithAudioNormalizer(normalizer func(context.Context, string, string, int) error) *Dispatcher {
@@ -296,58 +319,49 @@ func (d *Dispatcher) handleCallback(ctx context.Context, binding app.Notificatio
 	return d.resolveApproval(ctx, binding, chatSession, query.Message.Chat.ID, query.Message.MessageThreadID, approval, parts[2] == "approve", "Telegram button")
 }
 
-func (d *Dispatcher) resolveApproval(ctx context.Context, binding app.NotificationBinding, chatSession app.ExternalChatSession, chatID, threadID int64, approval app.Approval, approved bool, actor string) error {
-	if approved {
-		candidate, err := d.store.ResolveApproval(ctx, approval.ID, app.ApprovalStatusApproved, "approved from "+actor)
-		resolved, err := store.ReconcileApprovalWrite(ctx, d.store, candidate, err)
-		if err != nil {
-			if approval.Status != app.ApprovalStatusPending {
-				return nil
-			}
-			return err
-		}
-		if _, err := d.runtime.ExecuteApprovedToolCall(ctx, resolved); err != nil {
-			return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, "The approved action failed.", "approval-failed:"+approval.ID, approval.RunID, nil)
-		}
-		if result, resumed, err := d.runtime.ResumeRunAfterApproval(ctx, approval.SessionID, approval.RunID); err != nil {
-			return err
-		} else if resumed {
-			if len(result.Approvals) > 0 {
-				next := result.Approvals[len(result.Approvals)-1]
-				return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, approvalPrompt(next), "approval:"+approval.ID, result.Run.ID, approvalKeyboard(next.ID))
-			}
-			ingress := telegramIngress(binding, chatSession, "approval:"+approval.ID, threadID)
-			return d.deliverAgentResult(ctx, result, ingress)
-		}
-		if err := d.runtime.CompleteRunIfApprovalsResolved(ctx, approval.RunID); err != nil {
-			return err
-		}
-		return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, "Approved and executed.", "approval:"+approval.ID, approval.RunID, nil)
-	}
-	candidate, err := d.store.ResolveApproval(ctx, approval.ID, app.ApprovalStatusRejected, "rejected from "+actor)
-	resolved, err := store.ReconcileApprovalWrite(ctx, d.store, candidate, err)
+func (d *Dispatcher) resolveApproval(ctx context.Context, binding app.NotificationBinding, chatSession app.ExternalChatSession, chatID, threadID int64, pending app.Approval, approved bool, actor string) error {
+	approvals, err := d.approvalService()
 	if err != nil {
-		if approval.Status != app.ApprovalStatusPending {
-			return nil
+		return err
+	}
+	decision := approval.Decision{ApprovalID: pending.ID, Status: app.ApprovalStatusRejected, Note: "rejected from " + actor, RejectReason: "user rejected approval from Telegram"}
+	if approved {
+		decision.Status, decision.Note = app.ApprovalStatusApproved, "approved from "+actor
+	}
+	outcome, err := approvals.Decide(ctx, decision, func(candidate app.Approval) bool {
+		return candidate.SessionID == chatSession.LinkedSessionID
+	})
+	reply := func(text, runID string) error {
+		return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, text, "approval:"+pending.ID, runID, nil)
+	}
+	var executionErr *approval.ExecutionError
+	switch {
+	case errors.Is(err, approval.ErrNotFound), errors.Is(err, approval.ErrAlreadyResolved):
+		return nil
+	case errors.Is(err, approval.ErrInputRequired):
+		return reply("This approval needs details that can only be entered in the SparkClaw app.", pending.RunID)
+	case errors.Is(err, approval.ErrResolveOnHost):
+		return reply("This approval can only be decided in the SparkClaw app.", pending.RunID)
+	case errors.Is(err, approval.ErrMCPNotWaiting), errors.Is(err, approval.ErrMCPUnavailable):
+		return reply("This approval is no longer pending.", pending.RunID)
+	case errors.As(err, &executionErr):
+		return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, "The approved action failed.", "approval-failed:"+pending.ID, pending.RunID, nil)
+	case err != nil:
+		return err
+	}
+	if !approved {
+		return reply("Canceled. The requested action was not executed.", outcome.Approval.RunID)
+	}
+	if continuation := outcome.Continuation; continuation != nil && continuation.Resumed {
+		result := continuation.Result
+		if len(result.Approvals) > 0 {
+			next := result.Approvals[len(result.Approvals)-1]
+			return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, approvalPrompt(next), "approval:"+pending.ID, result.Run.ID, approvalKeyboard(next.ID))
 		}
-		return err
+		ingress := telegramIngress(binding, chatSession, "approval:"+pending.ID, threadID)
+		return d.deliverAgentResult(ctx, result, ingress)
 	}
-	if call, ok, err := d.store.GetToolCall(ctx, resolved.ToolCallID); err != nil {
-		return err
-	} else if ok {
-		now := time.Now().UTC()
-		call.Status = app.ToolCallStatusRejected
-		call.Error = "user rejected approval from Telegram"
-		call.CompletedAt = &now
-		candidate, saveErr := d.store.SaveToolCall(ctx, call)
-		if _, saveErr = store.ReconcileToolCallWrite(ctx, d.store, candidate, saveErr); saveErr != nil {
-			return saveErr
-		}
-	}
-	if err := d.runtime.CompleteRunIfApprovalsResolved(ctx, resolved.RunID); err != nil {
-		return err
-	}
-	return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, "Canceled. The requested action was not executed.", "approval:"+approval.ID, resolved.RunID, nil)
+	return reply("Approved and executed.", pending.RunID)
 }
 
 func (d *Dispatcher) deliverAgentResult(ctx context.Context, result agent.Result, ingress app.MessageIngressContext) error {

@@ -8,10 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -195,29 +194,6 @@ func (s *Server) modifyApproval(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"approval": approval, "tool_call": call})
 }
 
-func (s *Server) validateMCPApproval(ctx context.Context, approval app.Approval) error {
-	run, ok, err := s.store.GetRun(ctx, approval.RunID)
-	if err != nil {
-		return err
-	}
-	if !ok || run.MessageContext == nil || run.MessageContext.MCP == nil {
-		return nil
-	}
-	operation, ok, err := s.store.GetMCPOperation(ctx, run.MessageContext.MCP.OperationID)
-	if err != nil {
-		return err
-	}
-	if !ok || operation.Invocation.RunID != run.ID {
-		return errors.New("MCP operation is unavailable for this approval")
-	}
-	switch operation.State {
-	case app.MCPOperationApprovalRequired, app.MCPOperationRunning:
-		return nil
-	default:
-		return errors.New("MCP operation is no longer waiting for approval")
-	}
-}
-
 func (s *Server) modifyHappyPlanApproval(w http.ResponseWriter, r *http.Request, approval app.Approval, plan *string, args map[string]any, note string) {
 	if plan == nil || len(args) != 0 {
 		writeError(w, http.StatusBadRequest, errors.New("Happy plan modification requires only the plan field"))
@@ -314,85 +290,65 @@ func approvalFail(status int, cause error, write func(http.ResponseWriter)) erro
 }
 
 // resolveApprovalFor decides an approval for a principal; the host WebChat
-// and the link layer share it.
+// and the link layer share it. The decision rules live in the approval
+// service; this adds the WebChat/link execution admission and MCP hand-off.
 func (s *Server) resolveApprovalFor(requestCtx context.Context, principal requestPrincipal, approvalID string, status app.ApprovalStatus, input approvalDecisionInput, decodeErr error) (*approvalOutcome, error) {
 	ctx := requestCtx
-	unlock := s.lockApproval(approvalID)
+	approvals := s.approvalService()
+	decision := approval.Decision{
+		ApprovalID: approvalID, Status: status, Note: input.Note, Input: input.ApprovalInputSubmission,
+		InputDecodeErr: decodeErr, CanSubmitInputs: true, RejectReason: "owner rejected approval",
+	}
+	unlock := approvals.Lock(approvalID)
 	keepLock := false
 	defer func() {
 		if !keepLock {
 			unlock()
 		}
 	}()
-	approval, ok, err := s.findApproval(ctx, approvalID)
+	current, err := approvals.Load(ctx, approvalID)
 	if err != nil {
-		return nil, approvalFail(http.StatusServiceUnavailable, err, func(w http.ResponseWriter) { writeApprovalStoreError(w, err) })
+		return nil, approvalDecisionFailure(err)
 	}
-	if !ok {
-		return nil, approvalFail(http.StatusNotFound, errors.New("approval not found"), func(w http.ResponseWriter) { writeError(w, http.StatusNotFound, errors.New("approval not found")) })
-	}
-	if visible, visibilityErr := s.approvalVisibleToPrincipal(ctx, principal, approval); visibilityErr != nil {
+	if visible, visibilityErr := s.approvalVisibleToPrincipal(ctx, principal, current); visibilityErr != nil {
 		return nil, approvalFail(http.StatusServiceUnavailable, visibilityErr, func(w http.ResponseWriter) { writeSessionStoreError(w, visibilityErr) })
 	} else if !visible {
-		return nil, approvalFail(http.StatusNotFound, errors.New("approval not found"), func(w http.ResponseWriter) { writeError(w, http.StatusNotFound, errors.New("approval not found")) })
+		return nil, approvalDecisionFailure(approval.ErrNotFound)
 	}
-	if approval.InputForm != nil && decodeErr != nil {
-		return nil, approvalFail(http.StatusBadRequest, decodeErr, func(w http.ResponseWriter) { writeError(w, http.StatusBadRequest, decodeErr) })
+	if err := approvals.CheckInputs(current, decision); err != nil {
+		return nil, approvalDecisionFailure(err)
 	}
-	if approval.InputForm != nil && status == app.ApprovalStatusApproved {
-		if input.Digest != approval.InputFormDigest || input.SchemaVersion != app.ApprovalInputSchemaVersion {
-			return nil, approvalFail(http.StatusConflict, errors.New("approval input form changed or unsupported"), func(w http.ResponseWriter) {
-				writeError(w, http.StatusConflict, errors.New("approval input form changed or unsupported"))
-			})
-		}
-		if err := app.ValidateApprovalInputs(approval.InputForm, input.Inputs); err != nil {
-			return nil, approvalFail(http.StatusBadRequest, err, func(w http.ResponseWriter) { writeError(w, http.StatusBadRequest, err) })
-		}
-	}
-	if approval.InputForm != nil && approval.Status != app.ApprovalStatusPending {
+	if current.InputForm != nil && current.Status != app.ApprovalStatusPending {
 		// Reconcile identical submitted values without executing the continuation twice.
-		receipt, resolveErr := s.store.ResolveApprovalWithInputs(ctx, approval.ID, status, input.Note, input.ApprovalInputSubmission)
-		if resolveErr != nil {
-			return nil, approvalFail(http.StatusServiceUnavailable, resolveErr, func(w http.ResponseWriter) { writeApprovalStoreError(w, resolveErr) })
+		receipt, call, replayErr := approvals.Replay(ctx, current, decision)
+		if replayErr != nil {
+			return nil, approvalFail(http.StatusServiceUnavailable, replayErr, func(w http.ResponseWriter) { writeApprovalStoreError(w, replayErr) })
 		}
-		call, _, callErr := s.store.GetToolCall(ctx, approval.ToolCallID)
-		if callErr != nil {
-			return nil, approvalFail(http.StatusServiceUnavailable, callErr, func(w http.ResponseWriter) { writeSessionStoreError(w, callErr) })
+		return &approvalOutcome{status: http.StatusOK, body: map[string]any{"approval": receipt, "approval_status": receipt.Status, "tool_call": call, "replayed": true}, approval: current}, nil
+	}
+	if err := approvals.CheckPending(ctx, current, decision); err != nil {
+		if errors.Is(err, approval.ErrResolveOnHost) {
+			keepLock = true
+			return nil, &happyPlanApprovalPending{approval: current, unlock: unlock}
 		}
-		return &approvalOutcome{status: http.StatusOK, body: map[string]any{"approval": receipt, "approval_status": receipt.Status, "tool_call": call, "replayed": true}, approval: approval}, nil
+		return nil, approvalDecisionFailure(err)
 	}
-	if approval.Status != app.ApprovalStatusPending {
-		return nil, approvalFail(http.StatusBadRequest, errors.New("approval already resolved"), func(w http.ResponseWriter) {
-			writeError(w, http.StatusBadRequest, errors.New("approval already resolved"))
-		})
-	}
-	mcpRun := false
-	if run, ok, err := s.store.GetRun(ctx, approval.RunID); err != nil {
+	mcpRun, err := approvals.IsMCPRun(ctx, current)
+	if err != nil {
 		return nil, approvalFail(http.StatusInternalServerError, err, func(w http.ResponseWriter) { writeError(w, http.StatusInternalServerError, err) })
-	} else if ok && run.MessageContext != nil && run.MessageContext.MCP != nil {
-		mcpRun = true
-	}
-	if status == app.ApprovalStatusApproved {
-		if err := s.validateMCPApproval(ctx, approval); err != nil {
-			return nil, approvalFail(http.StatusConflict, err, func(w http.ResponseWriter) { writeError(w, http.StatusConflict, err) })
-		}
-	}
-	if approval.Source == app.ApprovalSourceHappyTeamPlan {
-		keepLock = true
-		return nil, &happyPlanApprovalPending{approval: approval, unlock: unlock}
 	}
 	var workbenchContinuation *workbenchAdmission
 	if !mcpRun && status == app.ApprovalStatusRejected {
 		// Rejection needs no execution authority, but must not race another
 		// approval continuation or a fresh message mutating this session.
-		releaseSession := s.tryAdmitSessionMessage(approval.SessionID)
+		releaseSession := s.tryAdmitSessionMessage(current.SessionID)
 		if releaseSession == nil {
 			return nil, approvalFail(http.StatusServiceUnavailable, execution.ErrConflict, func(w http.ResponseWriter) { writeWorkbenchAdmissionError(w, execution.ErrConflict) })
 		}
 		defer releaseSession()
 	}
 	if !mcpRun && status == app.ApprovalStatusApproved {
-		session, found, lookupErr := s.sessionForPrincipal(ctx, principal, approval.SessionID)
+		session, found, lookupErr := s.sessionForPrincipal(ctx, principal, current.SessionID)
 		if lookupErr != nil {
 			return nil, approvalFail(http.StatusServiceUnavailable, lookupErr, func(w http.ResponseWriter) { writeSessionStoreError(w, lookupErr) })
 		}
@@ -401,7 +357,7 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 		}
 		ctx, finish := s.detachedExecutionContext()
 		defer finish()
-		workbenchContinuation, err = s.beginWorkbenchContinuation(ctx, workbenchBindingFor(principal, session, ""), approval.RunID, true)
+		workbenchContinuation, err = s.beginWorkbenchContinuation(ctx, workbenchBindingFor(principal, session, ""), current.RunID, true)
 		if err != nil {
 			return nil, approvalFail(http.StatusServiceUnavailable, err, func(w http.ResponseWriter) { writeWorkbenchAdmissionError(w, err) })
 		}
@@ -410,26 +366,25 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 			ctx = workbenchContinuation.context()
 		}
 	}
-	candidate, err := s.store.ResolveApprovalWithInputs(ctx, approval.ID, status, input.Note, input.ApprovalInputSubmission)
-	approval, err = store.ReconcileApprovalWrite(ctx, s.store, candidate, err)
+	resolved, err := approvals.Record(ctx, current, decision)
 	if err != nil {
 		return nil, approvalFail(http.StatusServiceUnavailable, err, func(w http.ResponseWriter) { writeApprovalStoreError(w, err) })
 	}
 	if status == app.ApprovalStatusApproved && mcpRun && s.mcpAccess != nil {
-		operation, executionCtx, finishExecution, beginErr := s.mcpAccess.StartApprovalExecution(ctx, approval.RunID)
+		operation, executionCtx, finishExecution, beginErr := s.mcpAccess.StartApprovalExecution(ctx, resolved.RunID)
 		if beginErr != nil {
-			s.refreshTrace(ctx, approval.RunID)
+			s.refreshTrace(ctx, resolved.RunID)
 			return &approvalOutcome{status: http.StatusOK, body: map[string]any{
-				"approval": approval, "approval_status": approval.Status, "execution_status": operation.State,
+				"approval": resolved, "approval_status": resolved.Status, "execution_status": operation.State,
 				"execution_error": beginErr.Error(), "tool_call": nil, "workflow_result": nil, "delivery_receipt": nil,
-			}, approval: approval}, nil
+			}, approval: resolved}, nil
 		}
-		s.startApprovedMCPExecution(approval, executionCtx, finishExecution)
-		s.refreshTrace(ctx, approval.RunID)
+		s.startApprovedMCPExecution(resolved, executionCtx, finishExecution)
+		s.refreshTrace(ctx, resolved.RunID)
 		return &approvalOutcome{status: http.StatusAccepted, body: map[string]any{
-			"approval": approval, "approval_status": approval.Status, "execution_status": operation.State,
+			"approval": resolved, "approval_status": resolved.Status, "execution_status": operation.State,
 			"operation": operation, "tool_call": nil, "workflow_result": nil, "delivery_receipt": nil,
-		}, approval: approval}, nil
+		}, approval: resolved}, nil
 	}
 	var call *app.ToolCall
 	var workflowResult *app.WorkflowResult
@@ -437,18 +392,22 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 	executionStatus := "not_started"
 	resumed := false
 	if status == app.ApprovalStatusApproved {
-		executed, err := s.runtime.ExecuteApprovedToolCall(ctx, approval)
+		continuation, err := approvals.Continue(ctx, resolved)
 		if err != nil {
-			return nil, approvalFail(http.StatusBadRequest, err, func(w http.ResponseWriter) { writeError(w, http.StatusBadRequest, err) })
+			cause := err
+			var executionErr *approval.ExecutionError
+			if errors.As(err, &executionErr) {
+				cause = executionErr.Cause
+			}
+			return nil, approvalFail(http.StatusBadRequest, cause, func(w http.ResponseWriter) { writeError(w, http.StatusBadRequest, cause) })
 		}
-		call = &executed
+		call = &continuation.Call
 		executionStatus = "succeeded"
-		if executed.Status.Failed() {
+		if continuation.Call.Status.Failed() {
 			executionStatus = "failed"
 		}
-		if result, ok, err := s.runtime.ResumeRunAfterApproval(ctx, approval.SessionID, approval.RunID); err != nil {
-			return nil, approvalFail(http.StatusBadRequest, err, func(w http.ResponseWriter) { writeError(w, http.StatusBadRequest, err) })
-		} else if ok {
+		if continuation.Resumed {
+			result := continuation.Result
 			resumed = true
 			workflowResult = result.WorkflowResult
 			if workflowResult != nil {
@@ -467,35 +426,25 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 		}
 	}
 	if status == app.ApprovalStatusRejected {
-		if rejected, ok, err := s.store.GetToolCall(ctx, approval.ToolCallID); err != nil {
+		rejected, err := approvals.MarkRejected(ctx, resolved, decision.RejectReason)
+		if err != nil {
 			return nil, approvalFail(http.StatusInternalServerError, err, func(w http.ResponseWriter) { writeError(w, http.StatusInternalServerError, err) })
-		} else if ok {
-			now := time.Now().UTC()
-			rejected.Status = app.ToolCallStatusRejected
-			rejected.Error = "owner rejected approval"
-			rejected.CompletedAt = &now
-			persisted, saveErr := s.store.SaveToolCall(ctx, rejected)
-			persisted, saveErr = store.ReconcileToolCallWrite(ctx, s.store, persisted, saveErr)
-			if saveErr != nil {
-				return nil, approvalFail(http.StatusInternalServerError, saveErr, func(w http.ResponseWriter) { writeError(w, http.StatusInternalServerError, saveErr) })
-			}
-			rejected = persisted
-			call = &rejected
 		}
+		call = rejected
 	}
 	if !resumed {
-		if err := s.runtime.CompleteRunIfApprovalsResolved(ctx, approval.RunID); err != nil {
+		if err := approvals.Settle(ctx, resolved.RunID); err != nil {
 			return nil, approvalFail(http.StatusInternalServerError, err, func(w http.ResponseWriter) { writeError(w, http.StatusInternalServerError, err) })
 		}
 	}
 	if status == app.ApprovalStatusRejected && mcpRun && s.mcpAccess != nil {
-		if err := s.mcpAccess.FailApprovalExecution(ctx, approval.RunID, "approval_rejected", "The local owner rejected the pending action"); err != nil {
+		if err := s.mcpAccess.FailApprovalExecution(ctx, resolved.RunID, "approval_rejected", "The local owner rejected the pending action"); err != nil {
 			return nil, approvalFail(http.StatusInternalServerError, err, func(w http.ResponseWriter) { writeError(w, http.StatusInternalServerError, err) })
 		}
 		executionStatus = string(app.MCPOperationFailed)
 	}
 	if workbenchContinuation != nil {
-		result, found, lookupErr := s.runtime.LookupRunResult(ctx, approval.SessionID, approval.RunID)
+		result, found, lookupErr := s.runtime.LookupRunResult(ctx, resolved.SessionID, resolved.RunID)
 		if lookupErr != nil || !found {
 			return nil, approvalFail(http.StatusServiceUnavailable, errors.New("persisted approval result unavailable"), func(w http.ResponseWriter) {
 				writeConversationError(w, http.StatusServiceUnavailable, errors.New("persisted approval result unavailable"))
@@ -505,11 +454,30 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 			return nil, approvalFail(http.StatusServiceUnavailable, finishErr, func(w http.ResponseWriter) { writeConversationError(w, http.StatusServiceUnavailable, finishErr) })
 		}
 	}
-	s.refreshTrace(ctx, approval.RunID)
+	s.refreshTrace(ctx, resolved.RunID)
 	return &approvalOutcome{status: http.StatusOK, body: map[string]any{
-		"approval": approval, "approval_status": approval.Status, "execution_status": executionStatus,
+		"approval": resolved, "approval_status": resolved.Status, "execution_status": executionStatus,
 		"tool_call": call, "workflow_result": workflowResult, "delivery_receipt": deliveryReceipt,
-	}, approval: approval}, nil
+	}, approval: resolved}, nil
+}
+
+// approvalDecisionFailure maps the approval service's typed errors onto the
+// HTTP failures the host WebChat has always received.
+func approvalDecisionFailure(err error) error {
+	status := http.StatusInternalServerError
+	var invalid *approval.InvalidInputError
+	switch {
+	case errors.Is(err, approval.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.As(err, &invalid), errors.Is(err, approval.ErrAlreadyResolved), errors.Is(err, approval.ErrInvalidDecision):
+		status = http.StatusBadRequest
+	case errors.Is(err, approval.ErrInputChanged), errors.Is(err, approval.ErrInputRequired),
+		errors.Is(err, approval.ErrMCPNotWaiting), errors.Is(err, approval.ErrMCPUnavailable):
+		status = http.StatusConflict
+	case errors.Is(err, approval.ErrStoreUnavailable):
+		return approvalFail(http.StatusServiceUnavailable, err, func(w http.ResponseWriter) { writeApprovalStoreError(w, err) })
+	}
+	return approvalFail(status, err, func(w http.ResponseWriter) { writeError(w, status, err) })
 }
 
 func (s *Server) startApprovedMCPExecution(approval app.Approval, executionCtx context.Context, finishExecution func()) {
@@ -664,10 +632,7 @@ func (s *Server) approvalVisibleToPrincipal(ctx context.Context, principal reque
 }
 
 func (s *Server) lockApproval(id string) func() {
-	value, _ := s.approvalLocks.LoadOrStore(id, &sync.Mutex{})
-	mu := value.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
+	return s.approvalService().Lock(id)
 }
 
 func mergeApprovalArgs(current, patch map[string]any) map[string]any {

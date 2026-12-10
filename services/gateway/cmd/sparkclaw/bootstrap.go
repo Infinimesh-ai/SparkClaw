@@ -7,8 +7,11 @@ import (
 	"net/url"
 	"time"
 
+	"path/filepath"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/aichatexport"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserhost"
@@ -30,7 +33,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
-	"path/filepath"
 )
 
 type gatewayServices struct {
@@ -112,7 +114,8 @@ func newGatewayServices(
 	endpoints := messagecontrol.NewEndpointRegistry(st)
 	runtime = runtime.WithMessageControlRouter(endpointMessageControlRouter{endpoints: endpoints})
 	transcriber = speech.WithModelCallRecording(transcriber, st, cfg.Speech)
-	connectors, err := newConnectorAssembly(cfg, st, runtime, transcriber, endpoints, vault)
+	approvals := approval.NewService(st, runtime)
+	connectors, err := newConnectorAssembly(cfg, st, runtime, approvals, transcriber, endpoints, vault)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +177,7 @@ func newGatewayServices(
 		tools,
 		runtime,
 		traces,
+		gateway.WithApprovals(approvals),
 		gateway.WithSpeechTranscriber(transcriber),
 		gateway.WithConnectorController(connectors.registry),
 		gateway.WithMCPController(mcpManager),

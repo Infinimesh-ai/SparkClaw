@@ -14,6 +14,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connectorruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
@@ -62,6 +63,32 @@ type Dispatcher struct {
 	workspaceBaseRoot string
 	results           connectorruntime.ResultDeliverer
 	credentials       credential.CredentialVault
+	approvals         *approval.Service
+}
+
+// WithApprovals shares the gateway's approval service so WeChat applies the
+// same decision rules under the same per-approval lock as every other entry.
+func (d *Dispatcher) WithApprovals(service *approval.Service) *Dispatcher {
+	copy := *d
+	copy.approvals = service
+	return &copy
+}
+
+func (d *Dispatcher) approvalService() (*approval.Service, error) {
+	if d.approvals == nil {
+		return nil, errors.New("weixin approval service is unavailable")
+	}
+	return d.approvals, nil
+}
+
+// standaloneApprovals gives dispatchers built outside the gateway (tests,
+// tools) their own service; the gateway shares one through WithApprovals.
+func standaloneApprovals(st DispatcherRepository, runtime connectorruntime.AgentRuntime) *approval.Service {
+	repository, ok := st.(approval.Repository)
+	if !ok || runtime == nil {
+		return nil
+	}
+	return approval.NewService(repository, runtime)
 }
 
 func (d *Dispatcher) WithResultDeliverer(deliverer connectorruntime.ResultDeliverer) *Dispatcher {
@@ -90,7 +117,7 @@ type InboundMessage struct {
 }
 
 func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntime, cfg config.NotificationChannelConfig) *Dispatcher {
-	return &Dispatcher{store: st, runtime: connectorruntime.NewAgentBridge(runtime), cfg: cfg}
+	return &Dispatcher{store: st, runtime: connectorruntime.NewAgentBridge(runtime), cfg: cfg, approvals: standaloneApprovals(st, runtime)}
 }
 
 func NewDispatcherWithConfig(st DispatcherRepository, runtime connectorruntime.AgentRuntime, cfg config.Config) *Dispatcher {
@@ -99,6 +126,7 @@ func NewDispatcherWithConfig(st DispatcherRepository, runtime connectorruntime.A
 		runtime:           connectorruntime.NewAgentBridge(runtime),
 		cfg:               cfg.Tools.Notifications.Channels["weixin"],
 		workspaceBaseRoot: strings.TrimSpace(cfg.Workspaces.DefaultRoot),
+		approvals:         standaloneApprovals(st, runtime),
 	}
 }
 

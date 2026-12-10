@@ -14,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/aichatexport"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/binding"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
@@ -120,7 +121,8 @@ type Server struct {
 	passiveStreams            map[string]int
 	streamMessage             streamMessageExecutor
 	streamWG                  sync.WaitGroup
-	approvalLocks             sync.Map
+	approvals                 *approval.Service
+	approvalsOnce             sync.Once
 	sessionMessageAdmissions  sync.Map
 	pairing                   *pairingCoordinator
 	clientIssuance            *clientIssuanceCoordinator
@@ -338,6 +340,7 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 	}
 	s.bridge = iscpbridge.NewGatewayAdapter(st, func() iscpbridge.AgentRuntime { return s.runtime })
 	s.bridge.ConfigureNotificationRetention(cfg.PassiveNotifications.MaxPerOwner, cfg.PassiveNotifications.RetentionDays)
+	s.bridge.ConfigureApprovals(s.approvalService())
 	s.bridge.ConfigureResultDelivery(func(ctx context.Context, result agent.Result) error {
 		_, err := s.deliverAgentResult(ctx, result)
 		return err

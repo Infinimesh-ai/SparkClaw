@@ -29,11 +29,9 @@ const sessionDeleteClosureSQL = `SELECT NOT (
 	EXISTS (SELECT 1 FROM artifact_objects WHERE session_id=$1) OR
 	EXISTS (SELECT 1 FROM episode_summaries WHERE session_id=$1) OR
 	EXISTS (SELECT 1 FROM external_chat_sessions WHERE linked_session_id=$1) OR
-	EXISTS (SELECT 1 FROM weixin_chat_sessions WHERE linked_session_id=$1) OR
 	EXISTS (SELECT 1 FROM audit_events WHERE session_id=$1) OR
 	EXISTS (SELECT 1 FROM events WHERE session_id=$1) OR
-	EXISTS (SELECT 1 FROM external_chat_messages AS message LEFT JOIN external_chat_sessions AS chat ON chat.id=message.chat_session_id WHERE chat.id IS NULL) OR
-	EXISTS (SELECT 1 FROM weixin_chat_messages AS message LEFT JOIN weixin_chat_sessions AS chat ON chat.id=message.chat_session_id WHERE chat.id IS NULL)
+	EXISTS (SELECT 1 FROM external_chat_messages AS message LEFT JOIN external_chat_sessions AS chat ON chat.id=message.chat_session_id WHERE chat.id IS NULL)
 )`
 
 type sessionDeleteStatement struct {
@@ -51,9 +49,7 @@ var sessionDeleteStatements = []sessionDeleteStatement{
 	{sql: `DELETE FROM memories WHERE source_run_id IN (SELECT id FROM agent_runs WHERE session_id=$1)`},
 	{sql: `DELETE FROM episode_summaries WHERE session_id=$1`},
 	{sql: `DELETE FROM artifact_objects WHERE session_id=$1`},
-	{sql: `DELETE FROM weixin_chat_messages WHERE chat_session_id IN (SELECT id FROM weixin_chat_sessions WHERE linked_session_id=$1)`},
 	{sql: `DELETE FROM external_chat_messages WHERE chat_session_id IN (SELECT id FROM external_chat_sessions WHERE linked_session_id=$1)`},
-	{sql: `DELETE FROM weixin_chat_sessions WHERE linked_session_id=$1`},
 	{sql: `DELETE FROM external_chat_sessions WHERE linked_session_id=$1`},
 	{sql: `DELETE FROM browser_login_blocks WHERE session_id=$1`},
 	{sql: `DELETE FROM tool_calls WHERE session_id=$1`},

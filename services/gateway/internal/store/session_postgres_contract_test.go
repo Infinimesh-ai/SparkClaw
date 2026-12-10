@@ -510,17 +510,17 @@ func TestPostgresSessionRepositoryRoundTripAndConcurrentUpdateDelete(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(t.Context(), `INSERT INTO weixin_chat_sessions (id,binding_id,linked_session_id,status) VALUES ('legacy-session','binding', $1, 'active')`, legacySession.ID); err != nil {
+	if _, err := store.db.Exec(t.Context(), `INSERT INTO external_chat_sessions (id,binding_id,channel,linked_session_id,status) VALUES ('legacy-session','binding','weixin', $1, 'active')`, legacySession.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(t.Context(), `INSERT INTO weixin_chat_messages (id,chat_session_id,binding_id,direction,role,content,status) VALUES ('legacy-message','legacy-session','binding','inbound','user','message','completed')`); err != nil {
+	if _, err := store.db.Exec(t.Context(), `INSERT INTO external_chat_messages (id,chat_session_id,binding_id,channel,direction,role,content,status) VALUES ('legacy-message','legacy-session','binding','weixin','inbound','user','message','completed')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.DeleteSession(t.Context(), legacySession.ID); err != nil {
 		t.Fatal(err)
 	}
 	var legacyCount int
-	if err := store.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM weixin_chat_sessions WHERE linked_session_id=$1) + (SELECT count(*) FROM weixin_chat_messages WHERE chat_session_id='legacy-session')`, legacySession.ID).Scan(&legacyCount); err != nil || legacyCount != 0 {
+	if err := store.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM external_chat_sessions WHERE linked_session_id=$1) + (SELECT count(*) FROM external_chat_messages WHERE chat_session_id='legacy-session')`, legacySession.ID).Scan(&legacyCount); err != nil || legacyCount != 0 {
 		t.Fatalf("legacy rows=%d err=%v", legacyCount, err)
 	}
 	store.Close()

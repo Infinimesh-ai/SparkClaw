@@ -37,7 +37,10 @@ func TestPostgresMigrationDeletesLegacyConversations(t *testing.T) {
 		`INSERT INTO sessions (id,owner_id,title,source,hidden) VALUES ('s-mcp','owner','mcp','mcp',true)`,
 		`INSERT INTO messages (id,session_id,role,content) VALUES ('m-web','s-web','user','hello')`,
 		`INSERT INTO messages (id,session_id,role,content) VALUES ('m-mcp','s-mcp','user','kept')`,
+		// wx-1 has no external counterpart: 0028 refuses to drop the weixin
+		// tables unless 0024 deleted it with its conversation.
 		`INSERT INTO weixin_chat_sessions (id,owner_id,binding_id,linked_session_id,status) VALUES ('wx-1','owner','bind','s-chat','active')`,
+		`INSERT INTO external_chat_sessions (id,owner_id,binding_id,channel,linked_session_id,status) VALUES ('ex-1','owner','bind','weixin','s-chat','active')`,
 		`INSERT INTO events (id,happened_at,type,session_id,payload) VALUES ('e-web',now(),'session.created','s-web','{}')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -63,7 +66,7 @@ func TestPostgresMigrationDeletesLegacyConversations(t *testing.T) {
 	if n := count(`SELECT count(*) FROM sessions WHERE id IN ('s-web','s-chat')`); n != 0 {
 		t.Fatalf("legacy conversations left: %d", n)
 	}
-	if n := count(`SELECT count(*) FROM messages WHERE session_id='s-web'`) + count(`SELECT count(*) FROM events WHERE session_id='s-web'`) + count(`SELECT count(*) FROM weixin_chat_sessions`); n != 0 {
+	if n := count(`SELECT count(*) FROM messages WHERE session_id='s-web'`) + count(`SELECT count(*) FROM events WHERE session_id='s-web'`) + count(`SELECT count(*) FROM external_chat_sessions WHERE linked_session_id='s-chat'`); n != 0 {
 		t.Fatalf("legacy conversation records left: %d", n)
 	}
 	if n := count(`SELECT count(*) FROM sessions WHERE id='s-mcp'`) + count(`SELECT count(*) FROM messages WHERE session_id='s-mcp'`); n != 2 {

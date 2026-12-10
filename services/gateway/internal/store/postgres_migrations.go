@@ -664,18 +664,6 @@ func validatePostgresCompatibilityPostconditions(ctx context.Context, tx pgx.Tx)
 		query string
 	}{
 		{
-			name: "external chat session source IDs",
-			query: `SELECT count(*) = count(target.id)
-FROM weixin_chat_sessions AS source
-LEFT JOIN external_chat_sessions AS target ON target.id = source.id`,
-		},
-		{
-			name: "external chat message source IDs",
-			query: `SELECT count(*) = count(target.id)
-FROM weixin_chat_messages AS source
-LEFT JOIN external_chat_messages AS target ON target.id = source.id`,
-		},
-		{
 			name:  "browser login block legacy statuses",
 			query: `SELECT NOT EXISTS (SELECT 1 FROM browser_login_blocks WHERE status IN ('waiting', 'resuming'))`,
 		},

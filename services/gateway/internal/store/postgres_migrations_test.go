@@ -22,7 +22,7 @@ func TestPostgresMigrationManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"0001_core.sql", "0002_reconcile_current.sql", "0003_validate_legacy_chat_keys.sql", "0004_connector_repository.sql", "0005_approval_repository.sql", "0006_browser_state_read_defaults.sql", "0007_bounded_agent_history.sql", "0008_email_provider_settings.sql", "0009_model_call_latest_by_lane.sql", "0010_approval_arguments_immutable.sql", "0011_drop_model_call_fallback.sql", "0012_email_management.sql", "0013_email_bytewise_sort.sql", "0014_email_classification.sql", "0015_email_timeline_failures.sql", "0016_email_render_preview.sql", "0017_email_sync_refresh_requests.sql", "0018_workbench_drafts.sql", "0019_client_deletion.sql", "0020_conversation_context.sql", "0021_medicine_box.sql", "0022_approval_inputs.sql", "0023_conversation_sync.sql", "0024_device_conversations.sql", "0025_email_send_operations.sql", "0026_goals.sql", "0027_goals_v4.sql"}
+	wantNames := []string{"0001_core.sql", "0002_reconcile_current.sql", "0003_validate_legacy_chat_keys.sql", "0004_connector_repository.sql", "0005_approval_repository.sql", "0006_browser_state_read_defaults.sql", "0007_bounded_agent_history.sql", "0008_email_provider_settings.sql", "0009_model_call_latest_by_lane.sql", "0010_approval_arguments_immutable.sql", "0011_drop_model_call_fallback.sql", "0012_email_management.sql", "0013_email_bytewise_sort.sql", "0014_email_classification.sql", "0015_email_timeline_failures.sql", "0016_email_render_preview.sql", "0017_email_sync_refresh_requests.sql", "0018_workbench_drafts.sql", "0019_client_deletion.sql", "0020_conversation_context.sql", "0021_medicine_box.sql", "0022_approval_inputs.sql", "0023_conversation_sync.sql", "0024_device_conversations.sql", "0025_email_send_operations.sql", "0026_goals.sql", "0027_goals_v4.sql", "0028_drop_weixin_chat_tables.sql"}
 	if len(migrations) != len(wantNames) {
 		t.Fatalf("migration count = %d, want %d", len(migrations), len(wantNames))
 	}
@@ -154,6 +154,7 @@ VALUES (' legacy-auth ', ' ', E'\t', ' HTTPS://Example.COM// ', ' realm ', ' Use
 	}
 	defer st.Close()
 	assertPostgresAdoptedData(t, st.db)
+	assertWeixinChatTablesDropped(t, st.db)
 
 	restarted, err := NewPostgresStore(ctx, dsn)
 	if err != nil {
@@ -441,8 +442,8 @@ func TestPostgresMigrationBlocksCompatibilityWritesUntilCommit(t *testing.T) {
 	<-entered
 	writeCtx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	_, writeErr := pool.Exec(writeCtx, `
-INSERT INTO weixin_chat_sessions (id, binding_id, external_user_id, status)
-VALUES ('blocked-old-writer', 'binding', 'user', 'active')
+INSERT INTO external_chat_sessions (id, binding_id, channel, external_chat_id, status)
+VALUES ('blocked-writer', 'binding', 'weixin', 'user', 'active')
 `)
 	cancel()
 	if writeErr == nil {
@@ -453,8 +454,8 @@ VALUES ('blocked-old-writer', 'binding', 'user', 'active')
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO weixin_chat_sessions (id, binding_id, external_user_id, status)
-VALUES ('post-migration-writer', 'binding', 'user', 'active')
+INSERT INTO external_chat_sessions (id, binding_id, channel, external_chat_id, status)
+VALUES ('post-migration-writer', 'binding', 'weixin', 'other-user', 'active')
 `); err != nil {
 		t.Fatalf("compatibility write stayed blocked after commit: %v", err)
 	}
@@ -554,6 +555,113 @@ VALUES (99, '0099_unknown.sql', 'unknown')
 			t.Fatalf("migration error = %v", err)
 		}
 	})
+}
+
+// Migration 0028 drops the old WeChat tables only when every legacy row has
+// its external counterpart (copied by 0002, validated by 0003).
+func TestPostgresMigrationDropsWeixinChatTables(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup string
+		want  string
+	}{
+		{
+			name: "adopted rows",
+			setup: `
+INSERT INTO weixin_chat_sessions (id, binding_id, external_user_id, status) VALUES ('wx-session', 'binding', 'user', 'active');
+INSERT INTO external_chat_sessions (id, binding_id, channel, external_chat_id, status) VALUES ('wx-session', 'binding', 'weixin', 'user', 'active');
+INSERT INTO weixin_chat_messages (id, chat_session_id, binding_id, direction, role, content, status)
+VALUES ('wx-message', 'wx-session', 'binding', 'inbound', 'user', 'hello', 'received');
+INSERT INTO external_chat_messages (id, chat_session_id, binding_id, channel, direction, role, content, status)
+VALUES ('wx-message', 'wx-session', 'binding', 'weixin', 'inbound', 'user', 'hello', 'received');
+`,
+		},
+		{
+			name: "session without counterpart",
+			setup: `
+INSERT INTO weixin_chat_sessions (id, binding_id, external_user_id, status) VALUES ('wx-orphan', 'binding', 'user', 'active');
+`,
+			want: "weixin chat session has no external chat session counterpart",
+		},
+		{
+			name: "message without counterpart",
+			setup: `
+INSERT INTO weixin_chat_sessions (id, binding_id, external_user_id, status) VALUES ('wx-session', 'binding', 'user', 'active');
+INSERT INTO external_chat_sessions (id, binding_id, channel, external_chat_id, status) VALUES ('wx-session', 'binding', 'weixin', 'user', 'active');
+INSERT INTO weixin_chat_messages (id, chat_session_id, binding_id, direction, role, content, status)
+VALUES ('wx-orphan', 'wx-session', 'binding', 'inbound', 'user', 'hello', 'received');
+`,
+			want: "weixin chat message has no external chat message counterpart",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			dsn := newPostgresMigrationTestSchema(t)
+			migrations, err := loadPostgresMigrations()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var before []postgresMigration
+			for _, m := range migrations {
+				if m.Filename < "0028_drop_weixin_chat_tables.sql" {
+					before = append(before, m)
+				}
+			}
+			pool := openPostgresMigrationTestPool(t, dsn)
+			defer pool.Close()
+			if err := runPostgresMigrationsWith(ctx, pool, before, postgresMigrationHooks{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, test.setup); err != nil {
+				t.Fatal(err)
+			}
+
+			st, err := NewPostgresStore(ctx, dsn)
+			if test.want != "" {
+				if err == nil {
+					st.Close()
+					t.Fatal("migration 0028 dropped weixin rows without an external counterpart")
+				}
+				if !strings.Contains(err.Error(), test.want) {
+					t.Fatalf("migration error = %v, want %q", err, test.want)
+				}
+				assertPostgresLedgerCount(t, pool, len(before))
+				var kept int
+				if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM weixin_chat_sessions) + (SELECT count(*) FROM weixin_chat_messages)`).Scan(&kept); err != nil || kept == 0 {
+					t.Fatalf("weixin rows after refused migration = %d err=%v", kept, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			assertPostgresLedgerCount(t, pool, len(migrations))
+			assertWeixinChatTablesDropped(t, pool)
+			var adopted int
+			if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM external_chat_sessions WHERE id='wx-session') + (SELECT count(*) FROM external_chat_messages WHERE id='wx-message')`).Scan(&adopted); err != nil || adopted != 2 {
+				t.Fatalf("external rows after drop = %d err=%v", adopted, err)
+			}
+		})
+	}
+}
+
+func assertWeixinChatTablesDropped(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	var left int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM pg_class
+WHERE relnamespace = current_schema()::regnamespace
+  AND relname IN ('weixin_chat_sessions', 'weixin_chat_messages',
+    'weixin_chat_sessions_binding_user_idx', 'weixin_chat_sessions_linked_session_idx',
+    'weixin_chat_messages_external_idx', 'weixin_chat_messages_chat_created_idx')
+`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("weixin chat tables or indexes left: %d", left)
+	}
 }
 
 func newPostgresMigrationTestSchema(t *testing.T) string {

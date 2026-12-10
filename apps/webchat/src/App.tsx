@@ -47,7 +47,6 @@ import type {
   Approval,
   ArtifactObject,
   AuditEvent,
-  Client,
   ConnectorStatus,
   EpisodeSummary,
   EvalRun,
@@ -104,7 +103,6 @@ export function App() {
   const [runtimeConfig, setRuntimeConfig] = useState<PublicConfig | null>(null);
   const [ownerProfile, setOwnerProfile] = useState<OwnerProfile | null>(null);
   const { archived } = useArchivedConversations(ownerProfile?.id);
-  const [clients, setClients] = useState<Client[]>([]);
   const [notificationBindings, setNotificationBindings] = useState<NotificationBinding[]>([]);
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [evalRuns, setEvalRuns] = useState<EvalRun[]>([]);
@@ -272,11 +270,10 @@ export function App() {
     const configStatus = await api.config();
     if (globalRefreshGenerationRef.current !== generation) return;
     setRuntimeConfig(configStatus);
-    const [readyStatus, owner, clientList, connectorList, bindingList, approvalList, candidateList, memoryList, evalList, artifactList, traces, scheduleList] =
+    const [readyStatus, owner, connectorList, bindingList, approvalList, candidateList, memoryList, evalList, artifactList, traces, scheduleList] =
       await Promise.allSettled([
         api.ready(),
         api.owner(),
-        api.clients(),
         api.connectors(),
         api.notificationBindings(),
         api.approvals(),
@@ -290,7 +287,6 @@ export function App() {
     if (globalRefreshGenerationRef.current !== generation) return;
     if (readyStatus.status === "fulfilled") setReady(readyStatus.value);
     if (owner.status === "fulfilled") setOwnerProfile(owner.value);
-    if (clientList.status === "fulfilled") setClients(clientList.value.clients ?? []);
     if (connectorList.status === "fulfilled") setConnectors(connectorList.value.connectors ?? []);
     if (bindingList.status === "fulfilled") setNotificationBindings(bindingList.value.bindings ?? []);
     if (approvalList.status === "fulfilled") setApprovals(approvalList.value.approvals);
@@ -793,7 +789,6 @@ export function App() {
         evalRuns={evalRuns}
         runtimeConfig={runtimeConfig}
         ownerProfile={ownerProfile}
-        clients={clients}
         connectors={connectors}
         notificationBindings={notificationBindings}
         onOpenTrace={(runId) => void openTrace(runId)}

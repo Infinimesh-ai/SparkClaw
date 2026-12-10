@@ -4,14 +4,13 @@ import type { ApprovalInputValues } from "./approvalInputForm";
 // trigger. Extracted from App.tsx so the root component stays below the
 // size baseline; shared state stays in the parent and is refreshed through
 // the injected callbacks, so behavior is unchanged.
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { ActionIcon } from "./ActionIcon";
-import { api, APIError, clearAPIToken } from "../api/client";
+import { api } from "../api/client";
 import type { Copy, Language } from "../i18n";
 import { isBindingSetupPending } from "../lib/connectors";
 import { notificationBindingErrorMessage } from "../lib/bindingError";
-import { desktopCapability } from "../desktop/capability";
 import {
   ApprovalPanel,
   MemoryPanel,
@@ -22,12 +21,10 @@ import {
 } from "./panels";
 import type { SettingsAccess, WorkspaceSettingsSection } from "./panels/settings";
 import { ArchivedConversationsSettings, type ArchivedConversation } from "./panels/settingsArchived";
-import type { ClientSettingsActions } from "./panels/settingsClients";
 import type {
   Approval,
   ArtifactObject,
   AuditEvent,
-  Client,
   ConnectorStatus,
   EpisodeSummary,
   EvalRun,
@@ -45,7 +42,7 @@ import type {
 
 export type PanelTab = "timeline" | "approvals" | "memory" | "trace" | "status" | "settings" | "appearance" | "devices" | "archived" | "models-tools" | "permissions" | "connections";
 
-type InspectorColumnProps = ClientSettingsActions & {
+type InspectorColumnProps = {
   connectionsOnly?: boolean;
   showTabs?: boolean;
   settingsPage?: boolean;
@@ -72,7 +69,7 @@ type InspectorColumnProps = ClientSettingsActions & {
   evalRuns: EvalRun[];
   runtimeConfig: PublicConfig | null;
   ownerProfile: OwnerProfile | null;
-  clients: Client[];
+  onLogout?: () => Promise<void>;
   connectors: ConnectorStatus[];
   notificationBindings: NotificationBinding[];
   onOpenTrace: (runId: string) => void;
@@ -121,12 +118,6 @@ export function InspectorColumn({
   evalRuns,
   runtimeConfig,
   ownerProfile,
-  clients,
-  currentClientID,
-  clientsLoading,
-  clientsError,
-  onReloadClients,
-  onCurrentClientRevoked,
   onLogout,
   connectors,
   notificationBindings,
@@ -149,25 +140,6 @@ export function InspectorColumn({
 }: InspectorColumnProps) {
   const [evalRun, setEvalRun] = useState<EvalRun | null>(null);
   const [resolvingApprovalId, setResolvingApprovalId] = useState("");
-  const [authenticatedClientID, setAuthenticatedClientID] = useState("");
-  const reloadClients = useCallback(async () => {
-    if (onReloadClients) return onReloadClients();
-    if (!currentClientID) {
-      const identity = await api.workbenchIdentity();
-      setAuthenticatedClientID(identity.client_id);
-    }
-    return (await api.clients()).clients;
-  }, [onReloadClients, currentClientID]);
-
-  async function endClientLogin() {
-    if (onCurrentClientRevoked) { await onCurrentClientRevoked(); return; }
-    // The browser client retains its legacy token store. Desktop callers
-    // supply the main-process logout callback that also stops host channels.
-    clearAPIToken();
-    surfaceError(new APIError(401, text.auth.unauthorized), text.auth.unauthorized);
-    window.location.reload();
-  }
-
   async function checkSettingsStatus(section: WorkspaceSettingsSection) {
     if (section === "connections") {
       const [configResult, connectorResult, bindingResult] = await Promise.allSettled([
@@ -259,29 +231,6 @@ export function InspectorColumn({
       await refreshGlobal();
     } catch (err) {
       surfaceError(err, text.errors.memoryExport);
-      throw err;
-    }
-  }
-
-  async function revokeClient(id: string) {
-    try {
-      setError("");
-      await api.revokeClient(id);
-    } catch (err) {
-      if (err instanceof APIError && err.status === 401) surfaceError(new APIError(401, text.auth.unauthorized), text.auth.unauthorized);
-      throw err;
-    }
-  }
-
-  async function issueClient(name: string, idempotencyKey: string) {
-    try {
-      setError("");
-      const issued = await api.issueClient(name, idempotencyKey);
-      const desktop = desktopCapability();
-      if (!desktop?.connectionCredential) return issued;
-      return { ...issued, connection_credential: await desktop.connectionCredential(issued.token) };
-    } catch (err) {
-      if (err instanceof APIError && err.status === 401) surfaceError(new APIError(401, text.auth.unauthorized), text.auth.unauthorized);
       throw err;
     }
   }
@@ -463,12 +412,6 @@ export function InspectorColumn({
           section={tab === "settings" ? "general" : tab}
           runtimeConfig={runtimeConfig}
           ownerProfile={ownerProfile}
-          clients={clients}
-          currentClientID={currentClientID ?? authenticatedClientID}
-          clientsLoading={clientsLoading}
-          clientsError={clientsError}
-          onReloadClients={reloadClients}
-          onCurrentClientRevoked={endClientLogin}
           onLogout={onLogout}
           connectors={connectors}
           notificationBindings={notificationBindings}
@@ -477,9 +420,6 @@ export function InspectorColumn({
           onLanguageChange={onLanguageChange}
           onOpenSchedules={onOpenSchedules}
           onUpdateOwner={(displayName, email, preferences) => updateOwner(displayName, email, preferences)}
-          onIssueClient={(name, idempotencyKey) => issueClient(name, idempotencyKey)}
-          onRevokeClient={(id) => revokeClient(id)}
-          onDeleteClient={async (id) => { await api.deleteClient(id); }}
           onStartNotificationBinding={(channel, botToken) => startNotificationBinding(channel, botToken)}
           onRefreshNotificationBinding={(id, signal) => refreshNotificationBinding(id, signal)}
           onOpenNotificationBindingBrowser={(id) => openNotificationBindingBrowser(id)}

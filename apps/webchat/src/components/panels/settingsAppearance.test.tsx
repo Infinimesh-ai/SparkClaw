@@ -120,8 +120,8 @@ async function renderAppearance(language: Language = "en") {
   const root = createRoot(container);
   mountedRoots.add(root);
   await act(async () => root.render(<SettingsPanel
-    section="appearance" runtimeConfig={null} ownerProfile={null} clients={[]} connectors={[]} notificationBindings={[]}
-    text={dictionaries[language]} language={language} onUpdateOwner={async () => {}} onRevokeClient={async () => {}}
+    section="appearance" runtimeConfig={null} ownerProfile={null} connectors={[]} notificationBindings={[]}
+    text={dictionaries[language]} language={language} onUpdateOwner={async () => {}}
     onStartNotificationBinding={async () => ({}) as never} onRefreshNotificationBinding={async () => ({}) as never}
     onOpenNotificationBindingBrowser={async () => {}} onRevokeNotificationBinding={async () => {}}
     onUpdateConnector={async () => ({}) as never} onUpdatePolicy={async () => {}}

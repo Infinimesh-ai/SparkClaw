@@ -99,7 +99,6 @@ export type SparkClawDesktop = {
   localConnection(): Promise<DesktopConnectionStatus>;
   retryLocalConnection(): Promise<DesktopConnectionStatus>;
   enroll?(credential: string): Promise<DesktopConnectionStatus>;
-  connectionCredential?(token: string): Promise<string>;
   checkNewAuthorization?(): Promise<DesktopConnectionStatus>;
   deleteAuthorization?(): Promise<DesktopConnectionStatus>;
   logout?(): Promise<DesktopConnectionStatus>;

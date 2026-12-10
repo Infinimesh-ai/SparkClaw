@@ -72,7 +72,6 @@ const desktop: SparkClawDesktop = {
   localConnection: async () => clone(connection),
   retryLocalConnection: async () => clone(connection),
   enroll: async () => clone(connection),
-  connectionCredential: async () => "preview-connection-credential",
   checkNewAuthorization: async () => clone(connection),
   deleteAuthorization: async () => clone(connection),
   logout: async () => { console.info("[client-preview] logout requested"); return clone(connection); },
@@ -629,7 +628,6 @@ const routes: Array<[string, RegExp, Handler]> = [
     notification.read_at = new Date().toISOString();
     return { notification, unread_count: notifications.filter(item => !item.read_at).length };
   }],
-  ["GET", /^\/api\/clients$/, () => ({ clients: [{ id: "client-preview-mac", name: "张伟的 MacBook Pro", created_at: ago(200 * day), last_seen_at: ago(minute) }] })],
   ["GET", /^\/api\/integrations$/, () => ({ integrations: [] })],
   // Mail
   ["GET", /^\/api\/email\/providers$/, () => ({ providers: [provider] })],

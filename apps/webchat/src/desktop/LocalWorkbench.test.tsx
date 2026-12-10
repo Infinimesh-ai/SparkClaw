@@ -665,7 +665,7 @@ describe("workbench local workbench", () => {
       speech: { enabled: false, ready: false, state: "disabled", backend: "", model: "", supports_streaming: false, accepted_content_types: [], max_audio_seconds: 0, max_upload_bytes: 0 },
       resident_services: [], credential_vault: { ready: true, state: "ready" } });
     vi.spyOn(api, "owner").mockResolvedValue({ id: "owner", display_name: "ISCP owner", created_at: "2026-10-08T00:00:00Z", updated_at: "2026-10-08T00:00:00Z" });
-    const unsupported = [vi.spyOn(api, "clients"), vi.spyOn(api, "connectors"), vi.spyOn(api, "notifications"), vi.spyOn(api, "approvals"), vi.spyOn(api, "artifacts")];
+    const unsupported = [vi.spyOn(api, "connectors"), vi.spyOn(api, "notifications"), vi.spyOn(api, "approvals"), vi.spyOn(api, "artifacts")];
     const fetch = vi.fn(() => { throw new Error("Unsupported request"); }); vi.stubGlobal("fetch", fetch);
     const row = { id: "conversation", title: "New conversation", created_at: "", updated_at: "" };
     const create = vi.fn(async () => row);

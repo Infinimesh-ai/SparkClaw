@@ -13,7 +13,7 @@ const MAIN_PROCESS_PREFIXES = Object.freeze(["/api/v1/mail"]);
 // screens with consoleRoute, the rest as unavailable), so the renderer's
 // answers for them stay as they were.
 const UNTYPED_PREFIXES = Object.freeze([
-  "/api/approvals", "/api/artifacts", "/api/clients", "/api/delivery-endpoints", "/api/evals", "/api/memories",
+  "/api/approvals", "/api/artifacts", "/api/delivery-endpoints", "/api/evals", "/api/memories",
   "/api/memory-candidates", "/api/speech", "/api/tool-policy", "/api/traces", "/api/workbench", "/api/workspace/screenshots",
 ]);
 const UNTYPED_PATHS = Object.freeze(["/api/documents/file"]);

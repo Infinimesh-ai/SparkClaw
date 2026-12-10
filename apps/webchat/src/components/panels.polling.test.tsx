@@ -93,13 +93,11 @@ describe("SettingsPanel binding polling", () => {
         connectionsOnly
         runtimeConfig={config}
         ownerProfile={null}
-        clients={[]}
         connectors={[connector]}
         notificationBindings={[binding]}
         text={dictionaries.en}
         language="en"
         onUpdateOwner={async () => {}}
-        onRevokeClient={async () => {}}
         onStartNotificationBinding={async () => ({}) as never}
         onRefreshNotificationBinding={(id, signal) => refresh(id, signal)}
         onOpenNotificationBindingBrowser={async () => {}}

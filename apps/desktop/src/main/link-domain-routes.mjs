@@ -217,8 +217,3 @@ export function mapRoute(url, method, body) {
   return mapped;
 }
 
-// Devices join and leave on the console: the original device screens'
-// routes are answered as such.
-export function consoleRoute(url) {
-  return /^\/api\/clients(?:\/[^/]+(?:\/revoke)?)?$/u.test(url.pathname);
-}

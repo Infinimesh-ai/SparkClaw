@@ -273,7 +273,6 @@ async function start() {
   trustedHandler("sparkclaw-local-backend:status", () => desktopAuth.status);
   trustedHandler("sparkclaw-local-backend:retry", () => desktopAuth.retry());
   trustedHandler("sparkclaw-local-backend:enroll", (credential) => desktopAuth.enroll(credential));
-  trustedHandler("sparkclaw-local-backend:connection-credential", (token) => desktopAuth.connectionCredential(token));
   trustedHandler("sparkclaw-local-backend:check-new-authorization", () => desktopAuth.checkNewAuthorization());
   trustedHandler("sparkclaw-local-backend:delete-authorization", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(()=>{}); return desktopAuth.deleteAuthorization(); });
   trustedHandler("sparkclaw-local-backend:logout", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(()=>{}); await mcdSession.maintain().catch(()=>{}); return desktopAuth.logout(); });

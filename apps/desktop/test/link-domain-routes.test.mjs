@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consoleRoute, mapRoute, mapTypedRoute, operationSpec, linkDomainOperations } from '../src/main/link-domain-routes.mjs';
+import { mapRoute, mapTypedRoute, operationSpec, linkDomainOperations } from '../src/main/link-domain-routes.mjs';
 
 const mapV2Route = mapRoute;
 
-test('the original device screens are answered by the console, never sent', () => {
- for (const path of ['/api/clients','/api/clients/client','/api/clients/client/revoke']) assert.equal(consoleRoute(new URL(path,'https://backend.invalid')),true,path);
- assert.equal(consoleRoute(new URL('/api/clients/a/b/c','https://backend.invalid')),false);
+test('retired progress and input routes are never sent', () => {
  for (const path of ['/api/v1/executions/11111111-1111-4111-8111-111111111111/progress','/api/v1/inputs/task/files/file']) assert.throws(()=>mapRoute(new URL(path,'https://backend.invalid'),'POST',{}),/unavailable/u,path);
 });
 

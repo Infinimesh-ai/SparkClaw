@@ -20,12 +20,10 @@ import {
   ServerCog,
   Settings,
   ShieldCheck,
-  Users,
   X
 } from "lucide-react";
 import { api } from "../../api/client";
 import type {
-  Client,
   ConnectorStatus,
   IntegrationStatus,
   IntegrationID,
@@ -46,7 +44,7 @@ import { ExternalMCPSettings } from "../externalMCPSettings";
 import { ConnectionIcon } from "../ConnectionIcon";
 import { SectionHeader } from "./primitives";
 import { ConnectorBindingSettings } from "./settingsBindings";
-import { PairedClientsSettings, type ClientSettingsActions } from "./settingsClients";
+import { ClientLogoutSettings } from "./settingsClients";
 import { AIPlatformLoginSettings } from "./settingsAIPlatforms";
 import { BrowserEmailSettings } from "./settingsEmail";
 import { BrowserControlSettings } from "./settingsBrowserControl";
@@ -76,7 +74,6 @@ export type SettingsAccess = {
   unavailable: Partial<Record<SettingsDetail, string>>;
   connectorsAvailable: boolean;
   bindingsUnavailable?: string;
-  clientDeletionAvailable?: boolean;
   loadIntegrationStatus?: (id: IntegrationID) => Promise<IntegrationStatus>;
   emailLoginNotice?: string;
   emailLoginAvailable?: boolean;
@@ -93,12 +90,6 @@ export function SettingsPanel({
   access,
   runtimeConfig,
   ownerProfile,
-  clients,
-  currentClientID,
-  clientsLoading,
-  clientsError,
-  onReloadClients,
-  onCurrentClientRevoked,
   onLogout,
   connectors,
   notificationBindings,
@@ -107,9 +98,6 @@ export function SettingsPanel({
   onLanguageChange,
   onOpenSchedules,
   onUpdateOwner,
-  onIssueClient,
-  onRevokeClient,
-  onDeleteClient,
   onStartNotificationBinding,
   onRefreshNotificationBinding,
   onOpenNotificationBindingBrowser,
@@ -117,13 +105,12 @@ export function SettingsPanel({
   onUpdateConnector,
   onUpdatePolicy,
   onCheckStatus
-}: ClientSettingsActions & {
+}: {
   connectionsOnly?: boolean;
   section?: WorkspaceSettingsSection;
   access?: SettingsAccess;
   runtimeConfig: PublicConfig | null;
   ownerProfile: OwnerProfile | null;
-  clients: Client[];
   connectors: ConnectorStatus[];
   notificationBindings: NotificationBinding[];
   text: CopyText;
@@ -131,8 +118,7 @@ export function SettingsPanel({
   onLanguageChange?: (language: Language) => void;
   onOpenSchedules?: () => void;
   onUpdateOwner: (displayName: string, email: string, preferences: Record<string, string>) => Promise<void>;
-  onIssueClient?: (name: string, idempotencyKey: string) => Promise<import("../../api/types").IssuedClientCredential>;
-  onRevokeClient: (id: string) => Promise<void>;
+  onLogout?: () => Promise<void>;
   onStartNotificationBinding: (channel: string, botToken?: string) => Promise<NotificationBinding>;
   onRefreshNotificationBinding: (id: string, signal?: AbortSignal) => Promise<NotificationBinding>;
   onOpenNotificationBindingBrowser: (id: string) => Promise<void>;
@@ -214,10 +200,7 @@ export function SettingsPanel({
   if (section === "devices") {
     return <div className="panelStack settingsPanel settingsSurface">
       {access?.unavailable.clients && <p className="settingsSurfaceHint" role="status">{access.unavailable.clients}</p>}
-      <PairedClientsSettings clients={clients} text={text} language={language} currentClientID={currentClientID}
-        clientsLoading={clientsLoading} clientsError={access?.unavailable.clients ?? clientsError} onReloadClients={access?.unavailable.clients ? undefined : onReloadClients}
-        onIssueClient={access?.unavailable.clients ? undefined : onIssueClient} onRevokeClient={onRevokeClient}
-        onDeleteClient={access?.unavailable.clients || access?.clientDeletionAvailable === false ? undefined : onDeleteClient} onCurrentClientRevoked={onCurrentClientRevoked} onLogout={onLogout} />
+      {onLogout && <ClientLogoutSettings text={text} onLogout={onLogout} />}
       {access?.deviceAuthorization}
     </div>;
   }
@@ -513,10 +496,6 @@ export function SettingsPanel({
           </button>
           {access?.unavailable[detail] ? <p className="settingsSurfaceHint" role="status">{access.unavailable[detail]}</p> : <>
           {detail === "owner" && <OwnerProfileSettings ownerProfile={ownerProfile} text={text} onUpdateOwner={onUpdateOwner} />}
-          {detail === "clients" && <PairedClientsSettings clients={clients} text={text} language={language} currentClientID={currentClientID}
-            clientsLoading={clientsLoading} clientsError={clientsError} onReloadClients={onReloadClients}
-            onIssueClient={onIssueClient} onRevokeClient={onRevokeClient}
-            onDeleteClient={access?.unavailable.clients || access?.clientDeletionAvailable === false ? undefined : onDeleteClient} onCurrentClientRevoked={onCurrentClientRevoked} onLogout={onLogout} />}
           {detail === "language" && (
             <article className="settingsBlock">
               <strong>{text.nav.language}</strong>
@@ -662,7 +641,6 @@ export function SettingsPanel({
           {!connectionsOnly && category === "account" && (
             <>
               <DirectoryRow icon={<CircleUserRound size={17} />} title={text.settings.ownerProfile} status={ownerProfile?.display_name || text.settings.ownerUnavailable} onClick={() => setDetail("owner")} />
-              <DirectoryRow icon={<Users size={17} />} title={text.settings.clients} status={String(clients.length)} onClick={() => setDetail("clients")} />
               {onLanguageChange && <DirectoryRow icon={<Languages size={17} />} title={text.nav.language} status={language === "zh" ? "简体中文" : "English"} onClick={() => setDetail("language")} />}
             </>
           )}

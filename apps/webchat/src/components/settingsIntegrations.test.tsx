@@ -232,8 +232,8 @@ describe("Connection directory navigation", () => {
       root.render(
         <SettingsPanel
           connectionsOnly
-          runtimeConfig={runtimeConfig} ownerProfile={null} clients={[]} connectors={[]} notificationBindings={[]}
-          text={dictionaries.en} language="en" onUpdateOwner={async () => {}} onRevokeClient={async () => {}}
+          runtimeConfig={runtimeConfig} ownerProfile={null} connectors={[]} notificationBindings={[]}
+          text={dictionaries.en} language="en" onUpdateOwner={async () => {}}
           onStartNotificationBinding={async () => ({}) as never} onRefreshNotificationBinding={async () => ({}) as never}
           onOpenNotificationBindingBrowser={async () => {}} onRevokeNotificationBinding={async () => {}}
           onUpdateConnector={async () => ({}) as never} onUpdatePolicy={async () => {}}
@@ -268,8 +268,8 @@ describe("Connection directory navigation", () => {
     await act(async () => {
       root.render(
         <SettingsPanel
-          runtimeConfig={runtimeConfig} ownerProfile={null} clients={[]} connectors={[]} notificationBindings={[]}
-          text={dictionaries.en} language="en" onUpdateOwner={async () => {}} onRevokeClient={async () => {}}
+          runtimeConfig={runtimeConfig} ownerProfile={null} connectors={[]} notificationBindings={[]}
+          text={dictionaries.en} language="en" onUpdateOwner={async () => {}}
           onStartNotificationBinding={async () => ({}) as never} onRefreshNotificationBinding={async () => ({}) as never}
           onOpenNotificationBindingBrowser={async () => {}} onRevokeNotificationBinding={async () => {}}
           onUpdateConnector={async () => ({}) as never} onUpdatePolicy={async () => {}}
@@ -277,7 +277,8 @@ describe("Connection directory navigation", () => {
       );
     });
     expect(container.querySelectorAll(".settingsCategoryTabs button")).toHaveLength(4);
-    expect(container.querySelectorAll(".settingsDirectoryRow")).toHaveLength(2);
+    // Account keeps the owner profile; the device list left with /api/clients (D8).
+    expect(container.querySelectorAll(".settingsDirectoryRow")).toHaveLength(1);
     const connections = findButton(container, dictionaries.en.settings.connections);
     await act(async () => connections.click());
     expect(container.querySelectorAll(".settingsDirectoryRow")).toHaveLength(8);
@@ -295,8 +296,8 @@ describe("Connection directory navigation", () => {
       root.render(
         <SettingsPanel
           section="connections"
-          runtimeConfig={runtimeConfig} ownerProfile={null} clients={[]} connectors={messageConnectors} notificationBindings={[]}
-          text={dictionaries.zh} language="zh" onUpdateOwner={async () => {}} onRevokeClient={async () => {}}
+          runtimeConfig={runtimeConfig} ownerProfile={null} connectors={messageConnectors} notificationBindings={[]}
+          text={dictionaries.zh} language="zh" onUpdateOwner={async () => {}}
           onStartNotificationBinding={async () => ({}) as never} onRefreshNotificationBinding={async () => ({}) as never}
           onOpenNotificationBindingBrowser={async () => {}} onRevokeNotificationBinding={async () => {}}
           onUpdateConnector={async () => ({}) as never} onUpdatePolicy={async () => {}}
@@ -324,8 +325,8 @@ describe("Connection directory navigation", () => {
       root.render(
         <SettingsPanel
           section="general"
-          runtimeConfig={runtimeConfig} ownerProfile={null} clients={[]} connectors={[]} notificationBindings={[]}
-          text={dictionaries.zh} language="zh" onLanguageChange={() => {}} onUpdateOwner={async () => {}} onRevokeClient={async () => {}}
+          runtimeConfig={runtimeConfig} ownerProfile={null} connectors={[]} notificationBindings={[]}
+          text={dictionaries.zh} language="zh" onLanguageChange={() => {}} onUpdateOwner={async () => {}}
           onStartNotificationBinding={async () => ({}) as never} onRefreshNotificationBinding={async () => ({}) as never}
           onOpenNotificationBindingBrowser={async () => {}} onRevokeNotificationBinding={async () => {}}
           onUpdateConnector={async () => ({}) as never} onUpdatePolicy={async () => {}}
@@ -344,8 +345,8 @@ describe("Connection directory navigation", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     const props = {
-      runtimeConfig, ownerProfile: null, clients: [], connectors: [], notificationBindings: [],
-      text: dictionaries.en, language: "en" as const, onUpdateOwner: async () => {}, onRevokeClient: async () => {},
+      runtimeConfig, ownerProfile: null, connectors: [], notificationBindings: [],
+      text: dictionaries.en, language: "en" as const, onUpdateOwner: async () => {},
       onStartNotificationBinding: async () => ({}) as never, onRefreshNotificationBinding: async () => ({}) as never,
       onOpenNotificationBindingBrowser: async () => {}, onRevokeNotificationBinding: async () => {},
       onUpdateConnector: async () => ({}) as never, onUpdatePolicy
@@ -375,8 +376,8 @@ describe("Connection directory navigation", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     const props = {
-      runtimeConfig: null, ownerProfile: null, clients: [], connectors: [], notificationBindings: [],
-      text: dictionaries.zh, language: "zh" as const, onUpdateOwner: async () => {}, onRevokeClient: async () => {},
+      runtimeConfig: null, ownerProfile: null, connectors: [], notificationBindings: [],
+      text: dictionaries.zh, language: "zh" as const, onUpdateOwner: async () => {},
       onStartNotificationBinding: async () => ({}) as never, onRefreshNotificationBinding: async () => ({}) as never,
       onOpenNotificationBindingBrowser: async () => {}, onRevokeNotificationBinding: async () => {},
       onUpdateConnector: async () => ({}) as never, onUpdatePolicy: async () => {}, onCheckStatus

@@ -18,8 +18,8 @@ const connection = (enabled: boolean): DesktopConnectionStatus => ({
     surfaces: { mail_settings: { enabled, reason: enabled ? "" : "qualification_required" } } },
 });
 const props = {
-  runtimeConfig: null, ownerProfile: null, clients: [], connectors: [], notificationBindings: [],
-  onUpdateOwner: vi.fn(), onRevokeClient: vi.fn(), onStartNotificationBinding: vi.fn(), onRefreshNotificationBinding: vi.fn(),
+  runtimeConfig: null, ownerProfile: null, connectors: [], notificationBindings: [],
+  onUpdateOwner: vi.fn(), onStartNotificationBinding: vi.fn(), onRefreshNotificationBinding: vi.fn(),
   onOpenNotificationBindingBrowser: vi.fn(), onRevokeNotificationBinding: vi.fn(), onUpdateConnector: vi.fn(), onUpdatePolicy: vi.fn(),
 };
 const button = (host: HTMLElement, label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.includes(label))!;
@@ -40,9 +40,6 @@ it("enables the original device panel only after qualified node-managed capabili
   qualified.capabilities!.surfaces!.settings_devices = { enabled: true, reason: "" };
   expect(desktopSettingsAccess(connection(false), "en").unavailable.clients).toBeDefined();
   expect(desktopSettingsAccess(qualified, "en").unavailable.clients).toBeUndefined();
-  expect(desktopSettingsAccess(qualified, "en").clientDeletionAvailable).toBe(false);
-  qualified.capabilities!.surfaces!.settings_devices_delete = { enabled: true, reason: "" };
-  expect(desktopSettingsAccess(qualified, "en").clientDeletionAvailable).toBe(true);
   const host = document.createElement("div"), root = createRoot(host);
   try {
     await act(async () => root.render(<SettingsPanel {...props} section="devices" text={dictionaries.en} language="en" onLanguageChange={vi.fn()} />));

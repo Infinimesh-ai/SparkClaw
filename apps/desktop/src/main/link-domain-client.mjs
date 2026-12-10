@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { traceLatency, latencyNow } from "./latency-trace.mjs";
-import { PRESENTATION_ROUTES, REASON_STATUS, TYPED_METHODS, consoleRoute, linkDomainOperations, mapRoute, operationSpec } from "./link-domain-routes.mjs";
+import { PRESENTATION_ROUTES, REASON_STATUS, TYPED_METHODS, linkDomainOperations, mapRoute, operationSpec } from "./link-domain-routes.mjs";
 import { LinkMutationJournal } from "./link-mutation-journal.mjs";
 import { LocalMailAttachmentError, localAttachmentErrorResponse, prepareMailAttachments } from "./link-mail-attachments.mjs";
 import { LINK_REVERSE_OPERATIONS, LinkError, linkNotSent } from "./link-transport.mjs";
@@ -205,7 +205,6 @@ export class LinkDomainClient {
     // The original screens' domain routes first; the first-version
     // presentation reads cover the rest (/api/config, /readyz).
     const presentation = !url.search && body === undefined ? PRESENTATION_ROUTES[`${method} ${url.pathname}`] : undefined;
-    if (consoleRoute(url)) return jsonResponse(410, { error: "Devices join and leave on the SparkClaw console", code: "devices_are_managed_on_the_console" });
     let mapped;
     try { mapped = mapRoute(url, method, body); }
     catch (error) { if (presentation) return this.#presentationRead(presentation, init); throw new LinkRequestNotSentError(error.message); }

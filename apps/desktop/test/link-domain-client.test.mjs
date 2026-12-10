@@ -84,7 +84,6 @@ test("routes become typed domain.call requests; reads carry no key, changes carr
   assert.match(write.params.idempotency_key, /^[a-f0-9-]{36}$/u);
   assert.equal(write.params.args.expected_revision, "r1");
   assert.equal(write.params.domain, "settings");
-  assert.equal((await fetchJSON(c, "/api/clients")).status, 410, "devices are managed on the console");
 });
 
 test("a change whose reply was lost is answered by replay_only and never runs twice, also after a restart", async t => {

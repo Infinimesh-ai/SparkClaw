@@ -406,20 +406,6 @@ export type OwnerProfile = {
   updated_at: string;
 };
 
-export type Client = {
-  id: string;
-  name: string;
-  created_at: string;
-  last_seen_at?: string;
-  revoked_at?: string;
-};
-
-export type IssuedClientCredential = {
-  client: Client;
-  token: string;
-  connection_credential?: string;
-};
-
 export type WorkbenchInvalidation = {
   schema_version: 1;
   epoch: string;

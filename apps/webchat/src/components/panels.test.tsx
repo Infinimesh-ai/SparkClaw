@@ -210,8 +210,8 @@ describe("SettingsPanel External MCP", () => {
     const markup = renderToStaticMarkup(
       <SettingsPanel
         connectionsOnly
-        runtimeConfig={settingsConfig} ownerProfile={null} clients={[]} connectors={[connector]} notificationBindings={[]}
-        text={dictionaries.en} language="en" onUpdateOwner={async () => {}} onRevokeClient={async () => {}}
+        runtimeConfig={settingsConfig} ownerProfile={null} connectors={[connector]} notificationBindings={[]}
+        text={dictionaries.en} language="en" onUpdateOwner={async () => {}}
         onStartNotificationBinding={async () => ({}) as never} onRefreshNotificationBinding={async () => ({}) as never}
         onOpenNotificationBindingBrowser={async () => {}}
         onRevokeNotificationBinding={async () => {}} onUpdateConnector={async () => connector} onUpdatePolicy={async () => {}}

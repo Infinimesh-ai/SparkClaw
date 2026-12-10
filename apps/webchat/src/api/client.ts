@@ -8,7 +8,6 @@ import type {
   Approval,
   ApprovalResolution,
   BrowserExtensionStatus,
-  Client,
   ConnectorStatus,
   DocumentUploadResult,
   DeliveryEndpoint,
@@ -27,7 +26,6 @@ import type {
   ISCPPairingStatus,
   IntegrationID,
   IntegrationStatus,
-  IssuedClientCredential,
   IssuedISCPPairing,
   IssuedMCPAccessTicket,
   MCPAccessRecordDeletion,
@@ -466,15 +464,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ display_name: displayName, email, preferences })
     }),
-  clients: () => request<{ clients: Client[] }>("/api/clients", { signal: AbortSignal.timeout(30000) }),
-  issueClient: (clientName: string, idempotencyKey: string) => request<IssuedClientCredential>("/api/clients", {
-    method: "POST",
-    signal: AbortSignal.timeout(30000),
-    headers: { "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify({ client_name: clientName })
-  }),
-  revokeClient: (id: string) => request<Client>(`/api/clients/${id}/revoke`, { method: "POST", body: "{}", signal: AbortSignal.timeout(30000) }),
-  deleteClient: (id: string) => request<{ deleted: boolean }>(`/api/clients/${id}`, { method: "DELETE", body: "{}", signal: AbortSignal.timeout(30000) }),
   notificationBindings: (channel = "", status = "") => {
     const params = new URLSearchParams();
     if (channel) params.set("channel", channel);

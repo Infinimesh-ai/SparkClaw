@@ -9,7 +9,6 @@ test("workbench desktop exposes the shared presentation APIs", () => {
     "/readyz",
     "/api/config",
     "/api/owner/language",
-    "/api/clients/client-1/revoke",
     "/api/email/conversations",
     "/api/email/drafts/draft-1/send",
     "/api/integrations/localmind/credentials",
@@ -56,9 +55,9 @@ test("desktop website sign-in stays on the backend while token bindings and chec
 });
 
 // The allow-list as it stood before it was derived from TYPED_ROUTES
-// (pinned verbatim): the derived list must answer every path the same way.
+// (pinned verbatim, minus /api/clients, deleted under D8): the derived list must answer every path the same way.
 const PINNED_PREFIXES = Object.freeze([
-  "/api/approvals", "/api/artifacts", "/api/browser/extension", "/api/clients", "/api/config", "/api/connectors",
+  "/api/approvals", "/api/artifacts", "/api/browser/extension", "/api/config", "/api/connectors",
   "/api/delivery-endpoints", "/api/email", "/api/evals", "/api/integrations", "/api/iscp-pairing", "/api/mcp-access",
   "/api/medicine", "/api/memories", "/api/memory-candidates", "/api/notification-bindings", "/api/notifications",
   "/api/owner", "/api/speech", "/api/tool-policy", "/api/traces", "/api/workbench", "/api/workspace/screenshots",

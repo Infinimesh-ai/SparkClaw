@@ -34,7 +34,6 @@ function linkSettingsAccess(connection: DesktopConnectionStatus, language: Langu
   return {
     connectorsAvailable: surfaceEnabled(connection, "settings_connectors"),
     bindingsUnavailable: surfaceEnabled(connection, "settings_bindings") ? undefined : unavailable,
-    clientDeletionAvailable: surfaceEnabled(connection, "settings_devices_delete"),
     unavailable: {
       ...(!surfaceEnabled(connection, "settings_devices") ? { clients: language === "zh" ? "设备在 SparkClaw 控制台加入和移除。" : "Devices join and are removed on the SparkClaw console." } : {}), "tool-policy": unavailable,
       ...(!surfaceEnabled(connection, "settings_connectors") ? { messaging: unavailable } : {}),

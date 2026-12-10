@@ -46,7 +46,7 @@ import { usePassiveNotifications } from "../hooks/usePassiveNotifications";
 import { NotificationCenter } from "../components/notificationCenter";
 import { ActionIcon } from "../components/ActionIcon";
 import type {
-  Approval, ArtifactObject, AuditEvent, Client, ConnectorStatus, EpisodeSummary, EvalRun, Memory,
+  Approval, ArtifactObject, AuditEvent, ConnectorStatus, EpisodeSummary, EvalRun, Memory,
   MemoryCandidate, MessageAttachment, ModelCall, NotificationBinding, OwnerProfile, PublicConfig,
   ReadyStatus, RunTrace, ToolCall, TraceMetadata
 } from "../api/types";
@@ -148,7 +148,6 @@ export function LocalWorkbench() {
   const [ready, setReady] = useState<ReadyStatus | null>(null);
   const [runtimeConfig, setRuntimeConfig] = useState<PublicConfig | null>(null);
   const [ownerProfile, setOwnerProfile] = useState<OwnerProfile | null>(null);
-  const [clients, setClients] = useState<Client[]>([]);
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [notificationBindings, setNotificationBindings] = useState<NotificationBinding[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -640,12 +639,12 @@ export function LocalWorkbench() {
         text={text} language={language} pendingApprovalCount={pendingApprovals.length} pendingCandidateCount={pendingCandidates.length}
         toolCalls={toolCalls} approvals={approvals} candidates={candidates} memories={memories} traceRun={traceRun} traceList={traceList} traceLoading={traceLoading}
         ready={ready} modelCalls={modelCalls} auditEvents={auditEvents} artifacts={artifacts} episodes={episodes} evalRuns={evalRuns} runtimeConfig={runtimeConfig}
-        ownerProfile={ownerProfile} clients={clients} connectors={connectors} notificationBindings={notificationBindings} onOpenTrace={(runID) => void openTrace(runID)}
+        ownerProfile={ownerProfile} connectors={connectors} notificationBindings={notificationBindings} onOpenTrace={(runID) => void openTrace(runID)}
         setError={setError} surfaceError={surfaceError} refreshGlobal={refreshGlobal}
         refreshActiveSession={async () => {}} setEvalRuns={setEvalRuns} setNotificationBindings={setNotificationBindings}
         setConnectors={setConnectors} setRuntimeConfig={setRuntimeConfig} setOwnerProfile={setOwnerProfile}
-        onLanguageChange={changeLanguage} onOpenSchedules={openAllSchedules} currentClientID={currentClientID}
-        onCurrentClientRevoked={logout} onLogout={logout}
+        onLanguageChange={changeLanguage} onOpenSchedules={openAllSchedules}
+        onLogout={logout}
         conversations={conversations} conversationBusy={busy} onDeleteConversation={deleteConversation}
         onDeleteConversations={(ids) => deleteConversations(ids, dictionaries[language].nav.confirmDeleteArchivedLocalSessions.replace("{count}", String(ids.length)))} /></div> : <>
         {!homeModule && <MedicineWorkspace language={language} box={medicineBox} />}

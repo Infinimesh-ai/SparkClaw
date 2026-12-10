@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type Adapter interface {
@@ -258,7 +260,7 @@ func boolValue(value any) bool {
 }
 
 func pagesFromOutput(tool string, output any) []any {
-	if tool != "browser.list_tabs" && tool != "browser.open" {
+	if tool != toolspec.BrowserListTabs && tool != toolspec.BrowserOpen {
 		return nil
 	}
 	result, ok := output.(map[string]any)

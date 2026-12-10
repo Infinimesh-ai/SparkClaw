@@ -12,6 +12,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const playwrightExtensionSessionTTL = 10 * time.Minute
@@ -86,7 +87,7 @@ func (a *PlaywrightExtensionAdapter) Health(ctx context.Context, args map[string
 		output["error_code"] = status.ErrorCode
 	}
 	return Result{
-		Tool: "browser.status", RawTool: "playwright_extension_status", Arguments: browserResultArguments(args),
+		Tool: toolspec.BrowserStatus, RawTool: "playwright_extension_status", Arguments: browserResultArguments(args),
 		Output: output, Pages: []any{}, BrowserMode: metadata.BrowserMode, Presentation: metadata.Presentation,
 		SurfaceVisible: false, Untrusted: false, Provider: "playwright-extension",
 		DurationMS: time.Since(started).Milliseconds(),
@@ -199,10 +200,10 @@ func (a *PlaywrightExtensionAdapter) ReadPage(ctx context.Context, targetURL str
 
 func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool string, args map[string]any) (string, map[string]any, error) {
 	switch tool {
-	case "browser.list_tabs":
+	case toolspec.BrowserListTabs:
 		output, err := a.executeControllerLocked(ctx, "tabs.list", map[string]any{})
 		return "playwright_mcp.tabs.list", normalizedPagesOutput(extractPages(output)), err
-	case "browser.open":
+	case toolspec.BrowserOpen:
 		url := strings.TrimSpace(stringArg(args, "url"))
 		if url == "" {
 			return "", nil, errors.New("browser.open requires url")
@@ -224,7 +225,7 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 		}
 		output, err := a.openURLLocked(ctx, url)
 		return "playwright_mcp.tabs.new", normalizedPagesOutput(extractPages(output)), err
-	case "browser.focus":
+	case toolspec.BrowserFocus:
 		pageID, err := playwrightPageIDArg(args)
 		if err != nil {
 			return "", nil, err
@@ -240,7 +241,7 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 		page := cloneArgs(mapValue(output["page"]))
 		page["selected"] = true
 		return "playwright_mcp." + operation, page, err
-	case "browser.close":
+	case toolspec.BrowserClose:
 		if a.clientEmbedded {
 			input := optionalPageArgs(normalizePlaywrightPageID(stringArg(args, "page_id")))
 			output, err := a.executeControllerLocked(ctx, "tabs.close", input)
@@ -267,7 +268,7 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 			a.invalidateSnapshotsLocked()
 		}
 		return "playwright_mcp.tabs.close", normalizedPagesOutput(extractPages(output)), err
-	case "browser.navigate":
+	case toolspec.BrowserNavigate:
 		pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
 		url := strings.TrimSpace(stringArg(args, "url"))
 		if url == "" {
@@ -282,7 +283,7 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 			a.invalidateSnapshotsLocked()
 		}
 		return "playwright_mcp.page.navigate", output, err
-	case "browser.snapshot":
+	case toolspec.BrowserSnapshot:
 		if url := strings.TrimSpace(stringArg(args, "url")); url != "" {
 			if _, err := a.openURLLocked(ctx, url); err != nil {
 				return "playwright_mcp.page.navigate", nil, err
@@ -290,10 +291,10 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 		}
 		output, err := a.takeSnapshotLocked(ctx, args)
 		return "playwright_mcp.page.snapshot", output, err
-	case "browser.screenshot":
+	case toolspec.BrowserScreenshot:
 		output, err := a.takeScreenshotLocked(ctx, args)
 		return "playwright_mcp.page.screenshot", output, err
-	case "browser.wait":
+	case toolspec.BrowserWait:
 		if strings.EqualFold(strings.TrimSpace(stringArg(args, "mode")), "stable_state") {
 			output, err := a.waitForStableStateLocked(ctx, args)
 			return "playwright_mcp.page.stable_state", output, err
@@ -310,13 +311,13 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 		}
 		output, err := a.executeControllerLocked(ctx, "page.wait", input)
 		return "playwright_mcp.page.wait", output, err
-	case "browser.click":
+	case toolspec.BrowserClick:
 		output, err := a.clickLocked(ctx, args)
 		return "playwright_mcp.page.click", output, err
-	case "browser.type":
+	case toolspec.BrowserType:
 		output, raw, err := a.typeLocked(ctx, args)
 		return raw, output, err
-	case "browser.select":
+	case toolspec.BrowserSelect:
 		output, err := a.selectLocked(ctx, args)
 		return "playwright_mcp.page.select", output, err
 	default:

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // AcquisitionAdapter makes the product's incumbent dedicated Controller role
@@ -98,12 +99,12 @@ func (a *AcquisitionAdapter) Call(ctx context.Context, tool string, args map[str
 	if err != nil {
 		return browserautomation.Result{}, err
 	}
-	operation := map[string]string{"browser.open": "navigate", "browser.navigate": "navigate", "browser.snapshot": "snapshot", "browser.screenshot": "screenshot", "browser.click": "click", "browser.type": "fill", "browser.select": "select"}[tool]
+	operation := map[string]string{toolspec.BrowserOpen: "navigate", toolspec.BrowserNavigate: "navigate", toolspec.BrowserSnapshot: "snapshot", toolspec.BrowserScreenshot: "screenshot", toolspec.BrowserClick: "click", toolspec.BrowserType: "fill", toolspec.BrowserSelect: "select"}[tool]
 	if operation == "" {
 		// Existing focus/list/wait/close retain the Controller's validated protocol
 		// and scope after the common acquisition lease gate.
 		switch tool {
-		case "browser.focus", "browser.list_tabs", "browser.wait", "browser.close":
+		case toolspec.BrowserFocus, toolspec.BrowserListTabs, toolspec.BrowserWait, toolspec.BrowserClose:
 			return a.legacy.Call(ctx, tool, args)
 		default:
 			return browserautomation.Result{}, ErrFence

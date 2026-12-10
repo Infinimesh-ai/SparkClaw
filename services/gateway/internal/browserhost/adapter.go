@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type Role string
@@ -102,7 +103,7 @@ func (h *BackendHost) Dispatch(ctx context.Context, binding Binding, id, operati
 		delete(h.pageIDs, binding.LeaseID)
 		return json.Marshal(map[string]any{"released": true})
 	}
-	tool := map[string]string{"navigate": "browser.open", "read": "browser.read", "snapshot": "browser.snapshot", "click": "browser.click", "fill": "browser.type", "select": "browser.select", "screenshot": "browser.screenshot", "wait": "browser.wait"}[operation]
+	tool := map[string]string{"navigate": toolspec.BrowserOpen, "read": toolspec.BrowserRead, "snapshot": toolspec.BrowserSnapshot, "click": toolspec.BrowserClick, "fill": toolspec.BrowserType, "select": toolspec.BrowserSelect, "screenshot": toolspec.BrowserScreenshot, "wait": toolspec.BrowserWait}[operation]
 	callArgs := map[string]any{"task_id": binding.Scope.TaskID, "owner_id": binding.Scope.OwnerID, "session_id": binding.Scope.TaskID}
 	for k, v := range args {
 		if k == "ref" {
@@ -252,7 +253,7 @@ func (a *ScopedAdapter) Health(ctx context.Context, _ map[string]any) (browserau
 		output["host_id"], output["page_id"] = a.binding.HostID, a.binding.PageID
 		generation = a.binding.PageGeneration
 	}
-	return browserautomation.Result{Tool: "browser.status", Output: output, Pages: []any{}, SessionGeneration: generation, Untrusted: true, Provider: "browser_host"}, nil
+	return browserautomation.Result{Tool: toolspec.BrowserStatus, Output: output, Pages: []any{}, SessionGeneration: generation, Untrusted: true, Provider: "browser_host"}, nil
 }
 func (a *ScopedAdapter) Call(ctx context.Context, tool string, args map[string]any) (browserautomation.Result, error) {
 	a.mu.Lock()
@@ -260,7 +261,7 @@ func (a *ScopedAdapter) Call(ctx context.Context, tool string, args map[string]a
 	if a.closed || a.host == nil || !a.scope.valid() {
 		return browserautomation.Result{}, ErrFence
 	}
-	if tool == "browser.list_tabs" && a.binding == nil {
+	if tool == toolspec.BrowserListTabs && a.binding == nil {
 		return browserautomation.Result{Tool: tool, Output: map[string]any{"pages": []any{}}, Pages: []any{}, Untrusted: true, Provider: "playwright-extension"}, nil
 	}
 	binding, err := a.acquire(ctx)
@@ -268,7 +269,7 @@ func (a *ScopedAdapter) Call(ctx context.Context, tool string, args map[string]a
 		return browserautomation.Result{}, err
 	}
 	result, err := a.host.CallTool(ctx, binding, tool, args)
-	if tool == "browser.close" && err == nil {
+	if tool == toolspec.BrowserClose && err == nil {
 		// Explicit close destroys the requested page before relinquishing the
 		// task's remaining authority. Normal task release may retain its view.
 		releaseErr := a.host.Release(ctx, binding)

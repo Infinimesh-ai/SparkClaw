@@ -216,7 +216,7 @@ func (h *MailScriptHost) tool(ctx context.Context, name string, args map[string]
 			return false, err
 		}
 		if result.IsError {
-			return true, &mcpToolError{Tool: name, Message: toolText(result)}
+			return true, &mcpToolError{Tool: name, Message: result.FirstText(512, "error")}
 		}
 		raw, err := structuredJSON(result)
 		if err != nil {
@@ -228,18 +228,6 @@ func (h *MailScriptHost) tool(ctx context.Context, name string, args map[string]
 		return true, nil
 	}
 	return true, errors.New("mail MCP session could not be re-established")
-}
-
-func toolText(result mcpclient.ToolResult) string {
-	for _, block := range result.Content {
-		if text, ok := block["text"].(string); ok {
-			if len(text) > 512 {
-				text = text[:512]
-			}
-			return text
-		}
-	}
-	return "error"
 }
 
 func structuredJSON(result mcpclient.ToolResult) ([]byte, error) {

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const ProtocolVersion = "2025-06-18"
@@ -130,4 +131,23 @@ func cloneDiscovery(value Discovery) Discovery {
 		return value
 	}
 	return cloned
+}
+
+// FirstText returns the result's first text block cut to at most maxBytes
+// without splitting a UTF-8 character, or fallback when there is none.
+func (r ToolResult) FirstText(maxBytes int, fallback string) string {
+	for _, block := range r.Content {
+		text, ok := block["text"].(string)
+		if !ok {
+			continue
+		}
+		if maxBytes > 0 && len(text) > maxBytes {
+			text = text[:maxBytes]
+			for !utf8.ValidString(text) {
+				text = text[:len(text)-1]
+			}
+		}
+		return text
+	}
+	return fallback
 }

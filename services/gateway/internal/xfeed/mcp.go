@@ -166,7 +166,7 @@ func (s *Service) tool(ctx context.Context, name string, args map[string]any, ti
 			return err
 		}
 		if result.IsError {
-			return fmt.Errorf("MCP tool %s refused: %s", name, toolText(result))
+			return fmt.Errorf("MCP tool %s refused: %s", name, result.FirstText(512, "no detail"))
 		}
 		raw, err := structured(result)
 		if err != nil {
@@ -178,18 +178,6 @@ func (s *Service) tool(ctx context.Context, name string, args map[string]any, ti
 		return nil
 	}
 	return errors.New("MCP session could not be re-established")
-}
-
-func toolText(result mcpclient.ToolResult) string {
-	for _, block := range result.Content {
-		if text, ok := block["text"].(string); ok {
-			if len(text) > 512 {
-				text = text[:512]
-			}
-			return text
-		}
-	}
-	return "no detail"
 }
 
 func structured(result mcpclient.ToolResult) ([]byte, error) {

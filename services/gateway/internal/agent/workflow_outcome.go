@@ -10,6 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolweather "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -208,7 +209,7 @@ func adaptBrowserVisualOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 func adaptWeatherPayloadWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
 	output, ok := anyMap(call.Result)
-	if ok && toolCallCompleted(call) && intLikeValue(output["schema_version"]) == toolhub.WeatherPayloadSchemaVersion &&
+	if ok && toolCallCompleted(call) && intLikeValue(output["schema_version"]) == toolweather.PayloadSchemaVersion &&
 		firstNonEmptyString(output["request_id"]) != "" &&
 		firstNonEmptyString(output["location"]) != "" {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalWeatherPayloadAvailable}

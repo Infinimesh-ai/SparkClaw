@@ -1,4 +1,4 @@
-package toolhub
+package weather
 
 import (
 	"image/png"

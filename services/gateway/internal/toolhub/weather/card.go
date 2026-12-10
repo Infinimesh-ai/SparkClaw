@@ -1,4 +1,4 @@
-package toolhub
+package weather
 
 import (
 	"bytes"
@@ -21,6 +21,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/font/opentype"
@@ -28,9 +29,10 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
+// CardWidth and CardHeight are the rendered weather card size in pixels.
 const (
-	weatherCardWidth  = 900
-	weatherCardHeight = 1200
+	CardWidth  = 900
+	CardHeight = 1200
 )
 
 type weatherCardData struct {
@@ -75,26 +77,27 @@ type weatherCardFaces struct {
 	Icon  font.Face
 }
 
-func (h *ToolHub) renderWeatherCard(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
-	payloadRef := strings.TrimSpace(stringArg(args, "weather_payload_ref", ""))
-	if payloadRef == "" || h.store == nil {
-		return Result{}, errors.New("weather card requires a governed weather payload reference")
+func renderWeatherCard(host core.Host, ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
+	payloadRef := strings.TrimSpace(core.StringArg(args, "weather_payload_ref", ""))
+	repository := host.Repository()
+	if payloadRef == "" || repository == nil {
+		return core.Result{}, errors.New("weather card requires a governed weather payload reference")
 	}
-	call, ok, err := h.store.GetToolCall(ctx, payloadRef)
+	call, ok, err := repository.GetToolCall(ctx, payloadRef)
 	if err != nil {
-		return Result{}, errors.New("weather payload is temporarily unavailable")
+		return core.Result{}, errors.New("weather payload is temporarily unavailable")
 	}
 	if !ok || call.SessionID != sessionID || call.RunID != runID {
-		return Result{}, errors.New("weather payload reference is outside the current run")
+		return core.Result{}, errors.New("weather payload reference is outside the current run")
 	}
 	payload, err := weatherPayloadFromCall(call)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	data := weatherCardDataFromPayload(payload)
-	data.displayLocation, err = h.weatherCardDisplayLocation(ctx, runID, payload.Timezone)
+	data.displayLocation, err = weatherCardDisplayLocation(host, ctx, runID, payload.Timezone)
 	if err != nil {
-		return Result{}, errors.New("weather workflow context is temporarily unavailable")
+		return core.Result{}, errors.New("weather workflow context is temporarily unavailable")
 	}
 	if strings.TrimSpace(data.UpdatedAt) == "" {
 		data.UpdatedAt = weatherCardNow(data.displayLocation).Format("2006-01-02 15:04")
@@ -104,15 +107,15 @@ func (h *ToolHub) renderWeatherCard(ctx context.Context, args map[string]any, se
 	}
 	img, err := drawWeatherCard(data)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
-	relPath, absPath, err := h.writeMediaPNG(ctx, buf.Bytes(), sessionID, "weather_card")
+	relPath, absPath, err := writeMediaPNG(host, ctx, buf.Bytes(), sessionID, "weather_card")
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	now := time.Now().UTC()
 	sum := sha256.Sum256(buf.Bytes())
@@ -129,14 +132,14 @@ func (h *ToolHub) renderWeatherCard(ctx context.Context, args map[string]any, se
 		Bytes:       len(buf.Bytes()),
 		CreatedAt:   now,
 	}
-	if h.store != nil {
-		stored, err := h.store.SaveArtifactObject(ctx, object)
+	if repository != nil {
+		stored, err := repository.SaveArtifactObject(ctx, object)
 		if err != nil {
-			return Result{}, fmt.Errorf("save weather artifact metadata: %w", err)
+			return core.Result{}, fmt.Errorf("save weather artifact metadata: %w", err)
 		}
 		object = stored
 	}
-	return Result{Output: map[string]any{
+	return core.Result{Output: map[string]any{
 		"status":       "completed",
 		"media_path":   filepath.ToSlash(relPath),
 		"path":         absPath,
@@ -144,17 +147,17 @@ func (h *ToolHub) renderWeatherCard(ctx context.Context, args map[string]any, se
 		"artifact_id":  object.ID,
 		"content_type": "image/png",
 		"bytes":        len(buf.Bytes()),
-		"width":        weatherCardWidth,
-		"height":       weatherCardHeight,
+		"width":        CardWidth,
+		"height":       CardHeight,
 		"sha256":       hex.EncodeToString(sum[:]),
 		"summary":      fmt.Sprintf("%s天气卡片", data.Location),
 		"untrusted":    true,
 	}}, nil
 }
 
-func (h *ToolHub) weatherCardDisplayLocation(ctx context.Context, runID, payloadTimezone string) (*time.Location, error) {
-	if h != nil && h.store != nil {
-		if run, ok, err := h.store.GetRun(ctx, runID); err != nil {
+func weatherCardDisplayLocation(host core.Host, ctx context.Context, runID, payloadTimezone string) (*time.Location, error) {
+	if repository := host.Repository(); repository != nil {
+		if run, ok, err := repository.GetRun(ctx, runID); err != nil {
 			return nil, err
 		} else if ok && run.MessageContext != nil {
 			if location, ok := loadWeatherCardLocation(run.MessageContext.ClientTimezone); ok {
@@ -177,10 +180,11 @@ func loadWeatherCardLocation(value string) (*time.Location, bool) {
 	return location, err == nil
 }
 
-func (h *ToolHub) writeMediaPNG(ctx context.Context, raw []byte, sessionID, prefix string) (string, string, error) {
-	root := strings.TrimSpace(h.cfg.Workspaces.DefaultRoot)
-	if strings.TrimSpace(sessionID) != "" && h.store != nil {
-		session, ok, err := h.store.GetSession(ctx, sessionID)
+func writeMediaPNG(host core.Host, ctx context.Context, raw []byte, sessionID, prefix string) (string, string, error) {
+	root := strings.TrimSpace(host.Config().Workspaces.DefaultRoot)
+	repository := host.Repository()
+	if strings.TrimSpace(sessionID) != "" && repository != nil {
+		session, ok, err := repository.GetSession(ctx, sessionID)
 		if err != nil {
 			return "", "", fmt.Errorf("resolve media session workspace: %w", err)
 		}
@@ -203,7 +207,7 @@ func (h *ToolHub) writeMediaPNG(ctx context.Context, raw []byte, sessionID, pref
 }
 
 func drawWeatherCard(data weatherCardData) (image.Image, error) {
-	img := image.NewRGBA(image.Rect(0, 0, weatherCardWidth, weatherCardHeight))
+	img := image.NewRGBA(image.Rect(0, 0, CardWidth, CardHeight))
 	drawVerticalGradient(img, color.RGBA{70, 126, 208, 255}, color.RGBA{165, 202, 235, 255})
 	faces, err := loadWeatherCardFaces(weatherCardFontPaths())
 	if err != nil {
@@ -220,10 +224,10 @@ func drawWeatherCard(data weatherCardData) (image.Image, error) {
 	softWhite := color.RGBA{232, 242, 255, 255}
 	card := color.RGBA{70, 135, 220, 184}
 
-	drawCenteredText(img, faces.Body, weatherCardWidth/2, 86, fallbackText(data.Location, "天气"), white)
-	drawCenteredTemperature(img, faces, weatherCardWidth/2, 318, temp, white)
-	drawCenteredText(img, faces.H2, weatherCardWidth/2, 444, weatherSummaryLine(data, condition), white)
-	drawAlertPill(img, faces, weatherCardWidth/2, 540, alertTitle)
+	drawCenteredText(img, faces.Body, CardWidth/2, 86, fallbackText(data.Location, "天气"), white)
+	drawCenteredTemperature(img, faces, CardWidth/2, 318, temp, white)
+	drawCenteredText(img, faces.H2, CardWidth/2, 444, weatherSummaryLine(data, condition), white)
+	drawAlertPill(img, faces, CardWidth/2, 540, alertTitle)
 
 	drawGlassCard(img, 52, 670, 796, 246, 46, card)
 	drawText(img, faces.H2, 92, 746, tipTitle, white)

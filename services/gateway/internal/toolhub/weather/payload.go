@@ -1,4 +1,4 @@
-package toolhub
+package weather
 
 import (
 	"context"
@@ -10,14 +10,16 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
-// WeatherPayloadSchemaVersion is the source of truth for the weather.lookup
+// PayloadSchemaVersion is the source of truth for the weather.lookup
 // payload schema version. The agent workflow adapter gates the card-render
 // stage on this exact value, so it must reference this constant.
-const WeatherPayloadSchemaVersion = 3
+const PayloadSchemaVersion = 3
 
-type weatherPayload struct {
+// Payload is the typed weather.lookup output the card renders from.
+type Payload struct {
 	Status        string                `json:"status"`
 	SchemaVersion int                   `json:"schema_version"`
 	RequestID     string                `json:"request_id"`
@@ -58,7 +60,7 @@ type weatherPayloadDay struct {
 }
 
 func weatherLookupDefinition() app.ToolDefinition {
-	current := objectSchema([]string{"condition", "temperature_c"}, map[string]any{
+	current := core.ObjectSchema([]string{"condition", "temperature_c"}, map[string]any{
 		"condition":          boundedStringSchema(1, 32),
 		"temperature_c":      rangedNumberSchema(-100, 80),
 		"feels_like_c":       nullableRangedNumberSchema(-100, 80),
@@ -66,13 +68,13 @@ func weatherLookupDefinition() app.ToolDefinition {
 		"wind_kmh":           nullableRangedNumberSchema(0, 500),
 		"precipitation_mm_h": nullableRangedNumberSchema(0, 1000),
 	})
-	hour := objectSchema([]string{"time", "condition", "temperature_c"}, map[string]any{
+	hour := core.ObjectSchema([]string{"time", "condition", "temperature_c"}, map[string]any{
 		"time":                          boundedStringSchema(1, 64),
 		"condition":                     boundedStringSchema(1, 32),
 		"temperature_c":                 rangedNumberSchema(-100, 80),
 		"precipitation_probability_pct": nullableRangedNumberSchema(0, 100),
 	})
-	day := objectSchema([]string{"date", "condition", "min_temperature_c", "max_temperature_c"}, map[string]any{
+	day := core.ObjectSchema([]string{"date", "condition", "min_temperature_c", "max_temperature_c"}, map[string]any{
 		"date":                          boundedStringSchema(10, 10),
 		"condition":                     boundedStringSchema(1, 32),
 		"min_temperature_c":             rangedNumberSchema(-100, 80),
@@ -82,25 +84,25 @@ func weatherLookupDefinition() app.ToolDefinition {
 	return app.ToolDefinition{
 		Name:        "weather.lookup",
 		Description: "Query the dedicated Infinimesh Info weather endpoint for one bound city and return a validated metric payload ready for card rendering.",
-		InputSchema: strictObjectSchema([]string{"location"}, map[string]any{
+		InputSchema: core.StrictObjectSchema([]string{"location"}, map[string]any{
 			"location": boundedStringSchema(1, 80),
 		}),
-		OutputSchema: objectSchema(
+		OutputSchema: core.ObjectSchema(
 			[]string{"status", "schema_version", "request_id", "location", "provider", "retrieved_at", "current", "hourly", "daily", "source_count", "cache_hit", "untrusted"},
 			map[string]any{
-				"status":         stringSchema(),
-				"schema_version": integerSchema(),
-				"request_id":     stringSchema(),
+				"status":         core.StringSchema(),
+				"schema_version": core.IntegerSchema(),
+				"request_id":     core.StringSchema(),
 				"location":       boundedStringSchema(1, 80),
-				"provider":       stringSchema(),
-				"timezone":       stringSchema(),
-				"retrieved_at":   stringSchema(),
+				"provider":       core.StringSchema(),
+				"timezone":       core.StringSchema(),
+				"retrieved_at":   core.StringSchema(),
 				"current":        current,
 				"hourly":         boundedArraySchema(hour, 1, infinimeshinfo.MaxHourlyForecastHours),
 				"daily":          boundedArraySchema(day, 1, infinimeshinfo.MaxDailyForecastDays),
-				"source_count":   integerSchema(),
-				"cache_hit":      booleanSchema(),
-				"untrusted":      booleanSchema(),
+				"source_count":   core.IntegerSchema(),
+				"cache_hit":      core.BooleanSchema(),
+				"untrusted":      core.BooleanSchema(),
 			},
 		),
 		Risk:             app.RiskRead,
@@ -116,22 +118,22 @@ func weatherRenderDefinition() app.ToolDefinition {
 	return app.ToolDefinition{
 		Name:        "media.render_weather_card",
 		Description: "Render the bound validated weather payload into a PNG card and persist it under workspace media/.",
-		InputSchema: strictObjectSchema([]string{"weather_payload_ref"}, map[string]any{
+		InputSchema: core.StrictObjectSchema([]string{"weather_payload_ref"}, map[string]any{
 			"weather_payload_ref": boundedStringSchema(1, 128),
 		}),
-		OutputSchema: objectSchema([]string{"status", "media_path", "path", "content_type", "bytes", "width", "height", "summary", "untrusted"}, map[string]any{
-			"status":       stringSchema(),
-			"media_path":   stringSchema(),
-			"path":         stringSchema(),
-			"uri":          stringSchema(),
-			"artifact_id":  stringSchema(),
-			"content_type": stringSchema(),
-			"bytes":        integerSchema(),
-			"width":        integerSchema(),
-			"height":       integerSchema(),
-			"sha256":       stringSchema(),
-			"summary":      stringSchema(),
-			"untrusted":    booleanSchema(),
+		OutputSchema: core.ObjectSchema([]string{"status", "media_path", "path", "content_type", "bytes", "width", "height", "summary", "untrusted"}, map[string]any{
+			"status":       core.StringSchema(),
+			"media_path":   core.StringSchema(),
+			"path":         core.StringSchema(),
+			"uri":          core.StringSchema(),
+			"artifact_id":  core.StringSchema(),
+			"content_type": core.StringSchema(),
+			"bytes":        core.IntegerSchema(),
+			"width":        core.IntegerSchema(),
+			"height":       core.IntegerSchema(),
+			"sha256":       core.StringSchema(),
+			"summary":      core.StringSchema(),
+			"untrusted":    core.BooleanSchema(),
 		}),
 		Risk:             app.RiskDraft,
 		RequiresApproval: false,
@@ -142,17 +144,12 @@ func weatherRenderDefinition() app.ToolDefinition {
 	}
 }
 
-func (h *ToolHub) lookupWeather(ctx context.Context, args map[string]any, _, runID string) (Result, error) {
-	location := strings.TrimSpace(stringArg(args, "location", ""))
+func lookupWeather(host core.Host, ctx context.Context, args map[string]any, _, runID string) (core.Result, error) {
+	location := strings.TrimSpace(core.StringArg(args, "location", ""))
 	if location == "" {
-		return Result{}, errors.New("weather location is required")
+		return core.Result{}, errors.New("weather location is required")
 	}
-	call, err := h.beginInfoCall(ctx, runID, false)
-	if err != nil {
-		return Result{}, err
-	}
-	defer call.finish()
-	response, err := call.weather.Weather(call.ctx, infinimeshinfo.WeatherRequest{
+	response, err := host.LookupWeather(ctx, runID, infinimeshinfo.WeatherRequest{
 		Location: infinimeshinfo.WeatherRequestLocation{Name: location},
 		Granularity: []infinimeshinfo.WeatherGranularity{
 			infinimeshinfo.WeatherGranularityCurrent,
@@ -162,19 +159,19 @@ func (h *ToolHub) lookupWeather(ctx context.Context, args map[string]any, _, run
 		Days:        3,
 		HourlySteps: 24,
 		Units:       infinimeshinfo.WeatherUnitsMetric,
-		Language:    h.cfg.Plugins.Entries.InfinimeshInfo.Config.Language,
+		Language:    host.Config().Plugins.Entries.InfinimeshInfo.Config.Language,
 	})
 	if err != nil {
-		return Result{}, mapInfoCallError(call.ctx, err)
+		return core.Result{}, err
 	}
-	return Result{Output: weatherPayloadFromResponse(location, response)}, nil
+	return core.Result{Output: weatherPayloadFromResponse(location, response)}, nil
 }
 
-func weatherPayloadFromResponse(requestedLocation string, response infinimeshinfo.WeatherResponse) weatherPayload {
+func weatherPayloadFromResponse(requestedLocation string, response infinimeshinfo.WeatherResponse) Payload {
 	current := response.Weather.Current
-	payload := weatherPayload{
+	payload := Payload{
 		Status:        "completed",
-		SchemaVersion: WeatherPayloadSchemaVersion,
+		SchemaVersion: PayloadSchemaVersion,
 		RequestID:     response.RequestID,
 		Location:      strings.TrimSpace(response.Weather.Location.Name),
 		Provider:      strings.TrimSpace(response.Weather.Provider),
@@ -211,28 +208,28 @@ func weatherPayloadFromResponse(requestedLocation string, response infinimeshinf
 	return payload
 }
 
-func weatherPayloadFromCall(call app.ToolCall) (weatherPayload, error) {
+func weatherPayloadFromCall(call app.ToolCall) (Payload, error) {
 	if call.Tool != "weather.lookup" || call.Status != app.ToolCallStatusCompleted {
-		return weatherPayload{}, errors.New("weather card requires a completed dedicated weather lookup")
+		return Payload{}, errors.New("weather card requires a completed dedicated weather lookup")
 	}
-	var payload weatherPayload
+	var payload Payload
 	if err := decodeJSONValue(call.Result, &payload); err != nil {
-		return weatherPayload{}, errors.New("dedicated weather payload is invalid")
+		return Payload{}, errors.New("dedicated weather payload is invalid")
 	}
-	if payload.Status != "completed" || payload.SchemaVersion != WeatherPayloadSchemaVersion ||
+	if payload.Status != "completed" || payload.SchemaVersion != PayloadSchemaVersion ||
 		strings.TrimSpace(payload.RequestID) == "" || strings.TrimSpace(payload.Location) == "" ||
 		strings.TrimSpace(payload.Provider) == "" || strings.TrimSpace(payload.RetrievedAt) == "" ||
 		payload.Current.TemperatureC == nil || strings.TrimSpace(payload.Current.Condition) == "" ||
 		len(payload.Hourly) == 0 || len(payload.Daily) == 0 || payload.SourceCount < 1 || !payload.Untrusted {
-		return weatherPayload{}, errors.New("dedicated weather payload contract is incomplete")
+		return Payload{}, errors.New("dedicated weather payload contract is incomplete")
 	}
 	if _, err := time.Parse(time.RFC3339, payload.RetrievedAt); err != nil {
-		return weatherPayload{}, errors.New("dedicated weather payload has an invalid observation time")
+		return Payload{}, errors.New("dedicated weather payload has an invalid observation time")
 	}
 	return payload, nil
 }
 
-func weatherCardDataFromPayload(payload weatherPayload) weatherCardData {
+func weatherCardDataFromPayload(payload Payload) weatherCardData {
 	data := weatherCardData{
 		Location:    payload.Location,
 		UpdatedAt:   payload.RetrievedAt,

@@ -5,6 +5,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -34,6 +35,10 @@ type Host interface {
 	Config() config.Config
 	// Repository is the hub's store; nil when the hub has none.
 	Repository() Repository
+	// LookupWeather runs one dedicated Info weather request under the hub's
+	// Info credential generation and maps provider failures to coded tool
+	// errors.
+	LookupWeather(ctx context.Context, runID string, request infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error)
 }
 
 // Executor runs one tool against a Host.

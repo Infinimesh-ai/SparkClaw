@@ -126,8 +126,6 @@ func defaultDefinitionsBeforeDocumentFormats() []app.ToolDefinition {
 			Sandbox:          "forbidden",
 			Audit:            "always",
 		},
-		weatherLookupDefinition(),
-		weatherRenderDefinition(),
 		{
 			Name:        "files.write_draft",
 			Description: "Write a draft file inside the configured workspace draft folder.",

@@ -153,18 +153,6 @@ func browserScreenshotRegistration() toolRegistration {
 	return registration
 }
 
-func weatherRenderRegistration() toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{run: ctxArgsSessionRun((*ToolHub).renderWeatherCard)}, app.ToolCapabilityWeatherRender,
-		nil, app.OutcomeAdapterWeatherCard,
-		"Render one validated weather payload into a persisted PNG card.",
-		"Use only after the browser.weather workflow has produced a weather payload reference.",
-		"Do not perform weather lookup or accept model-authored weather fields.", app.ToolEffectWorkspaceWrite,
-	)
-	registration.directory.OutputKinds = []app.OutputKind{app.OutputKindImage}
-	return registration
-}
-
 func scheduleListRegistration() toolRegistration {
 	registration := workflowRegistration(
 		toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionContext((*ToolHub).remindersList)},
@@ -267,12 +255,6 @@ var toolRegistry = func() map[string]toolRegistration {
 			"Do not use for public Web search, knowledge-index search, or file mutation.", app.ToolEffectWorkspaceRead),
 		"images.inspect": documentReadRegistration(ctxArgsSessionRun((*ToolHub).imageInspect), []string{app.DocumentFormatImage},
 			"Inspect one explicitly identified image with Fast visual semantics and, when OCR is enabled, verbatim in-image Markdown with explicit text/no-text classification."),
-		"weather.lookup": workflowRegistration(toolRegistration{run: ctxArgsSessionRun((*ToolHub).lookupWeather)}, app.ToolCapabilityInfoQuestion,
-			map[string]string{app.CapabilityQualifierProvider: app.CapabilityProviderInfo}, app.OutcomeAdapterWeatherPayload,
-			"Read normalized metric weather for one bound city from the dedicated Infinimesh Info weather endpoint.",
-			"Use only as the lookup stage of browser.weather.",
-			"Do not use generic Info query/search, rewrite the city, request non-metric units, or synthesize weather values.", app.ToolEffectExternalRead),
-		"media.render_weather_card":      weatherRenderRegistration(),
 		"files.write_draft":              legacyDocumentMutationRegistration(ctxArgs((*ToolHub).filesWriteDraft), "Create a governed draft file in the workspace."),
 		"file.delete":                    documentDeletionRegistration(ctxArgs((*ToolHub).fileDelete), "Move a governed workspace file to recoverable trash."),
 		"memory.search":                  {resource: resourceWorkbenchMemory, run: argsSessionContext((*ToolHub).memorySearch)},

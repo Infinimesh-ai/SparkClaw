@@ -5,13 +5,17 @@ import (
 	"fmt"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 )
 
 // domainRegistrars is the one place the hub is wired to its domain packages.
 // Each domain declares its tools through an explicit Register(core.Registrar);
 // core and the domain packages never import toolhub.
-var domainRegistrars = []func(core.Registrar){}
+var domainRegistrars = []func(core.Registrar){
+	weather.Register,
+}
 
 // domainTools are the tools the domain packages declared, in registration
 // order. They join defaultDefinitions, toolRegistry and staticOperatorControls
@@ -89,6 +93,20 @@ func withDomainOperatorControls(controls map[string][]app.OperatorControl) map[s
 // Repository is the hub's store (core.Host).
 func (h *ToolHub) Repository() Repository {
 	return h.store
+}
+
+// LookupWeather runs one dedicated Info weather request (core.Host).
+func (h *ToolHub) LookupWeather(ctx context.Context, runID string, request infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error) {
+	call, err := h.beginInfoCall(ctx, runID, false)
+	if err != nil {
+		return infinimeshinfo.WeatherResponse{}, err
+	}
+	defer call.finish()
+	response, err := call.weather.Weather(call.ctx, request)
+	if err != nil {
+		return infinimeshinfo.WeatherResponse{}, mapInfoCallError(call.ctx, err)
+	}
+	return response, nil
 }
 
 var _ core.Host = (*ToolHub)(nil)

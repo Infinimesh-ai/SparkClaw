@@ -46,8 +46,6 @@ var staticOperatorControls = withDomainOperatorControls(map[string][]app.Operato
 	"pdf.extract_text":          controlFiles,
 	"pdf.transform":             controlFiles,
 
-	"weather.lookup":                 controlWeb,
-	"media.render_weather_card":      controlNone,
 	"web.search":                     controlWeb,
 	"browser.read":                   controlWeb,
 	"browser.identify_public_target": controlWeb,

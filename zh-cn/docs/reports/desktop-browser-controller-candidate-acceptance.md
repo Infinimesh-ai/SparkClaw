@@ -14,7 +14,7 @@
 本手册供所有者完成后续工作：先看状态和性能，再按“后续任务”顺序执行。
 候选将 Controller 和 Playwright MCP 放入 SparkX，经已认证 ISCP 承载通用浏览器命令；
 邮件、后端采集及个人脚本保持现有路径。设计依据、D1–D3 和完整证据边界见
-[设计文档](../desktop-embedded-browser-controller-iscp-design.md) §10–§15。
+[设计文档](../designs/desktop-embedded-browser-controller-iscp-design.md) §10–§15。
 
 ## 1. 当前状态
 

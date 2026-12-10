@@ -12,7 +12,7 @@ Control 迁移、connector/Gateway assembly 计划、Web outbound 设计、workt
 
 Web、第三方 connector 和 Timer 都是同一个 Message Runtime 的输入来源，不拥有独立 Agent loop。
 
-目标[统一第三方 ISCP MCP 接入](unified-third-party-access-design.md)把 MCP 注册为受管理的通用
+目标[统一第三方 ISCP MCP 接入](designs/unified-third-party-access-design.md)把 MCP 注册为受管理的通用
 第三方 channel，同时保留专用 MCP protocol adapter。`initialize`、`ping` 和 `tools/list` 留在
 该 control plane，MCP Access Ticket 兑换和第一版 `sparkclaw.operation.*` control tool 也留在
 其中；`sparkclaw.conversation.send` `tools/call` 以 `third_party_device` `MessageEnvelope`
@@ -173,7 +173,7 @@ replacement。
 Disabled owner 的新 endpoint 解析和 outbound delivery 会立即被阻止。Telegram、微信或 MCP 已
 接纳的精确 source reply 可以完成；已持久化但未 dispatch 的 provider work 保持 pending，并在
 重新开启后恢复。Binding revoke 仍会取消其工作，不能利用该例外绕过。完整 lifecycle 与 trust
-裁决见[按 Owner 的 Connector 启用](connector-owner-runtime-design.md)。
+裁决见[按 Owner 的 Connector 启用](designs/connector-owner-runtime-design.md)。
 
 ## 失败与 Audit 语义
 

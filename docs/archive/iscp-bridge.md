@@ -28,7 +28,7 @@ The replacement architecture uses one conversation-scoped MCP Service carried th
 ISCP MCP Access Gateway. Its SparkClaw-owned local runtime and encrypted Bridge
 dispatch are implemented; production PairingTicket/Provisioning integration,
 the deployable external gateway, and live Relay validation remain pending. See
-[Unified third-party ISCP MCP access](../unified-third-party-access-design.md).
+[Unified third-party ISCP MCP access](../designs/unified-third-party-access-design.md).
 Do not add LocalMind callers, capabilities, or compatibility features to the
 legacy Bridge. After LocalMind passes the new path, delete its Bridge
 registrations, grants, branches, fallbacks, configuration, tests, and guidance.

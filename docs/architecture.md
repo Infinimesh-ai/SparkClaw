@@ -80,7 +80,7 @@ The exact executable leaf set is listed in
 [Workflow capabilities](workflow-capabilities.md). Incremental network email source
 capture and email sending are active bounded capabilities. The worktree additionally implements
 default-off background email management through a typed repository, bounded workers
-and an owner-authenticated popup; see [implementation status](email-management-implementation.md).
+and an owner-authenticated popup; see [implementation status](designs/email-management-implementation.md).
 Real-provider/semantic release qualification remains incomplete. Calendar and built-in
 workspace knowledge/RAG remain deferred; see
 [Deferred capabilities](deferred-email-calendar-knowledge.md).
@@ -331,7 +331,7 @@ blocks new endpoint resolution, binding setup, polling, and outbound sends only
 for that owner. Already-dispatched work drains through its admitted source reply;
 persisted but undispatched work remains pending until re-enable. This is logical
 household isolation within one trusted Gateway, not a hostile-tenant process or
-Store boundary. See [Per-owner connector activation](connector-owner-runtime-design.md).
+Store boundary. See [Per-owner connector activation](designs/connector-owner-runtime-design.md).
 
 ### Browser, Documents, And Integrations
 
@@ -499,7 +499,7 @@ the WebChat `18790` `/mcp` ingress; WebChat proxies that exact route to the
 Docker-internal Gateway, and the route is absent while the switch is off.
 
 The full trust, conversation capability, invocation, LocalMind migration, and
-acceptance contract is in [Unified third-party ISCP MCP access](unified-third-party-access-design.md).
+acceptance contract is in [Unified third-party ISCP MCP access](designs/unified-third-party-access-design.md).
 The owner-facing External MCP settings surface and configured authority adapter
 are implemented. The adapter makes one authenticated, bounded outbound request
 for `iscp.pairing_ticket.v2`; it never owns Trust Root signing material. Only

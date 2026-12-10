@@ -2,7 +2,7 @@
 
 > Language: 简体中文 | [English](../../docs/ezmcd-adapter-implementation.md)
 
-日期：2026-11-16。**本工作树源码已实现 P0–P4 及已确认的 R4 单一点餐 Workflow；真实产品发布验收尚未完成，三个启用开关均默认关闭。** 没有新增真实订单或付款；11 月 16 日源码尚未重新打包、安装或部署。参见[分端设计](ezmcd-split-integration-design.md)、[点餐 R4](mcd-ordering-workflow-refactor-design.md)及历史 [11 月 13 日实现证据](../../docs/reports/evidence/ezmcd-product-implementation-2026-11-13.json)。
+日期：2026-11-16。**本工作树源码已实现 P0–P4 及已确认的 R4 单一点餐 Workflow；真实产品发布验收尚未完成，三个启用开关均默认关闭。** 没有新增真实订单或付款；11 月 16 日源码尚未重新打包、安装或部署。参见[分端设计](designs/ezmcd-split-integration-design.md)、[点餐 R4](designs/mcd-ordering-workflow-refactor-design.md)及历史 [11 月 13 日实现证据](../../docs/reports/evidence/ezmcd-product-implementation-2026-11-13.json)。
 
 ## 交接和真实证据
 
@@ -31,7 +31,7 @@
 
 ## 11 月 16 日点餐工作流检查点
 
-已确认的 [R4 决策](mcd-ordering-workflow-refactor-design.md#10-已确认决策2026-11-16)已在源码实现：
+已确认的 [R4 决策](designs/mcd-ordering-workflow-refactor-design.md#10-已确认决策2026-11-16)已在源码实现：
 
 - 唯一的 `dining.mcd_order`（`draft`、`RequireQuery: true`）依次推进 `guard → intent → context → menu → offer → cart → quote → pay → settle`。通用阶段结果在同一执行中保存进度、候选快照和表单答案，原审批与连接组件、布局和交互保留。
 - 可选的 `ApprovalInputForm.submit_label` 通过校验并纳入表单摘要；点餐使用中英文确认文案，未提供时保留药箱原有行为。无法处理的定制备注要求明确确认官方选项，否则停止点餐。

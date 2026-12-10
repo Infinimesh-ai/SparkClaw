@@ -54,4 +54,4 @@ reparent／unmap／焦点／堆叠操作暴露缺陷，也没有指出 Mutter �
 
 Host 使用 root-level override-redirect Frame、精确窗口身份、任务 InputOnly Shield、焦点
 重定向和 X11 save-set。保留它只是为了安全复现和守住这条历史边界；生产实施继续以
-[桌面浏览器设计](../../docs/desktop-client-embedded-browser-design.md)为准。
+[桌面浏览器设计](../../docs/designs/desktop-client-embedded-browser-design.md)为准。

@@ -867,7 +867,7 @@ Post-cutover read-only observation ran 08:12:06.349–08:24:18.301 UTC (12 minut
 Paired App-CLI `0.3.0-sparkclaw.32` uses source `c718108` and runtime digest
 `f0fd2c4916deae41924e405c3359201c00b3e9b6a4e6919f4f94ea2537e862e7`; the managed
 Tampermonkey worker moves to r15 because Reader bytes changed. Scope and evidence
-are in the [network-native mail architecture](../email-network-native-architecture.md):
+are in the [network-native mail architecture](../designs/email-network-native-architecture.md):
 resident machine sessions with a direct executor socket, Outlook learned-search
 replay, notification candidate targets, the native-request learning window, and
 the SparkClaw/ISCP presentation-plane changes. Host protocol 1.0, runtime protocol

@@ -979,7 +979,7 @@ Implementation is complete when:
 
 - [Document workflows](document-workflows.md)
 - [Workflow evidence ownership and reuse](workflow-evidence-ownership.md)
-- [Model input and output capacity contract](model-capacity-contract-design.md)
+- [Model input and output capacity contract](designs/model-capacity-contract-design.md)
 - [Engineering baseline](engineering-baseline.md)
 - [Gotenberg](https://github.com/gotenberg/gotenberg)
 - [LibreOffice core](https://github.com/LibreOffice/core)

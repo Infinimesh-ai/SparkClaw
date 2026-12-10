@@ -546,7 +546,7 @@ transport failure or any implementation detail of Codex's desktop browser.
   releases controller ownership without changing the retained page's task role.
   Thus the same restriction also applies after a task has finished.
 
-The [earlier embedded-browser design](../desktop-client-embedded-browser-design.md#observation-and-input)
+The [earlier embedded-browser design](../designs/desktop-client-embedded-browser-design.md#observation-and-input)
 deliberately fixed an active task's viewport and protected it from user input.
 Its engineering rationale was stable automation layout and fresh evidence at
 viewport changes. The implementation carried that choice into the owner-facing

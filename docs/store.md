@@ -23,7 +23,7 @@ Store migration plans and acceptance records.
 
 ## Conversation Context Metadata
 
-The 2026-10-30 [conversation-file and clarification extension](conversation-file-context-and-clarification-design.md)
+The 2026-10-30 [conversation-file and clarification extension](designs/conversation-file-context-and-clarification-design.md)
 persists `Message.FilesUnavailable` and optional `Message.Clarification` with the
 host conversation. Memory, File snapshots and PostgreSQL retain the same fields;
 PostgreSQL migration `0020_conversation_context.sql` adds `files_unavailable`
@@ -90,7 +90,7 @@ threads, conversations, viewing receipts, durable jobs, dependency/refresh inten
 and command receipts. Only typed conditional commands publish model decisions;
 source/browser/model execution happens outside transactions. File uses the same
 engine under durable replacement; PostgreSQL selects the bounded required rows.
-See [email implementation](email-management-implementation.md) for recovery and
+See [email implementation](designs/email-management-implementation.md) for recovery and
 three-backend qualification.
 
 ## Repository Contract

@@ -417,7 +417,7 @@ SparkX 在 [main.mjs](../../../apps/desktop/src/main/main.mjs) 中为个人页�
 - [page-registry.mjs](../../../apps/desktop/src/browser/page-registry.mjs) 第 70–78 行释放控制权时，
   没有改变保留页面的 task 角色，所以任务完成后仍受同一限制。
 
-[原内嵌浏览器设计](../desktop-client-embedded-browser-design.md) 刻意固定活动任务视口，
+[原内嵌浏览器设计](../designs/desktop-client-embedded-browser-design.md) 刻意固定活动任务视口，
 并隔离人工输入；目的是保持自动化布局稳定，要求视口变化后重新取得证据。实现将这个选择
 直接带到了用户观看的视图，甚至覆盖已完成页面。自动化本身并不要求用户只能观看固定矩形。
 负责人本次要求更新了显示目标；控制权、授权和不确定写入保护仍须独立保留。

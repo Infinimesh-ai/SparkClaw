@@ -14,7 +14,7 @@ worktree plan, and scheduled-task design record.
 Web, third-party connectors, and Timer are input sources for the same Message
 Runtime. They do not own separate Agent loops.
 
-The target [unified third-party ISCP MCP access](unified-third-party-access-design.md)
+The target [unified third-party ISCP MCP access](designs/unified-third-party-access-design.md)
 registers MCP as a managed third-party channel while retaining a dedicated MCP
 protocol adapter. `initialize`, `ping`, and `tools/list` stay in that control
 plane, as do MCP Access Ticket redemption and the first version's
@@ -218,7 +218,7 @@ disabled owner. An exact source reply already admitted by Telegram, Weixin, or
 MCP may finish, while persisted but undispatched provider work stays pending and
 resumes after re-enable. Binding revocation still cancels its work and removes
 that exception. Full lifecycle and trust decisions are in
-[Per-owner connector activation](connector-owner-runtime-design.md).
+[Per-owner connector activation](designs/connector-owner-runtime-design.md).
 
 Provider-specific behavior is documented in [External integrations](integrations.md).
 

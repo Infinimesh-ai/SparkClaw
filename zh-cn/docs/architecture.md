@@ -60,7 +60,7 @@ agent runtime。当前产品表面包括：
 
 准确可执行叶子见 [Workflow 能力矩阵](workflow-capabilities.md)。增量网络邮件来源采集与邮箱发送
 是当前活动的有界能力；工作区新增默认关闭的后台邮件管理，使用 typed repository、有界 worker
-及 owner 鉴权弹窗，见[实施状态](email-management-implementation.md)。真实服务商／语义质量发布验收
+及 owner 鉴权弹窗，见[实施状态](designs/email-management-implementation.md)。真实服务商／语义质量发布验收
 尚未完成。日历和内置 workspace knowledge/RAG 仍保持暂缓，见
 [暂缓能力](deferred-email-calendar-knowledge.md)。
 
@@ -251,7 +251,7 @@ worker 保持运行，并在 acquisition 与 dispatch 前通过 owner gate 过�
 阻断该 owner 的新 endpoint 解析、binding setup、polling 和 outbound send。已经 dispatch 的工作会
 通过其已接纳 source reply 排空；已持久化但未 dispatch 的工作保持 pending，直到重新开启。这是同一
 可信 Gateway 内的家庭逻辑隔离，不是 hostile-tenant 进程或 Store 边界。见
-[按 Owner 的 Connector 启用](connector-owner-runtime-design.md)。
+[按 Owner 的 Connector 启用](designs/connector-owner-runtime-design.md)。
 
 ### 浏览器、文档与集成
 
@@ -367,7 +367,7 @@ Owner 可以独立开启局域网直连 MCP，使其使用 WebChat `18790` 入�
 把该精确路由代理到 Docker 内部 Gateway，该开关关闭时 route 不存在。
 
 完整 trust、对话能力、调用、LocalMind 迁移和验收 contract 见
-[统一第三方 ISCP MCP 接入](unified-third-party-access-design.md)。Owner-facing External MCP
+[统一第三方 ISCP MCP 接入](designs/unified-third-party-access-design.md)。Owner-facing External MCP
 设置表面与可配置 authority adapter 已实现。adapter 只通过一个带认证和边界的出站请求获取
 `iscp.pairing_ticket.v2`，从不持有 Trust Root 签名材料。memory、file 或 PostgreSQL 只保留
 非秘密 onboarding receipt；签名 ticket 仅返回一次。本地可以列出或撤销 MCP Access Ticket 与

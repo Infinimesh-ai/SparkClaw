@@ -515,7 +515,7 @@ Gmail第一次接收开启操作在15:48:17留下未完成ISCP意图，回执仍
 
 配对 App-CLI `0.3.0-sparkclaw.32` 使用源码 `c718108`，运行时摘要
 `f0fd2c4916deae41924e405c3359201c00b3e9b6a4e6919f4f94ea2537e862e7`；Reader 字节变化，受管油猴
-worker 升至 r15。范围与证据见[网络原生邮件架构](../email-network-native-architecture.md)：常驻
+worker 升至 r15。范围与证据见[网络原生邮件架构](../designs/email-network-native-architecture.md)：常驻
 machine 会话与直连 executor socket、Outlook 已学习搜索重放、通知候选目标、原生请求学习窗口，
 以及 SparkClaw/ISCP 展示平面改动。Host 协议 1.0、运行时协议 3.0、账本 2 不变，无需迁移。
 

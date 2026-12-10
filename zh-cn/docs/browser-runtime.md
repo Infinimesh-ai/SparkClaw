@@ -2,7 +2,7 @@
 
 > Language: [English](../../docs/browser-runtime.md) | 简体中文
 
-> 客户端控制设计（2026-11-09）：[客户端内嵌 Controller 经 ISCP](desktop-embedded-browser-controller-iscp-design.md)
+> 客户端控制设计（2026-11-09）：[客户端内嵌 Controller 经 ISCP](designs/desktop-embedded-browser-controller-iscp-design.md)
 > 定义 Mac 与 Linux SparkX（包括同机桌面）的下一版通用自动化路径。设计已补齐，实现与原生验收仍待完成。
 > 后端采集和邮件保持原路径；下文早期 LAN／独立浏览器描述对客户端属于历史背景。
 
@@ -13,7 +13,7 @@
 
 > 架构决策（2026-09-21）：唯一目标为 Electron 自带 Chromium、原生浏览视图，以及
 > 现有 Controller / Playwright 控制链的 Electron 适配层。以已确定的
-> [桌面浏览器设计](desktop-client-embedded-browser-design.md)为准。
+> [桌面浏览器设计](designs/desktop-client-embedded-browser-design.md)为准。
 > 本页描述切换前的独立浏览器部署基线，不是另一套目标方案，也不代表 Electron 已部署。
 
 本文描述当前生产浏览器实现。SparkClaw 使用一个持久的 Owner Session Chromium Profile、
@@ -207,7 +207,7 @@ Bridge `1.0.21` 将任务页的原生下载事件接入 Playwright 的 `Download
 宿主校验普通文件并复制到私有暂存目录后，才清理原临时下载文件。下载上限为 110 MiB，
 不会覆盖已有目标文件。邮件导出弹窗转为任务页内导航，通过 `waitForEvent('download')`
 和 `saveAs()` 完成保存，MIME 字节不经过 CLI 文本输出。验证与范围见
-[邮件数据设计](email-read-design.md)。
+[邮件数据设计](designs/email-read-design.md)。
 
 ```bash
 python3 -m unittest scripts/test_browser_bridge.py
@@ -259,8 +259,8 @@ stage 浏览器组件。受控 Chromium/MCP fixture 通过不等于真实 Provid
 - Page Evidence 与 Diagnostic 到达 Trace 或 Model Input 前必须脱敏。
 - 不得引入 Container Chromium、Profile Copy、Permanent CDP 或兼容 Backend。
 
-迁移决策见 [Playwright Extension 浏览器设计](playwright-extension-browser-design.md)，Provider
-与 Approval 语义见[浏览器邮箱 Workflow](browser-email-workflow-design.md)。
+迁移决策见 [Playwright Extension 浏览器设计](designs/playwright-extension-browser-design.md)，Provider
+与 Approval 语义见[浏览器邮箱 Workflow](designs/browser-email-workflow-design.md)。
 
 Bridge `1.0.29` 为所有 Bridge Client 串行创建并复用一个非聚焦的专用任务窗口，使 Task Tab 绝不进入 Owner 正在使用的窗口；窗口 ID 保存在扩展 Session Storage 中，因此 Manifest V3 Worker 重启后仍会复用同一存活窗口。窗口已删除或不再包含任务归属标签时不会误复用，显式 Handoff 仍会创建并聚焦 Owner 可见窗口。Chromium 会先创建空的专用窗口，Bridge 再在该精确窗口内创建非激活连接页并移除占位页，既避免前台焦点被抢，也规避把扩展 URL 直接传给窗口创建接口时的 Chromium 拒绝。Bridge 同时串行处理任务分组，关闭任务前等待尚未完成的分组操作。每个任务组均带有由扩展本地存储佐证的随机归属标记，因此 Chromium 重启后即使重分配了数字组 ID，仍可验证恢复组的归属；每次原生连接请求都会先收敛已验证的残留组，再创建新任务页。原生关闭失败时保留归属记录并有限重试清理，同时保护活动连接及用户明确接管的页面，普通用户组不会仅因可读标题相同而被删除。Controller Service 为有界的任务页与 CLI 清理预留 60 秒，之后 systemd 才会终止进程。
 

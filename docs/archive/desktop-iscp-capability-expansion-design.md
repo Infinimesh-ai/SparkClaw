@@ -200,7 +200,7 @@ Progress may include stages, tool state, partial text and file preparation, but 
 
 Use `mail.mailboxes/sync/message/attachment` and separately controlled `mail.send`. Reuse mail sync projections, cursors and binding generations. The backend remains authoritative; desktop caches belong to the current principal. Page lists, fetch bodies on demand, transfer originals/attachments through P2, and synchronize changes/deletions/binding revocation through P3. A synchronization gap cannot appear as an empty inbox.
 
-Preserve provider evidence, retries and deduplication from the [incremental mail design](../email-timeline-incremental-sync-design.md) and [original-storage design](../email-local-download-storage-design.md); changing transport does not rewrite collection. Rich previews still suppress remote images, trackers and scripts.
+Preserve provider evidence, retries and deduplication from the [incremental mail design](../designs/email-timeline-incremental-sync-design.md) and [original-storage design](../designs/email-local-download-storage-design.md); changing transport does not rewrite collection. Rich previews still suppress remote images, trackers and scripts.
 
 Inventory network entry points in mail collectors, browser-extension background processes, host brokers and download callbacks, not just workbench fetch. Desktop-side collection results, attachments and receipts also reach Gateway through the same ISCP adapter. Register provider access and controlled local IPC separately by purpose.
 
@@ -1218,5 +1218,5 @@ or cross-project acceptance are asserted.
 - [Local ISCP integration and renewal acceptance](desktop-iscp-connection-design.md): implemented baseline and actual evidence scope.
 - [Architecture](../architecture.md), [workbench release](workbench-release.md): data ownership and durable delivery.
 - [Browser runtime](../browser-runtime.md): Controller, host, tab and external-write constraints.
-- [Incremental mail synchronization](../email-timeline-incremental-sync-design.md), [original storage](../email-local-download-storage-design.md): reused mail semantics.
-- [WebChat voice Phase 2](../webchat-voice-phase2-design.md): current ASR partial/final semantics; its HTTP fallback does not apply to ISCP mode.
+- [Incremental mail synchronization](../designs/email-timeline-incremental-sync-design.md), [original storage](../designs/email-local-download-storage-design.md): reused mail semantics.
+- [WebChat voice Phase 2](../designs/webchat-voice-phase2-design.md): current ASR partial/final semantics; its HTTP fallback does not apply to ISCP mode.

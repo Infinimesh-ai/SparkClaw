@@ -30,7 +30,7 @@ WebChat 与 SparkX 桌面端都是正常支持的工作台。WebChat 的历史�
 - ToolHub：为文件、memory、browser access、sandbox shell、code patch、notification 和 approval 提供 JSON Schema 校验工具。
 - approval-first policy：file deletion、shell execution、patch application 和 sensitive memory write 等 reversible/dangerous action 都需要审批。
 - file、browser 和 external adapter observation 都被当作 untrusted data，并在进入回答前被摘要。
-- 已通过持久 SparkClaw Browser Bridge Profile 实现 QQ 邮箱、Outlook 和 Gmail 的仅发送浏览器邮箱能力；见[浏览器邮箱 Workflow](docs/browser-email-workflow-design.md)。邮件读取、日历和 Workspace Knowledge/RAG 仍保持暂缓；见[暂缓能力说明](docs/deferred-email-calendar-knowledge.md)。
+- 已通过持久 SparkClaw Browser Bridge Profile 实现 QQ 邮箱、Outlook 和 Gmail 的仅发送浏览器邮箱能力；见[浏览器邮箱 Workflow](docs/designs/browser-email-workflow-design.md)。邮件读取、日历和 Workspace Knowledge/RAG 仍保持暂缓；见[暂缓能力说明](docs/deferred-email-calendar-knowledge.md)。
 - 本地 file-backed state，PostgreSQL 18/pgvector 持久化 runtime records，以及 filesystem 或 S3-compatible artifact storage。
 - React/Vite WebChat workbench：chat、tool timeline、approval inbox、memory editor、trace viewer、eval/status/settings panels 和 model telemetry。
 - 两套明确产品部署：NVIDIA GB10 全本地模型与公网模型全远端；两者都包含 PostgreSQL、Sandbox Runner、Gotenberg、Gateway 和 WebChat。

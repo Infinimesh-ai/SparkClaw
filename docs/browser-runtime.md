@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/browser-runtime.md)
 
-> Client control design (2026-11-09): the [client-embedded Controller over ISCP](desktop-embedded-browser-controller-iscp-design.md)
+> Client control design (2026-11-09): the [client-embedded Controller over ISCP](designs/desktop-embedded-browser-controller-iscp-design.md)
 > defines the next generic automation path for Mac and Linux SparkX, including the colocated desktop.
 > Its design is complete; implementation and native acceptance remain pending. Backend acquisition
 > and mail keep their existing path. Earlier LAN/standalone descriptions below are historical for clients.
@@ -16,7 +16,7 @@
 > Architecture decision (2026-09-21): the sole target is Electron's bundled
 > Chromium with native browser views and an adapter for the existing Controller /
 > Playwright control chain. See the accepted
-> [desktop browser design](desktop-client-embedded-browser-design.md).
+> [desktop browser design](designs/desktop-client-embedded-browser-design.md).
 > This page describes the deployed standalone-browser baseline before cutover;
 > it is not an alternative target architecture or a claim that Electron is deployed.
 
@@ -246,7 +246,7 @@ copies it into a private artifact, then releases the native temporary file.
 Downloads are bounded at 110 MiB and existing destinations are never overwritten.
 Email scripts register `waitForEvent('download')` before export activation, route
 export popups within the task page, and call `saveAs()`; MIME bytes never travel through CLI text
-output. See [email data design](email-read-design.md) for verification and scope.
+output. See [email data design](designs/email-read-design.md) for verification and scope.
 
 ```bash
 python3 -m unittest scripts/test_browser_bridge.py
@@ -306,8 +306,8 @@ Controlled Chromium/MCP fixtures do not establish live provider delivery.
 - Do not introduce container Chromium, profile copying, permanent CDP, or a
   compatibility backend.
 
-See [Playwright Extension browser design](playwright-extension-browser-design.md)
-for the migration decisions and [Browser email Workflow](browser-email-workflow-design.md)
+See [Playwright Extension browser design](designs/playwright-extension-browser-design.md)
+for the migration decisions and [Browser email Workflow](designs/browser-email-workflow-design.md)
 for provider and approval semantics.
 
 Bridge `1.0.29` serializes creation and reuse of one dedicated, unfocused task window for all Bridge clients, so Task Tabs never enter the owner's active window. Its window ID is kept in extension session storage so a Manifest V3 worker restart reuses the same live window. A removed or empty window, or one containing any personal, released, or handoff tab, is never reused, while explicit handoff still creates a focused owner-visible window. Chromium first creates the empty dedicated window, then the Bridge creates an inactive connection tab inside that exact window and removes the placeholder, avoiding both foreground focus theft and the platform rejection seen when an extension URL was passed directly to window creation. It also serializes task grouping and waits for pending grouping before close. Each task group carries a random ownership token backed by extension-local storage, so a restored group can be verified even when Chromium assigns it a new numeric ID. Every native connection request reconciles verified stale groups before opening another task page. Failed native tab removal preserves ownership for bounded cleanup retries; active connections and tabs explicitly released by the owner are protected, and ordinary groups are never deleted by their human-readable title alone. The Controller service allows 60 seconds for its bounded task-page and CLI cleanup before systemd termination.

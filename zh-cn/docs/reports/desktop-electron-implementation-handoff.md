@@ -8,7 +8,7 @@
 
 工作目录：`/home/infinimesh/Documents/SparkClaw-workbench-page`。当前分支 `codex/sparkclaw-workbench-page`，交接时 HEAD 为 `718e1e720f413d46a405016228842560e244d4ae`。工作区有尚未提交的前序修改，必须先检查并保留，不能 reset 或覆盖。
 
-先读根目录 `AGENTS.md`、本交接及[桌面客户端与内置浏览器设计](../desktop-client-embedded-browser-design.md)。设计文档是完整要求，本交接用于确定实施起点和顺序。按 `AGENTS.md` 读取 InfiniCenter 簇清单、注册表、信箱和 proposed 决策；交接时没有未归档 SparkClaw 信件或待评审 proposed 决策，新对话仍需重新检查。
+先读根目录 `AGENTS.md`、本交接及[桌面客户端与内置浏览器设计](../designs/desktop-client-embedded-browser-design.md)。设计文档是完整要求，本交接用于确定实施起点和顺序。按 `AGENTS.md` 读取 InfiniCenter 簇清单、注册表、信箱和 proposed 决策；交接时没有未归档 SparkClaw 信件或待评审 proposed 决策，新对话仍需重新检查。
 
 直接沿已确定方案实施，不需要再次询问是否使用 Electron、是否分仓或是否允许用户接管任务页。实际遇到新的产品取舍再提出，独立工作可以继续。当前没有提交、推送、部署、真实邮件发送或删除旧 Profile 的任务。
 

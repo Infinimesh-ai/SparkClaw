@@ -7,7 +7,7 @@
 源码中实现：B1（文字层 PDF、DOCX 和文本）、B2（扫描版 PDF 的分析阶段 OCR）和 B3（PPTX/XLSX
 结构与整篇文档的章节摘要）。均未部署。
 
-后续实现，2026-11-05：[统一文档结构与评估证据](document-structure-and-evaluation-design.md)
+后续实现，2026-11-05：[统一文档结构与评估证据](designs/document-structure-and-evaluation-design.md)
 已在 revision 6 中实现所有支持格式、所有大小文档的结构化访问及按需读取。下文按大小触发的
 读取 profile 作为历史记录及持久化 revision 4/5 计划的兼容契约保留，上下文、上传和资源边界
 继续生效。内部证据采集默认关闭、按需导出，由 owner 在外部评审，程序不调用评审模型。
@@ -15,7 +15,7 @@
 
 范围：文档读取路径（`internal/document`、`internal/toolhub` 文档工具）、Workflow 证据
 供给、操作决策与最终化（`internal/agent`），以及 runtime 预算配置。保留
-[Observation 压缩](observation-compression-redesign.md) 中的 observation 信封契约。
+[Observation 压缩](designs/observation-compression-redesign.md) 中的 observation 信封契约。
 [Workflow 执行](workflow-execution.md) 仍是运行时权威。
 
 ## 1. 问题
@@ -151,7 +151,7 @@ router 现在会先去掉末尾的 `/v1` 再拼接 `/tokenize`（commit `815f2ed
 
 | 预算 | 取值 | 不按上下文推导的原因 |
 |---|---|---|
-| `observation_summary_max_bytes` / 证据摘录 | 2,400 B / 1,400 rune | 信封是持久化证据的索引，对所有工具统一（[Observation 压缩](observation-compression-redesign.md) §3.1）；内容经由供给和最终化通道传递 |
+| `observation_summary_max_bytes` / 证据摘录 | 2,400 B / 1,400 rune | 信封是持久化证据的索引，对所有工具统一（[Observation 压缩](designs/observation-compression-redesign.md) §3.1）；内容经由供给和最终化通道传递 |
 | `observation.read` 窗口 | 默认 8,000 B，最大 32,768 B | 辅助兜底通道，结果同样经过信封 |
 | `workflow_run_max_observation_bytes` / 压缩阈值 | 48,000 / 36,000 B（产品 96,000 / 72,000） | 信封累计的停止条件，不是内容通道 |
 | 会话历史裁剪 | 每个工具摘要 4,000 / 1,200 | 跨轮历史是索引（observation 设计 §3.6） |

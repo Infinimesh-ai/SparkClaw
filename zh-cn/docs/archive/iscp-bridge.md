@@ -19,7 +19,7 @@ enrollment request，再由外部 LocalMind controller 返回 Bridge 使用的 b
 替代架构使用一个经通用 ISCP MCP Access Gateway 传输的 conversation-scoped MCP Service。SparkClaw 自身
 负责的本地 runtime 与加密 Bridge dispatch 已实现；生产 PairingTicket/Provisioning 集成、
 可部署 external gateway 和真实 Relay 验证仍待完成。详见
-[统一第三方 ISCP MCP 接入](../unified-third-party-access-design.md)。不得再为旧 Bridge 增加
+[统一第三方 ISCP MCP 接入](../designs/unified-third-party-access-design.md)。不得再为旧 Bridge 增加
 LocalMind caller、capability 或 compatibility feature。
 LocalMind 通过新链路后，删除其 Bridge registration、grant、branch、fallback、config、test 和
 guidance。只冻结保留 JingSi 当前仍需的最小共享 surface；JingSi 不接入 MCP，最终 Bridge 退役由

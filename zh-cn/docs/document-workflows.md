@@ -2,7 +2,7 @@
 
 > 语言： [English](../../docs/document-workflows.md) | 简体中文
 
-[统一文档结构与评估证据设计](document-structure-and-evaluation-design.md) 记录 2026-11-05
+[统一文档结构与评估证据设计](designs/document-structure-and-evaluation-design.md) 记录 2026-11-05
 的源码实现：所有大小文档均按需访问结构，显式启用内部采集后可导出执行证据供人工外部评审。
 Owner 验收及部署单独完成。
 
@@ -24,7 +24,7 @@ Revision 7 展开选中的章节／工作表容器，将原文采集与模型证
 提供有界原文片段筛选（每批最多 16 个片段、最多 24 批）。总结契约 3 将原始任务传入
 分节及合并处理，并按任务隔离缓存；revision 6 保留契约 2。未支持的视觉内容保持部分完成，同时可返回已读取的有用文字。
 详见[评估与当前限制](reports/document-workflow-evaluation-20261105.md)。
-Revision 9 使用[绑定源文件的结构树](document-structure-tree-design.md)：首次 outline 展示完整的
+Revision 9 使用[绑定源文件的结构树](designs/document-structure-tree-design.md)：首次 outline 展示完整的
 顶层范围，随后可通过 `node_id` 展开容器，再选择内容。首句和预览只用于导航，不计入内容获取。
 运行时记录展开路径与预算降级，结构预算占 Fast 阶段证据预算的
 `runtime.document_structure_share_percent`（默认 25）%。共享表头和合并锚点仍是必须补齐的读取依赖。
@@ -55,7 +55,7 @@ PPTX 范围读取与总结还会读取选定页的渲染图像，每次最多八
 渲染不可用、未处理页保持显式限制；来源变化或渲染完整性错误会停止读取。续读不重复图像调用。
 详见[定位与图形评估](reports/document-workflow-evaluation-20261109.md)。
 
-详见[统一结构与评估证据](document-structure-and-evaluation-design.md)。
+详见[统一结构与评估证据](designs/document-structure-and-evaluation-design.md)。
 `document.edit` revision 7 读取一个明确文件，通过显式 Workflow 决策节点解析一个受支持
 operation、为 reversible edit 获取 approval，并写入新的同级
 `<name>-2.<ext>` 输出副本。如果该名称已存在，preflight 会选择第一个可用的
@@ -103,7 +103,7 @@ entry。模型类型化输出只能是带一个投影内 candidate ID 的 `selec
 的 `no_match`；Runtime 会拒绝外部或过期候选。空、畸形、越界或不兼容结果只会基于同一份
 candidate payload 和归档 source evidence 修复一次，第二次仍无效就阻断 Workflow。原内联目录
 二次路由已经删除；其他多候选 scope 也必须声明自己的决策节点。详见
-[operation 选择设计记录](document-edit-operation-selection.md)。
+[operation 选择设计记录](designs/document-edit-operation-selection.md)。
 
 operation selection 与 editor 生成使用两份不同的最小投影。decision 调用只返回投影内
 candidate ID；Runtime 通过冻结 binding manifest 将其映射到一个 eligible directory entry。

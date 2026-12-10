@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../../zh-cn/docs/reports/desktop-local-document-compatibility.md)
 
-This is a finite, reproducible release matrix for the read-only local viewer. It qualifies the supported cases and controlled rejection behavior below; it does not promise Microsoft Office pagination, every font, animation, password entry, or unrestricted embedded content. The [browser design](../desktop-local-file-browser-design.md) describes the unchanged isolation and resource limits.
+This is a finite, reproducible release matrix for the read-only local viewer. It qualifies the supported cases and controlled rejection behavior below; it does not promise Microsoft Office pagination, every font, animation, password entry, or unrestricted embedded content. The [browser design](../designs/desktop-local-file-browser-design.md) describes the unchanged isolation and resource limits.
 
 ## Qualified matrix
 

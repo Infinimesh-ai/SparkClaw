@@ -12,7 +12,7 @@ binding 引用、修复状态和复用信息；这没有增加平行 evidence st
 范围：`services/gateway/internal/agent` 中的 Workflow Profile、直接工具调用、
 模型决策、outcome 适配、runtime 证据供给、最终化和审计引用。本提案细化
 [Workflow 执行](workflow-execution.md)中的所有权边界，并建立在
-[观测压缩重构](observation-compression-redesign.md)已经实现的归档和供给路径上。
+[观测压缩重构](designs/observation-compression-redesign.md)已经实现的归档和供给路径上。
 
 ## 1. 决策摘要
 

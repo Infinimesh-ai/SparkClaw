@@ -12,16 +12,16 @@ On 2026-09-03, SparkClaw introduced a new and deliberately narrower active
 email slice: `browser.email` can send one approved plain-text message through
 a freshly validated configured QQ Mail, Outlook, or Gmail browser account. Its
 login, Browser Bridge provider-handler, approval, and unknown-outcome contracts are
-defined in [Browser email Workflow](browser-email-workflow-design.md).
+defined in [Browser email Workflow](designs/browser-email-workflow-design.md).
 
 Revision 2 adds network-only incremental email source capture, including in-scope
 attachments, through fixed browser scripts. Full live provider qualification is
-not yet complete; see the [source design](email-read-design.md) for current provider limitations. These
+not yet complete; see the [source design](designs/email-read-design.md) for current provider limitations. These
 capabilities do not reactivate the old personal-data connector. General mailbox
 search, replies, drafts, and outgoing attachments remain deferred, as do Calendar and
 built-in workspace knowledge/RAG.
 
-The [email management implementation](email-management-implementation.md) now adds
+The [email management implementation](designs/email-management-implementation.md) now adds
 local search over committed mail, fixed topic membership and bounded background
 intake. It does not reactivate the retired connector or arbitrary remote mailbox search.
 

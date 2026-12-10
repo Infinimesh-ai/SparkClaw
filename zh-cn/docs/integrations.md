@@ -21,7 +21,7 @@
 ## 浏览器邮箱
 
 浏览器邮箱提供 QQ 邮箱、Outlook 和 Gmail 的发送能力与来源采集实现。三家服务商的完整实时验收尚未
-完整通过验收，当前限制记录在[来源设计](email-read-design.md)中。它不是消息 Connector，也不
+完整通过验收，当前限制记录在[来源设计](designs/email-read-design.md)中。它不是消息 Connector，也不
 使用提供方 Credential、OAuth Token、IMAP、SMTP、Gmail API 或 Microsoft Graph。认证
 状态只保留在宿主机所有的 SparkClaw 专用 Chromium Profile 中。
 
@@ -38,10 +38,10 @@ Generation、Handler Revision、校验时间和 Invocation ID。模型只提供�
 当前读取工作通过无发送权限的固定网络 Reader，将上次完整获取之后的来信及范围内附件采集为工作区来源文件。
 有界回执返回采集状态、数量与清单相对引用，不等于 Gateway Store 提交或模型分析完成。
 仅在完整资料持久保存后独立执行网络 mark-read；打开即自动标已读以及效果不确定分别记录。
-限制与缺失资料须明确表达，见[来源设计](email-read-design.md)。
+限制与缺失资料须明确表达，见[来源设计](designs/email-read-design.md)。
 
 回复、草稿、发送附件、多收件人/账户和通用浏览器回退均不可用。QQ 邮箱不再是通用
-浏览器注册站点。详见[浏览器邮箱 Workflow](browser-email-workflow-design.md)和
+浏览器注册站点。详见[浏览器邮箱 Workflow](designs/browser-email-workflow-design.md)和
 [浏览器 Runtime](browser-runtime.md)。
 
 ## LocalMind Workspace MCP
@@ -375,7 +375,7 @@ Gateway 会在 listen 前预加载全部 owner setting，在重启后恢复每�
 访问，同时保留加密 credential 与 binding。共享的 per-channel worker 会继续服务其他 enabled
 owner。该 disabled owner 已从 source dispatch 的工作可以完成并投递精确的已接纳 reply；已持久化
 但未 dispatch 的 input 会暂停，并在重新开启后恢复。见
-[按 Owner 的 Connector 启用](connector-owner-runtime-design.md)。
+[按 Owner 的 Connector 启用](designs/connector-owner-runtime-design.md)。
 
 UI 展示 Endpoint Registry 提供的软件、账号、接收人、会话、capability 和 status，不从
 channel name 推断 destination，也不暴露 native recipient ID。

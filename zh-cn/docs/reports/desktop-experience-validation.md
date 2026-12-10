@@ -2,7 +2,7 @@
 
 > 语言：简体中文 | [English](../../../docs/reports/desktop-experience-validation.md)
 
-日期：2026-10-18。本次在 `codex/desktop-experience` 上以 `cd7d5ccca5e522b7b140cc2ac14b1c592e591be9` 为基线，本地实现[桌面体验设计](../desktop-experience-design.md)。这不代表发布、打包、安装、真实后端验收或 ISCP 上游接受。
+日期：2026-10-18。本次在 `codex/desktop-experience` 上以 `cd7d5ccca5e522b7b140cc2ac14b1c592e591be9` 为基线，本地实现[桌面体验设计](../designs/desktop-experience-design.md)。这不代表发布、打包、安装、真实后端验收或 ISCP 上游接受。
 
 ## 已实现范围
 

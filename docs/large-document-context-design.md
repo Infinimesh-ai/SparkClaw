@@ -9,7 +9,7 @@ three phases are implemented in source on the same day: B1 (text-layer PDF,
 DOCX and text), B2 (analysis-phase OCR for scanned PDFs) and B3 (PPTX/XLSX
 structure and whole-document chapter summaries). Nothing is deployed.
 
-Successor implementation, 2026-11-05: [Unified document structure and evaluation evidence](document-structure-and-evaluation-design.md)
+Successor implementation, 2026-11-05: [Unified document structure and evaluation evidence](designs/document-structure-and-evaluation-design.md)
 implements structural access and on-demand reads for every supported document
 size in revision 6. The size-triggered read profile below remains a historical
 record and compatibility contract for persisted revision 4/5 plans. Context,
@@ -21,7 +21,7 @@ Scope: the document read path (`internal/document`, `internal/toolhub`
 document tools), workflow evidence provisioning, operation decisions and
 finalization (`internal/agent`), and the runtime budget configuration. The
 observation envelope contract in
-[Observation compression](observation-compression-redesign.md) is kept.
+[Observation compression](designs/observation-compression-redesign.md) is kept.
 [Workflow execution](workflow-execution.md) remains the runtime authority.
 
 ## 1. Problems
@@ -185,7 +185,7 @@ The table records the earlier fixed values.
 
 | Budget | Value | Why it is not context-derived |
 |---|---|---|
-| `observation_summary_max_bytes` / evidence excerpt | 2,400 B / 1,400 runes | The envelope is an index over persisted evidence, uniform for every tool ([Observation compression](observation-compression-redesign.md) §3.1); content travels through provisioning and finalization |
+| `observation_summary_max_bytes` / evidence excerpt | 2,400 B / 1,400 runes | The envelope is an index over persisted evidence, uniform for every tool ([Observation compression](designs/observation-compression-redesign.md) §3.1); content travels through provisioning and finalization |
 | `observation.read` window | 8,000 B default, 32,768 B max | A support escape hatch whose result passes the same envelope |
 | `workflow_run_max_observation_bytes` / compaction | 48,000 / 36,000 B (product 96,000 / 72,000) | Accumulation stop for envelopes, not a content channel |
 | Session history trims | 4,000 / 1,200 per tool summary | Cross-run history is an index (§3.6 of the observation design) |

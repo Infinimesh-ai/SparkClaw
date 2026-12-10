@@ -69,4 +69,4 @@ The host uses an override-redirect root-level frame, exact window identity,
 an InputOnly task shield, focus redirection, and an X11 save-set. It is retained
 only to reproduce and guard this historical boundary safely; production work
 continues from the accepted
-[desktop browser design](../../docs/desktop-client-embedded-browser-design.md).
+[desktop browser design](../../docs/designs/desktop-client-embedded-browser-design.md).

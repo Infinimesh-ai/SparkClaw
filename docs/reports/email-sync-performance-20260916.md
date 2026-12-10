@@ -16,7 +16,7 @@ Elapsed time covers the Go runner's browser task, page preparation, collection, 
 4. Create staging directories only when a new original is required. Preserve hash checks, durable journals, atomic publication and exact-ID replay.
 5. Fix valid folded Message-ID whitespace and GB2312/encoded Chinese sender parsing. Keep original EML bytes unchanged; do not discard the two previously rejected QQ samples.
 
-At this measurement point, only one batch reused a task page; cross-poll page/session caching was not implemented. The subsequent [cross-round reuse optimization](../email-cross-round-reuse.md) supersedes that limitation. Parallel original downloads remain unimplemented. Original preparation includes provider response transfer and browser-to-host transport; the separate local-write timer must not be presented as the entire network download cost.
+At this measurement point, only one batch reused a task page; cross-poll page/session caching was not implemented. The subsequent [cross-round reuse optimization](../designs/email-cross-round-reuse.md) supersedes that limitation. Parallel original downloads remain unimplemented. Original preparation includes provider response transfer and browser-to-host transport; the separate local-write timer must not be presented as the entire network download cost.
 
 ## Verified observations
 
@@ -52,4 +52,4 @@ Deployment completed at approximately 17:55 Asia/Shanghai: Gateway `b64a593df073
 
 Opt-in reproduction: `SPARKCLAW_TEST_EMAIL_PERFORMANCE=1` selects `TestTimelineLivePerformance` through `scripts/qualify-playwright-email.sh`. Private fixed targets, intervals, stage timings and capture artifacts remain outside Git under `/tmp/sparkclaw-incremental-fix.b4GNWC/`; public reporting contains no account identifiers, bodies or credentials. Failed attempts are retained rather than silently removed from the result.
 
-Incremental semantics, exact failed-ID carryover, operational-error distinction, two-qualified-failure suppression and persistent warning behavior remain unchanged. Microsoft 365, real >50-message bursts, multiple live messages in the same receipt second, large attachments, long-duration P95 and destructive power-loss tests remain unqualified. See the [timeline design](../email-timeline-incremental-sync-design.md).
+Incremental semantics, exact failed-ID carryover, operational-error distinction, two-qualified-failure suppression and persistent warning behavior remain unchanged. Microsoft 365, real >50-message bursts, multiple live messages in the same receipt second, large attachments, long-duration P95 and destructive power-loss tests remain unqualified. See the [timeline design](../designs/email-timeline-incremental-sync-design.md).

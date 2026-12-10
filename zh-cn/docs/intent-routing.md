@@ -2,7 +2,7 @@
 
 > 语言： [English](../../docs/intent-routing.md) | 简体中文
 
-本文定义当前源码路由契约，包含 2026-10-30 接入的[会话文件、请求拆分与澄清](conversation-file-context-and-clarification-design.md)。
+本文定义当前源码路由契约，包含 2026-10-30 接入的[会话文件、请求拆分与澄清](designs/conversation-file-context-and-clarification-design.md)。
 源码现已连接经过校验的请求拆分、确定性发布与签名选择续接。最终校准、配套原生端验收和
 发布状态分别记录在主设计中；源码实施不等同于已安装应用或已部署服务的版本。
 
@@ -213,7 +213,7 @@ Delivery 目标选择与业务意图分离。明确的第三方目标通过 Mess
 交付：外部纯媒体结果仍只包含受治理的媒体，也不在来源 WebChat 投影助手结果。
 `为什么文件发送失败` 是业务问题，不能被当成重发命令。拆分给出渠道和收件人，消息控制须解析到
 唯一登记端点；文字要求的外发在投递前等待所有者审批确切结果和端点，交回当前会话不需要审批
-（[会话文件上下文设计](conversation-file-context-and-clarification-design.md#46-外发审批)）。
+（[会话文件上下文设计](designs/conversation-file-context-and-clarification-design.md#46-外发审批)）。
 
 Deferred 请求保留整句，须落地到支持的调度创建，不能立即执行业务。到期再拆分且不递归创建
 同一日程；历史本机文件句柄不自动成为定时持久输入，见[桌面日程](desktop-scheduling.md)。

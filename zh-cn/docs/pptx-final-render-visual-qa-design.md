@@ -817,7 +817,7 @@ binding、policy version、candidate hash、expiry 与 artifact integrity，再�
 
 - [文档 Workflow](document-workflows.md)
 - [Workflow 证据所有权与复用](workflow-evidence-ownership.md)
-- [模型输入输出容量契约](model-capacity-contract-design.md)
+- [模型输入输出容量契约](designs/model-capacity-contract-design.md)
 - [工程基线](engineering-baseline.md)
 - [Gotenberg](https://github.com/gotenberg/gotenberg)
 - [LibreOffice core](https://github.com/LibreOffice/core)

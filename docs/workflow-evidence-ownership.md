@@ -16,7 +16,7 @@ adaptation, runtime evidence provisioning, finalization, and audit references in
 `services/gateway/internal/agent`. This proposal refines the ownership boundary
 documented in [Workflow execution](workflow-execution.md) and builds on the
 implemented archival and provisioning path in
-[Observation compression redesign](observation-compression-redesign.md).
+[Observation compression redesign](designs/observation-compression-redesign.md).
 
 ## 1. Decision Summary
 

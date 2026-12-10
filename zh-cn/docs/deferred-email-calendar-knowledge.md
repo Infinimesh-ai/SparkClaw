@@ -10,14 +10,14 @@
 2026-09-03，SparkClaw 引入了一个全新且刻意收窄的活动邮箱切片：`browser.email`
 可以通过刚刚校验的已配置 QQ 邮箱、Outlook 或 Gmail 浏览器账户，发送一封经审批的纯文本
 邮件。其登录、Browser Bridge Provider Handler、审批和未知结果契约见
-[浏览器邮箱 Workflow](browser-email-workflow-design.md)。
+[浏览器邮箱 Workflow](designs/browser-email-workflow-design.md)。
 
 Revision 2 增加通过固定浏览器网络 Reader 采集上次完整获取之后的来信及范围内附件；三家服务商的完整实时验收
-尚未完成，限制见[来源设计](email-read-design.md)。这些能力不会重新启用旧 Personal Data
+尚未完成，限制见[来源设计](designs/email-read-design.md)。这些能力不会重新启用旧 Personal Data
 Connector。通用邮箱搜索、回复、草稿与发送附件仍保持暂缓；日历和内置 Workspace
 Knowledge/RAG 也保持暂缓。
 
-[邮件管理实施](email-management-implementation.md)已新增已提交邮件的本地搜索、固定事项归属和
+[邮件管理实施](designs/email-management-implementation.md)已新增已提交邮件的本地搜索、固定事项归属和
 有界后台接收；不重新启用旧 Connector，也不提供任意远端邮箱搜索。
 
 独立 Embedding Lane 继续用于 Semantic Routing，不归已移除的 Knowledge 原型所有，也不由其扩展。

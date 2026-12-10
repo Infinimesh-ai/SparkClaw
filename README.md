@@ -31,7 +31,7 @@ Implemented and validated:
 - ToolHub with JSON-schema-validated tools for files, memory, browser access, sandbox shell, code patching, notification and approvals.
 - Approval-first policy for reversible and dangerous actions such as file deletion, shell execution, patch application and sensitive memory writes.
 - File, browser and external adapter observations are treated as untrusted data and are summarized before being used for answers.
-- Send-only browser email is implemented for configured QQ Mail, Outlook, and Gmail accounts through the persistent SparkClaw Browser Bridge profile; see [Browser email Workflow](docs/browser-email-workflow-design.md). Email reading, calendar, and workspace knowledge/RAG remain deferred; see [Deferred Capabilities](docs/deferred-email-calendar-knowledge.md).
+- Send-only browser email is implemented for configured QQ Mail, Outlook, and Gmail accounts through the persistent SparkClaw Browser Bridge profile; see [Browser email Workflow](docs/designs/browser-email-workflow-design.md). Email reading, calendar, and workspace knowledge/RAG remain deferred; see [Deferred Capabilities](docs/deferred-email-calendar-knowledge.md).
 - File-backed state for local runs, PostgreSQL 18/pgvector for durable runtime records, and filesystem or S3-compatible artifact storage.
 - React/Vite WebChat workbench with chat, tool timeline, approval inbox, memory editor, trace viewer, eval/status/settings panels and model telemetry.
 - Two explicit product deployments: full-local models on NVIDIA GB10 and full-remote public model endpoints, both with PostgreSQL, Sandbox Runner, Gotenberg, Gateway, and WebChat.

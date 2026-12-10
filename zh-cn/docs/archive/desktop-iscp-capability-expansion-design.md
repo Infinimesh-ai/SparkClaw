@@ -198,7 +198,7 @@ P2 验证真实 execution 产物提交、落盘、下载和 ACK 路径，可用�
 
 操作族为 `mail.mailboxes/sync/message/attachment` 和独立受控的 `mail.send`。复用现有 mail sync projection、同步游标和绑定 generation；邮件以后端为事实来源，桌面只保存本主体的缓存。列表分页、正文按需获取，原始邮件／附件走 P2，新增／变更／删除和绑定撤销通过 P3 同步。同步缺口不能伪装成空收件箱。
 
-沿用[邮件增量同步设计](../email-timeline-incremental-sync-design.md)与[原文存储设计](../email-local-download-storage-design.md)的服务商证据、重试和去重规则；不以更换传输为由重写邮件采集。富排版仍须屏蔽远程图片、追踪资源和脚本。
+沿用[邮件增量同步设计](../designs/email-timeline-incremental-sync-design.md)与[原文存储设计](../designs/email-local-download-storage-design.md)的服务商证据、重试和去重规则；不以更换传输为由重写邮件采集。富排版仍须屏蔽远程图片、追踪资源和脚本。
 
 网络入口清单还要覆盖邮件采集器、浏览器扩展后台、宿主 broker 和下载回调，不能只替换工作台的 fetch。位于桌面侧的这些模块向 Gateway 提交采集结果、附件和回执时也必须经过同一 ISCP 适配；它们访问服务商或受控本地 IPC 的用途另行登记。
 
@@ -919,5 +919,5 @@ unknown 全保留且零新增。部署脚本最初的解析/包权限失败都�
 - [本地 ISCP 联调及续签验收](desktop-iscp-connection-design.md)：已实现基线和真实测试范围。
 - [架构](../architecture.md)、[工作台发布](workbench-release.md)：数据归属与持久交付。
 - [浏览器 Runtime](../browser-runtime.md)：Controller、宿主、tab 和外部写约束。
-- [邮件增量同步](../email-timeline-incremental-sync-design.md)、[原文存储](../email-local-download-storage-design.md)：复用的邮件业务语义。
-- [WebChat 语音第二阶段](../webchat-voice-phase2-design.md)：现有 ASR 的 partial／final 语义；其 HTTP fallback 不适用于 ISCP 模式。
+- [邮件增量同步](../designs/email-timeline-incremental-sync-design.md)、[原文存储](../designs/email-local-download-storage-design.md)：复用的邮件业务语义。
+- [WebChat 语音第二阶段](../designs/webchat-voice-phase2-design.md)：现有 ASR 的 partial／final 语义；其 HTTP fallback 不适用于 ISCP 模式。

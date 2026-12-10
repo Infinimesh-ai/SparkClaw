@@ -3,7 +3,7 @@
 > Language: English | [简体中文](../zh-cn/docs/intent-routing.md)
 
 This document defines the current source routing contract, including the
-2026-10-30 integration of [conversation files, request splitting and clarification](conversation-file-context-and-clarification-design.md).
+2026-10-30 integration of [conversation files, request splitting and clarification](designs/conversation-file-context-and-clarification-design.md).
 The source now connects validated request splitting, deterministic publication,
 and signed selection dispatch. The linked design records final calibration,
 paired native acceptance and release status separately; source implementation
@@ -272,7 +272,7 @@ channel and recipient, and Message Control must resolve a unique registered
 endpoint. A text-requested external send then waits for owner approval of the
 exact result and endpoint before delivery; returning to the current
 conversation needs no approval
-([conversation file context design](conversation-file-context-and-clarification-design.md#46-external-send-approval)).
+([conversation file context design](designs/conversation-file-context-and-clarification-design.md#46-external-send-approval)).
 
 Deferred requests retain the whole text, must ground to supported schedule
 creation, and cannot execute immediately. Due-time work is split again without

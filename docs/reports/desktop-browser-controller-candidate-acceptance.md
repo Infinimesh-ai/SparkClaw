@@ -16,7 +16,7 @@ This handbook is for the owner's remaining work: read status and performance fir
 "Next tasks" in order. The candidate embeds Controller and Playwright MCP in SparkX and carries
 generic browser commands over authenticated ISCP. Mail, backend acquisition and personal scripts
 retain their current paths. The
-[design](../desktop-embedded-browser-controller-iscp-design.md) §10–§15 holds the rationale, D1–D3
+[design](../designs/desktop-embedded-browser-controller-iscp-design.md) §10–§15 holds the rationale, D1–D3
 and full evidence boundaries.
 
 ## 1. Current status

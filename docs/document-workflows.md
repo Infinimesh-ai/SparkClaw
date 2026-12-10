@@ -6,7 +6,7 @@ This document describes the active structured document read and edit pipeline.
 It replaces the first-phase structured-enrichment design record while retaining
 its durable format, evidence, and preservation contracts.
 
-The [unified structure and evaluation evidence design](document-structure-and-evaluation-design.md)
+The [unified structure and evaluation evidence design](designs/document-structure-and-evaluation-design.md)
 records the source implementation of on-demand structural access at every
 document size and opt-in internal execution evidence for manual external review.
 Owner acceptance and deployment remain separate.
@@ -32,7 +32,7 @@ source fragments for large extraction tasks (at most 16 fragments per batch,
 processing and keys cached summaries by that task; revision 6 keeps contract 2. Unsupported visual content remains
 partial while useful acquired text can be presented. See the
 [evaluation and current limits](reports/document-workflow-evaluation-20261105.md).
-Revision 9 uses the [source-bound structure tree](document-structure-tree-design.md):
+Revision 9 uses the [source-bound structure tree](designs/document-structure-tree-design.md):
 the first outline shows the whole top-level extent, and `node_id` expands a
 container before content selection. Bounded leads and previews are navigation,
 not acquisition. The runtime records expansion paths and budget degradation,
@@ -77,7 +77,7 @@ Unavailable rendering and unprocessed pages remain explicit; source changes or
 render integrity failures stop the read. Continuations do not repeat image calls.
 See the [location and visual evaluation](reports/document-workflow-evaluation-20261109.md).
 
-See [Unified structure and evaluation evidence](document-structure-and-evaluation-design.md).
+See [Unified structure and evaluation evidence](designs/document-structure-and-evaluation-design.md).
 `document.edit` revision 7 reads one exact
 file, resolves one supported
 operation through an explicit Workflow decision node, obtains approval for the
@@ -140,7 +140,7 @@ foreign, or incompatible result receives exactly one repair against the same
 candidate payload and archived source evidence; a second invalid result blocks
 the Workflow. The former inline secondary directory router has been removed;
 any other multi-candidate scope must declare its own decision node. See the
-[operation-selection design record](document-edit-operation-selection.md).
+[operation-selection design record](designs/document-edit-operation-selection.md).
 
 Operation selection and editor generation use separate minimum projections.
 The decision call returns only a projection-local candidate ID. Runtime maps it

@@ -2,7 +2,7 @@
 
 > 语言：简体中文 | [English](../../../docs/reports/desktop-local-document-compatibility.md)
 
-这是一份有限、可复现的只读本地查看器发布矩阵，验证下表中的支持场景和受控拒绝行为；不承诺所有 Microsoft Office 分页、字体、动画、密码输入或任意嵌入内容。既有隔离与资源限制见[文件浏览设计](../desktop-local-file-browser-design.md)。
+这是一份有限、可复现的只读本地查看器发布矩阵，验证下表中的支持场景和受控拒绝行为；不承诺所有 Microsoft Office 分页、字体、动画、密码输入或任意嵌入内容。既有隔离与资源限制见[文件浏览设计](../designs/desktop-local-file-browser-design.md)。
 
 ## 验收矩阵
 

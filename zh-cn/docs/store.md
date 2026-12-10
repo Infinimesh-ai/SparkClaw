@@ -18,7 +18,7 @@ repository，在 memory、file 与 PostgreSQL backend 上实现同一契约，�
 
 ## 会话上下文元数据
 
-2026-10-30 的[会话文件与澄清扩展](conversation-file-context-and-clarification-design.md)将
+2026-10-30 的[会话文件与澄清扩展](designs/conversation-file-context-and-clarification-design.md)将
 `Message.FilesUnavailable` 和可选 `Message.Clarification` 与主机会话一起持久化。Memory、File
 snapshot 与 PostgreSQL 保留相同字段；PostgreSQL migration `0020_conversation_context.sql`
 新增 `files_unavailable`（默认 false）和 `clarification`（默认 JSON null），不替换既有消息。
@@ -73,7 +73,7 @@ identity。
 邮件管理按 owner 保存有索引的邮箱、来源版本、线程、对话、查看回执、持久任务、依赖／刷新意图
 及命令回执。模型决策仅通过 typed 条件命令发布，浏览器、来源文件和模型执行均在事务外。
 File 在持久替换中使用同一命令引擎；PostgreSQL 只读取命令所需的有界记录。
-恢复与三后端验证见[邮件实施报告](email-management-implementation.md)。
+恢复与三后端验证见[邮件实施报告](designs/email-management-implementation.md)。
 
 ## Repository 契约
 

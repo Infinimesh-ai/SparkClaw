@@ -29,7 +29,7 @@ the corresponding ignored private file. Startup commands are documented in
 
 Browser email provides sending and a source-capture implementation for QQ Mail,
 Outlook, and Gmail. Full live provider qualification is not yet complete; current
-limitations are recorded in the [source design](email-read-design.md).
+limitations are recorded in the [source design](designs/email-read-design.md).
 It is not a messaging connector and does not use provider credentials,
 OAuth tokens, IMAP, SMTP, Gmail API, or Microsoft Graph. Authentication stays
 inside the dedicated host-owned SparkClaw Chromium profile.
@@ -56,11 +56,11 @@ relative manifest reference, distinct from Gateway Store publication or model
 analysis. Complete durable capture is required before an independent mark-read
 network operation; automatic marking on open and
 uncertain effects are recorded separately. Limits and missing material remain
-explicit; see [source design](email-read-design.md).
+explicit; see [source design](designs/email-read-design.md).
 
 Replies, drafts, outgoing attachments, multiple recipients/accounts, and
 generic browser fallback are unavailable. QQ Mail is not a generic registered
-browser destination. See [Browser email Workflow](browser-email-workflow-design.md)
+browser destination. See [Browser email Workflow](designs/browser-email-workflow-design.md)
 and [Browser runtime](browser-runtime.md).
 
 ## LocalMind Workspace MCP
@@ -483,7 +483,7 @@ bindings. A shared per-channel worker continues for other enabled owners. Work
 already dispatched from the disabled owner's source can finish and deliver its
 exact admitted reply; persisted but undispatched input pauses and resumes after
 re-enable. See
-[Per-owner connector activation](connector-owner-runtime-design.md).
+[Per-owner connector activation](designs/connector-owner-runtime-design.md).
 
 The UI displays software, account, recipient, conversation, capabilities, and
 status from the Endpoint Registry. It does not infer a destination from channel

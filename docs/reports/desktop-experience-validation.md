@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../../zh-cn/docs/reports/desktop-experience-validation.md)
 
-Date: 2026-10-18. This is a local implementation of the [desktop experience design](../desktop-experience-design.md), based on `cd7d5ccca5e522b7b140cc2ac14b1c592e591be9`, on `codex/desktop-experience`. It is not a release, package, installation, live-backend acceptance, or ISCP upstream acceptance.
+Date: 2026-10-18. This is a local implementation of the [desktop experience design](../designs/desktop-experience-design.md), based on `cd7d5ccca5e522b7b140cc2ac14b1c592e591be9`, on `codex/desktop-experience`. It is not a release, package, installation, live-backend acceptance, or ISCP upstream acceptance.
 
 ## Implemented scope
 

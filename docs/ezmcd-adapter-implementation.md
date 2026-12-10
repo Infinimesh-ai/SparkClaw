@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/ezmcd-adapter-implementation.md)
 
-Date: 2026-11-16. **P0–P4 and the confirmed R4 single ordering Workflow are implemented in this worktree's source; live product release qualification remains incomplete and all three rollout flags default to false.** No new real order or payment was made. The November 16 source has not been repackaged, installed or deployed. See the [split design](ezmcd-split-integration-design.md), [ordering R4](mcd-ordering-workflow-refactor-design.md) and historical [November 13 implementation evidence](reports/evidence/ezmcd-product-implementation-2026-11-13.json).
+Date: 2026-11-16. **P0–P4 and the confirmed R4 single ordering Workflow are implemented in this worktree's source; live product release qualification remains incomplete and all three rollout flags default to false.** No new real order or payment was made. The November 16 source has not been repackaged, installed or deployed. See the [split design](designs/ezmcd-split-integration-design.md), [ordering R4](designs/mcd-ordering-workflow-refactor-design.md) and historical [November 13 implementation evidence](reports/evidence/ezmcd-product-implementation-2026-11-13.json).
 
 ## Handoff and live evidence
 
@@ -31,7 +31,7 @@ The [tool inventory](../tools/ezmcd-adapter/src/sparkclaw_mcd/tool-inventory.jso
 
 ## November 16 ordering Workflow checkpoint
 
-The confirmed [R4 decisions](mcd-ordering-workflow-refactor-design.md#10-confirmed-decisions-2026-11-16) are implemented in source:
+The confirmed [R4 decisions](designs/mcd-ordering-workflow-refactor-design.md#10-confirmed-decisions-2026-11-16) are implemented in source:
 
 - A single `dining.mcd_order` (`draft`, `RequireQuery: true`) advances `guard → intent → context → menu → offer → cart → quote → pay → settle`. Generic stage outcomes preserve progress, candidate snapshots and form answers within the same execution. Existing approval and connection components, layouts and interactions remain.
 - Optional `ApprovalInputForm.submit_label` is validated and included in the form digest. Ordering uses Chinese/English confirmation labels; omitted labels retain the exact medicine-box behavior. Unresolved configuration notes require explicit confirmation of official choices or stop ordering.

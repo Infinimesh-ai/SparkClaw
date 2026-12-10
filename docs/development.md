@@ -44,7 +44,7 @@ and at most 1,000 pending jobs admitted through a discovery command. Local model
 mock mode leaves semantic work visibly failed instead of inventing successful output.
 Provider script changes regenerate the Gateway contract with
 `npm run sync:provider-contract --prefix tools/browser-controller`. Review
-[email implementation and validation](email-management-implementation.md) for real
+[email implementation and validation](designs/email-management-implementation.md) for real
 provider limitations and pending release gates; fixture tests do not qualify them.
 
 For source capture, set host `SPARKCLAW_BROWSER_EMAIL_WORKSPACE_ROOT` to the
@@ -55,7 +55,7 @@ development-only dependency for historical offline qualification tools, not the 
 reader. Current provider adapters fail when originals are unavailable. Timeline journals pin retries, immutable manifests verify source
 bytes, and mutable read-state records remain separate. A `partial` receipt is
 not complete collection, and receipt replay verifies files without consuming a
-new message. See [email source data](email-read-design.md) for limits and the
+new message. See [email source data](designs/email-read-design.md) for limits and the
 source integrity and historical qualification boundaries.
 
 Focused synthetic checks are `node --test

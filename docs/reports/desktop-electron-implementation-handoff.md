@@ -8,7 +8,7 @@
 
 Workspace: `/home/infinimesh/Documents/SparkClaw-workbench-page`. Branch at handoff: `codex/sparkclaw-workbench-page`; HEAD: `718e1e720f413d46a405016228842560e244d4ae`. Inspect and preserve the uncommitted changes before editing; do not reset or overwrite them.
 
-Read root `AGENTS.md`, this handoff, and the [desktop client and embedded browser design](../desktop-client-embedded-browser-design.md). The design holds the full requirements; this handoff establishes the implementation starting point. Follow `AGENTS.md` to read the InfiniCenter cluster registry, inbox, and proposed decisions. There were no active SparkClaw letters or proposed decisions at handoff; check again on resumption.
+Read root `AGENTS.md`, this handoff, and the [desktop client and embedded browser design](../designs/desktop-client-embedded-browser-design.md). The design holds the full requirements; this handoff establishes the implementation starting point. Follow `AGENTS.md` to read the InfiniCenter cluster registry, inbox, and proposed decisions. There were no active SparkClaw letters or proposed decisions at handoff; check again on resumption.
 
 Proceed with the accepted architecture without asking again about Electron, repository separation, or task-page takeover. Raise newly discovered product decisions while continuing independent work. Committing, pushing, deployment, real email sends, and deleting old profiles are not current tasks.
 

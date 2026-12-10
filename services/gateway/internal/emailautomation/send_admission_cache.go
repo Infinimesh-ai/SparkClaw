@@ -40,10 +40,6 @@ type sendAdmissionEntry struct {
 	signals        string
 }
 
-type mailboxSignalReader interface {
-	ListEmailMailboxes(context.Context, string) ([]app.EmailMailbox, error)
-}
-
 // WithSendAdmissionReuse enables reuse of a recent login proof for sends.
 // Zero (the NewController default) always probes.
 func (c *Controller) WithSendAdmissionReuse(window time.Duration) *Controller {
@@ -180,13 +176,9 @@ var pageReloadReasons = map[string]bool{
 
 // mailboxSignals fingerprints the provider's active mailboxes as maintained by
 // the mail observer and intake. usable is false while any of them reports a
-// lost login or the state cannot be read. Stores without mailboxes have none.
+// lost login or the state cannot be read.
 func (c *Controller) mailboxSignals(ctx context.Context, key intakeProbeKey) (string, bool) {
-	reader, ok := c.store.(mailboxSignalReader)
-	if !ok {
-		return "", true
-	}
-	mailboxes, err := reader.ListEmailMailboxes(ctx, key.ownerID)
+	mailboxes, err := c.store.ListEmailMailboxes(ctx, key.ownerID)
 	if err != nil {
 		return "", false
 	}

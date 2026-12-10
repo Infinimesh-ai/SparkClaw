@@ -17,6 +17,9 @@ type LoginBrowser interface {
 
 type Repository interface {
 	store.ConnectorRepository
+	// ListEmailMailboxes is required: send admission and sent-original
+	// lookups must not treat an unreadable mailbox state as usable.
+	ListEmailMailboxes(context.Context, string) ([]app.EmailMailbox, error)
 }
 
 type ProviderStatus struct {

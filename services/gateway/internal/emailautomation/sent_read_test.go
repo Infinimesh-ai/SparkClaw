@@ -67,7 +67,6 @@ func TestSentReadControllerPinsUniqueOwnerMailboxAndPreservesSource(t *testing.T
 			root, request, result, _, _ := sentCaptureFixture(t)
 			var repo interface {
 				Repository
-				mailboxSignalReader
 				BindEmailMailbox(context.Context, store.EmailBindCommand) (app.EmailMailbox, error)
 			} = store.NewMemoryStore()
 			if backend == "file" {

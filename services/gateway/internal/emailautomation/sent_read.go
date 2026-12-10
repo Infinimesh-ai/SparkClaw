@@ -20,11 +20,7 @@ func validateSentRead(request ReadRequest) error {
 }
 
 func (c *Controller) sentReadMailbox(ctx context.Context, owner, provider string) (app.EmailMailbox, error) {
-	reader, ok := c.store.(mailboxSignalReader)
-	if !ok {
-		return app.EmailMailbox{}, codedError(app.ToolErrorEmailProviderUnavailable, "Verified mailbox lookup is unavailable")
-	}
-	mailboxes, err := reader.ListEmailMailboxes(ctx, owner)
+	mailboxes, err := c.store.ListEmailMailboxes(ctx, owner)
 	if err != nil {
 		return app.EmailMailbox{}, err
 	}

@@ -160,6 +160,14 @@ Gateway 的每小时保留协调器在两个 backend 上调用 `LedgerRetentionR
 
 某个键被清理后，重复该键的请求按新请求处理。
 
+### 幂等回执
+
+各操作 ledger 共用一个原语 `internal/idempotency`。Ledger 把命令的结果连同请求的身份记在一个键下。
+`idempotency.Decide` 把一次查找归为三种结果之一：没有回执时为 `Execute`，回执记录的是同一请求时为
+`Replay`，键已用于另一请求时为 `Conflict`。`idempotency.Reconcile` 处理结果未知的写入：回读该键，
+只有存储的回执正是这次要写的回执时才接受，否则保留原错误。每个 ledger 保留自己的表、键、错误值与
+回执类型。
+
 ## 配置
 
 Store 设置在 `config.Load` 阶段失败，而不是等到第一次持久化操作。`state.backend` 必须恰为

@@ -199,6 +199,18 @@ a smaller value would break deduplication.
 
 Once a key is pruned, a request that repeats it is treated as new.
 
+### Idempotent receipts
+
+The operation ledgers share one primitive, `internal/idempotency`. A ledger
+records a command's outcome under a key together with the identity of the
+request. `idempotency.Decide` turns a lookup into one of three outcomes:
+`Execute` when no receipt exists, `Replay` when the receipt records the same
+request, and `Conflict` when the key was used for a different request.
+`idempotency.Reconcile` resolves a write whose outcome is unknown: it reads
+the key back and accepts the stored receipt only if it is the one being
+written; otherwise the original error stands. Each ledger keeps its own
+table, key, error values and receipt type.
+
 ## Configuration
 
 Store settings fail during `config.Load`, not at the first persistence

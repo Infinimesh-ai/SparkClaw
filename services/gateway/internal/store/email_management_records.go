@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 )
 
 // Each record is independently indexed and replaced. PostgreSQL queries only
@@ -244,10 +246,10 @@ func emailRun[T any](e *emailEngine, op StoreOperation, key string, input any, f
 			return out, errors.Join(errEmailInvalid, encodeErr)
 		}
 		hash := emailID(string(inputBytes))
-		if ok {
-			if receipt.Operation != string(op) || receipt.ContentHash != hash {
-				return out, errEmailConflict
-			}
+		switch idempotency.Decide(ok, receipt.Operation == string(op) && receipt.ContentHash == hash) {
+		case idempotency.Conflict:
+			return out, errEmailConflict
+		case idempotency.Replay:
 			err = json.Unmarshal(receipt.Result, &out)
 			return
 		}

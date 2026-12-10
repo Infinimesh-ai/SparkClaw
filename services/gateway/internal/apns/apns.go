@@ -27,6 +27,10 @@ import (
 	"time"
 )
 
+// defaultHTTPClient bounds a send when the caller supplies no client; the
+// shared http.DefaultClient has no timeout and could hang a push forever.
+var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
 // Hosts of the two APNs environments.
 const (
 	ProductionURL = "https://api.push.apple.com"
@@ -277,7 +281,7 @@ func (c *Client) Send(ctx context.Context, n Notification) error {
 	}
 	client := c.HTTP
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultHTTPClient
 	}
 	resp, err := client.Do(req)
 	if err != nil {

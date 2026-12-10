@@ -610,6 +610,15 @@ func goalLocation(g goal.Goal) *time.Location {
 
 // ---------- notes before a conversation leaves (5.5) ----------
 
+// goalNoteTimeout bounds the background model call that takes a goal
+// conversation's notes; on timeout the conversation is archived instead of
+// deleted, so nothing is lost.
+const goalNoteTimeout = 5 * time.Minute
+
+func goalNoteContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(parent, goalNoteTimeout)
+}
+
 // goalNoteThen takes the notes of a goal conversation in the background,
 // then archives or deletes it. When the notes cannot be taken, deletion
 // becomes archiving so nothing is lost.
@@ -625,7 +634,9 @@ func (s *Server) goalNoteThen(ownerID, goalID, sessionID string, deleteAfter boo
 		if s.lifecycleCtx != nil {
 			ctx = context.WithoutCancel(s.lifecycleCtx)
 		}
-		noteErr := s.runtime.RunGoalNote(ctx, ownerID, goalID, sessionID)
+		noteCtx, cancel := goalNoteContext(ctx)
+		noteErr := s.runtime.RunGoalNote(noteCtx, ownerID, goalID, sessionID)
+		cancel()
 		state := goal.SessionArchived
 		if noteErr == nil && deleteAfter {
 			state = goal.SessionDeleted

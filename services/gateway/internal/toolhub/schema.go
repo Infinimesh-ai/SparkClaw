@@ -26,7 +26,7 @@ var (
 	scalarValueSchema  = core.ScalarValueSchema
 )
 
-func browserAutomationDefinition(name, description string, risk app.RiskLevel, approval bool, required []string, extraInput []string, outputRequired []string) app.ToolDefinition {
+func browserAutomationDefinition(name, description string, required []string, extraInput []string, outputRequired []string) app.ToolDefinition {
 	return app.ToolDefinition{
 		Name:        name,
 		Description: description,
@@ -45,12 +45,10 @@ func browserAutomationDefinition(name, description string, risk app.RiskLevel, a
 			"provider":        stringSchema(),
 			"duration_ms":     integerSchema(),
 		}),
-		Risk:             risk,
-		RequiresApproval: approval,
-		Idempotent:       risk == app.RiskRead,
-		TimeoutMS:        30000,
-		Sandbox:          "forbidden",
-		Audit:            "always",
+		Idempotent: specOf(name).Risk == app.RiskRead,
+		TimeoutMS:  30000,
+		Sandbox:    "forbidden",
+		Audit:      "always",
 	}
 }
 

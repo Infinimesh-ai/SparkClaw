@@ -44,18 +44,15 @@ type Host interface {
 // Executor runs one tool against a Host.
 type Executor func(host Host, ctx context.Context, name string, args map[string]any, sessionID, runID string) (Result, error)
 
-// Registration declares how a tool is executed and when it is available.
+// Registration declares how a tool is executed and when it is available. Its
+// risk, approval, grant, operator controls and outcome adapter come from the
+// tool's toolspec.Spec.
 type Registration struct {
 	// Enabled gates the tool on config; nil means always available.
-	Enabled        func(cfg config.Config) bool
-	Run            Executor
-	Capabilities   []app.CapabilityDescriptor
-	OutcomeAdapter app.ToolOutcomeAdapter
-	Directory      app.ToolDirectoryMetadata
-	// Grant is the execution authorization bit callers must hold.
-	Grant app.ToolGrant
-	// OperatorControls are the owner switches that govern the tool.
-	OperatorControls []app.OperatorControl
+	Enabled      func(cfg config.Config) bool
+	Run          Executor
+	Capabilities []app.CapabilityDescriptor
+	Directory    app.ToolDirectoryMetadata
 }
 
 // Tool is one domain tool: its definition and its registration.
@@ -69,11 +66,9 @@ type Registrar interface {
 	Register(tool Tool)
 }
 
-// WorkflowRegistration fills the capability, outcome adapter and directory
-// metadata of a Workflow-bound tool.
-func WorkflowRegistration(base Registration, capability string, qualifiers map[string]string, adapter app.ToolOutcomeAdapter, summary, whenToUse, whenNotToUse string, effects ...app.ToolEffect) Registration {
+// WorkflowRegistration fills the capability and directory metadata of a Workflow-bound tool.
+func WorkflowRegistration(base Registration, capability string, qualifiers map[string]string, summary, whenToUse, whenNotToUse string, effects ...app.ToolEffect) Registration {
 	base.Capabilities = []app.CapabilityDescriptor{{Name: capability, Qualifiers: qualifiers}}
-	base.OutcomeAdapter = adapter
 	base.Directory = app.ToolDirectoryMetadata{
 		Summary: summary, WhenToUse: whenToUse, WhenNotToUse: whenNotToUse, Effects: effects,
 	}

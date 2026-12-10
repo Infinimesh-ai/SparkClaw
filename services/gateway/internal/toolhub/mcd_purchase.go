@@ -24,8 +24,8 @@ func mcdPurchaseDefinitions() []app.ToolDefinition {
 	props["discount_names"] = map[string]any{"type": "array", "maxItems": 100, "items": map[string]any{"type": "string", "maxLength": 512}}
 	keys = append(keys, "items", "discount_names")
 	return []app.ToolDefinition{
-		{Name: "mcd.purchase.commit", Description: "Submit exactly one imported McDonald's quote using the originating Mac's wallet (ARCHCARD), only after immutable user approval. Runtime binds the prepared quote; model prose cannot authorize payment. Unknown responses must be queried, never retried.", InputSchema: strictObjectSchema(keys, props), Risk: app.RiskDangerous, RequiresApproval: true, ArgumentsImmutable: true, Idempotent: false, TimeoutMS: 90000, OutputSchema: objectValueSchema(), Sandbox: "forbidden", Audit: "always"},
-		{Name: "mcd.purchase.status", Description: "Reconcile the original McDonald's handoff or unknown purchase without any ordering or payment writes; otherwise list original local orders. Never infer success or authorize retries from missing or stale status.", InputSchema: strictObjectSchema(nil, map[string]any{"operation": map[string]any{"type": "string", "enum": []string{"policy"}}}), Risk: app.RiskRead, Idempotent: true, TimeoutMS: 90000, OutputSchema: objectValueSchema(), Sandbox: "forbidden", Audit: "always"},
+		{Name: "mcd.purchase.commit", Description: "Submit exactly one imported McDonald's quote using the originating Mac's wallet (ARCHCARD), only after immutable user approval. Runtime binds the prepared quote; model prose cannot authorize payment. Unknown responses must be queried, never retried.", InputSchema: strictObjectSchema(keys, props), ArgumentsImmutable: true, Idempotent: false, TimeoutMS: 90000, OutputSchema: objectValueSchema(), Sandbox: "forbidden", Audit: "always"},
+		{Name: "mcd.purchase.status", Description: "Reconcile the original McDonald's handoff or unknown purchase without any ordering or payment writes; otherwise list original local orders. Never infer success or authorize retries from missing or stale status.", InputSchema: strictObjectSchema(nil, map[string]any{"operation": map[string]any{"type": "string", "enum": []string{"policy"}}}), Idempotent: true, TimeoutMS: 90000, OutputSchema: objectValueSchema(), Sandbox: "forbidden", Audit: "always"},
 	}
 }
 func (h *ToolHub) MCDPurchaseArguments() (map[string]any, error) {
@@ -121,5 +121,5 @@ func mcdPurchaseRegistration(commit bool) toolRegistration {
 	}
 	return workflowRegistration(toolRegistration{enabled: func(c config.Config) bool {
 		return c.MCDSelection.Enabled && (!commit || c.MCDSelection.CartEnabled && c.MCDSelection.PurchaseEnabled)
-	}, run: ctxArgsSessionRun(run)}, name, nil, app.OutcomeAdapterGeneric, "Use the original authenticated Mac and durable operation.", "Purchase requires an exact prepared quote and immutable user approval.", "No alternate payment channel, speculative retries or replacement attempts.", effect)
+	}, run: ctxArgsSessionRun(run)}, name, nil, "Use the original authenticated Mac and durable operation.", "Purchase requires an exact prepared quote and immutable user approval.", "No alternate payment channel, speculative retries or replacement attempts.", effect)
 }

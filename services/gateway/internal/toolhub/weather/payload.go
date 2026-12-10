@@ -105,12 +105,10 @@ func weatherLookupDefinition() app.ToolDefinition {
 				"untrusted":      core.BooleanSchema(),
 			},
 		),
-		Risk:             app.RiskRead,
-		RequiresApproval: false,
-		Idempotent:       true,
-		TimeoutMS:        30000,
-		Sandbox:          "forbidden",
-		Audit:            "always",
+		Idempotent: true,
+		TimeoutMS:  30000,
+		Sandbox:    "forbidden",
+		Audit:      "always",
 	}
 }
 
@@ -135,12 +133,10 @@ func weatherRenderDefinition() app.ToolDefinition {
 			"summary":      core.StringSchema(),
 			"untrusted":    core.BooleanSchema(),
 		}),
-		Risk:             app.RiskDraft,
-		RequiresApproval: false,
-		Idempotent:       false,
-		TimeoutMS:        5000,
-		Sandbox:          "forbidden",
-		Audit:            "always",
+		Idempotent: false,
+		TimeoutMS:  5000,
+		Sandbox:    "forbidden",
+		Audit:      "always",
 	}
 }
 

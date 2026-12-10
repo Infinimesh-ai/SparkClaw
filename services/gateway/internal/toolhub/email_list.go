@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // EmailListPageSize is the fixed page of email.list. Larger sets are read
@@ -26,7 +27,7 @@ func (h *ToolHub) WithEmailLister(lister EmailLister) *ToolHub {
 
 func emailListRegistration() toolRegistration {
 	return workflowRegistration(toolRegistration{run: argsSessionContext((*ToolHub).emailList)},
-		app.ToolCapabilityEmailList, nil, app.OutcomeAdapterEmailList,
+		app.ToolCapabilityEmailList, nil,
 		"List one page of mail already synchronized to this device, newest first, optionally filtered by a sender, recipient or subject keyword.",
 		"Use in email.query to find or count synchronized mail; Runtime pages through the rest.",
 		"Do not use to send, reply, open the browser mailbox or read full bodies.", app.ToolEffectLocalRead)
@@ -34,7 +35,7 @@ func emailListRegistration() toolRegistration {
 
 func emailListDefinition() app.ToolDefinition {
 	return app.ToolDefinition{
-		Name:        app.ToolEmailList,
+		Name:        toolspec.EmailList,
 		Description: "List one page of synchronized mail headers (sender, subject, time), newest first. query filters by a sender address or name, a recipient, or a subject keyword; leave it empty for all mail. Runtime supplies cursor for later pages.",
 		InputSchema: strictObjectSchema([]string{}, map[string]any{
 			"query":  map[string]any{"type": "string", "maxLength": emailListMaxQueryRunes},
@@ -48,7 +49,7 @@ func emailListDefinition() app.ToolDefinition {
 			"next_cursor": stringSchema(),
 			"query":       stringSchema(),
 		}),
-		Risk: app.RiskRead, Idempotent: true, TimeoutMS: 15000, Sandbox: "forbidden", Audit: "always",
+		Idempotent: true, TimeoutMS: 15000, Sandbox: "forbidden", Audit: "always",
 	}
 }
 

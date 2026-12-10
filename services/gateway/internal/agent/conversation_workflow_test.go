@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func TestConversationSemanticRoutingCoversOnlySimpleNoEvidenceRequests(t *testing.T) {
@@ -484,7 +485,7 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"document.read_range","arguments":{"a
 	}
 	approvals := approvalsForRun(storetest.MustListApprovals(t, st, ""), result.Run.ID)
 	calls := toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)
-	if len(approvals) != 1 || len(calls) != 3 || calls[0].Tool != app.ToolWorkspaceDataAccess || calls[1].Tool != "document.outline" || calls[2].Tool != "document.read_range" || calls[2].Status != app.ToolCallStatusCompleted {
+	if len(approvals) != 1 || len(calls) != 3 || calls[0].Tool != toolspec.WorkspaceDataAccess || calls[1].Tool != "document.outline" || calls[2].Tool != "document.read_range" || calls[2].Status != app.ToolCallStatusCompleted {
 		t.Fatalf("approved document operation did not reuse its single data-boundary approval: approvals=%#v calls=%#v", approvals, calls)
 	}
 }
@@ -610,7 +611,7 @@ func assertPendingMCPWorkspaceApproval(t *testing.T, st *store.MemoryStore, resu
 	if result.Run.State != "approval_pending" || result.Run.MessageContext == nil || result.Run.MessageContext.ResponseMedia != nil ||
 		result.WorkflowResult == nil || result.WorkflowResult.Status != app.WorkflowResultWaiting ||
 		result.WorkflowResult.ReturnRoute.Mode != app.ReturnToSource || len(result.Approvals) != 1 ||
-		len(result.ToolCalls) != 1 || result.ToolCalls[0].Tool != app.ToolWorkspaceDataAccess || result.ToolCalls[0].PolicyContext == nil ||
+		len(result.ToolCalls) != 1 || result.ToolCalls[0].Tool != toolspec.WorkspaceDataAccess || result.ToolCalls[0].PolicyContext == nil ||
 		result.Approvals[0].PolicyContext == nil || result.Approvals[0].PolicyContext.ResourceClass != app.PolicyResourceSparkClawWorkspaceData {
 		t.Fatalf("MCP workspace request did not pause at the data boundary: %#v", result)
 	}

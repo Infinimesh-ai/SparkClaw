@@ -34,6 +34,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 )
 
@@ -1536,7 +1537,7 @@ func TestContextBoundWorkspaceApprovalCannotBeModified(t *testing.T) {
 		RunID: run.ID, ContractDigest: "frozen-contract",
 	}
 	call := app.ToolCall{
-		ID: "tc_context_modify", SessionID: session.ID, RunID: run.ID, Tool: app.ToolWorkspaceDataAccess,
+		ID: "tc_context_modify", SessionID: session.ID, RunID: run.ID, Tool: toolspec.WorkspaceDataAccess,
 		Risk: app.RiskRead, Status: app.ToolCallStatusApprovalPending, Arguments: map[string]any{"request_digest": "frozen"},
 		PolicyContext: policyContext, StartedAt: time.Now().UTC(),
 	}

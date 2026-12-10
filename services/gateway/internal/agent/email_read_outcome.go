@@ -8,11 +8,12 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func emailReadResult(call app.ToolCall) (app.EmailReadResult, bool) {
 	var result app.EmailReadResult
-	if call.Tool != app.ToolEmailRead || !toolCallCompleted(call) {
+	if call.Tool != toolspec.EmailRead || !toolCallCompleted(call) {
 		return result, false
 	}
 	raw, err := json.Marshal(call.Result)

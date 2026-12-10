@@ -18,8 +18,8 @@ var domainRegistrars = []func(core.Registrar){
 }
 
 // domainTools are the tools the domain packages declared, in registration
-// order. They join defaultDefinitions, toolRegistry and staticOperatorControls
-// exactly like the tools toolhub still declares itself.
+// order. They join defaultDefinitions and toolRegistry exactly like the tools
+// toolhub still declares itself.
 var domainTools = func() []core.Tool {
 	var set domainToolSet
 	for _, register := range domainRegistrars {
@@ -70,24 +70,11 @@ func withDomainRegistrations(registry map[string]toolRegistration) map[string]to
 			run: func(h *ToolHub, ctx context.Context, name string, args map[string]any, sessionID, runID string) (Result, error) {
 				return run(h, ctx, name, args, sessionID, runID)
 			},
-			capabilities:   tool.Registration.Capabilities,
-			outcomeAdapter: tool.Registration.OutcomeAdapter,
-			directory:      tool.Registration.Directory,
-			grant:          tool.Registration.Grant,
+			capabilities: tool.Registration.Capabilities,
+			directory:    tool.Registration.Directory,
 		}
 	}
 	return registry
-}
-
-func withDomainOperatorControls(controls map[string][]app.OperatorControl) map[string][]app.OperatorControl {
-	for _, tool := range domainTools {
-		name := tool.Definition.Name
-		if _, exists := controls[name]; exists {
-			panic(fmt.Sprintf("toolhub: domain tool %q shadows static operator controls", name))
-		}
-		controls[name] = tool.Registration.OperatorControls
-	}
-	return controls
 }
 
 // Repository is the hub's store (core.Host).

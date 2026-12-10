@@ -23,6 +23,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 )
 
@@ -1781,7 +1782,7 @@ func approvalSummary(name string, args map[string]any) string {
 		return "Move file to SparkClaw trash: " + stringValue(args["path"])
 	case "memory.write_sensitive":
 		return "Write sensitive memory after owner approval"
-	case app.ToolEmailSend:
+	case toolspec.EmailSend:
 		provider := strings.TrimSpace(stringValue(args["provider"]))
 		if displayName := app.EmailProviderDisplayName(provider); displayName != "" {
 			provider = displayName

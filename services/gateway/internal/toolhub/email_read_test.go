@@ -8,6 +8,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 type fakeEmailReader struct {
@@ -33,19 +34,19 @@ func TestEmailReadUsesSessionOwnerAndBoundedQueryWithoutSendApproval(t *testing.
 	delete(args, "body")
 	delete(args, "send_script_revision")
 	args["read_script_revision"] = "1"
-	if _, err := hub.Execute(t.Context(), app.ToolEmailRead, args, session.ID, "read-run"); err != nil {
+	if _, err := hub.Execute(t.Context(), toolspec.EmailRead, args, session.ID, "read-run"); err != nil {
 		t.Fatal(err)
 	}
 	if reader.owner != "owner-email" || len(reader.requests) != 1 || reader.requests[0].OwnerScope != "" || reader.requests[0].ScriptRevision != 1 || reader.requests[0].SettingVersion != 4 {
 		t.Fatalf("reader=%#v", reader)
 	}
-	definition, ok := hub.Definition(app.ToolEmailRead)
+	definition, ok := hub.Definition(toolspec.EmailRead)
 	if !ok || definition.Idempotent || definition.Risk != app.RiskRead || definition.RequiresApproval || definition.OutcomeAdapter != app.OutcomeAdapterBrowserEmailRead {
 		t.Fatalf("definition=%#v", definition)
 	}
 	for _, key := range []string{"limit", "unread_only", "owner_scope", "workspace_root"} {
 		args[key] = "model controlled"
-		if _, err := hub.Execute(t.Context(), app.ToolEmailRead, args, session.ID, "read-run"); err == nil {
+		if _, err := hub.Execute(t.Context(), toolspec.EmailRead, args, session.ID, "read-run"); err == nil {
 			t.Fatalf("accepted unexpected %s", key)
 		}
 		delete(args, key)

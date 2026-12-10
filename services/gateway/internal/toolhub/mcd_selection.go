@@ -17,10 +17,10 @@ func mcdReadDefinition() app.ToolDefinition {
 	for _, field := range []string{"offset", "limit", "page"} {
 		properties[field] = map[string]any{"type": "integer", "minimum": 0, "maximum": 10000}
 	}
-	return app.ToolDefinition{Name: "mcd.selection.read", Description: "Read the connected McDonald's account's restaurants, pickup options, menus, benefits or cart. Use original product/coupon identifiers from returned evidence. Checkout context requires the user's exact store, future pickup time, supported pickup method and amount ceiling. Coordinates are decimal strings. This tool cannot change a cart, create an order or pay.", InputSchema: strictObjectSchema([]string{"operation"}, properties), Risk: app.RiskRead, Idempotent: true, OutputSchema: objectValueSchema(), TimeoutMS: 90000, Sandbox: "forbidden", Audit: "always"}
+	return app.ToolDefinition{Name: "mcd.selection.read", Description: "Read the connected McDonald's account's restaurants, pickup options, menus, benefits or cart. Use original product/coupon identifiers from returned evidence. Checkout context requires the user's exact store, future pickup time, supported pickup method and amount ceiling. Coordinates are decimal strings. This tool cannot change a cart, create an order or pay.", InputSchema: strictObjectSchema([]string{"operation"}, properties), Idempotent: true, OutputSchema: objectValueSchema(), TimeoutMS: 90000, Sandbox: "forbidden", Audit: "always"}
 }
 func mcdReadRegistration() toolRegistration {
-	return workflowRegistration(toolRegistration{enabled: func(c config.Config) bool { return c.MCDSelection.Enabled }, run: ctxArgsSessionRun((*ToolHub).mcdRead)}, app.ToolCapabilityMCDSelection, nil, app.OutcomeAdapterGeneric,
+	return workflowRegistration(toolRegistration{enabled: func(c config.Config) bool { return c.MCDSelection.Enabled }, run: ctxArgsSessionRun((*ToolHub).mcdRead)}, app.ToolCapabilityMCDSelection, nil,
 		"Read the authorized McDonald's selection session.", "Use only for the dining.mcd_order Workflow and exact owner-provided context.", "Never infer an account, store, pickup time, price, product identity, consent or payment authority.", app.ToolEffectExternalRead)
 }
 func (h *ToolHub) mcdRead(ctx context.Context, args map[string]any, session, run string) (Result, error) {

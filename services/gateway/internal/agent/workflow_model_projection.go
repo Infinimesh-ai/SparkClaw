@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // workflowModelToolProjection removes arguments that Runtime can restore from
@@ -85,7 +86,7 @@ func runtimeBoundModelArguments(run app.AgentRun, node app.WorkflowNode, state a
 	bound := map[string]bool{}
 	// Chat's existing read workflow is synchronization-only. The explicit
 	// selector is available through the authenticated manual tool surface.
-	if run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserEmail && definition.Name == app.ToolEmailRead {
+	if run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserEmail && definition.Name == toolspec.EmailRead {
 		bound["sent_match"] = true
 	}
 	capabilities := selectedWorkflowCapabilities(selectedEntries, definition)

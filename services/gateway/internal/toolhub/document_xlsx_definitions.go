@@ -72,12 +72,10 @@ func xlsxToolDefinition(name, description string, required []string, input map[s
 			"change_summary": objectValueSchema(),
 			"untrusted":      booleanSchema(),
 		}),
-		Risk:             app.RiskReversible,
-		RequiresApproval: true,
-		Idempotent:       false,
-		TimeoutMS:        10000,
-		Sandbox:          "optional",
-		Audit:            "always",
+		Idempotent: false,
+		TimeoutMS:  10000,
+		Sandbox:    "optional",
+		Audit:      "always",
 	}
 }
 

@@ -197,10 +197,11 @@ func New(cfg config.Config, st Repository) *ToolHub {
 			continue
 		}
 		def.Capabilities = append([]app.CapabilityDescriptor(nil), reg.capabilities...)
-		def.OutcomeAdapter = reg.outcomeAdapter
+		spec := specOf(def.Name)
+		def.OutcomeAdapter = spec.OutcomeAdapter
 		def.Directory = reg.directory
-		def.OperatorControls = append([]app.OperatorControl(nil), staticOperatorControls[def.Name]...)
-		def.Grant = reg.grant
+		def.OperatorControls = spec.OperatorControls
+		def.Grant = spec.Grant
 		def.Volatile = def.Volatile || volatileToolDefinition(def)
 		h.registry.defs[def.Name] = def
 		h.registry.executors[def.Name] = reg.run

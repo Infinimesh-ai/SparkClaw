@@ -235,7 +235,7 @@ func filesReadDefinition() app.ToolDefinition {
 			"source_bytes": integerSchema(), "max_bytes": integerSchema(), "truncated": booleanSchema(),
 			"untrusted": booleanSchema(), "document": objectValueSchema(),
 		}),
-		Risk: app.RiskRead, RequiresApproval: false, Idempotent: true, TimeoutMS: 125000, Sandbox: "forbidden", Audit: "always",
+		Idempotent: true, TimeoutMS: 125000, Sandbox: "forbidden", Audit: "always",
 	}
 }
 
@@ -255,7 +255,7 @@ func textReplaceTextDefinition() app.ToolDefinition {
 			"status": stringSchema(), "path": stringSchema(), "output_path": stringSchema(), "replacements": integerSchema(),
 			"bytes": integerSchema(), "change_summary": objectValueSchema(), "untrusted": booleanSchema(),
 		}),
-		Risk: app.RiskReversible, RequiresApproval: true, Idempotent: false, TimeoutMS: 5000, Sandbox: "optional", Audit: "always",
+		Idempotent: false, TimeoutMS: 5000, Sandbox: "optional", Audit: "always",
 	}
 }
 
@@ -275,6 +275,6 @@ func officeReplaceTextDefinition() app.ToolDefinition {
 			"status": stringSchema(), "path": stringSchema(), "output_path": stringSchema(), "replacements": integerSchema(),
 			"bytes": integerSchema(), "details": arraySchema(objectValueSchema()), "change_summary": objectValueSchema(), "untrusted": booleanSchema(),
 		}),
-		Risk: app.RiskReversible, RequiresApproval: true, Idempotent: false, TimeoutMS: 5000, Sandbox: "optional", Audit: "always",
+		Idempotent: false, TimeoutMS: 5000, Sandbox: "optional", Audit: "always",
 	}
 }

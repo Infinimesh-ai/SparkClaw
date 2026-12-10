@@ -69,7 +69,7 @@ func TestEmailSendRejectsMissingSessionAndInvalidRuntimeNumbers(t *testing.T) {
 }
 
 func TestEmailSendDefinitionIsDangerousNonIdempotentAndApprovalGated(t *testing.T) {
-	definition := emailSendDefinition()
+	definition := withSpecRisk([]app.ToolDefinition{emailSendDefinition()})[0]
 	if definition.Risk != app.RiskDangerous || !definition.RequiresApproval || definition.Idempotent ||
 		definition.OutcomeAdapter != "" {
 		t.Fatalf("email definition effect boundary = %#v", definition)

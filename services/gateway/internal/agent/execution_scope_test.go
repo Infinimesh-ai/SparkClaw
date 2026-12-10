@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func TestExecutionScopeEquivalentWeatherAcrossWorkbenchRepositories(t *testing.T) {
@@ -125,7 +126,7 @@ func TestExecutionScopeEmailRetainsAuthoritativeAdmissionAndFrozenOwner(t *testi
 		t.Fatal(err)
 	}
 	node := dispatch.Run.Workflow.Nodes["email_read"]
-	call, approval, _, err := runtime.runToolPlan(t.Context(), session.ID, dispatch.Run.ID, toolPlan{Name: app.ToolEmailRead, Args: map[string]any{"provider": app.EmailProviderOutlook, "account": "invented", "setting_version": "999"}, WorkflowID: app.WorkflowBrowserEmail, WorkflowNodeID: "email_read", ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityBrowserEmailRead})
+	call, approval, _, err := runtime.runToolPlan(t.Context(), session.ID, dispatch.Run.ID, toolPlan{Name: toolspec.EmailRead, Args: map[string]any{"provider": app.EmailProviderOutlook, "account": "invented", "setting_version": "999"}, WorkflowID: app.WorkflowBrowserEmail, WorkflowNodeID: "email_read", ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityBrowserEmailRead})
 	if err != nil || approval != nil || call.Status != app.ToolCallStatusCompleted {
 		t.Fatalf("scoped mail was unavailable: call=%+v approval=%+v err=%v", call, approval, err)
 	}

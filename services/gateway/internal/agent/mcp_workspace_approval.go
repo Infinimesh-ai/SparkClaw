@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const (
@@ -28,7 +29,7 @@ func (r Runtime) queueMCPWorkspaceDataApproval(ctx context.Context, run *app.Age
 		return app.ToolCall{}, app.Approval{}, false, nil
 	}
 	call, approval, _, err := r.runToolPlan(ctx, run.SessionID, run.ID, toolPlan{
-		Name: app.ToolWorkspaceDataAccess,
+		Name: toolspec.WorkspaceDataAccess,
 		Args: args,
 	})
 	if err != nil {
@@ -240,7 +241,7 @@ func (r Runtime) workspaceDataAccessCallForRun(ctx context.Context, runID string
 		return nil, err
 	}
 	for _, call := range toolCallsForRun(storedCalls, runID) {
-		if call.Tool == app.ToolWorkspaceDataAccess {
+		if call.Tool == toolspec.WorkspaceDataAccess {
 			copy := call
 			return &copy, nil
 		}
@@ -249,7 +250,7 @@ func (r Runtime) workspaceDataAccessCallForRun(ctx context.Context, runID string
 }
 
 func (r Runtime) validateWorkspaceDataAccessApproval(ctx context.Context, call app.ToolCall, approval app.Approval) error {
-	if call.Tool != app.ToolWorkspaceDataAccess || approval.ToolCallID != call.ID || approval.Tool != call.Tool {
+	if call.Tool != toolspec.WorkspaceDataAccess || approval.ToolCallID != call.ID || approval.Tool != call.Tool {
 		return errors.New("workspace data approval does not match its confirmation call")
 	}
 	run, ok, err := r.store.GetRun(ctx, call.RunID)

@@ -121,11 +121,9 @@ func pptxToolDefinition(name, description string, required []string, input map[s
 			"warnings":                      stringArraySchema(),
 			"untrusted":                     booleanSchema(),
 		}),
-		Risk:             app.RiskReversible,
-		RequiresApproval: true,
-		Idempotent:       false,
-		TimeoutMS:        pptxEditTimeoutMS,
-		Sandbox:          "optional",
-		Audit:            "always",
+		Idempotent: false,
+		TimeoutMS:  pptxEditTimeoutMS,
+		Sandbox:    "optional",
+		Audit:      "always",
 	}
 }

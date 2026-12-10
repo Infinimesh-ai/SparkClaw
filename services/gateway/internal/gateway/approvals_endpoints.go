@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +44,7 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) approvalPresentation(ctx context.Context, approval app.Approval) (*app.ApprovalPresentation, error) {
-	if approval.Tool != app.ToolWorkspaceDataAccess || approval.PolicyContext == nil ||
+	if approval.Tool != toolspec.WorkspaceDataAccess || approval.PolicyContext == nil ||
 		approval.PolicyContext.PrincipalClass != app.PolicyPrincipalExternalMCPAI ||
 		approval.PolicyContext.ResourceClass != app.PolicyResourceSparkClawWorkspaceData {
 		return nil, nil

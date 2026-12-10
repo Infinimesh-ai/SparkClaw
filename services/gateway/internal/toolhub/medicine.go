@@ -72,8 +72,8 @@ func (h *ToolHub) medicineWrite(ctx context.Context, args map[string]any, sessio
 }
 func medicineToolDefinitions() []app.ToolDefinition {
 	return []app.ToolDefinition{
-		{Name: "medicine.box.read", Description: "Read the authenticated owner's authoritative medicine inventory.", InputSchema: schema("object", nil, map[string]any{}), OutputSchema: objectValueSchema(), Risk: app.RiskRead, Idempotent: true, TimeoutMS: 10000, Sandbox: "forbidden", Audit: "always"},
-		{Name: "medicine.box.write", Description: "Commit one complete Runtime-bound medicine batch atomically.", InputSchema: schema("object", []string{"batch"}, map[string]any{"batch": objectValueSchema()}), OutputSchema: objectValueSchema(), Risk: app.RiskReversible, RequiresApproval: false, ArgumentsImmutable: true, Idempotent: true, TimeoutMS: 10000, Sandbox: "forbidden", Audit: "always"},
-		{Name: "medicine.drug_info", Description: "Answer one named-medicine question using a bounded source decision and current Info evidence when needed.", InputSchema: schema("object", []string{"query", "today"}, map[string]any{"query": stringSchema(), "today": stringSchema()}), OutputSchema: objectValueSchema(), Risk: app.RiskRead, Idempotent: true, TimeoutMS: 120000, Sandbox: "forbidden", Audit: "always"},
+		{Name: "medicine.box.read", Description: "Read the authenticated owner's authoritative medicine inventory.", InputSchema: schema("object", nil, map[string]any{}), OutputSchema: objectValueSchema(), Idempotent: true, TimeoutMS: 10000, Sandbox: "forbidden", Audit: "always"},
+		{Name: "medicine.box.write", Description: "Commit one complete Runtime-bound medicine batch atomically.", InputSchema: schema("object", []string{"batch"}, map[string]any{"batch": objectValueSchema()}), OutputSchema: objectValueSchema(), ArgumentsImmutable: true, Idempotent: true, TimeoutMS: 10000, Sandbox: "forbidden", Audit: "always"},
+		{Name: "medicine.drug_info", Description: "Answer one named-medicine question using a bounded source decision and current Info evidence when needed.", InputSchema: schema("object", []string{"query", "today"}, map[string]any{"query": stringSchema(), "today": stringSchema()}), OutputSchema: objectValueSchema(), Idempotent: true, TimeoutMS: 120000, Sandbox: "forbidden", Audit: "always"},
 	}
 }

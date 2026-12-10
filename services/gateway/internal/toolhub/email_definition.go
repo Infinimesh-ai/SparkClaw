@@ -1,6 +1,9 @@
 package toolhub
 
-import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
+)
 
 func emailProviderEnum() []any {
 	ids := app.EmailProviderIDs()
@@ -13,7 +16,7 @@ func emailProviderEnum() []any {
 
 func emailSendDefinition() app.ToolDefinition {
 	return app.ToolDefinition{
-		Name:        app.ToolEmailSend,
+		Name:        toolspec.EmailSend,
 		Description: "Send exactly one approved plain-text email through the Runtime-selected browser provider and account.",
 		InputSchema: strictObjectSchema([]string{
 			"provider", "account", "account_hint", "recipient", "body", "setting_version", "browser_credential_generation",
@@ -40,7 +43,7 @@ func emailSendDefinition() app.ToolDefinition {
 			"browser_credential_generation": integerSchema(),
 			"script_revision":               integerSchema(),
 		}),
-		Risk: app.RiskDangerous, RequiresApproval: true, ArgumentsImmutable: true, Idempotent: false,
+		ArgumentsImmutable: true, Idempotent: false,
 		TimeoutMS: 90000, Sandbox: "forbidden", Audit: "always",
 	}
 }

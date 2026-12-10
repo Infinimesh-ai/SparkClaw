@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const policyExecutionContextSchemaVersion = 1
@@ -69,7 +70,7 @@ func (r Runtime) toolPolicyExecutionContext(ctx context.Context, runID string, d
 	if readsWorkspace && !covered {
 		context.ResourceClass = app.PolicyResourceSparkClawWorkspaceData
 		context.AccessClass = app.PolicyAccessWorkspaceSourceRead
-		if definition.Name == app.ToolWorkspaceDataAccess {
+		if definition.Name == toolspec.WorkspaceDataAccess {
 			if requested := app.PolicyAccessClass(strings.TrimSpace(stringValue(args["access_class"]))); requested == app.PolicyAccessWorkspaceDerivativeDisclosure {
 				context.AccessClass = requested
 			}
@@ -80,7 +81,7 @@ func (r Runtime) toolPolicyExecutionContext(ctx context.Context, runID string, d
 }
 
 func (r Runtime) approvedWorkspaceContractCoversTool(ctx context.Context, run app.AgentRun, definition app.ToolDefinition, args map[string]any) (bool, error) {
-	if definition.Name == app.ToolWorkspaceDataAccess || run.Workflow == nil ||
+	if definition.Name == toolspec.WorkspaceDataAccess || run.Workflow == nil ||
 		(run.Workflow.Plan.ProfileID != app.WorkflowDocumentRead && run.Workflow.Plan.ProfileID != app.WorkflowDocumentEdit) {
 		return false, nil
 	}

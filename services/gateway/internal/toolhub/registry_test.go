@@ -8,6 +8,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // Every declared tool definition must have an executor, and every executor
@@ -34,11 +35,11 @@ func TestFrozenSendAndMedicineBatchDeclareImmutableArguments(t *testing.T) {
 			immutable = append(immutable, definition.Name)
 		}
 	}
-	if len(immutable) != 3 || !slices.Contains(immutable, app.ToolEmailSend) || !slices.Contains(immutable, "medicine.box.write") || !slices.Contains(immutable, "mcd.purchase.commit") {
-		t.Fatalf("tools with immutable arguments = %v, want %s and medicine.box.write", immutable, app.ToolEmailSend)
+	if len(immutable) != 3 || !slices.Contains(immutable, toolspec.EmailSend) || !slices.Contains(immutable, "medicine.box.write") || !slices.Contains(immutable, "mcd.purchase.commit") {
+		t.Fatalf("tools with immutable arguments = %v, want %s and medicine.box.write", immutable, toolspec.EmailSend)
 	}
 	hub := New(config.Default(), store.NewMemoryStore())
-	definition, ok := hub.Definition(app.ToolEmailSend)
+	definition, ok := hub.Definition(toolspec.EmailSend)
 	if !ok || !definition.RequiresApproval || definition.Risk != app.RiskDangerous {
 		t.Fatalf("email send definition = %#v", definition)
 	}
@@ -53,7 +54,7 @@ func TestRetiredPatchToolIsNotRegistered(t *testing.T) {
 
 func TestWorkspaceDataAccessToolIsRuntimeOnly(t *testing.T) {
 	hub := New(config.Default(), store.NewMemoryStore())
-	definition, ok := hub.Definition(app.ToolWorkspaceDataAccess)
+	definition, ok := hub.Definition(toolspec.WorkspaceDataAccess)
 	if !ok || definition.Risk != app.RiskRead || definition.RequiresApproval || len(definition.Capabilities) != 0 ||
 		len(definition.Directory.Effects) != 1 || definition.Directory.Effects[0] != app.ToolEffectWorkspaceRead {
 		t.Fatalf("workspace data confirmation is outside its Runtime-only read boundary: %#v", definition)
@@ -64,6 +65,7 @@ func TestMigratedRegistrationsOwnExposureMetadata(t *testing.T) {
 	cfg := config.Default()
 	cfg.MCDSelection.Enabled = true
 	cfg.MCDSelection.CartEnabled = true
+	cfg.MCDSelection.PurchaseEnabled = true
 	cfg.MCDSelection.PurchaseEnabled = true
 	cfg.Tools.Web.Search.Enabled = true
 	cfg.Tools.BrowserAutomation.Enabled = true
@@ -308,17 +310,44 @@ func TestReminderToolsExposeDiscoveryBeforeScheduleMutation(t *testing.T) {
 	}
 }
 
-// Every static tool declares its operator switches in one table, so a new
-// tool cannot silently escape the owner's controls (E3).
-func TestEveryStaticToolDeclaresOperatorControls(t *testing.T) {
+// Every registered tool has exactly one toolspec entry and every entry is a
+// registered tool, so a new tool cannot silently escape the owner's switches
+// (E3) or its execution grant (E8).
+func TestToolSpecMatchesRegistry(t *testing.T) {
 	for name := range toolRegistry {
-		if _, ok := staticOperatorControls[name]; !ok {
-			t.Errorf("tool %q has no staticOperatorControls entry", name)
+		if _, ok := toolspec.Lookup(name); !ok {
+			t.Errorf("tool %q has no toolspec entry", name)
 		}
 	}
-	for name := range staticOperatorControls {
+	for _, name := range toolspec.Names() {
 		if _, ok := toolRegistry[name]; !ok {
-			t.Errorf("staticOperatorControls entry %q has no registered tool", name)
+			t.Errorf("toolspec entry %q has no registered tool", name)
+		}
+	}
+}
+
+// The hub publishes each tool's static metadata exactly as its toolspec entry
+// declares it.
+func TestDefinitionsCarryToolSpecMetadata(t *testing.T) {
+	cfg := config.Default()
+	cfg.Tools.Reminders.Enabled = true
+	cfg.Tools.BrowserAutomation.Enabled = true
+	cfg.Tools.Web.Search.Enabled = true
+	cfg.MCDSelection.Enabled = true
+	cfg.MCDSelection.CartEnabled = true
+	cfg.MCDSelection.PurchaseEnabled = true
+	hub := New(cfg, store.NewMemoryStore())
+	defer hub.Close()
+	for _, spec := range toolspec.All() {
+		definition, ok := hub.Definition(spec.Name)
+		if !ok {
+			t.Errorf("tool %q is not registered with every gate open", spec.Name)
+			continue
+		}
+		if definition.Risk != spec.Risk || definition.RequiresApproval != spec.RequiresApproval || definition.Grant != spec.Grant ||
+			definition.OutcomeAdapter != spec.OutcomeAdapter || !slices.Equal(definition.OperatorControls, spec.OperatorControls) {
+			t.Errorf("tool %q definition metadata = risk %q approval %t grant %q adapter %q controls %v, want %#v",
+				spec.Name, definition.Risk, definition.RequiresApproval, definition.Grant, definition.OutcomeAdapter, definition.OperatorControls, spec)
 		}
 	}
 }

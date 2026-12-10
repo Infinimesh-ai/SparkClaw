@@ -10,6 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // ManualInvocation is the outcome of an owner-initiated tool call. Exactly one
@@ -96,7 +97,7 @@ func (r Runtime) InvokeToolManually(ctx context.Context, name string, args map[s
 		}
 		return ManualInvocation{Call: call}, ManualInvocationDenied{Reason: decision.Reason}
 	}
-	if name == app.ToolEmailRead && args["sent_match"] != nil {
+	if name == toolspec.EmailRead && args["sent_match"] != nil {
 		bound, admissionErr := r.admitManualSentRead(ctx, sessionID, runID, args)
 		if admissionErr != nil {
 			done := time.Now().UTC()

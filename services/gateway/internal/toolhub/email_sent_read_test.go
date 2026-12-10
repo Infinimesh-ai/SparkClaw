@@ -3,10 +3,10 @@ package toolhub
 import (
 	"testing"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func sentToolArgs() map[string]any {
@@ -26,7 +26,7 @@ func TestEmailReadSentMatchClosedSchemaAndOwner(t *testing.T) {
 	hub := New(config.Default(), st).WithEmailReader(reader)
 	t.Cleanup(func() { _ = hub.Close() })
 	args := sentToolArgs()
-	if _, err := hub.Execute(t.Context(), app.ToolEmailRead, args, session.ID, "sent"); err != nil {
+	if _, err := hub.Execute(t.Context(), toolspec.EmailRead, args, session.ID, "sent"); err != nil {
 		t.Fatal(err)
 	}
 	if len(reader.requests) != 1 || reader.owner != "owner" || reader.requests[0].SentMatch == nil || reader.requests[0].SentMatch.Subject != args["sent_match"].(map[string]any)["subject"] || reader.requests[0].AccountAddress != "" {
@@ -54,7 +54,7 @@ func TestEmailReadSentMatchClosedSchemaAndOwner(t *testing.T) {
 			case "invalid interval":
 				m["interval_end"] = m["interval_start"]
 			}
-			if _, err := hub.Execute(t.Context(), app.ToolEmailRead, args, session.ID, "sent"); err == nil {
+			if _, err := hub.Execute(t.Context(), toolspec.EmailRead, args, session.ID, "sent"); err == nil {
 				t.Fatal("invalid selector reached reader")
 			}
 		})

@@ -14,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // Real end-to-end acceptance of P2 iteration nodes (docs/qwen4-model-
@@ -105,7 +106,7 @@ func TestRealIterationFivePageMailCount(t *testing.T) {
 	}
 	calls := 0
 	for _, call := range testListToolCalls(st, session.ID) {
-		if call.RunID == result.Run.ID && call.Tool == app.ToolEmailList {
+		if call.RunID == result.Run.ID && call.Tool == toolspec.EmailList {
 			calls++
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // pagedEmailLister serves total matching mails in pages; the cursor is the
@@ -55,7 +56,7 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, definition := range dispatch.Tools {
-		if definition.Name == app.ToolEmailList {
+		if definition.Name == toolspec.EmailList {
 			properties, _ := anyMap(definition.InputSchema["properties"])
 			if _, visible := properties["cursor"]; visible {
 				t.Fatalf("the cursor must stay runtime-owned: %#v", properties)
@@ -66,7 +67,7 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 	node := run.Workflow.Nodes[emailQueryNodeID]
 	// The model step chooses only the filter; an invented cursor is dropped.
 	call, approval, _, err := runtime.runToolPlan(t.Context(), session.ID, run.ID, toolPlan{
-		Name: app.ToolEmailList, Args: map[string]any{"query": "alice@example.com", "cursor": "80"},
+		Name: toolspec.EmailList, Args: map[string]any{"query": "alice@example.com", "cursor": "80"},
 		WorkflowID: app.WorkflowEmailQuery, WorkflowNodeID: emailQueryNodeID, ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityEmailList,
 	})
 	if err != nil || approval != nil || call.Status != app.ToolCallStatusCompleted {
@@ -76,7 +77,7 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 	apply := func(call app.ToolCall) {
 		t.Helper()
 		stored, _ := testGetRun(st, run.ID)
-		outcome, err := adaptWorkflowOutcome(mustToolDefinition(t, runtime, app.ToolEmailList), call)
+		outcome, err := adaptWorkflowOutcome(mustToolDefinition(t, runtime, toolspec.EmailList), call)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +105,7 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 		}
 		node = run.Workflow.Nodes[emailQueryNodeID]
 		next, _, _, err := runtime.runToolPlan(t.Context(), session.ID, run.ID, toolPlan{
-			Name: app.ToolEmailList, Args: args,
+			Name: toolspec.EmailList, Args: args,
 			WorkflowID: app.WorkflowEmailQuery, WorkflowNodeID: emailQueryNodeID, ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityEmailList,
 		})
 		if err != nil || next.Status != app.ToolCallStatusCompleted {

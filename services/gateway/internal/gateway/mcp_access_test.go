@@ -21,6 +21,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 	"github.com/Infinimesh-ai/ISCP/pkg/iscp/identity"
 	"github.com/Infinimesh-ai/ISCP/pkg/iscp/provisioning"
@@ -582,7 +583,7 @@ func TestWorkspaceApprovalPresentationUsesFrozenContextAndManagedSessionTitle(t 
 	server := &Server{store: st}
 	approval := app.Approval{
 		SessionID: session.ID,
-		Tool:      app.ToolWorkspaceDataAccess,
+		Tool:      toolspec.WorkspaceDataAccess,
 		Arguments: map[string]any{
 			"locators":   []any{map[string]any{"query": "quarterly report", "caption": "Latest report"}},
 			"invocation": map[string]any{"requester_device_id": "untrusted-display-override"},

@@ -8,6 +8,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // ExecuteApprovedToolCall runs the tool call behind an approval that was just
@@ -114,7 +115,7 @@ func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Appro
 		}
 		return call, nil
 	}
-	workspaceDataApproval := call.Tool == app.ToolWorkspaceDataAccess
+	workspaceDataApproval := call.Tool == toolspec.WorkspaceDataAccess
 	if workspaceDataApproval {
 		if err := r.validateWorkspaceDataAccessApproval(ctx, executionCall, executionApproval); err != nil {
 			now := time.Now().UTC()

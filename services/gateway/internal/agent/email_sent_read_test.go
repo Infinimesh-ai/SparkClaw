@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func sentManualArgs() map[string]any {
@@ -23,7 +24,7 @@ func TestManualSentReadFreshAdmissionOverridesCallerBindingOnce(t *testing.T) {
 	runtime.emailAdmission = admission
 	args := sentManualArgs()
 	predicate := args["sent_match"]
-	result, err := runtime.InvokeToolManually(t.Context(), app.ToolEmailRead, args, session.ID)
+	result, err := runtime.InvokeToolManually(t.Context(), toolspec.EmailRead, args, session.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +58,7 @@ func TestManualSentReadPolicyAndAdmissionFailuresDoNotRead(t *testing.T) {
 			switch mode {
 			case "denied":
 				cfg := runtime.tools.Config()
-				cfg.Security.DeniedTools = []string{app.ToolEmailRead}
+				cfg.Security.DeniedTools = []string{toolspec.EmailRead}
 				runtime.policy.Update(cfg)
 			case "admission failed":
 				admission.err = errors.New("revoked login")
@@ -74,7 +75,7 @@ func TestManualSentReadPolicyAndAdmissionFailuresDoNotRead(t *testing.T) {
 			case "unsupported provider":
 				args["provider"] = "outlook"
 			}
-			result, err := runtime.InvokeToolManually(t.Context(), app.ToolEmailRead, args, sessionID)
+			result, err := runtime.InvokeToolManually(t.Context(), toolspec.EmailRead, args, sessionID)
 			if err == nil || len(reader.requests) != 0 {
 				t.Fatal("failed admission read mail")
 			}
@@ -110,14 +111,14 @@ func TestSynchronizationReadWorkflowRejectsSentSelectorInjection(t *testing.T) {
 	run, _ := testGetRun(st, dispatch.Run.ID)
 	node := run.Workflow.Nodes["email_read"]
 	for _, def := range dispatch.Tools {
-		if def.Name == app.ToolEmailRead {
+		if def.Name == toolspec.EmailRead {
 			props, _ := anyMap(def.InputSchema["properties"])
 			if len(props) != 0 {
 				t.Fatal("default workflow gained model parameters")
 			}
 		}
 	}
-	_, err = runtime.materializeWorkflowBoundArguments(t.Context(), run.ID, toolPlan{Name: app.ToolEmailRead, Args: sentManualArgs(), WorkflowID: app.WorkflowBrowserEmail, WorkflowNodeID: "email_read", ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityBrowserEmailRead})
+	_, err = runtime.materializeWorkflowBoundArguments(t.Context(), run.ID, toolPlan{Name: toolspec.EmailRead, Args: sentManualArgs(), WorkflowID: app.WorkflowBrowserEmail, WorkflowNodeID: "email_read", ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityBrowserEmailRead})
 	if err == nil {
 		t.Fatal("model selector entered synchronization workflow")
 	}

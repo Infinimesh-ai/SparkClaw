@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func iterationTestRun(repeat app.NodeRepeat, route app.RouteDecision) *app.AgentRun {
@@ -199,11 +200,11 @@ func TestIterationDirectPageInvokesOnlyTheRepeatedTool(t *testing.T) {
 		ActiveNodeIDs: []app.WorkflowNodeID{"email_list"},
 	}
 	visible := []app.ToolDefinition{
-		{Name: app.ToolEmailList, Capabilities: []app.CapabilityDescriptor{{Name: app.ToolCapabilityEmailList}}},
+		{Name: toolspec.EmailList, Capabilities: []app.CapabilityDescriptor{{Name: app.ToolCapabilityEmailList}}},
 		{Name: "observation.read", Capabilities: []app.CapabilityDescriptor{{Name: app.ToolCapabilityObservationRead}}},
 	}
 	tools := workflowIterationTools(state, visible)
-	if len(tools) != 1 || tools[0].Name != app.ToolEmailList {
+	if len(tools) != 1 || tools[0].Name != toolspec.EmailList {
 		t.Fatalf("a runtime-driven page must invoke only the repeated tool: %#v", tools)
 	}
 }

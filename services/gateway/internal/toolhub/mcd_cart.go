@@ -34,11 +34,7 @@ func mcdCartDefinitions() []app.ToolDefinition {
 			props[k] = v
 		}
 		props["operation"] = map[string]any{"type": "string", "enum": r.ops}
-		risk := app.RiskRead
-		if r.write {
-			risk = app.RiskReversible
-		}
-		definitions = append(definitions, app.ToolDefinition{Name: r.name, Description: r.description, InputSchema: strictObjectSchema([]string{"operation"}, props), Risk: risk, RequiresApproval: false, Idempotent: !r.write, TimeoutMS: 90000, OutputSchema: objectValueSchema(), Sandbox: "forbidden", Audit: "always"})
+		definitions = append(definitions, app.ToolDefinition{Name: r.name, Description: r.description, InputSchema: strictObjectSchema([]string{"operation"}, props), Idempotent: !r.write, TimeoutMS: 90000, OutputSchema: objectValueSchema(), Sandbox: "forbidden", Audit: "always"})
 	}
 	return definitions
 }
@@ -80,5 +76,5 @@ func mcdCartRegistration(kind string) toolRegistration {
 	if kind == "write" {
 		effect = app.ToolEffectExternalInteract
 	}
-	return workflowRegistration(toolRegistration{enabled: func(c config.Config) bool { return c.MCDSelection.Enabled && c.MCDSelection.CartEnabled }, run: ctxArgsSessionRun(run)}, "mcd.cart."+kind, nil, app.OutcomeAdapterGeneric, "Use the original connected member and exact official evidence.", "Use only in the owned dining Workflow.", "No guessed products, silent clearing, retry of unknown writes, order creation or payment.", effect)
+	return workflowRegistration(toolRegistration{enabled: func(c config.Config) bool { return c.MCDSelection.Enabled && c.MCDSelection.CartEnabled }, run: ctxArgsSessionRun(run)}, "mcd.cart."+kind, nil, "Use the original connected member and exact official evidence.", "Use only in the owned dining Workflow.", "No guessed products, silent clearing, retry of unknown writes, order creation or payment.", effect)
 }

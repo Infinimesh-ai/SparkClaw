@@ -11,6 +11,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, plan toolPlan, definition app.ToolDefinition) error {
@@ -108,7 +109,7 @@ func (r Runtime) materializeWorkflowBoundArguments(ctx context.Context, runID st
 	if !ok || run.Workflow == nil || run.Workflow.Plan.ProfileID != plan.WorkflowID {
 		return plan, nil
 	}
-	if plan.WorkflowID == app.WorkflowBrowserEmail && plan.Name == app.ToolEmailRead {
+	if plan.WorkflowID == app.WorkflowBrowserEmail && plan.Name == toolspec.EmailRead {
 		if _, supplied := plan.Args["sent_match"]; supplied {
 			return toolPlan{}, errors.New("the synchronization read workflow cannot select Sent originals")
 		}

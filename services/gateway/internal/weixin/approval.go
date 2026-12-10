@@ -128,26 +128,10 @@ func approvalActionText(approval app.Approval) string {
 	if summary := strings.TrimSpace(approval.Summary); summary != "" && !strings.HasPrefix(summary, "Approve ") {
 		return summary
 	}
-	switch approval.Tool {
-	case toolspec.DOCXReplaceParagraph:
-		return "修改 Word 文档中的一段正文"
-	case toolspec.DOCXInsertParagraph:
-		return "在 Word 文档中插入一段正文"
-	case toolspec.DOCXDeleteParagraph:
-		return "删除 Word 文档中的一段正文"
-	case toolspec.DOCXSetTextStyle:
-		return "调整 Word 文档段落样式"
-	case toolspec.OfficeReplaceText:
-		return "替换 Office 文档中的指定文本"
-	case toolspec.ShellExecSandboxed:
-		return "执行一条沙箱命令"
-	case toolspec.FileDelete:
-		return "删除文件到回收区"
-	case toolspec.MemoryWriteSensitive:
-		return "写入敏感记忆"
-	default:
-		return "执行一个需要确认的操作"
+	if spec, ok := toolspec.Lookup(approval.Tool); ok && spec.Approval.Action != "" {
+		return spec.Approval.Action
 	}
+	return "执行一个需要确认的操作"
 }
 
 func weixinApprovedToolAnswer(call app.ToolCall) string {

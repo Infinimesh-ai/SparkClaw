@@ -142,13 +142,9 @@ func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, errors.New("session not found"))
 		return
 	}
-	if ok && current.Source == "mcp" {
-		writeError(w, http.StatusConflict, errors.New("MCP conversation titles are managed by the MCP binding"))
-		return
-	}
-	session, err := s.store.UpdateSessionTitle(r.Context(), r.PathValue("id"), input.Title)
+	session, err := s.renameSession(r.Context(), current, input.Title)
 	if err != nil {
-		writeSessionStoreError(w, err)
+		writeSessionLifecycleError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, session)
@@ -164,16 +160,27 @@ func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, errors.New("session not found"))
 		return
 	}
-	if ok && current.Source == "mcp" {
-		writeError(w, http.StatusConflict, errors.New("MCP conversations are managed by the MCP binding"))
-		return
-	}
-	session, err := s.store.DeleteSession(r.Context(), r.PathValue("id"))
+	deletion, err := s.deleteVisibleSession(r.Context(), principalForRequest(r).OwnerID, current)
 	if err != nil {
-		writeSessionStoreError(w, err)
+		writeSessionLifecycleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, session)
+	if deletion.Noting {
+		writeJSON(w, http.StatusAccepted, map[string]any{"session_id": current.ID, "state": "noting"})
+		return
+	}
+	writeJSON(w, http.StatusOK, deletion.Session)
+}
+
+func writeSessionLifecycleError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errSessionManagedMCP), errors.Is(err, errSessionBusy):
+		writeError(w, http.StatusConflict, err)
+	case errors.Is(err, errSessionTitleEmpty):
+		writeError(w, http.StatusBadRequest, err)
+	default:
+		writeSessionStoreError(w, err)
+	}
 }
 
 func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {

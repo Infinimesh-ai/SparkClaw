@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -216,14 +217,12 @@ func (s *Server) linkSessionRename(ctx context.Context, req *link.Request) (any,
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.linkOwnedSession(ctx, req, p.SessionID); err != nil {
+	sess, err := s.linkOwnedSession(ctx, req, p.SessionID)
+	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(p.Title) == "" {
-		return nil, link.Errorf(contract.CodeInvalidRequest, "title is required")
-	}
-	if _, err := s.store.UpdateSessionTitle(ctx, p.SessionID, p.Title); err != nil {
-		return nil, linkStoreError(err)
+	if _, err := s.renameSession(ctx, sess, p.Title); err != nil {
+		return nil, linkSessionLifecycleError(err)
 	}
 	header, _, err := s.store.SessionHeader(ctx, p.SessionID)
 	if err != nil {
@@ -279,29 +278,26 @@ func (s *Server) linkSessionDelete(ctx context.Context, req *link.Request) (any,
 		// Deleting twice is a success: the tombstone already exists.
 		return map[string]any{"session_id": p.SessionID, "deleted": true}, nil
 	}
-	if s.link.runs.running(sess.ID) {
-		return nil, link.Errorf(contract.CodeBusy, "a message is running in this conversation")
+	deletion, err := s.deleteVisibleSession(ctx, req.Principal.OwnerID, sess)
+	if err != nil {
+		return nil, linkSessionLifecycleError(err)
 	}
-	// A goal conversation's points are taken into the goal's notes first;
-	// it is deleted afterwards, or archived if that fails (goals design 5.5).
-	if handled, err := s.goalSessionLeaving(ctx, req.Principal.OwnerID, sess.ID, true); handled {
-		if err != nil {
-			return nil, linkStoreError(err)
-		}
+	if deletion.Noting {
 		return map[string]any{"session_id": sess.ID, "state": "noting"}, nil
 	}
-	objects := s.linkSessionUploads(ctx, sess.ID)
-	if _, err := s.store.DeleteSession(ctx, sess.ID); err != nil {
-		return nil, linkStoreError(err)
-	}
-	// Uploaded attachments are deleted with the conversation (design 3.10).
-	for _, path := range objects {
-		_ = removeFileQuiet(path)
-	}
-	if s.link.push != nil {
-		s.link.push.forgetSession(sess.ID)
-	}
 	return map[string]any{"session_id": sess.ID, "deleted": true}, nil
+}
+
+func linkSessionLifecycleError(err error) error {
+	switch {
+	case errors.Is(err, errSessionBusy):
+		return link.Errorf(contract.CodeBusy, "%s", err.Error())
+	case errors.Is(err, errSessionManagedMCP):
+		return link.Errorf(contract.CodeConflict, "%s", err.Error())
+	case errors.Is(err, errSessionTitleEmpty):
+		return link.Errorf(contract.CodeInvalidRequest, "%s", err.Error())
+	}
+	return linkStoreError(err)
 }
 
 func (s *Server) linkSessionMessages(ctx context.Context, req *link.Request) (any, error) {

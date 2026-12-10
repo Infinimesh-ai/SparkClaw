@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -49,17 +50,21 @@ func (h *ToolHub) medicineWrite(ctx context.Context, args map[string]any, sessio
 	if batch.OperationID != "medicine_"+runID {
 		return Result{}, errors.New("medicine batch is not bound to its workflow")
 	}
-	receipt, err := h.medicine.Apply(ctx, owner, batch)
-	if store.StoreErrorCodeOf(err) == store.StoreErrorUnknownOutcome {
-		// Read the original receipt once; never retry a batch after an uncertain commit.
-		operation, found, lookupErr := h.medicine.Operation(ctx, owner, batch.OperationID)
-		if lookupErr != nil {
-			return Result{}, errors.Join(err, lookupErr)
-		}
-		if found && operation.OperationID == batch.OperationID && operation.Batch != nil && operation.Batch.OperationID == batch.OperationID && operation.Batch.Digest == medicine.BatchDigest(owner, batch) {
-			receipt, err = *operation.Batch, nil
-		}
-	}
+	applied, err := h.medicine.Apply(ctx, owner, batch)
+	// Read the original receipt once; never retry a batch after an uncertain commit.
+	receipt, err := idempotency.Reconcile(ctx, idempotency.Reconciliation[medicine.Receipt]{
+		Unknown: store.IsUnknownOutcome,
+		Read: func(ctx context.Context) (medicine.Receipt, bool, error) {
+			operation, found, err := h.medicine.Operation(ctx, owner, batch.OperationID)
+			if err != nil || !found || operation.OperationID != batch.OperationID || operation.Batch == nil {
+				return medicine.Receipt{}, false, err
+			}
+			return *operation.Batch, true, nil
+		},
+		Matches: func(stored medicine.Receipt) bool {
+			return stored.OperationID == batch.OperationID && stored.Digest == medicine.BatchDigest(owner, batch)
+		},
+	}, applied, err)
 	if err != nil {
 		return Result{}, err
 	}

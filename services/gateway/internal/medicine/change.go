@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 	"golang.org/x/text/unicode/norm"
 	"math"
 	"regexp"
@@ -155,14 +156,15 @@ func ApplyBatch(owner string, current State, batch Batch, now time.Time) (State,
 		return State{}, Receipt{}, ErrInvalid
 	}
 	digest := BatchDigest(owner, batch)
-	if receipt, ok := current.Receipts[batch.OperationID]; ok {
-		if receipt.Digest != digest {
-			return State{}, Receipt{}, ErrConflict
-		}
-		return CloneState(current), receipt, nil
-	}
-	if _, ok := current.Imports[batch.OperationID]; ok {
+	// An operation ID names one request: a batch receipt with the same digest
+	// replays; a different batch or an import under the ID conflicts.
+	stored, isBatch := current.Receipts[batch.OperationID]
+	_, isImport := current.Imports[batch.OperationID]
+	switch idempotency.Decide(isBatch || isImport, isBatch && stored.Digest == digest) {
+	case idempotency.Conflict:
 		return State{}, Receipt{}, ErrConflict
+	case idempotency.Replay:
+		return CloneState(current), stored, nil
 	}
 	if current.ReceiptCount >= MaxReceipts || len(current.Receipts)+len(current.Imports) >= MaxReceipts {
 		return State{}, Receipt{}, ErrCapacity
@@ -255,14 +257,15 @@ func ApplyImport(owner string, current State, request ImportRequest, now time.Ti
 		Owner   string
 		Request ImportRequest
 	}{owner, request})
-	if receipt, ok := current.Imports[request.OperationID]; ok {
-		if receipt.Digest != digest {
-			return State{}, ImportResult{}, ErrConflict
-		}
-		return CloneState(current), receipt.Result, nil
-	}
-	if _, ok := current.Receipts[request.OperationID]; ok {
+	// An operation ID names one request: an import receipt with the same
+	// digest replays; a different import or a batch under the ID conflicts.
+	stored, isImport := current.Imports[request.OperationID]
+	_, isBatch := current.Receipts[request.OperationID]
+	switch idempotency.Decide(isImport || isBatch, isImport && stored.Digest == digest) {
+	case idempotency.Conflict:
 		return State{}, ImportResult{}, ErrConflict
+	case idempotency.Replay:
+		return CloneState(current), stored.Result, nil
 	}
 	if current.ReceiptCount >= MaxReceipts || len(current.Imports)+len(current.Receipts) >= MaxReceipts {
 		return State{}, ImportResult{}, ErrCapacity

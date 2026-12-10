@@ -60,6 +60,12 @@ func StoreErrorCodeOf(err error) StoreErrorCode {
 	return ""
 }
 
+// IsUnknownOutcome reports whether a write may or may not have committed; it
+// is the Unknown classifier for idempotency.Reconcile.
+func IsUnknownOutcome(err error) bool {
+	return StoreErrorCodeOf(err) == StoreErrorUnknownOutcome
+}
+
 type OperationTimeouts struct {
 	Read        time.Duration
 	Write       time.Duration

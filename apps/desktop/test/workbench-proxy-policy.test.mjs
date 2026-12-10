@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { proxyAPIAllowed, settledBackendState } from "../src/main/workbench-proxy-policy.mjs";
+import { PRESENTATION_ROUTES, TYPED_ROUTES } from "../src/main/link-domain-routes.mjs";
+import { PROXY_API_PATHS, PROXY_API_PREFIXES, proxyAPIAllowed, settledBackendState } from "../src/main/workbench-proxy-policy.mjs";
 
 test("workbench desktop exposes the shared presentation APIs", () => {
   for (const pathname of [
@@ -52,6 +53,49 @@ test("desktop website sign-in stays on the backend while token bindings and chec
     "/api/notification-bindings/binding-1/login-url",
     "/api/iscp-pairing/start",
   ]) assert.equal(proxyAPIAllowed(path), true, path);
+});
+
+// The allow-list as it stood before it was derived from TYPED_ROUTES
+// (pinned verbatim): the derived list must answer every path the same way.
+const PINNED_PREFIXES = Object.freeze([
+  "/api/approvals", "/api/artifacts", "/api/browser/extension", "/api/clients", "/api/config", "/api/connectors",
+  "/api/delivery-endpoints", "/api/email", "/api/evals", "/api/integrations", "/api/iscp-pairing", "/api/mcp-access",
+  "/api/medicine", "/api/memories", "/api/memory-candidates", "/api/notification-bindings", "/api/notifications",
+  "/api/owner", "/api/speech", "/api/tool-policy", "/api/traces", "/api/workbench", "/api/workspace/screenshots",
+]);
+const PINNED_PATHS = Object.freeze(["/readyz", "/api/documents/file"]);
+
+function pinnedProxyAPIAllowed(pathname) {
+  try { pathname = decodeURIComponent(pathname); } catch { return false; }
+  if (/^\/api\/email\/providers\/[^/]+\/login-browser\/?$/u.test(pathname) ||
+      /^\/api\/browser\/extension\/ai-platforms\/[^/]+\/login\/?$/u.test(pathname)) return false;
+  if (PINNED_PATHS.includes(pathname)) return true;
+  return PINNED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+// Every route the link knows, every pinned entry, and the edges of each:
+// exact, below, beside, trailing slash and parent.
+function proxyCorpus() {
+  const paths = new Set(["/", "/api", "/api/", "/api/unknown", "/healthz", "/api/v1", "/api/v1/mail", "/api/v1/mail/attachments",
+    "/api/v1/executions/run/progress", "/api/documents", "/api/documents/upload", "/api/documents/available", "/api/sessions", "/api/schedules",
+    "/api/email/providers/qq/login-browser", "/api/email/providers/qq/login-browser/", "/api/email/providers/%71q/%6cogin-browser",
+    "/api/browser/extension/ai-platforms/chatgpt/login", "/api/browser/extension/ai-platforms/chatgpt/check", "/api/%ZZ", "/api/email%2Fpending"]);
+  const routePaths = [...TYPED_ROUTES.map((route) => route.path), ...Object.keys(PRESENTATION_ROUTES).map((key) => key.split(" ")[1])];
+  for (const base of [...PINNED_PREFIXES, ...PINNED_PATHS, ...routePaths.map((path) => path.replaceAll(/\{[^}]+\}/gu, "record-1"))]) {
+    for (const path of [base, `${base}/`, `${base}/x`, `${base}x`, `${base}-x`, base.slice(0, base.lastIndexOf("/")) || "/"]) paths.add(path);
+  }
+  return [...paths];
+}
+
+test("the proxy allow-list derived from the link's routes equals the pinned list", () => {
+  assert.deepEqual(PROXY_API_PREFIXES, [...PINNED_PREFIXES].sort());
+  assert.deepEqual(PROXY_API_PATHS, [...PINNED_PATHS].sort());
+});
+
+test("the proxy allow-list answers every path as the pinned list did", () => {
+  const corpus = proxyCorpus();
+  assert.ok(corpus.length > 300, String(corpus.length));
+  for (const pathname of corpus) assert.equal(proxyAPIAllowed(pathname), pinnedProxyAPIAllowed(pathname), pathname);
 });
 
 function backendStates(initial) {

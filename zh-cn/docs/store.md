@@ -2,25 +2,28 @@
 
 > 语言：[English](../../docs/store.md) | 简体中文
 
-当前源码发布：全新存储、登记、API 路径与重启行为见[配套工作台发布指南](archive/workbench-release.md)；具体验证边界见[实施记录](archive/workbench-convergence-implementation.md)。
+Store 只有两个 backend：memory 用于测试，PostgreSQL 用于生产且是默认值。file backend
+已经移除（owner 决定 D3）。
 
-WebChat 将工作台历史和文件保存在部署主机的 Store 和文件系统；桌面端使用自己的
-SQLite 和本机文件。共用执行服务不会自动同步工作台历史。邮件仍以后端为权威。
-下文仓储服务于主机工作台和权威服务；临时执行内容及交付回执有独立生命周期。
-分阶段实施和全新存储切换见[统一重构方案](archive/workbench-runtime-convergence-design.md)。
-新版本的正常重启必须保留其新建数据。
+客户端通过[客户端链路层](client-link-layer-design.md)接入 Gateway：手机、手表和 Mac 应用
+（SparkX）经[控制台](self-hosted-console-design.md)加入，之后只通过链路层与 Gateway 通信。
+后端 Store 保存会话、消息和附件；每台设备只看到自己创建的会话。主机 WebChat 是 Gateway
+主机上的本地管理界面。邮件仍以后端为权威。临时执行内容及交付回执有独立生命周期。
+正常重启会保留已存储的数据。
 
 Store package 是 SparkClaw 的 durable state 边界。它向业务 owner 暴露小型、类型化
-repository，在 memory、file 与 PostgreSQL backend 上实现同一契约，并向 Gateway 组装层
+repository，在 memory 与 PostgreSQL backend 上实现同一契约，并向 Gateway 组装层
 提供单一 Runtime，统一负责 backend 构造、监管、readiness、指标、恢复探针与 shutdown。
 
-本文描述当前实现，并取代已经完成的 Store 迁移方案与验收记录。
+本文描述当前实现，并取代已经完成的 Store 迁移方案与验收记录。早期工作台记录描述的是
+以前的存储布局，已不再适用，仅作为历史保留在归档中：[工作台发布指南](archive/workbench-release.md)、
+[实施记录](archive/workbench-convergence-implementation.md)和[统一重构方案](archive/workbench-runtime-convergence-design.md)。
 
 ## 会话上下文元数据
 
 2026-10-30 的[会话文件与澄清扩展](designs/conversation-file-context-and-clarification-design.md)将
-`Message.FilesUnavailable` 和可选 `Message.Clarification` 与主机会话一起持久化。Memory、File
-snapshot 与 PostgreSQL 保留相同字段；PostgreSQL migration `0020_conversation_context.sql`
+`Message.FilesUnavailable` 和可选 `Message.Clarification` 与主机会话一起持久化。Memory
+与 PostgreSQL 保留相同字段；PostgreSQL migration `0020_conversation_context.sql`
 新增 `files_unavailable`（默认 false）和 `clarification`（默认 JSON null），不替换既有消息。
 旧记录仍是普通消息，不携带可执行选择。
 
@@ -62,7 +65,7 @@ schedule 等 owner。Runtime 不转发 repository method，也不得离开 assem
 | 级别 | Operation | 必需证据 |
 |---|---|---|
 | P0 | Run/ToolCall、delivery、MCP、credential、connector、approval 与 session 删除 | 当一个本地 invariant 跨记录时使用 transaction，稳定 idempotency 或 condition identity，显式 unknown-outcome recovery，确定性 failure injection，真实 PostgreSQL 与 race 覆盖 |
-| P1 | Document、schedule、external chat 与 passive notification | 显式 error、caller context 传播、三 backend 一致性；只在跨记录 invariant 上使用 transaction |
+| P1 | Document、schedule、external chat 与 passive notification | 显式 error、caller context 传播、memory／PostgreSQL 一致性；只在跨记录 invariant 上使用 transaction |
 | P2 | 普通配置、展示 metadata 与低风险 query | 小型 typed repository、backend contract coverage；没有已证明 invariant 时不设计 recovery protocol |
 
 一个 repository 可以同时包含不同级别的方法。例如 session 删除会闭合依赖 lifecycle state，
@@ -72,8 +75,8 @@ identity。
 
 邮件管理按 owner 保存有索引的邮箱、来源版本、线程、对话、查看回执、持久任务、依赖／刷新意图
 及命令回执。模型决策仅通过 typed 条件命令发布，浏览器、来源文件和模型执行均在事务外。
-File 在持久替换中使用同一命令引擎；PostgreSQL 只读取命令所需的有界记录。
-恢复与三后端验证见[邮件实施报告](designs/email-management-implementation.md)。
+PostgreSQL 只读取命令所需的有界记录。
+恢复与后端验证见[邮件实施报告](designs/email-management-implementation.md)。
 
 ## Repository 契约
 
@@ -118,31 +121,6 @@ validation、normalization、clone、conditional command、replay comparison 与
 对包含可变数据的 record 返回 defensive copy。它有意不提供 durability，因此 durability outcome
 不会让 memory Runtime 进入 unready。
 
-### File
-
-`FileStore` 是 `MemoryStore` 的 write-through decorator。所有 operation 进入同一个
-context-aware admission gate：read 获取共享容量，command 获取全部容量。因此 read 只会观察到
-command 之前的完整状态，或 durable commit 之后的完整状态，绝不会观察到暂态 in-memory
-mutation。Command 捕获完整 rollback state，执行 memory mutation，编码一份 snapshot，再通过
-以 `0600` 权限创建的同目录唯一 temporary file 提交：
-
-```text
-encode -> create temp -> write all -> fsync temp -> close
-       -> rename over destination -> fsync parent directory
-```
-
-replacement 前失败属于 definite failure，会恢复捕获的状态。replacement 时或之后失败属于
-`unknown_outcome`，并安装 in-process fence。下一个获准 operation 会读取 destination，将 digest
-与 candidate/previous snapshot 比较，随后接受 candidate、恢复 previous state，或把意外第三种
-状态标为 `corrupt`。Reconciliation 完成前，任何 operation 都不能越过 fence。
-
-可选 AES-256-GCM snapshot encryption 在 startup 配置。启用 encryption 时仍可读取已有 plaintext
-snapshot，并在下一次 mutation 写成 encrypted envelope；没有 encryption 配置时会拒绝 encrypted
-snapshot。
-
-File admission 只协调一个 Gateway process。两个 process 不得并发写同一 state path；需要多个
-writer 时使用 PostgreSQL。
-
 ### PostgreSQL
 
 `PostgresStore` 使用共享 `pgxpool`。当本地 invariant 需要时，跨记录 P0 command 在同一个
@@ -165,10 +143,14 @@ PostgreSQL integration test 保留原有 `SPARKCLAW_TEST_POSTGRES_DSN` gate；�
 
 ## 配置
 
-Store 设置在 `config.Load` 阶段失败，而不是等到第一次持久化操作：state backend 必须恰为
-`memory`、`file` 或 `postgres`；File backend 要求非空 state path；PostgreSQL 要求非空 DSN；
-File encryption 要求恰好一个可用 key 来源。需要 non-durable state 的测试使用 `MemoryStore`，
-而不是无 path 的 File Store。DSN 与 encryption key 绝不出现在 public projection 或日志中。
+Store 设置在 `config.Load` 阶段失败，而不是等到第一次持久化操作。`state.backend` 必须恰为
+`memory` 或 `postgres`；默认值为 `postgres`，默认 DSN 为
+`postgres://sparkclaw:sparkclaw@localhost:5432/sparkclaw?sslmode=disable`。PostgreSQL 要求
+非空 DSN。已移除的取值 `file` 会令 startup 失败，并提示改用 `postgres`；`encrypt_at_rest`、
+`encryption_key` 与 `encryption_key_file` 对所有 backend 都会被拒绝。`state.path` 不再选择
+Store 存储，只作为 Gateway 在其旁边创建的磁盘工作目录（如 `<path>.execution` 与邮件同步）的
+定位基准。需要 non-durable state 的测试使用 `MemoryStore`。DSN 绝不出现在 public projection
+或日志中。
 
 ## Runtime 与监管
 
@@ -187,8 +169,7 @@ unready。对 durable backend，`durability_failed` 或 `unknown_outcome` 也会
 operation 连续三次 `timeout` 或 `unavailable` 后进入 unready。只有 recovery probe 成功才会
 恢复 readiness 并清除 failure streak；无关 operation 的成功不会清除降级状态。
 
-Memory probe 检查 map 已初始化。File probe 会在 snapshot 同目录执行并清理一次
-write/fsync/rename/directory-fsync/read cycle。PostgreSQL probe 会 ping pool 并验证完整 migration
+Probe 只存在于这两个 backend。Memory probe 检查 map 已初始化。PostgreSQL probe 会 ping pool 并验证完整 migration
 ledger。Probe diagnostic 留在内部；public readiness 只暴露有限 runtime state 与 reason code。
 
 Store unready 时 `/readyz` fail closed。`/metrics` 通过 `sparkclaw_store_*` metric 只导出有限的
@@ -205,15 +186,16 @@ Store code 按 repository 与 backend 组织：
 ```text
 store.go                         repository interface 与 compile-time parity
 operation.go                     finite operation/error registry
-runtime.go / supervisor.go       assembly 与 lifecycle supervision
-probe.go                         backend probe
+runtime.go / supervisor.go       assembly 与 lifecycle supervision；
+                                 store.Repositories 是由 MemoryStore 与
+                                 PostgresStore 实现的单一静态 interface
+probe.go                         memory 与 PostgreSQL probe
 <repository>_contract.go         shared semantics 与 command type
 <repository>_memory.go           Memory implementation
-<repository>_file.go             File admission 与 durable command wrapper
 <repository>_postgres.go         PostgreSQL implementation
 <repository>_*_test.go           contract、durability、failure 与 guard test
-file.go / postgres.go            backend construction 与 shared primitive
-file_durability.go               replacement、rollback、fence、reconciliation
+memory_clone.go                  Memory clone helper
+postgres.go                      PostgreSQL construction 与 shared primitive
 postgres_migrations.go           embedded schema ledger 与 catalog validation
 ```
 
@@ -228,12 +210,11 @@ behavior。
 1. 分配 operation 风险级别并说明 aggregate invariant；
 2. 新增或扩展最小 repository interface 与 shared contract；
 3. 注册唯一 operation ID、mode、timeout class 与 repository owner；
-4. 在同一次 change 中实现 Memory、File、PostgreSQL；
-5. snapshot-backed record 同步更新 File `Snapshot`；
-6. caller 迁移到 narrow interface 与 propagated context；
-7. 先补 parity test，再只补该风险级别要求的 failure injection、reconciliation、PostgreSQL 与
+4. 在同一次 change 中实现 Memory 与 PostgreSQL；
+5. caller 迁移到 narrow interface 与 propagated context；
+6. 先补 parity test，再只补该风险级别要求的 failure injection、reconciliation、PostgreSQL 与
    race evidence；
-8. 保留 source guard，拒绝 broad Store dependency、backend method 缺失、ignored error 与
+7. 保留 source guard，拒绝 broad Store dependency、backend method 缺失、ignored error 与
    unbounded context。
 
 不得通过 optional type assertion 静默移除 capability，不得恢复第二个 broad Store facade，

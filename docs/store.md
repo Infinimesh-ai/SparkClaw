@@ -2,30 +2,36 @@
 
 > Language: English | [简体中文](../zh-cn/docs/store.md)
 
-Current source release: follow the [matched workbench release guide](archive/workbench-release.md) for fresh storage, enrollment, API paths and restart behavior; see the [implementation ledger](archive/workbench-convergence-implementation.md) for exact validation boundaries.
+The Store has two backends: memory for tests and PostgreSQL for production,
+which is also the default. The file backend has been removed (owner decision D3).
 
-WebChat persists its workbench history and files in the deployment host's Store and
-filesystem; desktop persists its own history in SQLite and local files. Sharing an
-execution service does not synchronize their histories. Mail remains authoritative
-in the backend. The repositories below cover the host workbench and authoritative
-services; transient execution content and delivery receipts have separate lifetimes.
-See the [convergence plan](archive/workbench-runtime-convergence-design.md) for the staged
-implementation and fresh-storage cutover. Normal restarts preserve new data.
+Clients reach the Gateway through the [client link layer](client-link-layer-design.md):
+the phone, the watch and the Mac app (SparkX) join through the
+[console](self-hosted-console-design.md) and talk to the Gateway only over the
+link layer. The backend Store holds conversations, messages and attachments;
+each device sees only the conversations it created. The host WebChat is the
+local management UI on the Gateway host. Mail remains authoritative in the
+backend. Transient execution content and delivery receipts have separate
+lifetimes. Normal restarts preserve stored data.
 
 The Store package is SparkClaw's durable-state boundary. It exposes small,
-typed repositories to business owners, implements those contracts on memory,
-file, and PostgreSQL backends, and gives the Gateway assembly layer one runtime
+typed repositories to business owners, implements those contracts on memory
+and PostgreSQL backends, and gives the Gateway assembly layer one runtime
 for backend construction, supervision, readiness, metrics, recovery probes,
 and shutdown.
 
 This document describes the current implementation. It replaces the completed
-Store migration plans and acceptance records.
+Store migration plans and acceptance records. Historical workbench records,
+which describe the earlier storage layout and no longer apply, are kept in the
+archive: [workbench release guide](archive/workbench-release.md),
+[implementation ledger](archive/workbench-convergence-implementation.md) and
+[convergence plan](archive/workbench-runtime-convergence-design.md).
 
 ## Conversation Context Metadata
 
 The 2026-10-30 [conversation-file and clarification extension](designs/conversation-file-context-and-clarification-design.md)
 persists `Message.FilesUnavailable` and optional `Message.Clarification` with the
-host conversation. Memory, File snapshots and PostgreSQL retain the same fields;
+host conversation. Memory and PostgreSQL retain the same fields;
 PostgreSQL migration `0020_conversation_context.sql` adds `files_unavailable`
 (default false) and `clarification` (default JSON null) without replacing existing
 messages. Older records remain ordinary messages with no executable selection.
@@ -76,7 +82,7 @@ Do not apply the most expensive protocol to every record.
 | Tier | Operations | Required evidence |
 |---|---|---|
 | P0 | Run/ToolCall, delivery, MCP, credential, connector, approval, and session deletion | Transactional aggregate where one local invariant spans records, stable idempotency or conditional identity, explicit unknown-outcome recovery, deterministic failure injection, real PostgreSQL coverage, and race coverage |
-| P1 | Document, schedule, external chat, and passive notification | Explicit errors, caller context propagation, three-backend parity, and a transaction only for a cross-record invariant |
+| P1 | Document, schedule, external chat, and passive notification | Explicit errors, caller context propagation, memory/PostgreSQL parity, and a transaction only for a cross-record invariant |
 | P2 | Ordinary configuration, display metadata, and low-risk queries | Small typed repository, backend contract coverage, and no recovery protocol without a demonstrated invariant |
 
 A repository may contain methods from more than one tier. For example, session
@@ -88,10 +94,9 @@ identify the stable operation or candidate identity that proves the outcome.
 Email management uses owner-scoped indexed records for mailboxes, source versions,
 threads, conversations, viewing receipts, durable jobs, dependency/refresh intents
 and command receipts. Only typed conditional commands publish model decisions;
-source/browser/model execution happens outside transactions. File uses the same
-engine under durable replacement; PostgreSQL selects the bounded required rows.
-See [email implementation](designs/email-management-implementation.md) for recovery and
-three-backend qualification.
+source/browser/model execution happens outside transactions. PostgreSQL selects
+the bounded required rows. See [email implementation](designs/email-management-implementation.md)
+for recovery and backend qualification.
 
 ## Repository Contract
 
@@ -145,37 +150,6 @@ backend. It owns normalized in-memory maps behind locks and returns defensive
 copies where records contain mutable data. It is intentionally non-durable, so
 a durability outcome does not make its Runtime unready.
 
-### File
-
-`FileStore` is a write-through decorator around `MemoryStore`. All operations
-enter one context-aware admission gate: reads take shared capacity and commands
-take the full capacity. A read therefore observes either the complete state
-before a command or the complete state after it committed durably, never a
-tentative in-memory mutation. A command captures the complete rollback state,
-applies the memory mutation, encodes one snapshot, and commits it through a
-unique same-directory temporary file created with mode `0600`:
-
-```text
-encode -> create temp -> write all -> fsync temp -> close
-       -> rename over destination -> fsync parent directory
-```
-
-A failure before replacement is definite and restores the captured state. A
-failure at or after replacement is `unknown_outcome`; it installs an in-process
-fence. The next admitted operation reads the destination and compares its digest
-with the candidate and previous snapshots. It then accepts the candidate,
-restores the previous state, or marks an unexpected third state as `corrupt`.
-No operation passes the fence before reconciliation completes.
-
-Optional AES-256-GCM snapshot encryption is configured at startup. Existing
-plaintext snapshots remain readable when encryption is enabled and are written
-as encrypted envelopes on the next mutation. An encrypted snapshot is rejected
-when no encryption configuration is present.
-
-File admission coordinates one Gateway process. Two processes must not write
-the same state path concurrently; use PostgreSQL when multiple writers are
-required.
-
 ### PostgreSQL
 
 `PostgresStore` uses a shared `pgxpool`. Cross-record P0 commands execute on one
@@ -206,11 +180,16 @@ catalog drift fail startup. PostgreSQL integration tests retain the existing
 ## Configuration
 
 Store settings fail during `config.Load`, not at the first persistence
-operation: the state backend must be exactly `memory`, `file`, or `postgres`;
-the File backend requires a non-empty state path; PostgreSQL requires a
-non-empty DSN; File encryption requires exactly one usable key source. Tests
-that need non-durable state use `MemoryStore`, not a pathless File Store. DSNs
-and encryption keys never appear in public projections or logs.
+operation. `state.backend` must be exactly `memory` or `postgres`; the default
+is `postgres` with the DSN
+`postgres://sparkclaw:sparkclaw@localhost:5432/sparkclaw?sslmode=disable`.
+PostgreSQL requires a non-empty DSN. The removed value `file` fails startup with
+a hint to use `postgres`, and `encrypt_at_rest`, `encryption_key` and
+`encryption_key_file` are rejected for every backend. `state.path` no longer
+selects Store storage; it only anchors the Gateway's on-disk working
+directories next to it, such as `<path>.execution` and mail sync. Tests that
+need non-durable state use `MemoryStore`. DSNs never appear in public
+projections or logs.
 
 ## Runtime And Supervision
 
@@ -232,9 +211,8 @@ outcome immediately makes Runtime unready. On a durable backend,
 Only a successful recovery probe restores readiness and clears failure
 streaks; unrelated successful operations do not clear degradation.
 
-Memory probes verify initialized maps. File probes perform and clean up a
-write/fsync/rename/directory-fsync/read cycle beside the snapshot. PostgreSQL
-probes ping the pool and verify the complete migration ledger. Probe diagnostics
+Probes exist only for the two backends. Memory probes verify initialized maps.
+PostgreSQL probes ping the pool and verify the complete migration ledger. Probe diagnostics
 remain internal; public readiness exposes only the bounded runtime state and
 reason code.
 
@@ -256,15 +234,16 @@ Store code is organized by repository and backend:
 ```text
 store.go                         repository interfaces and compile-time parity
 operation.go                     finite operation/error registry
-runtime.go / supervisor.go       assembly and lifecycle supervision
-probe.go                         backend probes
+runtime.go / supervisor.go       assembly and lifecycle supervision;
+                                 store.Repositories is one static interface
+                                 implemented by MemoryStore and PostgresStore
+probe.go                         memory and PostgreSQL probes
 <repository>_contract.go         shared semantics and command types
 <repository>_memory.go           Memory implementation
-<repository>_file.go             File admission and durable command wrapper
 <repository>_postgres.go         PostgreSQL implementation
 <repository>_*_test.go           contract, durability, failure, and guard tests
-file.go / postgres.go            backend construction and shared primitives
-file_durability.go               replacement, rollback, fence, reconciliation
+memory_clone.go                  Memory clone helpers
+postgres.go                      PostgreSQL construction and shared primitives
 postgres_migrations.go           embedded schema ledger and catalog validation
 ```
 
@@ -280,12 +259,11 @@ For a new method or record:
 1. assign the operation a risk tier and state the aggregate invariant;
 2. add or extend the smallest repository interface and shared contract;
 3. register one operation ID, mode, timeout class, and repository owner;
-4. implement Memory, File, and PostgreSQL in the same change;
-5. update File `Snapshot` when the record is snapshot-backed;
-6. migrate callers to the narrow interface and propagated context;
-7. add parity tests, then add only the failure injection, reconciliation,
+4. implement Memory and PostgreSQL in the same change;
+5. migrate callers to the narrow interface and propagated context;
+6. add parity tests, then add only the failure injection, reconciliation,
    PostgreSQL, and race evidence required by the tier;
-8. retain source guards that reject broad Store dependencies, missing backend
+7. retain source guards that reject broad Store dependencies, missing backend
    methods, ignored errors, and unbounded contexts.
 
 Do not introduce an optional type assertion that silently removes a capability,

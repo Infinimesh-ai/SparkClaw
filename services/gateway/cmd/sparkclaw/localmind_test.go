@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
@@ -12,7 +13,7 @@ func TestNewLocalMindManagerRequiresExplicitConfig(t *testing.T) {
 	cfg := config.Default()
 	hub := toolhub.New(cfg, store.NewMemoryStore())
 	defer hub.Close()
-	manager, err := newLocalMindManager(cfg, hub, nil)
+	manager, err := newLocalMindManager(cfg, mcpintegration.New(nil, hub, nil), nil)
 	if err != nil || manager != nil {
 		t.Fatalf("default config unexpectedly enabled LocalMind: %#v %v", manager, err)
 	}
@@ -27,14 +28,14 @@ func TestNewLocalMindManagerRequiresExplicitConfig(t *testing.T) {
 	}
 	// The manager must exist without operator environment variables so a
 	// household credential can be activated later through settings.
-	manager, err = newLocalMindManager(cfg, hub, nil)
+	manager, err = newLocalMindManager(cfg, mcpintegration.New(nil, hub, nil), nil)
 	if err != nil || manager == nil {
 		t.Fatalf("LocalMind manager was not created for household configuration: %#v %v", manager, err)
 	}
 
 	t.Setenv("LOCALMIND_MCP_URL", "https://localmind.example.test/mcp")
 	t.Setenv("LOCALMIND_MCP_TOKEN", "token-a")
-	manager, err = newLocalMindManager(cfg, hub, nil)
+	manager, err = newLocalMindManager(cfg, mcpintegration.New(nil, hub, nil), nil)
 	if err != nil || manager == nil {
 		t.Fatalf("configured LocalMind manager was not created: %#v %v", manager, err)
 	}

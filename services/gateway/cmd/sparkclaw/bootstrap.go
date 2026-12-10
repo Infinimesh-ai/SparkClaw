@@ -137,7 +137,7 @@ func newGatewayServices(
 		reminderScheduler = reminder.NewMessageScheduler(st, schedules, scheduledPublisher, cfg.Tools.Reminders.MaxDeliveryAttempts)
 	}
 	mcpManager := mcpintegration.New(withoutLocalMindMCPServer(cfg.MCPServers), tools, nil)
-	localMindManager, err := newLocalMindManager(cfg, tools, nil)
+	localMindManager, err := newLocalMindManager(cfg, mcpManager, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +260,6 @@ func (s *gatewayServices) Start(ctx context.Context) error {
 	if s.happyApprovals != nil {
 		s.happyApprovals.Run(ctx)
 	}
-	go s.integrations.Run(ctx)
 	return nil
 }
 

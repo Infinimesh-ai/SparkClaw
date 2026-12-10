@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,7 +18,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpclient"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpintegration"
 )
 
 const (
@@ -55,9 +54,13 @@ type Credentials struct {
 	BearerToken string
 }
 
+// Manager is the LocalMind integration: the LocalMind profile of the shared
+// MCP manager plus the credential switching that integration settings drive.
+// The discovery loop and ToolHub publication belong to the MCP manager.
 type Manager struct {
 	cfg  config.MCPServerConfig
-	hub  *toolhub.ToolHub
+	mcp  *mcpintegration.Manager
+	name string
 	http *http.Client
 	env  func(string) string
 
@@ -75,9 +78,11 @@ type Manager struct {
 	hasState   bool
 }
 
-func New(cfg config.MCPServerConfig, hub *toolhub.ToolHub, httpClient *http.Client) (*Manager, error) {
-	if hub == nil {
-		return nil, errors.New("LocalMind requires a ToolHub")
+// New adds the LocalMind profile for mcp_servers.localmind to the shared MCP
+// manager.
+func New(cfg config.MCPServerConfig, mcp *mcpintegration.Manager, httpClient *http.Client) (*Manager, error) {
+	if mcp == nil {
+		return nil, errors.New("LocalMind requires the MCP manager")
 	}
 	if strings.TrimSpace(cfg.URLEnv) == "" || strings.TrimSpace(cfg.BearerTokenEnv) == "" {
 		return nil, errors.New("LocalMind url_env and bearer_token_env are required")
@@ -92,8 +97,11 @@ func New(cfg config.MCPServerConfig, hub *toolhub.ToolHub, httpClient *http.Clie
 	clientCopy.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	manager := &Manager{cfg: cfg, hub: hub, http: &clientCopy, env: os.Getenv, generation: 1, calls: map[uint64]context.CancelCauseFunc{}}
-	if err := hub.ReplaceDynamicTools(DynamicSource, nil); err != nil {
+	manager := &Manager{
+		cfg: cfg, mcp: mcp, name: config.LocalMindMCPServerKey, http: &clientCopy, env: os.Getenv,
+		generation: 1, calls: map[uint64]context.CancelCauseFunc{},
+	}
+	if err := mcp.AddProfile(manager.name, taskProfile{manager}); err != nil {
 		return nil, err
 	}
 	return manager, nil
@@ -115,32 +123,14 @@ func (m *Manager) Refresh(ctx context.Context) (snapshot Snapshot, err error) {
 	return m.refreshLocked(ctx)
 }
 
-func (m *Manager) refreshLocked(ctx context.Context) (snapshot Snapshot, err error) {
-	defer func() {
-		if err == nil {
-			return
-		}
-		if clearErr := m.clearState(); clearErr != nil {
-			err = errors.Join(err, clearErr)
-		}
-	}()
-
-	runtime, err := m.runtimeConfig()
+// refreshLocked runs the shared MCP manager's refresh for LocalMind. A failure
+// removes every LocalMind tool because the profile clears on failure.
+func (m *Manager) refreshLocked(ctx context.Context) (Snapshot, error) {
+	discovery, registrations, err := m.mcp.Sync(ctx, m.name)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	snapshot, registrations, err := m.prepare(ctx, runtime)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if err := m.hub.ReplaceDynamicTools(DynamicSource, registrations); err != nil {
-		return Snapshot{}, err
-	}
-	m.mu.Lock()
-	m.snapshot = cloneSnapshot(snapshot)
-	m.hasState = true
-	m.mu.Unlock()
-	return cloneSnapshot(snapshot), nil
+	return publishedSnapshot(discovery, registrations), nil
 }
 
 // CheckCredentials validates the fixed LocalMind MCP identity and task
@@ -152,8 +142,15 @@ func (m *Manager) CheckCredentials(ctx context.Context, credentials Credentials)
 	}
 	m.refreshMu.Lock()
 	defer m.refreshMu.Unlock()
-	snapshot, _, err := m.prepare(ctx, runtime)
-	return snapshot, err
+	discovery, err := m.discover(ctx, runtime)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	registrations, err := m.mcp.Accept(m.name, discovery)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return publishedSnapshot(discovery, registrations), nil
 }
 
 // ActivateCredentials commits a managed credential as the selected source
@@ -214,14 +211,17 @@ func (m *Manager) finishCredentialSwitch() {
 func (m *Manager) ClearRuntime() error {
 	m.refreshMu.Lock()
 	defer m.refreshMu.Unlock()
-	return m.clearState()
+	return m.mcp.Clear(m.name)
 }
 
 func (m *Manager) OperatorConfigured() bool {
 	return strings.TrimSpace(m.env(m.cfg.URLEnv)) != "" && strings.TrimSpace(m.env(m.cfg.BearerTokenEnv)) != ""
 }
 
-func (m *Manager) prepare(ctx context.Context, runtime resolvedRuntime) (Snapshot, []toolhub.DynamicToolRegistration, error) {
+// discover connects with the resolved credentials, checks the LocalMind
+// identity and lists the task tools. The snapshot, without registered tool
+// names, travels in Discovery.State.
+func (m *Manager) discover(ctx context.Context, runtime resolvedRuntime) (mcpintegration.Discovery, error) {
 	client, err := mcpclient.New(mcpclient.Config{
 		Endpoint:           runtime.endpoint,
 		BearerToken:        runtime.token,
@@ -233,34 +233,34 @@ func (m *Manager) prepare(ctx context.Context, runtime resolvedRuntime) (Snapsho
 		ClientInfo:         mcpclient.ClientInfo{Name: "sparkclaw-localmind", Version: "0.1.0"},
 	}, m.http)
 	if err != nil {
-		return Snapshot{}, nil, safeError(err, runtime)
+		return mcpintegration.Discovery{}, safeError(err, runtime)
 	}
 	initialized, err := client.Initialize(ctx)
 	if err != nil {
 		var unexpectedServer *mcpclient.UnexpectedServerError
 		if errors.As(err, &unexpectedServer) {
-			return Snapshot{}, nil, contractError(err)
+			return mcpintegration.Discovery{}, contractError(err)
 		}
-		return Snapshot{}, nil, safeError(err, runtime)
+		return mcpintegration.Discovery{}, safeError(err, runtime)
 	}
 	if initialized.ProtocolVersion != m.cfg.ProtocolVersion {
-		return Snapshot{}, nil, contractError(fmt.Errorf("LocalMind negotiated unsupported MCP protocol version %q", initialized.ProtocolVersion))
+		return mcpintegration.Discovery{}, contractError(fmt.Errorf("LocalMind negotiated unsupported MCP protocol version %q", initialized.ProtocolVersion))
 	}
 	if _, advertised := initialized.Capabilities["resources"]; advertised {
-		return Snapshot{}, nil, contractError(errors.New("LocalMind task MCP must not advertise Resources"))
+		return mcpintegration.Discovery{}, contractError(errors.New("LocalMind task MCP must not advertise Resources"))
 	}
 	if _, advertised := initialized.Capabilities["tools"]; !advertised {
-		return Snapshot{}, nil, contractError(errors.New("LocalMind task MCP did not advertise tools"))
+		return mcpintegration.Discovery{}, contractError(errors.New("LocalMind task MCP did not advertise tools"))
 	}
 	listed, err := client.ListTools(ctx, "")
 	if err != nil {
-		return Snapshot{}, nil, safeError(err, runtime)
+		return mcpintegration.Discovery{}, safeError(err, runtime)
 	}
 	if strings.TrimSpace(listed.NextCursor) != "" {
-		return Snapshot{}, nil, contractError(errors.New("LocalMind task MCP returned a paginated tool contract"))
+		return mcpintegration.Discovery{}, contractError(errors.New("LocalMind task MCP returned a paginated tool contract"))
 	}
 	if err := validateTaskToolContract(listed.Tools); err != nil {
-		return Snapshot{}, nil, contractError(err)
+		return mcpintegration.Discovery{}, contractError(err)
 	}
 
 	snapshot := Snapshot{
@@ -269,33 +269,11 @@ func (m *Manager) prepare(ctx context.Context, runtime resolvedRuntime) (Snapsho
 		RemoteToolNames: []string{delegateRemoteName, getTaskRemoteName, controlRemoteName},
 		RefreshedAt:     time.Now().UTC(),
 	}
-	registrations := m.taskRegistrations(client, snapshot)
-	for _, registration := range registrations {
-		snapshot.RegisteredToolNames = append(snapshot.RegisteredToolNames, registration.Definition.Name)
+	discovered := make([]mcpclient.DiscoveredTool, 0, len(listed.Tools))
+	for _, tool := range listed.Tools {
+		discovered = append(discovered, mcpclient.DiscoveredTool{RemoteName: tool.Name, Tool: tool})
 	}
-	return snapshot, registrations, nil
-}
-
-func (m *Manager) Run(ctx context.Context) {
-	interval := time.Duration(m.cfg.RefreshIntervalSeconds) * time.Second
-	if interval <= 0 {
-		interval = 5 * time.Minute
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if !m.Configured() {
-				continue
-			}
-			if _, err := m.Refresh(ctx); err != nil && ctx.Err() == nil {
-				slog.Warn("LocalMind MCP refresh failed", "error", err)
-			}
-		}
-	}
+	return mcpintegration.Discovery{Client: client, Initialize: initialized, Tools: discovered, State: snapshot}, nil
 }
 
 func (m *Manager) Configured() bool {
@@ -383,13 +361,18 @@ func privateHTTPHost(host string) bool {
 	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
-func (m *Manager) clearState() error {
-	clearErr := m.hub.ReplaceDynamicTools(DynamicSource, nil)
+func (m *Manager) publish(snapshot Snapshot) {
+	m.mu.Lock()
+	m.snapshot = cloneSnapshot(snapshot)
+	m.hasState = true
+	m.mu.Unlock()
+}
+
+func (m *Manager) clearSnapshot() {
 	m.mu.Lock()
 	m.snapshot = Snapshot{}
 	m.hasState = false
 	m.mu.Unlock()
-	return clearErr
 }
 
 func invalidCredentialsError(message string) error {

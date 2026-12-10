@@ -15,7 +15,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpclient"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpsafety"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcptools"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
@@ -227,9 +226,7 @@ func TestCallToolWaitsForConcurrentInitialDiscovery(t *testing.T) {
 		}, server.Client())
 		manager.mu.Lock()
 		manager.server["happy-tasks"].client = client
-		manager.server["happy-tasks"].allowed = map[string]mcptools.Classification{
-			"list_tasks": mcptools.Classify(mcpclient.Tool{Name: "list_tasks", Annotations: map[string]any{"readOnlyHint": true}}),
-		}
+		manager.server["happy-tasks"].allowed = map[string]bool{"list_tasks": true}
 		manager.server["happy-tasks"].busy = false
 		manager.mu.Unlock()
 	}()

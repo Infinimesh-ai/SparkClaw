@@ -54,7 +54,6 @@ type localMindRuntime interface {
 	ActivateOperator(context.Context) (localmind.Snapshot, error)
 	ClearRuntime() error
 	OperatorConfigured() bool
-	Run(context.Context)
 }
 
 type CredentialSummary struct {
@@ -231,12 +230,6 @@ func (c *Controller) clearRuntime(id string) {
 		if err := c.localMind.ClearRuntime(); err != nil {
 			slog.Warn("LocalMind runtime could not be cleared", "error", err)
 		}
-	}
-}
-
-func (c *Controller) Run(ctx context.Context) {
-	if c != nil && c.localMind != nil {
-		c.localMind.Run(ctx)
 	}
 }
 

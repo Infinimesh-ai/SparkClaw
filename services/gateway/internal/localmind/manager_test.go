@@ -16,6 +16,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpclient"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpsafety"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -342,7 +343,7 @@ func TestLocalMindRejectsRedirectsAndUnsafeHTTP(t *testing.T) {
 	cfg := testServerConfig(false)
 	hub := toolhub.New(config.Default(), store.NewMemoryStore())
 	t.Cleanup(func() { _ = hub.Close() })
-	unsafe, err := New(cfg, hub, nil)
+	unsafe, err := New(cfg, mcpintegration.New(nil, hub, nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,7 +581,7 @@ func newTestManager(t *testing.T, serverURL string) (*Manager, *toolhub.ToolHub)
 	cfg := testServerConfig(true)
 	hub := toolhub.New(config.Default(), store.NewMemoryStore())
 	t.Cleanup(func() { _ = hub.Close() })
-	manager, err := New(cfg, hub, nil)
+	manager, err := New(cfg, mcpintegration.New(nil, hub, nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

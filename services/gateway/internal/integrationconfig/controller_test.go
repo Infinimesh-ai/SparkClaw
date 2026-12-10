@@ -55,7 +55,6 @@ func (s *localMindRuntimeStub) ClearRuntime() error {
 	return nil
 }
 func (s *localMindRuntimeStub) OperatorConfigured() bool { return s.operatorConfigured }
-func (*localMindRuntimeStub) Run(context.Context)        {}
 
 func TestInitializeFailsClosedWhenCredentialVaultIsUnavailable(t *testing.T) {
 	cfg := config.Default()

@@ -17,8 +17,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
-const webChatProxyTokenHeader = "X-SparkClaw-WebChat-Proxy"
-
 func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -51,10 +49,6 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			return
 		}
 		got := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		if s.isPairingBootstrapRequest(r) && got == "" {
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestPrincipalContextKey{}, defaultRequestPrincipal())))
-			return
-		}
 		if got == "" {
 			writeError(w, http.StatusUnauthorized, errors.New("valid bearer token required"))
 			return
@@ -123,26 +117,6 @@ func (s *Server) isPublicRoute(r *http.Request) bool {
 
 func (s *Server) authRequired() bool {
 	return s.cfg.Gateway.PairingRequired || strings.TrimSpace(s.cfg.Gateway.APIToken) != ""
-}
-
-func (s *Server) isPairingBootstrapRequest(r *http.Request) bool {
-	if !s.cfg.Gateway.PairingRequired {
-		return false
-	}
-	if r.Method == http.MethodPost && (r.URL.Path == "/api/pairing/start" || r.URL.Path == "/api/pairing/claim") {
-		return true
-	}
-	return false
-}
-
-func (s *Server) isTrustedPairingBootstrap(r *http.Request) bool {
-	if isLocalRequest(r) {
-		return true
-	}
-	expected := s.cfg.Gateway.WebChatProxyToken
-	presented := r.Header.Get(webChatProxyTokenHeader)
-	return expected != "" && presented != "" &&
-		subtle.ConstantTimeCompare([]byte(presented), []byte(expected)) == 1
 }
 
 func (s *Server) authenticateBearer(ctx context.Context, token string) (requestPrincipal, bool, error) {

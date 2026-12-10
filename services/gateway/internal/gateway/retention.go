@@ -80,7 +80,7 @@ func (s *Server) applyLedgerRetention(ctx context.Context, now time.Time) {
 	if result.Total() > 0 {
 		slog.Info("ledger retention sweep", "message_receives", result.MessageReceives, "message_deliveries", result.MessageDeliveries,
 			"channel_inbox_updates", result.ChannelInboxUpdates, "medicine_receipts", result.MedicineReceipts,
-			"pairing_codes", result.PairingCodes, "eval_runs", result.EvalRuns)
+			"eval_runs", result.EvalRuns)
 	}
 }
 

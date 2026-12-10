@@ -42,9 +42,6 @@ const (
 	// bound to one run. 90 days covers a desktop left off for a season, and
 	// pruning also returns capacity under medicine.MaxReceipts.
 	MedicineReceiptRetention = 90 * 24 * time.Hour
-	// PairingCodeRetention ages out pairing_codes by expires_at. A code lives
-	// five minutes and the pairing coordinator reconciles it only until then.
-	PairingCodeRetention = 7 * 24 * time.Hour
 	// EvalRunRetention ages out eval_runs by completed_at (started_at for a
 	// run that never completed). Evaluation runs are history only; nothing
 	// reconciles against them.
@@ -57,19 +54,18 @@ type LedgerPruneResult struct {
 	MessageDeliveries   int
 	ChannelInboxUpdates int
 	MedicineReceipts    int
-	PairingCodes        int
 	EvalRuns            int
 }
 
 // Total is the number of rows removed across all tables.
 func (r LedgerPruneResult) Total() int {
 	return r.MessageReceives + r.MessageDeliveries + r.ChannelInboxUpdates + r.MedicineReceipts +
-		r.PairingCodes + r.EvalRuns
+		r.EvalRuns
 }
 
 // ledgerPruneCutoffs turns the retention windows into cutoffs at now.
 type ledgerPruneCutoffs struct {
-	messageReceive, channelInbox, messageDelivery, medicineReceipt, pairingCode, evalRun time.Time
+	messageReceive, channelInbox, messageDelivery, medicineReceipt, evalRun time.Time
 }
 
 func newLedgerPruneCutoffs(now time.Time) ledgerPruneCutoffs {
@@ -79,7 +75,6 @@ func newLedgerPruneCutoffs(now time.Time) ledgerPruneCutoffs {
 		channelInbox:    now.Add(-ChannelInboxRetention),
 		messageDelivery: now.Add(-MessageDeliveryRetention),
 		medicineReceipt: now.Add(-MedicineReceiptRetention),
-		pairingCode:     now.Add(-PairingCodeRetention),
 		evalRun:         now.Add(-EvalRunRetention),
 	}
 }
@@ -166,13 +161,6 @@ func (s *MemoryStore) PruneLedgers(ctx context.Context, now time.Time, limit int
 		result.ChannelInboxUpdates++
 	}
 	result.MedicineReceipts = s.pruneMedicineReceiptsLocked(cutoffs.medicineReceipt, limit)
-	for _, key := range oldestKeys(s.pairingCodes, limit, func(code app.PairingCode) (time.Time, bool) {
-		return code.ExpiresAt, code.ExpiresAt.Before(cutoffs.pairingCode)
-	}) {
-		delete(s.pairingCodes, key)
-		delete(s.pairingWriteHighWater, key)
-		result.PairingCodes++
-	}
 	for _, key := range oldestKeys(s.evalRuns, limit, func(run app.EvalRun) (time.Time, bool) {
 		at := evalRunRetentionTime(run)
 		return at, at.Before(cutoffs.evalRun)

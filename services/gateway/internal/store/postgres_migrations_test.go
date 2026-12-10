@@ -22,7 +22,7 @@ func TestPostgresMigrationManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"0001_core.sql", "0002_reconcile_current.sql", "0003_validate_legacy_chat_keys.sql", "0004_connector_repository.sql", "0005_approval_repository.sql", "0006_browser_state_read_defaults.sql", "0007_bounded_agent_history.sql", "0008_email_provider_settings.sql", "0009_model_call_latest_by_lane.sql", "0010_approval_arguments_immutable.sql", "0011_drop_model_call_fallback.sql", "0012_email_management.sql", "0013_email_bytewise_sort.sql", "0014_email_classification.sql", "0015_email_timeline_failures.sql", "0016_email_render_preview.sql", "0017_email_sync_refresh_requests.sql", "0018_workbench_drafts.sql", "0019_client_deletion.sql", "0020_conversation_context.sql", "0021_medicine_box.sql", "0022_approval_inputs.sql", "0023_conversation_sync.sql", "0024_device_conversations.sql", "0025_email_send_operations.sql", "0026_goals.sql", "0027_goals_v4.sql", "0028_drop_weixin_chat_tables.sql", "0029_medicine_receipt_created_at.sql", "0030_drop_iscp_onboardings.sql"}
+	wantNames := []string{"0001_core.sql", "0002_reconcile_current.sql", "0003_validate_legacy_chat_keys.sql", "0004_connector_repository.sql", "0005_approval_repository.sql", "0006_browser_state_read_defaults.sql", "0007_bounded_agent_history.sql", "0008_email_provider_settings.sql", "0009_model_call_latest_by_lane.sql", "0010_approval_arguments_immutable.sql", "0011_drop_model_call_fallback.sql", "0012_email_management.sql", "0013_email_bytewise_sort.sql", "0014_email_classification.sql", "0015_email_timeline_failures.sql", "0016_email_render_preview.sql", "0017_email_sync_refresh_requests.sql", "0018_workbench_drafts.sql", "0019_client_deletion.sql", "0020_conversation_context.sql", "0021_medicine_box.sql", "0022_approval_inputs.sql", "0023_conversation_sync.sql", "0024_device_conversations.sql", "0025_email_send_operations.sql", "0026_goals.sql", "0027_goals_v4.sql", "0028_drop_weixin_chat_tables.sql", "0029_medicine_receipt_created_at.sql", "0030_drop_iscp_onboardings.sql", "0031_drop_pairing_codes.sql"}
 	if len(migrations) != len(wantNames) {
 		t.Fatalf("migration count = %d, want %d", len(migrations), len(wantNames))
 	}
@@ -666,14 +666,15 @@ WHERE relnamespace = current_schema()::regnamespace
 }
 
 // assertRetiredRelationsDropped checks the tables retired without data
-// migration: 0030 drops the ISCP onboarding receipts.
+// migration: 0030 drops the ISCP onboarding receipts and 0031 the local
+// pairing codes.
 func assertRetiredRelationsDropped(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	var left int
 	if err := pool.QueryRow(context.Background(), `
 SELECT count(*) FROM pg_class
 WHERE relnamespace = current_schema()::regnamespace
-  AND relname IN ('iscp_onboardings', 'iscp_onboardings_owner_created_idx')
+  AND relname IN ('iscp_onboardings', 'iscp_onboardings_owner_created_idx', 'pairing_codes', 'idx_pairing_codes_status_expires')
 `).Scan(&left); err != nil {
 		t.Fatal(err)
 	}

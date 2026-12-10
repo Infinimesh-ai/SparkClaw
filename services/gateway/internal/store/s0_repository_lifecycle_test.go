@@ -31,7 +31,7 @@ var s0RepositoryLifecycleCases = map[string]s0LifecycleCase{
 	},
 	"ClientRepository": {
 		mutate: func(t *testing.T, st testBackend) {
-			mustClaimTestClient(t, st, app.Client{ID: "client-lifecycle", Name: "Lifecycle", TokenHash: "client-lifecycle-hash"})
+			mustRegisterTestClient(t, st, app.Client{ID: "client-lifecycle", Name: "Lifecycle", TokenHash: "client-lifecycle-hash"})
 		},
 		auditType: "client.saved", eventType: "client.saved",
 	},

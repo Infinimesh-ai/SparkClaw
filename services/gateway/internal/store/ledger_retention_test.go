@@ -95,9 +95,6 @@ func TestLedgerRetentionPrunesOnlyRowsPastTheirWindow(t *testing.T) {
 			if _, err := repository.ApplyMedicineBatch(ctx, "medicine-owner", medicineTestBatch("medicine-op", 1)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := repository.SavePairingCode(ctx, app.PairingCode{ID: "pair-old", CodeHash: "pair-hash", ExpiresAt: now.Add(5 * time.Minute)}); err != nil {
-				t.Fatal(err)
-			}
 			completed := now
 			if _, err := repository.SaveEvalRun(ctx, app.EvalRun{ID: "eval-old", Profile: "smoke", Status: "passed", Summary: "ok", StartedAt: now, CompletedAt: &completed}); err != nil {
 				t.Fatal(err)
@@ -122,15 +119,13 @@ func TestLedgerRetentionPrunesOnlyRowsPastTheirWindow(t *testing.T) {
 			prune(now, LedgerPruneResult{})
 			prune(now.Add(ChannelInboxRetention-time.Hour), LedgerPruneResult{})
 
-			// Past the 7-day windows: the finished inbox row and the expired
-			// pairing code go; live inbox work stays.
-			prune(now.Add(ChannelInboxRetention+time.Hour), LedgerPruneResult{ChannelInboxUpdates: 1, PairingCodes: 1})
+			// Past the 7-day window: the finished inbox row goes; live inbox
+			// work stays.
+			prune(now.Add(ChannelInboxRetention+time.Hour), LedgerPruneResult{ChannelInboxUpdates: 1})
 			_, found, err := repository.GetChannelInboxUpdate(ctx, "inbox-done")
 			present("finished inbox", found, err, false)
 			_, found, err = repository.GetChannelInboxUpdate(ctx, "inbox-pending")
 			present("pending inbox", found, err, true)
-			_, found, err = repository.GetPairingCode(ctx, "pair-old")
-			present("pairing code", found, err, false)
 			_, found, err = repository.GetMessageReceive(ctx, "receive-old")
 			present("receive record", found, err, true)
 

@@ -197,9 +197,6 @@ const (
 	OperationClientRevoke                StoreOperation = "client.revoke"
 	OperationClientFindTokenHash         StoreOperation = "client.find_token_hash"
 	OperationClientTouch                 StoreOperation = "client.touch"
-	OperationPairingCodeSave             StoreOperation = "pairing_code.save"
-	OperationPairingCodeGet              StoreOperation = "pairing_code.get"
-	OperationPairingCodeClaim            StoreOperation = "pairing_code.claim"
 	OperationCredentialSecretSave        StoreOperation = "credential_secret.save"
 	OperationCredentialSecretGet         StoreOperation = "credential_secret.get"
 	OperationCredentialSecretList        StoreOperation = "credential_secret.list"
@@ -441,9 +438,6 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationClientRevoke:                {ID: OperationClientRevoke, Repository: "ClientRepository", Method: "RevokeClient", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationClientFindTokenHash:         {ID: OperationClientFindTokenHash, Repository: "ClientRepository", Method: "FindClientByTokenHash", Mode: operationRead, Timeout: timeoutRead},
 	OperationClientTouch:                 {ID: OperationClientTouch, Repository: "ClientRepository", Method: "TouchClient", Mode: operationWrite, Timeout: timeoutTransaction},
-	OperationPairingCodeSave:             {ID: OperationPairingCodeSave, Repository: "ClientRepository", Method: "SavePairingCode", Mode: operationWrite, Timeout: timeoutTransaction},
-	OperationPairingCodeGet:              {ID: OperationPairingCodeGet, Repository: "ClientRepository", Method: "GetPairingCode", Mode: operationRead, Timeout: timeoutRead},
-	OperationPairingCodeClaim:            {ID: OperationPairingCodeClaim, Repository: "ClientRepository", Method: "ClaimPairingCode", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationCredentialSecretSave:        {ID: OperationCredentialSecretSave, Repository: "CredentialRepository", Method: "SaveCredentialSecret", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationCredentialSecretGet:         {ID: OperationCredentialSecretGet, Repository: "CredentialRepository", Method: "GetCredentialSecret", Mode: operationRead, Timeout: timeoutRead},
 	OperationCredentialSecretList:        {ID: OperationCredentialSecretList, Repository: "CredentialRepository", Method: "ListCredentialSecrets", Mode: operationRead, Timeout: timeoutRead},

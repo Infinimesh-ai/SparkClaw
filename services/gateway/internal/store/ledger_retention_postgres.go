@@ -45,9 +45,6 @@ func (s *PostgresStore) PruneLedgers(ctx context.Context, now time.Time, limit i
 		{&result.MedicineReceipts, func() (int, error) {
 			return s.pruneMedicineReceipts(ctx, cutoffs.medicineReceipt, limit)
 		}},
-		{&result.PairingCodes, func() (int, error) {
-			return s.prunePairingCodes(ctx, cutoffs.pairingCode, limit)
-		}},
 		{&result.EvalRuns, func() (int, error) {
 			return pruneLedgerRows(ctx, s.evaluationPostgres, `
 				DELETE FROM eval_runs WHERE id IN (
@@ -140,40 +137,4 @@ func (s *PostgresStore) pruneOwnerMedicineReceipts(ctx context.Context, owner st
 		return 0, errors.Join(err, session.Terminate(ctx))
 	}
 	return removed, nil
-}
-
-// prunePairingCodes holds the client command gate so the removal of a code's
-// write high-water mark cannot race a pairing command on the same code.
-func (s *PostgresStore) prunePairingCodes(ctx context.Context, cutoff time.Time, limit int) (int, error) {
-	releaseCommand, err := s.acquireClientCommand(ctx, OperationLedgerPrune)
-	if err != nil {
-		return 0, err
-	}
-	defer releaseCommand()
-	rows, err := s.clientPostgres.Query(ctx, `
-		DELETE FROM pairing_codes WHERE id IN (
-			SELECT id FROM pairing_codes WHERE expires_at < $1
-			ORDER BY expires_at, id LIMIT $2)
-		RETURNING id`, cutoff, limit)
-	if err != nil {
-		return 0, err
-	}
-	removed := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		removed = append(removed, id)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return 0, err
-	}
-	for _, id := range removed {
-		delete(s.pairingWriteHighWater, id)
-	}
-	return len(removed), nil
 }

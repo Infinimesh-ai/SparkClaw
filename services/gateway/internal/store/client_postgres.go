@@ -15,7 +15,6 @@ import (
 )
 
 const clientSelectSQL = `SELECT id, owner_id, actor_id, name, token_hash, created_at, last_seen_at, revoked_at, deleted_at FROM clients`
-const pairingCodeSelectSQL = `SELECT id, code_hash, status, expires_at, created_at, claimed_at, coalesce(client_id, '') FROM pairing_codes`
 
 func (s *PostgresStore) validateClientState(ctx context.Context) error {
 	startupCtx, cancel := postgresMigrationStartupContext(ctx)
@@ -38,32 +37,11 @@ func (s *PostgresStore) validateClientState(ctx context.Context) error {
 		return fmt.Errorf("validate clients: %w", err)
 	}
 	rows.Close()
-	pairings := map[string]app.PairingCode{}
-	rows, err = s.clientPostgres.Query(startupCtx, pairingCodeSelectSQL)
-	if err != nil {
-		return fmt.Errorf("validate pairing codes: %w", err)
-	}
-	for rows.Next() {
-		code, err := scanPairingCode(rows)
-		if err != nil {
-			rows.Close()
-			return fmt.Errorf("validate pairing codes: %w", err)
-		}
-		pairings[code.ID] = code
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("validate pairing codes: %w", err)
-	}
-	rows.Close()
-	if err := normalizeAndValidatePersistedClientsAndPairings(clients, pairings); err != nil {
+	if err := normalizeAndValidatePersistedClients(clients); err != nil {
 		return fmt.Errorf("validate client state: %w", err)
 	}
 	for id, client := range clients {
 		s.clientWriteHighWater[id] = latestClientTime(client)
-	}
-	for id, code := range pairings {
-		s.pairingWriteHighWater[id] = latestPairingTime(code)
 	}
 	return nil
 }
@@ -78,14 +56,6 @@ func latestClientTime(client app.Client) time.Time {
 	}
 	if client.DeletedAt != nil && client.DeletedAt.After(latest) {
 		latest = *client.DeletedAt
-	}
-	return latest
-}
-
-func latestPairingTime(code app.PairingCode) time.Time {
-	latest := code.CreatedAt
-	if code.ClaimedAt != nil && code.ClaimedAt.After(latest) {
-		latest = *code.ClaimedAt
 	}
 	return latest
 }
@@ -154,7 +124,7 @@ func (s *PostgresStore) RegisterClient(ctx context.Context, client app.Client) (
 	if err := operationContextError(OperationClientRegister, ctx); err != nil {
 		return app.Client{}, err
 	}
-	client, err := normalizeClaimClient(client)
+	client, err := normalizeRegisterClient(client)
 	if err != nil {
 		return app.Client{}, storeError(ctx, OperationClientRegister, StoreErrorInvalid, err)
 	}
@@ -375,235 +345,6 @@ func (s *PostgresStore) TouchClient(ctx context.Context, id string) (app.Client,
 	return cloneClient(client), true, nil
 }
 
-func (s *PostgresStore) SavePairingCode(ctx context.Context, code app.PairingCode) (app.PairingCode, error) {
-	ctx, cancel := operationContext(ctx, OperationPairingCodeSave, s.operationTimeouts)
-	defer cancel()
-	if err := operationContextError(OperationPairingCodeSave, ctx); err != nil {
-		return app.PairingCode{}, err
-	}
-	code, err := normalizePairingSave(code)
-	if err != nil {
-		return app.PairingCode{}, storeError(ctx, OperationPairingCodeSave, StoreErrorInvalid, err)
-	}
-	releaseCommand, err := s.acquireClientCommand(ctx, OperationPairingCodeSave)
-	if err != nil {
-		return app.PairingCode{}, err
-	}
-	defer releaseCommand()
-	session, transaction, release, err := s.beginClientTransaction(ctx, OperationPairingCodeSave, pgx.TxOptions{})
-	if err != nil {
-		return app.PairingCode{}, err
-	}
-	defer func() {
-		if *release {
-			session.Release()
-		}
-	}()
-	if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, pairingAdvisoryKey(code.ID)); err != nil {
-		return app.PairingCode{}, finishClientPreCandidate(ctx, OperationPairingCodeSave, session, transaction, release, err)
-	}
-	existing, err := scanPairingCode(transaction.QueryRow(ctx, pairingCodeSelectSQL+` WHERE id=$1`, code.ID))
-	if err == nil {
-		validationErr, readErr := s.validatePairingInTransaction(ctx, transaction, existing)
-		if readErr != nil {
-			return app.PairingCode{}, finishClientPreCandidate(ctx, OperationPairingCodeSave, session, transaction, release, readErr)
-		}
-		if validationErr != nil {
-			return app.PairingCode{}, clientBusinessError(ctx, OperationPairingCodeSave, StoreErrorCorrupt, session, transaction, release, validationErr)
-		}
-		return app.PairingCode{}, clientBusinessError(ctx, OperationPairingCodeSave, StoreErrorConflict, session, transaction, release, errors.New("pairing ID already exists"))
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return app.PairingCode{}, finishClientPreCandidate(ctx, OperationPairingCodeSave, session, transaction, release, err)
-	}
-	createdAt := nextRepositoryTime(s.clientNow(), s.pairingWriteHighWater[code.ID])
-	code.CreatedAt = createdAt
-	s.pairingWriteHighWater[code.ID] = createdAt
-	statements := []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO pairing_codes (id,code_hash,status,expires_at,created_at,claimed_at,client_id) VALUES ($1,$2,$3,$4,$5,NULL,NULL)`, []any{code.ID, code.CodeHash, code.Status, code.ExpiresAt, code.CreatedAt}},
-		{`INSERT INTO audit_events (id,happened_at,type,session_id,run_id,actor,summary,fields) VALUES ($1,$2,'pairing_code.created',NULL,NULL,'gateway','Pairing code created',$3)`, []any{app.NewID("audit"), createdAt, optionalJSON(map[string]any{"pairing_id": code.ID})}},
-		{`INSERT INTO events (id,happened_at,type,session_id,run_id,payload) VALUES ($1,$2,'pairing_code.created',NULL,NULL,$3)`, []any{app.NewID("evt"), createdAt, mustJSON(code)}},
-	}
-	for _, statement := range statements {
-		if _, err := transaction.Exec(ctx, statement.sql, statement.args...); err != nil {
-			unknown, resultErr := finishClientStatement(ctx, OperationPairingCodeSave, session, transaction, release, err)
-			if unknown {
-				return clonePairingCode(code), resultErr
-			}
-			return app.PairingCode{}, resultErr
-		}
-	}
-	if err := transaction.Commit(ctx); err != nil {
-		*release = false
-		return clonePairingCode(code), storeError(ctx, OperationPairingCodeSave, StoreErrorUnknownOutcome, errors.Join(err, session.Terminate(ctx)))
-	}
-	return clonePairingCode(code), nil
-}
-
-func (s *PostgresStore) GetPairingCode(ctx context.Context, id string) (app.PairingCode, bool, error) {
-	ctx, cancel := operationContext(ctx, OperationPairingCodeGet, s.operationTimeouts)
-	defer cancel()
-	if err := operationContextError(OperationPairingCodeGet, ctx); err != nil {
-		return app.PairingCode{}, false, err
-	}
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return app.PairingCode{}, false, nil
-	}
-	session, transaction, release, err := s.beginClientTransaction(ctx, OperationPairingCodeGet, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return app.PairingCode{}, false, err
-	}
-	defer func() {
-		if *release {
-			session.Release()
-		}
-	}()
-	if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, pairingAdvisoryKey(id)); err != nil {
-		err = rollbackPostgresOnboardingRead(ctx, session, transaction, release, err)
-		return app.PairingCode{}, false, classifyPostgresReadError(OperationPairingCodeGet, ctx, err)
-	}
-	code, err := scanPairingCode(transaction.QueryRow(ctx, pairingCodeSelectSQL+` WHERE id=$1`, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		if err := commitClientRead(ctx, OperationPairingCodeGet, session, transaction, release); err != nil {
-			return app.PairingCode{}, false, err
-		}
-		return app.PairingCode{}, false, nil
-	}
-	if err != nil {
-		err = rollbackPostgresOnboardingRead(ctx, session, transaction, release, err)
-		return app.PairingCode{}, false, classifyPostgresReadError(OperationPairingCodeGet, ctx, err)
-	}
-	validationErr, readErr := s.validatePairingInTransaction(ctx, transaction, code)
-	if readErr != nil {
-		readErr = rollbackPostgresOnboardingRead(ctx, session, transaction, release, readErr)
-		return app.PairingCode{}, false, classifyPostgresReadError(OperationPairingCodeGet, ctx, readErr)
-	}
-	if validationErr != nil {
-		validationErr = rollbackPostgresOnboardingRead(ctx, session, transaction, release, validationErr)
-		return app.PairingCode{}, false, storeError(ctx, OperationPairingCodeGet, StoreErrorCorrupt, validationErr)
-	}
-	if err := commitClientRead(ctx, OperationPairingCodeGet, session, transaction, release); err != nil {
-		return app.PairingCode{}, false, err
-	}
-	return clonePairingCode(code), true, nil
-}
-
-func (s *PostgresStore) ClaimPairingCode(ctx context.Context, id string, client app.Client) (app.PairingCode, app.Client, error) {
-	ctx, cancel := operationContext(ctx, OperationPairingCodeClaim, s.operationTimeouts)
-	defer cancel()
-	if err := operationContextError(OperationPairingCodeClaim, ctx); err != nil {
-		return app.PairingCode{}, app.Client{}, err
-	}
-	client, err := normalizeClaimClient(client)
-	if err != nil {
-		return app.PairingCode{}, app.Client{}, storeError(ctx, OperationPairingCodeClaim, StoreErrorInvalid, err)
-	}
-	id = strings.TrimSpace(id)
-	releaseCommand, err := s.acquireClientCommand(ctx, OperationPairingCodeClaim)
-	if err != nil {
-		return app.PairingCode{}, app.Client{}, err
-	}
-	defer releaseCommand()
-	session, transaction, release, err := s.beginClientTransaction(ctx, OperationPairingCodeClaim, pgx.TxOptions{})
-	if err != nil {
-		return app.PairingCode{}, app.Client{}, err
-	}
-	defer func() {
-		if *release {
-			session.Release()
-		}
-	}()
-	if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, pairingAdvisoryKey(id)); err != nil {
-		return app.PairingCode{}, app.Client{}, finishClientPreCandidate(ctx, OperationPairingCodeClaim, session, transaction, release, err)
-	}
-	if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, clientAdvisoryKey(client.ID)); err != nil {
-		return app.PairingCode{}, app.Client{}, finishClientPreCandidate(ctx, OperationPairingCodeClaim, session, transaction, release, err)
-	}
-	code, err := scanPairingCode(transaction.QueryRow(ctx, pairingCodeSelectSQL+` WHERE id=$1`, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return app.PairingCode{}, app.Client{}, clientBusinessError(ctx, OperationPairingCodeClaim, StoreErrorNotFound, session, transaction, release, errors.New("pairing code not found"))
-	}
-	if err != nil {
-		return app.PairingCode{}, app.Client{}, finishClientPreCandidate(ctx, OperationPairingCodeClaim, session, transaction, release, err)
-	}
-	validationErr, readErr := s.validatePairingInTransaction(ctx, transaction, code)
-	if readErr != nil {
-		return app.PairingCode{}, app.Client{}, finishClientPreCandidate(ctx, OperationPairingCodeClaim, session, transaction, release, readErr)
-	}
-	if validationErr != nil {
-		return app.PairingCode{}, app.Client{}, clientBusinessError(ctx, OperationPairingCodeClaim, StoreErrorCorrupt, session, transaction, release, validationErr)
-	}
-	now := postgresTime(s.clientNow())
-	if code.Status != "pending" || strings.TrimSpace(code.CodeHash) == "" || !code.ExpiresAt.After(now) {
-		return app.PairingCode{}, app.Client{}, clientBusinessError(ctx, OperationPairingCodeClaim, StoreErrorConflict, session, transaction, release, errors.New("pairing code is not claimable"))
-	}
-	existing, err := scanClient(transaction.QueryRow(ctx, clientSelectSQL+` WHERE id=$1 OR token_hash=$2 LIMIT 1`, client.ID, client.TokenHash))
-	if err == nil {
-		if _, err := normalizePostgresClient(existing); err != nil {
-			return app.PairingCode{}, app.Client{}, clientBusinessError(ctx, OperationPairingCodeClaim, StoreErrorCorrupt, session, transaction, release, err)
-		}
-		return app.PairingCode{}, app.Client{}, clientBusinessError(ctx, OperationPairingCodeClaim, StoreErrorConflict, session, transaction, release, errors.New("client ID or token hash already exists"))
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return app.PairingCode{}, app.Client{}, finishClientPreCandidate(ctx, OperationPairingCodeClaim, session, transaction, release, err)
-	}
-	commandAt := nextRepositoryTime(now, s.pairingWriteHighWater[id], s.clientWriteHighWater[client.ID], latestPairingTime(code))
-	client.CreatedAt = commandAt
-	code.Status = "claimed"
-	code.ClaimedAt = cloneTimePointer(&commandAt)
-	code.ClientID = client.ID
-	s.clientWriteHighWater[client.ID] = commandAt
-	s.pairingWriteHighWater[id] = commandAt
-	statements := []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO clients (id,owner_id,actor_id,name,token_hash,created_at,last_seen_at,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,NULL,NULL)`, []any{client.ID, client.OwnerID, client.ActorID, client.Name, client.TokenHash, commandAt}},
-		{`UPDATE pairing_codes SET status='claimed',claimed_at=$2,client_id=$3 WHERE id=$1`, []any{code.ID, commandAt, client.ID}},
-		{`INSERT INTO audit_events (id,happened_at,type,session_id,run_id,actor,summary,fields) VALUES ($1,$2,'client.saved',NULL,NULL,'gateway',$3,$4)`, []any{app.NewID("audit"), commandAt, client.Name, optionalJSON(map[string]any{"client_id": client.ID})}},
-		{`INSERT INTO audit_events (id,happened_at,type,session_id,run_id,actor,summary,fields) VALUES ($1,$2,'pairing_code.claimed',NULL,NULL,'gateway','Pairing code claimed',$3)`, []any{app.NewID("audit"), commandAt, optionalJSON(map[string]any{"pairing_id": code.ID, "client_id": client.ID})}},
-		{`INSERT INTO events (id,happened_at,type,session_id,run_id,payload) VALUES ($1,$2,'client.saved',NULL,NULL,$3)`, []any{app.NewID("evt"), commandAt, mustJSON(client)}},
-		{`INSERT INTO events (id,happened_at,type,session_id,run_id,payload) VALUES ($1,$2,'pairing_code.claimed',NULL,NULL,$3)`, []any{app.NewID("evt"), commandAt, mustJSON(code)}},
-	}
-	for _, statement := range statements {
-		if _, err := transaction.Exec(ctx, statement.sql, statement.args...); err != nil {
-			unknown, resultErr := finishClientStatement(ctx, OperationPairingCodeClaim, session, transaction, release, err)
-			if unknown {
-				return clonePairingCode(code), cloneClient(client), resultErr
-			}
-			return app.PairingCode{}, app.Client{}, resultErr
-		}
-	}
-	if err := transaction.Commit(ctx); err != nil {
-		*release = false
-		return clonePairingCode(code), cloneClient(client), storeError(ctx, OperationPairingCodeClaim, StoreErrorUnknownOutcome, errors.Join(err, session.Terminate(ctx)))
-	}
-	return clonePairingCode(code), cloneClient(client), nil
-}
-
-func (s *PostgresStore) validatePairingInTransaction(ctx context.Context, transaction onboardingPostgresTx, code app.PairingCode) (validationErr, readErr error) {
-	clients := map[string]app.Client{}
-	if code.Status == "claimed" && code.ClientID != "" {
-		client, err := scanClient(transaction.QueryRow(ctx, clientSelectSQL+` WHERE id=$1`, code.ClientID))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("claimed pairing code references a missing client"), nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		client, err = normalizePostgresClient(client)
-		if err != nil {
-			return err, nil
-		}
-		clients[client.ID] = client
-	}
-	return validatePersistedPairingCode(code, clients), nil
-}
-
 func (s *PostgresStore) beginClientTransaction(ctx context.Context, operation StoreOperation, options pgx.TxOptions) (onboardingPostgresSession, onboardingPostgresTx, *bool, error) {
 	session, err := s.clientPostgres.Acquire(ctx)
 	if err != nil {
@@ -682,10 +423,5 @@ func clientBusinessError(ctx context.Context, operation StoreOperation, code Sto
 
 func clientAdvisoryKey(id string) int64 {
 	digest := sha256.Sum256([]byte("sparkclaw/store/client/v1\x00" + id))
-	return int64(binary.BigEndian.Uint64(digest[:8]))
-}
-
-func pairingAdvisoryKey(id string) int64 {
-	digest := sha256.Sum256([]byte("sparkclaw/store/pairing/v1\x00" + id))
 	return int64(binary.BigEndian.Uint64(digest[:8]))
 }

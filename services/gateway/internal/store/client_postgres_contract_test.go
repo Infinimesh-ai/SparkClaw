@@ -124,19 +124,13 @@ func (t *fakeClientPostgresTx) Rollback(context.Context) error {
 }
 
 type fakeClientPostgresRow struct {
-	client  *app.Client
-	pairing *app.PairingCode
-	err     error
+	client *app.Client
+	err    error
 }
 
 func clientPostgresRow(client app.Client) fakeClientPostgresRow {
 	client = cloneClient(client)
 	return fakeClientPostgresRow{client: &client}
-}
-
-func pairingPostgresRow(code app.PairingCode) fakeClientPostgresRow {
-	code = clonePairingCode(code)
-	return fakeClientPostgresRow{pairing: &code}
 }
 
 func (r fakeClientPostgresRow) Scan(destinations ...any) error {
@@ -156,17 +150,6 @@ func (r fakeClientPostgresRow) Scan(destinations ...any) error {
 		*(destinations[8].(**time.Time)) = cloneTimePointer(client.DeletedAt)
 		return nil
 	}
-	if r.pairing != nil && len(destinations) == 7 {
-		code := clonePairingCode(*r.pairing)
-		*(destinations[0].(*string)) = code.ID
-		*(destinations[1].(*string)) = code.CodeHash
-		*(destinations[2].(*string)) = code.Status
-		*(destinations[3].(*time.Time)) = code.ExpiresAt
-		*(destinations[4].(*time.Time)) = code.CreatedAt
-		*(destinations[5].(**time.Time)) = cloneTimePointer(code.ClaimedAt)
-		*(destinations[6].(*string)) = code.ClientID
-		return nil
-	}
 	return errors.New("fake row shape mismatch")
 }
 
@@ -177,8 +160,8 @@ func newFakePostgresClientStore(now time.Time, transaction *fakeClientPostgresTx
 		operationTimeouts:    defaultOperationTimeouts,
 		clientPostgres:       operations,
 		clientCommandGate:    semaphore.NewWeighted(1),
-		clientWriteHighWater: map[string]time.Time{}, pairingWriteHighWater: map[string]time.Time{},
-		clientNow: func() time.Time { return now },
+		clientWriteHighWater: map[string]time.Time{},
+		clientNow:            func() time.Time { return now },
 	}, operations, session
 }
 
@@ -186,13 +169,6 @@ func validPostgresClient(now time.Time) app.Client {
 	return app.Client{
 		ID: "client-postgres", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID,
 		Name: "Postgres Client", TokenHash: "client-postgres-hash", CreatedAt: now.Add(-time.Hour),
-	}
-}
-
-func validPostgresPairing(now time.Time) app.PairingCode {
-	return app.PairingCode{
-		ID: "pair-postgres", CodeHash: "pair-postgres-hash", Status: "pending",
-		CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour),
 	}
 }
 
@@ -251,14 +227,10 @@ func TestPostgresClientCommandAdmissionHonorsDeadline(t *testing.T) {
 			_, _, err := store.TouchClient(ctx, "client-postgres")
 			return err
 		}},
-		{name: "save pairing", invoke: func(ctx context.Context, store *PostgresStore) error {
-			_, err := store.SavePairingCode(ctx, validPostgresPairing(now))
-			return err
-		}},
-		{name: "claim pairing", invoke: func(ctx context.Context, store *PostgresStore) error {
+		{name: "register", invoke: func(ctx context.Context, store *PostgresStore) error {
 			client := validPostgresClient(now)
 			client.CreatedAt = time.Time{}
-			_, _, err := store.ClaimPairingCode(ctx, "pair-postgres", client)
+			_, err := store.RegisterClient(ctx, client)
 			return err
 		}},
 	} {
@@ -307,20 +279,6 @@ func TestPostgresClientGetBarriersUseReadCommitted(t *testing.T) {
 				return found, err
 			},
 		},
-		{
-			name: "pairing found", operation: OperationPairingCodeGet, row: pairingPostgresRow(validPostgresPairing(now)),
-			invoke: func(store *PostgresStore) (bool, error) {
-				_, found, err := store.GetPairingCode(t.Context(), "pair-postgres")
-				return found, err
-			},
-		},
-		{
-			name: "pairing absent", operation: OperationPairingCodeGet, row: fakeClientPostgresRow{err: pgx.ErrNoRows},
-			invoke: func(store *PostgresStore) (bool, error) {
-				_, found, err := store.GetPairingCode(t.Context(), "missing")
-				return found, err
-			},
-		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			transaction := &fakeClientPostgresTx{rowQueue: []onboardingPostgresRow{testCase.row}}
@@ -365,22 +323,6 @@ func TestPostgresClientFindClassifiesReadFailures(t *testing.T) {
 	}
 }
 
-func TestPostgresClientReferencedClientScanTransportIsNotCorrupt(t *testing.T) {
-	now := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
-	claimedAt := now.Add(-time.Minute)
-	code := validPostgresPairing(now)
-	code.Status, code.ClientID, code.ClaimedAt = "claimed", "referenced-client", &claimedAt
-	transaction := &fakeClientPostgresTx{rowQueue: []onboardingPostgresRow{
-		pairingPostgresRow(code), fakeClientPostgresRow{err: errors.New("referenced client transport")},
-	}}
-	store, _, session := newFakePostgresClientStore(now, transaction)
-	got, found, err := store.GetPairingCode(t.Context(), code.ID)
-	if found || got.ID != "" || StoreErrorCodeOf(err) != StoreErrorUnavailable || transaction.rollbacks != 1 || session.releases != 1 || session.terminates != 0 {
-		t.Fatalf("pairing=%#v found=%v err=%v code=%q rollback=%d release=%d terminate=%d",
-			got, found, err, StoreErrorCodeOf(err), transaction.rollbacks, session.releases, session.terminates)
-	}
-}
-
 type fakeClientCommandResult struct {
 	candidate bool
 	err       error
@@ -389,18 +331,15 @@ type fakeClientCommandResult struct {
 func invokeFakePostgresClientCommand(t *testing.T, name string, store *PostgresStore, now time.Time) fakeClientCommandResult {
 	t.Helper()
 	switch name {
-	case "save pairing":
-		code, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-postgres", CodeHash: "pair-postgres-hash", ExpiresAt: now.Add(time.Hour)})
-		return fakeClientCommandResult{candidate: code.ID != "", err: err}
+	case "register":
+		client, err := store.RegisterClient(t.Context(), app.Client{ID: "client-register", Name: "Registered Client", TokenHash: "registered-token-hash"})
+		return fakeClientCommandResult{candidate: client.ID != "", err: err}
 	case "revoke":
 		client, err := store.RevokeClient(t.Context(), "client-postgres")
 		return fakeClientCommandResult{candidate: client.ID != "", err: err}
 	case "touch":
 		client, found, err := store.TouchClient(t.Context(), "client-postgres")
 		return fakeClientCommandResult{candidate: found || client.ID != "", err: err}
-	case "claim":
-		code, client, err := store.ClaimPairingCode(t.Context(), "pair-postgres", app.Client{ID: "claimed-client", Name: "Claimed Client", TokenHash: "claimed-token-hash"})
-		return fakeClientCommandResult{candidate: code.ID != "" || client.ID != "", err: err}
 	default:
 		t.Fatalf("unknown command %q", name)
 		return fakeClientCommandResult{}
@@ -409,14 +348,11 @@ func invokeFakePostgresClientCommand(t *testing.T, name string, store *PostgresS
 
 func fakePostgresClientCommandTx(name string, now time.Time) (*fakeClientPostgresTx, int) {
 	client := validPostgresClient(now)
-	pairing := validPostgresPairing(now)
 	switch name {
-	case "save pairing":
+	case "register":
 		return &fakeClientPostgresTx{rowQueue: []onboardingPostgresRow{fakeClientPostgresRow{err: pgx.ErrNoRows}}}, 1
 	case "revoke", "touch":
 		return &fakeClientPostgresTx{rowQueue: []onboardingPostgresRow{clientPostgresRow(client)}}, 1
-	case "claim":
-		return &fakeClientPostgresTx{rowQueue: []onboardingPostgresRow{pairingPostgresRow(pairing), fakeClientPostgresRow{err: pgx.ErrNoRows}}}, 2
 	default:
 		panic("unknown fake client command")
 	}
@@ -424,7 +360,7 @@ func fakePostgresClientCommandTx(name string, now time.Time) (*fakeClientPostgre
 
 func TestPostgresClientCommandFailureClassificationAndSessionOwnership(t *testing.T) {
 	now := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
-	for _, command := range []string{"save pairing", "revoke", "touch", "claim"} {
+	for _, command := range []string{"register", "revoke", "touch"} {
 		t.Run(command, func(t *testing.T) {
 			for _, testCase := range []struct {
 				name          string
@@ -479,7 +415,7 @@ func TestPostgresClientCommandFailureClassificationAndSessionOwnership(t *testin
 
 func TestPostgresClientHighWaterDoesNotRollback(t *testing.T) {
 	now := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
-	for _, command := range []string{"save pairing", "revoke"} {
+	for _, command := range []string{"register", "revoke"} {
 		t.Run(command, func(t *testing.T) {
 			failedTx, postIndex := fakePostgresClientCommandTx(command, now)
 			failedTx.execErrors = make([]error, postIndex+1)
@@ -489,12 +425,11 @@ func TestPostgresClientHighWaterDoesNotRollback(t *testing.T) {
 			if StoreErrorCodeOf(result.err) != StoreErrorUnavailable || result.candidate {
 				t.Fatalf("failed command candidate=%v err=%v", result.candidate, result.err)
 			}
-			var failedMark time.Time
-			if command == "save pairing" {
-				failedMark = store.pairingWriteHighWater["pair-postgres"]
-			} else {
-				failedMark = store.clientWriteHighWater["client-postgres"]
+			markID := "client-postgres"
+			if command == "register" {
+				markID = "client-register"
 			}
+			failedMark := store.clientWriteHighWater[markID]
 			successTx, _ := fakePostgresClientCommandTx(command, now)
 			session := &fakeClientPostgresSession{transaction: successTx}
 			operations.session = session
@@ -502,12 +437,7 @@ func TestPostgresClientHighWaterDoesNotRollback(t *testing.T) {
 			if result.err != nil || !result.candidate {
 				t.Fatalf("success candidate=%v err=%v", result.candidate, result.err)
 			}
-			var nextMark time.Time
-			if command == "save pairing" {
-				nextMark = store.pairingWriteHighWater["pair-postgres"]
-			} else {
-				nextMark = store.clientWriteHighWater["client-postgres"]
-			}
+			nextMark := store.clientWriteHighWater[markID]
 			if failedMark.IsZero() || !nextMark.After(failedMark) {
 				t.Fatalf("high-water failed=%s next=%s", failedMark, nextMark)
 			}
@@ -521,10 +451,9 @@ func TestPostgresClientLifecycleStatementsAreAtomicAndOrdered(t *testing.T) {
 		command string
 		wantSQL []string
 	}{
-		{command: "save pairing", wantSQL: []string{"INSERT INTO pairing_codes", "INSERT INTO audit_events", "INSERT INTO events"}},
+		{command: "register", wantSQL: []string{"INSERT INTO clients", "INSERT INTO audit_events", "INSERT INTO events"}},
 		{command: "revoke", wantSQL: []string{"UPDATE clients", "INSERT INTO audit_events", "INSERT INTO events"}},
 		{command: "touch", wantSQL: []string{"UPDATE clients"}},
-		{command: "claim", wantSQL: []string{"INSERT INTO clients", "UPDATE pairing_codes", "'client.saved'", "'pairing_code.claimed'", "'client.saved'", "'pairing_code.claimed'"}},
 	} {
 		t.Run(testCase.command, func(t *testing.T) {
 			transaction, firstEffect := fakePostgresClientCommandTx(testCase.command, now)
@@ -556,7 +485,7 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err := store.db.Exec(t.Context(), `TRUNCATE pairing_codes, clients, events, audit_events RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := store.db.Exec(t.Context(), `TRUNCATE clients, events, audit_events RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -573,23 +502,9 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 		t.Fatalf("missing revoke err=%v code=%q", err, StoreErrorCodeOf(err))
 	}
 
-	pairing, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-real", CodeHash: "pair-real-hash", ExpiresAt: time.Now().UTC().Add(time.Hour)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, found, err := store.GetPairingCode(t.Context(), pairing.ID); err != nil || !found || !PairingCodesEqual(got, pairing) {
-		t.Fatalf("pairing=%#v found=%v err=%v", got, found, err)
-	}
-	if _, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: pairing.ID, CodeHash: "different-hash", ExpiresAt: pairing.ExpiresAt}); StoreErrorCodeOf(err) != StoreErrorConflict {
-		t.Fatalf("duplicate pairing ID err=%v code=%q", err, StoreErrorCodeOf(err))
-	}
-	if _, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-real-other", CodeHash: pairing.CodeHash, ExpiresAt: pairing.ExpiresAt}); StoreErrorCodeOf(err) != StoreErrorConflict {
-		t.Fatalf("duplicate pairing hash err=%v code=%q", err, StoreErrorCodeOf(err))
-	}
-
-	claimedPairing, client, err := store.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-real", Name: "Real Client", TokenHash: "client-real-hash"})
-	if err != nil || claimedPairing.Status != "claimed" || claimedPairing.ClientID != client.ID || claimedPairing.ClaimedAt == nil || client.CreatedAt.IsZero() {
-		t.Fatalf("claim pairing=%#v client=%#v err=%v", claimedPairing, client, err)
+	client, err := store.RegisterClient(t.Context(), app.Client{ID: "client-real", Name: "Real Client", TokenHash: "client-real-hash"})
+	if err != nil || client.CreatedAt.IsZero() {
+		t.Fatalf("register client=%#v err=%v", client, err)
 	}
 	if got, found, err := store.GetClient(t.Context(), client.ID); err != nil || !found || !ClientsEqual(got, client) {
 		t.Fatalf("client=%#v found=%v err=%v", got, found, err)
@@ -602,15 +517,8 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 		t.Fatalf("touch=%#v found=%v err=%v", touched, found, err)
 	}
 
-	rollbackPair, err := store.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-real-rollback", CodeHash: "pair-real-rollback-hash", ExpiresAt: time.Now().UTC().Add(time.Hour)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := store.ClaimPairingCode(t.Context(), rollbackPair.ID, app.Client{ID: "other-client", Name: "Duplicate Token", TokenHash: client.TokenHash}); StoreErrorCodeOf(err) != StoreErrorConflict {
-		t.Fatalf("duplicate client claim err=%v code=%q", err, StoreErrorCodeOf(err))
-	}
-	if got, found, err := store.GetPairingCode(t.Context(), rollbackPair.ID); err != nil || !found || got.Status != "pending" || got.ClientID != "" || got.ClaimedAt != nil {
-		t.Fatalf("rolled-back pairing=%#v found=%v err=%v", got, found, err)
+	if _, err := store.RegisterClient(t.Context(), app.Client{ID: "other-client", Name: "Duplicate Token", TokenHash: client.TokenHash}); StoreErrorCodeOf(err) != StoreErrorConflict {
+		t.Fatalf("duplicate client token err=%v code=%q", err, StoreErrorCodeOf(err))
 	}
 	if _, found, err := store.GetClient(t.Context(), "other-client"); err != nil || found {
 		t.Fatalf("partial client found=%v err=%v", found, err)
@@ -621,16 +529,15 @@ func TestPostgresClientRealDatabaseContract(t *testing.T) {
 	for _, event := range events {
 		eventTypes = append(eventTypes, event.Type)
 	}
-	claimStart := slices.Index(eventTypes, "client.saved")
-	if claimStart < 0 || claimStart+1 >= len(eventTypes) || eventTypes[claimStart+1] != "pairing_code.claimed" {
+	if !slices.Equal(eventTypes, []string{"client.saved"}) {
 		t.Fatalf("event sequence=%v", eventTypes)
 	}
 	auditTypes := map[string]int{}
 	for _, audit := range mustListAudit(t, store, "") {
 		auditTypes[audit.Type]++
 	}
-	if auditTypes["client.saved"] != 1 || auditTypes["pairing_code.claimed"] != 1 {
-		t.Fatalf("claim audit set=%v", auditTypes)
+	if auditTypes["client.saved"] != 1 {
+		t.Fatalf("registration audit set=%v", auditTypes)
 	}
 
 	revoked, err := store.RevokeClient(t.Context(), client.ID)

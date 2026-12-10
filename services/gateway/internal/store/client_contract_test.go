@@ -23,27 +23,11 @@ func TestClientRepositoryMemoryContract(t *testing.T) {
 			if _, found, err := repository.GetClient(t.Context(), " "); err != nil || found {
 				t.Fatalf("empty client get found=%v err=%v", found, err)
 			}
-			if _, err := repository.SavePairingCode(t.Context(), app.PairingCode{}); StoreErrorCodeOf(err) != StoreErrorInvalid {
-				t.Fatalf("invalid pairing save = %v", err)
-			}
-			pairing, err := repository.SavePairingCode(t.Context(), app.PairingCode{
-				ID: " pair-a ", CodeHash: " pair-hash-a ", ExpiresAt: time.Now().UTC().Add(time.Hour),
-			})
-			if err != nil || pairing.ID != "pair-a" || pairing.CodeHash != "pair-hash-a" || pairing.Status != "pending" || pairing.CreatedAt.IsZero() {
-				t.Fatalf("normalized pairing = %#v err=%v", pairing, err)
-			}
-			if _, err := repository.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-a", CodeHash: "other", ExpiresAt: time.Now().UTC().Add(time.Hour)}); StoreErrorCodeOf(err) != StoreErrorConflict {
-				t.Fatalf("duplicate pairing ID = %v", err)
-			}
-			claimedPairing, client, err := repository.ClaimPairingCode(t.Context(), pairing.ID, app.Client{
+			client, err := repository.RegisterClient(t.Context(), app.Client{
 				ID: " client-a ", Name: " Client A ", TokenHash: " token-a ",
 			})
-			if err != nil || client.ID != "client-a" || client.Name != "Client A" || client.TokenHash != "token-a" ||
-				client.CreatedAt.IsZero() || claimedPairing.Status != "claimed" || claimedPairing.ClientID != client.ID || claimedPairing.ClaimedAt == nil {
-				t.Fatalf("atomic claim pairing=%#v client=%#v err=%v", claimedPairing, client, err)
-			}
-			if _, _, err := repository.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-b", Name: "Client B", TokenHash: "token-b"}); StoreErrorCodeOf(err) != StoreErrorConflict {
-				t.Fatalf("repeat claim = %v", err)
+			if err != nil || client.ID != "client-a" || client.Name != "Client A" || client.TokenHash != "token-a" || client.CreatedAt.IsZero() {
+				t.Fatalf("normalized registration client=%#v err=%v", client, err)
 			}
 			found, ok, err := repository.FindClientByTokenHash(t.Context(), client.TokenHash)
 			if err != nil || !ok || !ClientsEqual(found, client) {
@@ -110,11 +94,7 @@ func TestClientRepositoryPointerIsolation(t *testing.T) {
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
-			pairing, err := repository.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-alias", CodeHash: "pair-alias-hash", ExpiresAt: time.Now().UTC().Add(time.Hour)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			claimed, client, err := repository.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-alias", Name: "Alias", TokenHash: "client-alias-hash"})
+			client, err := repository.RegisterClient(t.Context(), app.Client{ID: "client-alias", Name: "Alias", TokenHash: "client-alias-hash"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -126,16 +106,10 @@ func TestClientRepositoryPointerIsolation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			originalClaimed := *claimed.ClaimedAt
 			originalSeen := *touched.LastSeenAt
 			originalRevoked := *revoked.RevokedAt
-			*claimed.ClaimedAt = claimed.ClaimedAt.Add(time.Hour)
 			*touched.LastSeenAt = touched.LastSeenAt.Add(time.Hour)
 			*revoked.RevokedAt = revoked.RevokedAt.Add(time.Hour)
-			againPairing, _, err := repository.GetPairingCode(t.Context(), pairing.ID)
-			if err != nil || againPairing.ClaimedAt == nil || !againPairing.ClaimedAt.Equal(originalClaimed) {
-				t.Fatalf("pairing pointer alias = %#v err=%v", againPairing, err)
-			}
 			againClient, _, err := repository.GetClient(t.Context(), client.ID)
 			if err != nil || againClient.LastSeenAt == nil || againClient.RevokedAt == nil ||
 				!againClient.LastSeenAt.Equal(originalSeen) || !againClient.RevokedAt.Equal(originalRevoked) {
@@ -167,69 +141,36 @@ func TestClientRepositoryTypedOutcomesAndValidationPrecedence(t *testing.T) {
 		t.Run(backend.name, func(t *testing.T) {
 			repository := backend.new(t)
 			now := time.Now().UTC()
-			invalidPairings := []app.PairingCode{
-				{ID: "invalid-status", CodeHash: "hash", Status: "claimed", ExpiresAt: now.Add(time.Hour)},
-				{ID: "invalid-hash", ExpiresAt: now.Add(time.Hour)},
-				{ID: "invalid-expiry", CodeHash: "hash"},
-				{ID: "invalid-client", CodeHash: "hash", ExpiresAt: now.Add(time.Hour), ClientID: "client"},
-			}
-			for index, pairing := range invalidPairings {
-				if candidate, err := repository.SavePairingCode(t.Context(), pairing); StoreErrorCodeOf(err) != StoreErrorInvalid || !reflect.ValueOf(candidate).IsZero() {
-					t.Fatalf("invalid pairing %d candidate=%#v err=%v", index, candidate, err)
+			for index, invalid := range []app.Client{
+				{},
+				{Name: "No token"},
+				{TokenHash: "no-name"},
+				{Name: "Seen", TokenHash: "seen-hash", LastSeenAt: &now},
+				{Name: "Revoked", TokenHash: "revoked-hash", RevokedAt: &now},
+			} {
+				if candidate, err := repository.RegisterClient(t.Context(), invalid); StoreErrorCodeOf(err) != StoreErrorInvalid || !reflect.ValueOf(candidate).IsZero() {
+					t.Fatalf("invalid client %d candidate=%#v err=%v", index, candidate, err)
 				}
-			}
-
-			if _, _, err := repository.ClaimPairingCode(t.Context(), "missing", app.Client{}); StoreErrorCodeOf(err) != StoreErrorInvalid {
-				t.Fatalf("client validation did not precede pairing lookup: %v", err)
-			}
-			if _, _, err := repository.ClaimPairingCode(t.Context(), "missing", app.Client{Name: "Valid", TokenHash: "valid-hash"}); StoreErrorCodeOf(err) != StoreErrorNotFound {
-				t.Fatalf("missing pairing = %v", err)
 			}
 			if _, err := repository.RevokeClient(t.Context(), " "); StoreErrorCodeOf(err) != StoreErrorNotFound {
 				t.Fatalf("blank revoke = %v", err)
 			}
 
-			pairing, err := repository.SavePairingCode(t.Context(), app.PairingCode{
-				ID: "pair-outcome", CodeHash: "pair-outcome-hash", ExpiresAt: now.Add(time.Hour),
-			})
+			client, err := repository.RegisterClient(t.Context(), app.Client{ID: "client-outcome", Name: "Client", TokenHash: "client-outcome-hash"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := repository.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-other", CodeHash: pairing.CodeHash, ExpiresAt: now.Add(time.Hour)}); StoreErrorCodeOf(err) != StoreErrorConflict {
-				t.Fatalf("duplicate pairing hash = %v", err)
+			if client.CreatedAt.IsZero() {
+				t.Fatalf("registration candidate = %#v", client)
 			}
-			claimed, client, err := repository.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-outcome", Name: "Client", TokenHash: "client-outcome-hash"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if claimed.ClaimedAt == nil || client.CreatedAt.IsZero() {
-				t.Fatalf("claim candidates = %#v %#v", claimed, client)
-			}
-
 			for index, candidate := range []app.Client{
 				{ID: client.ID, Name: "Other", TokenHash: "new-token"},
 				{ID: "new-client", Name: "Other", TokenHash: client.TokenHash},
 			} {
-				pending, saveErr := repository.SavePairingCode(t.Context(), app.PairingCode{
-					ID: app.NewID("pair_duplicate"), CodeHash: app.NewID("pair_duplicate_hash"), ExpiresAt: now.Add(time.Hour),
-				})
-				if saveErr != nil {
-					t.Fatal(saveErr)
+				duplicate, registerErr := repository.RegisterClient(t.Context(), candidate)
+				if StoreErrorCodeOf(registerErr) != StoreErrorConflict || !reflect.ValueOf(duplicate).IsZero() {
+					t.Fatalf("duplicate client %d client=%#v err=%v", index, duplicate, registerErr)
 				}
-				pairCandidate, clientCandidate, claimErr := repository.ClaimPairingCode(t.Context(), pending.ID, candidate)
-				if StoreErrorCodeOf(claimErr) != StoreErrorConflict || !reflect.ValueOf(pairCandidate).IsZero() || !reflect.ValueOf(clientCandidate).IsZero() {
-					t.Fatalf("duplicate client %d pairing=%#v client=%#v err=%v", index, pairCandidate, clientCandidate, claimErr)
-				}
-			}
-
-			expired, err := repository.SavePairingCode(t.Context(), app.PairingCode{
-				ID: "pair-expired", CodeHash: "pair-expired-hash", ExpiresAt: now.Add(-time.Second),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, _, err := repository.ClaimPairingCode(t.Context(), expired.ID, app.Client{Name: "Expired", TokenHash: "expired-token"}); StoreErrorCodeOf(err) != StoreErrorConflict {
-				t.Fatalf("expired claim = %v", err)
 			}
 		})
 	}
@@ -270,15 +211,6 @@ func clientRepositoryErrorCalls(repository ClientRepository) []func(context.Cont
 		func(ctx context.Context) error { _, err := repository.RevokeClient(ctx, ""); return err },
 		func(ctx context.Context) error { _, _, err := repository.FindClientByTokenHash(ctx, ""); return err },
 		func(ctx context.Context) error { _, _, err := repository.TouchClient(ctx, ""); return err },
-		func(ctx context.Context) error {
-			_, err := repository.SavePairingCode(ctx, app.PairingCode{})
-			return err
-		},
-		func(ctx context.Context) error { _, _, err := repository.GetPairingCode(ctx, ""); return err },
-		func(ctx context.Context) error {
-			_, _, err := repository.ClaimPairingCode(ctx, "", app.Client{})
-			return err
-		},
 	}
 }
 
@@ -291,11 +223,7 @@ func TestClientRepositoryLifecycleAndEventPointerIsolation(t *testing.T) {
 	} {
 		t.Run(backend.name+"/lifecycle", func(t *testing.T) {
 			repository := backend.new(t)
-			pairing, err := repository.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-events", CodeHash: "pair-events-hash", ExpiresAt: time.Now().Add(time.Hour)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			claimed, client, err := repository.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-events", Name: "Events", TokenHash: "client-events-hash"})
+			client, err := repository.RegisterClient(t.Context(), app.Client{ID: "client-events", Name: "Events", TokenHash: "client-events-hash"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -308,7 +236,7 @@ func TestClientRepositoryLifecycleAndEventPointerIsolation(t *testing.T) {
 			}
 
 			events := mustEventsAfter(t, repository, "", "")
-			if got := eventTypes(events); !slices.Equal(got, []string{"pairing_code.created", "client.saved", "pairing_code.claimed", "client.revoked"}) {
+			if got := eventTypes(events); !slices.Equal(got, []string{"client.saved", "client.revoked"}) {
 				t.Fatalf("event order = %v", got)
 			}
 			audits := mustListAudit(t, repository, "")
@@ -317,30 +245,23 @@ func TestClientRepositoryLifecycleAndEventPointerIsolation(t *testing.T) {
 				auditTypes = append(auditTypes, audit.Type)
 			}
 			slices.Sort(auditTypes)
-			if !slices.Equal(auditTypes, []string{"client.revoked", "client.saved", "pairing_code.claimed", "pairing_code.created"}) {
+			if !slices.Equal(auditTypes, []string{"client.revoked", "client.saved"}) {
 				t.Fatalf("audit set = %v", auditTypes)
 			}
-			if !events[1].Time.Equal(events[2].Time) || !events[1].Time.Equal(client.CreatedAt) || !events[2].Time.Equal(*claimed.ClaimedAt) {
-				t.Fatalf("claim lifecycle timestamps = %#v", events)
+			if !events[0].Time.Equal(client.CreatedAt) {
+				t.Fatalf("registration lifecycle timestamps = %#v", events)
 			}
 
-			claimedPayload, ok := events[2].Payload.(app.PairingCode)
-			if !ok || claimedPayload.ClaimedAt == nil {
-				t.Fatalf("claimed event payload = %#v", events[2].Payload)
-			}
-			revokedPayload, ok := events[3].Payload.(app.Client)
+			revokedPayload, ok := events[1].Payload.(app.Client)
 			if !ok || revokedPayload.RevokedAt == nil {
-				t.Fatalf("revoked event payload = %#v", events[3].Payload)
+				t.Fatalf("revoked event payload = %#v", events[1].Payload)
 			}
-			originalClaimed := *claimedPayload.ClaimedAt
 			originalRevoked := *revokedPayload.RevokedAt
-			*claimedPayload.ClaimedAt = claimedPayload.ClaimedAt.Add(time.Hour)
 			*revokedPayload.RevokedAt = revokedPayload.RevokedAt.Add(time.Hour)
 			fresh := mustEventsAfter(t, repository, "", "")
-			freshClaimed := fresh[2].Payload.(app.PairingCode)
-			freshRevoked := fresh[3].Payload.(app.Client)
-			if !freshClaimed.ClaimedAt.Equal(originalClaimed) || !freshRevoked.RevokedAt.Equal(originalRevoked) || !revoked.RevokedAt.Equal(originalRevoked) {
-				t.Fatalf("event payload alias claimed=%#v revoked=%#v", freshClaimed, freshRevoked)
+			freshRevoked := fresh[1].Payload.(app.Client)
+			if !freshRevoked.RevokedAt.Equal(originalRevoked) || !revoked.RevokedAt.Equal(originalRevoked) {
+				t.Fatalf("event payload alias revoked=%#v", freshRevoked)
 			}
 		})
 	}
@@ -368,22 +289,15 @@ func TestClientRepositoryNonRollbackHighWater(t *testing.T) {
 			memory, repository := backend.new(t)
 			fixed := time.Date(2026, 8, 20, 6, 0, 0, 987654321, time.UTC)
 			memory.clientNow = func() time.Time { return fixed }
-			pairing, err := repository.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-clock", CodeHash: "pair-clock-hash", ExpiresAt: fixed.Add(time.Hour)})
+			client, err := repository.RegisterClient(t.Context(), app.Client{ID: "client-clock", Name: "Clock", TokenHash: "client-clock-hash"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if pairing.CreatedAt.Nanosecond()%1000 != 0 {
-				t.Fatalf("pairing timestamp precision = %s", pairing.CreatedAt)
+			if client.CreatedAt.Nanosecond()%1000 != 0 {
+				t.Fatalf("client timestamp precision = %s", client.CreatedAt)
 			}
 
 			memory.clientNow = func() time.Time { return fixed.Add(-time.Hour) }
-			claimed, client, err := repository.ClaimPairingCode(t.Context(), pairing.ID, app.Client{ID: "client-clock", Name: "Clock", TokenHash: "client-clock-hash"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if claimed.ClaimedAt == nil || !claimed.ClaimedAt.After(pairing.CreatedAt) || !client.CreatedAt.Equal(*claimed.ClaimedAt) {
-				t.Fatalf("claim high-water pairing=%#v client=%#v", claimed, client)
-			}
 			touched, found, err := repository.TouchClient(t.Context(), client.ID)
 			if err != nil || !found || touched.LastSeenAt == nil || !touched.LastSeenAt.After(client.CreatedAt) {
 				t.Fatalf("touch high-water = %#v found=%v err=%v", touched, found, err)
@@ -401,19 +315,16 @@ func TestClientRepositoryNonRollbackHighWater(t *testing.T) {
 }
 
 func TestClientRepositoryUnknownErrorCandidatesAreExact(t *testing.T) {
-	pairing := app.PairingCode{ID: "pair-candidate", CodeHash: "hash", Status: "pending", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}
 	client := app.Client{ID: "client-candidate", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, Name: "Client", TokenHash: "token", CreatedAt: time.Now()}
-	if !PairingCodesEqual(pairing, clonePairingCode(pairing)) || !ClientsEqual(client, cloneClient(client)) {
+	if !ClientsEqual(client, cloneClient(client)) {
 		t.Fatal("exact candidate equality rejected clones")
 	}
-	changedPairing := clonePairingCode(pairing)
-	changedPairing.CodeHash = "different"
 	changedClient := cloneClient(client)
 	changedClient.Name = "Different"
-	if PairingCodesEqual(pairing, changedPairing) || ClientsEqual(client, changedClient) {
+	if ClientsEqual(client, changedClient) {
 		t.Fatal("candidate equality accepted different persisted fields")
 	}
-	unknown := storeError(context.Background(), OperationPairingCodeClaim, StoreErrorUnknownOutcome, errors.New("commit uncertain"))
+	unknown := storeError(context.Background(), OperationClientRegister, StoreErrorUnknownOutcome, errors.New("commit uncertain"))
 	if StoreErrorCodeOf(unknown) != StoreErrorUnknownOutcome {
 		t.Fatalf("unknown candidate error = %v", unknown)
 	}

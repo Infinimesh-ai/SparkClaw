@@ -80,24 +80,6 @@ func TestLoadAppliesRateLimitEnvironment(t *testing.T) {
 	}
 }
 
-func TestLoadAppliesAndValidatesWebChatProxyTokenEnvironment(t *testing.T) {
-	const token = "test_webchat_proxy_token_0123456789abcdefghijkl"
-	t.Setenv("SPARKCLAW_WEBCHAT_PROXY_TOKEN", token)
-
-	cfg, err := Load("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Gateway.WebChatProxyToken != token {
-		t.Fatalf("WebChat proxy token environment did not apply")
-	}
-
-	t.Setenv("SPARKCLAW_WEBCHAT_PROXY_TOKEN", "too-short")
-	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "WebChat proxy token") {
-		t.Fatalf("invalid WebChat proxy token was accepted: %v", err)
-	}
-}
-
 func TestLoadAppliesMemoryRetentionEnvironment(t *testing.T) {
 	t.Setenv("SPARKCLAW_MEMORY_RETENTION_DAYS", "14")
 

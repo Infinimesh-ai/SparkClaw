@@ -372,18 +372,6 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 			ID: OperationClientTouch, Repository: "ClientRepository",
 			Method: "TouchClient", Mode: operationWrite, Timeout: timeoutTransaction,
 		},
-		OperationPairingCodeSave: {
-			ID: OperationPairingCodeSave, Repository: "ClientRepository",
-			Method: "SavePairingCode", Mode: operationWrite, Timeout: timeoutTransaction,
-		},
-		OperationPairingCodeGet: {
-			ID: OperationPairingCodeGet, Repository: "ClientRepository",
-			Method: "GetPairingCode", Mode: operationRead, Timeout: timeoutRead,
-		},
-		OperationPairingCodeClaim: {
-			ID: OperationPairingCodeClaim, Repository: "ClientRepository",
-			Method: "ClaimPairingCode", Mode: operationWrite, Timeout: timeoutTransaction,
-		},
 		OperationCredentialSecretSave: {
 			ID: OperationCredentialSecretSave, Repository: "CredentialRepository",
 			Method: "SaveCredentialSecret", Mode: operationWrite, Timeout: timeoutTransaction,

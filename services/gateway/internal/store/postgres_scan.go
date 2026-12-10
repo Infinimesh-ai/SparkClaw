@@ -59,12 +59,6 @@ func classifyPostgresOwnerReadError(operation StoreOperation, ctx context.Contex
 	return classifyPostgresReadError(operation, ctx, cause)
 }
 
-func scanPairingCode(row scanner) (app.PairingCode, error) {
-	var code app.PairingCode
-	err := row.Scan(&code.ID, &code.CodeHash, &code.Status, &code.ExpiresAt, &code.CreatedAt, &code.ClaimedAt, &code.ClientID)
-	return code, err
-}
-
 func scanMessage(row scanner) (app.Message, error) {
 	var message app.Message
 	var attachments, requestedMedia, clarification []byte

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -152,19 +151,6 @@ func lastEventID(events []app.Event) string {
 
 func streamVisibleEvent(typ string) bool {
 	return strings.HasPrefix(typ, "tool_call.") || strings.HasPrefix(typ, "approval.")
-}
-
-func isLocalRequest(r *http.Request) bool {
-	host := r.RemoteAddr
-	if parsed := strings.TrimSpace(host); parsed != "" {
-		if h, _, err := net.SplitHostPort(parsed); err == nil {
-			host = h
-		} else {
-			host = parsed
-		}
-	}
-	host = strings.Trim(host, "[]")
-	return host == "127.0.0.1" || host == "::1" || host == "localhost" || host == ""
 }
 
 func randomSecret(bytes int) (string, error) {

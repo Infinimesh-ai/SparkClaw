@@ -18,9 +18,8 @@ const (
 )
 
 var (
-	mcpServerNamePattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
-	environmentNamePattern   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	webChatProxyTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43,128}$`)
+	mcpServerNamePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+	environmentNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 type Config struct {
@@ -79,8 +78,12 @@ type JingSiRuntimeConfig struct {
 }
 
 type GatewayConfig struct {
-	Bind            string `json:"bind"`
-	Port            int    `json:"port"`
+	Bind string `json:"bind"`
+	Port int    `json:"port"`
+	// PairingRequired makes every protected HTTP route need a per-client
+	// bearer credential (in practice the provisioned desktop client; link
+	// devices authenticate on the link layer). The name predates the removal
+	// of the local pairing bootstrap (D7).
 	PairingRequired bool   `json:"pairing_required"`
 	RemoteAccess    string `json:"remote_access"`
 	APIToken        string `json:"api_token,omitempty"`
@@ -90,13 +93,10 @@ type GatewayConfig struct {
 	// DeploymentID binds local workbench clients to one persistent product
 	// installation. DesktopClientFile is an installation-only provisioning
 	// input and is never exposed through the public configuration projection.
-	DeploymentID        string `json:"-"`
-	DesktopClientFile   string `json:"-"`
-	LocalManagementFile string `json:"-"`
-	// WebChatProxyToken authenticates the private WebChat reverse proxy only
-	// for the local pairing bootstrap. It is never a client or owner token.
-	WebChatProxyToken string          `json:"-"`
-	RateLimit         RateLimitConfig `json:"rate_limit"`
+	DeploymentID        string          `json:"-"`
+	DesktopClientFile   string          `json:"-"`
+	LocalManagementFile string          `json:"-"`
+	RateLimit           RateLimitConfig `json:"rate_limit"`
 	// Link layer (docs/client-link-layer-design.md). LinkStateDir is shared
 	// with the ISCP connector and enables the link entry; LinkLANAddr also
 	// enables the LAN connector. Never projected.

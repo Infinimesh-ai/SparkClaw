@@ -143,7 +143,7 @@ func characterizeS0OwnerRepository(t *testing.T, st testBackend, dimension strin
 func characterizeS0ClientRepository(t *testing.T, st testBackend, dimension string) {
 	switch dimension {
 	case s0DimensionSuccess:
-		client := mustClaimTestClient(t, st, app.Client{ID: "client-s0", Name: "client", TokenHash: "hash-s0"})
+		client := mustRegisterTestClient(t, st, app.Client{ID: "client-s0", Name: "client", TokenHash: "hash-s0"})
 		if got, ok, err := st.FindClientByTokenHash(t.Context(), client.TokenHash); err != nil || !ok || got.ID != client.ID {
 			t.Fatalf("client save/token lookup = %#v ok=%v", got, ok)
 		}
@@ -152,30 +152,22 @@ func characterizeS0ClientRepository(t *testing.T, st testBackend, dimension stri
 			t.Fatal("missing client was found")
 		}
 	case s0DimensionOrderScope:
-		mustClaimTestClient(t, st, app.Client{ID: "client-old", Name: "old", TokenHash: "hash-old"})
-		mustClaimTestClient(t, st, app.Client{ID: "client-new", Name: "new", TokenHash: "hash-new"})
+		mustRegisterTestClient(t, st, app.Client{ID: "client-old", Name: "old", TokenHash: "hash-old"})
+		mustRegisterTestClient(t, st, app.Client{ID: "client-new", Name: "new", TokenHash: "hash-new"})
 		for _, want := range []struct{ id, hash string }{{"client-old", "hash-old"}, {"client-new", "hash-new"}} {
 			if got, ok, err := st.FindClientByTokenHash(t.Context(), want.hash); err != nil || !ok || got.ID != want.id {
 				t.Fatalf("client scope %s = %#v ok=%v err=%v", want.id, got, ok, err)
 			}
 		}
 	case s0DimensionDuplicate:
-		pairing := app.PairingCode{ID: "pair-duplicate", CodeHash: "pair-duplicate-hash", Status: "pending", ExpiresAt: time.Now().UTC().Add(time.Hour)}
-		if _, err := st.SavePairingCode(t.Context(), pairing); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.SavePairingCode(t.Context(), pairing); StoreErrorCodeOf(err) != StoreErrorConflict {
-			t.Fatalf("duplicate pairing save = %v", err)
+		mustRegisterTestClient(t, st, app.Client{ID: "client-duplicate", Name: "duplicate", TokenHash: "client-duplicate-hash"})
+		if _, err := st.RegisterClient(t.Context(), app.Client{ID: "client-duplicate-other", Name: "other", TokenHash: "client-duplicate-hash"}); StoreErrorCodeOf(err) != StoreErrorConflict {
+			t.Fatalf("duplicate client token = %v", err)
 		}
 	case s0DimensionConflictDeletion:
-		if _, err := st.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-s0", CodeHash: "pair-hash", Status: "pending", ExpiresAt: time.Now().UTC().Add(time.Hour)}); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := st.ClaimPairingCode(t.Context(), "pair-s0", app.Client{ID: "client-s0", Name: "client", TokenHash: "client-s0-hash"}); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := st.ClaimPairingCode(t.Context(), "pair-s0", app.Client{ID: "other-client", Name: "other", TokenHash: "other-hash"}); err == nil {
-			t.Fatal("claimed pairing code was claimed twice")
+		mustRegisterTestClient(t, st, app.Client{ID: "client-s0", Name: "client", TokenHash: "client-s0-hash"})
+		if _, err := st.RegisterClient(t.Context(), app.Client{ID: "client-s0", Name: "changed", TokenHash: "client-s0-hash"}); StoreErrorCodeOf(err) != StoreErrorConflict {
+			t.Fatalf("conflicting client registration = %v", err)
 		}
 		if revoked, err := st.RevokeClient(t.Context(), "client-s0"); err != nil || revoked.RevokedAt == nil {
 			t.Fatalf("client revoke = %#v err=%v", revoked, err)

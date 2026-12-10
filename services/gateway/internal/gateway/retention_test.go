@@ -202,7 +202,8 @@ func TestLedgerRetentionSweepAgesOutLedgerRows(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(root)
 	st := store.NewMemoryStore()
-	if _, err := st.SavePairingCode(t.Context(), app.PairingCode{ID: "pair-ledger", CodeHash: "pair-ledger-hash", ExpiresAt: time.Now().UTC().Add(5 * time.Minute)}); err != nil {
+	finished := time.Now().UTC()
+	if _, err := st.SaveEvalRun(t.Context(), app.EvalRun{ID: "eval-ledger", Profile: "smoke", Status: "passed", StartedAt: finished, CompletedAt: &finished}); err != nil {
 		t.Fatal(err)
 	}
 	tools := toolhub.New(cfg, st)
@@ -210,11 +211,11 @@ func TestLedgerRetentionSweepAgesOutLedgerRows(t *testing.T) {
 	server := New(cfg, st, tools, runtime)
 
 	server.runRetentionSweep(t.Context())
-	if _, found, err := st.GetPairingCode(t.Context(), "pair-ledger"); err != nil || !found {
-		t.Fatalf("sweep removed a live pairing code: found=%v err=%v", found, err)
+	if _, found, err := st.GetEvalRun(t.Context(), "eval-ledger"); err != nil || !found {
+		t.Fatalf("sweep removed a recent eval run: found=%v err=%v", found, err)
 	}
-	server.applyLedgerRetention(t.Context(), time.Now().Add(store.PairingCodeRetention+time.Hour))
-	if _, found, err := st.GetPairingCode(t.Context(), "pair-ledger"); err != nil || found {
-		t.Fatalf("ledger sweep kept an aged-out pairing code: found=%v err=%v", found, err)
+	server.applyLedgerRetention(t.Context(), time.Now().Add(store.EvalRunRetention+time.Hour))
+	if _, found, err := st.GetEvalRun(t.Context(), "eval-ledger"); err != nil || found {
+		t.Fatalf("ledger sweep kept an aged-out eval run: found=%v err=%v", found, err)
 	}
 }

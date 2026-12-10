@@ -125,7 +125,6 @@ type Server struct {
 	goals                     *goals.Service
 	goalsOnce                 sync.Once
 	sessionMessageAdmissions  sync.Map
-	pairing                   *pairingCoordinator
 	clientConnections         *clientConnectionRegistry
 	link                      *linkRuntime
 	workbenchEvents           *workbenchEventHub
@@ -318,7 +317,6 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 		passiveStreams:          map[string]int{},
 		speechRealtimeTickets:   map[string]*speechRealtimeTicket{},
 		speechRealtimeTicketIDs: map[string]string{},
-		pairing:                 newPairingCoordinator(),
 		clientConnections:       newClientConnectionRegistry(),
 		workbenchEvents:         newWorkbenchEventHub(),
 	}
@@ -458,8 +456,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/owner/language", s.updateOwnerLanguage)
 	s.mux.HandleFunc("GET /api/workbench/events/stream", s.streamWorkbenchEvents)
 	s.mux.HandleFunc("POST /api/tool-policy", s.updateToolPolicy)
-	s.mux.HandleFunc("POST /api/pairing/start", s.startPairing)
-	s.mux.HandleFunc("POST /api/pairing/claim", s.claimPairing)
 	s.mux.HandleFunc("GET /api/notification-bindings", s.listNotificationBindings)
 	s.mux.HandleFunc("GET /api/notifications", s.listPassiveNotifications)
 	s.mux.HandleFunc("POST /api/notifications/read-all", s.markAllPassiveNotificationsRead)

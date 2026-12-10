@@ -132,8 +132,6 @@ func decodeEventPayload(eventType string, raw []byte) (any, error) {
 		return decodeTypedEventPayload[app.Session](raw)
 	case strings.HasPrefix(eventType, "client."):
 		return decodeTypedEventPayload[app.Client](raw)
-	case strings.HasPrefix(eventType, "pairing_code."):
-		return decodeTypedEventPayload[app.PairingCode](raw)
 	case strings.HasPrefix(eventType, "owner_profile."):
 		return decodeTypedEventPayload[app.OwnerProfile](raw)
 	case strings.HasPrefix(eventType, "notification_binding."):

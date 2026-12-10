@@ -329,13 +329,7 @@ func TestSpeechTranscriptionRejectsSessionOwnedByAnotherPrincipal(t *testing.T) 
 	cfg.Gateway.APIToken = "default-owner-token"
 	st := store.NewMemoryStore()
 	session := storetest.MustCreateSessionWithScope(t, st, "Other owner voice", "owner-other", cfg.Workspaces.DefaultRoot, "webchat", false)
-	pairing, err := st.SavePairingCode(t.Context(), app.PairingCode{
-		ID: "client-requester-pair", CodeHash: "client-requester-pair-hash", Status: "pending", ExpiresAt: time.Now().UTC().Add(time.Hour),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _, err = st.ClaimPairingCode(t.Context(), pairing.ID, app.Client{
+	_, err := st.RegisterClient(t.Context(), app.Client{
 		ID:        "client-requester",
 		OwnerID:   "owner-requester",
 		ActorID:   "owner-requester",

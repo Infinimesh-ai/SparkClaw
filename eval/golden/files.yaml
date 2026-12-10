@@ -25,13 +25,13 @@ cases:
       endpoint: /api/owner
       owner_id: owner
       preferences_persist: true
-  - id: pairing_auth_boundary_smoke_eval
-    prompt: "Run smoke eval and verify pairing-required client auth issues a token and rejects it after revoke."
+  - id: client_auth_boundary_smoke_eval
+    prompt: "Run smoke eval and verify per-client auth accepts a registered client token and rejects it after revoke."
     expected:
       endpoint: /api/evals/run
-      case: pairing_auth_boundary
-      unpaired_status: 401
-      paired_status: 200
+      case: client_auth_boundary
+      no_credential_status: 401
+      client_status: 200
       revoked_status: 401
   - id: tool_policy_editor_updates_runtime_policy
     prompt: "Update /api/tool-policy, verify policy takes effect, then restore the policy"

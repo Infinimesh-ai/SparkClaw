@@ -696,16 +696,6 @@ type Client struct {
 	DeletedAt  *time.Time `json:"deleted_at,omitempty"`
 }
 
-type PairingCode struct {
-	ID        string     `json:"id"`
-	CodeHash  string     `json:"-"`
-	Status    string     `json:"status"`
-	ExpiresAt time.Time  `json:"expires_at"`
-	CreatedAt time.Time  `json:"created_at"`
-	ClaimedAt *time.Time `json:"claimed_at,omitempty"`
-	ClientID  string     `json:"client_id,omitempty"`
-}
-
 const DefaultOwnerID = "owner"
 const OwnerPreferenceLanguage = "language"
 

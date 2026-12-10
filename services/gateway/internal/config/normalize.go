@@ -151,7 +151,7 @@ func modelConfigWarnings(model ModelConfig) []string {
 }
 
 // gatewayAuthWarnings reports a gateway that listens beyond loopback with
-// neither pairing nor an API token. It is a warning, not an error, because a
+// neither per-client credentials nor an API token. It is a warning, not an error, because a
 // container legitimately binds 0.0.0.0 and relies on port publishing for
 // exposure; the product deployment validator is the hard gate.
 func gatewayAuthWarnings(gateway GatewayConfig) []string {

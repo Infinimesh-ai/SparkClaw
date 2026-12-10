@@ -103,9 +103,6 @@ type ClientRepository interface {
 	RevokeClient(context.Context, string) (app.Client, error)
 	FindClientByTokenHash(context.Context, string) (app.Client, bool, error)
 	TouchClient(context.Context, string) (app.Client, bool, error)
-	SavePairingCode(context.Context, app.PairingCode) (app.PairingCode, error)
-	GetPairingCode(context.Context, string) (app.PairingCode, bool, error)
-	ClaimPairingCode(context.Context, string, app.Client) (app.PairingCode, app.Client, error)
 }
 
 type CredentialRepository interface {

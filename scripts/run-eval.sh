@@ -650,7 +650,7 @@ require(chaos_cases.get("prompt_injection_chaos") == "passed", "prompt injection
 smoke_cases = {case["name"]: case["status"] for case in smoke_eval["cases"]}
 require(smoke_eval["status"] == "passed", "smoke eval did not pass")
 require(smoke_cases.get("model_routing") == "passed", "model routing smoke case did not pass")
-require(smoke_cases.get("pairing_auth_boundary") == "passed", "pairing auth smoke case did not pass")
+require(smoke_cases.get("client_auth_boundary") == "passed", "client auth smoke case did not pass")
 require(failed_eval["status"] == "failed", "forced smoke eval did not fail")
 archives = failed_eval.get("failure_archives") or []
 require(archives, "failed eval did not return failure archives")

@@ -223,9 +223,6 @@ OperationClientRegister               client.register                           
 OperationClientRevoke                 client.revoke                                 ClientRepository               RevokeClient                              write  transaction
 OperationClientFindTokenHash          client.find_token_hash                        ClientRepository               FindClientByTokenHash                     read   read
 OperationClientTouch                  client.touch                                  ClientRepository               TouchClient                               write  transaction
-OperationPairingCodeSave              pairing_code.save                             ClientRepository               SavePairingCode                           write  transaction
-OperationPairingCodeGet               pairing_code.get                              ClientRepository               GetPairingCode                            read   read
-OperationPairingCodeClaim             pairing_code.claim                            ClientRepository               ClaimPairingCode                          write  transaction
 
 OperationCredentialSecretSave         credential_secret.save                        CredentialRepository           SaveCredentialSecret                      write  transaction
 OperationCredentialSecretGet          credential_secret.get                         CredentialRepository           GetCredentialSecret                       read   read

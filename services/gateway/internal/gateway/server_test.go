@@ -1875,8 +1875,8 @@ func TestSmokeEvalChecksModelRouting(t *testing.T) {
 	if seen["model_routing"] != "passed" {
 		t.Fatalf("smoke eval did not pass model_routing: %#v", run.Cases)
 	}
-	if seen["pairing_auth_boundary"] != "passed" {
-		t.Fatalf("smoke eval did not pass pairing_auth_boundary: %#v", run.Cases)
+	if seen["client_auth_boundary"] != "passed" {
+		t.Fatalf("smoke eval did not pass client_auth_boundary: %#v", run.Cases)
 	}
 }
 
@@ -2608,153 +2608,40 @@ func TestSessionOwnerIsolationInheritsProfileScope(t *testing.T) {
 
 }
 
-func TestPairingIssuesClientToken(t *testing.T) {
+// The local pairing bootstrap is gone (D7): clients get their credential
+// from the console or from the provisioned desktop file, so the old routes
+// are neither open without a token nor served with one.
+func TestPairingBootstrapRoutesAreGone(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(root)
 	cfg.Gateway.PairingRequired = true
 
 	st := store.NewMemoryStore()
-	tools := toolhub.New(cfg, st)
-	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	server := New(cfg, st, tools, runtime)
-	ts := httptest.NewServer(server.Handler())
-	defer ts.Close()
-
-	unauthorized, err := http.Get(ts.URL + "/api/sessions")
-	if err != nil {
+	const token = "pairing-gone-client-token-long-enough"
+	if _, err := st.RegisterClient(t.Context(), app.Client{ID: "client-pairing-gone", OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID, Name: "fixture", TokenHash: hashSecret(token)}); err != nil {
 		t.Fatal(err)
 	}
-	unauthorized.Body.Close()
-	if unauthorized.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("unpaired request returned %d", unauthorized.StatusCode)
-	}
-
-	started, err := http.Post(ts.URL+"/api/pairing/start", "application/json", bytes.NewBufferString(`{}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer started.Body.Close()
-	if started.StatusCode != http.StatusCreated {
-		t.Fatalf("pairing start returned %d", started.StatusCode)
-	}
-	var start struct {
-		PairingID string `json:"pairing_id"`
-		Code      string `json:"code"`
-	}
-	if err := json.NewDecoder(started.Body).Decode(&start); err != nil {
-		t.Fatal(err)
-	}
-	if start.PairingID == "" || start.Code == "" {
-		t.Fatalf("pairing start did not return id/code: %#v", start)
-	}
-
-	claimBody, _ := json.Marshal(map[string]string{
-		"pairing_id":  start.PairingID,
-		"code":        start.Code,
-		"client_name": "webchat",
-	})
-	claimed, err := http.Post(ts.URL+"/api/pairing/claim", "application/json", bytes.NewReader(claimBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer claimed.Body.Close()
-	if claimed.StatusCode != http.StatusCreated {
-		t.Fatalf("pairing claim returned %d", claimed.StatusCode)
-	}
-	var claim struct {
-		Token  string `json:"token"`
-		Client struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"client"`
-	}
-	if err := json.NewDecoder(claimed.Body).Decode(&claim); err != nil {
-		t.Fatal(err)
-	}
-	if claim.Token == "" || claim.Client.ID == "" || claim.Client.Name != "webchat" {
-		t.Fatalf("pairing claim did not return token/client: %#v", claim)
-	}
-
-	req, err := http.NewRequest(http.MethodGet, ts.URL+"/api/sessions", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+claim.Token)
-	authorized, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	authorized.Body.Close()
-	if authorized.StatusCode != http.StatusOK {
-		t.Fatalf("paired token request returned %d", authorized.StatusCode)
-	}
-	revokeCredential(t, server, claim.Client.ID)
-	afterRevokeReq, err := http.NewRequest(http.MethodGet, ts.URL+"/api/sessions", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	afterRevokeReq.Header.Set("Authorization", "Bearer "+claim.Token)
-	afterRevoke, err := http.DefaultClient.Do(afterRevokeReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	afterRevoke.Body.Close()
-	if afterRevoke.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("revoked token request returned %d", afterRevoke.StatusCode)
-	}
-
-	reused, err := http.Post(ts.URL+"/api/pairing/claim", "application/json", bytes.NewReader(claimBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reused.Body.Close()
-	if reused.StatusCode != http.StatusBadRequest {
-		t.Fatalf("reused pairing code returned %d", reused.StatusCode)
-	}
-}
-
-func TestPairingStartTrustsOnlyLoopbackOrAuthenticatedWebChatProxy(t *testing.T) {
-	const proxyToken = "test_webchat_proxy_token_0123456789abcdefghijkl"
-	root := t.TempDir()
-	cfg := testConfig(root)
-	cfg.Gateway.PairingRequired = true
-	cfg.Gateway.WebChatProxyToken = proxyToken
-
-	st := store.NewMemoryStore()
 	tools := toolhub.New(cfg, st)
 	t.Cleanup(func() { _ = tools.Close() })
 	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
 	server := New(cfg, st, tools, runtime)
 
-	invoke := func(token string) *httptest.ResponseRecorder {
-		t.Helper()
-		request := httptest.NewRequest(http.MethodPost, "/api/pairing/start", bytes.NewBufferString(`{}`))
-		request.RemoteAddr = "192.0.2.10:44000"
-		if token != "" {
-			request.Header.Set(webChatProxyTokenHeader, token)
-		}
+	for _, path := range []string{"/api/pairing/start", "/api/pairing/claim"} {
+		request := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{}`))
+		request.RemoteAddr = "127.0.0.1:44000"
 		response := httptest.NewRecorder()
 		server.Handler().ServeHTTP(response, request)
-		return response
-	}
-
-	for _, token := range []string{"", "wrong_webchat_proxy_token_0123456789abcdefghijk"} {
-		response := invoke(token)
-		if response.Code != http.StatusForbidden {
-			t.Fatalf("untrusted pairing bootstrap returned %d: %s", response.Code, response.Body.String())
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("POST %s without a credential returned %d: %s", path, response.Code, response.Body.String())
 		}
-	}
-	if response := invoke(proxyToken); response.Code != http.StatusCreated {
-		t.Fatalf("trusted WebChat proxy pairing bootstrap returned %d: %s", response.Code, response.Body.String())
-	}
 
-	ownerRequest := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
-	ownerRequest.RemoteAddr = "192.0.2.10:44000"
-	ownerRequest.Header.Set(webChatProxyTokenHeader, proxyToken)
-	ownerResponse := httptest.NewRecorder()
-	server.Handler().ServeHTTP(ownerResponse, ownerRequest)
-	if ownerResponse.Code != http.StatusUnauthorized {
-		t.Fatalf("WebChat proxy token opened the owner API: %d %s", ownerResponse.Code, ownerResponse.Body.String())
+		request = httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{}`))
+		request.Header.Set("Authorization", "Bearer "+token)
+		response = httptest.NewRecorder()
+		server.Handler().ServeHTTP(response, request)
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("POST %s with a client credential returned %d: %s", path, response.Code, response.Body.String())
+		}
 	}
 }
 

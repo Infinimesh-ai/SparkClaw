@@ -95,7 +95,7 @@ var s0RepositoryCharacterizationEvidence = map[string]map[string]s0EvidenceCell{
 		s0RepositoryTest("ClientRepository", s0DimensionDuplicate),
 		s0RepositoryTest("ClientRepository", s0DimensionConflictDeletion),
 		s0LifecycleTest("ClientRepository"),
-		s0NA("Client and pairing commands expose no CAS/revision result; claim and revoke conflicts are covered separately from scheduling concurrency."),
+		s0NA("Client commands expose no CAS/revision result; registration and revoke conflicts are covered separately from scheduling concurrency."),
 		s0Tests("TestPostgresStoreRoundTrip@postgres_test.go"),
 	),
 	"CredentialRepository": s0EvidenceRow(

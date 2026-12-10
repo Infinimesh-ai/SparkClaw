@@ -31,7 +31,6 @@ type PostgresStore struct {
 	ownerNow                          func() time.Time
 	clientCommandGate                 *semaphore.Weighted
 	clientWriteHighWater              map[string]time.Time
-	pairingWriteHighWater             map[string]time.Time
 	clientNow                         func() time.Time
 	credentialPostgres                ownerPostgresOps
 	credentialCommandGate             *semaphore.Weighted
@@ -119,7 +118,6 @@ func NewPostgresStoreWithOptions(ctx context.Context, dsn string, timeouts Opera
 		ownerWriteHighWater:               map[string]time.Time{},
 		ownerNow:                          time.Now,
 		clientWriteHighWater:              map[string]time.Time{},
-		pairingWriteHighWater:             map[string]time.Time{},
 		clientNow:                         time.Now,
 		credentialPostgres:                pgxOwnerPostgresOps{pool: pool},
 		credentialCommandGate:             semaphore.NewWeighted(1),

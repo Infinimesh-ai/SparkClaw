@@ -26,13 +26,11 @@ type MemoryStore struct {
 	sessionNow                        func() time.Time
 	clients                           map[string]app.Client
 	clientWriteHighWater              map[string]time.Time
-	pairingWriteHighWater             map[string]time.Time
 	clientNow                         func() time.Time
 	ownerProfile                      app.OwnerProfile
 	ownerProfiles                     map[string]app.OwnerProfile
 	ownerWriteHighWater               map[string]time.Time
 	ownerNow                          func() time.Time
-	pairingCodes                      map[string]app.PairingCode
 	mcpAccessTickets                  map[string]app.MCPAccessTicket
 	mcpBindings                       map[string]app.MCPBinding
 	mcpOperations                     map[string]app.MCPOperation
@@ -103,13 +101,11 @@ func NewMemoryStoreWithOptions(timeouts OperationTimeouts) *MemoryStore {
 		sessionNow:                        time.Now,
 		clients:                           map[string]app.Client{},
 		clientWriteHighWater:              map[string]time.Time{},
-		pairingWriteHighWater:             map[string]time.Time{},
 		clientNow:                         time.Now,
 		ownerProfile:                      cloneOwnerProfile(defaultOwner),
 		ownerProfiles:                     map[string]app.OwnerProfile{app.DefaultOwnerID: cloneOwnerProfile(defaultOwner)},
 		ownerWriteHighWater:               map[string]time.Time{app.DefaultOwnerID: defaultOwner.UpdatedAt},
 		ownerNow:                          time.Now,
-		pairingCodes:                      map[string]app.PairingCode{},
 		mcpAccessTickets:                  map[string]app.MCPAccessTicket{},
 		mcpBindings:                       map[string]app.MCPBinding{},
 		mcpOperations:                     map[string]app.MCPOperation{},

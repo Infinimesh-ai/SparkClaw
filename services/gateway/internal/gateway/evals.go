@@ -95,7 +95,7 @@ func (s *Server) runEvalProfile(ctx context.Context, profile string) app.EvalRun
 			s.evalReadyPaths(ctx),
 			s.evalModelRouting(ctx),
 			s.evalToolRegistry(ctx),
-			s.evalPairingAuth(ctx),
+			s.evalClientAuth(ctx),
 			s.evalMemoryCandidate(ctx),
 			s.evalMemoryRetention(ctx),
 			s.evalApprovalPolicy(ctx),
@@ -305,8 +305,8 @@ func (s *Server) evalModelRouting(ctx context.Context) app.EvalCase {
 	})
 }
 
-func (s *Server) evalPairingAuth(ctx context.Context) app.EvalCase {
-	return runEvalCase("pairing_auth_boundary", func() error {
+func (s *Server) evalClientAuth(ctx context.Context) app.EvalCase {
+	return runEvalCase("client_auth_boundary", func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -326,86 +326,49 @@ func (s *Server) evalPairingAuth(ctx context.Context) app.EvalCase {
 		}
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusUnauthorized {
-			return fmt.Errorf("unpaired request returned HTTP %d", resp.StatusCode)
+			return fmt.Errorf("request without a client credential returned HTTP %d", resp.StatusCode)
 		}
 
-		startResp, err := http.Post(ts.URL+"/api/pairing/start", "application/json", strings.NewReader(`{}`))
+		token, err := randomSecret(32)
 		if err != nil {
 			return err
 		}
-		defer startResp.Body.Close()
-		if startResp.StatusCode != http.StatusCreated {
-			return fmt.Errorf("pairing start returned HTTP %d", startResp.StatusCode)
-		}
-		var started struct {
-			PairingID string `json:"pairing_id"`
-			Code      string `json:"code"`
-		}
-		if err := json.NewDecoder(startResp.Body).Decode(&started); err != nil {
-			return err
-		}
-		if strings.TrimSpace(started.PairingID) == "" || strings.TrimSpace(started.Code) == "" {
-			return fmt.Errorf("pairing start did not return id/code: %#v", started)
-		}
-
-		claimBody, err := json.Marshal(map[string]string{
-			"pairing_id":  started.PairingID,
-			"code":        started.Code,
-			"client_name": "smoke-eval",
+		client, err := st.RegisterClient(ctx, app.Client{
+			ID: app.NewID("client"), OwnerID: app.DefaultOwnerID, ActorID: app.DefaultOwnerID,
+			Name: "smoke-eval", TokenHash: hashSecret(token),
 		})
 		if err != nil {
-			return err
-		}
-		claimResp, err := http.Post(ts.URL+"/api/pairing/claim", "application/json", strings.NewReader(string(claimBody)))
-		if err != nil {
-			return err
-		}
-		defer claimResp.Body.Close()
-		if claimResp.StatusCode != http.StatusCreated {
-			return fmt.Errorf("pairing claim returned HTTP %d", claimResp.StatusCode)
-		}
-		var claimed struct {
-			Token  string     `json:"token"`
-			Client app.Client `json:"client"`
-		}
-		if err := json.NewDecoder(claimResp.Body).Decode(&claimed); err != nil {
-			return err
-		}
-		if strings.TrimSpace(claimed.Token) == "" || strings.TrimSpace(claimed.Client.ID) == "" {
-			return fmt.Errorf("pairing claim did not return token/client: %#v", claimed)
-		}
-		if claimed.Client.TokenHash != "" {
-			return errors.New("pairing claim exposed client token hash")
+			return fmt.Errorf("register smoke client: %w", err)
 		}
 
-		pairedReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/sessions", nil)
+		clientReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/sessions", nil)
 		if err != nil {
 			return err
 		}
-		pairedReq.Header.Set("Authorization", "Bearer "+claimed.Token)
-		pairedResp, err := http.DefaultClient.Do(pairedReq)
+		clientReq.Header.Set("Authorization", "Bearer "+token)
+		clientResp, err := http.DefaultClient.Do(clientReq)
 		if err != nil {
 			return err
 		}
-		_ = pairedResp.Body.Close()
-		if pairedResp.StatusCode != http.StatusOK {
-			return fmt.Errorf("paired client token returned HTTP %d", pairedResp.StatusCode)
+		_ = clientResp.Body.Close()
+		if clientResp.StatusCode != http.StatusOK {
+			return fmt.Errorf("client token returned HTTP %d", clientResp.StatusCode)
 		}
 
-		revoked, err := st.RevokeClient(ctx, claimed.Client.ID)
+		revoked, err := st.RevokeClient(ctx, client.ID)
 		if err != nil {
-			return fmt.Errorf("revoke paired client: %w", err)
+			return fmt.Errorf("revoke client: %w", err)
 		}
 		if revoked.RevokedAt == nil {
-			return errors.New("paired client revocation was not persisted")
+			return errors.New("client revocation was not persisted")
 		}
-		server.cancelClientConnections(claimed.Client.ID)
+		server.cancelClientConnections(client.ID)
 
 		afterReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/sessions", nil)
 		if err != nil {
 			return err
 		}
-		afterReq.Header.Set("Authorization", "Bearer "+claimed.Token)
+		afterReq.Header.Set("Authorization", "Bearer "+token)
 		afterResp, err := http.DefaultClient.Do(afterReq)
 		if err != nil {
 			return err

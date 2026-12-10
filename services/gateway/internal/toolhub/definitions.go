@@ -7,7 +7,6 @@ import (
 
 func defaultDefinitions() []app.ToolDefinition {
 	definitions := defaultDefinitionsBeforeDocumentFormats()
-	definitions = append(definitions, medicineToolDefinitions()...)
 	definitions = append(definitions, documentToolDefinitions()...)
 	definitions = append(definitions, defaultDefinitionsAfterDocumentFormats()...)
 	return withSpecRisk(append(definitions, domainToolDefinitions()...))

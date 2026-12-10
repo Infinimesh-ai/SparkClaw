@@ -8,9 +8,13 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
+	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 )
 
@@ -21,6 +25,7 @@ var domainRegistrars = []func(core.Registrar){
 	weather.Register,
 	browser.Register,
 	mcd.Register,
+	toolmedicine.Register,
 }
 
 // domainTools are the tools the domain packages declared, in registration
@@ -130,6 +135,26 @@ func (h *ToolHub) InspectImage(ctx context.Context, args map[string]any, session
 // MCDSelection is the run's McDonald's ordering resource (core.Host).
 func (h *ToolHub) MCDSelection() *mcddining.Selection {
 	return h.mcdSelection()
+}
+
+// MedicineService is the backend-owned medicine box service (core.Host).
+func (h *ToolHub) MedicineService() *medicine.Service {
+	return h.medicine
+}
+
+// OwnerIDForSession is the owner of a session (core.Host).
+func (h *ToolHub) OwnerIDForSession(ctx context.Context, sessionID string) (string, error) {
+	return h.ownerIDForSession(ctx, sessionID)
+}
+
+// RecordedFastChat calls the Fast lane and records the call (core.Host).
+func (h *ToolHub) RecordedFastChat(ctx context.Context, sessionID, runID string, op modelcapacity.Operation, system, user string, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error) {
+	return h.recordedFastChat(ctx, sessionID, runID, op, system, user, opts)
+}
+
+// WebSearch runs web.search (core.Host).
+func (h *ToolHub) WebSearch(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
+	return h.webSearchTool(ctx, args, sessionID, runID)
 }
 
 var _ core.Host = (*ToolHub)(nil)

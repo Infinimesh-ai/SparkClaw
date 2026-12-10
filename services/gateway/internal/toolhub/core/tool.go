@@ -9,6 +9,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -55,6 +58,16 @@ type Host interface {
 	// MCDSelection is the McDonald's ordering resource of the run's execution
 	// scope or hub; nil when none is bound.
 	MCDSelection() *mcddining.Selection
+	// MedicineService is the backend-owned medicine box service; nil when no
+	// medicine repository is wired.
+	MedicineService() *medicine.Service
+	// OwnerIDForSession is the owner of a session.
+	OwnerIDForSession(ctx context.Context, sessionID string) (string, error)
+	// RecordedFastChat calls the Fast lane for a tool-owned model operation
+	// and records the model call against the run.
+	RecordedFastChat(ctx context.Context, sessionID, runID string, op modelcapacity.Operation, system, user string, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error)
+	// WebSearch runs web.search under the hub's Info credential generation.
+	WebSearch(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error)
 }
 
 // Executor runs one tool against a Host.

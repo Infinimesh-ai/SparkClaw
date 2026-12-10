@@ -19,6 +19,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
 )
 
 // This gate uses a real Fast endpoint, synthetic requests and an
@@ -249,7 +250,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 			}
 			result := runtime.runWorkflow(ctx, session.ID, d.Run, c.text, d.Profile, d.Context, d.Tools)
 			t.Logf("answer leaf=%s op=%s text=%s", c.leaf, c.op, result.FinalAnswer)
-			if !result.Completed || strings.HasSuffix(result.FinalAnswer, toolhub.MedicineClosing) != c.closing {
+			if !result.Completed || strings.HasSuffix(result.FinalAnswer, toolmedicine.MedicineClosing) != c.closing {
 				t.Errorf("answer did not complete or closing mismatch: %+v", result)
 			}
 			if c.op == app.RouteOperationRead && (!strings.Contains(result.FinalAnswer, "7") || !strings.Contains(result.FinalAnswer, "合成柜")) {

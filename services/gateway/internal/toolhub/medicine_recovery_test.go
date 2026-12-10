@@ -47,7 +47,7 @@ func TestMedicineUnknownOutcomeOnlyReadsBoundReceipt(t *testing.T) {
 				t.Fatal(err)
 			}
 			batch := medicine.Batch{OperationID: "medicine_recovery_run", Operation: medicine.OperationCreate, Items: []medicine.Entry{{EntryID: "one", Fields: medicine.Fields{Name: "Synthetic", Category: "other", Quantity: 1, Unit: "box", NoExpiry: true}}}}
-			_, err = hub.medicineWrite(t.Context(), map[string]any{"batch": batch}, session.ID, "recovery_run")
+			_, err = hub.runRegisteredTool(t.Context(), "medicine.box.write", map[string]any{"batch": batch}, session.ID, "recovery_run")
 			if (err == nil) != c.success || repo.writes != 1 || repo.lookups != 1 {
 				t.Fatalf("success=%v writes=%d lookups=%d err=%v", c.success, repo.writes, repo.lookups, err)
 			}

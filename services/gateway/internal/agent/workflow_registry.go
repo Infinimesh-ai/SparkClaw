@@ -1,13 +1,13 @@
 package agent
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"sort"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
+	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
 
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
@@ -44,10 +44,9 @@ type workflowDecisionReasonCodes struct {
 	Selected string
 }
 
-// A typed Runtime stage still uses the frozen Workflow scope and ordinary tool outcomes.
-type workflowRuntimeStageProfile interface {
-	RunStage(context.Context, Runtime, app.AgentRun, workflowStageContext, []app.ToolDefinition, []workflowObservation, *workflowRunBudget) workflowExecutionResult
-}
+// A typed Runtime stage still uses the frozen Workflow scope and ordinary
+// tool outcomes; it reaches the Runtime through the StageRuntime.
+type workflowRuntimeStageProfile = workflowprofile.RuntimeStageProfile
 
 // Some runtime-owned entry stages deliberately render a disabled capability
 // without model calls when no execution tools can be materialized.
@@ -136,9 +135,9 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		aiChatProfile{provider: "claude"},
 		aiChatProfile{provider: "gemini"},
 		aiChatProfile{provider: "grok"},
-		medicineBoxQueryProfile{},
-		medicineBoxEditProfile{},
-		medicineDrugInfoProfile{},
+		medicineworkflow.BoxQueryProfile{},
+		medicineworkflow.BoxEditProfile{},
+		medicineworkflow.DrugInfoProfile{},
 		conversationAnswerProfile{},
 		browserInternetSearchProfile{},
 		weatherworkflow.Profile{},

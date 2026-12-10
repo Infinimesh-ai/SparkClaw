@@ -55,7 +55,7 @@
 
 ## 4. Workflow：`dining.mcd_order`
 
-profile 实现 `workflowRuntimeStageProfile`，每个节点由 `RunStage` 直接执行，做法与药箱编辑相同（[medicine_profiles.go](../../../services/gateway/internal/agent/medicine_profiles.go)，[medicine_edit.go](../../../services/gateway/internal/agent/medicine_edit.go)）。麦当劳工具不再出现在模型可见的工具列表里，由阶段代码直接调用。Finalization 改为确定性模板。
+profile 实现 `workflowRuntimeStageProfile`，每个节点由 `RunStage` 直接执行，做法与药箱编辑相同（[medicine_profiles.go](../../../services/gateway/internal/agent/medicine/stages.go)，[medicine_edit.go](../../../services/gateway/internal/agent/medicine/edit_stage.go)）。麦当劳工具不再出现在模型可见的工具列表里，由阶段代码直接调用。Finalization 改为确定性模板。
 
 ```text
 guard ──► intent ──► context ──► menu ──► offer ──► cart ──► quote ──► pay ──► settle

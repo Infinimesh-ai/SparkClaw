@@ -55,7 +55,7 @@ Pickup methods: a new setting, `mcd_selection.qualified_eat_types`, defaults to 
 
 ## 4. Workflow: `dining.mcd_order`
 
-The profile implements `workflowRuntimeStageProfile`. Each node runs directly in `RunStage`, the same way the medicine-box edit Workflow does ([medicine_profiles.go](../../services/gateway/internal/agent/medicine_profiles.go), [medicine_edit.go](../../services/gateway/internal/agent/medicine_edit.go)). McDonald's tools are no longer in the model's visible tool list; stage code calls them directly. Finalization uses deterministic templates.
+The profile implements `workflowRuntimeStageProfile`. Each node runs directly in `RunStage`, the same way the medicine-box edit Workflow does ([medicine_profiles.go](../../services/gateway/internal/agent/medicine/stages.go), [medicine_edit.go](../../services/gateway/internal/agent/medicine/edit_stage.go)). McDonald's tools are no longer in the model's visible tool list; stage code calls them directly. Finalization uses deterministic templates.
 
 ```text
 guard ──► intent ──► context ──► menu ──► offer ──► cart ──► quote ──► pay ──► settle

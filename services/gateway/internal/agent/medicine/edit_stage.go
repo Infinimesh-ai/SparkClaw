@@ -1,4 +1,4 @@
-package agent
+package medicine
 
 import (
 	"context"
@@ -8,26 +8,26 @@ import (
 	"strings"
 	"time"
 
-	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
+func runMedicineEditStage(ctx context.Context, r workflowprofile.StageRuntime, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
 	result := workflowExecutionResult{Observations: append([]workflowObservation{}, obs...)}
 	fail := func(err error) workflowExecutionResult {
-		_ = r.blockActiveWorkflowNodeForProtocolFailure(ctx, &run, workflowFailureStateInvalid)
+		_ = r.BlockActiveNode(ctx, &run, workflowFailureStateInvalid)
 		result.FinalAnswer = "药箱未写入：" + err.Error()
 		result.Halted = true
 		return result
 	}
-	calls, err := r.store.ListToolCalls(ctx, run.SessionID)
+	calls, err := r.Store().ListToolCalls(ctx, run.SessionID)
 	if err != nil {
 		return fail(err)
 	}
-	var draft medicineworkflow.FrozenMedicineDraft
+	var draft FrozenMedicineDraft
 	var inputs app.ApprovalInputValues
 	if run.Workflow.Nodes[stage.WorkflowNodeID].Stage == "apply_batch" {
 		found := false
@@ -35,7 +35,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 			if call.RunID != run.ID || call.WorkflowNodeID != stage.WorkflowNodeID || call.Tool != toolspec.NotifyAskApproval || !toolCallCompleted(call) {
 				continue
 			}
-			approval, ok, e := r.store.GetApproval(ctx, call.ApprovalID)
+			approval, ok, e := r.Store().GetApproval(ctx, call.ApprovalID)
 			if e != nil {
 				return fail(e)
 			}
@@ -87,7 +87,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 		if !found {
 			return fail(errors.New("药箱快照不可用"))
 		}
-		plan, e := r.planMedicineEdit(ctx, run, items)
+		plan, e := PlanMedicineEdit(ctx, r, run, items)
 		if e != nil {
 			return fail(e)
 		}
@@ -99,7 +99,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 			return fail(errors.New("变更操作与原请求不一致"))
 		}
 		var form *app.ApprovalInputForm
-		draft, form, e = medicineworkflow.FreezeMedicinePlan(plan, items, run.ID, run.Workflow.Route.Slots.Query)
+		draft, form, e = FreezeMedicinePlan(plan, items, run.ID, run.Workflow.Route.Slots.Query)
 		if e != nil {
 			return fail(e)
 		}
@@ -113,13 +113,13 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 				}
 				return fail(fmt.Errorf("需要补全 %s。请发送包含这些信息的完整请求", strings.Join(missing, "；")))
 			}
-			return r.queueMedicineCompletion(ctx, run, stage, tools, obs, budget, draft, form)
+			return queueMedicineCompletion(ctx, r, run, stage, tools, obs, budget, draft, form)
 		}
 	}
 	if draft.OperationID != "medicine_"+run.ID {
 		return fail(errors.New("批次与原请求不一致"))
 	}
-	batch, err := medicineworkflow.MaterializeMedicineBatch(draft, inputs)
+	batch, err := MaterializeMedicineBatch(draft, inputs)
 	if err != nil {
 		return fail(err)
 	}
@@ -137,7 +137,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 	if err = json.Unmarshal(batchRaw, &batchArgs); err != nil {
 		return fail(err)
 	}
-	result = r.runWorkflowDirectStage(ctx, run.SessionID, run, stage, writeTools, obs, map[string]any{"batch": batchArgs}, budget)
+	result = r.RunDirectStage(ctx, run.SessionID, run, stage, writeTools, obs, map[string]any{"batch": batchArgs}, budget)
 	if len(result.ToolCalls) == 1 {
 		call := result.ToolCalls[0]
 		if toolCallCompleted(call) {
@@ -146,7 +146,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 			if err = json.Unmarshal(raw, &receipt); err != nil {
 				return fail(err)
 			}
-			result.FinalAnswer = medicineworkflow.MedicineReceiptText(receipt)
+			result.FinalAnswer = MedicineReceiptText(receipt)
 			if batch.Operation == medicine.OperationCreate {
 				for _, previous := range calls {
 					if previous.RunID == run.ID && previous.Tool == toolspec.MedicineBoxRead && toolCallCompleted(previous) {
@@ -178,7 +178,7 @@ func (r Runtime) runMedicineEditStage(ctx context.Context, run app.AgentRun, sta
 	return result
 }
 
-func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget, draft medicineworkflow.FrozenMedicineDraft, form *app.ApprovalInputForm) workflowExecutionResult {
+func queueMedicineCompletion(ctx context.Context, r workflowprofile.StageRuntime, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget, draft FrozenMedicineDraft, form *app.ApprovalInputForm) workflowExecutionResult {
 	result := workflowExecutionResult{Observations: append([]workflowObservation{}, obs...)}
 	var def *app.ToolDefinition
 	for i := range tools {
@@ -191,18 +191,18 @@ func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, 
 		result.Fail(workflowFailureToolOutsideActiveScope, errors.New("input capability unavailable"))
 		return result
 	}
-	if decision := r.policy.MayExpose(*def); !decision.Allowed {
+	if decision := r.MayExpose(*def); !decision.Allowed {
 		result.Fail(workflowFailureToolOutsideActiveScope, errors.New(decision.Reason))
 		return result
 	}
-	capability, err := r.materializedWorkflowCapability(ctx, run.ID, stage.WorkflowNodeID, stage.ScopeRevision, def.Name)
+	capability, err := r.MaterializedCapability(ctx, run.ID, stage.WorkflowNodeID, stage.ScopeRevision, def.Name)
 	if err != nil {
 		result.Fail(workflowFailureToolOutsideActiveScope, err)
 		return result
 	}
 	summary := fmt.Sprintf("请补全药品信息，确认后写入 %d 条", len(draft.Items))
 	args := map[string]any{"summary": summary, "reason": "药品字段缺失或不明确", "input_context": map[string]any{"medicine_draft": draft}}
-	if err = r.tools.Validate(def.Name, args); err != nil {
+	if err = r.Tools().Validate(def.Name, args); err != nil {
 		result.Fail(workflowFailureStateInvalid, err)
 		return result
 	}
@@ -211,11 +211,11 @@ func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, 
 	approval := app.Approval{ID: app.NewID("ap"), Source: app.ApprovalSourceTool, SessionID: run.SessionID, RunID: run.ID, ToolCallID: call.ID, Tool: call.Tool, Risk: app.RiskDraft, Status: app.ApprovalStatusPending, Summary: summary, Reason: "药品字段缺失或不明确", Arguments: args, ArgumentsImmutable: true, CreatedAt: now, InputForm: form}
 	call.ApprovalID = approval.ID
 	call.ObservationSummary = summary
-	if _, err = r.saveToolCall(ctx, call); err != nil {
+	if _, err = r.PersistToolCall(ctx, call); err != nil {
 		result.Fail(workflowFailureStateInvalid, err)
 		return result
 	}
-	approval, err = r.saveApproval(ctx, approval)
+	approval, err = r.PersistApproval(ctx, approval)
 	if err != nil {
 		result.Fail(workflowFailureStateInvalid, err)
 		return result
@@ -227,7 +227,7 @@ func (r Runtime) queueMedicineCompletion(ctx context.Context, run app.AgentRun, 
 	return result
 }
 
-func (r Runtime) planMedicineEdit(ctx context.Context, run app.AgentRun, items []medicine.Item) (medicineworkflow.MedicineEditPlan, error) {
+func PlanMedicineEdit(ctx context.Context, r workflowprofile.StageRuntime, run app.AgentRun, items []medicine.Item) (MedicineEditPlan, error) {
 	compact := []map[string]any{}
 	for _, item := range items {
 		row := map[string]any{"name": item.Name, "expires_on": item.ExpiresOn, "location": item.Location, "quantity": item.Quantity, "unit": item.Unit}
@@ -265,72 +265,25 @@ changes 中每项均含 field、value、evidence；value 使用原生数值/布�
 	user := string(data)
 	for attempt := 0; attempt < 2; attempt++ {
 		started := time.Now().UTC()
-		chat, err := r.models.ChatWithProfileOptions(ctx, modelcapacity.OperationMedicineEditPlan, "fast", system, user, medicineworkflow.MedicinePlanOptions())
+		chat, err := r.ChatWithProfileOptions(ctx, modelcapacity.OperationMedicineEditPlan, "fast", system, user, MedicinePlanOptions())
 		ended := time.Now().UTC()
-		if _, e := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "medicine.edit_plan", chat, err, started, ended)); e != nil {
-			return medicineworkflow.MedicineEditPlan{}, e
+		if _, e := r.Store().SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "medicine.edit_plan", chat, err, started, ended)); e != nil {
+			return MedicineEditPlan{}, e
 		}
 		if err == nil {
-			plan, e := medicineworkflow.DecodeMedicineModelPlan(chat.Content)
+			plan, e := DecodeMedicineModelPlan(chat.Content)
 			if e == nil {
 				return plan, nil
 			}
-			if errors.Is(e, medicineworkflow.ErrMedicineBatchLimit) || errors.Is(e, medicineworkflow.ErrMedicineMixedOperations) {
-				return medicineworkflow.MedicineEditPlan{}, e
+			if errors.Is(e, ErrMedicineBatchLimit) || errors.Is(e, ErrMedicineMixedOperations) {
+				return MedicineEditPlan{}, e
 			}
 			err = e
 		}
 		if ctx.Err() != nil {
-			return medicineworkflow.MedicineEditPlan{}, ctx.Err()
+			return MedicineEditPlan{}, ctx.Err()
 		}
 		user = string(data) + "\nRepair the invalid output; preserve all owner data. Error: " + err.Error()
 	}
-	return medicineworkflow.MedicineEditPlan{}, errors.New("暂时无法可靠解析整批药品，请补充明确的信息后重试")
-}
-
-// medicineBatchApprovalSummary names every record a frozen batch changes, so
-// the owner approves the whole batch rather than one entry.
-func (r Runtime) medicineBatchApprovalSummary(ctx context.Context, runID string, args map[string]any) (string, bool) {
-	raw, err := json.Marshal(args["batch"])
-	if err != nil {
-		return "", false
-	}
-	var batch medicine.Batch
-	if json.Unmarshal(raw, &batch) != nil || len(batch.Items) == 0 {
-		return "", false
-	}
-	names := map[string]string{}
-	if run, ok, err := r.store.GetRun(ctx, runID); err == nil && ok {
-		if calls, err := r.store.ListToolCalls(ctx, run.SessionID); err == nil {
-			for _, call := range calls {
-				if call.RunID != runID || call.Tool != toolspec.MedicineBoxRead || !toolCallCompleted(call) {
-					continue
-				}
-				var snapshot struct {
-					Items []medicine.Item `json:"items"`
-				}
-				raw, _ := json.Marshal(call.Result)
-				_ = json.Unmarshal(raw, &snapshot)
-				for _, item := range snapshot.Items {
-					names[item.ID] = item.Name
-				}
-			}
-		}
-	}
-	labels := make([]string, 0, len(batch.Items))
-	for _, entry := range batch.Items {
-		name := strings.TrimSpace(entry.Fields.Name)
-		if name == "" {
-			name = names[entry.ID]
-		}
-		if name == "" {
-			name = entry.ID
-		}
-		labels = append(labels, name)
-	}
-	verb := map[string]string{medicine.OperationCreate: "添加", medicine.OperationUpdate: "修改", medicine.OperationDelete: "删除"}[batch.Operation]
-	if verb == "" {
-		return "", false
-	}
-	return fmt.Sprintf("从药箱%s %d 条记录：%s", verb, len(labels), strings.Join(labels, "、")), true
+	return MedicineEditPlan{}, errors.New("暂时无法可靠解析整批药品，请补充明确的信息后重试")
 }

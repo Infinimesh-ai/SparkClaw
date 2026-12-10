@@ -604,8 +604,6 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
 		} else if runtimeProfile, ok := profile.(workflowRuntimeStageProfile); ok {
 			stageResult = runtimeProfile.RunStage(ctx, r, run, stageContext, visibleTools, allObservations, runBudget)
-		} else if domainProfile, ok := profile.(workflowDomainStageProfile); ok {
-			stageResult = domainProfile.RunStage(ctx, r, run, stageContext, visibleTools, allObservations, runBudget)
 		} else if activeWorkflowNodeUsesMessageContent(run.Workflow) {
 			stageResult = r.runWorkflowMessageContentStep(ctx, run)
 		} else if activeWorkflowNodeUsesModelAnswer(run.Workflow) {

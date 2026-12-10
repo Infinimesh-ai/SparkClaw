@@ -106,7 +106,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 			needsInput bool
 		}{{medicineBatchText, false}, {"添加布洛芬24粒和感冒灵6袋", true}} {
 			run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: &app.WorkflowState{Route: app.RouteDecision{Slots: app.RouteSlots{Operation: app.RouteOperationCreate, Query: c.text}}}}
-			p, e := runtime.planMedicineEdit(ctx, run, nil)
+			p, e := medicineworkflow.PlanMedicineEdit(ctx, runtime, run, nil)
 			if e != nil {
 				t.Error(e)
 				continue
@@ -161,7 +161,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: &app.WorkflowState{Route: app.RouteDecision{Slots: app.RouteSlots{Operation: c.op, Query: c.text}}}}
-				p, err := runtime.planMedicineEdit(ctx, run, records)
+				p, err := medicineworkflow.PlanMedicineEdit(ctx, runtime, run, records)
 				if c.mixed {
 					if !errors.Is(err, medicineworkflow.ErrMedicineMixedOperations) {
 						t.Errorf("case=%d mixed request plan=%+v err=%v", i, p, err)
@@ -204,7 +204,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 			}
 			query := "全部添加到药箱：" + strings.Join(parts, "；")
 			run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: &app.WorkflowState{Route: app.RouteDecision{Slots: app.RouteSlots{Operation: app.RouteOperationCreate, Query: query}}}}
-			plan, err := runtime.planMedicineEdit(ctx, run, nil)
+			plan, err := medicineworkflow.PlanMedicineEdit(ctx, runtime, run, nil)
 			if count > 20 {
 				if !errors.Is(err, medicineworkflow.ErrMedicineBatchLimit) {
 					t.Errorf("oversize batch count=%d plan=%+v err=%v", count, plan, err)

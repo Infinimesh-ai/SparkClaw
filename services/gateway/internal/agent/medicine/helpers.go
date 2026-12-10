@@ -16,11 +16,17 @@ type (
 	workflowRoutingVariant   = semanticrouting.IntentVariant
 	workflowClarifyLabel     = semanticrouting.ClarifyLabel
 	workflowRouteTemplate    = semanticrouting.RouteTemplate
+	workflowExecutionResult  = workflowprofile.StageResult
+	workflowObservation      = workflowprofile.Observation
+	workflowRunBudget        = workflowprofile.RunBudget
 )
 
 const (
-	workflowFinalizationGrounded = workflowprofile.FinalizationGrounded
-	workflowFinalizationModel    = workflowprofile.FinalizationModel
+	workflowFinalizationGrounded          = workflowprofile.FinalizationGrounded
+	workflowFinalizationModel             = workflowprofile.FinalizationModel
+	workflowFailureStateInvalid           = workflowprofile.FailureStateInvalid
+	workflowFailureToolOutsideActiveScope = workflowprofile.FailureToolOutsideActiveScope
+	workflowFailureFinalizationFailed     = workflowprofile.FailureFinalizationFailed
 )
 
 var (
@@ -29,4 +35,9 @@ var (
 	singleObjectiveIntent        = workflowprofile.SingleObjectiveIntent
 	terminalGenericAssessment    = workflowprofile.TerminalGenericAssessment
 	workflowStageContextForState = workflowprofile.StageContextForState
+	toolCallCompleted            = workflowprofile.ToolCallCompleted
+	modelCallFromChat            = workflowprofile.ModelCallFromChat
+	compactToolArgsFingerprint   = workflowprofile.CompactToolArgsFingerprint
+	currentSearchDateForTimezone = workflowprofile.CurrentDateForTimezone
+	workflowClientTimezone       = workflowprofile.ClientTimezone
 )

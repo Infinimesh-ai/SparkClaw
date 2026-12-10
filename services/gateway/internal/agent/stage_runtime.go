@@ -14,10 +14,6 @@ import (
 // packages; each method forwards to the Runtime glue the stage loop uses.
 var _ workflowprofile.StageRuntime = Runtime{}
 
-// workflowDomainStageProfile is a domain Profile whose stages run on its own
-// stage machine over the StageRuntime.
-type workflowDomainStageProfile = workflowprofile.RuntimeStageProfile
-
 func (r Runtime) Store() workflowprofile.StageStore { return r.store }
 
 func (r Runtime) Tools() workflowprofile.StageTools { return r.tools }

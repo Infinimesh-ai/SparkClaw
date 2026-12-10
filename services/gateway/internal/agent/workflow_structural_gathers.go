@@ -9,18 +9,6 @@ import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 // The declaration changes no Profile rule and so no Profile revision: a
 // persisted plan without it resumes with its old behavior.
 
-func (medicineBoxQueryProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"read_box": {app.ToolCapabilityMedicineRead}}
-}
-
-func (medicineBoxEditProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"read_box": {app.ToolCapabilityMedicineRead}}
-}
-
-func (medicineDrugInfoProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"drug_info": {app.ToolCapabilityMedicineInfo}}
-}
-
 func (scheduleManageProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
 	return map[app.WorkflowNodeID][]string{"schedule_manage": {app.ToolCapabilityScheduleManage}}
 }

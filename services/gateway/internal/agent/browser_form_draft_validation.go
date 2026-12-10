@@ -63,10 +63,9 @@ func validateBrowserFormDraftPlan(run app.AgentRun, plan toolPlan) error {
 }
 
 // browserFormActionWorkflow reports a workflow whose action stage may type
-// and select: the retired browser.form_draft (resume only) and the merged
-// browser.interaction revision 4.
+// and select: browser.interaction revision 4.
 func browserFormActionWorkflow(state *app.WorkflowState) bool {
-	return state != nil && (state.Plan.ProfileID == app.WorkflowBrowserFormDraft || isBrowserInteractionR4(state))
+	return isBrowserInteractionR4(state)
 }
 
 func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run app.AgentRun, nodeID app.WorkflowNodeID) []app.ToolDefinition {
@@ -74,7 +73,7 @@ func materializeBrowserFormDraftSchemas(definitions []app.ToolDefinition, run ap
 		return definitions
 	}
 	node, ok := run.Workflow.Nodes[nodeID]
-	if !ok || node.Stage != browserStageChooseAndDraft && node.Stage != browserStageChooseAndAct {
+	if !ok || node.Stage != browserStageChooseAndAct {
 		return definitions
 	}
 	refs := currentBrowserSnapshotRefs(node.OutcomeRefs)
@@ -124,15 +123,6 @@ func browserElementAcceptsAction(element app.ResourceRef, tool string) bool {
 		return true
 	}
 	return toolhub.BrowserActionFitsControl(tool, element.Attributes["role"], optionCount)
-}
-
-func currentBrowserFormDraftSnapshot(refs []app.ResourceRef) (app.ResourceRef, bool) {
-	for _, ref := range currentBrowserSnapshotRefs(refs) {
-		if ref.Kind == "browser_snapshot" {
-			return ref, true
-		}
-	}
-	return app.ResourceRef{}, false
 }
 
 func browserDraftElementAlreadyCompleted(actions []app.BrowserDraftAction, ref app.ResourceRef) bool {

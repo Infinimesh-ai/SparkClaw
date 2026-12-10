@@ -132,8 +132,6 @@ func (h *ToolHub) browserPublicTargetContext(ctx context.Context, runID string) 
 	}
 	surface := "official_home"
 	switch run.Workflow.Plan.ProfileID {
-	case app.WorkflowBrowserFormDraft:
-		surface = "web_app"
 	case app.WorkflowBrowserPageRead:
 		surface = "product_page"
 	}

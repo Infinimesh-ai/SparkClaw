@@ -109,25 +109,6 @@ func TestScopedDocumentReadTaskFactsPersistInRepository(t *testing.T) {
 	}
 }
 
-func TestLegacyDocumentReadProfilesRemainDirectAndKeepAssessment(t *testing.T) {
-	registry := defaultWorkflowProfileRegistry()
-	route := app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatText}}
-	for _, revision := range []int{4, 5} {
-		profile, err := registry.Get(app.WorkflowDocumentRead, revision)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, plan, err := profile.Resolve(route, "turn")
-		if err != nil || plan.ProfileRevision != revision || plan.Nodes[1].InitialStage != documentReadStage || plan.Nodes[1].InitialScope.Requirements[0].Name != app.ToolCapabilityDocumentRead {
-			t.Fatalf("legacy plan reinterpreted: r%d %#v %v", revision, plan, err)
-		}
-		assessment := profile.Assess(nil, app.ToolOutcome{Signals: []app.OutcomeSignal{app.OutcomeSignalContentAvailable}})
-		if assessment.Status != app.AssessmentComplete {
-			t.Fatalf("legacy assessment changed: r%d %#v", revision, assessment)
-		}
-	}
-}
-
 func TestScopedDocumentReadDoesNotCompleteFromContentSignal(t *testing.T) {
 	for _, next := range []string{"", "cursor-2"} {
 		state := scopedReadState()
@@ -172,7 +153,7 @@ func TestScopedDocumentReadBindsContinuationFromStoredState(t *testing.T) {
 }
 
 func TestScopedDocumentHeadingExpansionIsRuntimeOwnedAndRevisionBound(t *testing.T) {
-	for _, revision := range []int{6, 7} {
+	for _, revision := range []int{13} {
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
 		state.ActiveNodeIDs = []app.WorkflowNodeID{documentReadNodeID}
@@ -180,14 +161,14 @@ func TestScopedDocumentHeadingExpansionIsRuntimeOwnedAndRevisionBound(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (args["include_descendants"] == true) != (revision == 7) {
+		if args["include_descendants"] != true {
 			t.Fatalf("revision %d expansion binding: %+v", revision, args)
 		}
 		profile, err := defaultWorkflowProfileRegistry().Get(app.WorkflowDocumentRead, revision)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(profile.StageContext(state).Reason, "Revision 7") != (revision == 7) {
+		if !strings.Contains(profile.StageContext(state).Reason, "Revision 7") {
 			t.Fatal("persisted revision instruction drift")
 		}
 	}

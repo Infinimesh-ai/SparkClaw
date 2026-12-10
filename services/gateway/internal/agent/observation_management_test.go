@@ -501,7 +501,9 @@ func TestWorkflowFinalizerRecordsActualEvidenceProjection(t *testing.T) {
 	run, call := archivedEvidenceFixture(t, runtime, st, session.ID, fixture.Tool, fixture.Result)
 	call.Capability = app.ToolCapabilityDocumentRead
 	testSaveToolCall(st, call)
-	run.Workflow = &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowDocumentRead}}
+	// A format-direct (image) read finalizes without a declared task scope.
+	run.Workflow = &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowDocumentRead, ProfileRevision: 13},
+		Route: app.RouteDecision{Facts: map[string]string{"document_format": app.DocumentFormatImage}}}
 	testSaveRun(st, run)
 
 	projection, err := runtime.workflowFinalEvidence(context.Background(), run, []app.ToolCall{call}, nil)

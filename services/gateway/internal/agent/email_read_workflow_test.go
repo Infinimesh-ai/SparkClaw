@@ -140,15 +140,3 @@ func TestEmailReadReceiptNeverRendersUntrustedFields(t *testing.T) {
 		}
 	}
 }
-
-func TestBrowserEmailLegacySendProfileRemainsRegistered(t *testing.T) {
-	registry := defaultWorkflowProfileRegistry()
-	legacy, err := registry.Get(app.WorkflowBrowserEmail, 1)
-	if err != nil || legacy.Revision() != 1 {
-		t.Fatalf("pending send profile unavailable: %#v %v", legacy, err)
-	}
-	current, err := registry.Get(app.WorkflowBrowserEmail)
-	if err != nil || current.Revision() != 2 {
-		t.Fatalf("current email profile unavailable: %#v %v", current, err)
-	}
-}

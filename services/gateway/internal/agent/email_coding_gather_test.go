@@ -164,10 +164,6 @@ func TestEmailQueryZeroMatchesTwiceEndsAtTheFilterCap(t *testing.T) {
 
 func TestEmailQueryRevisionsDeclareTheirPlans(t *testing.T) {
 	route := app.RouteDecision{Status: app.RouteMatched, CapabilityPath: []app.CapabilityID{"email", app.CapabilityEmailQuery}, Slots: app.RouteSlots{Operation: app.RouteOperationSearch, Query: "count mail"}}
-	_, legacy, err := emailQueryProfile{}.ResolveRevision(route, "turn-1", 1)
-	if err != nil || legacy.ProfileRevision != 1 || legacy.Nodes[0].Gather != nil || legacy.Budget.MaxToolCalls != emailQueryMaxPages+2 {
-		t.Fatalf("revision 1 keeps its single filter: %#v %v", legacy, err)
-	}
 	_, current, err := emailQueryProfile{}.Resolve(route, "turn-1")
 	if err != nil {
 		t.Fatal(err)
@@ -266,10 +262,5 @@ func TestCodingAgentInteractStaysASingleCall(t *testing.T) {
 	_, plan, err := codingAgentManageProfile{}.Resolve(route, "turn-1")
 	if err != nil || plan.ProfileRevision != 3 || plan.Nodes[0].Gather != nil || len(plan.Nodes[0].AllowedRisks) != 3 {
 		t.Fatalf("interact requests stay single approved calls: %#v %v", plan.Nodes[0], err)
-	}
-	route.Slots.Operation = app.RouteOperationRead
-	_, legacy, err := codingAgentManageProfile{}.ResolveRevision(route, "turn-1", 2)
-	if err != nil || legacy.ProfileRevision != 2 || legacy.Nodes[0].Gather != nil {
-		t.Fatalf("revision 2 reads keep the single call: %#v %v", legacy.Nodes[0], err)
 	}
 }

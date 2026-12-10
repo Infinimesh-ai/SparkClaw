@@ -2273,17 +2273,17 @@ func TestCompressBrowserSnapshotIncludesElementsFromResultStruct(t *testing.T) {
 func testWorkflowBudgets() (workflowStageBudget, *workflowRunBudget) {
 	now := time.Now().UTC()
 	return workflowStageBudget{
-			StartedAt:            now,
-			MaxDuration:          time.Minute,
-			MaxNoProgressActions: 3,
-		}, &workflowRunBudget{
-			StartedAt:                  now,
-			MaxDuration:                time.Hour,
-			MaxToolCalls:               16,
-			ObservationCompactionBytes: 18000,
-			MaxObservationBytes:        24000,
-			MaxRepeatedToolCalls:       3,
-		}
+		StartedAt:            now,
+		MaxDuration:          time.Minute,
+		MaxNoProgressActions: 3,
+	}, &workflowRunBudget{
+		StartedAt:                  now,
+		MaxDuration:                time.Hour,
+		MaxToolCalls:               16,
+		ObservationCompactionBytes: 18000,
+		MaxObservationBytes:        24000,
+		MaxRepeatedToolCalls:       3,
+	}
 }
 
 func exactVisibleToolNames(definitions []app.ToolDefinition, expected ...string) bool {

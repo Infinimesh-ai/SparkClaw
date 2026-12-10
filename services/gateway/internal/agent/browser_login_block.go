@@ -1210,13 +1210,11 @@ func browserHandoffResetPersisted(run app.AgentRun, nodeID app.WorkflowNodeID) b
 func browserHandoffProfileRevisionSupported(id app.WorkflowID, revision int) bool {
 	switch id {
 	case app.WorkflowBrowserAutomation:
-		return revision == app.BrowserWorkflowRevision2 || revision == app.BrowserWorkflowRevision3
+		return revision == app.BrowserWorkflowRevision3
 	case app.WorkflowBrowserInteraction:
-		return revision == app.BrowserWorkflowRevision2 || revision == app.BrowserWorkflowRevision3 || revision == browserInteractionRevision4
+		return revision == browserInteractionRevision4
 	case app.WorkflowBrowserPageRead:
 		return revision == browserPageReadRevision1
-	case app.WorkflowBrowserFormDraft:
-		return revision == 1 || revision == browserFormDraftRevision2
 	default:
 		return false
 	}

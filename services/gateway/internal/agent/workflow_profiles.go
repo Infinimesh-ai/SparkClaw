@@ -37,26 +37,20 @@ func (browserInternetSearchProfile) RoutingSemantics() workflowRoutingSemantics 
 func (browserInternetSearchProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationGrounded
 }
-func (p browserInternetSearchProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	return p.ResolveRevision(route, sourceTurnID, p.Revision())
-}
 
-// ResolveRevision keeps revision 2's single frozen query; revision 3 adds
-// the gathering loop (internet_search_gather.go).
-func (p browserInternetSearchProfile) ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent, plan := p.revision2Plan(sourceTurnID)
-	plan.ProfileRevision = revision
-	if revision >= 3 {
-		internetSearchGather(&plan.Nodes[0])
-	}
+// Resolve freezes the first query and adds the gathering loop
+// (internet_search_gather.go).
+func (p browserInternetSearchProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	intent, plan := p.basePlan(sourceTurnID)
+	internetSearchGather(&plan.Nodes[0])
 	return intent, plan, nil
 }
 
-func (p browserInternetSearchProfile) revision2Plan(sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan) {
+func (p browserInternetSearchProfile) basePlan(sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan) {
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationSearch, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
 	nodeID := app.WorkflowNodeID("search_info")
 	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 2,
+		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
 		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence,
 		Nodes: []app.WorkflowNode{{
 			ID: nodeID, InitialStage: "search_info",
@@ -95,42 +89,6 @@ func (browserInternetSearchProfile) StageContext(state *app.WorkflowState) workf
 	return workflowStageContextForState(state, "search", "web", "public", "", instruction)
 }
 func (browserInternetSearchProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
-	return ""
-}
-
-type documentReadProfileV5 struct{}
-
-func (documentReadProfileV5) ID() app.WorkflowID           { return app.WorkflowDocumentRead }
-func (documentReadProfileV5) Revision() int                { return 5 }
-func (documentReadProfileV5) Capability() app.CapabilityID { return app.CapabilityDocumentRead }
-func (documentReadProfileV5) RoutingSemantics() workflowRoutingSemantics {
-	return documentReadRoutingSemantics()
-}
-func (documentReadProfileV5) Finalization() workflowFinalizationMode {
-	return workflowFinalizationModel
-}
-func (p documentReadProfileV5) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	target := app.TargetRef{Kind: app.TargetKindWorkspacePath, Ref: route.Slots.TargetRef}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationRead, target, app.DataScopeWorkspace)
-	confirmNodeID := app.WorkflowNodeID("confirm_document_target")
-	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
-		InitialNodeIDs: []app.WorkflowNodeID{confirmNodeID}, Completion: app.CompletionEvidence,
-		Nodes: []app.WorkflowNode{
-			{
-				ID: confirmNodeID, InitialStage: "confirm_document_target",
-				Goal:         app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Persist the exact governed document identity and frozen path", Completion: app.CompletionDeterministic},
-				InitialScope: app.CapabilityScope{},
-				AllowedRisks: []app.RiskLevel{app.RiskRead}, MaxAttempts: 1,
-			},
-			documentReadNode(route.Facts["document_format"]),
-		},
-	}, nil
-}
-func (documentReadProfileV5) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
-	return documentTargetPreparation(state)
-}
-func (documentReadProfileV5) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""
 }
 

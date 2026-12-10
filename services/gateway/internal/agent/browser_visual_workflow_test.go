@@ -11,7 +11,7 @@ import (
 // hidden snapshot refs, but an explicitly requested visual stage still needs
 // that exact page, generation and digest before it can take a screenshot.
 func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *testing.T) {
-	for _, profile := range []workflowProfile{browserAutomationProfile{}, browserInteractionProfile{}, browserFormDraftProfile{}} {
+	for _, profile := range []workflowProfile{browserAutomationProfile{}, browserInteractionProfile{}} {
 		t.Run(string(profile.ID()), func(t *testing.T) {
 			runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 				cfg.config.Tools.BrowserAutomation.Enabled = true

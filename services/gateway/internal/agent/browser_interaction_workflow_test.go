@@ -570,56 +570,6 @@ func TestBrowserInteractionHandoffResetRejectsForeignActiveNode(t *testing.T) {
 	}
 }
 
-func TestBrowserInteractionR3PlanKeepsBoundedFullToolScope(t *testing.T) {
-	profile := browserInteractionProfileR3{}
-	intent, plan, err := profile.Resolve(app.RouteDecision{
-		Slots: app.RouteSlots{
-			Operation: app.RouteOperationInteract, Query: "点击当前页面的下一步按钮",
-			TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
-		},
-	}, "turn")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := validateWorkflowPlan(intent, profile, plan); err != nil {
-		t.Fatal(err)
-	}
-	if len(plan.Nodes) != 1 {
-		t.Fatalf("unexpected browser.interaction plan: %#v", plan)
-	}
-	node := plan.Nodes[0]
-	if !node.InitialScope.MaterializeAll || len(node.InitialScope.Requirements) != 10 || node.MaxAttempts != 32 {
-		t.Fatalf("browser.interaction lost its bounded full-lifecycle scope: %#v", node)
-	}
-	stages := map[string][]string{}
-	for _, rule := range node.StageCapabilities {
-		stages[rule.Stage] = rule.Capabilities
-	}
-	for stage, capability := range map[string]string{
-		"health_check":             app.ToolCapabilityBrowserHealth,
-		"scan_tabs":                app.ToolCapabilityBrowserListTabs,
-		"focus_existing":           app.ToolCapabilityBrowserFocus,
-		"navigate_blank":           app.ToolCapabilityBrowserNavigate,
-		"open_new":                 app.ToolCapabilityBrowserOpen,
-		"settle_hidden":            app.ToolCapabilityBrowserWait,
-		"snapshot_hidden":          app.ToolCapabilityBrowserSnapshot,
-		"assess_goal_initial":      app.ToolCapabilityBrowserGoalAssess,
-		"choose_and_click":         app.ToolCapabilityBrowserClick,
-		"settle_after_action":      app.ToolCapabilityBrowserWait,
-		"snapshot_after_action":    app.ToolCapabilityBrowserSnapshot,
-		"validate_transition":      app.ToolCapabilityBrowserTransitionValidate,
-		"assess_goal_after_action": app.ToolCapabilityBrowserGoalAssess,
-		"present_visible":          app.ToolCapabilityBrowserOpen,
-		"settle_visible":           app.ToolCapabilityBrowserWait,
-		"snapshot_visible":         app.ToolCapabilityBrowserSnapshot,
-		"assess_goal_visible":      app.ToolCapabilityBrowserGoalAssess,
-	} {
-		if len(stages[stage]) != 1 || stages[stage][0] != capability {
-			t.Fatalf("stage %q escaped its capability boundary: %#v", stage, stages[stage])
-		}
-	}
-}
-
 func TestBrowserSettleArgumentsCarryFrozenRegisteredDestinationKind(t *testing.T) {
 	state := &app.WorkflowState{
 		Browser: &app.BrowserWorkflowState{

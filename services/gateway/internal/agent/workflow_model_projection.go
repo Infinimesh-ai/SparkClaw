@@ -185,7 +185,7 @@ func runtimeBoundWorkflowArgument(run app.AgentRun, node app.WorkflowNode, state
 }
 
 func browserWorkflowProfile(profileID app.WorkflowID) bool {
-	return profileID == app.WorkflowBrowserAutomation || profileID == app.WorkflowBrowserInteraction || profileID == app.WorkflowBrowserFormDraft
+	return profileID == app.WorkflowBrowserAutomation || profileID == app.WorkflowBrowserInteraction
 }
 
 func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, run app.AgentRun, nodeID app.WorkflowNodeID) []app.ToolDefinition {

@@ -21,7 +21,7 @@ func TestBrowserFormDraftAcceptsOnlyLatestExactOwnerBoundAction(t *testing.T) {
 		value     string
 	}{
 		{name: "type", operation: "browser.type", role: "textbox", valueKey: "text", value: "Alice Example"},
-		{name: "select", operation: "browser.select", role: "combobox", valueKey: "value", value: "Technical Support"},
+		{name: "select", operation: "browser.select", role: "listbox", valueKey: "value", value: "Technical Support"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -116,7 +116,7 @@ func newBrowserFormDraftHub(t *testing.T, role, label, ownerValue string) (*stor
 	testSaveRun(st, app.AgentRun{
 		ID: "run", SessionID: "session", StartedAt: time.Now().UTC(),
 		Workflow: &app.WorkflowState{
-			Plan:  app.WorkflowPlan{ProfileID: app.WorkflowBrowserFormDraft},
+			Plan:  app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: app.BrowserWorkflowRevision4},
 			Route: app.RouteDecision{Slots: app.RouteSlots{Query: "Fill the contact field with " + ownerValue}},
 			Browser: &app.BrowserWorkflowState{Target: app.BrowserTargetDescriptor{
 				TargetKind: app.BrowserTargetCurrentTab,
@@ -147,9 +147,7 @@ func seedBrowserFormDraftSnapshot(st *store.MemoryStore, runID, snapshotID, page
 			"snapshot_id": snapshotID, "page_id": pageID, "url": "https://example.com/contact",
 			"digest": "digest-" + snapshotID, "content_digest": "content-" + snapshotID,
 			"session_generation": sessionGeneration, "page_generation": pageGeneration,
-			"controls": []any{map[string]any{
-				"ref": ref, "role": role, "accessible_name": label, "container": "Contact form",
-			}},
+			"controls": []any{browserFormDraftControl(ref, role, label)},
 		}}},
 	})
 
@@ -180,3 +178,13 @@ func (*recordingBrowserDraftAdapter) ReadPage(context.Context, string, map[strin
 }
 
 func (*recordingBrowserDraftAdapter) Close() error { return nil }
+
+// browserFormDraftControl gives a listbox its options: browser.interaction r4
+// only lets browser.select act on a control that offers options.
+func browserFormDraftControl(ref, role, label string) map[string]any {
+	control := map[string]any{"ref": ref, "role": role, "accessible_name": label, "container": "Contact form"}
+	if role == "listbox" {
+		control["options"] = []any{map[string]any{"label": "Technical Support"}}
+	}
+	return control
+}

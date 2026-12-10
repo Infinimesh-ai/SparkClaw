@@ -1971,33 +1971,5 @@ func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string,
 			return mcdPaymentSummary(args, run.Workflow.MCDOrder.Quote)
 		}
 	}
-	if name != "browser.type" && name != "browser.select" {
-		return approvalSummary(name, args)
-	}
-	run, ok, err := r.store.GetRun(ctx, runID)
-	if err != nil || !ok || run.Workflow == nil || run.Workflow.Plan.ProfileID != app.WorkflowBrowserFormDraft {
-		return approvalSummary(name, args)
-	}
-	field := "ordinary form field"
-	ref := strings.TrimSpace(stringValue(args["uid"]))
-	if len(run.Workflow.ActiveNodeIDs) == 1 {
-		node, exists := run.Workflow.Nodes[run.Workflow.ActiveNodeIDs[0]]
-		if exists {
-			for _, resource := range node.OutcomeRefs {
-				if resource.Kind == "browser_element" && resource.Ref == ref && strings.TrimSpace(resource.Attributes["name"]) != "" {
-					field = resource.Attributes["name"]
-					break
-				}
-			}
-		}
-	}
-	site := "current managed page"
-	if run.Workflow.Browser != nil && strings.TrimSpace(run.Workflow.Browser.Target.RedactedURL) != "" {
-		site = run.Workflow.Browser.Target.RedactedURL
-	}
-	operation := "Fill"
-	if name == "browser.select" {
-		operation = "Select"
-	}
-	return fmt.Sprintf("%s draft field %q on %s (value hidden)", operation, field, site)
+	return approvalSummary(name, args)
 }

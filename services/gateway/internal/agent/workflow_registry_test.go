@@ -184,59 +184,6 @@ func TestLegacyWorkflowIdentityFailsClosedInsteadOfBeingReinterpreted(t *testing
 	}
 }
 
-func TestBrowserRevision1ContractsAreRetiredAndRevision2RemainsCompatible(t *testing.T) {
-	registry := defaultWorkflowProfileRegistry()
-	for _, id := range []app.WorkflowID{app.WorkflowBrowserAutomation, app.WorkflowBrowserInteraction} {
-		if _, err := registry.Get(id, 1); err == nil || !strings.Contains(err.Error(), "not registered") {
-			t.Fatalf("retired browser contract %s r1 remained resumable: %v", id, err)
-		}
-		if _, err := registry.Get(id, app.BrowserWorkflowRevision2); err != nil {
-			t.Fatalf("compatible browser contract %s r2 is not registered: %v", id, err)
-		}
-		profile, err := registry.Get(id, app.BrowserWorkflowRevision3)
-		if err != nil {
-			t.Fatalf("current browser contract %s r3 is not registered: %v", id, err)
-		}
-		if profile.Revision() != app.BrowserWorkflowRevision3 {
-			t.Fatalf("browser contract %s resolved revision %d", id, profile.Revision())
-		}
-	}
-}
-
-func TestLegacyProfilePlansDoNotGainObservationReadOnResume(t *testing.T) {
-	registry := defaultWorkflowProfileRegistry()
-	legacy, err := registry.Get(app.WorkflowBrowserInternetSearch, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	route := app.RouteDecision{Slots: app.RouteSlots{Operation: app.RouteOperationSearch, Query: "current facts"}}
-	_, legacyPlan, err := legacy.Resolve(route, "turn")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(legacyPlan.Nodes) != 1 || len(legacyPlan.Nodes[0].InitialScope.SupportRequirements) != 0 {
-		t.Fatalf("legacy plan was widened during resolution: %#v", legacyPlan.Nodes)
-	}
-	state := newWorkflowState(route, app.ReturnRoute{}, app.IntentEnvelope{}, legacyPlan)
-	if len(state.Nodes[legacyPlan.InitialNodeIDs[0]].CurrentScope.SupportRequirements) != 0 {
-		t.Fatalf("legacy persisted state gained a support capability: %#v", state.Nodes)
-	}
-
-	currentRoute := route
-	currentRoute.SchemaVersion = app.RouteDecisionSchemaVersion
-	currentRoute.Status = app.RouteMatched
-	currentRoute.CatalogRevision = capability.MustDefaultCatalog().Revision()
-	currentRoute.CapabilityPath = []app.CapabilityID{"browser", app.CapabilityBrowserInternetSearch}
-	currentRoute.Slots.FactScope = app.RouteFactScopeCurrentInternet
-	resolved, err := registry.Resolve(capability.MustDefaultCatalog(), currentRoute, "turn")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(resolved.Plan.Nodes[0].InitialScope.SupportRequirements) != 1 || resolved.Plan.Nodes[0].InitialScope.SupportRequirements[0].Name != app.ToolCapabilityObservationRead {
-		t.Fatalf("current plan omitted its frozen support requirement: %#v", resolved.Plan.Nodes[0].InitialScope)
-	}
-}
-
 func TestWorkflowPlanRejectsScopedCapabilityWithoutStageExposure(t *testing.T) {
 	profile := browserInteractionProfile{}
 	resolve := func() (app.IntentEnvelope, app.WorkflowPlan) {
@@ -348,28 +295,30 @@ func TestWorkflowSemanticGraphRoutesFutureRegistrationWithoutCoreSwitch(t *testi
 	}
 }
 
-func TestBrowserFormDraftIsResumeOnlyAfterMergeIntoInteraction(t *testing.T) {
+// Only the current revision of each workflow is registered (D6): a persisted
+// run on a retired revision fails closed instead of resuming.
+func TestRetiredWorkflowRevisionsFailClosed(t *testing.T) {
 	registry := defaultWorkflowProfileRegistry()
-	for _, revision := range []int{1, app.BrowserWorkflowRevision2} {
-		profile, err := registry.Get(app.WorkflowBrowserFormDraft, revision)
-		if err != nil || profile.Revision() != revision {
-			t.Fatalf("form_draft r%d must stay resumable for in-flight plans: %v", revision, err)
+	for _, test := range []struct {
+		id      app.WorkflowID
+		current int
+	}{
+		{app.WorkflowBrowserAutomation, app.BrowserWorkflowRevision3},
+		{app.WorkflowBrowserInteraction, browserInteractionRevision4},
+		{app.WorkflowDocumentRead, 13},
+		{app.WorkflowConversationAnswer, 3},
+	} {
+		for revision := 1; revision < test.current; revision++ {
+			if _, err := registry.Get(test.id, revision); err == nil || !strings.Contains(err.Error(), "not registered") {
+				t.Fatalf("retired %s r%d remained resumable: %v", test.id, revision, err)
+			}
+		}
+		profile, err := registry.Get(test.id, test.current)
+		if err != nil || profile.Revision() != test.current {
+			t.Fatalf("current %s r%d is not registered: %v", test.id, test.current, err)
 		}
 	}
-	if _, err := registry.Get(app.WorkflowBrowserFormDraft); err == nil {
-		t.Fatal("form_draft must not resolve as a current routing contract")
-	}
-	graph, err := registry.SemanticGraph(capability.MustDefaultCatalog())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, candidate := range graph.Candidates() {
-		if strings.Contains(candidate.ID, "form_draft") {
-			t.Fatalf("retired form_draft still has a routing candidate: %#v", candidate)
-		}
-	}
-	current, err := registry.Get(app.WorkflowBrowserInteraction)
-	if err != nil || current.Revision() != app.BrowserWorkflowRevision4 {
-		t.Fatalf("browser.interaction current revision = %v, %v", current, err)
+	if _, err := registry.Get(app.WorkflowID("browser.form_draft")); err == nil {
+		t.Fatal("retired browser.form_draft remained registered")
 	}
 }

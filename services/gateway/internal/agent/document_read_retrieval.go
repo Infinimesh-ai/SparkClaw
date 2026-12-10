@@ -4,9 +4,10 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-// document.read revision 5 keeps the direct complete read for documents that
-// fit and adds a retrieval stage for documents too large to read whole
-// (docs/large-document-context-design.md section 4.8).
+// The format-direct document read keeps the complete read for documents
+// that fit and adds a retrieval stage for documents too large to read whole
+// (docs/large-document-context-design.md section 4.8). It serves images and
+// reads of several documents.
 const (
 	documentReadStage           = "read_by_type"
 	documentRetrievalStage      = "retrieve"
@@ -67,18 +68,21 @@ func documentReadNode(format string) app.WorkflowNode {
 	}
 }
 
+// documentDirectRead is the stage behaviour of the format-direct read node.
+type documentDirectRead struct{}
+
 // DirectStage runs the format reader directly; only the retrieval stage
 // asks the step model to choose queries.
-func (documentReadProfileV5) DirectStage(state *app.WorkflowState) bool {
+func (documentDirectRead) DirectStage(state *app.WorkflowState) bool {
 	if state == nil || len(state.ActiveNodeIDs) != 1 || state.ActiveNodeIDs[0] != documentReadNodeID {
 		return false
 	}
 	return state.Nodes[documentReadNodeID].Stage == documentReadStage
 }
 
-func (documentReadProfileV5) DirectStageArguments(*app.WorkflowState) map[string]any { return nil }
+func (documentDirectRead) DirectStageArguments(*app.WorkflowState) map[string]any { return nil }
 
-func (documentReadProfileV5) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+func (documentDirectRead) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	assessment := baseNodeAssessment(outcome)
 	switch {
 	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable):
@@ -93,29 +97,18 @@ func (documentReadProfileV5) Assess(_ *app.WorkflowState, outcome app.ToolOutcom
 	return assessment
 }
 
-func (documentReadProfileV5) StageContext(state *app.WorkflowState) workflowStageContext {
+func (documentDirectRead) StageContext(state *app.WorkflowState) workflowStageContext {
 	stageContext := workflowStageContextForState(state, "inspect", "workspace", "workspace", "", "Dispatched by the document.read workflow contract.")
 	if state.Nodes[documentReadNodeID].Stage != documentRetrievalStage {
 		return stageContext
 	}
-	stageContext.Reason = documentRetrievalInstruction
-	if documentReadGathers(state) {
-		stageContext.Reason = documentRetrievalRoundInstruction
-	}
+	stageContext.Reason = documentRetrievalRoundInstruction
 	stageContext.EvidenceRequirements = []workflowEvidenceRequirement{
 		{ResourceKind: documentOutlineResourceKind, Mode: workflowEvidenceStructured, Optional: true},
 		{ResourceKind: documentSearchResourceKind, Mode: workflowEvidenceStructured, Optional: true},
 	}
 	return stageContext
 }
-
-const documentRetrievalInstruction = "Large-document retrieval stage: the document is too large to read whole, and its outline and latest search results are provisioned below. " +
-	"Turn the owner request into 2-6 search keywords, including Chinese and English synonyms and the key terms it names, and call document.search; pass section with an outline node ID to search one chapter. " +
-	"Then call document.read_range once with the chunk_ids (at most 12) that answer the request; neighbouring context is added automatically. " +
-	"For a request about a whole chapter, call document.read_range with that chapter's section ID instead. " +
-	"In a scanned document pages have no text until read: when search returns sections but no chunks, call document.read_range with the best section ID or a page range; its scanned pages are recognized first, at most 8 per call. " +
-	"For a request about the whole document, such as summarizing an entire book or report, call document.summarize once instead of searching. " +
-	"Use document.outline only when searches miss. Search at most three times; after that, read the best chunks you have."
 
 // documentRetrievalRoundInstruction is the revision 13 retrieval stage. It
 // describes the tools only; the caps and the judge bound the loop.

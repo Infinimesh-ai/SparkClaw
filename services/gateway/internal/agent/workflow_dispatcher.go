@@ -436,36 +436,6 @@ func (r Runtime) workflowResultContent(ctx context.Context, run app.AgentRun, su
 	return workflowResultTextContent(summary), nil
 }
 
-func (r Runtime) governWorkflowRequestContent(ctx context.Context, run app.AgentRun) (app.MessageContent, error) {
-	if run.MessageContext == nil || len(run.MessageContext.RequestContent.Parts) == 0 {
-		return app.MessageContent{}, errors.New("normalized request content is empty")
-	}
-	content := cloneMessageContent(run.MessageContext.RequestContent)
-	hasMedia := false
-	for _, part := range content.Parts {
-		if isMediaMessagePart(part.Kind) {
-			hasMedia = true
-			break
-		}
-	}
-	governed := make([]app.MessagePart, 0, len(content.Parts))
-	for index := range content.Parts {
-		if content.Parts[index].Kind == app.MessagePartText {
-			if !hasMedia {
-				governed = append(governed, content.Parts[index])
-			}
-			continue
-		}
-		part, err := r.governWorkflowRequestPart(ctx, run, content.Parts[index])
-		if err != nil {
-			return app.MessageContent{}, fmt.Errorf("message part %q: %w", content.Parts[index].ID, err)
-		}
-		governed = append(governed, part)
-	}
-	content.Parts = governed
-	return content, nil
-}
-
 func (r Runtime) governWorkflowRequestPart(ctx context.Context, run app.AgentRun, part app.MessagePart) (app.MessagePart, error) {
 	if r.store == nil || part.Resource == nil || part.Resource.Kind != "workspace_file" {
 		return app.MessagePart{}, errors.New("binary message part is not a governed workspace file")

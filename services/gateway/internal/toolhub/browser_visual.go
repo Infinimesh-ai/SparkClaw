@@ -105,7 +105,7 @@ func (h *ToolHub) inspectBrowserVisual(ctx context.Context, args map[string]any,
 
 func browserVisualWorkflowAllowed(id app.WorkflowID) bool {
 	switch id {
-	case app.WorkflowBrowserAutomation, app.WorkflowBrowserInteraction, app.WorkflowBrowserFormDraft:
+	case app.WorkflowBrowserAutomation, app.WorkflowBrowserInteraction:
 		return true
 	default:
 		return false

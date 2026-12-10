@@ -87,7 +87,7 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 			return err
 		}
 	}
-	if (plan.WorkflowID == app.WorkflowBrowserFormDraft || plan.WorkflowID == app.WorkflowBrowserInteraction) &&
+	if plan.WorkflowID == app.WorkflowBrowserInteraction &&
 		(plan.Capability == app.ToolCapabilityBrowserFormType || plan.Capability == app.ToolCapabilityBrowserFormSelect) {
 		if err := validateBrowserFormDraftPlan(run, plan); err != nil {
 			return err

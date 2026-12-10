@@ -102,10 +102,9 @@ func (h *ToolHub) executeBrowserFormDraft(ctx context.Context, operation string,
 }
 
 // browserFormActionRun reports a run whose action stage may type and select:
-// the merged browser.interaction revision 4, or a resumed run of the retired
-// browser.form_draft.
+// the merged browser.interaction revision 4.
 func browserFormActionRun(run app.AgentRun) bool {
-	return run.Workflow != nil && (run.Workflow.Plan.ProfileID == app.WorkflowBrowserFormDraft || browserInteractionMergedRun(run))
+	return browserInteractionMergedRun(run)
 }
 
 func browserInteractionMergedRun(run app.AgentRun) bool {

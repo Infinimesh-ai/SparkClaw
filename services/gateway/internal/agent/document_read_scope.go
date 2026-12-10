@@ -60,7 +60,7 @@ func documentReadSelector(args map[string]any) map[string]any {
 
 func (documentReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	if isMultiDocumentRead(state) || state != nil && state.Route.Facts["document_format"] == app.DocumentFormatImage {
-		return (documentReadProfileV5{}).Assess(state, outcome)
+		return (documentDirectRead{}).Assess(state, outcome)
 	}
 	assessment := baseNodeAssessment(outcome)
 	assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "document_scope_incomplete"

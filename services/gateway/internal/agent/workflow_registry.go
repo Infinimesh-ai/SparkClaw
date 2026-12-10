@@ -82,101 +82,6 @@ type workflowAlwaysDirectProfile interface {
 	alwaysDirectWorkflowProfile()
 }
 
-type legacyWorkflowProfile struct {
-	workflowProfile
-	revision int
-}
-
-func (profile legacyWorkflowProfile) Revision() int { return profile.revision }
-
-// workflowRevisionResolver is a Profile whose older revisions resolve a
-// different plan shape, such as nodes from before the gathering loop.
-type workflowRevisionResolver interface {
-	ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error)
-}
-
-func (profile legacyWorkflowProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	resolve := profile.workflowProfile.Resolve
-	if resolver, ok := profile.workflowProfile.(workflowRevisionResolver); ok {
-		resolve = func(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-			return resolver.ResolveRevision(route, sourceTurnID, profile.revision)
-		}
-	}
-	intent, plan, err := resolve(route, sourceTurnID)
-	if err != nil {
-		return intent, plan, err
-	}
-	plan.ProfileRevision = profile.revision
-	stripWorkflowSupportRequirements(&plan)
-	return intent, plan, nil
-}
-
-func (profile legacyWorkflowProfile) DirectStage(state *app.WorkflowState) bool {
-	direct, ok := profile.workflowProfile.(workflowDirectStageProfile)
-	return ok && direct.DirectStage(state)
-}
-
-func (profile legacyWorkflowProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
-	direct, ok := profile.workflowProfile.(workflowDirectStageProfile)
-	if !ok {
-		return nil
-	}
-	return direct.DirectStageArguments(state)
-}
-
-func (profile legacyWorkflowProfile) DirectoryLimit() int {
-	bounded, ok := profile.workflowProfile.(workflowDirectoryLimitProfile)
-	if !ok {
-		return 0
-	}
-	return bounded.DirectoryLimit()
-}
-
-func (profile legacyWorkflowProfile) DecisionReasonCodes() workflowDecisionReasonCodes {
-	semantic, ok := profile.workflowProfile.(workflowDecisionReasonProfile)
-	if !ok {
-		return workflowDecisionReasonCodes{}
-	}
-	return semantic.DecisionReasonCodes()
-}
-
-func (profile legacyWorkflowProfile) DecisionRules(node app.WorkflowNode) []string {
-	semantic, ok := profile.workflowProfile.(workflowDecisionSemantics)
-	if !ok {
-		return nil
-	}
-	return semantic.DecisionRules(node)
-}
-
-func (profile legacyWorkflowProfile) DecisionResolvedInstruction(entry app.ToolDirectoryEntry) string {
-	semantic, ok := profile.workflowProfile.(workflowDecisionSemantics)
-	if !ok {
-		return ""
-	}
-	return semantic.DecisionResolvedInstruction(entry)
-}
-
-// resumeOnlyWorkflowProfile registers a retired workflow ID for resuming
-// persisted runs only: lookup by exact revision finds it, but it never enters
-// the routing graph or capability dispatch. Delete it one release after the
-// retirement.
-type resumeOnlyWorkflowProfile struct {
-	workflowProfile
-}
-
-func (profile resumeOnlyWorkflowProfile) DirectStage(state *app.WorkflowState) bool {
-	direct, ok := profile.workflowProfile.(workflowDirectStageProfile)
-	return ok && direct.DirectStage(state)
-}
-
-func (profile resumeOnlyWorkflowProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
-	direct, ok := profile.workflowProfile.(workflowDirectStageProfile)
-	if !ok {
-		return nil
-	}
-	return direct.DirectStageArguments(state)
-}
-
 type workflowFinalizationMode string
 
 const (
@@ -263,9 +168,6 @@ func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegi
 			panic(fmt.Sprintf("duplicate workflow profile registration: %s r%d", profile.ID(), profile.Revision()))
 		}
 		registry.byContract[key] = profile
-		if _, resumeOnly := profile.(resumeOnlyWorkflowProfile); resumeOnly {
-			continue
-		}
 		current := registry.byID[profile.ID()]
 		if current == nil || profile.Revision() > current.Revision() {
 			if byCapability := registry.byCapability[profile.Capability()]; byCapability != nil && byCapability.ID() != profile.ID() {
@@ -289,51 +191,21 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		medicineBoxQueryProfile{},
 		medicineBoxEditProfile{},
 		medicineDrugInfoProfile{},
-		conversationAnswerProfileV1{},
-		conversationAnswerProfileV2{},
 		conversationAnswerProfile{},
-		legacyWorkflowProfile{workflowProfile: browserInternetSearchProfile{}, revision: 1},
-		legacyWorkflowProfile{workflowProfile: browserInternetSearchProfile{}, revision: 2},
 		browserInternetSearchProfile{},
-		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 1},
-		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 2},
-		legacyWorkflowProfile{workflowProfile: browserWeatherProfile{}, revision: 3},
 		browserWeatherProfile{},
-		legacyWorkflowProfile{workflowProfile: browserAutomationProfile{}, revision: 2},
 		browserAutomationProfile{},
 		browserPageReadProfile{},
-		legacyWorkflowProfile{workflowProfile: browserInteractionProfileR3{}, revision: 2},
-		browserInteractionProfileR3{},
 		browserInteractionProfile{},
-		// browser.interaction r4 absorbed browser.form_draft. Its revisions
-		// stay registered only to resume persisted runs (a draft may still
-		// wait for approval) and never enter routing.
-		resumeOnlyWorkflowProfile{workflowProfile: legacyWorkflowProfile{workflowProfile: browserFormDraftProfile{}, revision: 1}},
-		resumeOnlyWorkflowProfile{workflowProfile: browserFormDraftProfile{}},
-		legacyWorkflowProfile{workflowProfile: browserEmailProfile{}, revision: 1},
 		browserEmailProfile{},
-		legacyWorkflowProfile{workflowProfile: documentReadProfileV5{}, revision: 4},
-		documentReadProfileV5{},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 6},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 7},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 8},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 9},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 10},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 11},
-		legacyWorkflowProfile{workflowProfile: documentReadProfile{}, revision: 12},
 		documentReadProfile{},
-		legacyWorkflowProfile{workflowProfile: documentEditProfile{}, revision: 6},
 		documentEditProfile{},
 		localMindReadProfile{},
 		localMindWriteProfile{},
 		localMindQueryProfile{},
 		localMindCancelProfile{},
-		legacyWorkflowProfile{workflowProfile: scheduleManageProfile{}, revision: 2},
 		scheduleManageProfile{},
-		legacyWorkflowProfile{workflowProfile: codingAgentManageProfile{}, revision: 1},
-		legacyWorkflowProfile{workflowProfile: codingAgentManageProfile{}, revision: 2},
 		codingAgentManageProfile{},
-		legacyWorkflowProfile{workflowProfile: emailQueryProfile{}, revision: 1},
 		emailQueryProfile{},
 	)
 }
@@ -441,14 +313,8 @@ func (r workflowProfileRegistry) Resolve(catalog capability.Catalog, decision ap
 	return resolvedWorkflow{Profile: profile, Intent: intent, Plan: plan}, nil
 }
 
-// workflowProfileAlwaysDirect reports the always-direct marker, unwrapping
-// legacyWorkflowProfile: the wrapper embeds the workflowProfile interface, so
-// marker methods outside that interface are not promoted and a bare type
-// assertion on the wrapper would silently diverge from the wrapped profile.
+// workflowProfileAlwaysDirect reports the always-direct marker.
 func workflowProfileAlwaysDirect(profile workflowProfile) bool {
-	if legacy, ok := profile.(legacyWorkflowProfile); ok {
-		return workflowProfileAlwaysDirect(legacy.workflowProfile)
-	}
 	_, alwaysDirect := profile.(workflowAlwaysDirectProfile)
 	return alwaysDirect
 }
@@ -470,20 +336,6 @@ func freezeWorkflowSupportRequirements(profile workflowProfile, plan *app.Workfl
 		for transitionIndex := range node.Transitions {
 			if node.Transitions[transitionIndex].Replace != nil {
 				node.Transitions[transitionIndex].Replace.SupportRequirements = append([]app.CapabilityRequirement(nil), support...)
-			}
-		}
-	}
-}
-
-func stripWorkflowSupportRequirements(plan *app.WorkflowPlan) {
-	if plan == nil {
-		return
-	}
-	for nodeIndex := range plan.Nodes {
-		plan.Nodes[nodeIndex].InitialScope.SupportRequirements = nil
-		for transitionIndex := range plan.Nodes[nodeIndex].Transitions {
-			if plan.Nodes[nodeIndex].Transitions[transitionIndex].Replace != nil {
-				plan.Nodes[nodeIndex].Transitions[transitionIndex].Replace.SupportRequirements = nil
 			}
 		}
 	}

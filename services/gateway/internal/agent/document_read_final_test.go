@@ -43,7 +43,7 @@ func TestScopedFinalPromptUsesCumulativePDFCoverage(t *testing.T) {
 	runtime := NewRuntime(st, hub, policy.New(cfg), modelrouter.New(cfg), nil)
 	cfg.Model.Mock = false
 	runtime.models = modelrouter.New(cfg)
-	for _, revision := range []int{6, 5} {
+	for _, revision := range []int{13} {
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
 		state.Route.Facts["document_format"] = app.DocumentFormatPDF
@@ -69,12 +69,6 @@ func TestScopedFinalPromptUsesCumulativePDFCoverage(t *testing.T) {
 			}
 		}
 		legacyRule := strings.Contains(system, "never describe the answer as a complete-PDF summary")
-		if revision == 5 {
-			if !legacyRule {
-				t.Fatal("legacy PDF completion rule changed")
-			}
-			continue
-		}
 		if legacyRule || !strings.Contains(system, "An intermediate read_complete=false does not override the cumulative task_scope_manifest") {
 			t.Fatalf("conflicting final completion instruction: %s", system)
 		}

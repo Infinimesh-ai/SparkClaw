@@ -198,17 +198,10 @@ func TestInternetSearchFollowUpTakesTheRoutedDate(t *testing.T) {
 	}
 }
 
-func TestInternetSearchRevision2PlanKeepsTheDirectQuery(t *testing.T) {
+func TestInternetSearchPlanGathersWithModelWrittenQueries(t *testing.T) {
 	route := app.RouteDecision{Status: app.RouteMatched, CapabilityPath: []app.CapabilityID{app.CapabilityBrowserInternetSearch}}
 	route.Slots.Query = "Search online for SparkClaw 2026-12-09"
-	_, plan, err := browserInternetSearchProfile{}.ResolveRevision(route, "turn-1", 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(plan.Nodes) != 1 || plan.Nodes[0].Gather != nil || len(plan.Nodes[0].ArgumentBindings) == 0 {
-		t.Fatalf("revision 2 plan must keep its bound direct query: %#v", plan.Nodes)
-	}
-	_, current, err := browserInternetSearchProfile{}.ResolveRevision(route, "turn-1", 3)
+	_, current, err := browserInternetSearchProfile{}.Resolve(route, "turn-1")
 	if err != nil {
 		t.Fatal(err)
 	}

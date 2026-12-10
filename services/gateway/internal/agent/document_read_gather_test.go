@@ -149,10 +149,6 @@ func TestRevision13PlanDeclaresRoundGathering(t *testing.T) {
 			if caps[app.ToolCapabilityDocumentSearch] != documentGatherMaxActions || caps[app.ToolCapabilityDocumentReadRange] != 4 || caps[app.ToolCapabilityDocumentSummarize] != 4 {
 				t.Fatalf("caps should follow the Qwen4 capacity: %#v", caps)
 			}
-			_, legacy, err := (documentReadProfile{}).ResolveRevision(test.route, "turn", 12)
-			if err != nil || legacy.Nodes[1].Gather != nil {
-				t.Fatalf("revision 12 must keep its nodes without the loop: %#v %v", legacy.Nodes[1].Gather, err)
-			}
 		})
 	}
 }

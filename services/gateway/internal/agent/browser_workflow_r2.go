@@ -90,42 +90,6 @@ func (browserAutomationProfile) DirectStageArguments(state *app.WorkflowState) m
 	return browserRevision2DirectArguments(state)
 }
 
-type browserInteractionProfileR3 struct{}
-
-func (browserInteractionProfileR3) ID() app.WorkflowID { return app.WorkflowBrowserInteraction }
-func (browserInteractionProfileR3) Revision() int      { return browserWorkflowRevision3 }
-func (browserInteractionProfileR3) Capability() app.CapabilityID {
-	return app.CapabilityBrowserInteraction
-}
-func (browserInteractionProfileR3) RoutingSemantics() workflowRoutingSemantics {
-	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
-		Key: "interact", ClarifyLabel: workflowClarifyLabel{ZH: "在网页中执行指定点击", EN: "Perform the requested click on the page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationInteract},
-		EmbedTexts: []string{
-			"点击当前页面的下一步", "打开苹果官网并点击 Mac", "打开QQ邮箱的草稿箱", "Click the Learn more button on https://example.com",
-			"在这个标签页点开详情", "把页面上的“查看更多”展开", "进到 Outlook 的收件箱页面", "Switch to the second tab on this page",
-		},
-		TreeDescription: "Inspect one managed browser page and complete one bounded click goal with up to three verified clicks, including entering a section inside a site such as drafts, inbox, or details. Typing, submitting, login, payment, upload, and deletion are unsupported.",
-		HardNegatives:   []string{"打开这个网址", "输入用户名并登录", "查询网站上的最新价格", "点击文档里的链接", "购买这个商品", "在输入框里填上我的名字", "提交这个表单"},
-	}}}
-}
-func (browserInteractionProfileR3) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
-}
-func (p browserInteractionProfileR3) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	target := app.TargetRef{Kind: app.TargetKindBrowserCurrentTab, Ref: route.Slots.TargetRef}
-	if route.Slots.TargetKind == "url" {
-		target = app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}
-	} else if route.Slots.TargetKind == string(app.TargetKindPublicNamedTarget) {
-		target = app.TargetRef{Kind: app.TargetKindPublicNamedTarget, Ref: route.Slots.TargetRef}
-	}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationAutomate, target, app.DataScopePublic)
-	plan := browserRevision2Plan(p.ID(), p.Revision(), true)
-	if browserVisualReason(route) != "" {
-		browserRevision2EnableVisualInspection(&plan)
-	}
-	return intent, plan, nil
-}
-
 func browserRouteIntentTarget(route app.RouteDecision) app.TargetRef {
 	switch route.Slots.TargetKind {
 	case string(app.TargetKindPublicNamedTarget):
@@ -136,26 +100,6 @@ func browserRouteIntentTarget(route app.RouteDecision) app.TargetRef {
 		return app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}
 	}
 }
-func (browserInteractionProfileR3) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
-	ensureBrowserWorkflowState(state)
-	return workflowPreparation{}, nil
-}
-func (browserInteractionProfileR3) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	return assessBrowserRevision2(state, outcome, true)
-}
-func (browserInteractionProfileR3) StageContext(state *app.WorkflowState) workflowStageContext {
-	return browserRevision2StageContext(state, true)
-}
-func (browserInteractionProfileR3) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
-	return browserRevision2TransitionInstruction(assessment)
-}
-func (browserInteractionProfileR3) DirectStage(state *app.WorkflowState) bool {
-	return browserRevision2DirectStage(state, true)
-}
-func (browserInteractionProfileR3) DirectStageArguments(state *app.WorkflowState) map[string]any {
-	return browserRevision2DirectArguments(state)
-}
-
 func browserRevision2Plan(id app.WorkflowID, revision int, interaction bool) app.WorkflowPlan {
 	nodeID := app.WorkflowNodeID("browser_result")
 	scope := browserRevision2Scope(interaction)
@@ -914,12 +858,6 @@ func browserPresentationEquivalent(state *app.WorkflowState, refs []app.Resource
 	if state == nil || state.Browser == nil || state.Browser.Result == nil {
 		return app.ResourceRef{}, false
 	}
-	// Drafts present the page before any approved field action. Their hidden
-	// assessment can mean progress, so unchanged content cannot prove the goal.
-	// Always assess the visible draft before selecting or completing an action.
-	if state.Plan.ProfileID == app.WorkflowBrowserFormDraft {
-		return app.ResourceRef{}, false
-	}
 	result := state.Browser.Result
 	page, snapshot, ok := browserSnapshotRefs(refs)
 	if !ok || result.GoalAssessmentCallID == "" || result.HiddenContentDigest == "" ||
@@ -968,7 +906,7 @@ func browserPresentationURLMatchesRoute(state *app.WorkflowState, candidateURL s
 	if state == nil || !browserLoginResumeURLUsable(candidateURL) {
 		return false
 	}
-	interaction := state.Plan.ProfileID == app.WorkflowBrowserInteraction || state.Plan.ProfileID == app.WorkflowBrowserFormDraft
+	interaction := state.Plan.ProfileID == app.WorkflowBrowserInteraction
 	switch state.Route.Slots.TargetKind {
 	case "url", string(app.TargetKindExplicitURL):
 		targetURL := state.Route.Slots.TargetRef
@@ -1078,7 +1016,7 @@ func recordBrowserPublicTarget(state *app.WorkflowState, refs []app.ResourceRef)
 
 func isManagedBrowserWorkflow(id app.WorkflowID) bool {
 	switch id {
-	case app.WorkflowBrowserAutomation, app.WorkflowBrowserPageRead, app.WorkflowBrowserInteraction, app.WorkflowBrowserFormDraft:
+	case app.WorkflowBrowserAutomation, app.WorkflowBrowserPageRead, app.WorkflowBrowserInteraction:
 		return true
 	default:
 		return false

@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -15,9 +14,6 @@ import (
 const conversationPublishCandidateID = string(app.CapabilityConversationAnswer) + "#publish"
 
 type conversationAnswerProfile struct{}
-
-type conversationAnswerProfileV2 struct{ conversationAnswerProfile }
-type conversationAnswerProfileV1 struct{ conversationAnswerProfileV2 }
 
 func (conversationAnswerProfile) ID() app.WorkflowID { return app.WorkflowConversationAnswer }
 func (conversationAnswerProfile) Revision() int      { return 3 }
@@ -80,59 +76,6 @@ func (conversationAnswerProfile) Resolve(route app.RouteDecision, sourceTurnID s
 	}, nil
 }
 
-func (conversationAnswerProfileV2) Revision() int { return 2 }
-func (conversationAnswerProfileV2) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	operation := app.IntentOperationAnswer
-	completion := app.CompletionModelAnswer
-	summary := "Answer the simple question without tools or external evidence"
-	stage := "answer"
-	output := app.OutputKindText
-	if route.Slots.Operation == app.RouteOperationPublish {
-		operation = app.IntentOperationPublish
-		completion = app.CompletionMessage
-		summary = "Publish the governed owner-authored message parts"
-		stage = "publish_message"
-		output = app.OutputKindMessage
-	} else if route.Slots.Operation != app.RouteOperationAnswer {
-		return app.IntentEnvelope{}, app.WorkflowPlan{}, errors.New("conversation workflow received an unsupported operation")
-	}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainConversation, operation, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
-	intent.Objectives[0].Output = output
-	nodeID := app.WorkflowNodeID("answer")
-	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: app.WorkflowConversationAnswer, ProfileRevision: 2,
-		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: completion,
-		Nodes: []app.WorkflowNode{{
-			ID: nodeID, InitialStage: stage,
-			Goal:         app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: summary, Completion: completion},
-			InitialScope: app.CapabilityScope{}, AllowedRisks: []app.RiskLevel{app.RiskRead}, MaxAttempts: 1,
-		}},
-	}, nil
-}
-
-func (conversationAnswerProfileV1) Revision() int { return 1 }
-func (conversationAnswerProfileV1) RoutingSemantics() workflowRoutingSemantics {
-	semantics := (conversationAnswerProfile{}).RoutingSemantics()
-	semantics.Variants = semantics.Variants[:1]
-	semantics.Variants[0].HardNegatives = semantics.Variants[0].HardNegatives[:5]
-	return semantics
-}
-func (conversationAnswerProfileV1) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	if route.Slots.Operation != app.RouteOperationAnswer {
-		return app.IntentEnvelope{}, app.WorkflowPlan{}, errors.New("conversation r1 only supports answer operations")
-	}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainConversation, app.IntentOperationAnswer, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
-	nodeID := app.WorkflowNodeID("answer")
-	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: app.WorkflowConversationAnswer, ProfileRevision: 1,
-		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionModelAnswer,
-		Nodes: []app.WorkflowNode{{
-			ID: nodeID, InitialStage: "answer",
-			Goal:         app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Answer the simple question without tools or external evidence", Completion: app.CompletionModelAnswer},
-			InitialScope: app.CapabilityScope{}, AllowedRisks: []app.RiskLevel{app.RiskRead}, MaxAttempts: 1,
-		}},
-	}, nil
-}
 func (conversationAnswerProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
 	return workflowPreparation{}, nil
 }
@@ -168,29 +111,7 @@ func (r Runtime) runWorkflowMessageContentStep(ctx context.Context, run app.Agen
 		r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.message_content_failed", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}
-	if run.Workflow.Plan.ProfileRevision == 3 {
-		return r.runConversationResponseContentStep(ctx, run)
-	}
-	content, err := r.governWorkflowRequestContent(ctx, run)
-	if err != nil {
-		result := workflowExecutionResult{Halted: true}
-		result.fail(workflowFailureMessageContentInvalid, err)
-		r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.message_content_failed", result.FailureCode, result.FailureDiagnostic, nil)
-		return result
-	}
-	run.MessageContext.RequestContent = content
-	if _, err := r.saveRun(ctx, run); err != nil {
-		result := workflowExecutionResult{Halted: true}
-		result.fail(workflowFailureStateInvalid, err)
-		return result
-	}
-	r.addAudit(ctx, app.AuditEvent{
-		SessionID: run.SessionID, RunID: run.ID, Actor: "workflow_dispatcher", Type: "workflow.message_content_governed",
-		Summary: "Prepared normalized multipart message content for the shared result path",
-		Fields:  map[string]any{"part_count": len(content.Parts), "content_kinds": messageContentKinds(content)},
-	})
-
-	return workflowExecutionResult{FinalAnswer: publishedMessageSummary(content), Completed: true}
+	return r.runConversationResponseContentStep(ctx, run)
 }
 
 func publishedMessageSummary(content app.MessageContent) string {
@@ -202,21 +123,10 @@ func publishedMessageSummary(content app.MessageContent) string {
 	return "The multipart message is ready for delivery."
 }
 
-func messageContentKinds(content app.MessageContent) []string {
-	kinds := []string{}
-	for _, part := range content.Parts {
-		kind := string(part.Kind)
-		if kind != "" && !slices.Contains(kinds, kind) {
-			kinds = append(kinds, kind)
-		}
-	}
-	return kinds
-}
-
 func isOrdinaryMediaPublication(run app.AgentRun) bool {
 	if run.Workflow == nil || run.MessageContext == nil ||
 		run.Workflow.Plan.ProfileID != app.WorkflowConversationAnswer ||
-		(run.Workflow.Plan.ProfileRevision != 2 && run.Workflow.Plan.ProfileRevision != 3) ||
+		run.Workflow.Plan.ProfileRevision != 3 ||
 		run.Workflow.Route.Slots.Operation != app.RouteOperationPublish ||
 		len(run.MessageContext.RequestContent.Parts) == 0 {
 		return false

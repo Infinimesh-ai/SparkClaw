@@ -145,21 +145,15 @@ func (h *ToolHub) assessBrowserGoal(ctx context.Context, args map[string]any, se
 			return Result{}, fmt.Errorf("browser.assess_goal evidence ref %q is foreign to the current snapshot", ref)
 		}
 	}
-	draftProfile, merged := false, false
+	merged := false
 	if run, found, err := h.store.GetRun(ctx, runID); err != nil {
 		return Result{}, errors.New("browser interaction workflow state is unavailable")
 	} else if found && run.Workflow != nil {
-		draftProfile = run.Workflow.Plan.ProfileID == app.WorkflowBrowserFormDraft
 		merged = browserInteractionMergedRun(run)
 	}
 	actionCount := completedBrowserClickCount(calls, runID, snapshot.Index)
 	actionLimit := 3
 	actionOnlyEvidence := browserGoalEvidenceOnlyOffersActions(snapshot, evidenceRefs)
-	if draftProfile {
-		actionCount = completedBrowserDraftCount(calls, runID, snapshot.Index)
-		actionLimit = app.BrowserFormDraftMaxActions
-		actionOnlyEvidence = browserGoalEvidenceOnlyOffersControls(snapshot, evidenceRefs)
-	}
 	if merged {
 		// Clicks and fills share one cap, which Runtime enforces from the
 		// frozen plan; progress at the cap presents the last validated state.
@@ -328,18 +322,6 @@ func browserGoalEvidenceOnlyOffersActions(snapshot browserSnapshotRecord, eviden
 	return true
 }
 
-func browserGoalEvidenceOnlyOffersControls(snapshot browserSnapshotRecord, evidenceRefs []string) bool {
-	if len(evidenceRefs) == 0 {
-		return false
-	}
-	for _, ref := range evidenceRefs {
-		if !snapshot.Refs[ref] {
-			return false
-		}
-	}
-	return true
-}
-
 func intLikeBrowserValue(value any) int {
 	switch typed := value.(type) {
 	case int:
@@ -377,20 +359,6 @@ func unsafeBrowserInteractionLabel(label string) bool {
 		}
 	}
 	return false
-}
-
-func findBrowserClickBetween(calls []app.ToolCall, runID string, beforeIndex, afterIndex int, snapshotID, elementRef string) (app.ToolCall, int, bool) {
-	for index := beforeIndex + 1; index < afterIndex && index < len(calls); index++ {
-		call := calls[index]
-		if call.RunID != runID || call.Tool != "browser.click" || !browserInteractionToolCallCompleted(call) {
-			continue
-		}
-		if strings.TrimSpace(browserAutomationStringValue(call.Arguments["snapshot_id"])) == snapshotID &&
-			strings.TrimSpace(browserAutomationStringValue(call.Arguments["uid"])) == elementRef {
-			return call, index, true
-		}
-	}
-	return app.ToolCall{}, 0, false
 }
 
 // findBrowserActionBetween binds the one click, type or select between two

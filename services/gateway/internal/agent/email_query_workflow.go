@@ -42,32 +42,24 @@ func (emailQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 }
 func (emailQueryProfile) Finalization() workflowFinalizationMode { return workflowFinalizationModel }
 
+// Resolve lets the model judge a listing and try one other filter after
+// zero matches (email_query_gather.go).
 func (p emailQueryProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	return p.ResolveRevision(route, sourceTurnID, p.Revision())
-}
-
-// ResolveRevision keeps revision 1's single filter; revision 2 lets the
-// model judge a listing and try one other filter after zero matches
-// (email_query_gather.go).
-func (p emailQueryProfile) ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent, plan, err := p.revision1Plan(route, sourceTurnID)
+	intent, plan, err := p.basePlan(route, sourceTurnID)
 	if err != nil {
 		return intent, plan, err
 	}
-	plan.ProfileRevision = revision
-	if revision >= 2 {
-		emailQueryGather(&plan)
-	}
+	emailQueryGather(&plan)
 	return intent, plan, nil
 }
 
-func (p emailQueryProfile) revision1Plan(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p emailQueryProfile) basePlan(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	if route.Slots.Operation != app.RouteOperationSearch {
 		return app.IntentEnvelope{}, app.WorkflowPlan{}, errors.New("email.query only supports search")
 	}
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationRead, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
 	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 1, InitialNodeIDs: []app.WorkflowNodeID{emailQueryNodeID},
+		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(), InitialNodeIDs: []app.WorkflowNodeID{emailQueryNodeID},
 		Completion: app.CompletionEvidence, Budget: &app.WorkflowBudget{MaxToolCalls: emailQueryMaxPages + 2},
 		Nodes: []app.WorkflowNode{{
 			ID: emailQueryNodeID, InitialStage: emailQueryStage,

@@ -166,7 +166,7 @@ func TestMCDWorkflowBoundaryRejectsExternalAndWrongStageWithLiveResources(t *tes
 				case "missing_workflow":
 					run.Workflow = nil
 				case "wrong_profile":
-					run.Workflow.Plan.ProfileID = app.WorkflowBrowserFormDraft
+					run.Workflow.Plan.ProfileID = app.WorkflowBrowserInteraction
 				case "wrong_node":
 					run.Workflow.ActiveNodeIDs = []app.WorkflowNodeID{"intent"}
 					run.Workflow.Nodes["intent"] = app.WorkflowNodeState{Status: app.WorkflowNodeActive}

@@ -87,32 +87,6 @@ func TestRevision10TaskSelectionUsesAliasesAndLocators(t *testing.T) {
 	}
 }
 
-func TestDocumentReadRevision9RemainsResolvable(t *testing.T) {
-	registry := defaultWorkflowProfileRegistry()
-	for _, revision := range []int{9, 10, 11} {
-		profile, err := registry.Get(app.WorkflowDocumentRead, revision)
-		if err != nil || profile.Revision() != revision {
-			t.Fatalf("document.read revision %d unavailable: %v", revision, err)
-		}
-	}
-	plan := toolPlan{Capability: app.ToolCapabilityDocumentSummarize}
-	for revision, want := range map[int]int{9: 4, 10: 5} {
-		state := modelViewState(revision)
-		args, err := bindScopedDocumentReadArguments(state, plan, map[string]any{"model_view": true})
-		if err != nil || intLikeValue(args["contract_version"]) != want {
-			t.Fatalf("revision %d summary contract = %v (%v)", revision, args["contract_version"], err)
-		}
-		// model_view is runtime-bound: a model-supplied value never survives
-		// under revision 9, and revision 10 binds it for every content tool.
-		for _, capability := range []string{app.ToolCapabilityDocumentSummarize, app.ToolCapabilityDocumentOutline, app.ToolCapabilityDocumentReadRange} {
-			bound, _ := bindScopedDocumentReadArguments(modelViewState(revision), toolPlan{Capability: capability}, map[string]any{"model_view": true, "task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []any{"x"}})
-			if got, _ := bound["model_view"].(bool); got != (revision >= 10) {
-				t.Fatalf("revision %d %s model_view=%v", revision, capability, bound["model_view"])
-			}
-		}
-	}
-}
-
 func TestRevision11FinalEvidenceRetainsFilenameWithinBudget(t *testing.T) {
 	output := modelViewReadOutput()
 	state := modelViewState(11)

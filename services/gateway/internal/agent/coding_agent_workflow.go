@@ -45,22 +45,17 @@ func (codingAgentManageProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationModel
 }
 
+// Resolve plans one MCP call; a read request gathers through read-only MCP
+// calls (coding_agent_gather.go).
 func (p codingAgentManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	return p.ResolveRevision(route, sourceTurnID, p.Revision())
-}
-
-// ResolveRevision keeps revision 2's single call; from revision 3 a read
-// request gathers through read-only MCP calls (coding_agent_gather.go).
-func (p codingAgentManageProfile) ResolveRevision(route app.RouteDecision, sourceTurnID string, revision int) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent, plan, err := p.revision2Plan(route, sourceTurnID)
-	plan.ProfileRevision = revision
-	if revision >= 3 && route.Slots.Operation != app.RouteOperationInteract {
+	intent, plan, err := p.basePlan(route, sourceTurnID)
+	if route.Slots.Operation != app.RouteOperationInteract {
 		codingAgentReadGather(&plan.Nodes[0])
 	}
 	return intent, plan, err
 }
 
-func (p codingAgentManageProfile) revision2Plan(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p codingAgentManageProfile) basePlan(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	operation := app.IntentOperationRead
 	if route.Slots.Operation == app.RouteOperationInteract {
 		operation = app.IntentOperationProcess
@@ -68,7 +63,7 @@ func (p codingAgentManageProfile) revision2Plan(route app.RouteDecision, sourceT
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainCoding, operation, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeWorkspace)
 	nodeID := app.WorkflowNodeID("manage_coding_agent")
 	return intent, app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 2,
+		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
 		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence,
 		Nodes: []app.WorkflowNode{{
 			ID: nodeID, InitialStage: "manage_coding_agent",

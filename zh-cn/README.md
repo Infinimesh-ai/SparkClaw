@@ -203,7 +203,7 @@ scripts/                   Doctor, eval, model serving and benchmark helpers
 eval/golden/               Golden task definitions
 benchmarks/                DGX Spark model baseline evidence
 docs/                      Current project architecture, deployment and development docs
-packages/                  Portable protocol, policy and tool-schema notes
+packages/                  Portable protocol schemas
 zh-cn/                     Chinese documentation mirror
 ```
 

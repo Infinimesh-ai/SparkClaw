@@ -4,7 +4,7 @@
 
 SparkClaw 实现了 ProjectGroup-2 已接受的 `JingSi → SparkClaw` Runtime v1
 契约中的提供方。权威来源仍是 InfiniCenter 决策 0007，以及其中的中央 JSON Schema、
-HTTP 绑定和一致性测试夹具。此提供方独立于历史 JingSi-LAN Web 展示路由。
+HTTP 绑定和一致性测试夹具。此提供方独立于已删除的 JingSi-LAN Web 展示路由（[归档设计](archive/jingsi-lan-connection-design.md)）。
 
 ## 启用方式
 

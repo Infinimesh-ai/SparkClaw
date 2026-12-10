@@ -1,6 +1,8 @@
 # JingSi 局域网 Web 客户端互联设计
 
-> 语言：[English](../../docs/jingsi-lan-connection-design.md) | 简体中文
+> 语言：简体中文 | [English](../../../docs/archive/jingsi-lan-connection-design.md)
+>
+> **已于 2026-12-09 删除。** Gateway 不再提供 `/api/jingsi/v0/*`。`jingsi_lan` 配置、`18793` 监听端口、对应的 Compose overlay 和重启脚本均已删除。JingSi 客户端改经连接层接入。本文作为历史记录保留。见[三端连接层设计](../client-link-layer-design.md)。
 
 | 字段 | 值 |
 |---|---|

@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../../zh-cn/docs/archive/index.md)
 
-Documents about retired components: the workbench transport (retired 2026-11-20), the legacy ISCP Bridge stack, local ISCP pairing, the node issuer, App-CLI (retired 2026-11-27) and the September design QA records. They are kept as history and do not describe the current system; see the [architecture](../architecture.md) and the [client link layer design](../client-link-layer-design.md).
+Documents about retired components: the workbench transport (retired 2026-11-20), the legacy ISCP Bridge stack, local ISCP pairing, the node issuer, App-CLI (retired 2026-11-27), the JingSi LAN presentation (removed 2026-12-09) and the September design QA records. They are kept as history and do not describe the current system; see the [architecture](../architecture.md) and the [client link layer design](../client-link-layer-design.md).
 
 | Document | File |
 |---|---|
@@ -25,6 +25,7 @@ Documents about retired components: the workbench transport (retired 2026-11-20)
 | [ISCP authentication recovery and duplex implementation](iscp-parallel-implementation.md) | `iscp-parallel-implementation.md` |
 | [ISCP business receipt retention](iscp-receipt-retention.md) | `iscp-receipt-retention.md` |
 | [ISCP reverse RPC diagnostics](iscp-rpc-diagnostics.md) | `iscp-rpc-diagnostics.md` |
+| [JingSi LAN Web Client Connection Design](jingsi-lan-connection-design.md) | `jingsi-lan-connection-design.md` |
 | [Web And Desktop Shared Local Backend Design](local-shared-backend-design.md) | `local-shared-backend-design.md` |
 | [SparkClaw Mac source synchronization and connection guide](macos-connection-guide.md) | `macos-connection-guide.md` |
 | [macOS desktop design R3: LAN client and embedded browser control](macos-lan-desktop-design.md) | `macos-lan-desktop-design.md` |

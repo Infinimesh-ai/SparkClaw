@@ -1,6 +1,8 @@
 # JingSi LAN Web Client Connection Design
 
-> Language: English | [简体中文](../zh-cn/docs/jingsi-lan-connection-design.md)
+> Language: English | [简体中文](../../zh-cn/docs/archive/jingsi-lan-connection-design.md)
+>
+> **Removed 2026-12-09.** The Gateway no longer serves `/api/jingsi/v0/*`. The `jingsi_lan` configuration, the `18793` listener, its Compose overlay and its restart script are deleted. JingSi clients connect through the link layer. This document is kept as history. See the [client link layer design](../client-link-layer-design.md).
 
 | Field | Value |
 |---|---|

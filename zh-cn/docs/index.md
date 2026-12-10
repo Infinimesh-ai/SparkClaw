@@ -5,7 +5,7 @@
 `docs/` 只放描述当前运行中系统的参考文档。较早的材料放在三个目录中：
 
 - [已实施设计](designs/index.md) — 实现已落地的设计记录，保留当时的理由与验收。
-- [归档](archive/index.md) — 已退役组件的文档：工作台传输、旧 ISCP Bridge 栈、本地 ISCP 配对、节点签发器和 App-CLI。
+- [归档](archive/index.md) — 已退役组件的文档：工作台传输、旧 ISCP Bridge 栈、本地 ISCP 配对、节点签发器、App-CLI 和 JingSi 局域网展示入口。
 - [报告](reports/index.md) — 带日期的评测、验收、验证和交接记录，以及配套的 `evaluation/`、`evidence/` 数据。
 
 ## 从这里开始
@@ -69,7 +69,6 @@
 | 文档 | 范围 |
 |---|---|
 | [Workbench 退役迁移](workbench-retirement-migration.md) | 旧工作台传输层的移除（M0–M5）及其验证 |
-| [JingSi 局域网 Web 客户端互联](jingsi-lan-connection-design.md) | 经旧 ISCP Bridge 的 JingSi 局域网连接；投影代码仍引用其中的消息投影约束 |
 
 仓库协作流程见[贡献指南](../CONTRIBUTING.md)、[安全策略](../SECURITY.md)、
 [支持说明](../SUPPORT.md)和[变更记录](../CHANGELOG.md)。

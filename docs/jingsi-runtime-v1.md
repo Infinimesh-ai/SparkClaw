@@ -5,7 +5,8 @@
 SparkClaw implements the provider side of the accepted ProjectGroup-2
 `JingSi → SparkClaw` Runtime v1 contract. The authority remains InfiniCenter
 decision 0007 and its central JSON Schema, HTTP binding, and conformance fixtures.
-This provider is separate from the historical JingSi-LAN Web presentation routes.
+This provider is separate from the removed JingSi-LAN Web presentation routes
+([archived design](archive/jingsi-lan-connection-design.md)).
 
 ## Enablement
 

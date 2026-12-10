@@ -2,7 +2,7 @@
 // agent.snapshot.get.v1 aggregate EXISTING store state (approvals, runs,
 // notifications) into the JingSi home-screen shapes. Deliberately a
 // projection, not a new store entity — no second ingress, result path, or
-// message store (docs/jingsi-lan-connection-design.md invariants).
+// message store (docs/archive/jingsi-lan-connection-design.md invariants).
 //
 // Scaling, deliberately deferred: both handlers scan every run of every
 // visible session per request and filter in Go, because Store.ListRuns takes

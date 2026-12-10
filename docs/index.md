@@ -6,7 +6,7 @@
 material lives in three folders:
 
 - [Implemented designs](designs/index.md) — design records whose implementation has landed, with their rationale and acceptance.
-- [Archive](archive/index.md) — documents about retired components: the workbench transport, the legacy ISCP Bridge stack, local ISCP pairing, the node issuer and App-CLI.
+- [Archive](archive/index.md) — documents about retired components: the workbench transport, the legacy ISCP Bridge stack, local ISCP pairing, the node issuer, App-CLI and the JingSi LAN presentation.
 - [Reports](reports/index.md) — dated evaluation, acceptance, validation and handoff records, plus their `evaluation/` and `evidence/` data.
 
 ## Start Here
@@ -71,7 +71,6 @@ in `docs/` because source code still cites them by path; they move to the
 | Document | Scope |
 |---|---|
 | [Workbench retirement migration](workbench-retirement-migration.md) | Removal of the former workbench transport (M0–M5) and its verification |
-| [JingSi LAN Web client connection](jingsi-lan-connection-design.md) | The JingSi LAN connection through the legacy ISCP Bridge; its message projection invariants are still cited by the projection code |
 
 Repository process is documented in [Contributing](../CONTRIBUTING.md),
 [Security](../SECURITY.md), [Support](../SUPPORT.md), and

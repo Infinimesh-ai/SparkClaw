@@ -2,7 +2,7 @@
 
 > 语言：[English](../../../docs/archive/index.md) | 简体中文
 
-已退役组件的文档：工作台传输（2026-11-20 退役）、旧 ISCP Bridge 栈、本地 ISCP 配对、节点签发器、App-CLI（2026-11-27 退役）以及 9 月的设计 QA 记录。它们只作历史保留，不描述当前系统；当前系统见[架构](../architecture.md)和[三端连接层设计](../client-link-layer-design.md)。
+已退役组件的文档：工作台传输（2026-11-20 退役）、旧 ISCP Bridge 栈、本地 ISCP 配对、节点签发器、App-CLI（2026-11-27 退役）、JingSi 局域网展示入口（2026-12-09 删除）以及 9 月的设计 QA 记录。它们只作历史保留，不描述当前系统；当前系统见[架构](../architecture.md)和[三端连接层设计](../client-link-layer-design.md)。
 
 | 文档 | 文件 |
 |---|---|
@@ -25,6 +25,7 @@
 | [ISCP 认证恢复与全双工并行实现](iscp-parallel-implementation.md) | `iscp-parallel-implementation.md` |
 | [ISCP 业务回执自动保留](iscp-receipt-retention.md) | `iscp-receipt-retention.md` |
 | [ISCP 反向 RPC 排障](iscp-rpc-diagnostics.md) | `iscp-rpc-diagnostics.md` |
+| [JingSi 局域网 Web 客户端互联设计](jingsi-lan-connection-design.md) | `jingsi-lan-connection-design.md` |
 | [Web 与桌面客户端共享本机后端设计](local-shared-backend-design.md) | `local-shared-backend-design.md` |
 | [SparkClaw Mac 源码同步与连接指南](macos-connection-guide.md) | `macos-connection-guide.md` |
 | [macOS 桌面端设计 R3：局域网客户端与内嵌浏览器控制](macos-lan-desktop-design.md) | `macos-lan-desktop-design.md` |

@@ -96,7 +96,6 @@ agent runtime。当前产品表面包括：
 - 基于稳定请求/上下文证据的普通聊天回答；
 - 到期 payload 重新进入正常路由的定时消息；
 - 可选 WebChat speech transcription、Telegram/微信消息和 Infinimesh Info evidence；
-- 可选 fixed-session JingSi 文本呈现，只在显式绑定的 private-LAN port 发布；
 - 可选 Happy Team 任务与个人 bridge MCP 接入，并把 supervised plan 决议同步到持久化人工
   审批收件箱；
 - 可选、按 workspace 限定的 LocalMind MCP 接入和被动 ISCP 提及收件箱；
@@ -355,11 +354,9 @@ observation/artifact 路径，不声称在本地 sandbox 执行。external-AI pr
 按 peer 和 idempotency key 持久去重。这条被动路径进入 owner-scoped 全局 WebChat 收件箱与
 SSE stream，不创建 conversation 或 Agent Runtime state。旧的 session/message 请求对只在目标
 切换前临时向 LocalMind 开放；切换时删除 LocalMind 对两条路径的访问。JingSi 仍需要的共享
-request type 在其当前 Bridge path 保留期间保持不变。已实现 SparkClaw 侧的
-[JingSi 局域网 Web 客户端设计](jingsi-lan-connection-design.md)通过专用 allowlisted
-presentation port 把一个 configured Web-visible session 绑定给 JingSi，只提供文本发送和持久
-session message event 的过滤投影，不开放 mobile session/history API。它不是
-connector/provider；JingSi client 改造与实体 LAN 验证仍待完成。
+request type 在其当前 Bridge path 保留期间保持不变。JingSi 局域网 presentation port 已删除；
+JingSi 客户端经[三端连接层](client-link-layer-design.md)访问 Gateway。原设计见
+[归档](archive/jingsi-lan-connection-design.md)。
 
 Telegram、微信、speech、Infinimesh Info 和 LocalMind 是共享 connector、delivery、
 transcription、search 或 MCP contract 后的可选 adapter。见[外部集成](integrations.md)。
@@ -369,8 +366,7 @@ transport，并调用一个 loopback Gateway API；session state、execution、P
 被动通知、event cursor 和 audit 仍由 Gateway 负责。Gateway 启用 auth 时要求 bearer；默认
 无 auth Gateway 也只接受 loopback Bridge dispatch。LocalMind 使用该 path 属于旧链路；其
 bootstrap 等待外部 LocalMind controller 返回 SparkClaw Bridge 使用的 bundle，凭证权威方向与
-LocalMind 目标方案相反。JingSi direct-LAN Web 客户端迁移属于独立设计；SparkClaw surface 已
-实现，但在 JingSi client 改造与实体 LAN 验证完成前仍保留当前 Bridge path。
+LocalMind 目标方案相反。JingSi direct-LAN Web surface 已删除；JingSi 客户端改用三端连接层。
 
 ### 统一第三方接入（SparkClaw 管理表面已实现）
 
@@ -381,9 +377,8 @@ enrollment 的外部 gateway device 与 SparkClaw 之间传输 MCP session。本
 Runtime、Policy、approval 和 audit 核心执行。
 
 JingSi 不在本设计范围内，因为它是 WebChat 移动客户端，而非第三方 MCP caller。它不接收 MCP
-enrollment、tool projection、第三方 endpoint 或 sender。已实现的 SparkClaw direct-LAN
-surface 复用 Web session、Web message ingress 与 LocalWebDelivery；JingSi client 改造仍待
-完成。本项目在验证前保持 JingSi 当前所需最小 Bridge path 不变。
+enrollment、tool projection、第三方 endpoint 或 sender。原 direct-LAN surface 已删除，
+JingSi 客户端改用三端连接层。本项目在验证前保持 JingSi 当前所需最小 Bridge path 不变。
 
 MCP protocol negotiation 与 capability listing 保留在专用 adapter 中，但 MCP business call
 进入统一受管理的第三方链路。`tools/call` 创建 `third_party_device` `MessageEnvelope`、
@@ -470,8 +465,7 @@ audio 不是 artifact。
 ## 信任与安全边界
 
 - 产品 Compose 将 Gateway 保持在 Docker-internal `gateway:18789`，并在 `18790` 发布
-  WebChat；`/mcp` 的直连 ingress 仍由 owner 控制且默认关闭。可选 JingSi overlay 只在一个指定
-  RFC1918 address 的 `18793` 发布精确 presentation allowlist。Host-process Gateway 调试继续只
+  WebChat；`/mcp` 的直连 ingress 仍由 owner 控制且默认关闭。Host-process Gateway 调试继续只
   绑定 loopback。
 - authenticated request 携带一个 owner/actor principal；endpoint/schedule query 按 owner 限制。
 - ToolHub registration 是审批基线权威。Policy 只能通过类型化 execution context 加强
@@ -523,7 +517,6 @@ Provider/UI 通过 owner package 和 public projection 消费这些契约，不�
 |---|---|
 | Gateway | `gateway:18789`（Docker 内部，不发布 host port） |
 | WebChat | `0.0.0.0:18790` |
-| JingSi LAN presentation | `<指定 RFC1918 host>:18793`（仅可选 overlay） |
 | Browser eval fixture | `127.0.0.1:18791` |
 | Sandbox runner | `127.0.0.1:18889` |
 | Fast / Deep / Guard | `8001` / `8002` / `8005` |

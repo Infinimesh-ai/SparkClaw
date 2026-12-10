@@ -463,33 +463,6 @@ Set `SPARKCLAW_DESKTOP_EXECUTABLE` in the private deployment environment to
 have `deploy:local` or `deploy:remote` install/check that older launcher. Both
 connection files contain only controlled file paths, never the bearer.
 
-### JingSi LAN Presentation (Experimental)
-
-The base stack does not publish the JingSi presentation port. To enable the
-implemented SparkClaw side for one existing visible WebChat session, select the
-session ID as an operator, choose one RFC1918 address assigned to this host, and
-run:
-
-```bash
-curl -fsS http://127.0.0.1:18790/api/sessions | jq -r \
-  '.sessions[] | select(.hidden != true and .source == "webchat") | [.id, .title] | @tsv'
-ip -4 -o addr show scope global
-
-export SPARKCLAW_JINGSI_LAN_BIND=192.168.1.20
-export SPARKCLAW_JINGSI_SESSION_ID=sess_replace_with_selected_id
-bash scripts/restart_jingsi_lan_compose.sh remote
-```
-
-This adds only the exact presentation allowlist on port `18793` (override
-with `SPARKCLAW_JINGSI_LAN_PORT`); WebChat remains on
-`18790` and Gateway remains Docker-internal. The helper rejects wildcard,
-public, hostname, and malformed bind values. It applies to the current runtime
-restart, so rerun it after a later ordinary product restart while this
-experimental mode is needed. Authentication and TLS are intentionally absent
-in this phase; use only a trusted LAN. The route contract, Android work, and
-physical proof are documented in the
-[JingSi LAN Web client design](jingsi-lan-connection-design.md).
-
 The golden eval script exercises internal-only `/chat` and `/metrics` routes, so
 it intentionally targets an isolated host-development Gateway rather than the
 product WebChat ingress. Start that Gateway first, then run:
@@ -1179,9 +1152,6 @@ For filesystem state, stop Gateway before copying state files if possible.
 - Restrict WebChat `18790` to an owner-trusted LAN. Per-client Gateway tokens
   authenticate the owner API, and MCP Access Tickets separately protect
   `/mcp`. No workbench pairing listener is published.
-- Keep the unauthenticated experimental JingSi listener unpublished unless it
-  is actively being tested; when enabled, bind `18793` to one RFC1918 address,
-  never a wildcard or public interface.
 - Keep dangerous and reversible tools approval-gated.
 - Keep shell execution sandboxed and network-disabled.
 - Treat browser/email/file observations as untrusted.

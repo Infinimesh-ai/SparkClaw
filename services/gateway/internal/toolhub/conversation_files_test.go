@@ -33,11 +33,11 @@ func TestConversationFileReadMaterializesAndWritesAreRejected(t *testing.T) {
 	}
 	defer hub.Close()
 	name := filepath.Join("conversation-files", "file-id", "report.txt")
-	got, err := hub.filesRead(t.Context(), map[string]any{"path": name}, "session", "run")
+	got, err := hub.runRegisteredTool(t.Context(), "files.read", map[string]any{"path": name}, "session", "run")
 	if err != nil || !strings.Contains(strings.TrimSpace(got.Output.(map[string]any)["content"].(string)), "historical text") || calls != 1 {
 		t.Fatalf("read=%#v err=%v calls=%d", got, err, calls)
 	}
-	if _, err = hub.resolveNewOutputPath(name); err == nil {
+	if _, err = hub.ResolveOutputPath(name); err == nil {
 		t.Fatal("accepted write to handle")
 	}
 	if _, err = hub.fileDelete(t.Context(), map[string]any{"path": name}); err == nil {

@@ -29,7 +29,7 @@
 | 两套结构 | `index.Outline`（[chunk.go](../../../services/gateway/internal/docindex/chunk.go)）保存带 chunk 与页范围的标题/书签章节；`index.Nodes`（[structure.go](../../../services/gateway/internal/docindex/structure.go)）保存平铺的 canonical 单元，`ParentID` 仅由标题层级推出 | PDF 书签只存在于 `Outline`；模型可见的 PDF 节点是没有层级的页 |
 | 模型可见目录 | `OutlinePage`（[traversal.go](../../../services/gateway/internal/docindex/traversal.go)）按源顺序遍历所有节点，清空 `Text`/`Values`，按 `MaxOutlineNodes = 200` 或字节预算分页 | 模型看到的是开头的若干段落，常常只是 `document.p[N]` 定位符文本，后面的章节必须线性续页才能发现 |
 | 旧消费方 | 检索的章节命中、`section` 选择器和 `SummaryUnits` 读 `index.Outline`；`include_descendants` 和 source locations 读 `index.Nodes` | 同一文档存在两种不一致的“章节” |
-| DOCX 标题 | `heading_level`（[docx_index.py](../../../services/gateway/internal/toolhub/scripts/docx_index.py)）只认 `Title`、`Heading N` 样式和 `w:outlineLvl` | 用加粗或编号正文段落充当标题的文档没有结构树 |
+| DOCX 标题 | `heading_level`（[docx_index.py](../../../services/gateway/internal/toolhub/documents/scripts/docx_index.py)）只认 `Title`、`Heading N` 样式和 `w:outlineLvl` | 用加粗或编号正文段落充当标题的文档没有结构树 |
 | PDF 标题 | `pdf_index.py` 通过 pypdf 读取书签；以页为单元 | 无书签即无层级；没有基于版面的标题证据 |
 | 文本与幻灯片 | Markdown 识别 `#` 标题；纯文本没有；PPTX 幻灯片和 XLSX 工作表是一级单元 | 纯文本以及较长的幻灯片/工作表是平铺的 |
 
@@ -212,11 +212,11 @@ revision 9 只改变结构发现：
 | 阶段 | 内容 | 主要文件 |
 |---|---|---|
 | T1 | 树契约、容器字段、不变量、`Outline` 投影 | `document/structure.go`、`docindex/structure.go`、`docindex/chunk.go`、`docindex/index.go` |
-| T2 | 第一批格式梯度：DOCX 样式/`outlineLvl`、Markdown 标题、PDF 书签入树、PPTX 节、XLSX 工作表、所有格式的物理分组 | `toolhub/scripts/*_index.*`、`toolhub/document_index_extract.go`、`docindex/structure.go` |
-| T3 | 分层 `document.outline`、预算规则、首句、预览、容器读取 | `docindex/traversal.go`、`toolhub/document_retrieval*.go` |
+| T2 | 第一批格式梯度：DOCX 样式/`outlineLvl`、Markdown 标题、PDF 书签入树、PPTX 节、XLSX 工作表、所有格式的物理分组 | `toolhub/documents/scripts/*_index.*`、`toolhub/documents/index_extract.go`、`docindex/structure.go` |
+| T3 | 分层 `document.outline`、预算规则、首句、预览、容器读取 | `docindex/traversal.go`、`toolhub/documents/retrieval*.go` |
 | T4 | revision 9 profile 与 facts；旧消费方迁移到树 | `agent/document_read_profile.go`、`agent/document_read_scope.go`、`docindex/summary.go` |
 | T5 | 确定性夹具与检查；双语文档 | `docindex`/`toolhub` 测试、`eval/document-workflow/` |
-| 后续 | 带表头行的 XLSX 表格区域；标题推断仅通过单独设计引入 | `toolhub/scripts/xlsx_index.js`、adapters |
+| 后续 | 带表头行的 XLSX 表格区域；标题推断仅通过单独设计引入 | `toolhub/documents/scripts/xlsx_index.js`、adapters |
 
 ## 11. 风险与待定问题
 

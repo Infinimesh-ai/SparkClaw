@@ -14,6 +14,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/documentocr"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
@@ -248,10 +249,18 @@ func TestDocumentOCRCacheIsBounded(t *testing.T) {
 	}
 }
 
-// testHost is the Host of a service under test: a store and its audit log.
+// testHost is the Host of a service under test: a configuration, a store
+// and its audit log. The embedded nil Host panics if any other method is
+// called.
 type testHost struct {
+	Host
+	cfg   config.Config
 	store core.Repository
 }
+
+func (h testHost) Config() config.Config { return h.cfg }
+
+func (h testHost) Models() modelrouter.Router { return modelrouter.New(h.cfg) }
 
 func (h testHost) Repository() core.Repository { return h.store }
 
@@ -273,18 +282,18 @@ func (h testHost) OwnerIDForSession(ctx context.Context, sessionID string) (stri
 	return app.DefaultOwnerID, nil
 }
 
-func testOCRConfig() config.DocumentOCRAdapterConfig {
-	cfg := config.Default().Adapters.DocumentOCR
-	cfg.Enabled = true
-	cfg.Provider = "openai-http"
-	cfg.BaseURL = "https://ocr.example.test/v1"
-	cfg.AllowedHosts = []string{"ocr.example.test"}
-	cfg.Model = "ATH-MaaS/OvisOCR2"
-	return cfg
+func newTestHost(state core.Repository) testHost {
+	cfg := config.Default()
+	cfg.Adapters.DocumentOCR.Enabled = true
+	cfg.Adapters.DocumentOCR.Provider = "openai-http"
+	cfg.Adapters.DocumentOCR.BaseURL = "https://ocr.example.test/v1"
+	cfg.Adapters.DocumentOCR.AllowedHosts = []string{"ocr.example.test"}
+	cfg.Adapters.DocumentOCR.Model = "ATH-MaaS/OvisOCR2"
+	return testHost{cfg: cfg, store: state}
 }
 
 func newDocumentOCRRuntimeTestHub(state core.Repository, adapter documentocr.Adapter) *Service {
-	service := New(testHost{store: state}, testOCRConfig(), nil, nil)
+	service := New(newTestHost(state))
 	service.SetOCRAdapter(adapter)
 	return service
 }

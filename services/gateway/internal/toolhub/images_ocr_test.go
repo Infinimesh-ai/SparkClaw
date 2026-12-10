@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func (fakeImageOCR) Close() error { return nil }
 func TestImageInspectCombinesOvisOCR2MarkdownWithFastSummary(t *testing.T) {
 	root := t.TempDir()
 	imagePath := filepath.Join(root, "evidence.png")
-	writeEmbeddedImageDocumentFixtures(t, root, imagePath)
+	writeImageOCRFixture(t, imagePath)
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = true
 	cfg.Workspaces.DefaultRoot = root
@@ -63,7 +64,7 @@ func TestImageInspectCombinesOvisOCR2MarkdownWithFastSummary(t *testing.T) {
 func TestNewDegradesInvalidDocumentOCRConfiguration(t *testing.T) {
 	root := t.TempDir()
 	imagePath := filepath.Join(root, "evidence.png")
-	writeEmbeddedImageDocumentFixtures(t, root, imagePath)
+	writeImageOCRFixture(t, imagePath)
 	cfg := configtest.MustLoadDefault()
 	cfg.Model.Mock = true
 	cfg.Workspaces.DefaultRoot = root
@@ -131,7 +132,7 @@ func TestImageInspectClassifiesOCRHTTPResults(t *testing.T) {
 
 			root := t.TempDir()
 			imagePath := filepath.Join(root, "evidence.png")
-			writeEmbeddedImageDocumentFixtures(t, root, imagePath)
+			writeImageOCRFixture(t, imagePath)
 			cfg := configtest.MustLoadDefault()
 			cfg.Model.Mock = true
 			cfg.Workspaces.DefaultRoot = root
@@ -157,5 +158,22 @@ func TestImageInspectClassifiesOCRHTTPResults(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// writeImageOCRFixture draws the PNG the image OCR tests inspect.
+func writeImageOCRFixture(t *testing.T, imagePath string) {
+	t.Helper()
+	script := `
+from PIL import Image, ImageDraw
+image = __import__("sys").argv[1]
+canvas = Image.new("RGB", (320, 180), "white")
+draw = ImageDraw.Draw(canvas)
+draw.rectangle((20, 20, 300, 160), outline="black", width=3)
+draw.text((50, 75), "Visual evidence", fill="black")
+canvas.save(image, format="PNG")
+`
+	if output, err := exec.Command("python3", "-c", script, imagePath).CombinedOutput(); err != nil {
+		t.Fatalf("create image fixture: %v\n%s", err, output)
 	}
 }

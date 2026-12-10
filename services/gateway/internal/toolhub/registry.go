@@ -5,6 +5,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -129,29 +130,11 @@ func scheduleListRegistration() toolRegistration {
 	return registration
 }
 
+// documentReadRegistration is the document read registration (owned by
+// toolhub/documents) of a tool the hub declares itself.
 func documentReadRegistration(run toolExecutor, formats []string, summary string) toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{run: run}, app.ToolCapabilityDocumentRead,
-		map[string]string{app.CapabilityQualifierFormat: formats[0]},
-		summary, "Use only for the preflighted exact path and detected format in a document read stage; the adapter performs the complete format-specific read and returns bounded evidence.", "Do not use for search or mutation. A document too large to read whole returns its outline and requires the retrieval stage.", app.ToolEffectWorkspaceRead,
-	)
-	registration.capabilities = registration.capabilities[:0]
-	for _, format := range formats {
-		registration.capabilities = append(registration.capabilities, app.CapabilityDescriptor{
-			Name: app.ToolCapabilityDocumentRead, Qualifiers: map[string]string{app.CapabilityQualifierFormat: format},
-		})
-	}
-	return registration
-}
-
-func documentEditRegistration(run toolExecutor, format, operation, summary string) toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{run: run}, app.ToolCapabilityDocumentEdit,
-		map[string]string{app.CapabilityQualifierFormat: format, app.CapabilityQualifierOperation: operation},
-		summary, "Use only for the preflighted format, operation, input path, and output copy; the adapter runs read, structure, locate, constrain, and apply in order.", "Do not use for another format, read-only work, or an unlocated target.", app.ToolEffectWorkspaceWrite,
-	)
-	registration.directory.OutputKinds = []app.OutputKind{app.OutputKindFile}
-	return registration
+	registration := documents.ReadRegistration(nil, formats, summary)
+	return toolRegistration{run: run, capabilities: registration.Capabilities, directory: registration.Directory}
 }
 
 // toolRegistry maps tool name -> execution + availability. Adding a tool means
@@ -200,9 +183,6 @@ var toolRegistry = func() map[string]toolRegistration {
 			"Cancel an existing scheduled task.", "Use only for schedule.manage delete operations.", "Do not permanently remove schedule history.", app.ToolEffectLocalWrite),
 		"shell.exec_sandboxed": {resource: resourceSandboxWorkspace, run: ctxArgs((*ToolHub).shellExecSandboxed)},
 		"notify.ask_approval":  workflowRegistration(toolRegistration{run: ctxArgsSessionRun((*ToolHub).notifyAskApproval)}, app.ToolCapabilityWorkflowInput, nil, "Collect exact owner input.", "Use only for a typed Workflow input form.", "Never infer missing values.", app.ToolEffectLocalCompute),
-	}
-	for name, registration := range documentToolRegistrations() {
-		registry[name] = registration
 	}
 	return withDomainRegistrations(registry)
 }()

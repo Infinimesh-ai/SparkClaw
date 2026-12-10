@@ -27,6 +27,7 @@ var domainRegistrars = []func(core.Registrar){
 	browser.Register,
 	mcd.Register,
 	toolmedicine.Register,
+	documents.Register,
 }
 
 // domainTools are the tools the domain packages declared, in registration
@@ -125,7 +126,7 @@ func (h *ToolHub) RecordAudit(ctx context.Context, event app.AuditEvent) {
 
 // RunNodeAdapter runs one embedded Node adapter script (core.Host).
 func (h *ToolHub) RunNodeAdapter(ctx context.Context, script string, request map[string]any) (map[string]any, error) {
-	return runNodeAdapter(ctx, script, request)
+	return documents.RunNodeAdapter(ctx, script, request)
 }
 
 // InspectImage runs images.inspect (core.Host).

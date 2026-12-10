@@ -47,6 +47,7 @@ services/gateway/internal/*/data/browser-profiles/
 data/workspaces/.sparkclaw/
 services/gateway/internal/agent/data/artifacts/*
 services/gateway/internal/*/data/artifacts/
+services/gateway/internal/*/*/data/artifacts/
 !data/logs/.gitkeep
 !data/traces/.gitkeep
 !data/artifacts/.gitkeep

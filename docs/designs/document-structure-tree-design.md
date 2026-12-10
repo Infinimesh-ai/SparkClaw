@@ -35,7 +35,7 @@ Observed at `296b3389`:
 | Two structures | `index.Outline` ([chunk.go](../../services/gateway/internal/docindex/chunk.go)) holds heading/bookmark sections with chunk and page spans; `index.Nodes` ([structure.go](../../services/gateway/internal/docindex/structure.go)) holds flat canonical units whose `ParentID` comes only from heading levels | PDF bookmarks exist only in `Outline`; the model-visible PDF node list is pages without hierarchy |
 | Model-visible outline | `OutlinePage` ([traversal.go](../../services/gateway/internal/docindex/traversal.go)) walks every node in source order, clears `Text`/`Values`, and pages at `MaxOutlineNodes = 200` or the byte budget | The model sees leading paragraphs, often as `document.p[N]` locator text, and must continue linearly to discover late sections |
 | Legacy consumers | Search section matches, the `section` selector and `SummaryUnits` read `index.Outline`; `include_descendants` and source locations read `index.Nodes` | The same document has two inconsistent notions of a section |
-| DOCX headings | `heading_level` ([docx_index.py](../../services/gateway/internal/toolhub/scripts/docx_index.py)) accepts `Title`, `Heading N` styles and `w:outlineLvl` | Documents using bold or numbered body paragraphs as headings have no tree |
+| DOCX headings | `heading_level` ([docx_index.py](../../services/gateway/internal/toolhub/documents/scripts/docx_index.py)) accepts `Title`, `Heading N` styles and `w:outlineLvl` | Documents using bold or numbered body paragraphs as headings have no tree |
 | PDF headings | `pdf_index.py` reads the bookmark outline through pypdf; pages are units | No hierarchy without bookmarks; no layout-based heading evidence |
 | Text and slides | Markdown `#` headings; plain text has none; PPTX slides and XLSX sheets are level-1 units | Plain text and long slides/sheets are flat |
 
@@ -252,11 +252,11 @@ as proof that the structure work fixed model selection.
 | Phase | Content | Main files |
 |---|---|---|
 | T1 | Tree contract, container fields, invariants, `Outline` projection | `document/structure.go`, `docindex/structure.go`, `docindex/chunk.go`, `docindex/index.go` |
-| T2 | First-batch format ladders: DOCX styles/`outlineLvl`, Markdown headings, PDF bookmarks into the tree, PPTX sections, XLSX sheets, physical groups for every format | `toolhub/scripts/*_index.*`, `toolhub/document_index_extract.go`, `docindex/structure.go` |
-| T3 | Layered `document.outline`, budget rules, leads, previews, container reads | `docindex/traversal.go`, `toolhub/document_retrieval*.go` |
+| T2 | First-batch format ladders: DOCX styles/`outlineLvl`, Markdown headings, PDF bookmarks into the tree, PPTX sections, XLSX sheets, physical groups for every format | `toolhub/documents/scripts/*_index.*`, `toolhub/documents/index_extract.go`, `docindex/structure.go` |
+| T3 | Layered `document.outline`, budget rules, leads, previews, container reads | `docindex/traversal.go`, `toolhub/documents/retrieval*.go` |
 | T4 | Revision 9 profile and facts; legacy consumers on the tree | `agent/document_read_profile.go`, `agent/document_read_scope.go`, `docindex/summary.go` |
 | T5 | Deterministic fixtures and checks; bilingual docs | `docindex`/`toolhub` tests, `eval/document-workflow/` |
-| Later | XLSX table regions with header rows; heading inference only through a separate design | `toolhub/scripts/xlsx_index.js`, adapters |
+| Later | XLSX table regions with header rows; heading inference only through a separate design | `toolhub/documents/scripts/xlsx_index.js`, adapters |
 
 ## 11. Risks And Open Questions
 

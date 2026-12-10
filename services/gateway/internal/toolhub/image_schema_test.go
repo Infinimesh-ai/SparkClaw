@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 )
 
 func TestImagesInspectUsesMockMultimodalModel(t *testing.T) {
@@ -94,7 +95,7 @@ func TestImagesInspectResizesLargeImagesBeforeModelCall(t *testing.T) {
 }
 
 func TestPrepareImageForModelMarksOriginalSendFallback(t *testing.T) {
-	prepared, err := prepareImageForModel([]byte("not actually a png"), "image/png")
+	prepared, err := documents.PrepareImageForModel([]byte("not actually a png"), "image/png")
 	if err != nil {
 		t.Fatal(err)
 	}

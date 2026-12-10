@@ -11,5 +11,7 @@
 // against a Host, which *toolhub.ToolHub implements.
 //
 // core imports no domain package, and a domain package imports no other
-// domain package. What a domain needs from the hub is a method on Host.
+// domain package. A domain may keep subpackages of its own
+// (toolhub/documents/pptxvisual) under the same rule. What a domain needs
+// from the hub is a method on Host.
 package core

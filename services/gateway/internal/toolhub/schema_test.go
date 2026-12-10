@@ -50,6 +50,25 @@ func TestValidateInputSupportsJSONDecodedSchemaForms(t *testing.T) {
 	}
 }
 
+func TestOfficeMutationRejectsRetiredSourceHashArgument(t *testing.T) {
+	var def app.ToolDefinition
+	for _, candidate := range New(config.Default(), store.NewMemoryStore()).Definitions() {
+		if candidate.Name == "office.replace_text" {
+			def = candidate
+		}
+	}
+	if def.Name == "" {
+		t.Fatal("office.replace_text is not defined")
+	}
+	legacyOnly := map[string]any{
+		"path": "note.docx", "source_" + "document_sha256": strings.Repeat("0", 64),
+		"replacements": []any{map[string]any{"find": "old", "replace": "new"}}, "output_path": "note-edited.docx",
+	}
+	if err := validateInput(def, legacyOnly); err == nil || !strings.Contains(err.Error(), app.DocumentSourceSHA256Argument) {
+		t.Fatalf("retired source hash argument unexpectedly satisfied the hard-cutover schema: %v", err)
+	}
+}
+
 func TestToolHubUsesSessionWorkspaceRoot(t *testing.T) {
 	globalRoot := t.TempDir()
 	userA := filepath.Join(globalRoot, "users", "a")

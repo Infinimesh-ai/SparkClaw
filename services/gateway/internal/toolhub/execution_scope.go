@@ -90,7 +90,7 @@ func (h *ToolHub) WithExecutionScope(st Repository, resources ExecutionResources
 	scoped.managedBrowserWindows = newManagedBrowserWindowRegistry()
 	scoped.lifecycle = &toolHubLifecycle{}
 	scoped.ownsProviders = false
-	scoped.documents = h.documents.ForScope(&scoped, newDocumentPipeline(&scoped))
+	scoped.documents = h.documents.ForScope(&scoped)
 	// These services have no admitted durable repository/browser binding in this
 	// scope. The registry's resource requirement keeps them out of exposure and
 	// rejects explicit invocation rather than returning an empty/ephemeral result.

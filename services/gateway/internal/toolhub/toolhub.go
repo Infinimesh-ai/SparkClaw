@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/pptxvisual"
-
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
@@ -49,7 +47,6 @@ type ToolHub struct {
 	info                  *infoRuntime
 	browser               browserautomation.Adapter
 	managedBrowserWindows *managedBrowserWindowRegistry
-	pptxVisualQA          pptxvisual.PPTXVisualQARunner
 	documents             *documents.Service
 	lifecycle             *toolHubLifecycle
 	ownsProviders         bool
@@ -171,8 +168,7 @@ func New(cfg config.Config, st Repository) *ToolHub {
 		ownsProviders:         true,
 		lifecycle:             &toolHubLifecycle{},
 	}
-	h.documents = documents.New(h, cfg.Adapters.DocumentOCR, newDocumentPipeline(h), documentIndexExtractor{})
-	h.pptxVisualQA = pptxvisual.NewPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, h.models, runPPTXSlideModule)
+	h.documents = documents.New(h)
 	for _, def := range defaultDefinitions() {
 		reg, ok := toolRegistry[def.Name]
 		if !ok {
@@ -455,10 +451,7 @@ func (h *ToolHub) Execute(ctx context.Context, name string, args map[string]any,
 		if cause := integrationCredentialChangeCause(ctx); cause != nil {
 			return Result{}, cause
 		}
-		if wrapper := toolhubDocumentProviderRegistry().errorWrapperForTool(name); wrapper != nil {
-			return Result{}, wrapper(ctx, err)
-		}
-		return Result{}, err
+		return Result{}, documents.WrapToolError(ctx, name, err)
 	}
 	h.registry.mu.RLock()
 	executor, ok := h.registry.executors[name]

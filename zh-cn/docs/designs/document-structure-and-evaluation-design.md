@@ -39,7 +39,7 @@ revision 4/5 计划继续使用该行为。新的 revision 6/7 读取采用本�
 |---|---|---|
 | `internal/document` | 小文档已经规范化段落、表格、工作表、幻灯片、页面和 enrichment | 提供统一、带版本的结构访问，不要求先完成符合模型大小的整篇抽取 |
 | `internal/docindex` | 目录、带锚点文本块和关键词搜索；小文档预建可能丢弃索引 | 让所有支持的文档都能查找，索引继续由权威结构派生 |
-| `internal/toolhub/document_retrieval.go` | 支持的格式在源文件／文本超限后进入检索 | 结构和范围读取能力独立于这些阈值 |
+| `internal/toolhub/documents/retrieval.go` | 支持的格式在源文件／文本超限后进入检索 | 结构和范围读取能力独立于这些阈值 |
 | `internal/agent/document_read_retrieval.go` | 先完整读取，需要时进入有界检索 | 先确定任务范围，再根据覆盖情况继续读取 |
 | `internal/trace/writer.go` | 按 run 输出 JSON，含运行、消息、调用、审批和审计 | 增加带冻结上下文、可解析完整载荷的文档评估导出 |
 | `app.ModelCall` 与投影审计 | 模型身份、token、耗时以及投影来源／数量 | 捕获每次相关模型调用真正发出的输入和返回的输出 |

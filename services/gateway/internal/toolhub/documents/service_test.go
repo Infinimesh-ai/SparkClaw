@@ -24,7 +24,7 @@ func TestScopeSharesLiveOCRWithoutSharingContentOrProviderOwnership(t *testing.T
 	t.Cleanup(func() { _ = parent.Close() })
 	local := store.NewMemoryStore()
 	session := storetest.MustCreateSessionWithScope(t, local, "scoped", "scope-owner", t.TempDir(), "webchat", false)
-	scoped := parent.ForScope(testHost{store: local}, nil)
+	scoped := parent.ForScope(newTestHost(local))
 	if scoped.ocr != parent.ocr || scoped.index != parent.index || scoped.ocrRuntime == parent.ocrRuntime {
 		t.Fatal("scope must borrow the provider and index and own its OCR runtime")
 	}
@@ -72,7 +72,7 @@ func TestScopeOCRReplacementCancelsOldProviderCall(t *testing.T) {
 	t.Cleanup(func() { _ = parent.Close() })
 	local := store.NewMemoryStore()
 	session := storetest.MustCreateSessionWithScope(t, local, "scoped", "scope-owner", t.TempDir(), "webchat", false)
-	scoped := parent.ForScope(testHost{store: local}, nil)
+	scoped := parent.ForScope(newTestHost(local))
 	done := make(chan OCRInvocation, 1)
 	go func() {
 		done <- scoped.ParseOCR(t.Context(), documentocr.Request{Content: []byte("image")}, OCRCallMetadata{SessionID: session.ID})

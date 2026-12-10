@@ -77,7 +77,7 @@ Before connecting, record the backend's reachable HTTPS origin, deployment ident
 
 ### 5.1 Where to obtain the credential
 
-These tools require this commit's Gateway/provisioning on the **Linux backend host**, including independent `local-management.json` and a live private socket. An old deployment must first be updated through its established process; source delivery does not modify a running deployment. See [private management prerequisites](../deployment.md#initial-device-credential-and-recovery).
+These tools require this commit's Gateway/provisioning on the **Linux backend host**, including independent `local-management.json` and a live private socket. An old deployment must first be updated through its established process; source delivery does not modify a running deployment. See [private management prerequisites](../deployment.md#local-management-files).
 
 1. With no usable signed-in device, the backend deployment user runs the initial tool in an interactive terminal from the backend checkout:
 

@@ -162,7 +162,7 @@ LocalMind 调用 SparkClaw 的 MCP 接入（6.1.1 为细节）：
 
 范围说明：
 
-- 主机 WebChat 是与 Gateway 同机的本地管理界面，继续用回环 HTTP。它不是设备传输。它自己的登录方式不变；这一登录是否依赖 `/api/clients` 或 `/api/pairing/*` 尚未核实，删除前先确认。
+- 主机 WebChat 是与 Gateway 同机的本地管理界面，继续用回环 HTTP。它不是设备传输。它自己的登录方式不变。2.7 已核实：它出示 bearer 凭据（`SPARKCLAW_API_TOKEN`、预置 Desktop Client 或已签发的 Client token），不调用 `/api/clients`；是否依赖 `/api/pairing/*` 在 2.5 前确认。
 - Telegram、微信、APNs 是外部平台的协议适配，不属于 link 层。
 - Gateway 主动调用 LocalMind 的 MCP 服务（出站）保持 HTTP（D10）。它是对外部服务的调用，不是设备接入。
 

@@ -190,44 +190,24 @@ both absolute paths to Electron; no token is placed in the application bundle,
 WebChat assets, or launcher configuration. There is no `18795` listener or
 ordinary workbench pairing bootstrap.
 
-**Settings → Devices & credentials** now exposes authenticated listing,
-one-time issuance/copy/hide and revocation through the actual settings route.
-A signed-in desktop packages a new token with its already verified public backend
-identity, so the target desktop receives one copyable connection credential. A
-normal browser still displays the raw token and directs desktop enrollment to a
-signed-in SparkX desktop.
+Devices join and leave through the SparkClaw console and reach the Gateway over
+the link layer. The Gateway no longer issues, lists, revokes or deletes device
+credentials over HTTP (`/api/clients` was removed, D8), and **Settings → Devices
+& credentials** no longer shows a device list; it keeps this device's sign-out and,
+on a joined desktop, its device authorization.
 The desktop main owns login and encrypted credential persistence through
 Electron safeStorage; Mac uses Keychain, and Linux rejects plaintext fallback.
-The [R3 phase ledger](reports/client-r3-implementation.md) distinguishes these scoped
-implementations from pending execution, mailbox and Mac hardware qualification.
 
-Each device receives a separate connection credential and reuses its securely
-stored token for later connections;
-never copy the preprovisioned Desktop Token to another device. Existing browser
-storage is namespaced by service origin and deployment. Desktop credentials
-are bound to the verified backend/Owner/client identity. Gateway client tokens, MCP Access Tickets, ISCP pairing
-tickets, and the Browser Controller credential remain separate authorities.
+The host WebChat signs in with a Gateway bearer credential: `SPARKCLAW_API_TOKEN`
+when one is configured, the provisioned Desktop Client token, or a Client token
+already issued earlier. Existing Client tokens stay valid until revoked; a
+link device is revoked when it is removed on the console. Never copy the
+preprovisioned Desktop Token to another device. Existing browser storage is
+namespaced by service origin and deployment. Gateway client tokens, MCP Access
+Tickets, ISCP pairing tickets, and the Browser Controller credential remain
+separate authorities.
 
-### Initial device credential and recovery
-
-After deploying this commit's Gateway and provisioning files, the backend
-deployment user retrieves the first user device credential in an interactive
-terminal. Updating client source alone does not install the private listener:
-
-```bash
-npm run credentials:initial -- --name "My Mac"
-npm run credentials:recover -- --revoke-id LOST_DEVICE_ID --name "Replacement Mac"
-```
-
-Both commands accept `--runtime-dir /absolute/runtime`; otherwise they use
-`SPARKCLAW_LOCAL_WORKBENCH_RUNTIME_DIR` or this checkout's `data/runtime`.
-Recovery revokes the specified lost device before requesting a replacement. A
-completed retrieval never displays the old connection credential again. Pending retries reuse
-the saved request key and device name; service restart or the ten-minute
-plaintext window expiring requires explicit revoke/reissue. The private journal
-stores only identity, request key, status and timestamps. The command prints one
-opaque connection credential; it never prints the raw token separately, and no
-secret enters normal deployment output or journals.
+### Local management files
 
 Provisioning also creates `client-backend.json` (0600), an independent
 `local-management.json` (0600), and `management/` directory (0700). They must be owned by the deployment user, with
@@ -235,16 +215,16 @@ no symbolic-link paths; descriptors and credentials also use 0600. Gateway
 creates `management/credentials.sock` (0600) under that directory. Compose
 mounts descriptor files read-only and only the management subdirectory writable.
 Its configured container UID/GID must match the deployment user. The socket
-exposes only existing identity, device list, issuance and revocation handlers.
-Its management credential never authenticates network APIs and remains available
-when all user devices are revoked; startup never revives a revoked Desktop Client.
+answers only the identity handler; it issues and revokes no device credentials.
+Its management credential never authenticates network APIs, and startup never
+revives a revoked Desktop Client.
 
 `SPARKCLAW_LOCAL_MANAGEMENT_FILE` is an optional, private absolute path. Its Go
 default is empty, which disables this listener; product Compose defaults to
 `/run/sparkclaw/runtime/local-management.json`. A configured path requires
 `SPARKCLAW_DEPLOYMENT_ID`; the loader checks deployment identity, Owner,
 ownership and private permissions. Missing or invalid management files disable
-only local recovery and are reported at startup. `npm run doctor` checks these
+only this listener and are reported at startup. `npm run doctor` checks these
 provisioning files without retrieving or issuing credentials. These are new
 deployment files, not a migration of old test data.
 

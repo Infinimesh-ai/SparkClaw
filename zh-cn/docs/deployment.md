@@ -151,47 +151,31 @@ WebChat 是唯一应用入口，host port `18790` 默认绑定 `0.0.0.0`。设�
 已安装的桌面 launcher 只把两个绝对路径传给 Electron；token 不进入应用包、WebChat 资源或
 launcher 配置。产品不再监听 `18795`，普通工作台也不再使用 pairing bootstrap。
 
-“设置 → 设备与凭据”已通过真实设置路由接通经认证的列表、一次性签发／复制／收起及撤销。
-已登录桌面端会把新 Token 与已经验证的公开后端身份打包，使目标桌面端只需复制一份连接
-凭据；普通浏览器仍显示原始 Token，并提示应在已登录 SparkX 桌面端签发桌面连接凭据。
+设备在 SparkClaw 控制台加入和移除，经链路层访问 Gateway。Gateway 不再通过 HTTP
+签发、列出、撤销或删除设备凭据（`/api/clients` 已删除，D8），“设置 → 设备与凭据”也不再显示
+设备列表，只保留当前设备的退出登录，以及已加入域的桌面端的此设备授权。
 桌面主进程通过 Electron safeStorage 保存加密凭据；Mac 由 Keychain 保护，Linux 拒绝明文
-回退。[R3 阶段记录](reports/client-r3-implementation.md)区分这些已实现范围与尚未完成的任务执行、
-邮箱同步及 Mac 实机验收。
+回退。
 
-每台设备独立签发连接凭据，同一设备后续连接复用安全存储的 Token，不能复制预置 Desktop Token 到其他设备。
-现有浏览器存储按 service origin 和 deployment 隔离；桌面凭据绑定经验证的后端／Owner／设备身份。
-Gateway client token、MCP Access Ticket、ISCP pairing ticket 与 Browser Controller credential
-仍是彼此独立的 authority。
+主机 WebChat 使用 Gateway bearer 凭据登录：已配置的 `SPARKCLAW_API_TOKEN`、预置 Desktop
+Client token，或此前已签发的 Client token。已有 Client token 在撤销前继续有效；链路设备在控制台
+被移除时撤销。不能复制预置 Desktop Token 到其他设备。现有浏览器存储按 service origin 和
+deployment 隔离。Gateway client token、MCP Access Ticket、ISCP pairing ticket 与 Browser
+Controller credential 仍是彼此独立的 authority。
 
-### 首个设备凭据与恢复
-
-先部署本提交的 Gateway 和初始化私有文件，再由后端部署用户在交互终端领取首台用户设备
-的凭据。只同步客户端源码不会为旧后端安装本机管理监听：
-
-```bash
-npm run credentials:initial -- --name "我的 Mac"
-npm run credentials:recover -- --revoke-id LOST_DEVICE_ID --name "替代 Mac"
-```
-
-两条命令都支持 `--runtime-dir /绝对路径/runtime`；省略时使用
-`SPARKCLAW_LOCAL_WORKBENCH_RUNTIME_DIR` 或当前 checkout 的 `data/runtime`。
-恢复先撤销指定遗失设备，再申请替代设备凭据。已完成的领取不会重新显示旧连接凭据。
-未完成的重试复用落盘的请求 key 和设备名称；后端重启或十分钟明文窗口到期后，必须显式
-撤销并重新签发。私有领取记录只保存身份、请求 key、状态和时间；命令只打印一份不透明
-连接凭据，不再单独打印原始 Token，任何秘密都不进入普通部署输出或领取记录。
+### 本机管理文件
 
 初始化还创建 `client-backend.json`（0600）、独立的 `local-management.json`（0600）和
 `management/` 目录（0700），
 均须由部署用户拥有，路径不得含符号链接；描述符和凭据文件均使用 0600。Gateway 在该目录
 创建 `management/credentials.sock`（0600）。Compose 只读挂载描述符文件，仅允许写入
-management 子目录；容器配置的 UID/GID 必须与部署用户一致。Socket 只开放现有身份验证、
-设备列表、签发和撤销处理器，其管理凭据不能鉴权任何网络 API。所有用户设备均被撤销后，
-本机管理仍可用，重启也不会恢复已撤销的 Desktop Client。
+management 子目录；容器配置的 UID/GID 必须与部署用户一致。Socket 只开放身份验证处理器，
+不签发也不撤销设备凭据；其管理凭据不能鉴权任何网络 API，重启也不会恢复已撤销的 Desktop Client。
 
 `SPARKCLAW_LOCAL_MANAGEMENT_FILE` 是可选的私有绝对路径：Go 默认空值表示不启用该
 listener；产品 Compose 默认 `/run/sparkclaw/runtime/local-management.json`。配置路径时必须
 设置 `SPARKCLAW_DEPLOYMENT_ID`；加载器校验部署身份、Owner、所有者和私有权限。
-管理文件缺失或无效时，只禁用本机恢复能力并记录启动错误。`npm run doctor` 只检查上述
+管理文件缺失或无效时，只禁用该 listener 并记录启动错误。`npm run doctor` 只检查上述
 初始化文件，不领取或签发凭据。这些是新部署文件，不迁移旧测试数据。
 
 ## 远端部署

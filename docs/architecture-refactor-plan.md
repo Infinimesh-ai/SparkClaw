@@ -162,7 +162,7 @@ Done when `internal/gateway` imports no `iscp*` package and the repository has o
 
 Scope:
 
-- The host WebChat is the local management surface on the same machine as the Gateway and keeps loopback HTTP. It is not a device transport. Its own sign-in does not change; whether that sign-in depends on `/api/clients` or `/api/pairing/*` has not been verified and is checked before deletion.
+- The host WebChat is the local management surface on the same machine as the Gateway and keeps loopback HTTP. It is not a device transport. Its own sign-in does not change. Checked for 2.7: it presents a bearer credential (`SPARKCLAW_API_TOKEN`, the provisioned Desktop Client or an already issued Client token) and never calls `/api/clients`; whether it depends on `/api/pairing/*` is checked before 2.5.
 - Telegram, WeChat and APNs are protocol adapters for external platforms and are outside the link layer.
 - The Gateway's own calls to LocalMind's MCP service (outbound) stay on HTTP (D10). They are calls to an external service, not device access.
 

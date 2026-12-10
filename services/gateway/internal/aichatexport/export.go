@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const MaxBytes = 4 << 20
@@ -79,7 +80,7 @@ func (e *Exporter) Export(ctx context.Context, workspace, provider, url string) 
 	if _, err = session.Execute(ctx, "page.navigate", map[string]any{"url": url}); err != nil {
 		return Receipt{}, err
 	}
-	result, err := session.Execute(ctx, "ai_chat.export", map[string]any{"provider": provider, "url": url})
+	result, err := session.Execute(ctx, toolspec.AIChatExport, map[string]any{"provider": provider, "url": url})
 	if err != nil {
 		return Receipt{}, err
 	}

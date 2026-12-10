@@ -10,6 +10,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/channel"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, externalID, retryID, text string, receivedAt time.Time) (bool, error) {
@@ -128,21 +129,21 @@ func approvalActionText(approval app.Approval) string {
 		return summary
 	}
 	switch approval.Tool {
-	case "docx.replace_paragraph":
+	case toolspec.DOCXReplaceParagraph:
 		return "修改 Word 文档中的一段正文"
-	case "docx.insert_paragraph":
+	case toolspec.DOCXInsertParagraph:
 		return "在 Word 文档中插入一段正文"
-	case "docx.delete_paragraph":
+	case toolspec.DOCXDeleteParagraph:
 		return "删除 Word 文档中的一段正文"
-	case "docx.set_text_style":
+	case toolspec.DOCXSetTextStyle:
 		return "调整 Word 文档段落样式"
-	case "office.replace_text":
+	case toolspec.OfficeReplaceText:
 		return "替换 Office 文档中的指定文本"
-	case "shell.exec_sandboxed":
+	case toolspec.ShellExecSandboxed:
 		return "执行一条沙箱命令"
-	case "file.delete":
+	case toolspec.FileDelete:
 		return "删除文件到回收区"
-	case "memory.write_sensitive":
+	case toolspec.MemoryWriteSensitive:
 		return "写入敏感记忆"
 	default:
 		return "执行一个需要确认的操作"
@@ -168,8 +169,8 @@ func isDocumentMutationToolName(tool string) bool {
 	return strings.HasPrefix(tool, "docx.") ||
 		strings.HasPrefix(tool, "pptx.") ||
 		strings.HasPrefix(tool, "xlsx.") ||
-		tool == "office.replace_text" ||
-		tool == "pdf.transform"
+		tool == toolspec.OfficeReplaceText ||
+		tool == toolspec.PDFTransform
 }
 
 func cleanWeixinString(value any) string {

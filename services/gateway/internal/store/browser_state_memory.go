@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (s *MemoryStore) SaveBrowserAuthRecord(ctx context.Context, record app.BrowserAuthRecord) (app.BrowserAuthRecord, error) {
@@ -358,7 +359,7 @@ func migrateLegacyBrowserLoginBlock(block app.BrowserLoginBlock) app.BrowserLogi
 	// Read paths no longer normalize, so the resume defaults formerly
 	// injected on read must be materialized here for legacy rows.
 	if strings.TrimSpace(block.ResumeTool) == "" {
-		block.ResumeTool = "browser.read"
+		block.ResumeTool = toolspec.BrowserRead
 	}
 	if block.ResumeArgs == nil {
 		block.ResumeArgs = map[string]any{}
@@ -400,7 +401,7 @@ func normalizeBrowserLoginBlock(block app.BrowserLoginBlock, current app.Browser
 	block.OriginalGoal = strings.TrimSpace(block.OriginalGoal)
 	block.ResumeTool = strings.TrimSpace(block.ResumeTool)
 	if block.ResumeTool == "" {
-		block.ResumeTool = "browser.read"
+		block.ResumeTool = toolspec.BrowserRead
 	}
 	if block.ResumeArgs == nil {
 		block.ResumeArgs = map[string]any{}

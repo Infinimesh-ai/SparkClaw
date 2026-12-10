@@ -19,14 +19,6 @@ var mailboxIDPattern = regexp.MustCompile(`^mb_[a-f0-9]{32}$`)
 var mailIDPattern = regexp.MustCompile(`^mail_[a-f0-9]{32}$`)
 var captureIDPattern = regexp.MustCompile(`^cap_[a-f0-9]{32}$`)
 
-// CaptureForOwner is the background intake entry and never selects first unread.
-func (c *Controller) CaptureForOwner(ctx context.Context, ownerID string, request ReadRequest) (ReadResult, error) {
-	if request.Target == nil || !validMailTarget(*request.Target) {
-		return ReadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Specified email target required")
-	}
-	return c.ReadForOwner(ctx, ownerID, request)
-}
-
 func (c *Controller) ReadForOwner(ctx context.Context, ownerID string, request ReadRequest) (ReadResult, error) {
 	provider, ok := c.registry.Get(request.Provider)
 	if !ok || strings.TrimSpace(ownerID) == "" {

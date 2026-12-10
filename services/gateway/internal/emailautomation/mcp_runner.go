@@ -347,22 +347,6 @@ func (r *MCPRunner) Discover(ctx context.Context, provider Provider, request Rea
 	return decodeDiscoveryResult(raw, provider, request, maxScriptOutputBytes)
 }
 
-func (r *MCPRunner) EnumerateThread(ctx context.Context, provider Provider, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	if !validThreadRequest(request) || !validIntakeBinding(provider, request.Binding, provider.EnumerateThread) {
-		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailInvalidInput, "Invalid email thread request")
-	}
-	if _, err := r.credentialGeneration(ctx, request.Binding.BrowserCredentialGeneration); err != nil {
-		return app.EmailThreadResult{}, err
-	}
-	params := intakeParams(request.Binding, "enumerate_thread")
-	params["thread"], params["continuation"], params["limit"] = request.Thread, request.Continuation, request.Limit
-	raw, _, err := r.read(ctx, provider, provider.EnumerateThread, "enumerate_thread", randomCallID("thread"), params)
-	if err != nil {
-		return app.EmailThreadResult{}, err
-	}
-	return decodeThreadResult(raw, provider, request)
-}
-
 // readStateFile is App-CLI's read-state.json beside a committed capture: it
 // records whether a remote mark may already have been issued.
 type readStateFile struct {

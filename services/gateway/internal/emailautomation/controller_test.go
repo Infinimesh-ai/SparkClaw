@@ -168,9 +168,6 @@ func TestControllerRejectsAmbiguousInvalidAndStaleAdmission(t *testing.T) {
 
 func boolPointer(value bool) *bool { return &value }
 
-func (f *fakeScriptRunner) EnumerateThread(_ context.Context, _ Provider, _ app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	return app.EmailThreadResult{}, nil
-}
 func (f *fakeScriptRunner) MarkRead(_ context.Context, _ Provider, _ app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {
 	return app.EmailMarkReadResult{}, nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"reflect"
 	"strings"
 
@@ -90,19 +89,6 @@ func validThreadTarget(target app.EmailThreadTarget) bool {
 	return validMailTarget(app.EmailCaptureTarget{AccountAddress: target.AccountAddress, ProviderMessageID: target.ProviderThreadID, ProviderSelectionID: target.ProviderSelectionID, Folder: target.Folder}) && target.Folder != ""
 }
 
-func (c *Controller) EnumerateThreadForOwner(ctx context.Context, ownerID string, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	release, lockErr := c.lockProvider(ctx, request.Binding.Provider)
-	if lockErr != nil {
-		return app.EmailThreadResult{}, lockErr
-	}
-	defer release()
-	provider, err := c.intakeBinding(ctx, ownerID, &request.Binding)
-	if err != nil {
-		return app.EmailThreadResult{}, err
-	}
-	return c.runner.EnumerateThread(ctx, provider, request)
-}
-
 func (c *Controller) MarkReadForOwner(ctx context.Context, ownerID string, request app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {
 	release, lockErr := c.lockProviderLane(ctx, request.Binding.Provider, providerLaneMutation)
 	if lockErr != nil {
@@ -122,54 +108,6 @@ func (c *Controller) MarkReadForOwner(ctx context.Context, ownerID string, reque
 		return app.EmailMarkReadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Published email capture cannot be verified")
 	}
 	return c.runner.MarkRead(ctx, provider, request)
-}
-
-func validThreadRequest(request app.EmailThreadRequest) bool {
-	return validThreadTarget(request.Thread) && request.Binding.Target == nil && request.Binding.Discovery == nil && validIntakeLimit(request.Limit) && validContinuation(request.Continuation)
-}
-
-func decodeThreadResult(raw []byte, provider Provider, request app.EmailThreadRequest) (app.EmailThreadResult, error) {
-	invalid := func() (app.EmailThreadResult, error) {
-		return app.EmailThreadResult{}, codedError(app.ToolErrorEmailScriptInvalidOutput, "Invalid email thread inventory")
-	}
-	var output app.EmailThreadResult
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || !hasRequiredJSONFields(fields, "schema_version", "provider", "status", "thread", "members", "coverage", "observed_at") {
-		return invalid()
-	}
-	var memberFields []map[string]json.RawMessage
-	if json.Unmarshal(fields["members"], &memberFields) != nil {
-		return invalid()
-	}
-	for _, member := range memberFields {
-		if !hasRequiredJSONFields(member, "target", "direction", "draft", "read_state") {
-			return invalid()
-		}
-	}
-	if decodeStrictJSON(raw, &output) != nil || output.SchemaVersion != 1 || output.Provider != provider.ID || output.Thread != request.Thread || output.ObservedAt.IsZero() || output.Members == nil || len(output.Members) > request.Limit || !validCoverage(output.Coverage, len(output.Members)) || output.Coverage.Scope != "thread" {
-		return invalid()
-	}
-	if output.Status != "partial" && output.Status != "complete_for_observation" || (output.Status == "complete_for_observation") != output.Coverage.ScanComplete {
-		return invalid()
-	}
-	seen := map[string]bool{}
-	for _, member := range output.Members {
-		if !validMailTarget(member.Target) || !strings.EqualFold(member.Target.AccountAddress, request.Thread.AccountAddress) || member.Target.ProviderThreadID != request.Thread.ProviderThreadID || member.Target.ProviderSelectionID != request.Thread.ProviderSelectionID ||
-			seen[member.Target.ProviderMessageID] || member.Direction != "inbound" && member.Direction != "outbound" && member.Direction != "unknown" || !validReadState(member.ReadState) {
-			return invalid()
-		}
-		seen[member.Target.ProviderMessageID] = true
-	}
-	return output, nil
-}
-
-func hasRequiredJSONFields(fields map[string]json.RawMessage, keys ...string) bool {
-	for _, key := range keys {
-		if len(fields[key]) == 0 || string(fields[key]) == "null" {
-			return false
-		}
-	}
-	return true
 }
 
 func decodeMarkReadResult(raw []byte, provider Provider, request app.EmailMarkReadRequest) (app.EmailMarkReadResult, error) {

@@ -2,11 +2,12 @@ package emailautomation
 
 import (
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 func TestDiscoveryAdmissionAndSpecifiedCaptureRequireOwnerBinding(t *testing.T) {
@@ -31,9 +32,6 @@ func TestDiscoveryAdmissionAndSpecifiedCaptureRequireOwnerBinding(t *testing.T) 
 	}
 	if len(runner.discoveryCalls) != 1 {
 		t.Fatal("stale admission reached browser")
-	}
-	if _, err := controller.CaptureForOwner(t.Context(), "owner", request); ErrorCode(err) != app.ToolErrorEmailInvalidInput || len(runner.readCalls) != 0 {
-		t.Fatal("background capture chose first unread")
 	}
 	if !validMailTarget(app.EmailCaptureTarget{AccountAddress: "owner@example.test", ProviderMessageID: "qq~fixture", ProviderSelectionID: "qq~fixture"}) {
 		t.Fatal("valid QQ locator rejected")

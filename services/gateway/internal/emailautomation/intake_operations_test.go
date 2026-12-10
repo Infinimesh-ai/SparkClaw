@@ -2,10 +2,11 @@ package emailautomation
 
 import (
 	"encoding/json"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"testing"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 func TestIntakeAdmissionDoesNotInvalidateHumanApprovalVersion(t *testing.T) {
@@ -38,43 +39,6 @@ func TestIntakeAdmissionDoesNotInvalidateHumanApprovalVersion(t *testing.T) {
 	}
 	if len(runner.probeCalls) != 2 {
 		t.Fatal("unauthorized intake reached the browser")
-	}
-}
-
-func TestThreadInventoryRejectsDraftOmissionAndCrossThreadOrAccountMembers(t *testing.T) {
-	provider, _ := DefaultRegistry().Get("outlook")
-	binding := validReadRequest()
-	binding.Provider = "outlook"
-	target := app.EmailThreadTarget{AccountAddress: "owner@example.test", ProviderThreadID: "thread", ProviderSelectionID: "thread", Folder: "inbox"}
-	request := app.EmailThreadRequest{Binding: binding, Thread: target, Limit: 50}
-	raw := `{"schema_version":1,"provider":"outlook","status":"complete_for_observation","thread":{"account_address":"owner@example.test","provider_thread_id":"thread","provider_selection_id":"thread","folder":"inbox"},"members":[{"target":{"account_address":"owner@example.test","provider_message_id":"mail","provider_selection_id":"thread","provider_thread_id":"thread","folder":"inbox"},"direction":"inbound","draft":false,"read_state":"read"}],"coverage":{"scope":"thread","scan_complete":true,"scanned_rows":1,"unsupported_rows":0,"limited":false},"observed_at":"2026-09-08T00:00:00Z"}`
-	for _, mutate := range []string{"valid", "draft omitted", "other account", "other thread"} {
-		t.Run(mutate, func(t *testing.T) {
-			var value map[string]any
-			if json.Unmarshal([]byte(raw), &value) != nil {
-				t.Fatal("fixture")
-			}
-			member := value["members"].([]any)[0].(map[string]any)
-			mail := member["target"].(map[string]any)
-			switch mutate {
-			case "draft omitted":
-				delete(member, "draft")
-			case "other account":
-				mail["account_address"] = "other@example.test"
-			case "other thread":
-				mail["provider_thread_id"] = "other"
-			}
-			now := time.Now().UTC()
-			browser := newMailFixture(t, provider.ID, &now)
-			browser.result = func(string, map[string]any) any { return value }
-			_, err := browser.runner.EnumerateThread(t.Context(), provider, request)
-			if mutate == "valid" && err != nil || mutate != "valid" && ErrorCode(err) != app.ToolErrorEmailScriptInvalidOutput {
-				t.Fatal(err)
-			}
-			if browser.count("enumerate_thread") != 1 {
-				t.Fatalf("handlers = %v", browser.handlers())
-			}
-		})
 	}
 }
 

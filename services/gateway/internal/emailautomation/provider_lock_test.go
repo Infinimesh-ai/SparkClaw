@@ -149,15 +149,11 @@ func TestCanceledProviderWaitersNeverReachBrowser(t *testing.T) {
 		"capture": func(ctx context.Context) error {
 			capture := request
 			capture.Target = &target
-			_, err := controller.CaptureForOwner(ctx, "other", capture)
+			_, err := controller.ReadForOwner(ctx, "other", capture)
 			return err
 		},
 		"discover": func(ctx context.Context) error {
 			_, err := controller.DiscoverForOwner(ctx, "other", request)
-			return err
-		},
-		"thread": func(ctx context.Context) error {
-			_, err := controller.EnumerateThreadForOwner(ctx, "other", app.EmailThreadRequest{Binding: request})
 			return err
 		},
 		"collect-page": func(ctx context.Context) error {

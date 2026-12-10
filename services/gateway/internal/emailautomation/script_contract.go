@@ -48,7 +48,6 @@ type ScriptRunner interface {
 	Read(context.Context, Provider, ReadRequest) (ReadResult, error)
 	Discover(context.Context, Provider, ReadRequest) (app.EmailDiscoveryResult, error)
 	CollectPage(context.Context, Provider, ReadRequest) (app.EmailPageResult, error)
-	EnumerateThread(context.Context, Provider, app.EmailThreadRequest) (app.EmailThreadResult, error)
 	MarkRead(context.Context, Provider, app.EmailMarkReadRequest) (app.EmailMarkReadResult, error)
 }
 

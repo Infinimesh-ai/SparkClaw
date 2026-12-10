@@ -75,7 +75,6 @@ func emailEventDisablesJob(e *emailEngine, kind, targetID string) bool {
 	presentation, ok := emailGet[app.EmailLocalizedPresentation](e, "presentation", targetID)
 	return !ok || presentation.TargetKind != "mail"
 }
-func EmailThreadCursor(t app.EmailProviderThread) string { return emailOrder(t.LastCheckedAt, t.ID) }
 
 // A durable cursor rewrites only bounded pages; lease/policy fences apply from
 // activation, including while historical queues are still being migrated.

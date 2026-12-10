@@ -341,7 +341,7 @@ G3 即 `email.query` 修订版 2 与 `coding.agent_manage` 修订版 3（Catalog
 
 G4 让第 5.2 节中按结构判定的节点接入账本和去重。它不改变任何 Profile 规则，因此 Profile 修订版和 Catalog 修订版都不变。没有该声明的已持久化计划恢复时行为不变，不带账本。
 
-- **声明。** 11 个 Profile 写明各自的结构判定节点及其能力（`StructuralGatherNodes`，`agent/workflow_structural_gathers.go`）：`browser.weather`、`medicine.box_query`、`medicine.box_edit`、`medicine.drug_info`、`schedule.manage`、`document.edit`、`browser.page_read`、`browser.email`（读取）、`localmind.read`、`localmind.query` 和 `goal.manage`。注册表解析计划时、冻结上限之前应用该声明，只作用于计划中存在的节点，以及这些节点的范围能覆盖到的能力。`document.read` 不在列表中，因为 G1 起它的所有取证节点都由模型判定。LocalMind 委派节点没有声明：它会创建任务，不是读取。
+- **声明。** 11 个 Profile 写明各自的结构判定节点及其能力（`StructuralGatherNodes`，声明在 `agent/workflow_structural_gathers.go` 和 `agent/` 下的各领域包里）：`browser.weather`、`medicine.box_query`、`medicine.box_edit`、`medicine.drug_info`、`schedule.manage`、`document.edit`、`browser.page_read`、`browser.email`（读取）、`localmind.read`、`localmind.query` 和 `goal.manage`。注册表解析计划时、冻结上限之前应用该声明，只作用于计划中存在的节点，以及这些节点的范围能覆盖到的能力。`document.read` 不在列表中，因为 G1 起它的所有取证节点都由模型判定。LocalMind 委派节点没有声明：它会创建任务，不是读取。
 - **结构判定节点保持原有契约。** 它没有下限、轮次、上限、冻结首次调用或 `MaxActions`。它保留自己的风险（日程和目标节点也会写入）、尝试次数和阶段预算，也不会给阶段上限增加判定步骤。它的步骤提示和最终结构不变，因此模型能力请求的固定数据不变。
 - **去重。** 只检查模型在普通步骤中选择的调用。Profile 的直接阶段保留原有重试。被拒绝的重复调用不执行、不消耗工具调用预算、计为无进展，并记入审计（`workflow_gather.duplicate_rejected`）。与模型判定节点不同，两次拒绝不会让节点以 `partial` 结束：类型化渲染没有部分结果的形式，所以节点如何结束仍由 Profile 规则和阶段的无进展上限决定。预算耗尽时，结构判定节点也与以前一样结束。
 - **覆盖说明。** 类型化完成记为 `sufficient`/`structural`，不增加覆盖行，也不增加缺口说明。LocalMind 状态轮询是 `Volatile`：账本记录它们，但从不对其去重。

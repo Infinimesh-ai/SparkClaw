@@ -1,9 +1,8 @@
-package agent
+package mcd
 
 import (
 	"errors"
 
-	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -22,7 +21,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 			return err
 		}
 		if !affordable {
-			s.state.StopReply = mcdworkflow.McdBudgetExceeded
+			s.state.StopReply = McdBudgetExceeded
 			return nil
 		}
 	}
@@ -32,30 +31,30 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	if err != nil {
 		return err
 	}
-	cart := mcdworkflow.McdMap(snapshot["result"])
+	cart := McdMap(snapshot["result"])
 	items, exists := cart["items"]
 	if !exists {
 		return errors.New("mcd_cart_snapshot_missing")
 	}
-	same := mcdworkflow.McdCartMatches(s.state.Lines, mcdworkflow.McdRows(items))
-	clearConfirmed := requote && mcdworkflow.McdSameCartItems(s.state.CartItems, mcdworkflow.McdRows(items))
+	same := McdCartMatches(s.state.Lines, McdRows(items))
+	clearConfirmed := requote && McdSameCartItems(s.state.CartItems, McdRows(items))
 	if requote && !clearConfirmed {
 		return errors.New("mcd_cart_changed_before_coupon_fallback")
 	}
 	if s.state.PendingKind == "clear_cart" && s.state.Answers != nil {
-		clearConfirmed = s.answer("cart", "clear_cart") == "clear" && mcdworkflow.McdSameCartItems(mcdworkflow.McdRows(s.state.Candidates["snapshot"]["items"]), mcdworkflow.McdRows(items))
+		clearConfirmed = s.answer("cart", "clear_cart") == "clear" && McdSameCartItems(McdRows(s.state.Candidates["snapshot"]["items"]), McdRows(items))
 		s.consumeAnswers()
 
 	}
-	if !same && len(mcdworkflow.McdRows(items)) > 0 && !clearConfirmed {
-		field := app.ApprovalInputField{Name: "clear_cart", Label: "购物车已有餐品，请确认是否清空", Type: app.ApprovalInputSelect, Required: true, Options: []app.ApprovalInputOption{{Value: "clear", Label: "清空并继续"}, {Value: mcdworkflow.McdCancelOption, Label: "取消点餐"}}}
-		return s.ask("clear_cart", []app.ApprovalInputEntry{mcdworkflow.McdEntry("cart", "确认清空已有购物车", field)}, map[string]map[string]any{"snapshot": cart})
+	if !same && len(McdRows(items)) > 0 && !clearConfirmed {
+		field := app.ApprovalInputField{Name: "clear_cart", Label: "购物车已有餐品，请确认是否清空", Type: app.ApprovalInputSelect, Required: true, Options: []app.ApprovalInputOption{{Value: "clear", Label: "清空并继续"}, {Value: McdCancelOption, Label: "取消点餐"}}}
+		return s.ask("clear_cart", []app.ApprovalInputEntry{McdEntry("cart", "确认清空已有购物车", field)}, map[string]map[string]any{"snapshot": cart})
 	}
-	if !same && len(mcdworkflow.McdRows(items)) > 0 {
+	if !same && len(McdRows(items)) > 0 {
 		args = s.contextArgs()
 		args["operation"] = "cart_clear"
 		args["cart_ref"] = cart["cart_ref"]
-		if mcdworkflow.McdText(cart["cart_ref"]) == "" {
+		if McdText(cart["cart_ref"]) == "" {
 			return errors.New("mcd_snapshot_ref_missing")
 		}
 		if _, err = s.tool(toolspec.MCDCartWrite, args); err != nil {
@@ -65,7 +64,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	if !same {
 		planned := make([]map[string]any, 0, len(s.state.Lines))
 		for _, l := range s.state.Lines {
-			planned = append(planned, mcdworkflow.McdCartSelection(l.Selection))
+			planned = append(planned, McdCartSelection(l.Selection))
 		}
 		args = s.contextArgs()
 		args["operation"] = "cart_add_configured"
@@ -74,13 +73,13 @@ func (s *mcdOrderStage) cart(requote bool) error {
 		if addErr != nil {
 			return addErr
 		}
-		verified := mcdworkflow.McdMap(added["result"])
+		verified := McdMap(added["result"])
 		if verified["state"] != "MATCHED" || verified["cart_matches_requested"] != true || verified["write_receipt_verified"] != true {
 			return errors.New("mcd_cart_plan_not_confirmed")
 		}
-		s.state.CartItems = mcdworkflow.McdRows(verified["items"])
+		s.state.CartItems = McdRows(verified["items"])
 	} else {
-		s.state.CartItems = mcdworkflow.McdRows(items)
+		s.state.CartItems = McdRows(items)
 	}
 	args = s.contextArgs()
 	args["operation"] = "cart_snapshot"
@@ -88,8 +87,8 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	if err != nil {
 		return err
 	}
-	cart = mcdworkflow.McdMap(snapshot["result"])
-	if !mcdworkflow.McdSameCartItems(s.state.CartItems, mcdworkflow.McdRows(cart["items"])) {
+	cart = McdMap(snapshot["result"])
+	if !McdSameCartItems(s.state.CartItems, McdRows(cart["items"])) {
 		return errors.New("mcd_cart_changed_after_plan_verification")
 	}
 	// The pinned cart already supplies verified line subtotals. The upstream
@@ -97,17 +96,17 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	// report that known policy blocker here without increasing its authority.
 	total := int64(0)
 	for _, item := range s.state.CartItems {
-		amount, ok := mcdworkflow.McdCartInteger(item["amount_cents"])
+		amount, ok := McdCartInteger(item["amount_cents"])
 		if !ok || amount < 0 {
 			return errors.New("mcd_cart_amount_unverified")
 		}
 		if amount > s.state.MaxOrderCents-total {
-			s.state.StopReply = mcdworkflow.McdUserActionReason("policy_order_amount_exceeded")
+			s.state.StopReply = McdUserActionReason("policy_order_amount_exceeded")
 			return nil
 		}
 		total += amount
 	}
-	if mcdworkflow.McdText(cart["cart_ref"]) == "" {
+	if McdText(cart["cart_ref"]) == "" {
 		return errors.New("mcd_snapshot_ref_missing")
 	}
 	args = s.contextArgs()
@@ -117,11 +116,11 @@ func (s *mcdOrderStage) cart(requote bool) error {
 	if err != nil {
 		return err
 	}
-	picked = mcdworkflow.McdMap(picked["result"])
-	if picked["state"] != "READY" || mcdworkflow.McdText(picked["quote_id"]) == "" {
+	picked = McdMap(picked["result"])
+	if picked["state"] != "READY" || McdText(picked["quote_id"]) == "" {
 		return errors.New("mcd_pickup_not_confirmed")
 	}
-	s.state.SourceQuoteRef = mcdworkflow.McdText(picked["quote_id"])
+	s.state.SourceQuoteRef = McdText(picked["quote_id"])
 	s.state.CartReady = true
 	return nil
 }

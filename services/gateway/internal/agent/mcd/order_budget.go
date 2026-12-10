@@ -1,11 +1,11 @@
-package agent
+package mcd
 
 // mcdRequiredRequests returns the provider-request reservations the remaining
 // required path still needs. extraCouponLines models coupon lines not yet in
 // the plan; they add the no-coupon requote reserve, and a coupon can split only
 // a line whose quantity exceeds one.
 func (s *mcdOrderStage) mcdRequiredRequests(extraCouponLines int, storeChecked bool) int {
-	c := s.runtime.tools.MCDRequestCosts()
+	c := s.hub.MCDRequestCosts()
 	st := s.state
 	total := 0
 	if st.Store == nil && !storeChecked {
@@ -50,7 +50,7 @@ func (s *mcdOrderStage) mcdRequiredRequests(extraCouponLines int, storeChecked b
 // leaves room for the required remainder. It reads the durable aggregate and
 // never reserves, so a false answer has no side effect.
 func (s *mcdOrderStage) mcdAffords(cost, extraCouponLines int) (bool, error) {
-	remaining, err := s.runtime.tools.MCDRequestsRemaining(s.ctx)
+	remaining, err := s.hub.MCDRequestsRemaining(s.ctx)
 	if err != nil {
 		return false, err
 	}
@@ -61,17 +61,17 @@ func (s *mcdOrderStage) mcdAffords(cost, extraCouponLines int) (bool, error) {
 // single-coupon probe, its possible requote and the required path still fit.
 // The pre-check itself stands in for the selected store's check.
 func (s *mcdOrderStage) mcdAffordsStorePrefetch() (bool, error) {
-	remaining, err := s.runtime.tools.MCDRequestsRemaining(s.ctx)
+	remaining, err := s.hub.MCDRequestsRemaining(s.ctx)
 	if err != nil {
 		return false, err
 	}
-	c := s.runtime.tools.MCDRequestCosts()
+	c := s.hub.MCDRequestCosts()
 	check := c.Read("pickup_slots", false) + c.Read("pickup_methods", false)
 	probe := c.Read("coupons_list", false) + c.Read("coupon_products", false) + c.Read("product_detail", true)
 	return remaining >= check+probe+s.mcdRequiredRequests(1, true), nil
 }
 
 func mcdCartPathRequests(s *mcdOrderStage, items, coupons int) int {
-	c := s.runtime.tools.MCDRequestCosts()
+	c := s.hub.MCDRequestCosts()
 	return 2*c.Cart("cart_snapshot", 0, 0) + c.Cart("cart_clear", 0, 0) + c.Cart("cart_add_configured", max(items, 1), coupons) + c.Cart("checkout_quote_pickup", 0, 0) + c.Quote(true)
 }

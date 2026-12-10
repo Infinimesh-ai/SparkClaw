@@ -1,33 +1,32 @@
-package agent
+package mcd
 
 import (
 	"errors"
 	"strings"
 
-	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func (s *mcdOrderStage) menu() error {
 	if s.state.Answers != nil {
 		for i := range s.state.Lines {
-			id := mcdworkflow.McdQuestionID(i)
+			id := McdQuestionID(i)
 			line := &s.state.Lines[i]
 			for field, value := range s.state.Answers[id] {
-				candidate := s.state.Candidates[id+":"+field+":"+mcdworkflow.McdText(value)]
+				candidate := s.state.Candidates[id+":"+field+":"+McdText(value)]
 				if candidate == nil {
 					return errors.New("mcd_menu_answer_outside_snapshot")
 				}
 				if field == "product" {
-					line.Product = mcdworkflow.McdClone(candidate)
+					line.Product = McdClone(candidate)
 				} else {
-					if err := mcdworkflow.McdApplyChoice(line, candidate); err != nil {
+					if err := McdApplyChoice(line, candidate); err != nil {
 						return err
 					}
 					if s.state.PendingKind == "configuration" && strings.TrimSpace(line.Notes) != "" {
 						// The configuration form explicitly explains that its official
 						// selections replace any unparsed customization request.
-						mcdworkflow.McdMarkNoteResolution(line.Selection, "_notes_confirmed")
+						McdMarkNoteResolution(line.Selection, "_notes_confirmed")
 					}
 				}
 			}
@@ -38,7 +37,7 @@ func (s *mcdOrderStage) menu() error {
 	candidates := map[string]map[string]any{}
 	for i := range s.state.Lines {
 		line := &s.state.Lines[i]
-		id := mcdworkflow.McdQuestionID(i)
+		id := McdQuestionID(i)
 		if line.Product != nil {
 			continue
 		}
@@ -46,21 +45,21 @@ func (s *mcdOrderStage) menu() error {
 		if err != nil {
 			return err
 		}
-		rows := mcdworkflow.McdRows(out["products"])
+		rows := McdRows(out["products"])
 		if len(rows) == 0 {
-			affordable, err := s.mcdAffords(s.runtime.tools.MCDRequestCosts().Read("menu_list", false), 0)
+			affordable, err := s.mcdAffords(s.hub.MCDRequestCosts().Read("menu_list", false), 0)
 			if err != nil {
 				return err
 			}
 			if !affordable {
-				s.state.StopReply = mcdworkflow.McdBudgetExceeded
+				s.state.StopReply = McdBudgetExceeded
 				return nil
 			}
 			out, err = s.read("menu_list", map[string]any{"limit": 50})
 			if err != nil {
 				return err
 			}
-			rows = mcdworkflow.McdRows(out["products"])
+			rows = McdRows(out["products"])
 		}
 		if len(rows) > 50 {
 			rows = rows[:50]
@@ -71,14 +70,14 @@ func (s *mcdOrderStage) menu() error {
 			return err
 		}
 		if unique {
-			line.Product = mcdworkflow.McdClone(ranked[0])
+			line.Product = McdClone(ranked[0])
 			continue
 		}
 		for _, row := range ranked {
-			row["label"] = mcdworkflow.McdText(row["name"]) + " · " + mcdworkflow.McdText(row["display_price_cny"]) + " 元"
-			candidates[id+":product:"+mcdworkflow.McdText(row["offer_id"])] = row
+			row["label"] = McdText(row["name"]) + " · " + McdText(row["display_price_cny"]) + " 元"
+			candidates[id+":product:"+McdText(row["offer_id"])] = row
 		}
-		entries = append(entries, mcdworkflow.McdEntry(id, line.Text, mcdworkflow.McdSelect("product", "餐品", ranked, "offer_id")))
+		entries = append(entries, McdEntry(id, line.Text, McdSelect("product", "餐品", ranked, "offer_id")))
 	}
 	if len(entries) > 0 {
 		return s.ask("products", entries, candidates)
@@ -87,9 +86,9 @@ func (s *mcdOrderStage) menu() error {
 	candidates = map[string]map[string]any{}
 	for i := range s.state.Lines {
 		line := &s.state.Lines[i]
-		id := mcdworkflow.McdQuestionID(i)
+		id := McdQuestionID(i)
 		if line.Selection == nil {
-			code, offer := mcdworkflow.McdText(line.Product["product_code"]), mcdworkflow.McdText(line.Product["offer_id"])
+			code, offer := McdText(line.Product["product_code"]), McdText(line.Product["offer_id"])
 			if code == "" || offer == "" {
 				return errors.New("mcd_product_identity_missing")
 			}
@@ -97,31 +96,31 @@ func (s *mcdOrderStage) menu() error {
 			if err != nil {
 				return err
 			}
-			if mcdworkflow.McdText(detail["product_code"]) != code || mcdworkflow.McdText(detail["offer_id"]) != offer || mcdworkflow.McdInt(detail["max_quantity"]) < int64(line.Quantity) {
+			if McdText(detail["product_code"]) != code || McdText(detail["offer_id"]) != offer || McdInt(detail["max_quantity"]) < int64(line.Quantity) {
 				return errors.New("mcd_product_detail_mismatch")
 			}
-			if len(mcdworkflow.McdStrings(detail["configuration_issues"])) > 0 {
+			if len(McdStrings(detail["configuration_issues"])) > 0 {
 				s.state.StopReply = "未下单：所选餐品需要在麦当劳 App 配置"
 				return nil
 			}
 			line.Detail = detail
 			line.Selection = map[string]any{"product_code": code, "offer_id": offer, "quantity": line.Quantity}
-			price, ok := mcdworkflow.McdAmount(mcdworkflow.McdText(line.Product["display_price_cny"]))
+			price, ok := McdAmount(McdText(line.Product["display_price_cny"]))
 			if !ok {
 				return errors.New("mcd_display_price_missing")
 			}
 			line.MenuCents = price
 		}
-		fields, choices, err := mcdworkflow.McdConfiguration(line, id)
+		fields, choices, err := McdConfiguration(line, id)
 		if err != nil {
 			s.state.StopReply = "未下单：所选餐品需要在麦当劳 App 配置"
-			if errors.Is(err, mcdworkflow.ErrMCDNotesUnresolved) {
+			if errors.Is(err, ErrMCDNotesUnresolved) {
 				s.state.StopReply = "未下单：无法按官方选项确认定制备注，请在麦当劳 App 配置"
 			}
 			return err
 		}
 		if len(fields) > 0 {
-			entry := mcdworkflow.McdEntry(id, mcdworkflow.McdText(line.Detail["name"]), fields...)
+			entry := McdEntry(id, McdText(line.Detail["name"]), fields...)
 			if strings.TrimSpace(line.Notes) != "" {
 				entry.Summary = "原定制备注：" + line.Notes + "\n请确认下列官方选项；提交后仅按所选配置下单，不另行应用备注。若选项不能满足要求，请取消点餐。"
 			}
@@ -136,15 +135,15 @@ func (s *mcdOrderStage) menu() error {
 	}
 	for i := range s.state.Lines {
 		line := &s.state.Lines[i]
-		base, ok := mcdworkflow.McdAmount(mcdworkflow.McdText(line.Product["display_price_cny"]))
-		extra, err := mcdworkflow.McdSelectionExtraCents(line)
+		base, ok := McdAmount(McdText(line.Product["display_price_cny"]))
+		extra, err := McdSelectionExtraCents(line)
 		if !ok || err != nil {
 			return errors.New("mcd_configured_price_unverified")
 		}
 		// Recompute from frozen official prices on every resume; never increment
 		// the previous total or multiply the per-item price by order quantity.
 		line.MenuCents = base + extra
-		line.RegularSelection = mcdworkflow.McdClone(line.Selection)
+		line.RegularSelection = McdClone(line.Selection)
 	}
 	return nil
 }

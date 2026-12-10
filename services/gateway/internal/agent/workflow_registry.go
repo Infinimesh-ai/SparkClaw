@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
@@ -129,7 +130,7 @@ func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegi
 
 func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 	return newWorkflowProfileRegistry(
-		mcdOrderProfile{},
+		mcdworkflow.OrderProfile{},
 		goalProfile{},
 		aiChatProfile{provider: "chatgpt"},
 		aiChatProfile{provider: "claude"},

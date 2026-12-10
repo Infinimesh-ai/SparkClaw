@@ -16,9 +16,15 @@ type (
 	workflowRoutingVariant   = semanticrouting.IntentVariant
 	workflowClarifyLabel     = semanticrouting.ClarifyLabel
 	workflowRouteTemplate    = semanticrouting.RouteTemplate
+	workflowExecutionResult  = workflowprofile.StageResult
+	workflowObservation      = workflowprofile.Observation
+	workflowRunBudget        = workflowprofile.RunBudget
 )
 
-const workflowFinalizationGrounded = workflowprofile.FinalizationGrounded
+const (
+	workflowFinalizationGrounded = workflowprofile.FinalizationGrounded
+	workflowFailureStateInvalid  = workflowprofile.FailureStateInvalid
+)
 
 var (
 	anyMap                       = workflowprofile.AnyMap
@@ -27,4 +33,5 @@ var (
 	singleObjectiveIntent        = workflowprofile.SingleObjectiveIntent
 	workflowStageContextForState = workflowprofile.StageContextForState
 	toolCallCompleted            = workflowprofile.ToolCallCompleted
+	modelCallFromChat            = workflowprofile.ModelCallFromChat
 )

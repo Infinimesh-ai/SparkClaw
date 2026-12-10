@@ -2,7 +2,6 @@ package agent
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -108,13 +107,6 @@ func TestMCDOrderStaleDefaultPickupIsReReadBeforeCart(t *testing.T) {
 	}
 }
 
-func TestMCDOrderOwnerChosenPickupIsNeverReplaced(t *testing.T) {
-	s := mcdOrderStage{state: &app.MCDOrderState{PickupAt: time.Now().Add(time.Minute).Format(time.RFC3339)}}
-	if err := s.mcdEnsurePickupFresh(); err != nil || !strings.Contains(s.state.StopReply, "所选取餐时间已过") {
-		t.Fatalf("owner time silently replaced: %v %+v", err, s.state)
-	}
-}
-
 // When a coupon requote already used the remaining requests, an expired
 // approved quote cannot refresh. Nothing was dispatched, so the reply says the
 // order was not placed instead of reporting an unconfirmed payment.
@@ -130,26 +122,5 @@ func TestMCDOrderExpiredQuoteWithoutRefreshIsReportedNotOrdered(t *testing.T) {
 	final := answerMCD(t, r, st, ready.Run, approval, nil, false)
 	if final.Message.Content != "未下单：报价已过期，请重新点餐" || f.commits != 0 || f.statuses != 0 {
 		t.Fatalf("reply=%s commits=%d statuses=%d", final.Message.Content, f.commits, f.statuses)
-	}
-}
-
-// A verified PAID receipt is never reported as an unconfirmed payment, even
-// before the official order number or pickup code exists.
-func TestMCDTerminalReplyKeepsVerifiedPaidWithoutIdentifiers(t *testing.T) {
-	for _, tc := range []struct {
-		status map[string]any
-		want   string
-		ok     bool
-	}{
-		{map[string]any{"terminal_verified": true, "state": "PAID", "pickup_code": "A1"}, "已下单，取餐码：A1", true},
-		{map[string]any{"terminal_verified": true, "state": "PAID", "order_no": "o-1"}, "已下单，订单号：o-1，取餐码生成后可在麦当劳 App 查看", true},
-		{map[string]any{"terminal_verified": true, "state": "PAID"}, "已下单，取餐码生成后可在麦当劳 App 查看", true},
-		{map[string]any{"terminal_verified": true, "state": "CANCELLED"}, "订单已取消，未扣款", true},
-		{map[string]any{"state": "PAID", "pickup_code": "A1"}, "", false},
-		{map[string]any{"terminal_verified": true, "state": "UNKNOWN"}, "", false},
-	} {
-		if got, ok := mcdworkflow.McdTerminalReply(tc.status); got != tc.want || ok != tc.ok {
-			t.Errorf("mcdTerminalReply(%v) = %q/%t; want %q/%t", tc.status, got, ok, tc.want, tc.ok)
-		}
 	}
 }

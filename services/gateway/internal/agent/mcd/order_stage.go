@@ -1,17 +1,31 @@
-package agent
+package mcd
 
 import (
 	"context"
 	"errors"
 
-	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
+// OrderTools is the tool hub the order stage reads: the generic stage view
+// plus the McDonald's selection the hub binds to the run.
+type OrderTools interface {
+	workflowprofile.StageTools
+	MCDOrderingAvailable() bool
+	MCDStatusAvailable() bool
+	MCDRequestsRemaining(ctx context.Context) (int, error)
+	MCDRequestCosts() mcddining.OrderRequestCosts
+	MCDPreparedQuote() (map[string]any, error)
+	MCDPurchaseArguments() (map[string]any, error)
+}
+
 type mcdOrderStage struct {
 	ctx     context.Context
-	runtime Runtime
+	runtime workflowprofile.StageRuntime
+	hub     OrderTools
 	run     app.AgentRun
 	stage   workflowStageContext
 	tools   []app.ToolDefinition
@@ -23,11 +37,23 @@ type mcdOrderStage struct {
 	pickupChecked bool
 }
 
-func (r Runtime) runMCDOrderStage(ctx context.Context, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
+// RunStage runs the dining.mcd_order stages on the order stage machine.
+func (OrderProfile) RunStage(ctx context.Context, r workflowprofile.StageRuntime, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
+	return runMCDOrderStage(ctx, r, run, stage, tools, obs, budget)
+}
+
+func runMCDOrderStage(ctx context.Context, r workflowprofile.StageRuntime, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, obs []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
 	if run.Workflow.MCDOrder == nil {
 		run.Workflow.MCDOrder = &app.MCDOrderState{}
 	}
-	s := &mcdOrderStage{ctx: ctx, runtime: r, run: run, stage: stage, tools: tools, budget: budget, state: run.Workflow.MCDOrder, result: workflowExecutionResult{Observations: append([]workflowObservation{}, obs...)}}
+	hub, ok := r.Tools().(OrderTools)
+	s := &mcdOrderStage{ctx: ctx, runtime: r, hub: hub, run: run, stage: stage, tools: tools, budget: budget, state: run.Workflow.MCDOrder, result: workflowExecutionResult{Observations: append([]workflowObservation{}, obs...)}}
+	if !ok {
+		// The agent Runtime's tool hub always carries the selection; any
+		// other hub cannot run the order.
+		s.result.Fail(workflowFailureStateInvalid, errors.New("mcd_capability_unavailable"))
+		return s.result
+	}
 	err := s.resumeForm()
 	if err == nil && (s.state.StopReply == "" || stage.WorkflowNodeID == "settle") {
 		switch stage.WorkflowNodeID {
@@ -60,7 +86,7 @@ func (r Runtime) runMCDOrderStage(ctx context.Context, run app.AgentRun, stage w
 			s.state.StopReply = "未下单：点餐信息暂时无法核实，请稍后重试"
 		}
 		if s.state.PaymentQueued {
-			s.state.StopReply = mcdworkflow.McdUnknown
+			s.state.StopReply = McdUnknown
 		}
 	}
 	if saveErr := s.save(); saveErr != nil {
@@ -82,7 +108,7 @@ func (r Runtime) runMCDOrderStage(ctx context.Context, run app.AgentRun, stage w
 }
 
 func (s *mcdOrderStage) save() error {
-	current, ok, err := s.runtime.store.GetRun(s.ctx, s.run.ID)
+	current, ok, err := s.runtime.Store().GetRun(s.ctx, s.run.ID)
 	if err != nil {
 		return err
 	}
@@ -97,7 +123,7 @@ func (s *mcdOrderStage) save() error {
 		}
 	}
 	current.Workflow.Nodes[s.stage.WorkflowNodeID] = node
-	_, err = s.runtime.saveRun(s.ctx, current)
+	_, err = s.runtime.PersistRun(s.ctx, current)
 	return err
 }
 
@@ -121,7 +147,7 @@ func (s *mcdOrderStage) tool(name string, args map[string]any) (map[string]any, 
 	if len(defs) != 1 {
 		return nil, errors.New("mcd_capability_unavailable")
 	}
-	result := s.runtime.runWorkflowDirectStage(s.ctx, s.run.SessionID, s.run, s.stage, defs, nil, args, s.budget)
+	result := s.runtime.RunDirectStage(s.ctx, s.run.SessionID, s.run, s.stage, defs, nil, args, s.budget)
 	s.result.ToolCalls = append(s.result.ToolCalls, result.ToolCalls...)
 	s.result.Approvals = append(s.result.Approvals, result.Approvals...)
 	// Provider data stays in the scoped tool results, never generic observations.
@@ -158,7 +184,7 @@ func (s *mcdOrderStage) read(op string, extra map[string]any) (map[string]any, e
 
 func (s *mcdOrderStage) contextArgs() map[string]any {
 	args := map[string]any{}
-	if code := mcdworkflow.McdText(s.state.Store["store_code"]); code != "" {
+	if code := McdText(s.state.Store["store_code"]); code != "" {
 		args["store_code"] = code
 	}
 	if s.state.PickupAt != "" {
@@ -170,7 +196,7 @@ func (s *mcdOrderStage) contextArgs() map[string]any {
 	if s.state.MaxOrderCents > 0 {
 		// Read quotes within the unchanged account Policy ceiling; enforce the
 		// owner's tighter ceiling before creating any payment approval.
-		args["max_amount_cny"] = mcdworkflow.McdYuan(s.state.MaxOrderCents)
+		args["max_amount_cny"] = McdYuan(s.state.MaxOrderCents)
 	}
 	return args
 }

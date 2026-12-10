@@ -24,7 +24,7 @@
 | P1／P2 产品路由 | 3 个正向会话操作和 6 个反向本机操作完成 ISCP 注册、独立协商和显式资格控制。敏感消息绕开通用回执日志和对象体落盘；无 HTTP／MCP 回退。 |
 | P2 购物车／报价 | [mcddining](../../services/gateway/internal/mcddining)管理有界临时 Store、模型可见投影、购物车串行操作、发送前持久化围栏、完整报价传输与 Mac prepare／abort 回执；临时内容丢失不允许重放。 |
 | P3 钱包执行 | [purchase.py](../../tools/ezmcd-adapter/src/sparkclaw_mcd/purchase.py)在原 Mac 账本上复用上游服务及预算／预留／写入逻辑。[本机 host](../../apps/desktop/src/main/mcd/host.mjs)独立核对本机保存的不可修改审批；仅支持 `ARCHCARD`。 |
-| 工作流 | 唯一的 [dining.mcd_order](../../services/gateway/internal/agent/mcd_order_workflow.go) profile 在同一执行内确定性推进九个阶段，模型调用仅用于意图解析和官方候选排序。既有表单回答后恢复同一执行；`pay` 将完整不可变的报价审阅内容绑定到 `ARCHCARD` 审批。状态恢复独立于购物车／付款开关。旧五叶子 ID 被拒绝，浏览菜单／查询订单不会启动点餐；模型不能选账号、传凭据、换账本或自行授权付款。 |
+| 工作流 | 唯一的 [dining.mcd_order](../../services/gateway/internal/agent/mcd/workflow.go) profile 在同一执行内确定性推进九个阶段，模型调用仅用于意图解析和官方候选排序。既有表单回答后恢复同一执行；`pay` 将完整不可变的报价审阅内容绑定到 `ARCHCARD` 审批。状态恢复独立于购物车／付款开关。旧五叶子 ID 被拒绝，浏览菜单／查询订单不会启动点餐；模型不能选账号、传凭据、换账本或自行授权付款。 |
 | P4 界面／运行时 | 在原「连接」目录接入 native 适配器，保留导航和其他服务，能力不可用时禁用操作。独立 Python 运行时构建、源代码契约、本机 manifest 固定、包审计和运维配置已实现。 |
 
 [工具清单](../../tools/ezmcd-adapter/src/sparkclaw_mcd/tool-inventory.json)覆盖固定上游的全部 38 个工具。helper 列出已实现操作不代表产品取得资格；selection 不具备下单、刷新账号或钱包 token 操作。本机 host 只能使用对应作用域的准备记录和原始持久化审批购买。

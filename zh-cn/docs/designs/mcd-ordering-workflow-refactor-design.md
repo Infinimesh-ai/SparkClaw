@@ -11,7 +11,7 @@
 重构前代码（`d3c619e1`）在功能路由下注册了 5 个叶子：`dining.mcd_read`、`dining.mcd_cart`、`dining.mcd_quote`、`dining.mcd_purchase`、`dining.mcd_status`。当前 [catalog.go](../../../services/gateway/internal/capability/catalog.go) 和 [workflow_registry.go](../../../services/gateway/internal/agent/workflow_registry.go) 只注册 `dining.mcd_order`。以下记录促成本次 R4 重构的旧行为：
 
 1. **流程被拆成了路由选择题。** 用户说“帮我点一份麦辣鸡腿堡套餐”，路由要猜现在处在哪个阶段，是查询、改购物车、报价还是付款。点餐本来是一个连续的任务，被拆成 5 个互相独立的功能，阶段之间的衔接只能靠用户再说一轮。
-2. **Workflow 只是工具集合，没有流程。** 每个旧 profile 只有一个节点（`mcd_read` 或 `mcd_selection`），购物车和付款节点让模型在最多 8 轮里自己挑工具调用；原 `mcd_cart_workflow.go` 已删除，由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd_order_workflow.go) 替代。阶段顺序、前置条件、何时提问、何时停止，全靠 `StageContext` 里的英文提示让模型自觉遵守，没有确定性推进，也没有依赖关系。这和通用 agent 加一层工具白名单没有区别。
+2. **Workflow 只是工具集合，没有流程。** 每个旧 profile 只有一个节点（`mcd_read` 或 `mcd_selection`），购物车和付款节点让模型在最多 8 轮里自己挑工具调用；原 `mcd_cart_workflow.go` 已删除，由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd/workflow.go) 替代。阶段顺序、前置条件、何时提问、何时停止，全靠 `StageContext` 里的英文提示让模型自觉遵守，没有确定性推进，也没有依赖关系。这和通用 agent 加一层工具白名单没有区别。
 3. **缺信息时没有提问通道。** 提示词要求“不得推断门店、时间、取餐方式”，但缺了信息时，模型只能用最终回答反问。执行一结束，执行级资源（临时购物车目录、报价交接、`review`）就被清理（[execution_workflow.go](../../../services/gateway/internal/gateway/execution_workflow.go)）。用户回答后要重新路由、重新建立会话，前面的进度全部丢失。
 4. **订单状态没有和点餐流程绑定。** 付款后的结果核对被做成独立的 `dining.mcd_status` 功能，要等用户自己再问；而且它依赖的 `mcd.purchase.status` 只有 `purchase_enabled` 打开时才出现（[mcd_purchase.go](../../../services/gateway/internal/toolhub/mcd_purchase.go)）。回滚关闭付款后，结果不明的原订单就无法核对。
 5. **输出交给模型自由生成。** 5 个 profile 都使用 `workflowFinalizationModel`，最终回复可能复述菜单、报价甚至凭空编造。用户实际只需要取餐码。
@@ -226,8 +226,8 @@ guard ──► intent ──► context ──► menu ──► offer ──�
 | 范围 | 改动 |
 |---|---|
 | Gateway 路由 | [catalog.go](../../../services/gateway/internal/capability/catalog.go) 中 5 个叶子合并为 `dining.mcd_order`；补充路由校准和评测样例 |
-| Gateway Workflow | 原 `mcd_workflow.go`、`mcd_cart_workflow.go`、`mcd_status_workflow.go` 已由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd_order_workflow.go)（profile 与九节点 DAG）、`mcd_order_stages.go`（分发），以及独立的 intent、context、menu、offer、cart、form、settle 文件替代。[mcd_order_payment_summary.go](../../../services/gateway/internal/agent/mcd/payment_summary.go) 格式化受绑定的付款审阅内容。通用阶段结果在同一执行中保存进度和表单答案；`pay` 绑定 commit 参数，替代 [workflow_runtime.go](../../../services/gateway/internal/agent/workflow_runtime.go) 的特殊分支 |
-| Gateway 工具 | `mcd.*` 工具改为只供 Workflow 内部调用，不再对模型暴露；`cart` 节点内的 `mcd.cart.write` 不走逐次审批；`mcd.purchase.status` 的注册与 `purchase_enabled` 解耦。`cart` 节点只能用 `mcd.selection.read` 读取 `pickup_slots`。没有未决订单时，状态查询只返回 Policy 单笔限额，不返回历史流水或取餐码。[mcd_order_budget.go](../../../services/gateway/internal/agent/mcd_order_budget.go) 按剩余请求额度规划读取 |
+| Gateway Workflow | 原 `mcd_workflow.go`、`mcd_cart_workflow.go`、`mcd_status_workflow.go` 已由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd/workflow.go)（profile 与九节点 DAG）、`mcd_order_stages.go`（分发），以及独立的 intent、context、menu、offer、cart、form、settle 文件替代。[mcd_order_payment_summary.go](../../../services/gateway/internal/agent/mcd/payment_summary.go) 格式化受绑定的付款审阅内容。通用阶段结果在同一执行中保存进度和表单答案；`pay` 绑定 commit 参数，替代 [workflow_runtime.go](../../../services/gateway/internal/agent/workflow_runtime.go) 的特殊分支 |
+| Gateway 工具 | `mcd.*` 工具改为只供 Workflow 内部调用，不再对模型暴露；`cart` 节点内的 `mcd.cart.write` 不走逐次审批；`mcd.purchase.status` 的注册与 `purchase_enabled` 解耦。`cart` 节点只能用 `mcd.selection.read` 读取 `pickup_slots`。没有未决订单时，状态查询只返回 Policy 单笔限额，不返回历史流水或取餐码。[mcd_order_budget.go](../../../services/gateway/internal/agent/mcd/order_budget.go) 按剩余请求额度规划读取 |
 | 配置 | `mcd_selection.qualified_eat_types`，默认 `["locker-in"]` |
 | 授权 | [execution_authorization.go](../../../services/gateway/internal/gateway/execution_authorization.go) 新增 `AllowMCDStatus`；点餐入口要求 `AllowMCDPurchase` |
 | 审批表单 | `ApprovalInputForm.submit_label`（Go 与 WebChat 同步修改，纳入表单摘要），中英文文案 |

@@ -1,9 +1,8 @@
-package agent
+package mcd
 
 import (
 	"errors"
 
-	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -11,7 +10,7 @@ func (s *mcdOrderStage) offer() error {
 	// Coupons are optional savings. Every coupon read must still leave room for
 	// the coupon cart, its no-coupon requote and the required payment path;
 	// otherwise the order continues at menu prices instead of failing later.
-	costs := s.runtime.tools.MCDRequestCosts()
+	costs := s.hub.MCDRequestCosts()
 	potential := len(s.state.Lines)
 	affordable, err := s.mcdAffords(costs.Read("coupons_list", false), potential)
 	if err != nil || !affordable {
@@ -21,17 +20,17 @@ func (s *mcdOrderStage) offer() error {
 	if err != nil {
 		return err
 	}
-	choices := []mcdworkflow.McdCouponChoice{}
+	choices := []McdCouponChoice{}
 	uses := map[string]int{}
-	for _, coupon := range mcdworkflow.McdRows(out["coupons"]) {
+	for _, coupon := range McdRows(out["coupons"]) {
 		if coupon["available_for_request"] != true || coupon["configuration_path"] != "coupon_products" {
 			continue
 		}
-		ref, name := mcdworkflow.McdText(coupon["coupon_ref"]), mcdworkflow.McdText(coupon["name"])
+		ref, name := McdText(coupon["coupon_ref"]), McdText(coupon["name"])
 		if ref == "" || name == "" {
 			return errors.New("mcd_coupon_identity_missing")
 		}
-		remaining := int(min(mcdworkflow.McdInt(coupon["remaining_today"]), mcdworkflow.McdInt(coupon["remaining_total"])))
+		remaining := int(min(McdInt(coupon["remaining_today"]), McdInt(coupon["remaining_total"])))
 		if remaining <= 0 {
 			continue
 		}
@@ -47,11 +46,11 @@ func (s *mcdOrderStage) offer() error {
 		if err != nil {
 			return err
 		}
-		for _, product := range mcdworkflow.McdRows(products["products"]) {
+		for _, product := range McdRows(products["products"]) {
 			if product["cart_configuration_supported"] != true {
 				continue
 			}
-			cents, priceErr := mcdworkflow.McdExtraPrice(product["display_price_cny"])
+			cents, priceErr := McdExtraPrice(product["display_price_cny"])
 			if priceErr != nil {
 				continue
 			}
@@ -59,7 +58,7 @@ func (s *mcdOrderStage) offer() error {
 				if product["product_code"] != line.Product["product_code"] {
 					continue
 				}
-				extra, err := mcdworkflow.McdSelectionExtraCents(&line)
+				extra, err := McdSelectionExtraCents(&line)
 				if err != nil {
 					return err
 				}
@@ -78,18 +77,18 @@ func (s *mcdOrderStage) offer() error {
 				if err != nil {
 					return err
 				}
-				if detail["product_code"] != line.Product["product_code"] || detail["offer_id"] != product["offer_id"] || !mcdworkflow.McdSameConfiguration(line.Detail, detail) {
+				if detail["product_code"] != line.Product["product_code"] || detail["offer_id"] != product["offer_id"] || !McdSameConfiguration(line.Detail, detail) {
 					continue
 				}
-				maxQuantity := int(min(mcdworkflow.McdInt(product["max_quantity_before_detail_check"]), mcdworkflow.McdInt(detail["max_quantity"])))
+				maxQuantity := int(min(McdInt(product["max_quantity_before_detail_check"]), McdInt(detail["max_quantity"])))
 				if maxQuantity > 0 {
-					choices = append(choices, mcdworkflow.McdCouponChoice{Line: i, Ref: ref, Name: name, Price: price, Max: maxQuantity, Product: product, Detail: detail})
+					choices = append(choices, McdCouponChoice{Line: i, Ref: ref, Name: name, Price: price, Max: maxQuantity, Product: product, Detail: detail})
 				}
 			}
 		}
 	}
 	regular := s.state.Lines
-	s.state.Lines = mcdworkflow.McdAllocateCoupons(s.state.Lines, choices, uses)
+	s.state.Lines = McdAllocateCoupons(s.state.Lines, choices, uses)
 	affordable, err = s.mcdAffords(0, 0)
 	if err != nil {
 		return err
@@ -114,14 +113,14 @@ func (s *mcdOrderStage) quote() error {
 		if out["state"] != "prepared" {
 			return errors.New("mcd_quote_not_prepared")
 		}
-		quote := mcdworkflow.McdMap(out["quote"])
+		quote := McdMap(out["quote"])
 		s.state.Quote = quote
-		if !mcdworkflow.McdQuoteMatchesPlan(s.state, quote) {
+		if !McdQuoteMatchesPlan(s.state, quote) {
 			return errors.New("mcd_quote_plan_mismatch")
 		}
-		if mcdworkflow.McdCouponQuoteValid(s.state.Lines, quote, s.state.MaxOrderCents) {
-			if amount := mcdworkflow.McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
-				s.state.StopReply = "按当前餐单最低需 " + mcdworkflow.McdYuan(amount) + " 元，超出上限 " + mcdworkflow.McdYuan(s.state.LimitCents) + " 元，未下单"
+		if McdCouponQuoteValid(s.state.Lines, quote, s.state.MaxOrderCents) {
+			if amount := McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
+				s.state.StopReply = "按当前餐单最低需 " + McdYuan(amount) + " 元，超出上限 " + McdYuan(s.state.LimitCents) + " 元，未下单"
 			}
 			return nil
 		}
@@ -137,7 +136,7 @@ func (s *mcdOrderStage) quote() error {
 			s.state.Quote = nil
 			for i := range s.state.Lines {
 				l := &s.state.Lines[i]
-				l.Selection = mcdworkflow.McdClone(l.RegularSelection)
+				l.Selection = McdClone(l.RegularSelection)
 				l.CouponName = ""
 				l.CouponCents = 0
 			}
@@ -146,8 +145,8 @@ func (s *mcdOrderStage) quote() error {
 			}
 			continue
 		}
-		if amount := mcdworkflow.McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
-			s.state.StopReply = "按当前餐单最低需 " + mcdworkflow.McdYuan(amount) + " 元，超出上限 " + mcdworkflow.McdYuan(s.state.LimitCents) + " 元，未下单"
+		if amount := McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
+			s.state.StopReply = "按当前餐单最低需 " + McdYuan(amount) + " 元，超出上限 " + McdYuan(s.state.LimitCents) + " 元，未下单"
 			return nil
 		}
 		return errors.New("mcd_quote_discount_unverified")

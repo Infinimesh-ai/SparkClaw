@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 )
 
 type MCPAccessRecordDeletion struct {
@@ -353,37 +354,33 @@ func ReconcileMCPBindingTouch(ctx context.Context, repository MCPRepository, pre
 }
 
 func ReconcileMCPOperationCreate(ctx context.Context, repository MCPRepository, candidate app.MCPOperation, created bool, writeErr error) (app.MCPOperation, bool, error) {
-	if writeErr == nil {
-		return candidate, created, nil
-	}
-	if StoreErrorCodeOf(writeErr) != StoreErrorUnknownOutcome || strings.TrimSpace(candidate.BindingID) == "" || strings.TrimSpace(candidate.IdempotencyKey) == "" {
-		return app.MCPOperation{}, false, writeErr
-	}
-	current, found, err := repository.FindMCPOperationByIdempotency(ctx, candidate.BindingID, candidate.IdempotencyKey)
+	operation, err := idempotency.Reconcile(ctx, idempotency.Reconciliation[app.MCPOperation]{
+		Unknown: func(err error) bool {
+			return IsUnknownOutcome(err) && strings.TrimSpace(candidate.BindingID) != "" && strings.TrimSpace(candidate.IdempotencyKey) != ""
+		},
+		Read: func(ctx context.Context) (app.MCPOperation, bool, error) {
+			return repository.FindMCPOperationByIdempotency(ctx, candidate.BindingID, candidate.IdempotencyKey)
+		},
+		Matches: func(current app.MCPOperation) bool { return mcpRecordsEqual(current, candidate) },
+	}, candidate, writeErr)
 	if err != nil {
-		return app.MCPOperation{}, false, errors.Join(writeErr, err)
+		return app.MCPOperation{}, false, err
 	}
-	if found && mcpRecordsEqual(current, candidate) {
-		return current, created, nil
-	}
-	return app.MCPOperation{}, false, writeErr
+	return operation, created, nil
 }
 
 func ReconcileMCPOperationUpdate(ctx context.Context, repository MCPRepository, candidate app.MCPOperation, writeErr error) (app.MCPOperation, error) {
-	if writeErr == nil {
-		return candidate, nil
-	}
-	if StoreErrorCodeOf(writeErr) != StoreErrorUnknownOutcome || strings.TrimSpace(candidate.ID) == "" || candidate.Version <= 0 {
-		return app.MCPOperation{}, writeErr
-	}
-	current, found, err := repository.GetMCPOperation(ctx, candidate.ID)
-	if err != nil {
-		return app.MCPOperation{}, errors.Join(writeErr, err)
-	}
-	if found && current.Version == candidate.Version && mcpRecordsEqual(current, candidate) {
-		return current, nil
-	}
-	return app.MCPOperation{}, writeErr
+	return idempotency.Reconcile(ctx, idempotency.Reconciliation[app.MCPOperation]{
+		Unknown: func(err error) bool {
+			return IsUnknownOutcome(err) && strings.TrimSpace(candidate.ID) != "" && candidate.Version > 0
+		},
+		Read: func(ctx context.Context) (app.MCPOperation, bool, error) {
+			return repository.GetMCPOperation(ctx, candidate.ID)
+		},
+		Matches: func(current app.MCPOperation) bool {
+			return current.Version == candidate.Version && mcpRecordsEqual(current, candidate)
+		},
+	}, candidate, writeErr)
 }
 
 func (s *MemoryStore) SaveMCPAccessTicket(ctx context.Context, ticket app.MCPAccessTicket) (app.MCPAccessTicket, error) {
@@ -742,13 +739,19 @@ func (s *MemoryStore) CreateMCPOperation(ctx context.Context, operation app.MCPO
 	if err := operationContextError(OperationMCPOperationCreate, ctx); err != nil {
 		return app.MCPOperation{}, false, err
 	}
-	for _, existing := range s.mcpOperations {
-		if existing.BindingID == operation.BindingID && existing.IdempotencyKey == operation.IdempotencyKey {
-			if existing.Fingerprint != operation.Fingerprint {
-				return app.MCPOperation{}, false, storeError(ctx, OperationMCPOperationCreate, StoreErrorConflict, ErrMCPOperationConflict)
-			}
-			return cloneMCPOperation(existing), false, nil
+	var existing app.MCPOperation
+	found := false
+	for _, stored := range s.mcpOperations {
+		if stored.BindingID == operation.BindingID && stored.IdempotencyKey == operation.IdempotencyKey {
+			existing, found = stored, true
+			break
 		}
+	}
+	switch idempotency.Decide(found, existing.Fingerprint == operation.Fingerprint) {
+	case idempotency.Conflict:
+		return app.MCPOperation{}, false, storeError(ctx, OperationMCPOperationCreate, StoreErrorConflict, ErrMCPOperationConflict)
+	case idempotency.Replay:
+		return cloneMCPOperation(existing), false, nil
 	}
 	operation = normalizeMCPOperation(operation, time.Now().UTC())
 	if _, exists := s.mcpOperations[operation.ID]; exists {

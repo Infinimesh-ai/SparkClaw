@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/idempotency"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -623,7 +624,7 @@ func (s *PostgresStore) CreateMCPOperation(ctx context.Context, operation app.MC
 	if existing.BindingID != operation.BindingID || existing.IdempotencyKey != operation.IdempotencyKey {
 		return app.MCPOperation{}, false, mcpPostgresBusinessErrorOnly(ctx, OperationMCPOperationCreate, StoreErrorCorrupt, session, transaction, errors.New("MCP operation payload does not match idempotency lookup"))
 	}
-	if existing.Fingerprint != operation.Fingerprint {
+	if idempotency.Decide(true, existing.Fingerprint == operation.Fingerprint) == idempotency.Conflict {
 		return app.MCPOperation{}, false, mcpPostgresBusinessErrorOnly(ctx, OperationMCPOperationCreate, StoreErrorConflict, session, transaction, ErrMCPOperationConflict)
 	}
 	existing, err = commitMCPPostgresWrite(ctx, OperationMCPOperationCreate, existing, session, transaction)

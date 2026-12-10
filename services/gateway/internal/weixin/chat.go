@@ -15,6 +15,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/channel"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connectorruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
@@ -61,38 +62,34 @@ type Dispatcher struct {
 	runtime           connectorruntime.AgentBridge
 	cfg               config.NotificationChannelConfig
 	workspaceBaseRoot string
-	results           connectorruntime.ResultDeliverer
 	credentials       credential.CredentialVault
-	approvals         *approval.Service
+	core              channel.Dispatcher
+}
+
+// weixinProfile keeps WeChat's choices in the shared dispatch flow: each
+// inbound message refreshes the chat (owner, workspace, context token,
+// cursor, authorization), redelivered receives are authorized again because
+// failed replies are retried on redelivery, and a failed send records the
+// error text.
+var weixinProfile = channel.Profile{
+	Channel:               "weixin",
+	Name:                  "weixin",
+	ConversationTitle:     "微信会话",
+	RefreshChat:           true,
+	AuthorizeRedeliveries: true,
 }
 
 // WithApprovals shares the gateway's approval service so WeChat applies the
 // same decision rules under the same per-approval lock as every other entry.
 func (d *Dispatcher) WithApprovals(service *approval.Service) *Dispatcher {
 	copy := *d
-	copy.approvals = service
+	copy.core = copy.core.WithApprovals(service)
 	return &copy
-}
-
-func (d *Dispatcher) approvalService() (*approval.Service, error) {
-	if d.approvals == nil {
-		return nil, errors.New("weixin approval service is unavailable")
-	}
-	return d.approvals, nil
-}
-
-// standaloneApprovals gives dispatchers built outside the gateway (tests,
-// tools) their own service; the gateway shares one through WithApprovals.
-func standaloneApprovals(st DispatcherRepository, runtime connectorruntime.AgentRuntime) *approval.Service {
-	if runtime == nil {
-		return nil
-	}
-	return approval.NewService(st, runtime)
 }
 
 func (d *Dispatcher) WithResultDeliverer(deliverer connectorruntime.ResultDeliverer) *Dispatcher {
 	copy := *d
-	copy.results = deliverer
+	copy.core = copy.core.WithResultDeliverer(deliverer)
 	return &copy
 }
 
@@ -116,7 +113,7 @@ type InboundMessage struct {
 }
 
 func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntime, cfg config.NotificationChannelConfig) *Dispatcher {
-	return &Dispatcher{store: st, runtime: connectorruntime.NewAgentBridge(runtime), cfg: cfg, approvals: standaloneApprovals(st, runtime)}
+	return &Dispatcher{store: st, runtime: connectorruntime.NewAgentBridge(runtime), cfg: cfg, core: channel.New(st, runtime, weixinProfile)}
 }
 
 func NewDispatcherWithConfig(st DispatcherRepository, runtime connectorruntime.AgentRuntime, cfg config.Config) *Dispatcher {
@@ -125,7 +122,9 @@ func NewDispatcherWithConfig(st DispatcherRepository, runtime connectorruntime.A
 		runtime:           connectorruntime.NewAgentBridge(runtime),
 		cfg:               cfg.Tools.Notifications.Channels["weixin"],
 		workspaceBaseRoot: strings.TrimSpace(cfg.Workspaces.DefaultRoot),
-		approvals:         standaloneApprovals(st, runtime),
+		// Standalone dispatchers (tests, tools) get their own approval
+		// service; the gateway shares one through WithApprovals.
+		core: channel.New(st, runtime, weixinProfile),
 	}
 }
 
@@ -142,34 +141,25 @@ func (d *Dispatcher) HandleInbound(ctx context.Context, inbound InboundMessage) 
 	if externalID == "" {
 		externalID = stableInboundID(inbound)
 	}
-	receives := messagecontrol.NewReceiveLifecycle(d.store)
-	receive := inbound.ReceiveRecord
-	if receive.ID == "" {
-		// Inbound work was admitted by the running weixin connector; resolving
-		// its own source endpoint must not re-check the enable gate (a disable
-		// mid-drain would otherwise strand the admitted message).
-		endpoint, err := messagecontrol.NewEndpointRegistry(d.store).GetAdmittedSource(ctx, app.EndpointID(chatSession.ID))
-		if err != nil {
+	// A receive record the syncer opened for this message is reused as is.
+	admission, err := d.core.Admit(ctx, chatSession, externalID, inbound.ReceiveRecord)
+	if err != nil {
+		var storeErr *channel.StoreError
+		switch {
+		case !errors.As(err, &storeErr):
 			return err
-		}
-		receive, _, err = receives.Begin(ctx, endpoint, externalID)
-		if err != nil {
-			return fmt.Errorf("weixin receive state unavailable: %w", err)
-		}
-		receive, err = receives.Advance(ctx, receive, "authorized", "", "")
-		if err != nil {
-			return fmt.Errorf("weixin receive state unavailable: %w", err)
+		case storeErr.Store == channel.ReceiveStore:
+			return fmt.Errorf("weixin receive state unavailable: %w", storeErr.Err)
+		default:
+			return fmt.Errorf("read weixin external chat message: %w", storeErr.Err)
 		}
 	}
+	receives, receive := d.core.Receives(), admission.Receive
 	// A message whose previous dispatch failed may be delivered again by the
 	// provider (the cursor is only advanced after successful dispatch); reuse
 	// its record so the retry does not duplicate the chat history.
 	retryID := ""
-	existing, ok, err := d.store.FindExternalChatMessageByExternalID(ctx, chatSession.ID, externalID)
-	if err != nil {
-		return fmt.Errorf("read weixin external chat message: %w", err)
-	}
-	if ok {
+	if existing := admission.Existing; admission.Seen {
 		if existing.Status != "failed" && existing.Status != statusDeliveryFailed {
 			return nil
 		}
@@ -209,17 +199,13 @@ func (d *Dispatcher) HandleInbound(ctx context.Context, inbound InboundMessage) 
 		}
 		return err
 	}
-	inboundMsg, err := d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
-		ID:                retryID,
-		ChatSessionID:     chatSession.ID,
-		BindingID:         inbound.Binding.ID,
-		Direction:         "inbound",
-		Role:              "user",
-		ExternalMessageID: externalID,
-		Content:           text,
-		ContextToken:      inbound.ContextToken,
-		Status:            "received",
-		CreatedAt:         receivedAt,
+	inboundMsg, err := d.core.SaveInbound(ctx, chatSession, inbound.Binding.ID, channel.Record{
+		ID:           retryID,
+		ExternalID:   externalID,
+		Content:      text,
+		ContextToken: inbound.ContextToken,
+		Status:       "received",
+		CreatedAt:    receivedAt,
 	})
 	if err != nil {
 		return fmt.Errorf("persist weixin inbound message: %w", err)
@@ -325,7 +311,7 @@ func (d *Dispatcher) finishWorkflowReply(ctx context.Context, record app.Externa
 		kind, payload = pendingReplyWorkflowResult, string(raw)
 	}
 	record.LinkedRunID = result.Run.ID
-	deliveryErr := d.deliverWorkflowResult(ctx, workflowResult)
+	deliveryErr := d.core.DeliverWorkflowResult(ctx, workflowResult)
 	record, persistErr := d.recordReplyOutcome(ctx, record, kind, payload, "processed", deliveryErr)
 	return record, errors.Join(deliveryErr, persistErr)
 }
@@ -341,7 +327,7 @@ func (d *Dispatcher) retryPendingReply(ctx context.Context, inbound InboundMessa
 		if err := json.Unmarshal([]byte(msg.PendingReply), &pending); err != nil {
 			deliveryErr = fmt.Errorf("persisted weixin reply payload is unreadable: %w", err)
 		} else {
-			deliveryErr = d.deliverWorkflowResult(ctx, pending)
+			deliveryErr = d.core.DeliverWorkflowResult(ctx, pending)
 		}
 	default:
 		deliveryErr = d.sendControlResult(ctx, inbound, chatSession, msg.PendingReply, msg.LinkedRunID)
@@ -408,17 +394,13 @@ func (d *Dispatcher) handleAttachmentOnlyInbound(ctx context.Context, inbound In
 		inboundContent = firstNonEmpty(inbound.Text, "附件未能完整读取")
 		answer = inbound.AttachmentError
 	}
-	inboundMsg, err := d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
-		ID:                retryID,
-		ChatSessionID:     chatSession.ID,
-		BindingID:         inbound.Binding.ID,
-		Direction:         "inbound",
-		Role:              "user",
-		ExternalMessageID: externalID,
-		Content:           inboundContent,
-		ContextToken:      inbound.ContextToken,
-		Status:            "needs_user_instruction",
-		CreatedAt:         receivedAt,
+	inboundMsg, err := d.core.SaveInbound(ctx, chatSession, inbound.Binding.ID, channel.Record{
+		ID:           retryID,
+		ExternalID:   externalID,
+		Content:      inboundContent,
+		ContextToken: inbound.ContextToken,
+		Status:       "needs_user_instruction",
+		CreatedAt:    receivedAt,
 	})
 	if err != nil {
 		return app.ExternalChatMessage{}, fmt.Errorf("persist weixin attachment message: %w", err)
@@ -438,38 +420,27 @@ func (d *Dispatcher) handleAttachmentOnlyInbound(ctx context.Context, inbound In
 
 func (d *Dispatcher) handleClearConversation(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, externalID, retryID, text string, receivedAt time.Time) error {
 	oldSessionID := chatSession.LinkedSessionID
-	inboundMsg, err := d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
-		ID:                retryID,
-		ChatSessionID:     chatSession.ID,
-		BindingID:         inbound.Binding.ID,
-		Direction:         "inbound",
-		Role:              "user",
-		ExternalMessageID: externalID,
-		Content:           text,
-		ContextToken:      inbound.ContextToken,
-		Status:            "received",
-		CreatedAt:         receivedAt,
+	inboundMsg, err := d.core.SaveInbound(ctx, chatSession, inbound.Binding.ID, channel.Record{
+		ID:           retryID,
+		ExternalID:   externalID,
+		Content:      text,
+		ContextToken: inbound.ContextToken,
+		Status:       "received",
+		CreatedAt:    receivedAt,
 	})
 	if err != nil {
 		return fmt.Errorf("persist weixin clear request: %w", err)
 	}
-	session, err := d.store.CreateSessionWithScope(ctx, "微信会话", chatSession.OwnerID, chatSession.WorkspaceRoot, "weixin", true)
+	chatSession, err = d.core.ResetConversation(ctx, chatSession, inbound.Binding, inbound.ContextToken)
 	if err != nil {
+		var storeErr *channel.StoreError
+		if errors.As(err, &storeErr) {
+			return fmt.Errorf("persist weixin chat session reset: %w", storeErr.Err)
+		}
 		return err
 	}
-	chatSession.LinkedSessionID = session.ID
-	chatSession.Status = "active"
-	chatSession.AuthorizedOwnerID = inbound.Binding.OwnerID
-	chatSession.AuthorizedActorID = inbound.Binding.ActorID
-	if inbound.ContextToken != "" {
-		chatSession.LastContextToken = inbound.ContextToken
-	}
-	chatSession, err = d.store.SaveExternalChatSession(ctx, chatSession)
-	if err != nil {
-		return fmt.Errorf("persist weixin chat session reset: %w", err)
-	}
 	recordAudit(ctx, d.store, app.AuditEvent{
-		SessionID: session.ID,
+		SessionID: chatSession.LinkedSessionID,
 		Actor:     "gateway",
 		Type:      "weixin_chat.cleared",
 		Summary:   "Weixin chat linked to a fresh Agent session",
@@ -477,7 +448,7 @@ func (d *Dispatcher) handleClearConversation(ctx context.Context, inbound Inboun
 			"binding_id":         inbound.Binding.ID,
 			"chat_session_id":    chatSession.ID,
 			"old_agent_session":  oldSessionID,
-			"new_agent_session":  session.ID,
+			"new_agent_session":  chatSession.LinkedSessionID,
 			"external_user_id":   chatSession.ExternalUserID,
 			"old_context_hidden": true,
 		},
@@ -543,53 +514,19 @@ func isClearConversationRequest(text string) bool {
 	}
 }
 
-func (d *Dispatcher) deliverAgentResult(ctx context.Context, result agent.Result, ingress app.MessageIngressContext) error {
-	workflowResult, err := connectorruntime.WorkflowResultFromAgentResult(result, ingress)
-	if err != nil {
-		return err
-	}
-	return d.deliverWorkflowResult(ctx, workflowResult)
-}
-
-func (d *Dispatcher) deliverWorkflowResult(ctx context.Context, result app.WorkflowResult) error {
-	if d.results == nil {
-		return errors.New("weixin workflow result delivery is unavailable")
-	}
-	_, err := d.results.DeliverWorkflowResult(ctx, result)
-	return err
-}
-
 func (d *Dispatcher) sendControlResult(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, answer, runID string) error {
 	sendResult, sendErr := d.sendAssistantAnswer(ctx, inbound, answer, runID)
-	outbound := app.ExternalChatMessage{
-		ChatSessionID: chatSession.ID, BindingID: inbound.Binding.ID, Direction: "outbound", Role: "assistant",
-		Content: answer, ContextToken: inbound.ContextToken, LinkedRunID: runID, Status: "sent",
-	}
-	if sendErr != nil {
-		outbound.Status, outbound.Error = "failed", sendErr.Error()
-	} else if sendResult.Status != "" {
-		outbound.Status = sendResult.Status
-	}
-	_, persistErr := d.store.SaveExternalChatMessage(ctx, outbound)
-	return errors.Join(sendErr, persistErr)
+	return d.core.RecordOutbound(ctx, chatSession, inbound.Binding.ID, channel.Record{
+		Content: answer, ContextToken: inbound.ContextToken, RunID: runID, Status: sendResult.Status,
+	}, sendErr)
 }
 
 func weixinIngress(inbound InboundMessage, chatSession app.ExternalChatSession, nativeMessageID string) app.MessageIngressContext {
-	ownerID := firstNonEmpty(chatSession.OwnerID, inbound.Binding.OwnerID, app.DefaultOwnerID)
-	endpointID := app.EndpointID(chatSession.ID)
-	return app.MessageIngressContext{
-		Source: app.MessageSourceContext{
-			Kind: app.MessageSourceThirdPartyDevice, Adapter: strings.ToLower(strings.TrimSpace(inbound.Binding.Channel)),
-			EndpointID: endpointID, NativeMessageID: nativeMessageID, NativeThreadRef: inbound.ContextToken,
-		},
-		OwnerID: ownerID, Authorization: app.MessageAuthorization{PrincipalID: ownerID, Scope: app.EffectiveMessagingBindingScopes(inbound.Binding.Scopes)},
-		ReturnRoute: app.ReturnRoute{Mode: app.ReturnToSource, SourceEndpointID: endpointID, SourceAdmitted: true},
-	}
+	return channel.Ingress(inbound.Binding, chatSession, nativeMessageID, inbound.ContextToken)
 }
 
 func stableWeixinAgentID(prefix, bindingID, externalID string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(bindingID) + "\x00" + strings.TrimSpace(externalID)))
-	return prefix + "_wx_" + hex.EncodeToString(sum[:])[:32]
+	return channel.StableID(prefix+"_wx", strings.TrimSpace(bindingID), strings.TrimSpace(externalID))
 }
 
 func attachmentClarificationPrompt(attachments []app.MessageAttachment) string {
@@ -705,63 +642,20 @@ func (d *Dispatcher) ensureChatSession(ctx context.Context, inbound InboundMessa
 	if externalUserID == "" {
 		externalUserID = strings.TrimSpace(inbound.Binding.ExternalUserID)
 	}
-	profile, err := d.ensureOwnerProfile(ctx, inbound, externalUserID)
-	if err != nil {
-		return app.ExternalChatSession{}, err
-	}
-	ownerID := profile.ID
-	workspaceRoot := strings.TrimSpace(profile.WorkspaceRoot)
-	existing, ok, err := d.store.FindExternalChatSession(ctx, inbound.Binding.ID, externalUserID, "")
-	if err != nil {
-		return app.ExternalChatSession{}, err
-	}
-	if ok {
-		changed := false
-		if existing.OwnerID != ownerID && ownerID != "" {
-			existing.OwnerID = ownerID
-			changed = true
-		}
-		if existing.WorkspaceRoot != workspaceRoot && workspaceRoot != "" {
-			existing.WorkspaceRoot = workspaceRoot
-			changed = true
-		}
-		if inbound.ContextToken != "" && existing.LastContextToken != inbound.ContextToken {
-			existing.LastContextToken = inbound.ContextToken
-			changed = true
-		}
-		if inbound.ProviderCursor != "" && existing.ProviderCursor != inbound.ProviderCursor {
-			existing.ProviderCursor = inbound.ProviderCursor
-			changed = true
-		}
-		if existing.AuthorizedOwnerID != inbound.Binding.OwnerID || existing.AuthorizedActorID != inbound.Binding.ActorID {
-			existing.AuthorizedOwnerID = inbound.Binding.OwnerID
-			existing.AuthorizedActorID = inbound.Binding.ActorID
-			changed = true
-		}
-		if changed {
-			return d.store.SaveExternalChatSession(ctx, existing)
-		}
-		return existing, nil
-	}
-	session, err := d.store.CreateSessionWithScope(ctx, "微信会话", ownerID, workspaceRoot, "weixin", true)
-	if err != nil {
-		return app.ExternalChatSession{}, err
-	}
-	return d.store.SaveExternalChatSession(ctx, app.ExternalChatSession{
-		OwnerID:           ownerID,
-		AuthorizedOwnerID: inbound.Binding.OwnerID,
-		AuthorizedActorID: inbound.Binding.ActorID,
-		WorkspaceRoot:     workspaceRoot,
-		BindingID:         inbound.Binding.ID,
-		Channel:           "weixin",
-		Provider:          inbound.Binding.Provider,
-		ExternalUserID:    externalUserID,
-		ExternalChatID:    externalUserID,
-		DisplayName:       inbound.Binding.DisplayName,
-		LinkedSessionID:   session.ID,
-		Status:            "active",
-		ProviderCursor:    inbound.ProviderCursor,
-		LastContextToken:  inbound.ContextToken,
+	return d.core.EnsureChat(ctx, channel.ChatSpec{
+		Binding:        inbound.Binding,
+		ExternalUserID: externalUserID,
+		ExternalChatID: externalUserID,
+		DisplayName:    inbound.Binding.DisplayName,
+		ProviderCursor: inbound.ProviderCursor,
+		ContextToken:   inbound.ContextToken,
+		Owner: func(ctx context.Context) (channel.Owner, error) {
+			profile, err := d.ensureOwnerProfile(ctx, inbound, externalUserID)
+			if err != nil {
+				return channel.Owner{}, err
+			}
+			return channel.Owner{ID: profile.ID, WorkspaceRoot: strings.TrimSpace(profile.WorkspaceRoot)}, nil
+		},
 	})
 }
 

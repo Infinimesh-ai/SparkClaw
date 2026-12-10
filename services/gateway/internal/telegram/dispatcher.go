@@ -2,8 +2,6 @@ package telegram
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -14,9 +12,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/channel"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connectorruntime"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
@@ -43,28 +41,37 @@ type Dispatcher struct {
 	normalizer  func(context.Context, string, string, int) error
 	cfg         config.Config
 	channelCfg  config.NotificationChannelConfig
-	results     connectorruntime.ResultDeliverer
-	approvals   *approval.Service
+	core        channel.Dispatcher
+}
+
+// telegramProfile keeps Telegram's choices in the shared dispatch flow: an
+// existing chat is reused unchanged, only fresh receives are authorized, and
+// a failed send records its connector error code.
+var telegramProfile = channel.Profile{
+	Channel:           "telegram",
+	Name:              "telegram",
+	ConversationTitle: "Telegram conversation",
+	OutboundErrorText: connectorErrorCode,
+}
+
+// telegramVocabulary lists the text replies Telegram reads as approval decisions.
+var telegramVocabulary = channel.Vocabulary{
+	Trim:    " \t\r\n.!?,",
+	Approve: []string{"yes", "y", "ok", "approve", "confirm", "确认", "同意", "执行", "继续"},
+	Reject:  []string{"no", "n", "reject", "cancel", "取消", "拒绝", "停止"},
 }
 
 // WithApprovals shares the gateway's approval service so Telegram applies the
 // same decision rules under the same per-approval lock as every other entry.
 func (d *Dispatcher) WithApprovals(service *approval.Service) *Dispatcher {
 	copy := *d
-	copy.approvals = service
+	copy.core = copy.core.WithApprovals(service)
 	return &copy
-}
-
-func (d *Dispatcher) approvalService() (*approval.Service, error) {
-	if d.approvals != nil {
-		return d.approvals, nil
-	}
-	return nil, errors.New("telegram approval service is unavailable")
 }
 
 func (d *Dispatcher) WithResultDeliverer(deliverer connectorruntime.ResultDeliverer) *Dispatcher {
 	copy := *d
-	copy.results = deliverer
+	copy.core = copy.core.WithResultDeliverer(deliverer)
 	return &copy
 }
 
@@ -73,20 +80,17 @@ func NewDispatcher(st DispatcherRepository, runtime connectorruntime.AgentRuntim
 	if len(transcribers) > 0 && transcribers[0] != nil {
 		transcriber = transcribers[0]
 	}
-	dispatcher := &Dispatcher{
+	return &Dispatcher{
 		store:       st,
 		runtime:     connectorruntime.NewAgentBridge(runtime),
 		transcriber: transcriber,
 		normalizer:  normalizeTelegramAudio,
 		cfg:         cfg,
 		channelCfg:  cfg.Tools.Notifications.Channels["telegram"],
+		// Standalone dispatchers (tests, tools) get their own approval
+		// service; the gateway shares one through WithApprovals.
+		core: channel.New(st, runtime, telegramProfile),
 	}
-	// Standalone dispatchers (tests, tools) get their own service; the
-	// gateway replaces it with the shared one through WithApprovals.
-	if runtime != nil {
-		dispatcher.approvals = approval.NewService(st, runtime)
-	}
-	return dispatcher
 }
 
 func (d *Dispatcher) WithAudioNormalizer(normalizer func(context.Context, string, string, int) error) *Dispatcher {
@@ -148,41 +152,25 @@ func (d *Dispatcher) HandleUpdate(ctx context.Context, binding app.NotificationB
 	}
 
 	externalID := inboundMessageExternalID(message)
-	// Inbound work was admitted by the running telegram connector; resolving
-	// its own source endpoint must not re-check the enable gate.
-	endpoint, err := messagecontrol.NewEndpointRegistry(d.store).GetAdmittedSource(ctx, app.EndpointID(chatSession.ID))
+	admission, err := d.core.Admit(ctx, chatSession, externalID, app.MessageReceiveRecord{})
 	if err != nil {
-		return err
+		return storeConnectorError(err)
 	}
-	receives := messagecontrol.NewReceiveLifecycle(d.store)
-	receive, freshReceive, err := receives.Begin(ctx, endpoint, externalID)
-	if err != nil {
-		return NewConnectorError("receive_store_unavailable", true, err)
-	}
-	if freshReceive {
-		receive, err = receives.Advance(ctx, receive, "authorized", "", "")
-		if err != nil {
-			return NewConnectorError("receive_store_unavailable", true, err)
-		}
-	}
-	existing, ok, err := d.store.FindExternalChatMessageByExternalID(ctx, chatSession.ID, externalID)
-	if err != nil {
-		return NewConnectorError("external_chat_store_unavailable", true, err)
-	}
-	if ok {
-		switch existing.Status {
+	receives, receive := d.core.Receives(), admission.Receive
+	if admission.Seen {
+		switch admission.Existing.Status {
 		case "processed":
-			return d.resumeOutbound(ctx, binding, chatSession, message.Chat.ID, message.MessageThreadID, existing.LinkedRunID)
+			return d.resumeOutbound(ctx, binding, chatSession, message.Chat.ID, message.MessageThreadID, admission.Existing.LinkedRunID)
 		case "needs_user_instruction":
 			return nil
 		}
 	}
-	approval, ok, err := d.pendingApproval(ctx, chatSession.LinkedSessionID)
+	approval, ok, err := d.core.PendingApproval(ctx, chatSession.LinkedSessionID)
 	if err != nil {
 		return NewConnectorError("approval_store_unavailable", true, err)
 	}
 	if ok {
-		if decision, parsed := parseApprovalDecision(text); parsed {
+		if decision, parsed := channel.ParseApprovalReply(text, telegramVocabulary); parsed {
 			inbound, err := d.saveInbound(ctx, chatSession, binding, externalID, text, "received", approval.RunID)
 			if err != nil {
 				return NewConnectorError("external_chat_store_unavailable", true, err)
@@ -285,7 +273,7 @@ func (d *Dispatcher) HandleUpdate(ctx context.Context, binding app.NotificationB
 		approval := result.Approvals[len(result.Approvals)-1]
 		return d.sendAndRecord(ctx, binding, chatSession, message.Chat.ID, message.MessageThreadID, approvalPrompt(approval), result.Run.ID, result.Run.ID, approvalKeyboard(approval.ID))
 	}
-	return d.deliverAgentResult(ctx, result, ingress)
+	return d.core.DeliverAgentResult(ctx, result, ingress)
 }
 
 func (d *Dispatcher) handleCallback(ctx context.Context, binding app.NotificationBinding, update Update) error {
@@ -302,7 +290,7 @@ func (d *Dispatcher) handleCallback(ctx context.Context, binding app.Notificatio
 	if err != nil {
 		return NewConnectorError(CodeBindingUnavailable, true, err)
 	}
-	approval, ok, err := d.approvalByID(ctx, parts[1])
+	approval, ok, err := d.core.ApprovalByID(ctx, parts[1])
 	if err != nil {
 		return NewConnectorError("approval_store_unavailable", true, err)
 	}
@@ -320,77 +308,72 @@ func (d *Dispatcher) handleCallback(ctx context.Context, binding app.Notificatio
 }
 
 func (d *Dispatcher) resolveApproval(ctx context.Context, binding app.NotificationBinding, chatSession app.ExternalChatSession, chatID, threadID int64, pending app.Approval, approved bool, actor string) error {
-	approvals, err := d.approvalService()
-	if err != nil {
-		return err
-	}
-	decision := approval.Decision{ApprovalID: pending.ID, Status: app.ApprovalStatusRejected, Note: "rejected from " + actor, RejectReason: "user rejected approval from Telegram"}
-	if approved {
-		decision.Status, decision.Note = app.ApprovalStatusApproved, "approved from "+actor
-	}
-	outcome, err := approvals.Decide(ctx, decision, func(candidate app.Approval) bool {
-		return candidate.SessionID == chatSession.LinkedSessionID
+	notes := channel.ApprovalNotes{Approved: "approved from " + actor, Rejected: "rejected from " + actor, RejectReason: "user rejected approval from Telegram"}
+	return d.core.ResolveApproval(ctx, chatSession, pending, approved, notes, telegramApprovalReplies{
+		dispatcher: d, binding: binding, chatSession: chatSession, chatID: chatID, threadID: threadID, pending: pending,
 	})
-	reply := func(text, runID string) error {
-		return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, text, "approval:"+pending.ID, runID, nil)
-	}
-	var executionErr *approval.ExecutionError
-	switch {
-	case errors.Is(err, approval.ErrNotFound), errors.Is(err, approval.ErrAlreadyResolved):
-		return nil
-	case errors.Is(err, approval.ErrInputRequired):
-		return reply("This approval needs details that can only be entered in the SparkClaw app.", pending.RunID)
-	case errors.Is(err, approval.ErrResolveOnHost):
-		return reply("This approval can only be decided in the SparkClaw app.", pending.RunID)
-	case errors.Is(err, approval.ErrMCPNotWaiting), errors.Is(err, approval.ErrMCPUnavailable):
-		return reply("This approval is no longer pending.", pending.RunID)
-	case errors.As(err, &executionErr):
-		return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, "The approved action failed.", "approval-failed:"+pending.ID, pending.RunID, nil)
-	case err != nil:
-		return err
-	}
-	if !approved {
-		return reply("Canceled. The requested action was not executed.", outcome.Approval.RunID)
-	}
-	if continuation := outcome.Continuation; continuation != nil && continuation.Resumed {
-		result := continuation.Result
-		if len(result.Approvals) > 0 {
-			next := result.Approvals[len(result.Approvals)-1]
-			return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, approvalPrompt(next), "approval:"+pending.ID, result.Run.ID, approvalKeyboard(next.ID))
-		}
-		ingress := telegramIngress(binding, chatSession, "approval:"+pending.ID, threadID)
-		return d.deliverAgentResult(ctx, result, ingress)
-	}
-	return reply("Approved and executed.", pending.RunID)
 }
 
-func (d *Dispatcher) deliverAgentResult(ctx context.Context, result agent.Result, ingress app.MessageIngressContext) error {
-	if d.results == nil {
-		return fmt.Errorf("telegram workflow result delivery is unavailable")
+// telegramApprovalReplies answers an approval decision in the Telegram chat.
+type telegramApprovalReplies struct {
+	dispatcher       *Dispatcher
+	binding          app.NotificationBinding
+	chatSession      app.ExternalChatSession
+	chatID, threadID int64
+	pending          app.Approval
+}
+
+func (r telegramApprovalReplies) Notice(ctx context.Context, notice channel.Notice, runID string) error {
+	text := ""
+	switch notice.Kind {
+	case channel.NoticeGone:
+		return nil
+	case channel.NoticeInputRequired:
+		text = "This approval needs details that can only be entered in the SparkClaw app."
+	case channel.NoticeHostOnly:
+		text = "This approval can only be decided in the SparkClaw app."
+	case channel.NoticeNotWaiting:
+		text = "This approval is no longer pending."
+	case channel.NoticeFailed:
+		return r.dispatcher.sendAndRecord(ctx, r.binding, r.chatSession, r.chatID, r.threadID, "The approved action failed.", "approval-failed:"+r.pending.ID, runID, nil)
+	case channel.NoticeRejected:
+		text = "Canceled. The requested action was not executed."
+	case channel.NoticeExecuted:
+		text = "Approved and executed."
 	}
-	workflowResult, err := connectorruntime.WorkflowResultFromAgentResult(result, ingress)
-	if err != nil {
+	return r.dispatcher.sendAndRecord(ctx, r.binding, r.chatSession, r.chatID, r.threadID, text, "approval:"+r.pending.ID, runID, nil)
+}
+
+func (r telegramApprovalReplies) Prompt(ctx context.Context, next app.Approval, runID string) error {
+	return r.dispatcher.sendAndRecord(ctx, r.binding, r.chatSession, r.chatID, r.threadID, approvalPrompt(next), "approval:"+r.pending.ID, runID, approvalKeyboard(next.ID))
+}
+
+func (r telegramApprovalReplies) Deliver(ctx context.Context, result agent.Result) error {
+	ingress := telegramIngress(r.binding, r.chatSession, "approval:"+r.pending.ID, r.threadID)
+	return r.dispatcher.core.DeliverAgentResult(ctx, result, ingress)
+}
+
+// storeConnectorError maps a shared-flow store failure onto the connector
+// error Telegram reports for that store.
+func storeConnectorError(err error) error {
+	var storeErr *channel.StoreError
+	if !errors.As(err, &storeErr) {
 		return err
 	}
-	_, err = d.results.DeliverWorkflowResult(ctx, workflowResult)
-	return err
+	switch storeErr.Store {
+	case channel.ReceiveStore:
+		return NewConnectorError("receive_store_unavailable", true, storeErr.Err)
+	default:
+		return NewConnectorError("external_chat_store_unavailable", true, storeErr.Err)
+	}
 }
 
 func telegramIngress(binding app.NotificationBinding, chatSession app.ExternalChatSession, nativeMessageID string, threadID int64) app.MessageIngressContext {
-	ownerID := firstNonEmpty(chatSession.OwnerID, binding.OwnerID, app.DefaultOwnerID)
 	nativeThreadRef := ""
 	if threadID != 0 {
 		nativeThreadRef = strconv.FormatInt(threadID, 10)
 	}
-	endpointID := app.EndpointID(chatSession.ID)
-	return app.MessageIngressContext{
-		Source: app.MessageSourceContext{
-			Kind: app.MessageSourceThirdPartyDevice, Adapter: strings.ToLower(strings.TrimSpace(binding.Channel)),
-			EndpointID: endpointID, NativeMessageID: nativeMessageID, NativeThreadRef: nativeThreadRef,
-		},
-		OwnerID: ownerID, Authorization: app.MessageAuthorization{PrincipalID: ownerID, Scope: app.EffectiveMessagingBindingScopes(binding.Scopes)},
-		ReturnRoute: app.ReturnRoute{Mode: app.ReturnToSource, SourceEndpointID: endpointID, SourceAdmitted: true},
-	}
+	return channel.Ingress(binding, chatSession, nativeMessageID, nativeThreadRef)
 }
 
 func (d *Dispatcher) resetConversation(ctx context.Context, binding app.NotificationBinding, chatSession app.ExternalChatSession, message *Message) error {
@@ -398,17 +381,9 @@ func (d *Dispatcher) resetConversation(ctx context.Context, binding app.Notifica
 	if _, err := d.saveInbound(ctx, chatSession, binding, externalID, message.Text, "received", ""); err != nil {
 		return NewConnectorError("external_chat_store_unavailable", true, err)
 	}
-	session, err := d.store.CreateSessionWithScope(ctx, "Telegram conversation", chatSession.OwnerID, chatSession.WorkspaceRoot, "telegram", true)
+	chatSession, err := d.core.ResetConversation(ctx, chatSession, binding, "")
 	if err != nil {
-		return err
-	}
-	chatSession.LinkedSessionID = session.ID
-	chatSession.Status = "active"
-	chatSession.AuthorizedOwnerID = binding.OwnerID
-	chatSession.AuthorizedActorID = binding.ActorID
-	chatSession, err = d.store.SaveExternalChatSession(ctx, chatSession)
-	if err != nil {
-		return NewConnectorError("external_chat_store_unavailable", true, err)
+		return storeConnectorError(err)
 	}
 	return d.sendAndRecord(ctx, binding, chatSession, message.Chat.ID, message.MessageThreadID, "A new conversation has started.", "cmd-new:"+externalID, "", nil)
 }
@@ -424,11 +399,11 @@ func (d *Dispatcher) sendAndRecord(ctx context.Context, binding app.Notification
 	}
 	for index, chunk := range splitTelegramText(answer, 4000) {
 		externalID := fmt.Sprintf("out:%s:%d", sourceID, index)
-		existing, ok, err := d.store.FindExternalChatMessageByExternalID(ctx, chatSession.ID, externalID)
+		sent, err := d.core.OutboundSent(ctx, chatSession, externalID)
 		if err != nil {
 			return NewConnectorError("external_chat_store_unavailable", true, err)
 		}
-		if ok && existing.Status == "sent" {
+		if sent {
 			continue
 		}
 		markup := keyboard
@@ -444,137 +419,77 @@ func (d *Dispatcher) sendAndRecord(ctx context.Context, binding app.Notification
 }
 
 func (d *Dispatcher) recordOutbound(ctx context.Context, chatSession app.ExternalChatSession, binding app.NotificationBinding, externalID, content, runID string, sendErr error) error {
-	status := "sent"
-	errorCode := ""
-	if sendErr != nil {
-		status = "failed"
-		errorCode = connectorErrorCode(sendErr)
-	}
-	_, persistErr := d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
-		ID:                stableTelegramID("outbound", chatSession.ID, externalID),
-		ChatSessionID:     chatSession.ID,
-		BindingID:         binding.ID,
-		Channel:           "telegram",
-		Direction:         "outbound",
-		Role:              "assistant",
-		ExternalMessageID: externalID,
-		Content:           content,
-		LinkedRunID:       runID,
-		Status:            status,
-		Error:             errorCode,
-	})
-	return errors.Join(sendErr, persistErr)
+	return d.core.RecordOutbound(ctx, chatSession, binding.ID, channel.Record{
+		ID:         stableTelegramID("outbound", chatSession.ID, externalID),
+		ExternalID: externalID,
+		Content:    content,
+		RunID:      runID,
+	}, sendErr)
 }
 
 func (d *Dispatcher) resumeOutbound(ctx context.Context, binding app.NotificationBinding, chatSession app.ExternalChatSession, chatID, threadID int64, runID string) error {
-	messages, err := d.store.ListExternalChatMessages(ctx, chatSession.ID, 100)
+	message, ok, err := d.core.UnsentOutbound(ctx, chatSession, runID)
 	if err != nil {
 		return NewConnectorError("external_chat_store_unavailable", true, err)
 	}
-	for _, message := range messages {
-		if message.Direction != "outbound" || message.LinkedRunID != runID || message.Status == "sent" {
-			continue
-		}
-		sourceID := strings.TrimPrefix(message.ExternalMessageID, "out:")
-		if separator := strings.LastIndex(sourceID, ":"); separator > 0 {
-			sourceID = sourceID[:separator]
-		}
-		return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, message.Content, sourceID, runID, nil)
+	if !ok {
+		return nil
 	}
-	return nil
+	sourceID := strings.TrimPrefix(message.ExternalMessageID, "out:")
+	if separator := strings.LastIndex(sourceID, ":"); separator > 0 {
+		sourceID = sourceID[:separator]
+	}
+	return d.sendAndRecord(ctx, binding, chatSession, chatID, threadID, message.Content, sourceID, runID, nil)
 }
 
 func (d *Dispatcher) saveInbound(ctx context.Context, chatSession app.ExternalChatSession, binding app.NotificationBinding, externalID, content, status, runID string) (app.ExternalChatMessage, error) {
-	return d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
-		ID:                stableTelegramID("inbound", chatSession.ID, externalID),
-		ChatSessionID:     chatSession.ID,
-		BindingID:         binding.ID,
-		Channel:           "telegram",
-		Direction:         "inbound",
-		Role:              "user",
-		ExternalMessageID: externalID,
-		Content:           content,
-		ContextToken:      binding.ContextToken,
-		LinkedRunID:       runID,
-		Status:            status,
+	return d.core.SaveInbound(ctx, chatSession, binding.ID, channel.Record{
+		ID:           stableTelegramID("inbound", chatSession.ID, externalID),
+		ExternalID:   externalID,
+		Content:      content,
+		ContextToken: binding.ContextToken,
+		RunID:        runID,
+		Status:       status,
 	})
 }
 
 func (d *Dispatcher) ensureChatSession(ctx context.Context, binding app.NotificationBinding, user User, chatID, threadID int64) (app.ExternalChatSession, error) {
-	externalChatID := strconv.FormatInt(chatID, 10)
-	externalThreadID := threadIDString(threadID)
-	existing, ok, err := d.store.FindExternalChatSession(ctx, binding.ID, externalChatID, externalThreadID)
-	if err != nil {
-		return app.ExternalChatSession{}, err
-	}
-	if ok {
-		return existing, nil
-	}
+	return d.core.EnsureChat(ctx, channel.ChatSpec{
+		Binding:          binding,
+		ExternalUserID:   strconv.FormatInt(user.ID, 10),
+		ExternalChatID:   strconv.FormatInt(chatID, 10),
+		ExternalThreadID: threadIDString(threadID),
+		DisplayName:      user.DisplayName(),
+		ProviderCursor:   binding.ProviderCursor,
+		ContextToken:     binding.ContextToken,
+		Owner: func(ctx context.Context) (channel.Owner, error) {
+			return d.chatOwner(ctx, binding)
+		},
+	})
+}
+
+// chatOwner is the binding's owner profile, or the default profile when the
+// binding names none; its workspace falls back to the configured default.
+func (d *Dispatcher) chatOwner(ctx context.Context, binding app.NotificationBinding) (channel.Owner, error) {
 	ownerID := strings.TrimSpace(binding.OwnerID)
 	if ownerID == "" {
 		ownerID = app.DefaultOwnerID
 	}
 	profile, ok, err := d.store.GetOwnerProfileByID(ctx, ownerID)
 	if err != nil {
-		return app.ExternalChatSession{}, err
+		return channel.Owner{}, err
 	}
 	if !ok {
 		profile, err = d.store.GetOwnerProfile(ctx)
 		if err != nil {
-			return app.ExternalChatSession{}, err
+			return channel.Owner{}, err
 		}
 	}
 	workspaceRoot := strings.TrimSpace(profile.WorkspaceRoot)
 	if workspaceRoot == "" {
 		workspaceRoot = strings.TrimSpace(d.cfg.Workspaces.DefaultRoot)
 	}
-	session, err := d.store.CreateSessionWithScope(ctx, "Telegram conversation", profile.ID, workspaceRoot, "telegram", true)
-	if err != nil {
-		return app.ExternalChatSession{}, err
-	}
-	return d.store.SaveExternalChatSession(ctx, app.ExternalChatSession{
-		OwnerID:           profile.ID,
-		AuthorizedOwnerID: binding.OwnerID,
-		AuthorizedActorID: binding.ActorID,
-		WorkspaceRoot:     workspaceRoot,
-		BindingID:         binding.ID,
-		Channel:           "telegram",
-		Provider:          binding.Provider,
-		ExternalUserID:    strconv.FormatInt(user.ID, 10),
-		ExternalChatID:    externalChatID,
-		ExternalThreadID:  externalThreadID,
-		DisplayName:       user.DisplayName(),
-		LinkedSessionID:   session.ID,
-		Status:            "active",
-		ProviderCursor:    binding.ProviderCursor,
-		LastContextToken:  binding.ContextToken,
-	})
-}
-
-func (d *Dispatcher) pendingApproval(ctx context.Context, sessionID string) (app.Approval, bool, error) {
-	approvals, err := d.store.ListApprovals(ctx, app.ApprovalStatusPending)
-	if err != nil {
-		return app.Approval{}, false, err
-	}
-	for index := len(approvals) - 1; index >= 0; index-- {
-		if approvals[index].SessionID == sessionID {
-			return approvals[index], true, nil
-		}
-	}
-	return app.Approval{}, false, nil
-}
-
-func (d *Dispatcher) approvalByID(ctx context.Context, id string) (app.Approval, bool, error) {
-	approval, found, err := d.store.GetApproval(ctx, id)
-	if err != nil {
-		return app.Approval{}, false, err
-	}
-	if found {
-		if approval.ID == id {
-			return approval, true, nil
-		}
-	}
-	return app.Approval{}, false, nil
+	return channel.Owner{ID: profile.ID, WorkspaceRoot: workspaceRoot}, nil
 }
 
 func telegramCommand(text string) (string, bool) {
@@ -584,18 +499,6 @@ func telegramCommand(text string) (string, bool) {
 	}
 	command := strings.TrimPrefix(strings.ToLower(strings.SplitN(fields[0], "@", 2)[0]), "/")
 	return command, command != ""
-}
-
-func parseApprovalDecision(text string) (bool, bool) {
-	value := strings.Trim(strings.ToLower(strings.TrimSpace(text)), " \t\r\n.!?,")
-	switch value {
-	case "yes", "y", "ok", "approve", "confirm", "确认", "同意", "执行", "继续":
-		return true, true
-	case "no", "n", "reject", "cancel", "取消", "拒绝", "停止":
-		return false, true
-	default:
-		return false, false
-	}
 }
 
 func approvalPrompt(approval app.Approval) string {
@@ -670,9 +573,7 @@ func telegramMessageTime(message *Message) time.Time {
 }
 
 func stableTelegramID(prefix string, parts ...string) string {
-	seed := strings.Join(parts, "\x00")
-	sum := sha256.Sum256([]byte(seed))
-	return prefix + "_" + hex.EncodeToString(sum[:])[:32]
+	return channel.StableID(prefix, parts...)
 }
 
 func workspacePath(root, relPath string) (string, bool) {

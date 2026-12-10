@@ -3,13 +3,13 @@ package weixin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/channel"
 )
 
 func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMessage, chatSession app.ExternalChatSession, externalID, retryID, text string, receivedAt time.Time) (bool, error) {
@@ -25,102 +25,85 @@ func (d *Dispatcher) handleApprovalReply(ctx context.Context, inbound InboundMes
 	// retried as a plain resend instead of re-entering this flow (where the
 	// approval would no longer be pending and the reply would leak to the
 	// agent as an ordinary message).
-	record, err := d.store.SaveExternalChatMessage(ctx, app.ExternalChatMessage{
-		ID:                retryID,
-		ChatSessionID:     chatSession.ID,
-		BindingID:         inbound.Binding.ID,
-		Direction:         "inbound",
-		Role:              "user",
-		ExternalMessageID: externalID,
-		Content:           text,
-		ContextToken:      inbound.ContextToken,
-		LinkedRunID:       pending.RunID,
-		Status:            "received",
-		CreatedAt:         receivedAt,
+	record, err := d.core.SaveInbound(ctx, chatSession, inbound.Binding.ID, channel.Record{
+		ID:           retryID,
+		ExternalID:   externalID,
+		Content:      text,
+		ContextToken: inbound.ContextToken,
+		RunID:        pending.RunID,
+		Status:       "received",
+		CreatedAt:    receivedAt,
 	})
 	if err != nil {
 		return true, fmt.Errorf("persist weixin approval reply: %w", err)
 	}
-	decision, ok := parseApprovalReply(text)
+	decision, ok := channel.ParseApprovalReply(text, weixinVocabulary)
 	if !ok {
 		_, err := d.finishControlReply(ctx, inbound, chatSession, record, weixinApprovalPrompt(pending), pending.RunID, "needs_clear_approval_reply")
 		return true, err
 	}
-	approvals, err := d.approvalService()
-	if err != nil {
-		return true, err
-	}
-	request := approval.Decision{ApprovalID: pending.ID, Status: app.ApprovalStatusRejected, Note: "rejected from vx", RejectReason: "user rejected approval from vx"}
-	if decision {
-		request.Status, request.Note = app.ApprovalStatusApproved, "confirmed from vx"
-	}
-	outcome, err := approvals.Decide(ctx, request, func(candidate app.Approval) bool {
-		return candidate.SessionID == chatSession.LinkedSessionID
+	notes := channel.ApprovalNotes{Approved: "confirmed from vx", Rejected: "rejected from vx", RejectReason: "user rejected approval from vx"}
+	return true, d.core.ResolveApproval(ctx, chatSession, pending, decision, notes, weixinApprovalReplies{
+		dispatcher: d, inbound: inbound, chatSession: chatSession, record: record, pending: pending,
 	})
-	reply := func(text, runID, status string) (bool, error) {
-		_, sendErr := d.finishControlReply(ctx, inbound, chatSession, record, text, runID, status)
-		return true, sendErr
+}
+
+// weixinVocabulary lists the text replies WeChat reads as approval decisions.
+var weixinVocabulary = channel.Vocabulary{
+	Trim:    " \t\r\n。.!！,，",
+	Approve: []string{"是", "确认", "同意", "可以", "执行", "继续", "好", "好的", "yes", "y", "ok", "approve", "approved", "confirm"},
+	Reject:  []string{"否", "不", "不要", "取消", "拒绝", "不同意", "停止", "no", "n", "reject", "rejected", "cancel"},
+}
+
+// weixinApprovalReplies answers an approval decision on the inbound record
+// of the reply, so a failed send is retried on the provider's redelivery.
+type weixinApprovalReplies struct {
+	dispatcher  *Dispatcher
+	inbound     InboundMessage
+	chatSession app.ExternalChatSession
+	record      app.ExternalChatMessage
+	pending     app.Approval
+}
+
+func (r weixinApprovalReplies) reply(ctx context.Context, text, runID, status string) error {
+	_, err := r.dispatcher.finishControlReply(ctx, r.inbound, r.chatSession, r.record, text, runID, status)
+	return err
+}
+
+func (r weixinApprovalReplies) Notice(ctx context.Context, notice channel.Notice, runID string) error {
+	switch notice.Kind {
+	case channel.NoticeGone, channel.NoticeNotWaiting:
+		return r.reply(ctx, "这项确认已经处理过了。", runID, "processed")
+	case channel.NoticeInputRequired, channel.NoticeHostOnly:
+		return r.reply(ctx, "这项确认需要在 SparkClaw 应用里完成。", runID, "processed")
+	case channel.NoticeFailed:
+		return r.reply(ctx, "确认失败："+notice.Cause.Error(), runID, "failed")
+	case channel.NoticeRejected:
+		return r.reply(ctx, "已取消，本次需要确认的操作没有执行。", runID, "processed")
 	}
-	var executionErr *approval.ExecutionError
-	switch {
-	case errors.Is(err, approval.ErrNotFound), errors.Is(err, approval.ErrAlreadyResolved),
-		errors.Is(err, approval.ErrMCPNotWaiting), errors.Is(err, approval.ErrMCPUnavailable):
-		return reply("这项确认已经处理过了。", pending.RunID, "processed")
-	case errors.Is(err, approval.ErrInputRequired), errors.Is(err, approval.ErrResolveOnHost):
-		return reply("这项确认需要在 SparkClaw 应用里完成。", pending.RunID, "processed")
-	case errors.As(err, &executionErr):
-		return reply("确认失败："+executionErr.Cause.Error(), pending.RunID, "failed")
-	case err != nil:
-		return true, err
-	}
-	if !decision {
-		return reply("已取消，本次需要确认的操作没有执行。", outcome.Approval.RunID, "processed")
-	}
-	if continuation := outcome.Continuation; continuation != nil && continuation.Resumed {
-		result := continuation.Result
-		if len(result.Approvals) > 0 {
-			return reply(weixinApprovalPrompt(result.Approvals[len(result.Approvals)-1]), result.Run.ID, "processed")
+	if notice.Outcome.Call != nil {
+		if answer := weixinApprovedToolAnswer(*notice.Outcome.Call); answer != "" {
+			return r.reply(ctx, answer, runID, "processed")
 		}
-		ingress := weixinIngress(inbound, chatSession, "approval:"+pending.ID)
-		_, deliveryErr := d.finishWorkflowReply(ctx, record, result, ingress)
-		return true, deliveryErr
 	}
-	if outcome.Call != nil {
-		if answer := weixinApprovedToolAnswer(*outcome.Call); answer != "" {
-			return reply(answer, pending.RunID, "processed")
-		}
-	}
-	return reply("已确认并执行。", pending.RunID, "processed")
+	return r.reply(ctx, "已确认并执行。", runID, "processed")
+}
+
+func (r weixinApprovalReplies) Prompt(ctx context.Context, next app.Approval, runID string) error {
+	return r.reply(ctx, weixinApprovalPrompt(next), runID, "processed")
+}
+
+func (r weixinApprovalReplies) Deliver(ctx context.Context, result agent.Result) error {
+	ingress := weixinIngress(r.inbound, r.chatSession, "approval:"+r.pending.ID)
+	_, err := r.dispatcher.finishWorkflowReply(ctx, r.record, result, ingress)
+	return err
 }
 
 func (d *Dispatcher) pendingApprovalForChatSession(ctx context.Context, chatSession app.ExternalChatSession) (app.Approval, bool, error) {
 	if strings.TrimSpace(chatSession.LinkedSessionID) == "" {
 		return app.Approval{}, false, nil
 	}
-	approvals, err := d.store.ListApprovals(ctx, app.ApprovalStatusPending)
-	if err != nil {
-		return app.Approval{}, false, err
-	}
-	for i := len(approvals) - 1; i >= 0; i-- {
-		approval := approvals[i]
-		if approval.SessionID == chatSession.LinkedSessionID {
-			return approval, true, nil
-		}
-	}
-	return app.Approval{}, false, nil
-}
-
-func parseApprovalReply(text string) (bool, bool) {
-	value := strings.TrimSpace(strings.ToLower(text))
-	value = strings.Trim(value, " \t\r\n。.!！,，")
-	switch value {
-	case "是", "确认", "同意", "可以", "执行", "继续", "好", "好的", "yes", "y", "ok", "approve", "approved", "confirm":
-		return true, true
-	case "否", "不", "不要", "取消", "拒绝", "不同意", "停止", "no", "n", "reject", "rejected", "cancel":
-		return false, true
-	default:
-		return false, false
-	}
+	return d.core.PendingApproval(ctx, chatSession.LinkedSessionID)
 }
 
 func weixinApprovalPrompt(approval app.Approval) string {

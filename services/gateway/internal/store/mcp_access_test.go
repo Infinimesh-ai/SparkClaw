@@ -308,12 +308,3 @@ func testMCPAccessTicket(now time.Time, secretHash string) app.MCPAccessTicket {
 		IssuedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
 }
-
-func testISCPOnboarding(now time.Time, id, ownerID string) app.ISCPOnboarding {
-	return app.ISCPOnboarding{
-		SchemaVersion: app.ISCPOnboardingSchemaVersion, ID: id, OwnerID: ownerID, ActorID: ownerID,
-		DisplayName: "External gateway", DomainID: "domain-a", AuthorityRef: "authority-ref-" + id, TicketID: "pairing-ticket-" + id,
-		TicketType: "iscp.pairing_ticket.v2", RelayID: "relay-a", TrustRootID: "root-a", MaxUses: 1,
-		Status: app.ISCPOnboardingTicketIssued, TicketIssuedAt: now, TicketExpiresAt: now.Add(10 * time.Minute), CreatedAt: now, UpdatedAt: now,
-	}
-}

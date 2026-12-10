@@ -45,12 +45,6 @@ func (s *PostgresStore) PruneLedgers(ctx context.Context, now time.Time, limit i
 		{&result.MedicineReceipts, func() (int, error) {
 			return s.pruneMedicineReceipts(ctx, cutoffs.medicineReceipt, limit)
 		}},
-		{&result.ISCPOnboardings, func() (int, error) {
-			return pruneLedgerRows(ctx, pgxOwnerPostgresOps{pool: s.db}, `
-				DELETE FROM iscp_onboardings WHERE id IN (
-					SELECT id FROM iscp_onboardings WHERE created_at < $1
-					ORDER BY created_at, id LIMIT $2)`, cutoffs.iscpOnboarding, limit)
-		}},
 		{&result.PairingCodes, func() (int, error) {
 			return s.prunePairingCodes(ctx, cutoffs.pairingCode, limit)
 		}},

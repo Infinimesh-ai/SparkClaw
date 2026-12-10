@@ -56,10 +56,6 @@ func Default() Config {
 			MaxPending:      1,
 			RetainAudio:     false,
 		},
-		ISCPPairing: ISCPPairingConfig{
-			Enabled: false, RequestTimeoutSeconds: 15, ResponseBodyMaxBytes: 64 << 10,
-			TicketTTLSeconds: 600, ExpectedTicketType: "iscp.pairing_ticket.v2",
-		},
 		MCPAccess: MCPAccessConfig{
 			LocalDomainID: "sparkclaw-local",
 		},

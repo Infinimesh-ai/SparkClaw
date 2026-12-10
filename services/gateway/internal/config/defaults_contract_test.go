@@ -223,7 +223,6 @@ var nonGatewayProductKeys = map[string]string{
 	"SPARKCLAW_GUARD_SERVED_NAME":                        "vLLM served-model-name in compose.models.local.yaml",
 	"SPARKCLAW_ASR_SERVED_NAME":                          "vLLM served-model-name in compose.models.local.yaml",
 	"SPARKCLAW_OCR_SERVED_NAME":                          "vLLM served-model-name in compose.models.local.yaml",
-	"SPARKCLAW_ISCP_AUTHORITY_TOKEN":                     "read indirectly through SPARKCLAW_ISCP_AUTHORITY_TOKEN_ENV",
 	"LOCALMIND_MCP_URL":                                  "read indirectly through mcp_servers.localmind.url_env",
 	"LOCALMIND_MCP_TOKEN":                                "read indirectly through mcp_servers.localmind.bearer_token_env",
 	"SPARKCLAW_INFINIMESH_INFO_LICENSE_KEY_FILE":         "secretFromEnvOrFile in applyInfinimeshInfoCredentials",
@@ -236,7 +235,6 @@ var nonGatewayProductKeys = map[string]string{
 var nonGatewayComposeKeys = map[string]string{
 	"SPARKCLAW_DEPLOYMENT_PROFILE":               "deployment entrypoint marker",
 	"SPARKCLAW_SPEECH_EXPECTED_RUNTIME_VERSION":  "scripts/doctor.sh",
-	"SPARKCLAW_ISCP_AUTHORITY_TOKEN":             "read indirectly through SPARKCLAW_ISCP_AUTHORITY_TOKEN_ENV",
 	"LOCALMIND_MCP_URL":                          "read indirectly through mcp_servers.localmind.url_env",
 	"LOCALMIND_MCP_TOKEN":                        "read indirectly through mcp_servers.localmind.bearer_token_env",
 	"SPARKCLAW_INFINIMESH_INFO_LICENSE_KEY_FILE": "secretFromEnvOrFile in applyInfinimeshInfoCredentials",
@@ -345,7 +343,6 @@ func TestProductEnvOverridesAreExplicit(t *testing.T) {
 		"Adapters.PPTXVisualQA.Phase":        "disabled -> shadow",
 		"Gateway.Bind":                       "127.0.0.1 -> 0.0.0.0",
 		"Gateway.PairingRequired":            "false -> true",
-		"ISCPPairing.TokenEnv":               " -> SPARKCLAW_ISCP_AUTHORITY_TOKEN",
 		"Model.CapacityProfile":              "dgx-spark-dual-light-v1 -> sparkclaw-product-v1",
 		"Model.Fast.Model":                   "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
 		"Model.Deep.Model":                   "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",

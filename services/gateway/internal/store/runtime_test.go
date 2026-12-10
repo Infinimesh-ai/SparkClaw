@@ -17,7 +17,7 @@ func TestMemoryRuntimePublishesTypedRepositoriesAndMetrics(t *testing.T) {
 	if status := runtime.Status(); !status.Ready || status.State != RuntimeStateReady || status.Durable || status.Backend != BackendMemory {
 		t.Fatalf("unexpected startup status: %#v", status)
 	}
-	if runtime.ISCPOnboardingRepository() == nil || runtime.OwnerRepository() == nil ||
+	if runtime.OwnerRepository() == nil ||
 		runtime.ClientRepository() == nil || runtime.CredentialRepository() == nil ||
 		runtime.ConnectorRepository() == nil || runtime.SessionRepository() == nil ||
 		runtime.ConversationRepository() == nil || runtime.RunRepository() == nil ||

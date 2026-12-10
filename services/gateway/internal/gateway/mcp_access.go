@@ -76,9 +76,6 @@ func (s *Server) mcpCatalog(ctx context.Context, principal requestPrincipal) dom
 }
 
 func (s *Server) mcpAccessDomainID() string {
-	if domainID := strings.TrimSpace(s.cfg.ISCPPairing.DomainID); domainID != "" {
-		return domainID
-	}
 	return s.cfg.MCPAccess.LocalDomainID
 }
 

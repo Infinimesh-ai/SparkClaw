@@ -28,7 +28,6 @@ type Config struct {
 	JingSiRuntime JingSiRuntimeConfig        `json:"jingsi_runtime_v1"`
 	Model         ModelConfig                `json:"model"`
 	Speech        SpeechConfig               `json:"speech"`
-	ISCPPairing   ISCPPairingConfig          `json:"iscp_pairing"`
 	MCPAccess     MCPAccessConfig            `json:"mcp_access"`
 	MCPServers    map[string]MCPServerConfig `json:"mcp_servers,omitempty"`
 	MCDSelection  MCDSelectionConfig         `json:"mcd_selection"`
@@ -172,18 +171,6 @@ type SpeechConfig struct {
 	MaxConcurrency  int      `json:"max_concurrency"`
 	MaxPending      int      `json:"max_pending"`
 	RetainAudio     bool     `json:"retain_audio"`
-}
-
-type ISCPPairingConfig struct {
-	Enabled               bool   `json:"enabled"`
-	DomainID              string `json:"domain_id,omitempty"`
-	AuthorityURL          string `json:"authority_url,omitempty"`
-	TokenEnv              string `json:"token_env,omitempty"`
-	TokenFile             string `json:"token_file,omitempty"`
-	RequestTimeoutSeconds int    `json:"request_timeout_seconds"`
-	ResponseBodyMaxBytes  int64  `json:"response_body_max_bytes"`
-	TicketTTLSeconds      int    `json:"ticket_ttl_seconds"`
-	ExpectedTicketType    string `json:"expected_ticket_type"`
 }
 
 type MCPAccessConfig struct {

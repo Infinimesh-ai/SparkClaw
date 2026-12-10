@@ -79,18 +79,6 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 		OperationListEmailJobs:               {ID: OperationListEmailJobs, Repository: "EmailRepository", Method: "ListEmailJobs", Mode: operationRead, Timeout: timeoutRead},
 		OperationListEmailThreads:            {ID: OperationListEmailThreads, Repository: "EmailRepository", Method: "ListEmailThreads", Mode: operationRead, Timeout: timeoutRead},
 		OperationListEmailSyncRuns:           {ID: OperationListEmailSyncRuns, Repository: "EmailRepository", Method: "ListEmailSyncRuns", Mode: operationRead, Timeout: timeoutRead},
-		OperationISCPOnboardingSave: {
-			ID: OperationISCPOnboardingSave, Repository: "ISCPOnboardingRepository",
-			Method: "SaveISCPOnboarding", Mode: operationWrite, Timeout: timeoutWrite,
-		},
-		OperationISCPOnboardingGet: {
-			ID: OperationISCPOnboardingGet, Repository: "ISCPOnboardingRepository",
-			Method: "GetISCPOnboarding", Mode: operationRead, Timeout: timeoutRead,
-		},
-		OperationISCPOnboardingList: {
-			ID: OperationISCPOnboardingList, Repository: "ISCPOnboardingRepository",
-			Method: "ListISCPOnboardings", Mode: operationRead, Timeout: timeoutRead,
-		},
 		OperationSessionCreate: {
 			ID: OperationSessionCreate, Repository: "SessionRepository",
 			Method: "CreateSession", Mode: operationWrite, Timeout: timeoutTransaction,
@@ -691,7 +679,7 @@ func TestMigratedOperationSpecsAreFiniteAndComplete(t *testing.T) {
 func TestOperationContextUsesEarlierDeadlineAndTypedErrors(t *testing.T) {
 	caller, cancelCaller := context.WithTimeout(context.Background(), time.Second)
 	defer cancelCaller()
-	effective, cancelEffective := operationContext(caller, OperationISCPOnboardingGet, OperationTimeouts{Read: time.Minute, Write: time.Minute})
+	effective, cancelEffective := operationContext(caller, OperationPassiveNotificationGet, OperationTimeouts{Read: time.Minute, Write: time.Minute})
 	defer cancelEffective()
 	callerDeadline, _ := caller.Deadline()
 	effectiveDeadline, _ := effective.Deadline()
@@ -699,7 +687,7 @@ func TestOperationContextUsesEarlierDeadlineAndTypedErrors(t *testing.T) {
 		t.Fatalf("effective deadline = %s, want caller deadline %s", effectiveDeadline, callerDeadline)
 	}
 	fallbackStart := time.Now()
-	fallback, cancelFallback := operationContext(context.Background(), OperationISCPOnboardingSave, OperationTimeouts{Read: time.Second, Write: 2 * time.Second})
+	fallback, cancelFallback := operationContext(context.Background(), OperationPassiveNotificationMarkRead, OperationTimeouts{Read: time.Second, Write: 2 * time.Second})
 	defer cancelFallback()
 	fallbackDeadline, exists := fallback.Deadline()
 	if !exists || fallbackDeadline.Before(fallbackStart.Add(1900*time.Millisecond)) || fallbackDeadline.After(fallbackStart.Add(2100*time.Millisecond)) {
@@ -708,12 +696,12 @@ func TestOperationContextUsesEarlierDeadlineAndTypedErrors(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := operationContextError(OperationISCPOnboardingGet, canceled)
+	err := operationContextError(OperationPassiveNotificationGet, canceled)
 	if StoreErrorCodeOf(err) != StoreErrorCanceled || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled classification = %v code=%q", err, StoreErrorCodeOf(err))
 	}
-	typed := &StoreError{Code: StoreErrorConflict, Operation: OperationISCPOnboardingSave, Err: ErrISCPOnboardingConflict}
-	if !errors.Is(typed, ErrISCPOnboardingConflict) || StoreErrorCodeOf(typed) != StoreErrorConflict {
+	typed := &StoreError{Code: StoreErrorConflict, Operation: OperationPassiveNotificationCreate, Err: ErrPassiveNotificationConflict}
+	if !errors.Is(typed, ErrPassiveNotificationConflict) || StoreErrorCodeOf(typed) != StoreErrorConflict {
 		t.Fatalf("StoreError did not preserve cause/code: %v", typed)
 	}
 }

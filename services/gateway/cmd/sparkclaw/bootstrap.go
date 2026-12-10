@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"time"
 
 	"path/filepath"
@@ -24,7 +23,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/happyapproval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscppairing"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcdintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
@@ -159,10 +157,6 @@ func newGatewayServices(
 		}
 	}
 	integrations := integrationconfig.New(cfg, connectors.credentials, st, tools, localMindManager)
-	iscpPairing, err := newISCPPairingService(cfg, st)
-	if err != nil {
-		return nil, err
-	}
 	var happyApprovals *happyapproval.Service
 	if _, configured := cfg.MCPServers[happyapproval.ServerName]; configured {
 		happyApprovals = happyapproval.New(st, mcpManager, 0)
@@ -187,7 +181,6 @@ func newGatewayServices(
 		gateway.WithEmailManagement(emailManagement),
 		gateway.WithBrowserControlController(browserControl),
 		gateway.WithAIPlatformLogin(aichatexport.NewLoginManager(browserControl)),
-		gateway.WithISCPPairing(iscpPairing),
 		gateway.WithExternalApprovalResolver(happyApprovals),
 		gateway.WithManagedBrowserWindows(tools),
 		gateway.WithMessageDelivery(connectors.endpoints, providers, connectors.delivery),
@@ -213,28 +206,6 @@ func newGatewayServices(
 		browserClient:     browserClient,
 		mailRunner:        mailRunner,
 	}, nil
-}
-
-func newISCPPairingService(cfg config.Config, st iscppairing.Repository) (*iscppairing.Service, error) {
-	options := iscppairing.Options{
-		Enabled: cfg.ISCPPairing.Enabled, DomainID: cfg.ISCPPairing.DomainID,
-		ExpectedTicketType: cfg.ISCPPairing.ExpectedTicketType,
-		DefaultTTL:         time.Duration(cfg.ISCPPairing.TicketTTLSeconds) * time.Second,
-	}
-	if !cfg.ISCPPairing.Enabled {
-		return iscppairing.New(st, options), nil
-	}
-	endpoint, _ := url.Parse(cfg.ISCPPairing.AuthorityURL)
-	options.AuthorityHost = endpoint.Host
-	authority, err := iscppairing.NewHTTPAuthority(iscppairing.HTTPAuthorityOptions{
-		Endpoint: cfg.ISCPPairing.AuthorityURL, TokenEnv: cfg.ISCPPairing.TokenEnv, TokenFile: cfg.ISCPPairing.TokenFile,
-		Timeout: time.Duration(cfg.ISCPPairing.RequestTimeoutSeconds) * time.Second, ResponseMaxBytes: cfg.ISCPPairing.ResponseBodyMaxBytes,
-	})
-	if err != nil {
-		return nil, err
-	}
-	options.Authority = authority
-	return iscppairing.New(st, options), nil
 }
 
 func (s *gatewayServices) Start(ctx context.Context) error {

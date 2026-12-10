@@ -63,9 +63,6 @@ var s0RepositoryMethods = map[string][]string{
 		"FindExternalChatMessageByExternalID", "FindExternalChatSession", "FindExternalChatSessionByLinkedSessionID", "GetExternalChatMessage",
 		"GetExternalChatSession", "ListExternalChatMessages", "ListExternalChatSessions", "SaveExternalChatMessage", "SaveExternalChatSession",
 	},
-	"ISCPOnboardingRepository": {
-		"GetISCPOnboarding", "ListISCPOnboardings", "SaveISCPOnboarding",
-	},
 	"MCPRepository": {
 		"CreateMCPOperation", "DeleteMCPAccessRecords", "DeleteMCPAccessTicket", "DeleteMCPBinding", "DeleteMCPInvocationSession", "FindMCPAccessTicketBySecretHash",
 		"FindMCPBindingForPeer", "FindMCPOperationByIdempotency", "GetMCPAccessTicket", "GetMCPBinding", "GetMCPOperation",
@@ -96,8 +93,8 @@ var s0RepositoryMethods = map[string][]string{
 
 func TestS0RepositoryMethodCatalogCharacterization(t *testing.T) {
 	typeOfBackend := reflect.TypeOf((*testBackend)(nil)).Elem()
-	if typeOfBackend.NumMethod() != 163 {
-		t.Fatalf("repository method count = %d, want migrated baseline 163", typeOfBackend.NumMethod())
+	if typeOfBackend.NumMethod() != 160 {
+		t.Fatalf("repository method count = %d, want migrated baseline 160", typeOfBackend.NumMethod())
 	}
 
 	owners := make(map[string]string, typeOfBackend.NumMethod())
@@ -403,7 +400,7 @@ func TestS0CatalogRepositoryNamesAreStable(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	if len(names) != 21 {
-		t.Fatalf("repository count = %d, want 21: %v", len(names), names)
+	if len(names) != 20 {
+		t.Fatalf("repository count = %d, want 20: %v", len(names), names)
 	}
 }

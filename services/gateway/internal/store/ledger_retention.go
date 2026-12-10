@@ -42,10 +42,6 @@ const (
 	// bound to one run. 90 days covers a desktop left off for a season, and
 	// pruning also returns capacity under medicine.MaxReceipts.
 	MedicineReceiptRetention = 90 * 24 * time.Hour
-	// ISCPOnboardingRetention ages out iscp_onboardings by created_at. The
-	// pairing service reconciles a pending onboarding in process and only
-	// while its ticket is valid (at most 30 minutes).
-	ISCPOnboardingRetention = 30 * 24 * time.Hour
 	// PairingCodeRetention ages out pairing_codes by expires_at. A code lives
 	// five minutes and the pairing coordinator reconciles it only until then.
 	PairingCodeRetention = 7 * 24 * time.Hour
@@ -61,7 +57,6 @@ type LedgerPruneResult struct {
 	MessageDeliveries   int
 	ChannelInboxUpdates int
 	MedicineReceipts    int
-	ISCPOnboardings     int
 	PairingCodes        int
 	EvalRuns            int
 }
@@ -69,12 +64,12 @@ type LedgerPruneResult struct {
 // Total is the number of rows removed across all tables.
 func (r LedgerPruneResult) Total() int {
 	return r.MessageReceives + r.MessageDeliveries + r.ChannelInboxUpdates + r.MedicineReceipts +
-		r.ISCPOnboardings + r.PairingCodes + r.EvalRuns
+		r.PairingCodes + r.EvalRuns
 }
 
 // ledgerPruneCutoffs turns the retention windows into cutoffs at now.
 type ledgerPruneCutoffs struct {
-	messageReceive, channelInbox, messageDelivery, medicineReceipt, iscpOnboarding, pairingCode, evalRun time.Time
+	messageReceive, channelInbox, messageDelivery, medicineReceipt, pairingCode, evalRun time.Time
 }
 
 func newLedgerPruneCutoffs(now time.Time) ledgerPruneCutoffs {
@@ -84,7 +79,6 @@ func newLedgerPruneCutoffs(now time.Time) ledgerPruneCutoffs {
 		channelInbox:    now.Add(-ChannelInboxRetention),
 		messageDelivery: now.Add(-MessageDeliveryRetention),
 		medicineReceipt: now.Add(-MedicineReceiptRetention),
-		iscpOnboarding:  now.Add(-ISCPOnboardingRetention),
 		pairingCode:     now.Add(-PairingCodeRetention),
 		evalRun:         now.Add(-EvalRunRetention),
 	}
@@ -172,12 +166,6 @@ func (s *MemoryStore) PruneLedgers(ctx context.Context, now time.Time, limit int
 		result.ChannelInboxUpdates++
 	}
 	result.MedicineReceipts = s.pruneMedicineReceiptsLocked(cutoffs.medicineReceipt, limit)
-	for _, key := range oldestKeys(s.iscpOnboardings, limit, func(onboarding app.ISCPOnboarding) (time.Time, bool) {
-		return onboarding.CreatedAt, onboarding.CreatedAt.Before(cutoffs.iscpOnboarding)
-	}) {
-		delete(s.iscpOnboardings, key)
-		result.ISCPOnboardings++
-	}
 	for _, key := range oldestKeys(s.pairingCodes, limit, func(code app.PairingCode) (time.Time, bool) {
 		return code.ExpiresAt, code.ExpiresAt.Before(cutoffs.pairingCode)
 	}) {

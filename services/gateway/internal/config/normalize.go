@@ -74,60 +74,6 @@ func normalizeJingSiRuntimeConfig(cfg *Config) error {
 	return nil
 }
 
-func normalizeISCPPairingConfig(pairing *ISCPPairingConfig) error {
-	defaults := Default().ISCPPairing
-	if pairing.RequestTimeoutSeconds <= 0 {
-		pairing.RequestTimeoutSeconds = defaults.RequestTimeoutSeconds
-	}
-	if pairing.ResponseBodyMaxBytes <= 0 {
-		pairing.ResponseBodyMaxBytes = defaults.ResponseBodyMaxBytes
-	}
-	if pairing.TicketTTLSeconds <= 0 {
-		pairing.TicketTTLSeconds = defaults.TicketTTLSeconds
-	}
-	if strings.TrimSpace(pairing.ExpectedTicketType) == "" {
-		pairing.ExpectedTicketType = defaults.ExpectedTicketType
-	}
-	pairing.DomainID = strings.TrimSpace(pairing.DomainID)
-	pairing.AuthorityURL = strings.TrimSpace(pairing.AuthorityURL)
-	pairing.TokenEnv = strings.TrimSpace(pairing.TokenEnv)
-	pairing.TokenFile = strings.TrimSpace(pairing.TokenFile)
-	pairing.ExpectedTicketType = strings.TrimSpace(pairing.ExpectedTicketType)
-	if pairing.ExpectedTicketType != "iscp.pairing_ticket.v2" {
-		return errors.New("iscp_pairing.expected_ticket_type must be iscp.pairing_ticket.v2")
-	}
-	if pairing.RequestTimeoutSeconds > 120 {
-		return errors.New("iscp_pairing.request_timeout_seconds must not exceed 120")
-	}
-	if pairing.ResponseBodyMaxBytes < 1024 || pairing.ResponseBodyMaxBytes > 1<<20 {
-		return errors.New("iscp_pairing.response_body_max_bytes must be between 1024 and 1048576")
-	}
-	if pairing.TicketTTLSeconds < 60 || pairing.TicketTTLSeconds > 1800 {
-		return errors.New("iscp_pairing.ticket_ttl_seconds must be between 60 and 1800")
-	}
-	if !pairing.Enabled {
-		return nil
-	}
-	if pairing.DomainID == "" {
-		return errors.New("iscp_pairing.domain_id is required when enabled")
-	}
-	if pairing.TokenEnv == pairing.TokenFile || (pairing.TokenEnv != "" && pairing.TokenFile != "") {
-		return errors.New("iscp_pairing must configure exactly one of token_env or token_file")
-	}
-	if pairing.TokenEnv != "" && !environmentNamePattern.MatchString(pairing.TokenEnv) {
-		return errors.New("iscp_pairing.token_env is invalid")
-	}
-	endpoint, err := url.Parse(pairing.AuthorityURL)
-	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
-		return errors.New("iscp_pairing.authority_url must be absolute HTTP(S) without credentials, query, or fragment")
-	}
-	if endpoint.Scheme == "http" && !isLocalHTTPHost(endpoint.Hostname()) {
-		return errors.New("iscp_pairing.authority_url may use HTTP only for a local or private authority")
-	}
-	pairing.AuthorityURL = strings.TrimRight(endpoint.String(), "/")
-	return nil
-}
-
 func normalizePassiveNotificationsConfig(notifications *PassiveNotificationsConfig) error {
 	if notifications.MaxPerOwner < 0 || notifications.MaxPerOwner > 100000 {
 		return errors.New("passive_notifications.max_per_owner must be between 0 (uncapped) and 100000")

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"strings"
 	"testing"
@@ -39,7 +38,6 @@ var s0RepositoryCharacterizationCases = map[string]s0RepositoryCharacterizationC
 	"MedicineRepository":            s0RepositoryChecks(characterizeS0MedicineRepository, s0DimensionSuccess, s0DimensionAbsence),
 	"OwnerRepository":               s0RepositoryChecks(characterizeS0OwnerRepository, s0DimensionSuccess, s0DimensionAbsence, s0DimensionDuplicate),
 	"ClientRepository":              s0RepositoryChecks(characterizeS0ClientRepository, s0DimensionSuccess, s0DimensionAbsence, s0DimensionOrderScope, s0DimensionDuplicate, s0DimensionConflictDeletion),
-	"ISCPOnboardingRepository":      s0RepositoryChecks(characterizeS0ISCPOnboardingRepository, s0DimensionSuccess, s0DimensionAbsence, s0DimensionOrderScope, s0DimensionDuplicate, s0DimensionConflictDeletion),
 	"CredentialRepository":          s0RepositoryChecks(characterizeS0CredentialRepository, s0DimensionSuccess, s0DimensionAbsence, s0DimensionOrderScope, s0DimensionDuplicate, s0DimensionConflictDeletion),
 	"SessionRepository":             s0RepositoryChecks(characterizeS0SessionRepository, s0DimensionSuccess, s0DimensionAbsence, s0DimensionOrderScope, s0DimensionConflictDeletion),
 	"ConversationRepository":        s0RepositoryChecks(characterizeS0ConversationRepository, s0DimensionSuccess, s0DimensionAbsence, s0DimensionDuplicate),
@@ -184,56 +182,6 @@ func characterizeS0ClientRepository(t *testing.T, st testBackend, dimension stri
 		}
 	default:
 		t.Fatalf("unexpected ClientRepository dimension %q", dimension)
-	}
-}
-
-func characterizeS0ISCPOnboardingRepository(t *testing.T, st testBackend, dimension string) {
-	base := time.Date(2026, 8, 20, 1, 0, 0, 0, time.UTC)
-	switch dimension {
-	case s0DimensionSuccess:
-		receipt := testISCPOnboarding(base, "iscp-s0", "owner-s0")
-		if _, err := st.SaveISCPOnboarding(context.Background(), receipt); err != nil {
-			t.Fatal(err)
-		}
-		if got, ok, err := st.GetISCPOnboarding(context.Background(), receipt.ID); err != nil || !ok || got.OwnerID != receipt.OwnerID {
-			t.Fatalf("ISCP onboarding save/get = %#v ok=%v", got, ok)
-		}
-	case s0DimensionAbsence:
-		if _, ok, err := st.GetISCPOnboarding(context.Background(), "missing"); err != nil || ok {
-			t.Fatal("missing ISCP onboarding was found")
-		}
-	case s0DimensionOrderScope:
-		for _, receipt := range []app.ISCPOnboarding{
-			testISCPOnboarding(base, "iscp-old", "owner-s0"),
-			testISCPOnboarding(base.Add(time.Minute), "iscp-new", "owner-s0"),
-			testISCPOnboarding(base.Add(2*time.Minute), "iscp-other", "other-owner"),
-		} {
-			if _, err := st.SaveISCPOnboarding(context.Background(), receipt); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if got, err := st.ListISCPOnboardings(context.Background(), "owner-s0"); err != nil || len(got) != 2 || got[0].ID != "iscp-new" || got[1].ID != "iscp-old" {
-			t.Fatalf("ISCP onboarding order/scope = %#v", got)
-		}
-	case s0DimensionDuplicate:
-		receipt := testISCPOnboarding(base, "iscp-s0", "owner-s0")
-		if _, err := st.SaveISCPOnboarding(context.Background(), receipt); err != nil {
-			t.Fatal(err)
-		}
-		_, _ = st.SaveISCPOnboarding(context.Background(), receipt)
-		if got, err := st.ListISCPOnboardings(context.Background(), "owner-s0"); err != nil || len(got) != 1 {
-			t.Fatalf("duplicate ISCP onboarding created extra records: %#v", got)
-		}
-	case s0DimensionConflictDeletion:
-		receipt := testISCPOnboarding(base, "iscp-s0", "owner-s0")
-		if _, err := st.SaveISCPOnboarding(context.Background(), receipt); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.SaveISCPOnboarding(context.Background(), receipt); !errors.Is(err, ErrISCPOnboardingConflict) {
-			t.Fatalf("duplicate ISCP onboarding error = %v", err)
-		}
-	default:
-		t.Fatalf("unexpected ISCPOnboardingRepository dimension %q", dimension)
 	}
 }
 

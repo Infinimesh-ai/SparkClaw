@@ -26,7 +26,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goals"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscppairing"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mailsync"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcdintegration"
@@ -51,7 +50,6 @@ type streamMessageExecutor func(context.Context, string, string, []agent.Message
 
 type Repository interface {
 	store.MedicineRepository
-	store.ISCPOnboardingRepository
 	store.OwnerRepository
 	store.ClientRepository
 	store.ConnectorRepository
@@ -110,7 +108,6 @@ type Server struct {
 	aiPlatformLogin           *aichatexport.LoginManager
 	browserControl            BrowserControlController
 	mcpAccess                 *mcpaccess.Service
-	iscpPairing               *iscppairing.Service
 	externalApprovalResolver  ExternalApprovalResolver
 	projections               *projection.Projector
 	deliveryMu                sync.Mutex
@@ -247,12 +244,6 @@ func WithBrowserControlController(controller BrowserControlController) Option {
 	}
 }
 
-func WithISCPPairing(service *iscppairing.Service) Option {
-	return func(server *Server) {
-		server.iscpPairing = service
-	}
-}
-
 func WithExternalApprovalResolver(resolver ExternalApprovalResolver) Option {
 	return func(server *Server) {
 		server.externalApprovalResolver = resolver
@@ -349,12 +340,6 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 		return err
 	})
 	s.mcpAccess.WithExecutionContext(s.executionContext)
-	if s.iscpPairing == nil {
-		s.iscpPairing = iscppairing.New(st, iscppairing.Options{
-			Enabled: cfg.ISCPPairing.Enabled, DomainID: cfg.ISCPPairing.DomainID,
-			ExpectedTicketType: cfg.ISCPPairing.ExpectedTicketType,
-		})
-	}
 	if s.connectors != nil {
 		s.mcpAccess.WithChannelEnabled(func(ownerID string) bool {
 			return s.connectors.Enabled(ownerID, "mcp")
@@ -565,9 +550,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/mcp-access/bindings/{id}/revoke", s.revokeMCPBinding)
 	s.mux.HandleFunc("DELETE /api/mcp-access/bindings/{id}", s.deleteMCPBinding)
 	s.mux.HandleFunc("DELETE /api/mcp-access/records", s.deleteMCPAccessRecords)
-	s.mux.HandleFunc("GET /api/iscp-pairing/status", s.getISCPPairingStatus)
-	s.mux.HandleFunc("GET /api/iscp-pairing/onboardings", s.listISCPOnboardings)
-	s.mux.HandleFunc("POST /api/iscp-pairing/start", s.startISCPPairing)
 	s.mux.HandleFunc("GET /api/sessions/{id}/model-calls", s.listSessionModelCalls)
 	s.mux.HandleFunc("GET /api/sessions/{id}/tool-calls", s.listSessionToolCalls)
 	s.mux.HandleFunc("GET /api/sessions/{id}/audit", s.listSessionAudit)

@@ -12,7 +12,6 @@ type ledgerRetentionBackend interface {
 	LedgerRetentionRepository
 	DeliveryRecordRepository
 	MedicineRepository
-	ISCPOnboardingRepository
 	ClientRepository
 	EvaluationRepository
 }
@@ -96,9 +95,6 @@ func TestLedgerRetentionPrunesOnlyRowsPastTheirWindow(t *testing.T) {
 			if _, err := repository.ApplyMedicineBatch(ctx, "medicine-owner", medicineTestBatch("medicine-op", 1)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := repository.SaveISCPOnboarding(ctx, testISCPOnboarding(now, "onboarding-old", "owner")); err != nil {
-				t.Fatal(err)
-			}
 			if _, err := repository.SavePairingCode(ctx, app.PairingCode{ID: "pair-old", CodeHash: "pair-hash", ExpiresAt: now.Add(5 * time.Minute)}); err != nil {
 				t.Fatal(err)
 			}
@@ -138,18 +134,15 @@ func TestLedgerRetentionPrunesOnlyRowsPastTheirWindow(t *testing.T) {
 			_, found, err = repository.GetMessageReceive(ctx, "receive-old")
 			present("receive record", found, err, true)
 
-			// Past the 30-day windows: receive, sent delivery and onboarding
-			// go; the delivery whose outcome is unknown stays for
+			// Past the 30-day windows: receive and sent delivery go; the delivery whose outcome is unknown stays for
 			// reconciliation.
-			prune(now.Add(MessageReceiveRetention+time.Hour), LedgerPruneResult{MessageReceives: 1, MessageDeliveries: 1, ISCPOnboardings: 1})
+			prune(now.Add(MessageReceiveRetention+time.Hour), LedgerPruneResult{MessageReceives: 1, MessageDeliveries: 1})
 			_, found, err = repository.GetMessageReceive(ctx, "receive-old")
 			present("receive record", found, err, false)
 			_, found, err = repository.GetMessageDelivery(ctx, "delivery-sent")
 			present("sent delivery", found, err, false)
 			_, found, err = repository.GetMessageDelivery(ctx, "delivery-unknown")
 			present("unknown delivery", found, err, true)
-			_, found, err = repository.GetISCPOnboarding(ctx, "onboarding-old")
-			present("onboarding", found, err, false)
 			_, found, err = repository.GetMedicineOperation(ctx, "medicine-owner", "medicine-op")
 			present("medicine receipt", found, err, true)
 			if count := backend.receiptCount(t, repository, "medicine-owner"); count != 1 {

@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationconfig"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscppairing"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/link"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpaccess"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/settings"
@@ -271,20 +269,6 @@ func init() {
 		"settings.mcp.bindings.delete": mcpRecord((*Server).mcpBindingDelete, false),
 		"settings.mcp.records.delete": linkReply(true, func(ctx context.Context, s *Server, p requestPrincipal, _ struct{}) domainReply {
 			return s.mcpRecordsDelete(ctx, p)
-		}),
-		"settings.mcp.pairing.status": linkReply(false, func(ctx context.Context, s *Server, _ requestPrincipal, _ struct{}) domainReply {
-			return s.mcpPairingStatus(ctx)
-		}),
-		"settings.mcp.pairing.onboardings": linkReply(false, func(ctx context.Context, s *Server, p requestPrincipal, _ struct{}) domainReply {
-			return s.mcpPairingOnboardings(ctx, p)
-		}),
-		"settings.mcp.pairing.start": linkReply(true, func(ctx context.Context, s *Server, p requestPrincipal, args iscppairing.StartRequest) domainReply {
-			// iscppairing.Service.Start's own 120-byte display name limit.
-			name := strings.TrimSpace(args.DisplayName)
-			if name == "" || len(name) > 120 || strings.ContainsAny(args.DisplayName, "\x00\r\n") || args.TTLSeconds != 0 && (args.TTLSeconds < 60 || args.TTLSeconds > 1800) {
-				return settingsInvalid()
-			}
-			return s.mcpPairingStart(ctx, p, args)
 		}),
 	})
 }

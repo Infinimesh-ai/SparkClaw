@@ -23,7 +23,6 @@ type Repositories interface {
 	MedicineRepository
 	EmailRepository
 	EmailPresentationRepository
-	ISCPOnboardingRepository
 	OwnerRepository
 	ClientRepository
 	CredentialRepository
@@ -118,9 +117,6 @@ func NewRuntime(ctx context.Context, opts RuntimeOptions) (*Runtime, error) {
 	return runtime, nil
 }
 
-func (r *Runtime) ISCPOnboardingRepository() ISCPOnboardingRepository {
-	return r.repositories
-}
 func (r *Runtime) OwnerRepository() OwnerRepository               { return r.repositories }
 func (r *Runtime) ClientRepository() ClientRepository             { return r.repositories }
 func (r *Runtime) CredentialRepository() CredentialRepository     { return r.repositories }

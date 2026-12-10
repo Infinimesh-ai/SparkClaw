@@ -80,9 +80,6 @@ const (
 	OperationListEmailJobs               StoreOperation = "email_management.ListEmailJobs"
 	OperationListEmailThreads            StoreOperation = "email_management.ListEmailThreads"
 	OperationListEmailSyncRuns           StoreOperation = "email_management.ListEmailSyncRuns"
-	OperationISCPOnboardingSave          StoreOperation = "iscp_onboarding.save"
-	OperationISCPOnboardingGet           StoreOperation = "iscp_onboarding.get"
-	OperationISCPOnboardingList          StoreOperation = "iscp_onboarding.list"
 	OperationSessionCreate               StoreOperation = "session.create"
 	OperationSessionCreateWithScope      StoreOperation = "session.create_with_scope"
 	OperationSessionList                 StoreOperation = "session.list"
@@ -327,9 +324,6 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationListEmailJobs:               {ID: OperationListEmailJobs, Repository: "EmailRepository", Method: "ListEmailJobs", Mode: operationRead, Timeout: timeoutRead},
 	OperationListEmailThreads:            {ID: OperationListEmailThreads, Repository: "EmailRepository", Method: "ListEmailThreads", Mode: operationRead, Timeout: timeoutRead},
 	OperationListEmailSyncRuns:           {ID: OperationListEmailSyncRuns, Repository: "EmailRepository", Method: "ListEmailSyncRuns", Mode: operationRead, Timeout: timeoutRead},
-	OperationISCPOnboardingSave:          {ID: OperationISCPOnboardingSave, Repository: "ISCPOnboardingRepository", Method: "SaveISCPOnboarding", Mode: operationWrite, Timeout: timeoutWrite},
-	OperationISCPOnboardingGet:           {ID: OperationISCPOnboardingGet, Repository: "ISCPOnboardingRepository", Method: "GetISCPOnboarding", Mode: operationRead, Timeout: timeoutRead},
-	OperationISCPOnboardingList:          {ID: OperationISCPOnboardingList, Repository: "ISCPOnboardingRepository", Method: "ListISCPOnboardings", Mode: operationRead, Timeout: timeoutRead},
 	OperationSessionCreate:               {ID: OperationSessionCreate, Repository: "SessionRepository", Method: "CreateSession", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationSessionCreateWithScope:      {ID: OperationSessionCreateWithScope, Repository: "SessionRepository", Method: "CreateSessionWithScope", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationSessionList:                 {ID: OperationSessionList, Repository: "SessionRepository", Method: "ListSessions", Mode: operationRead, Timeout: timeoutRead},

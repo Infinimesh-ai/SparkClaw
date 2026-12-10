@@ -4,7 +4,6 @@ package store
 // without restoring a production-wide Store contract.
 type testBackend interface {
 	MedicineRepository
-	ISCPOnboardingRepository
 	OwnerRepository
 	ClientRepository
 	CredentialRepository

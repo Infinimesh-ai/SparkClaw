@@ -24,7 +24,6 @@ type PostgresStore struct {
 	sessionCommandGate                *semaphore.Weighted
 	sessionWriteHighWater             map[string]time.Time
 	sessionNow                        func() time.Time
-	onboardingPostgres                onboardingPostgresOps
 	ownerPostgres                     ownerPostgresOps
 	clientPostgres                    ownerPostgresOps
 	ownerMu                           sync.Mutex
@@ -114,7 +113,6 @@ func NewPostgresStoreWithOptions(ctx context.Context, dsn string, timeouts Opera
 		sessionCommandGate:                semaphore.NewWeighted(1),
 		sessionWriteHighWater:             map[string]time.Time{},
 		sessionNow:                        time.Now,
-		onboardingPostgres:                pgxOnboardingPostgresOps{pool: pool},
 		ownerPostgres:                     pgxOwnerPostgresOps{pool: pool},
 		clientPostgres:                    pgxOwnerPostgresOps{pool: pool},
 		clientCommandGate:                 semaphore.NewWeighted(1),

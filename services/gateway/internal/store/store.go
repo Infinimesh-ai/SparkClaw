@@ -37,7 +37,6 @@ var ErrChannelInboxUpdateConflict = errors.New("channel inbox identity conflicts
 var ErrApprovalConflict = errors.New("approval changed or was already resolved")
 var ErrApprovalNotFound = errors.New("approval not found")
 var ErrMCPAccessTicketInvalid = errors.New("MCP access ticket is invalid or unavailable")
-var ErrISCPOnboardingConflict = errors.New("ISCP onboarding already exists")
 var ErrMCPBindingUnavailable = errors.New("MCP binding is unavailable")
 var ErrMCPOperationConflict = errors.New("MCP operation idempotency key was reused with a different request")
 var ErrMCPOperationVersionConflict = errors.New("MCP operation changed")
@@ -87,12 +86,6 @@ type MedicineRepository interface {
 	ApplyMedicineBatch(context.Context, string, medicine.Batch) (medicine.Receipt, error)
 	ImportMedicines(context.Context, string, medicine.ImportRequest) (medicine.ImportResult, error)
 	GetMedicineOperation(context.Context, string, string) (medicine.OperationResult, bool, error)
-}
-
-type ISCPOnboardingRepository interface {
-	SaveISCPOnboarding(context.Context, app.ISCPOnboarding) (app.ISCPOnboarding, error)
-	GetISCPOnboarding(context.Context, string) (app.ISCPOnboarding, bool, error)
-	ListISCPOnboardings(context.Context, string) ([]app.ISCPOnboarding, error)
 }
 
 type OwnerRepository interface {
@@ -406,8 +399,6 @@ func ReconcileOwnerProfileWrite(ctx context.Context, repository OwnerRepository,
 
 // Compile-time checks keep every repository available on all three backends.
 var (
-	_ ISCPOnboardingRepository   = (*MemoryStore)(nil)
-	_ ISCPOnboardingRepository   = (*PostgresStore)(nil)
 	_ OwnerRepository            = (*MemoryStore)(nil)
 	_ OwnerRepository            = (*PostgresStore)(nil)
 	_ ClientRepository           = (*MemoryStore)(nil)

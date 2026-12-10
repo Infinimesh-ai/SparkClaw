@@ -50,13 +50,6 @@
     "max_pending": 1,
     "retain_audio": false
   },
-  "iscp_pairing": {
-    "enabled": false,
-    "request_timeout_seconds": 15,
-    "response_body_max_bytes": 65536,
-    "ticket_ttl_seconds": 600,
-    "expected_ticket_type": "iscp.pairing_ticket.v2"
-  },
   "mcp_access": {
     "local_domain_id": "sparkclaw-local"
   },

@@ -110,7 +110,6 @@ func TestLinkSettingsRefusesRecordIDsThatAreNotIDs(t *testing.T) {
 		{"settings.bindings.list", map[string]any{"channel": "email"}, false},
 		{"settings.bindings.start", map[string]any{"channel": "weixin", "bot_token": "secret"}, true},
 		{"settings.mcp.tickets.issue", map[string]any{"ttl_seconds": 5}, true},
-		{"settings.mcp.pairing.start", map[string]any{"display_name": " "}, true},
 		{"settings.browser.save", map[string]any{"token": ""}, true},
 	} {
 		key := ""
@@ -143,9 +142,10 @@ func TestLinkSettingsReadsAnswerTheirScreens(t *testing.T) {
 	if status := linkDomainReply(t, ctx, desk, "settings.mcp.tickets.list", map[string]any{}, "", &tickets); status != 200 || tickets["tickets"] == nil {
 		t.Fatalf("tickets %d %+v", status, tickets)
 	}
-	var pairing map[string]any
-	if status := linkDomainReply(t, ctx, desk, "settings.mcp.pairing.status", map[string]any{}, "", &pairing); status != 200 || pairing["state"] == nil {
-		t.Fatalf("pairing %d %+v", status, pairing)
+	// Local ISCP pairing is gone (D7): its methods are no longer offered.
+	var pairing linkDomainResult
+	if err := linkDomainCall(ctx, desk, "settings.mcp.pairing.status", map[string]any{}, "", &pairing); !linkErrorCode(err, contract.CodeUnsupportedCapability) {
+		t.Fatalf("settings.mcp.pairing.status = %+v err=%v, want unsupported", pairing, err)
 	}
 	var browser map[string]any
 	if status := linkDomainReply(t, ctx, desk, "settings.browser.get", map[string]any{}, "", &browser); status != 200 && status != 503 {

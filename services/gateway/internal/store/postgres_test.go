@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -503,57 +502,6 @@ func TestPostgresStoreMCPAccessAtomicityIdempotencyAndRecovery(t *testing.T) {
 	}
 }
 
-func TestPostgresStorePersistsOnlyISCPOnboardingReceipt(t *testing.T) {
-	dsn := os.Getenv("SPARKCLAW_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("set SPARKCLAW_TEST_POSTGRES_DSN to run postgres store integration tests")
-	}
-	st, err := NewPostgresStore(context.Background(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	truncatePostgresStore(t, st)
-	now := time.Now().UTC()
-	receipt, err := st.SaveISCPOnboarding(context.Background(), testISCPOnboarding(now, "iscp_onboarding_postgres", app.DefaultOwnerID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.SaveISCPOnboarding(context.Background(), receipt); !errors.Is(err, ErrISCPOnboardingConflict) {
-		t.Fatalf("duplicate onboarding error = %v", err)
-	}
-	if _, err := st.SaveISCPOnboarding(context.Background(), testISCPOnboarding(now.Add(time.Second), "iscp_onboarding_other", "other-owner")); err != nil {
-		t.Fatal(err)
-	}
-	listed, err := st.ListISCPOnboardings(context.Background(), app.DefaultOwnerID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(listed) != 1 || listed[0].ID != receipt.ID {
-		t.Fatalf("owner-scoped PostgreSQL onboardings = %#v", listed)
-	}
-	var payload string
-	if err := st.db.QueryRow(context.Background(), `SELECT payload::text FROM iscp_onboardings WHERE id=$1`, receipt.ID).Scan(&payload); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(payload, "signature") || strings.Contains(payload, "signed-ticket-value") {
-		t.Fatalf("PostgreSQL persisted Pairing Ticket secret material: %s", payload)
-	}
-	st.Close()
-
-	restarted, err := NewPostgresStore(context.Background(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer restarted.Close()
-	got, ok, err := restarted.GetISCPOnboarding(context.Background(), receipt.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok || got.AuthorityRef != receipt.AuthorityRef || got.TicketID != receipt.TicketID || got.MaxUses != 1 {
-		t.Fatalf("PostgreSQL onboarding receipt did not survive restart: %#v ok=%v", got, ok)
-	}
-}
-
 func TestPostgresStoreDeleteSessionRemovesBrowserLoginBlocks(t *testing.T) {
 	dsn := os.Getenv("SPARKCLAW_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -777,7 +725,7 @@ func TestPostgresStoreListsAllConnectorSettings(t *testing.T) {
 func truncatePostgresStore(t *testing.T, st *PostgresStore) {
 	t.Helper()
 	_, err := st.db.Exec(context.Background(), `
-		TRUNCATE workbench_drafts, mcp_operations, mcp_bindings, mcp_access_tickets, iscp_onboardings, message_delivery_records, message_receive_records, channel_inbox_updates, external_chat_messages, external_chat_sessions, passive_notifications, connector_settings,
+		TRUNCATE workbench_drafts, mcp_operations, mcp_bindings, mcp_access_tickets, message_delivery_records, message_receive_records, channel_inbox_updates, external_chat_messages, external_chat_sessions, passive_notifications, connector_settings,
 			credential_secrets, notification_bindings, reminder_deliveries, reminders, events, audit_events, owners, eval_runs,
 			artifact_objects, episode_summaries, memories, memory_candidates, approvals, document_records, tool_calls,
 			model_calls, run_feedback, messages, agent_runs, sessions

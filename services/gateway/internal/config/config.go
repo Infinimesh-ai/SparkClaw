@@ -188,9 +188,6 @@ func Load(path string) (Config, error) {
 	if err := normalizeSpeechConfig(&cfg.Speech); err != nil {
 		return Config{}, err
 	}
-	if err := normalizeISCPPairingConfig(&cfg.ISCPPairing); err != nil {
-		return Config{}, err
-	}
 	if err := normalizeMCPAccessConfig(&cfg.MCPAccess); err != nil {
 		return Config{}, err
 	}

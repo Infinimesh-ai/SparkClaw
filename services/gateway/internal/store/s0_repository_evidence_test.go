@@ -98,17 +98,6 @@ var s0RepositoryCharacterizationEvidence = map[string]map[string]s0EvidenceCell{
 		s0NA("Client and pairing commands expose no CAS/revision result; claim and revoke conflicts are covered separately from scheduling concurrency."),
 		s0Tests("TestPostgresStoreRoundTrip@postgres_test.go"),
 	),
-	"ISCPOnboardingRepository": s0EvidenceRow(
-		s0RepositoryTest("ISCPOnboardingRepository", s0DimensionSuccess),
-		s0RepositoryTest("ISCPOnboardingRepository", s0DimensionAbsence),
-		s0RepositoryTest("ISCPOnboardingRepository", s0DimensionOrderScope),
-		s0NA("ISCPOnboarding contains only scalar and time values, so no mutable alias can cross the Store boundary."),
-		s0RepositoryTest("ISCPOnboardingRepository", s0DimensionDuplicate),
-		s0RepositoryTest("ISCPOnboardingRepository", s0DimensionConflictDeletion),
-		s0NA("The repository intentionally owns no lifecycle event; iscppairing writes the caller-owned audit record."),
-		s0NA("The unique-ID conflict is the concurrency boundary; there is no revision or compare-and-swap field."),
-		s0Tests("TestPostgresStorePersistsOnlyISCPOnboardingReceipt@postgres_test.go", "TestPostgresOnboardingListReturnsRowsError@iscp_onboarding_postgres_test.go"),
-	),
 	"CredentialRepository": s0EvidenceRow(
 		s0RepositoryTest("CredentialRepository", s0DimensionSuccess),
 		s0RepositoryTest("CredentialRepository", s0DimensionAbsence),

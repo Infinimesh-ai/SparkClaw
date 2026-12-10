@@ -366,46 +366,6 @@ func TestEveryStoreOperationIsConsumed(t *testing.T) {
 	}
 }
 
-// TestISCPOnboardingDurabilityDetails preserves the file-specific checks from
-// the S2 onboarding migration: the PostgreSQL list path must check rows.Err
-// exactly once, and the onboarding/pairing sources must not manufacture
-// context.Background() anywhere.
-func TestISCPOnboardingDurabilityDetails(t *testing.T) {
-	files := token.NewFileSet()
-	parsed, err := parser.ParseFile(files, "iscp_onboarding_postgres.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rowsErrChecks := 0
-	ast.Inspect(parsed, func(node ast.Node) bool {
-		call, ok := node.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		identifier, identifierOK := selector.X.(*ast.Ident)
-		if identifierOK && identifier.Name == "rows" && selector.Sel.Name == "Err" {
-			rowsErrChecks++
-		}
-		return true
-	})
-	if rowsErrChecks != 1 {
-		t.Errorf("PostgreSQL onboarding list rows.Err checks = %d, want 1", rowsErrChecks)
-	}
-	for _, path := range []string{
-		"iscp_onboarding.go", "iscp_onboarding_postgres.go",
-		"../iscppairing/service.go", "../gateway/iscp_pairing.go",
-	} {
-		assertNoContextBackground(t, files, path)
-	}
-}
-
-// TestS3CredentialCommandsRemainOpaqueAndValuesRemainRedacted is carried over
-// verbatim from the S3 credential migration: write commands stay opaque so
-// secrets cannot be constructed ad hoc, and the secret value never serializes.
 func TestS3CredentialCommandsRemainOpaqueAndValuesRemainRedacted(t *testing.T) {
 	files := token.NewFileSet()
 	parsed, err := parser.ParseFile(files, "credential_contract.go", nil, 0)

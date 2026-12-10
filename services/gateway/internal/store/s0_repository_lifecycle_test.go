@@ -144,8 +144,9 @@ var s0RepositoryLifecycleCases = map[string]s0LifecycleCase{
 }
 
 func TestS0BackendNeutralRepositoryLifecycleEvidence(t *testing.T) {
-	if len(s0RepositoryLifecycleCases) != len(s0RepositoryMethods)-2 {
-		t.Fatalf("repository lifecycle cases = %d, want %d", len(s0RepositoryLifecycleCases), len(s0RepositoryMethods)-2)
+	// MCPRepository has no lifecycle case here; mcp_access_test.go covers it.
+	if len(s0RepositoryLifecycleCases) != len(s0RepositoryMethods)-1 {
+		t.Fatalf("repository lifecycle cases = %d, want %d", len(s0RepositoryLifecycleCases), len(s0RepositoryMethods)-1)
 	}
 	for repository, lifecycle := range s0RepositoryLifecycleCases {
 		t.Run(repository, func(t *testing.T) {

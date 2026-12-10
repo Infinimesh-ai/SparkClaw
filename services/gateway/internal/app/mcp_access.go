@@ -6,7 +6,6 @@ import (
 )
 
 const (
-	ISCPOnboardingSchemaVersion  = 1
 	MCPAccessTicketSchemaVersion = 2
 	MCPBindingSchemaVersion      = 2
 	MCPInvocationSchemaVersion   = 2
@@ -15,34 +14,6 @@ const (
 	// Reserve 128 KiB for text and typed operation metadata.
 	MCPMaxResultRawBinaryBytes = (3 << 20) - (128 << 10)
 )
-
-type ISCPOnboardingStatus string
-
-const (
-	ISCPOnboardingTicketIssued ISCPOnboardingStatus = "ticket_issued"
-)
-
-// ISCPOnboarding retains only the non-secret receipt for an authority-issued
-// Pairing Ticket. The signed ticket itself is deliberately never persisted.
-type ISCPOnboarding struct {
-	SchemaVersion   int                  `json:"schema_version"`
-	ID              string               `json:"id"`
-	OwnerID         string               `json:"owner_id"`
-	ActorID         string               `json:"actor_id"`
-	DisplayName     string               `json:"display_name"`
-	DomainID        string               `json:"domain_id"`
-	AuthorityRef    string               `json:"authority_ref"`
-	TicketID        string               `json:"ticket_id"`
-	TicketType      string               `json:"ticket_type"`
-	RelayID         string               `json:"relay_id"`
-	TrustRootID     string               `json:"trust_root_id"`
-	MaxUses         int                  `json:"max_uses"`
-	Status          ISCPOnboardingStatus `json:"status"`
-	TicketIssuedAt  time.Time            `json:"ticket_issued_at"`
-	TicketExpiresAt time.Time            `json:"ticket_expires_at"`
-	CreatedAt       time.Time            `json:"created_at"`
-	UpdatedAt       time.Time            `json:"updated_at"`
-}
 
 type MCPAccessStatus string
 

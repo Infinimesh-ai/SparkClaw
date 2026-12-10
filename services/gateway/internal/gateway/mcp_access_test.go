@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/connector"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/iscppairing"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpaccess"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -22,8 +20,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
-	"github.com/Infinimesh-ai/ISCP/pkg/iscp/identity"
-	"github.com/Infinimesh-ai/ISCP/pkg/iscp/provisioning"
 )
 
 func TestWriteMCPStoreErrorUsesStableRedactedResponses(t *testing.T) {
@@ -51,76 +47,6 @@ func TestWriteMCPStoreErrorUsesStableRedactedResponses(t *testing.T) {
 				t.Fatalf("response leaked private cause: %s", response.Body.String())
 			}
 		})
-	}
-}
-
-type gatewayPairingAuthority struct {
-	result iscppairing.AuthorityResult
-}
-
-func (a gatewayPairingAuthority) Ready(context.Context) error { return nil }
-func (a gatewayPairingAuthority) IssuePairingTicket(context.Context, iscppairing.AuthorityRequest) (iscppairing.AuthorityResult, error) {
-	return a.result, nil
-}
-
-func TestISCPPairingOwnerAPIReturnsTicketOnceAndPersistsReceipt(t *testing.T) {
-	now := time.Now().UTC()
-	cfg := testConfig(t.TempDir())
-	cfg.Gateway.APIToken = "owner-token"
-	cfg.MCPAccess.LocalDomainID = "domain-a"
-	cfg.ISCPPairing.Enabled = true
-	cfg.ISCPPairing.DomainID = "domain-a"
-	cfg.ISCPPairing.ExpectedTicketType = provisioning.TypePairingTicket
-	st := store.NewMemoryStore()
-	tools := toolhub.New(cfg, st)
-	defer tools.Close()
-	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	pairing := iscppairing.New(st, iscppairing.Options{
-		Enabled: true, DomainID: "domain-a", AuthorityHost: "authority.example", ExpectedTicketType: provisioning.TypePairingTicket,
-		Authority: gatewayPairingAuthority{result: iscppairing.AuthorityResult{AuthorityRef: "authority-ref", Ticket: provisioning.PairingTicket{
-			Type: provisioning.TypePairingTicket, TicketID: "pairing-ticket", DomainID: "domain-a", RelayID: "relay-a", TrustRootID: "root-a", MaxUses: 1,
-			IssuedAt: now, ExpiresAt: now.Add(10 * time.Minute), Signature: identity.Signature{Alg: "Ed25519", KID: "root-key", Value: "copy-once-signature"},
-		}}},
-	})
-	registry := connector.NewRegistry(cfg, st)
-	if err := registry.Register(connector.Registration{
-		Channel: "mcp", SetupKind: app.ConnectorSetupExternal, Binding: mcpaccess.ConnectorAdapter{},
-		Provider: mcpaccess.NewProvider(st), ExternalManaged: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	server := New(cfg, st, tools, runtime, WithISCPPairing(pairing), WithConnectorController(registry))
-
-	status := ownerRequest(t, server.Handler(), http.MethodGet, "/api/iscp-pairing/status", "")
-	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"ready":true`) || strings.Contains(status.Body.String(), "token") {
-		t.Fatalf("invalid pairing readiness: status=%d body=%s", status.Code, status.Body.String())
-	}
-	disabled := ownerRequest(t, server.Handler(), http.MethodPost, "/api/iscp-pairing/start", `{"display_name":"LocalMind gateway"}`)
-	if disabled.Code != http.StatusConflict || !strings.Contains(disabled.Body.String(), "disabled") {
-		t.Fatalf("disabled MCP connector started pairing: status=%d body=%s", disabled.Code, disabled.Body.String())
-	}
-	if _, err := registry.SetEnabled(t.Context(), app.DefaultOwnerID, app.DefaultOwnerID, "mcp", true, 0); err != nil {
-		t.Fatal(err)
-	}
-	updated := ownerRequest(t, server.Handler(), http.MethodPatch, "/api/mcp-access/transports", `{"iscp_enabled":true,"lan_access_enabled":false,"expected_version":1}`)
-	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"iscp_enabled":true`) || !strings.Contains(updated.Body.String(), `"version":2`) {
-		t.Fatalf("ISCP transport update failed: status=%d body=%s", updated.Code, updated.Body.String())
-	}
-	stale := ownerRequest(t, server.Handler(), http.MethodPatch, "/api/mcp-access/transports", `{"iscp_enabled":false,"lan_access_enabled":true,"expected_version":1}`)
-	if stale.Code != http.StatusConflict {
-		t.Fatalf("stale MCP transport update returned %d: %s", stale.Code, stale.Body.String())
-	}
-	created := ownerRequest(t, server.Handler(), http.MethodPost, "/api/iscp-pairing/start", `{"display_name":"LocalMind gateway"}`)
-	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), "copy-once-signature") || created.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("pairing ticket was not returned copy-once: status=%d headers=%v body=%s", created.Code, created.Header(), created.Body.String())
-	}
-	listed := ownerRequest(t, server.Handler(), http.MethodGet, "/api/iscp-pairing/onboardings", "")
-	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), "pairing-ticket") || strings.Contains(listed.Body.String(), "copy-once-signature") || strings.Contains(listed.Body.String(), `"signature"`) {
-		t.Fatalf("onboarding list leaked or omitted receipt data: status=%d body=%s", listed.Code, listed.Body.String())
-	}
-	audits, _ := json.Marshal(mustGatewayListAudit(t, st, ""))
-	if strings.Contains(string(audits), "copy-once-signature") {
-		t.Fatalf("audit leaked Pairing Ticket: %s", audits)
 	}
 }
 

@@ -34,7 +34,6 @@ func (s *Server) configView(ctx context.Context, ownerID string) (map[string]any
 		"gateway":             publicGatewayConfig(s.cfg.Gateway),
 		"model":               publicModelConfig(s.cfg.Model),
 		"speech":              publicSpeechConfig(s.cfg.Speech),
-		"iscp_pairing":        s.iscpPairing.Status(ctx),
 		"mcp_servers":         publicMCPServersConfig(s.cfg.MCPServers),
 		"workspaces":          s.cfg.Workspaces,
 		"security":            s.cfg.Security,

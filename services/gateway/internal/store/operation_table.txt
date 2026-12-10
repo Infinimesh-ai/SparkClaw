@@ -88,9 +88,6 @@ OperationListEmailJobs                email_management.ListEmailJobs            
 OperationListEmailThreads             email_management.ListEmailThreads             EmailRepository                ListEmailThreads                          read   read
 OperationListEmailSyncRuns            email_management.ListEmailSyncRuns            EmailRepository                ListEmailSyncRuns                         read   read
 
-OperationISCPOnboardingSave           iscp_onboarding.save                          ISCPOnboardingRepository       SaveISCPOnboarding                        write  write
-OperationISCPOnboardingGet            iscp_onboarding.get                           ISCPOnboardingRepository       GetISCPOnboarding                         read   read
-OperationISCPOnboardingList           iscp_onboarding.list                          ISCPOnboardingRepository       ListISCPOnboardings                       read   read
 
 OperationSessionCreate                session.create                                SessionRepository              CreateSession                             write  transaction
 OperationSessionCreateWithScope       session.create_with_scope                     SessionRepository              CreateSessionWithScope                    write  transaction

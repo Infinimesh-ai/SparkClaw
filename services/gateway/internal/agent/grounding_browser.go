@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -84,12 +85,12 @@ func browserWorkflowResultAnswer(goal string, run app.AgentRun, calls []app.Tool
 		cleanOptionalString(snapshot["owner_id"]) != evidence.VisibleSession.OwnerID ||
 		cleanOptionalString(snapshot["profile_id"]) != evidence.VisibleSession.ProfileID ||
 		cleanOptionalString(snapshot["provider_session_ref"]) != evidence.VisibleSession.ProviderSessionRef ||
-		!browserLoginResumeURLUsable(cleanOptionalString(snapshot["url"])) ||
-		browserSafeResultURL(evidence.Target, cleanOptionalString(snapshot["url"])) != evidence.Target.CanonicalURL {
+		!browserworkflow.BrowserLoginResumeURLUsable(cleanOptionalString(snapshot["url"])) ||
+		browserworkflow.BrowserSafeResultURL(evidence.Target, cleanOptionalString(snapshot["url"])) != evidence.Target.CanonicalURL {
 		return "", false
 	}
 	answer := browserResultAnswer(goal, evidence.Target.CanonicalURL, snapshot, call.Result)
-	if isBrowserInteractionR4(state) {
+	if browserworkflow.IsBrowserInteractionR4(state) {
 		answer = browserInteractionR4Answer(goal, answer, state)
 	}
 	return answer, true
@@ -101,7 +102,7 @@ func browserWorkflowResultAnswer(goal string, run app.AgentRun, calls []app.Tool
 func browserInteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
 	cjk := textlang.DetectHan(goal) == textlang.UnifiedHan
 	if state.Browser.Result != nil && state.Browser.Result.ActionLimitReached {
-		limit := browserInteractionR4ActionCap(state)
+		limit := browserworkflow.BrowserInteractionR4ActionCap(state)
 		completed, prefix := "浏览器操作已完成，", fmt.Sprintf("已达到本次 %d 步操作上限，目标尚未确认完成。", limit)
 		if !cjk {
 			completed, prefix = "Browser automation completed. ", fmt.Sprintf("Reached the limit of %d actions before the goal was verified. ", limit)

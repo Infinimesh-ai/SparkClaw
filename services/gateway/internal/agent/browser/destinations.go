@@ -1,4 +1,4 @@
-package agent
+package browser
 
 import (
 	"net/url"
@@ -6,26 +6,26 @@ import (
 	"strings"
 )
 
-type browserDestination struct {
+type BrowserDestination struct {
 	ID      string
 	Name    string
 	URL     string
 	Aliases []string
 }
 
-// registeredBrowserDestinations is the allowlist for named browser targets.
+// RegisteredBrowserDestinations is the allowlist for named browser targets.
 // A matched name resolves to this frozen URL; the model never supplies one.
-var registeredBrowserDestinations = []browserDestination{}
+var RegisteredBrowserDestinations = []BrowserDestination{}
 
 type browserDestinationMatch struct {
-	Destination browserDestination
+	Destination BrowserDestination
 	Alias       string
 }
 
-func matchRegisteredBrowserDestination(content string) (browserDestinationMatch, bool) {
+func MatchRegisteredBrowserDestination(content string) (browserDestinationMatch, bool) {
 	lower := strings.ToLower(content)
 	var best browserDestinationMatch
-	for _, destination := range registeredBrowserDestinations {
+	for _, destination := range RegisteredBrowserDestinations {
 		for _, alias := range destination.Aliases {
 			if strings.Contains(lower, strings.ToLower(alias)) && len(alias) > len(best.Alias) {
 				best = browserDestinationMatch{Destination: destination, Alias: alias}
@@ -36,10 +36,10 @@ func matchRegisteredBrowserDestination(content string) (browserDestinationMatch,
 }
 
 func registeredBrowserDestinationMatchesURL(destinationID, rawURL string) bool {
-	var destination *browserDestination
-	for index := range registeredBrowserDestinations {
-		if registeredBrowserDestinations[index].ID == destinationID {
-			destination = &registeredBrowserDestinations[index]
+	var destination *BrowserDestination
+	for index := range RegisteredBrowserDestinations {
+		if RegisteredBrowserDestinations[index].ID == destinationID {
+			destination = &RegisteredBrowserDestinations[index]
 			break
 		}
 	}
@@ -70,8 +70,8 @@ func registeredBrowserDestinationMatchesURL(destinationID, rawURL string) bool {
 	return candidatePath == targetPath || strings.HasPrefix(candidatePath, targetPath+"/")
 }
 
-func browserTargetMatchesURL(targetURL, destinationID, candidateURL string) bool {
-	if normalizeBrowserURL(candidateURL) == normalizeBrowserURL(targetURL) {
+func BrowserTargetMatchesURL(targetURL, destinationID, candidateURL string) bool {
+	if NormalizeBrowserURL(candidateURL) == NormalizeBrowserURL(targetURL) {
 		return true
 	}
 	return destinationID != "" && registeredBrowserDestinationMatchesURL(destinationID, candidateURL)

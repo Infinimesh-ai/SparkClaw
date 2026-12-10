@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -329,7 +330,7 @@ func TestBrowserAutomationStageExposureReplacesViewAndRejectsOldRevision(t *test
 			hub := toolhub.New(cfg, st)
 			defer hub.Close()
 			engine := newToolExposureEngine(st, hub, policy.New(cfg))
-			profile := browserAutomationProfile{}
+			profile := browserworkflow.BrowserAutomationProfile{}
 			route := app.RouteDecision{
 				SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched, CatalogRevision: "test",
 				CapabilityPath: []app.CapabilityID{"browser", app.CapabilityBrowserAutomation},

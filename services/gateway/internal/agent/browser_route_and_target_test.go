@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 )
@@ -14,7 +15,7 @@ import (
 // whose single node sits at stage with the given refs.
 func browserR4RouteState(t *testing.T, targetURL, stage string, refs []app.ResourceRef) *app.WorkflowState {
 	t.Helper()
-	_, plan, err := (browserInteractionProfile{}).ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
+	_, plan, err := (browserworkflow.BrowserInteractionProfile{}).ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
 		Operation: app.RouteOperationInteract, Query: "点击 More information",
 		TargetKind: "url", TargetRef: targetURL,
 	}}, "turn", workflowCapacity{CompactionBytes: 110000})
@@ -58,27 +59,27 @@ func browserRouteSnapshotOutcome(pageURL string) app.ToolOutcome {
 func TestBrowserInteractionR4AcceptsCrossSiteRouteReachedByAction(t *testing.T) {
 	const iana = "https://www.iana.org/help/example-domains"
 	settled := []app.ResourceRef{{Kind: "browser_page", Ref: "page_1", Attributes: map[string]string{"url": iana, "state_digest": "settled"}}}
-	state := browserR4RouteState(t, "https://example.org/", browserStageSnapshotAfterAction, settled)
+	state := browserR4RouteState(t, "https://example.org/", browserworkflow.BrowserStageSnapshotAfterAction, settled)
 	state.Browser.Actions = []app.BrowserActionRecord{{Operation: "click", ElementRef: "snapshot_1:e6:0123456789abcdef", Role: "link", AccessibleName: "More information..."}}
 
-	assessment := (browserInteractionProfile{}).Assess(state, browserRouteSnapshotOutcome(iana))
-	if assessment.Status != app.AssessmentNeedsMoreEvidence || assessment.ReasonCode != browserStageValidateTransition {
+	assessment := (browserworkflow.BrowserInteractionProfile{}).Assess(state, browserRouteSnapshotOutcome(iana))
+	if assessment.Status != app.AssessmentNeedsMoreEvidence || assessment.ReasonCode != browserworkflow.BrowserStageValidateTransition {
 		t.Fatalf("snapshot after a cross-site link click must go on to validation, got %#v", assessment)
 	}
 	if got := state.Browser.Actions[0].RouteOrigin; got != "https://www.iana.org" {
 		t.Fatalf("action route origin = %q", got)
 	}
-	if browserPresentationURLMatchesRoute(state, iana) {
+	if browserworkflow.BrowserPresentationURLMatchesRoute(state, iana) {
 		t.Fatal("an unvalidated action's site must not count as the run's route")
 	}
-	markLastBrowserActionValidated(state)
-	if !browserPresentationURLMatchesRoute(state, iana) || !browserPresentationURLMatchesRoute(state, "https://www.iana.org/domains") {
+	browserworkflow.MarkLastBrowserActionValidated(state)
+	if !browserworkflow.BrowserPresentationURLMatchesRoute(state, iana) || !browserworkflow.BrowserPresentationURLMatchesRoute(state, "https://www.iana.org/domains") {
 		t.Fatal("the validated action's site must count as the run's route for the handed-off page")
 	}
-	if browserPresentationURLMatchesRoute(state, "https://evil.example/") {
+	if browserworkflow.BrowserPresentationURLMatchesRoute(state, "https://evil.example/") {
 		t.Fatal("a third site must still diverge")
 	}
-	if got := browserSafeResultURL(state.Browser.Target, iana+"?session=secret"); got != iana {
+	if got := browserworkflow.BrowserSafeResultURL(state.Browser.Target, iana+"?session=secret"); got != iana {
 		t.Fatalf("result URL on another site = %q, want the live route without any query", got)
 	}
 }
@@ -86,8 +87,8 @@ func TestBrowserInteractionR4AcceptsCrossSiteRouteReachedByAction(t *testing.T) 
 // A page that leaves the target before any action is still a divergence.
 func TestBrowserInteractionR4StillRejectsForeignSiteBeforeAnyAction(t *testing.T) {
 	settled := []app.ResourceRef{{Kind: "browser_page", Ref: "page_1", Attributes: map[string]string{"url": "https://evil.example/", "state_digest": "settled"}}}
-	state := browserR4RouteState(t, "https://example.org/", browserStageSnapshotHidden, settled)
-	assessment := (browserInteractionProfile{}).Assess(state, browserRouteSnapshotOutcome("https://evil.example/"))
+	state := browserR4RouteState(t, "https://example.org/", browserworkflow.BrowserStageSnapshotHidden, settled)
+	assessment := (browserworkflow.BrowserInteractionProfile{}).Assess(state, browserRouteSnapshotOutcome("https://evil.example/"))
 	if assessment.Status != app.AssessmentBlocked || assessment.ReasonCode != "browser_route_diverged" {
 		t.Fatalf("a foreign page before any action must diverge, got %#v", assessment)
 	}
@@ -96,14 +97,14 @@ func TestBrowserInteractionR4StillRejectsForeignSiteBeforeAnyAction(t *testing.T
 // 2026-12-09 Mac retest: a Bing search URL redirected from bing.com to
 // www.bing.com; that redirect stays on the owner's site.
 func TestBrowserInteractionAcceptsSameSiteRedirect(t *testing.T) {
-	state := browserR4RouteState(t, "https://bing.com/search?q=SparkClaw", browserStageSnapshotHidden, nil)
-	if !browserPresentationURLMatchesRoute(state, "https://www.bing.com/search?q=SparkClaw&form=QBLH") {
+	state := browserR4RouteState(t, "https://bing.com/search?q=SparkClaw", browserworkflow.BrowserStageSnapshotHidden, nil)
+	if !browserworkflow.BrowserPresentationURLMatchesRoute(state, "https://www.bing.com/search?q=SparkClaw&form=QBLH") {
 		t.Fatal("same-site redirect was treated as divergence")
 	}
-	if browserPresentationURLMatchesRoute(state, "https://bing.com.evil.example/search") || browserPresentationURLMatchesRoute(state, "http://www.bing.com/search") {
+	if browserworkflow.BrowserPresentationURLMatchesRoute(state, "https://bing.com.evil.example/search") || browserworkflow.BrowserPresentationURLMatchesRoute(state, "http://www.bing.com/search") {
 		t.Fatal("another registrable domain or an https downgrade must diverge")
 	}
-	if got := browserSafeResultURL(state.Browser.Target, "https://www.bing.com/search?q=SparkClaw&form=QBLH"); got != "https://www.bing.com/search?q=SparkClaw" {
+	if got := browserworkflow.BrowserSafeResultURL(state.Browser.Target, "https://www.bing.com/search?q=SparkClaw&form=QBLH"); got != "https://www.bing.com/search?q=SparkClaw" {
 		t.Fatalf("same-site result keeps the owner's own query, got %q", got)
 	}
 }
@@ -169,7 +170,7 @@ func TestBrowserSnapshotOutcomeRecordsWhatEachControlAccepts(t *testing.T) {
 }
 
 func TestBrowserFormActionPlanRefusesOptionListForTyping(t *testing.T) {
-	state := browserR4RouteState(t, "https://www.wikipedia.org/", browserStageChooseAndAct, []app.ResourceRef{
+	state := browserR4RouteState(t, "https://www.wikipedia.org/", browserworkflow.BrowserStageChooseAndAct, []app.ResourceRef{
 		{Kind: "browser_snapshot", Ref: "snapshot_1", Attributes: map[string]string{"page_id": "page_1", "session_generation": "7", "page_generation": "3"}},
 		{Kind: "browser_element", Ref: "snapshot_1:e57:a", Attributes: map[string]string{
 			"snapshot_id": "snapshot_1", "page_id": "page_1", "short_ref": "e57", "role": "combobox", "name": "Search language", "option_count": "3", "accepts": "select,click",
@@ -200,24 +201,24 @@ func TestBrowserFormActionPlanRefusesOptionListForTyping(t *testing.T) {
 }
 
 // A refused action returns to the action stage with an explanation, at most
-// browserActionTargetCorrectionLimit times; then the run stops honestly.
+// browserworkflow.BrowserActionTargetCorrectionLimit times; then the run stops honestly.
 func TestBrowserInteractionR4CorrectsRefusedActionWithinBound(t *testing.T) {
 	element := app.ResourceRef{Kind: "browser_element", Ref: "snapshot_1:e57:a", Attributes: map[string]string{
 		"snapshot_id": "snapshot_1", "short_ref": "e57", "role": "combobox", "name": "Search language", "accepts": "select,click",
 	}}
-	state := browserR4RouteState(t, "https://www.wikipedia.org/", browserStageChooseAndAct, []app.ResourceRef{
+	state := browserR4RouteState(t, "https://www.wikipedia.org/", browserworkflow.BrowserStageChooseAndAct, []app.ResourceRef{
 		{Kind: "browser_snapshot", Ref: "snapshot_1", Attributes: map[string]string{"page_id": "page_1"}}, element,
 	})
 	state.Browser.Actions = []app.BrowserActionRecord{{Operation: "click", Role: "searchbox", AccessibleName: "Search", Validated: true}}
 	run := app.AgentRun{Workflow: state}
-	for attempt := 1; attempt <= browserActionTargetCorrectionLimit+1; attempt++ {
+	for attempt := 1; attempt <= browserworkflow.BrowserActionTargetCorrectionLimit+1; attempt++ {
 		call := app.ToolCall{
 			ID: fmt.Sprintf("tc_type_%d", attempt), Tool: "browser.type", Status: app.ToolCallStatusBlocked,
 			ErrorCode: string(app.ToolErrorBrowserActionTargetMismatch), Arguments: map[string]any{"uid": element.Ref, "snapshot_id": "snapshot_1"},
 		}
 		outcome := adaptBrowserFormOutcome(call, "browser_result")
-		assessment := (browserInteractionProfile{}).Assess(run.Workflow, outcome)
-		if attempt > browserActionTargetCorrectionLimit {
+		assessment := (browserworkflow.BrowserInteractionProfile{}).Assess(run.Workflow, outcome)
+		if attempt > browserworkflow.BrowserActionTargetCorrectionLimit {
 			if assessment.Status != app.AssessmentBlocked || assessment.ReasonCode != "interaction_target_mismatch" {
 				t.Fatalf("correction beyond the bound must stop, got %#v", assessment)
 			}
@@ -230,10 +231,10 @@ func TestBrowserInteractionR4CorrectsRefusedActionWithinBound(t *testing.T) {
 			t.Fatal(err)
 		}
 		node := run.Workflow.Nodes["browser_result"]
-		if node.Stage != browserStageChooseAndAct || node.TransitionActivations[browserActionTargetCorrectedTransition] != attempt {
+		if node.Stage != browserworkflow.BrowserStageChooseAndAct || node.TransitionActivations[browserworkflow.BrowserActionTargetCorrectedTransition] != attempt {
 			t.Fatalf("attempt %d: node = %#v", attempt, node)
 		}
-		reason := (browserInteractionProfile{}).StageContext(run.Workflow).Reason
+		reason := (browserworkflow.BrowserInteractionProfile{}).StageContext(run.Workflow).Reason
 		for _, want := range []string{"Runtime refused the previous choice", `combobox "Search language"`, "accepts only select,click", `click on searchbox "Search"`, "its next step is browser.type"} {
 			if !strings.Contains(reason, want) {
 				t.Fatalf("attempt %d: action stage context lacks %q: %s", attempt, want, reason)

@@ -29,12 +29,6 @@ func (documentEditProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]stri
 	return map[app.WorkflowNodeID][]string{"document_locate_evidence": {app.ToolCapabilityDocumentRead}}
 }
 
-func (browserPageReadProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"browser_page_read": {
-		app.ToolCapabilityBrowserHealth, app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserPageRead,
-	}}
-}
-
 func (browserEmailProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
 	return map[app.WorkflowNodeID][]string{"email_read": {app.ToolCapabilityBrowserEmailRead}}
 }

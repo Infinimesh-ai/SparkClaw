@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestBrowserLoginResumeUsesValidatedRegisteredPostLoginURL(t *testing.T) {
-	useRegisteredBrowserDestination(t, browserDestination{
+	useRegisteredBrowserDestination(t, browserworkflow.BrowserDestination{
 		ID: "example_app", Name: "Example App", URL: "https://example.com/", Aliases: []string{"example app"},
 	})
 	root := t.TempDir()
@@ -81,7 +82,7 @@ func TestBrowserLoginResumeUsesValidatedRegisteredPostLoginURL(t *testing.T) {
 		adapter.lastOpenArgs["browser_mode"] != "collaborative" ||
 		adapter.lastOpenArgs["presentation"] != "visible" ||
 		!boolValue(adapter.lastOpenArgs["surface_visible"]) ||
-		adapter.lastOpenArgs["reason"] != browserResultPresentationReason {
+		adapter.lastOpenArgs["reason"] != browserworkflow.BrowserResultPresentationReason {
 		t.Fatalf("final presentation did not open the validated post-login page visibly: %#v", adapter.lastOpenArgs)
 	}
 	if adapter.closeCalls != 0 {

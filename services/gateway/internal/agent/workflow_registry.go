@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -139,9 +141,9 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		conversationAnswerProfile{},
 		browserInternetSearchProfile{},
 		weatherworkflow.Profile{},
-		browserAutomationProfile{},
-		browserPageReadProfile{},
-		browserInteractionProfile{},
+		browserworkflow.BrowserAutomationProfile{},
+		browserworkflow.BrowserPageReadProfile{},
+		browserworkflow.BrowserInteractionProfile{},
 		browserEmailProfile{},
 		documentReadProfile{},
 		documentEditProfile{},

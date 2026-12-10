@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -82,7 +83,7 @@ func TestBrowserPageReadLoginResumeRestartsRevision1HealthOpenReadChain(t *testi
 		t.Fatalf("page-read authentication did not pause revision 1 after its read stage: result=%#v adapter=%#v", first, adapter)
 	}
 	block, ok := storetest.MustFindActiveBrowserLoginBlock(t, st, session.ID)
-	if !ok || block.WorkflowID != app.WorkflowBrowserPageRead || block.WorkflowRevision != browserPageReadRevision1 {
+	if !ok || block.WorkflowID != app.WorkflowBrowserPageRead || block.WorkflowRevision != browserworkflow.BrowserPageReadRevision1 {
 		t.Fatalf("page-read handoff lost its revision identity: %#v", block)
 	}
 

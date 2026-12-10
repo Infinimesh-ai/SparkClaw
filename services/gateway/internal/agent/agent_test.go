@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
@@ -427,7 +428,7 @@ func TestPageReadAuthenticationCreatesManagedWorkflowHandoff(t *testing.T) {
 		t.Fatalf("authenticated URL read did not pause its managed page-read Workflow: route=%#v run=%#v", result.RouteDecision, result.Run)
 	}
 	block, ok := storetest.MustFindActiveBrowserLoginBlock(t, st, session.ID)
-	if !ok || block.WorkflowID != app.WorkflowBrowserPageRead || block.WorkflowRevision != browserPageReadRevision1 {
+	if !ok || block.WorkflowID != app.WorkflowBrowserPageRead || block.WorkflowRevision != browserworkflow.BrowserPageReadRevision1 {
 		t.Fatalf("page-read login handoff was not bound to its persisted Profile: %#v", block)
 	}
 }

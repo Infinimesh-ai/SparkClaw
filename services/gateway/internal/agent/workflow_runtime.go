@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -206,7 +207,7 @@ func materializedBrowserElementRef(state app.WorkflowNodeState, requested string
 		return "", false
 	}
 	match := ""
-	for _, ref := range currentBrowserSnapshotRefs(state.OutcomeRefs) {
+	for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
 		if ref.Kind != "browser_element" ||
 			requested != strings.TrimSpace(ref.Ref) && requested != strings.TrimSpace(ref.Attributes["short_ref"]) {
 			continue
@@ -223,7 +224,7 @@ func materializedBrowserGoalEvidenceRef(state app.WorkflowNodeState, requested s
 	if current, ok := materializedBrowserElementRef(state, requested); ok {
 		return current, true
 	}
-	if snapshot, ok := currentBrowserSnapshot(state.OutcomeRefs); ok {
+	if snapshot, ok := browserworkflow.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
 		prefix := strings.TrimSpace(snapshot.Provenance) + ":"
 		if prefix != ":" && strings.HasPrefix(requested, prefix) {
 			if current, found := materializedBrowserElementRef(state, strings.TrimPrefix(requested, prefix)); found {
@@ -246,7 +247,7 @@ func materializedBrowserGoalEvidenceRef(state app.WorkflowNodeState, requested s
 		return "", false
 	}
 	match := ""
-	for _, ref := range currentBrowserSnapshotRefs(state.OutcomeRefs) {
+	for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
 		if ref.Kind != "browser_element" || strings.TrimSpace(ref.Attributes["fingerprint"]) != fingerprint {
 			continue
 		}
@@ -316,7 +317,7 @@ func workflowArgumentAllowed(binding app.ArgumentBinding, node app.WorkflowNode,
 	for _, candidate := range workflowBoundArgumentValues(binding, node, intent, route, state) {
 		candidate = strings.TrimSpace(candidate)
 		if binding.ResourceKind == "url" {
-			if normalizeBrowserURL(requested) == normalizeBrowserURL(candidate) {
+			if browserworkflow.NormalizeBrowserURL(requested) == browserworkflow.NormalizeBrowserURL(candidate) {
 				return true
 			}
 			continue
@@ -982,7 +983,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	if strings.TrimSpace(observation) != "" {
 		result.Observations = append(result.Observations, workflowObservation{Text: observation})
 	}
-	if isManagedBrowserWorkflow(stageContext.WorkflowID) {
+	if browserworkflow.IsManagedBrowserWorkflow(stageContext.WorkflowID) {
 		goal := run.Workflow.Route.Slots.Query
 		if strings.TrimSpace(goal) == "" {
 			goal = run.Workflow.Route.Slots.TargetRef

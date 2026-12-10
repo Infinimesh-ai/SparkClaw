@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -18,7 +19,7 @@ func browserWorkflowEvidenceProjection(run app.AgentRun, output any, maxBytes in
 	}
 	nodeID := run.Workflow.ActiveNodeIDs[0]
 	state, ok := run.Workflow.Nodes[nodeID]
-	if !ok || state.Stage != browserStageAssessGoalAfterAction && state.Stage != browserStageAssessGoalVisible {
+	if !ok || state.Stage != browserworkflow.BrowserStageAssessGoalAfterAction && state.Stage != browserworkflow.BrowserStageAssessGoalVisible {
 		return "", false
 	}
 	outputMap, ok := outputAsMap(output)
@@ -44,7 +45,7 @@ func browserWorkflowEvidenceProjection(run app.AgentRun, output any, maxBytes in
 		},
 		"untrusted": true,
 	}
-	if state.Stage == browserStageAssessGoalAfterAction {
+	if state.Stage == browserworkflow.BrowserStageAssessGoalAfterAction {
 		projection["action"] = browserProjectedAction(state.OutcomeRefs)
 		projection["transition"] = browserProjectedTransition(state.OutcomeRefs)
 	} else {
@@ -122,7 +123,7 @@ func browserProjectedPresentation(state *app.WorkflowState, refs []app.ResourceR
 	if state == nil || state.Browser == nil || state.Browser.Result == nil {
 		return presentation
 	}
-	_, snapshot, ok := browserSnapshotRefs(currentBrowserSnapshotRefs(refs))
+	_, snapshot, ok := browserworkflow.BrowserSnapshotRefs(browserworkflow.CurrentBrowserSnapshotRefs(refs))
 	if !ok {
 		return presentation
 	}
@@ -192,9 +193,9 @@ func workflowProjectionCoverageForStage(run app.AgentRun, stage workflowStageCon
 	}
 	activeStage := browserOrWorkflowStage(run.Workflow, stage.WorkflowNodeID)
 	switch activeStage {
-	case browserStageAssessGoalAfterAction:
+	case browserworkflow.BrowserStageAssessGoalAfterAction:
 		coverage.Transition = workflowCoverageComplete
-	case browserStageAssessGoalVisible:
+	case browserworkflow.BrowserStageAssessGoalVisible:
 		coverage.Transition = workflowCoverageComplete
 		coverage.Presentation = workflowCoverageBounded
 	}

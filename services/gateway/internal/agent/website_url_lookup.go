@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -19,7 +20,6 @@ import (
 
 const (
 	websiteURLQuestionFact = "website_url_subject" // Stored marker for URL questions, including pending clarifications.
-	websiteURLSourceFact   = "website_url_source"
 	websiteURLNeedsInput   = "website_url_needed"
 	websiteURLUnavailable  = "website_url_unavailable"
 )
@@ -138,7 +138,7 @@ func (r Runtime) websiteURLFollowup(ctx context.Context, run app.AgentRun, text 
 		return IntentRoutingOutput{}, false, nil
 	}
 	route.Status, route.Reason = app.RouteMatched, "website_url_owner_provided"
-	route = withWebsiteURL(route, normalizeBrowserURL(text), "owner", answerOnly)
+	route = withWebsiteURL(route, browserworkflow.NormalizeBrowserURL(text), "owner", answerOnly)
 	return IntentRoutingOutput{Route: route}, true, nil
 }
 
@@ -206,7 +206,7 @@ func withWebsiteURL(route app.RouteDecision, link, source string, answerOnly boo
 		route.Facts = map[string]string{}
 	}
 	route.Facts["url"] = link
-	route.Facts[websiteURLSourceFact] = source
+	route.Facts[browserworkflow.WebsiteURLSourceFact] = source
 	if !answerOnly {
 		route.Slots.TargetKind, route.Slots.TargetRef = "url", link
 	}

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"testing"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 // hidden snapshot refs, but an explicitly requested visual stage still needs
 // that exact page, generation and digest before it can take a screenshot.
 func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *testing.T) {
-	for _, profile := range []workflowProfile{browserAutomationProfile{}, browserInteractionProfile{}} {
+	for _, profile := range []workflowProfile{browserworkflow.BrowserAutomationProfile{}, browserworkflow.BrowserInteractionProfile{}} {
 		t.Run(string(profile.ID()), func(t *testing.T) {
 			runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 				cfg.config.Tools.BrowserAutomation.Enabled = true
@@ -36,10 +37,10 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 				{Kind: "browser_element", Ref: "fresh_element", Attributes: map[string]string{"snapshot_id": "snapshot_fresh"}},
 			}
 			node := state.Nodes[nodeID]
-			node.Stage, node.OutcomeRefs = browserStageAssessGoalInitial, refs
+			node.Stage, node.OutcomeRefs = browserworkflow.BrowserStageAssessGoalInitial, refs
 			outcome := app.ToolOutcome{NodeID: nodeID, ToolCallID: "hidden_observation", Signals: []app.OutcomeSignal{app.OutcomeSignalInteractionGoalSatisfied}, Refs: refs}
 			if profile.ID() == app.WorkflowBrowserAutomation {
-				node.Stage = browserStageSnapshotHidden
+				node.Stage = browserworkflow.BrowserStageSnapshotHidden
 				outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalSnapshotAvailable}
 			}
 			state.Nodes[nodeID] = node
@@ -51,7 +52,7 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 			// inspection. Use the assessment's selected refs, just as runtime does.
 			redirected := false
 			for _, transition := range plan.Nodes[0].Transitions {
-				if transition.NextStage == browserStageVisualInspect && len(transition.On.OutcomeSignals) == 1 &&
+				if transition.NextStage == browserworkflow.BrowserStageVisualInspect && len(transition.On.OutcomeSignals) == 1 &&
 					containsOutcomeSignal(assessment.Signals, transition.On.OutcomeSignals[0]) {
 					redirected = true
 				}
@@ -59,7 +60,7 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 			if !redirected {
 				t.Fatal("test did not exercise the actual visual transition")
 			}
-			node.Stage, node.ScopeRevision, node.OutcomeRefs = browserStageVisualInspect, 5, assessment.SelectedRefs
+			node.Stage, node.ScopeRevision, node.OutcomeRefs = browserworkflow.BrowserStageVisualInspect, 5, assessment.SelectedRefs
 			state.Nodes[nodeID] = node
 			run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: state, StartedAt: time.Now().UTC()}
 			testSaveRun(st, run)
@@ -78,11 +79,11 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 			if len(assessment.SelectedRefs) != 3 {
 				t.Errorf("visual handoff should carry only page, snapshot and result URL: %#v", assessment.SelectedRefs)
 			}
-			if refs := browserPresentationRefs(state, nil); len(refs) != 1 || refs[0].Kind != "browser_result_url" {
+			if refs := browserworkflow.BrowserPresentationRefs(state, nil); len(refs) != 1 || refs[0].Kind != "browser_result_url" {
 				t.Fatalf("post-inspection presentation retained execution refs: %#v", refs)
 			}
 			delete(state.Route.Facts, "browser_visual_reason")
-			if refs := browserPresentationRefs(state, outcome.Refs); len(refs) != 1 || refs[0].Kind != "browser_result_url" {
+			if refs := browserworkflow.BrowserPresentationRefs(state, outcome.Refs); len(refs) != 1 || refs[0].Kind != "browser_result_url" {
 				t.Fatalf("ordinary presentation retained hidden execution refs: %#v", refs)
 			}
 		})

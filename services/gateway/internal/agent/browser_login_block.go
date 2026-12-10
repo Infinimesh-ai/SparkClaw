@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -106,7 +107,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessio
 	} else if ok && run.Workflow != nil {
 		block.WorkflowID = run.Workflow.Plan.ProfileID
 		block.WorkflowRevision = run.Workflow.Plan.ProfileRevision
-		if isManagedBrowserWorkflow(block.WorkflowID) {
+		if browserworkflow.IsManagedBrowserWorkflow(block.WorkflowID) {
 			block.ResumeTool = toolspec.BrowserSnapshot
 		}
 		if len(run.Workflow.ActiveNodeIDs) == 1 {
@@ -417,7 +418,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		goal = userReply
 	}
 	if run.Workflow != nil {
-		if !isManagedBrowserWorkflow(run.Workflow.Plan.ProfileID) {
+		if !browserworkflow.IsManagedBrowserWorkflow(run.Workflow.Plan.ProfileID) {
 			return r.finishUnexpectedBrowserLoginHandoff(ctx, run, block, goal, userReply)
 		}
 		if !browserHandoffProfileRevisionSupported(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision) {
@@ -616,21 +617,21 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 			expectedPageID := firstNonEmptyString(block.LastVisiblePageID, block.LoginHandoffPageID)
 			matchesTarget = expectedPageID == "" || target.PageID == expectedPageID
 		case "url":
-			expectedTarget = normalizeBrowserURL(run.Workflow.Route.Slots.TargetRef)
-			if !browserLoginResumeURLUsable(expectedTarget) {
+			expectedTarget = browserworkflow.NormalizeBrowserURL(run.Workflow.Route.Slots.TargetRef)
+			if !browserworkflow.BrowserLoginResumeURLUsable(expectedTarget) {
 				result, resultErr := r.blockPersistedWorkflowResume(ctx, run, goal, errors.New("browser resume lost the frozen workflow target"))
 				return result, true, resultErr
 			}
-			matchesTarget = browserTargetMatchesURL(expectedTarget, run.Workflow.Route.Facts["browser_destination"], target.URL)
+			matchesTarget = browserworkflow.BrowserTargetMatchesURL(expectedTarget, run.Workflow.Route.Facts["browser_destination"], target.URL)
 		case string(app.TargetKindPublicNamedTarget):
 			if run.Workflow.Browser != nil {
-				expectedTarget = normalizeBrowserURL(run.Workflow.Browser.Target.CanonicalURL)
+				expectedTarget = browserworkflow.NormalizeBrowserURL(run.Workflow.Browser.Target.CanonicalURL)
 			}
-			if !browserLoginResumeURLUsable(expectedTarget) {
+			if !browserworkflow.BrowserLoginResumeURLUsable(expectedTarget) {
 				result, resultErr := r.blockPersistedWorkflowResume(ctx, run, goal, errors.New("browser resume lost the identified public target"))
 				return result, true, resultErr
 			}
-			matchesTarget = browserPresentationURLMatchesRoute(run.Workflow, target.URL)
+			matchesTarget = browserworkflow.BrowserPresentationURLMatchesRoute(run.Workflow, target.URL)
 		default:
 			result, resultErr := r.blockPersistedWorkflowResume(ctx, run, goal, errors.New("browser resume has an unsupported frozen workflow target"))
 			return result, true, resultErr
@@ -665,10 +666,10 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 			RunID:     run.ID,
 			Actor:     "runtime",
 			Type:      "browser_login_block.post_login_target_validated",
-			Summary:   browserSafeHandoffURL(block.Target, target.URL),
+			Summary:   browserworkflow.BrowserSafeHandoffURL(block.Target, target.URL),
 			Fields: browserLoginBlockRuntimeFields(block, map[string]any{
 				"expected_target": expectedTarget,
-				"post_login_url":  browserSafeHandoffURL(block.Target, target.URL),
+				"post_login_url":  browserworkflow.BrowserSafeHandoffURL(block.Target, target.URL),
 				"page_id":         target.PageID,
 			}),
 		})
@@ -681,7 +682,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		block.LoginHandoffPageID = target.PageID
 	}
 	block.SiteOrigin = browserLoginURLOrigin(target.URL)
-	safeTargetURL := browserSafeHandoffURL(block.Target, target.URL)
+	safeTargetURL := browserworkflow.BrowserSafeHandoffURL(block.Target, target.URL)
 	block.LoginHandoffURL = safeTargetURL
 	resumeArgs := clonePlanArgs(block.ResumeArgs)
 	resumeArgs["url"] = safeTargetURL
@@ -958,18 +959,18 @@ func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLo
 		return nil, "browser_login_visible_snapshot_failed"
 	}
 	outcome := adaptBrowserSnapshotOutcome(call, block.WorkflowNodeID)
-	page, snapshot, ok := browserSnapshotRefs(outcome.Refs)
+	page, snapshot, ok := browserworkflow.BrowserSnapshotRefs(outcome.Refs)
 	if !ok {
 		return nil, "browser_login_visible_snapshot_missing"
 	}
 	target := block.Target
 	if state != nil && state.Browser != nil {
 		target = state.Browser.Target
-		if _, reason := browserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible); reason != "" {
+		if _, reason := browserworkflow.BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible); reason != "" {
 			return nil, "browser_login_visible_" + strings.TrimPrefix(reason, "browser_")
 		}
 	}
-	generation := browserRefGeneration(snapshot)
+	generation := browserworkflow.BrowserRefGeneration(snapshot)
 	if generation == 0 {
 		return nil, "browser_login_visible_generation_missing"
 	}
@@ -977,7 +978,7 @@ func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLo
 		return nil, "browser_login_visible_presentation_mismatch"
 	}
 	liveURL := page.Attributes["url"]
-	safeURL := browserSafeHandoffURL(target, liveURL)
+	safeURL := browserworkflow.BrowserSafeHandoffURL(target, liveURL)
 	target.CanonicalURL = safeURL
 	target.RedactedURL = safeURL
 	return &app.BrowserResultEvidence{
@@ -1118,9 +1119,9 @@ func browserHandoffProfileRevisionSupported(id app.WorkflowID, revision int) boo
 	case app.WorkflowBrowserAutomation:
 		return revision == app.BrowserWorkflowRevision3
 	case app.WorkflowBrowserInteraction:
-		return revision == browserInteractionRevision4
+		return revision == browserworkflow.BrowserInteractionRevision4
 	case app.WorkflowBrowserPageRead:
-		return revision == browserPageReadRevision1
+		return revision == browserworkflow.BrowserPageReadRevision1
 	default:
 		return false
 	}
@@ -1128,9 +1129,9 @@ func browserHandoffProfileRevisionSupported(id app.WorkflowID, revision int) boo
 
 func browserHandoffResetStage(id app.WorkflowID) string {
 	if id == app.WorkflowBrowserPageRead {
-		return browserPageReadStageHealth
+		return browserworkflow.BrowserPageReadStageHealth
 	}
-	return browserStageScanTabs
+	return browserworkflow.BrowserStageScanTabs
 }
 
 func browserWorkflowRunSucceeded(run app.AgentRun) bool {
@@ -1315,7 +1316,7 @@ func resetBrowserWorkflowAfterHandoff(run *app.AgentRun, nodeID app.WorkflowNode
 	node.OutcomeRefs = nil
 	node.LastAssessment = nil
 	for _, transition := range nodePlan.Transitions {
-		if browserHandoffPreservedTransitions[transition.ID] {
+		if browserworkflow.BrowserHandoffPreservedTransitions[transition.ID] {
 			continue
 		}
 		delete(node.TransitionActivations, transition.ID)
@@ -1539,7 +1540,7 @@ func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (br
 			continue
 		}
 		url := strings.TrimSpace(stringValue(item["url"]))
-		if !browserLoginResumeURLUsable(url) {
+		if !browserworkflow.BrowserLoginResumeURLUsable(url) {
 			continue
 		}
 		pageID := strings.TrimSpace(stringValue(item["page_id"]))
@@ -1563,12 +1564,4 @@ func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (br
 		return candidates[0], true
 	}
 	return browserTabTarget{}, false
-}
-
-func browserLoginResumeURLUsable(raw string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || parsed.Hostname() == "" {
-		return false
-	}
-	return parsed.Scheme == "http" || parsed.Scheme == "https"
 }

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -65,7 +66,7 @@ func redactBrowserPersistenceJSON(target app.BrowserTargetDescriptor, key string
 		return out
 	case string:
 		if browserPersistenceURLField(key) {
-			return browserSafePersistenceURL(target, typed)
+			return browserworkflow.BrowserSafePersistenceURL(target, typed)
 		}
 		return redactBrowserPersistenceText(target, typed)
 	default:
@@ -86,6 +87,6 @@ func browserPersistenceURLField(key string) bool {
 
 func redactBrowserPersistenceText(target app.BrowserTargetDescriptor, text string) string {
 	return browserPersistenceURLPattern.ReplaceAllStringFunc(text, func(raw string) string {
-		return browserSafePersistenceURL(target, raw)
+		return browserworkflow.BrowserSafePersistenceURL(target, raw)
 	})
 }

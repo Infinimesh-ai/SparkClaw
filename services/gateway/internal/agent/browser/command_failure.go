@@ -1,4 +1,4 @@
-package agent
+package browser
 
 import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 

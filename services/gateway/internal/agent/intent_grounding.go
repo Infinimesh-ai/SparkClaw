@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
@@ -61,16 +63,16 @@ func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, c
 		urls = extractBrowserBareURLs(content)
 	}
 	for _, rawURL := range urls {
-		url := normalizeBrowserURL(rawURL)
+		url := browserworkflow.NormalizeBrowserURL(rawURL)
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: "url", Ref: url, Facts: map[string]string{"url": url}})
 	}
-	if destination, ok := matchRegisteredBrowserDestination(content); ok {
-		url := normalizeBrowserURL(destination.Destination.URL)
+	if destination, ok := browserworkflow.MatchRegisteredBrowserDestination(content); ok {
+		url := browserworkflow.NormalizeBrowserURL(destination.Destination.URL)
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: "url", Ref: url, Facts: map[string]string{
 			"url": url, "browser_destination": destination.Destination.ID,
 		}})
 	}
-	if explicitCurrentBrowserTab(strings.ToLower(content)) {
+	if browserworkflow.ExplicitCurrentBrowserTab(strings.ToLower(content)) {
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"})
 	}
 	if location := weatherworkflow.LocationFromRequest(content); location != "" {
@@ -268,7 +270,7 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 			base.Slots.Location, base.Slots.Format = target.Ref, "image"
 		}
 	}
-	if isManagedBrowserWorkflow(candidate.Workflow.ID) && asksForBrowserScreenshot(content) {
+	if browserworkflow.IsManagedBrowserWorkflow(candidate.Workflow.ID) && asksForBrowserScreenshot(content) {
 		if base.Facts == nil {
 			base.Facts = map[string]string{}
 		}

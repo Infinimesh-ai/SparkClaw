@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
@@ -441,7 +442,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		}
 		return r.completeTerminalRoute(ctx, run, visibleContent, returnRoute, controlRoute)
 	}
-	if route.Facts[websiteURLSourceFact] == "owner" && route.Slots.Query != "" {
+	if route.Facts[browserworkflow.WebsiteURLSourceFact] == "owner" && route.Slots.Query != "" {
 		executionContent = route.Slots.Query
 	}
 	route, err = r.resolveWebsiteURL(ctx, run, route)

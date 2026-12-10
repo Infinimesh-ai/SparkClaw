@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -157,7 +158,7 @@ func TestBrowserInteractionR4FillsThenClicksWithoutApproval(t *testing.T) {
 		cfg.config.Model.Fast.ContextTokens = 262144
 		cfg.config.Model.Deep.ContextTokens = 262144
 	})
-	if cap := browserInteractionActionCap(workflowCapacityFromConfig(runtime.tools.Config())); cap < 2 {
+	if cap := browserworkflow.BrowserInteractionActionCap(workflowCapacityFromConfig(runtime.tools.Config())); cap < 2 {
 		t.Fatalf("test window must allow at least two actions, cap = %d", cap)
 	}
 	defer closeRuntime()
@@ -226,7 +227,7 @@ func TestBrowserInteractionR4RejectsCredentialFieldFill(t *testing.T) {
 
 func TestBrowserInteractionR4CapFinalizesWithLastValidatedState(t *testing.T) {
 	cap := 1
-	profile := browserInteractionProfile{}
+	profile := browserworkflow.BrowserInteractionProfile{}
 	_, plan, err := profile.ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
 		Operation: app.RouteOperationInteract, Query: "点击下一步",
 		TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
@@ -234,7 +235,7 @@ func TestBrowserInteractionR4CapFinalizesWithLastValidatedState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := browserInteractionR4ActionCap(&app.WorkflowState{Plan: plan}); got != cap {
+	if got := browserworkflow.BrowserInteractionR4ActionCap(&app.WorkflowState{Plan: plan}); got != cap {
 		t.Fatalf("zero capacity must freeze the minimum action cap, got %d", got)
 	}
 	state := &app.WorkflowState{
@@ -247,7 +248,7 @@ func TestBrowserInteractionR4CapFinalizesWithLastValidatedState(t *testing.T) {
 		},
 		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
 		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-			"browser_result": {Stage: browserStageAssessGoalAfterAction, OutcomeRefs: []app.ResourceRef{
+			"browser_result": {Stage: browserworkflow.BrowserStageAssessGoalAfterAction, OutcomeRefs: []app.ResourceRef{
 				{Kind: "browser_page", Ref: "page_1", Attributes: map[string]string{"url": "https://example.com/form", "session_generation": "1"}},
 				{Kind: "browser_snapshot", Ref: "snapshot_2", Attributes: map[string]string{"digest": "d2", "content_digest": "c2", "session_generation": "1", "page_id": "page_1"}},
 			}},
@@ -276,11 +277,11 @@ func TestBrowserInteractionR4CapScalesWithCapacity(t *testing.T) {
 		{compaction: 110000, want: 11},
 		{compaction: 10_000_000, want: app.BrowserInteractionActionCeiling},
 	} {
-		got := browserInteractionActionCap(workflowCapacity{CompactionBytes: test.compaction})
+		got := browserworkflow.BrowserInteractionActionCap(workflowCapacity{CompactionBytes: test.compaction})
 		if got != test.want {
 			t.Fatalf("compaction %d: cap = %d, want %d", test.compaction, got, test.want)
 		}
-		if budget := browserInteractionR4Budget(got); budget != min(maxWorkflowStageCap, 5*got+20) {
+		if budget := browserworkflow.BrowserInteractionR4Budget(got); budget != min(maxWorkflowStageCap, 5*got+20) {
 			t.Fatalf("cap %d: budget = %d", got, budget)
 		}
 	}

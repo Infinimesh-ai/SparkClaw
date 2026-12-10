@@ -1,4 +1,4 @@
-package agent
+package browser
 
 import (
 	"strconv"
@@ -13,29 +13,29 @@ import (
 // select, every action is followed by settle, a fresh snapshot, validation
 // and a goal assessment, and one action cap derived from the model context
 // capacity bounds them together. No action needs approval.
-const browserInteractionRevision4 = app.BrowserWorkflowRevision4
+const BrowserInteractionRevision4 = app.BrowserWorkflowRevision4
 
-const browserStageChooseAndAct = "choose_and_act"
+const BrowserStageChooseAndAct = "choose_and_act"
 
-// browserActionTargetCorrectionLimit bounds how often one run may choose
+// BrowserActionTargetCorrectionLimit bounds how often one run may choose
 // again after Runtime refused an action whose control does not accept it.
 // Nothing reaches the page on a refusal, so a correction costs one model
 // step and no browser action.
-const browserActionTargetCorrectionLimit = 2
+const BrowserActionTargetCorrectionLimit = 2
 
-const browserActionTargetCorrectedTransition = "action_target_corrected"
+const BrowserActionTargetCorrectedTransition = "action_target_corrected"
 
-type browserInteractionProfile struct{}
+type BrowserInteractionProfile struct{}
 
-func (browserInteractionProfile) ID() app.WorkflowID { return app.WorkflowBrowserInteraction }
-func (browserInteractionProfile) Revision() int      { return browserInteractionRevision4 }
-func (browserInteractionProfile) Capability() app.CapabilityID {
+func (BrowserInteractionProfile) ID() app.WorkflowID { return app.WorkflowBrowserInteraction }
+func (BrowserInteractionProfile) Revision() int      { return BrowserInteractionRevision4 }
+func (BrowserInteractionProfile) Capability() app.CapabilityID {
 	return app.CapabilityBrowserInteraction
 }
-func (browserInteractionProfile) Finalization() workflowFinalizationMode {
+func (BrowserInteractionProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationGrounded
 }
-func (browserInteractionProfile) RoutingSemantics() workflowRoutingSemantics {
+func (BrowserInteractionProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "interact", ClarifyLabel: workflowClarifyLabel{ZH: "在网页中点击或填写", EN: "Click or fill in on the page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationInteract},
 		EmbedTexts: []string{
@@ -49,11 +49,11 @@ func (browserInteractionProfile) RoutingSemantics() workflowRoutingSemantics {
 	}}}
 }
 
-func (p browserInteractionProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p BrowserInteractionProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	return p.ResolveWithCapacity(route, sourceTurnID, workflowCapacity{})
 }
 
-func (p browserInteractionProfile) ResolveWithCapacity(route app.RouteDecision, sourceTurnID string, capacity workflowCapacity) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p BrowserInteractionProfile) ResolveWithCapacity(route app.RouteDecision, sourceTurnID string, capacity workflowCapacity) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	target := app.TargetRef{Kind: app.TargetKindBrowserCurrentTab, Ref: route.Slots.TargetRef}
 	if route.Slots.TargetKind == "url" {
 		target = app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}
@@ -61,56 +61,56 @@ func (p browserInteractionProfile) ResolveWithCapacity(route app.RouteDecision, 
 		target = app.TargetRef{Kind: app.TargetKindPublicNamedTarget, Ref: route.Slots.TargetRef}
 	}
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationAutomate, target, app.DataScopePublic)
-	plan := browserInteractionR4Plan(browserInteractionActionCap(capacity))
+	plan := browserInteractionR4Plan(BrowserInteractionActionCap(capacity))
 	if browserVisualReason(route) != "" {
 		browserRevision2EnableVisualInspection(&plan)
 	}
 	return intent, plan, nil
 }
 
-// browserInteractionActionCap derives the action cap from the compaction
+// BrowserInteractionActionCap derives the action cap from the compaction
 // threshold and the declared observation size of one action.
-func browserInteractionActionCap(capacity workflowCapacity) int {
+func BrowserInteractionActionCap(capacity workflowCapacity) int {
 	return capacity.FixedResultCap(app.BrowserInteractionActionBytes, app.BrowserInteractionActionCeiling)
 }
 
-// browserInteractionR4Budget is the tool-call and stage budget of one run:
+// BrowserInteractionR4Budget is the tool-call and stage budget of one run:
 // five tool calls per action (act, settle, snapshot, validate, assess) plus
 // acquisition and presentation.
-func browserInteractionR4Budget(actionCap int) int {
+func BrowserInteractionR4Budget(actionCap int) int {
 	return min(maxWorkflowStageCap, 5*actionCap+20)
 }
 
-func (browserInteractionProfile) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
+func (BrowserInteractionProfile) Prepare(state *app.WorkflowState) (workflowPreparation, error) {
 	ensureBrowserWorkflowState(state)
 	return workflowPreparation{}, nil
 }
 
-func (browserInteractionProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
+func (BrowserInteractionProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
 	return browserRevision2TransitionInstruction(assessment)
 }
 
-func (browserInteractionProfile) DirectStage(state *app.WorkflowState) bool {
+func (BrowserInteractionProfile) DirectStage(state *app.WorkflowState) bool {
 	return browserRevision2DirectStage(state, true)
 }
 
-func (browserInteractionProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
+func (BrowserInteractionProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	args := browserRevision2DirectArguments(state)
 	action, ok := lastBrowserAction(state)
-	switch browserActiveStage(state) {
-	case browserStageSettleAfterAction:
+	switch BrowserActiveStage(state) {
+	case BrowserStageSettleAfterAction:
 		if ok && action.Operation != "click" {
 			// Filled values are omitted from the rendered-content digest;
 			// the fresh snapshot lineage and the value check verify them.
 			args["allow_no_change"] = true
 		}
-	case browserStageValidateTransition:
+	case BrowserStageValidateTransition:
 		// Bind the transition to the newest action explicitly: earlier
 		// actions leave their own refs on the node.
 		if ok {
 			args["before_snapshot_id"] = action.SnapshotID
 			args["element_ref"] = action.ElementRef
-			if snapshot, found := currentBrowserSnapshot(state.Nodes[state.ActiveNodeIDs[0]].OutcomeRefs); found {
+			if snapshot, found := CurrentBrowserSnapshot(state.Nodes[state.ActiveNodeIDs[0]].OutcomeRefs); found {
 				args["after_snapshot_id"] = snapshot.Ref
 			}
 		}
@@ -118,11 +118,11 @@ func (browserInteractionProfile) DirectStageArguments(state *app.WorkflowState) 
 	return args
 }
 
-func (browserInteractionProfile) StageContext(state *app.WorkflowState) workflowStageContext {
-	stage := browserActiveStage(state)
+func (BrowserInteractionProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+	stage := BrowserActiveStage(state)
 	context := browserRevision2StageContext(state, true)
 	switch stage {
-	case browserStageChooseAndAct:
+	case BrowserStageChooseAndAct:
 		context.EvidenceRequirements = []workflowEvidenceRequirement{{
 			ResourceKind: "browser_snapshot", Mode: workflowEvidenceStructured, MaxBytes: 8000,
 		}}
@@ -136,13 +136,13 @@ func (browserInteractionProfile) StageContext(state *app.WorkflowState) workflow
 		if rejection := browserActionRejectionSummary(state); rejection != "" {
 			context.Reason += " " + rejection
 		}
-	case browserStageAssessGoalAfterAction:
+	case BrowserStageAssessGoalAfterAction:
 		context.Reason += " A filled field is verified when the fresh snapshot shows the requested value."
 	}
 	return context
 }
 
-func (browserInteractionProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+func (BrowserInteractionProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return assessBrowserInteractionR4(state, outcome)
 }
 
@@ -154,8 +154,8 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 	}
 	node := state.Nodes[outcome.NodeID]
 	switch node.Stage {
-	case browserStageSnapshotHidden:
-		refs, reason := browserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
+	case BrowserStageSnapshotHidden:
+		refs, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
 		if reason == "" && !browserSnapshotHasInteractionEvidence(refs) {
 			reason = "browser_snapshot_not_ready"
 		}
@@ -167,21 +167,21 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 			return assessment
 		}
 		freezeBrowserInteractionR4Goal(state, refs)
-		return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, browserStageAssessGoalInitial, refs)
-	case browserStageChooseAndAct:
-		if browserInteractionActionCount(state) >= browserInteractionR4ActionCap(state) {
+		return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, BrowserStageAssessGoalInitial, refs)
+	case BrowserStageChooseAndAct:
+		if BrowserInteractionActionCount(state) >= BrowserInteractionR4ActionCap(state) {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_action_limit"
 			return assessment
 		}
 		switch {
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalActionTargetMismatch):
-			if node.TransitionActivations[browserActionTargetCorrectedTransition] >= browserActionTargetCorrectionLimit ||
-				!browserInteractionR4HasTransition(state, browserActionTargetCorrectedTransition) {
+			if node.TransitionActivations[BrowserActionTargetCorrectedTransition] >= BrowserActionTargetCorrectionLimit ||
+				!browserInteractionR4HasTransition(state, BrowserActionTargetCorrectedTransition) {
 				assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_target_mismatch"
 				return assessment
 			}
 			recordBrowserActionRejection(state, node, outcome)
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalActionTargetMismatch, browserStageChooseAndAct, currentBrowserSnapshotRefs(node.OutcomeRefs))
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalActionTargetMismatch, BrowserStageChooseAndAct, CurrentBrowserSnapshotRefs(node.OutcomeRefs))
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionLoopDetected):
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_loop_detected"
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalUnsafeClickTarget):
@@ -194,17 +194,17 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 			state.Browser.CompletedClicks++
 			state.Browser.LastRejection = nil
 			recordBrowserInteractionAction(state, node, outcome)
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalClickCompleted, browserStageSettleAfterAction, outcome.Refs)
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalClickCompleted, BrowserStageSettleAfterAction, outcome.Refs)
 		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalDraftActionCompleted):
 			state.Browser.LastRejection = nil
 			recordBrowserDraftAction(state, outcome.Refs)
 			recordBrowserInteractionAction(state, node, outcome)
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalDraftActionCompleted, browserStageSettleAfterAction, outcome.Refs)
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalDraftActionCompleted, BrowserStageSettleAfterAction, outcome.Refs)
 		default:
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_action_failed"
 		}
-	case browserStageSnapshotAfterAction:
-		refs, reason := browserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
+	case BrowserStageSnapshotAfterAction:
+		refs, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
 		action, _ := lastBrowserAction(state)
 		// Filled values are not part of the rendered-content digest, so a
 		// fill cannot prove a loop by an unchanged digest; any other action
@@ -218,25 +218,25 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 			reason = "browser_snapshot_not_ready"
 		}
 		if reason == "browser_snapshot_route_changed" || reason == "browser_snapshot_not_ready" {
-			return browserRevision2SnapshotRetry(state, assessment, "action_snapshot_drifted", app.OutcomeSignalActionSnapshotDrifted, browserStageSettleAfterAction)
+			return browserRevision2SnapshotRetry(state, assessment, "action_snapshot_drifted", app.OutcomeSignalActionSnapshotDrifted, BrowserStageSettleAfterAction)
 		}
 		if reason != "" {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
 			return assessment
 		}
-		if page, _, ok := browserSnapshotRefs(outcome.Refs); ok {
+		if page, _, ok := BrowserSnapshotRefs(outcome.Refs); ok {
 			recordLastBrowserActionRoute(state, page.Attributes["url"])
 		}
-		refs = browserTransitionRefs(node.OutcomeRefs, refs)
-		return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionVerificationRequired, browserStageValidateTransition, refs)
-	case browserStageValidateTransition:
+		refs = BrowserTransitionRefs(node.OutcomeRefs, refs)
+		return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionVerificationRequired, BrowserStageValidateTransition, refs)
+	case BrowserStageValidateTransition:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalTargetValidated) {
-			markLastBrowserActionValidated(state)
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, browserStageAssessGoalAfterAction, append(node.OutcomeRefs, outcome.Refs...))
+			MarkLastBrowserActionValidated(state)
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, BrowserStageAssessGoalAfterAction, append(node.OutcomeRefs, outcome.Refs...))
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_transition_invalid"
-	case browserStageAssessGoalInitial, browserStageAssessGoalAfterAction:
-		refs := currentBrowserSnapshotRefs(node.OutcomeRefs)
+	case BrowserStageAssessGoalInitial, BrowserStageAssessGoalAfterAction:
+		refs := CurrentBrowserSnapshotRefs(node.OutcomeRefs)
 		satisfied := containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionGoalSatisfied)
 		progress := containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionProgress)
 		if satisfied && browserInteractionR4HasUnfilledRequestedControl(state, refs) {
@@ -246,23 +246,23 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 		switch {
 		case satisfied:
 			recordBrowserHiddenResult(state, refs, outcome.ToolCallID, browserGoalEvidenceRefs(outcome.Refs))
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionGoalSatisfied, browserStagePresentVisible, browserPresentationRefs(state, refs))
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionGoalSatisfied, browserStagePresentVisible, BrowserPresentationRefs(state, refs))
 		case progress:
-			if browserInteractionActionCount(state) >= browserInteractionR4ActionCap(state) {
+			if BrowserInteractionActionCount(state) >= BrowserInteractionR4ActionCap(state) {
 				// The cap finalizes with the last validated state instead of
 				// discarding it.
 				recordBrowserHiddenResult(state, refs, outcome.ToolCallID, browserGoalEvidenceRefs(outcome.Refs))
 				if state.Browser.Result != nil {
 					state.Browser.Result.ActionLimitReached = true
 				}
-				return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionAttemptLimit, browserStagePresentVisible, browserPresentationRefs(state, refs))
+				return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionAttemptLimit, browserStagePresentVisible, BrowserPresentationRefs(state, refs))
 			}
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionProgress, browserStageChooseAndAct, refs)
+			return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionProgress, BrowserStageChooseAndAct, refs)
 		default:
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_goal_not_satisfied"
 		}
 	case browserStageSnapshotVisible:
-		refs, reason := browserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible)
+		refs, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible)
 		if reason == "" && !browserSnapshotHasInteractionEvidence(refs) {
 			reason = "browser_snapshot_not_ready"
 		}
@@ -284,7 +284,7 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 			assessment.SelectedRefs = append(refs, assertion)
 			return assessment
 		}
-		return browserRevision2NeedsMore(assessment, app.OutcomeSignalPresentationValidated, browserStageAssessGoalVisible, refs)
+		return browserRevision2NeedsMore(assessment, app.OutcomeSignalPresentationValidated, BrowserStageAssessGoalVisible, refs)
 	default:
 		return assessBrowserRevision2(state, outcome, true)
 	}
@@ -294,9 +294,9 @@ func assessBrowserInteractionR4(state *app.WorkflowState, outcome app.ToolOutcom
 func browserInteractionR4Plan(actionCap int) app.WorkflowPlan {
 	nodeID := app.WorkflowNodeID("browser_result")
 	scope := browserInteractionR4Scope()
-	budget := browserInteractionR4Budget(actionCap)
+	budget := BrowserInteractionR4Budget(actionCap)
 	transitions := []app.ScopeTransition{
-		browserRevision2Transition("health_ready", browserStageScanTabs, app.OutcomeSignalBrowserHealthy, 1, scope),
+		browserRevision2Transition("health_ready", BrowserStageScanTabs, app.OutcomeSignalBrowserHealthy, 1, scope),
 		browserRevision2Transition("reuse_existing", browserStageFocusExisting, app.OutcomeSignalTargetTabExists, 1, scope),
 		browserRevision2Transition("reuse_blank", browserStageNavigateBlank, app.OutcomeSignalTargetTabBlank, 1, scope),
 		browserRevision2Transition("open_missing", browserStageOpenNew, app.OutcomeSignalTargetTabMissing, 1, scope),
@@ -305,51 +305,51 @@ func browserInteractionR4Plan(actionCap int) app.WorkflowPlan {
 		browserRevision2Transition("focus_acquired", browserStageSettleHidden, app.OutcomeSignalFocusCompleted, 1, scope),
 		browserRevision2Transition("open_acquired", browserStageSettleHidden, app.OutcomeSignalOpenCompleted, 2, scope),
 		browserRevision2Transition("navigate_acquired", browserStageSettleHidden, app.OutcomeSignalNavigateCompleted, 1, scope),
-		browserRevision2Transition("hidden_settled", browserStageSnapshotHidden, app.OutcomeSignalHiddenTargetSettled, 4, scope),
+		browserRevision2Transition("hidden_settled", BrowserStageSnapshotHidden, app.OutcomeSignalHiddenTargetSettled, 4, scope),
 		browserRevision2Transition("visible_settled", browserStageSnapshotVisible, app.OutcomeSignalVisibleTargetSettled, 2, scope),
-		browserRevision2Transition("hidden_snapshot_drifted", browserStageSettleHidden, app.OutcomeSignalHiddenSnapshotDrifted, browserSnapshotSettleRetryLimit, scope),
-		browserRevision2Transition("visible_snapshot_drifted", browserStageSettleVisible, app.OutcomeSignalVisibleSnapshotDrifted, browserSnapshotSettleRetryLimit, scope),
-		browserRevision2Transition("assess_initial", browserStageAssessGoalInitial, app.OutcomeSignalTargetValidated, 1, scope),
-		browserRevision2Transition("initial_needs_action", browserStageChooseAndAct, app.OutcomeSignalInteractionProgress, 1, scope),
+		browserRevision2Transition("hidden_snapshot_drifted", browserStageSettleHidden, app.OutcomeSignalHiddenSnapshotDrifted, BrowserSnapshotSettleRetryLimit, scope),
+		browserRevision2Transition("visible_snapshot_drifted", browserStageSettleVisible, app.OutcomeSignalVisibleSnapshotDrifted, BrowserSnapshotSettleRetryLimit, scope),
+		browserRevision2Transition("assess_initial", BrowserStageAssessGoalInitial, app.OutcomeSignalTargetValidated, 1, scope),
+		browserRevision2Transition("initial_needs_action", BrowserStageChooseAndAct, app.OutcomeSignalInteractionProgress, 1, scope),
 		{
-			ID: "action_recorded", NextStage: browserStageSettleAfterAction,
+			ID: "action_recorded", NextStage: BrowserStageSettleAfterAction,
 			On: app.TransitionPredicate{
 				OutcomeSignals: []app.OutcomeSignal{app.OutcomeSignalClickCompleted, app.OutcomeSignalDraftActionCompleted},
 				Assessments:    []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence},
 			},
 			Replace: &scope, MaxActivations: actionCap,
 		},
-		browserRevision2Transition("action_settled", browserStageSnapshotAfterAction, app.OutcomeSignalActionTargetSettled, actionCap, scope),
-		browserRevision2Transition("action_snapshot_drifted", browserStageSettleAfterAction, app.OutcomeSignalActionSnapshotDrifted, browserSnapshotSettleRetryLimit, scope),
-		browserRevision2Transition(browserActionTargetCorrectedTransition, browserStageChooseAndAct, app.OutcomeSignalActionTargetMismatch, browserActionTargetCorrectionLimit, scope),
-		browserRevision2Transition("validate_action", browserStageValidateTransition, app.OutcomeSignalInteractionVerificationRequired, actionCap, scope),
-		browserRevision2Transition("assess_after_action", browserStageAssessGoalAfterAction, app.OutcomeSignalTargetValidated, actionCap, scope),
+		browserRevision2Transition("action_settled", BrowserStageSnapshotAfterAction, app.OutcomeSignalActionTargetSettled, actionCap, scope),
+		browserRevision2Transition("action_snapshot_drifted", BrowserStageSettleAfterAction, app.OutcomeSignalActionSnapshotDrifted, BrowserSnapshotSettleRetryLimit, scope),
+		browserRevision2Transition(BrowserActionTargetCorrectedTransition, BrowserStageChooseAndAct, app.OutcomeSignalActionTargetMismatch, BrowserActionTargetCorrectionLimit, scope),
+		browserRevision2Transition("validate_action", BrowserStageValidateTransition, app.OutcomeSignalInteractionVerificationRequired, actionCap, scope),
+		browserRevision2Transition("assess_after_action", BrowserStageAssessGoalAfterAction, app.OutcomeSignalTargetValidated, actionCap, scope),
 		browserRevision2Transition("goal_satisfied", browserStagePresentVisible, app.OutcomeSignalInteractionGoalSatisfied, 2, scope),
 		browserRevision2Transition("action_limit_reached", browserStagePresentVisible, app.OutcomeSignalInteractionAttemptLimit, 1, scope),
-		browserRevision2Transition("assess_visible", browserStageAssessGoalVisible, app.OutcomeSignalPresentationValidated, 1, scope),
+		browserRevision2Transition("assess_visible", BrowserStageAssessGoalVisible, app.OutcomeSignalPresentationValidated, 1, scope),
 	}
 	if actionCap > 1 {
 		transitions = append(transitions,
-			browserRevision2Transition("continue_action", browserStageChooseAndAct, app.OutcomeSignalInteractionProgress, actionCap-1, scope))
+			browserRevision2Transition("continue_action", BrowserStageChooseAndAct, app.OutcomeSignalInteractionProgress, actionCap-1, scope))
 	}
 	stageCapabilities := []app.StageCapabilityRule{
 		{Stage: browserStageHealthCheck, Capabilities: []string{app.ToolCapabilityBrowserHealth}},
-		{Stage: browserStageScanTabs, Capabilities: []string{app.ToolCapabilityBrowserListTabs}},
+		{Stage: BrowserStageScanTabs, Capabilities: []string{app.ToolCapabilityBrowserListTabs}},
 		{Stage: browserStageFocusExisting, Capabilities: []string{app.ToolCapabilityBrowserFocus}},
 		{Stage: browserStageNavigateBlank, Capabilities: []string{app.ToolCapabilityBrowserNavigate}},
 		{Stage: browserStageOpenNew, Capabilities: []string{app.ToolCapabilityBrowserOpen}},
 		{Stage: browserStageSettleHidden, Capabilities: []string{app.ToolCapabilityBrowserWait}},
-		{Stage: browserStageSnapshotHidden, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
-		{Stage: browserStageAssessGoalInitial, Capabilities: []string{app.ToolCapabilityBrowserGoalAssess}},
-		{Stage: browserStageChooseAndAct, Capabilities: []string{app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserFormType, app.ToolCapabilityBrowserFormSelect}},
-		{Stage: browserStageSettleAfterAction, Capabilities: []string{app.ToolCapabilityBrowserWait}},
-		{Stage: browserStageSnapshotAfterAction, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
-		{Stage: browserStageValidateTransition, Capabilities: []string{app.ToolCapabilityBrowserTransitionValidate}},
-		{Stage: browserStageAssessGoalAfterAction, Capabilities: []string{app.ToolCapabilityBrowserGoalAssess}},
+		{Stage: BrowserStageSnapshotHidden, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
+		{Stage: BrowserStageAssessGoalInitial, Capabilities: []string{app.ToolCapabilityBrowserGoalAssess}},
+		{Stage: BrowserStageChooseAndAct, Capabilities: []string{app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserFormType, app.ToolCapabilityBrowserFormSelect}},
+		{Stage: BrowserStageSettleAfterAction, Capabilities: []string{app.ToolCapabilityBrowserWait}},
+		{Stage: BrowserStageSnapshotAfterAction, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
+		{Stage: BrowserStageValidateTransition, Capabilities: []string{app.ToolCapabilityBrowserTransitionValidate}},
+		{Stage: BrowserStageAssessGoalAfterAction, Capabilities: []string{app.ToolCapabilityBrowserGoalAssess}},
 		{Stage: browserStagePresentVisible, Capabilities: []string{app.ToolCapabilityBrowserOpen}},
 		{Stage: browserStageSettleVisible, Capabilities: []string{app.ToolCapabilityBrowserWait}},
 		{Stage: browserStageSnapshotVisible, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
-		{Stage: browserStageAssessGoalVisible, Capabilities: []string{app.ToolCapabilityBrowserGoalAssess}},
+		{Stage: BrowserStageAssessGoalVisible, Capabilities: []string{app.ToolCapabilityBrowserGoalAssess}},
 	}
 	bindings := []app.ArgumentBinding{
 		{Capability: app.ToolCapabilityBrowserFocus, Argument: "page_id", ResourceKind: "browser_tab", Source: app.ArgumentBindingOutcomeRef},
@@ -377,7 +377,7 @@ func browserInteractionR4Plan(actionCap int) app.WorkflowPlan {
 		)
 	}
 	return app.WorkflowPlan{
-		SchemaVersion: 1, ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: browserInteractionRevision4,
+		SchemaVersion: 1, ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: BrowserInteractionRevision4,
 		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence,
 		Budget: &app.WorkflowBudget{MaxToolCalls: budget, MaxStages: budget},
 		Nodes: []app.WorkflowNode{{
@@ -401,9 +401,9 @@ func browserInteractionR4Scope() app.CapabilityScope {
 	}}
 }
 
-// browserInteractionR4ActionCap reads the cap frozen into the plan, so a
+// BrowserInteractionR4ActionCap reads the cap frozen into the plan, so a
 // resumed run keeps the value it started with.
-func browserInteractionR4ActionCap(state *app.WorkflowState) int {
+func BrowserInteractionR4ActionCap(state *app.WorkflowState) int {
 	if state == nil {
 		return 1
 	}
@@ -417,25 +417,25 @@ func browserInteractionR4ActionCap(state *app.WorkflowState) int {
 	return 1
 }
 
-func browserInteractionActionCount(state *app.WorkflowState) int {
+func BrowserInteractionActionCount(state *app.WorkflowState) int {
 	if state == nil || state.Browser == nil {
 		return 0
 	}
 	return len(state.Browser.Actions)
 }
 
-// isBrowserInteractionR4 reports the merged revision, where typing and
+// IsBrowserInteractionR4 reports the merged revision, where typing and
 // selecting run inside browser.interaction.
-func isBrowserInteractionR4(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInteraction && state.Plan.ProfileRevision >= browserInteractionRevision4
+func IsBrowserInteractionR4(state *app.WorkflowState) bool {
+	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInteraction && state.Plan.ProfileRevision >= BrowserInteractionRevision4
 }
 
 func freezeBrowserInteractionR4Goal(state *app.WorkflowState, refs []app.ResourceRef) {
 	if state.Browser.Goal != nil {
 		return
 	}
-	_, snapshot, _ := browserSnapshotRefs(refs)
-	actionCap := browserInteractionR4ActionCap(state)
+	_, snapshot, _ := BrowserSnapshotRefs(refs)
+	actionCap := BrowserInteractionR4ActionCap(state)
 	state.Browser.Goal = &app.BrowserGoalContract{
 		GoalID: "browser_goal_" + state.Intent.SourceTurnID, SchemaVersion: app.BrowserGoalContractSchemaVersion,
 		OwnerGoal:        state.Route.Slots.Query,
@@ -467,7 +467,7 @@ func recordBrowserInteractionAction(state *app.WorkflowState, node app.WorkflowN
 		}
 	}
 	if record.Operation == "click" {
-		for _, ref := range currentBrowserSnapshotRefs(node.OutcomeRefs) {
+		for _, ref := range CurrentBrowserSnapshotRefs(node.OutcomeRefs) {
 			if ref.Kind == "browser_element" && ref.Ref == record.ElementRef {
 				record.Role = ref.Attributes["role"]
 				record.AccessibleName = ref.Attributes["name"]
@@ -496,7 +496,7 @@ func recordBrowserActionRejection(state *app.WorkflowState, node app.WorkflowNod
 			rejection.Operation = firstNonEmptyString(ref.Attributes["operation"], rejection.Operation)
 		}
 	}
-	for _, ref := range currentBrowserSnapshotRefs(node.OutcomeRefs) {
+	for _, ref := range CurrentBrowserSnapshotRefs(node.OutcomeRefs) {
 		if ref.Kind == "browser_element" && ref.Ref == rejection.ElementRef {
 			rejection.Role = ref.Attributes["role"]
 			rejection.AccessibleName = ref.Attributes["name"]
@@ -555,7 +555,7 @@ func recordLastBrowserActionRoute(state *app.WorkflowState, liveURL string) {
 	state.Browser.Actions[len(state.Browser.Actions)-1].RouteOrigin = app.BrowserURLOrigin(liveURL)
 }
 
-func markLastBrowserActionValidated(state *app.WorkflowState) {
+func MarkLastBrowserActionValidated(state *app.WorkflowState) {
 	if state == nil || state.Browser == nil || len(state.Browser.Actions) == 0 {
 		return
 	}

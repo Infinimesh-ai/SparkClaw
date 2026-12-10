@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -133,7 +134,7 @@ func TestWebsiteURLClarificationAcceptsOwnerLink(t *testing.T) {
 			}
 			const link = "https://example.com/"
 			second, err := runtime.HandleMessage(t.Context(), session.ID, link)
-			if err != nil || second.Run.State != "completed" || second.RouteDecision.Facts[websiteURLSourceFact] != "owner" {
+			if err != nil || second.Run.State != "completed" || second.RouteDecision.Facts[browserworkflow.WebsiteURLSourceFact] != "owner" {
 				t.Fatalf("follow-up = %#v, route = %+v, error = %v", second, second.RouteDecision, err)
 			}
 			if calls := testListModelCalls(state, session.ID, second.Run.ID); countModelCalls(calls, "website_url_lookup", "fast") != 0 {

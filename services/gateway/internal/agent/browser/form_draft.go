@@ -1,4 +1,4 @@
-package agent
+package browser
 
 import (
 	"strconv"
@@ -35,7 +35,7 @@ func browserFormDraftHasRequestedIncompleteControl(state *app.WorkflowState, ref
 	if request == "" {
 		return true
 	}
-	for _, ref := range currentBrowserSnapshotRefs(refs) {
+	for _, ref := range CurrentBrowserSnapshotRefs(refs) {
 		name := strings.TrimSpace(ref.Attributes["name"])
 		if ref.Kind != "browser_element" || name == "" || !strings.Contains(request, strings.ToLower(name)) {
 			continue
@@ -45,7 +45,7 @@ func browserFormDraftHasRequestedIncompleteControl(state *app.WorkflowState, ref
 			!toolbrowser.BrowserDraftControlAllowed(toolspec.BrowserSelect, role, name, container) {
 			continue
 		}
-		if !browserDraftElementAlreadyCompleted(state.Browser.DraftActions, ref) {
+		if !BrowserDraftElementAlreadyCompleted(state.Browser.DraftActions, ref) {
 			return true
 		}
 	}
@@ -67,4 +67,28 @@ func recordBrowserDraftAction(state *app.WorkflowState, refs []app.ResourceRef) 
 		})
 		return
 	}
+}
+
+func BrowserDraftElementAlreadyCompleted(actions []app.BrowserDraftAction, ref app.ResourceRef) bool {
+	fingerprint := browserDraftElementFingerprint(ref.Ref)
+	for _, action := range actions {
+		if !action.Completed || !strings.EqualFold(strings.TrimSpace(action.Role), strings.TrimSpace(ref.Attributes["role"])) ||
+			!strings.EqualFold(strings.TrimSpace(action.AccessibleName), strings.TrimSpace(ref.Attributes["name"])) ||
+			strings.TrimSpace(action.FormContext) != strings.TrimSpace(ref.Attributes["container"]) {
+			continue
+		}
+		actionFingerprint := browserDraftElementFingerprint(action.ElementRef)
+		if fingerprint == "" || actionFingerprint == "" || fingerprint == actionFingerprint {
+			return true
+		}
+	}
+	return false
+}
+
+func browserDraftElementFingerprint(ref string) string {
+	index := strings.LastIndex(strings.TrimSpace(ref), ":")
+	if index < 0 || index == len(ref)-1 {
+		return ""
+	}
+	return ref[index+1:]
 }

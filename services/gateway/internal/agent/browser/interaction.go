@@ -1,14 +1,14 @@
-package agent
+package browser
 
 import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 
 const browserInteractionMaxClicks = 3
 
-func explicitCurrentBrowserTab(lower string) bool {
+func ExplicitCurrentBrowserTab(lower string) bool {
 	return containsAny(lower, "current page", "current tab", "selected tab", "当前页面", "当前网页", "当前标签页", "当前tab", "这个页面")
 }
 
-func selectBrowserInteractionTab(route app.RouteDecision, refs []app.ResourceRef) (*app.ResourceRef, app.OutcomeSignal, string) {
+func SelectBrowserInteractionTab(route app.RouteDecision, refs []app.ResourceRef) (*app.ResourceRef, app.OutcomeSignal, string) {
 	selected := []app.ResourceRef{}
 	matches := []app.ResourceRef{}
 	blank := []app.ResourceRef{}
@@ -19,8 +19,8 @@ func selectBrowserInteractionTab(route app.RouteDecision, refs []app.ResourceRef
 		if ref.Attributes["selected"] == "true" {
 			selected = append(selected, ref)
 		}
-		url := normalizeBrowserURL(ref.Attributes["url"])
-		if route.Slots.TargetKind == "url" && browserTargetMatchesURL(route.Slots.TargetRef, route.Facts["browser_destination"], url) {
+		url := NormalizeBrowserURL(ref.Attributes["url"])
+		if route.Slots.TargetKind == "url" && BrowserTargetMatchesURL(route.Slots.TargetRef, route.Facts["browser_destination"], url) {
 			matches = append(matches, ref)
 		}
 		if ref.Attributes["selected"] == "true" && (url == "about:blank" || url == "chrome://newtab/" || url == "") {

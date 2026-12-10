@@ -1,6 +1,7 @@
 package agent
 
 import (
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"slices"
 	"strings"
 	"testing"
@@ -185,7 +186,7 @@ func TestLegacyWorkflowIdentityFailsClosedInsteadOfBeingReinterpreted(t *testing
 }
 
 func TestWorkflowPlanRejectsScopedCapabilityWithoutStageExposure(t *testing.T) {
-	profile := browserInteractionProfile{}
+	profile := browserworkflow.BrowserInteractionProfile{}
 	resolve := func() (app.IntentEnvelope, app.WorkflowPlan) {
 		intent, plan, err := profile.Resolve(app.RouteDecision{Slots: app.RouteSlots{
 			Operation: app.RouteOperationInteract, Query: "点击当前页面的下一步按钮",
@@ -304,7 +305,7 @@ func TestRetiredWorkflowRevisionsFailClosed(t *testing.T) {
 		current int
 	}{
 		{app.WorkflowBrowserAutomation, app.BrowserWorkflowRevision3},
-		{app.WorkflowBrowserInteraction, browserInteractionRevision4},
+		{app.WorkflowBrowserInteraction, browserworkflow.BrowserInteractionRevision4},
 		{app.WorkflowDocumentRead, 13},
 		{app.WorkflowConversationAnswer, 3},
 	} {

@@ -1,4 +1,4 @@
-package agent
+package browser
 
 import (
 	"net/url"
@@ -112,22 +112,34 @@ func browserRouteShapedFragment(fragment string) bool {
 	return strings.HasPrefix(fragment, "/") || strings.HasPrefix(fragment, "!/")
 }
 
-func normalizeBrowserURL(raw string) string {
+func NormalizeBrowserURL(raw string) string {
 	return canonicalBrowserURL(browserURLNormalize, app.BrowserTargetDescriptor{}, raw)
 }
 
-func normalizeBrowserEvidenceURL(raw string) string {
+func NormalizeBrowserEvidenceURL(raw string) string {
 	return canonicalBrowserURL(browserURLNormalizeEvidence, app.BrowserTargetDescriptor{}, raw)
 }
 
-func browserSafeResultURL(target app.BrowserTargetDescriptor, liveRaw string) string {
+func BrowserSafeResultURL(target app.BrowserTargetDescriptor, liveRaw string) string {
 	return canonicalBrowserURL(browserURLSafeResult, target, liveRaw)
 }
 
-func browserSafeHandoffURL(target app.BrowserTargetDescriptor, liveRaw string) string {
+func BrowserSafeHandoffURL(target app.BrowserTargetDescriptor, liveRaw string) string {
 	return canonicalBrowserURL(browserURLSafeHandoff, target, liveRaw)
 }
 
-func browserSafePersistenceURL(target app.BrowserTargetDescriptor, raw string) string {
+func BrowserSafePersistenceURL(target app.BrowserTargetDescriptor, raw string) string {
 	return canonicalBrowserURL(browserURLSafePersistence, target, raw)
 }
+
+func BrowserLoginResumeURLUsable(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Hostname() == "" {
+		return false
+	}
+	return parsed.Scheme == "http" || parsed.Scheme == "https"
+}
+
+// WebsiteURLSourceFact records whether a website URL came from the owner or
+// the model.
+const WebsiteURLSourceFact = "website_url_source"

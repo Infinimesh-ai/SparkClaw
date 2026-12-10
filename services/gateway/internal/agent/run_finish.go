@@ -53,11 +53,17 @@ func finalizeWorkflowRunState(run *app.AgentRun, execution workflowExecutionResu
 }
 
 // resumedWorkflowRunState decides the final state of a run whose persisted
-// workflow continued after an approval or a browser handoff.
+// workflow continued after an approval or a browser handoff. A login that
+// blocks it again and a cancellation keep their states, as in
+// workflowRunState; any other unfinished outcome is blocked.
 func resumedWorkflowRunState(run app.AgentRun, execution workflowExecutionResult) string {
 	switch {
+	case execution.BrowserLoginBlock != nil:
+		return "browser_login_blocked"
 	case len(execution.Approvals) > 0:
 		return "approval_pending"
+	case execution.Cancelled:
+		return "cancelled"
 	case run.Workflow.Status == app.WorkflowStatusSucceeded:
 		return "completed"
 	default:

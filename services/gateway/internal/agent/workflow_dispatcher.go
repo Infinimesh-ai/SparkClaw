@@ -87,6 +87,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		}
 	}
 	workflowExecution := workflowExecutionResult{}
+	var credentialChange error
 	if run.Workflow.Status == app.WorkflowStatusRunning {
 		stageContext := profile.StageContext(run.Workflow)
 		visibleTools, exposeErr := r.materializeActiveWorkflowTools(ctx, run, r.workflowActorRef(run), &stageContext)
@@ -108,6 +109,11 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 			ctx, run.SessionID, run, content, profile, stageContext, visibleTools,
 			seedCalls, append(observationsForResume(seedCalls), decisionObservations...), history.Selected,
 		)
+		if credentialChange = integrationCredentialChangeCause(ctx); credentialChange != nil {
+			if ctx, err = r.cancelExecutionForCredentialChange(ctx, run.ID, &workflowExecution, credentialChange); err != nil {
+				return Result{}, true, err
+			}
+		}
 		if refreshed, ok, err := r.store.GetRun(ctx, run.ID); err != nil {
 			return Result{}, true, err
 		} else if ok {
@@ -116,13 +122,27 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 	}
 
 	now := time.Now().UTC()
-	setRunState(&run, resumedWorkflowRunState(run, workflowExecution), now)
+	if credentialChange != nil {
+		setRunState(&run, "cancelled", now)
+	} else {
+		setRunState(&run, resumedWorkflowRunState(run, workflowExecution), now)
+	}
+	if workflowExecution.Cancelled {
+		summary := "The Gateway lifecycle ended before the active workflow completed"
+		if credentialChange != nil {
+			summary = credentialChange.Error()
+		}
+		r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: "workflow.execution_cancelled", Summary: summary})
+	}
 	storedToolCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
 	if err != nil {
 		return Result{}, true, err
 	}
 	currentToolCalls := toolCallsForRun(storedToolCalls, run.ID)
-	if workflowExecution.FailureCode != "" {
+	if credentialChange != nil {
+		workflowExecution.ToolCalls = currentToolCalls
+		run.Summary = credentialChange.Error()
+	} else if workflowExecution.FailureCode != "" {
 		run.Summary = ownerWorkflowFailureMessage(workflowExecution.FailureCode, run, content)
 
 	} else {
@@ -155,7 +175,12 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		Label: "resumed workflow", State: run.State, Summary: run.Summary, Now: now, Goal: content,
 		Records: runRecordsGivenCalls, ToolCalls: currentToolCalls,
 		Result: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
-			return r.workflowResultForRun(ctx, run, route, run.Workflow.ReturnRoute, run.Summary, workflowExecution.FailureCode)
+			workflowResult, err := r.workflowResultForRun(ctx, run, route, run.Workflow.ReturnRoute, run.Summary, workflowExecution.FailureCode)
+			if err != nil {
+				return nil, err
+			}
+			setIntegrationCredentialChangeResultError(workflowResult, credentialChange)
+			return workflowResult, nil
 		},
 		Message: runMessageProjectedUnlessEndpointMedia,
 		AfterMessage: func(ctx context.Context, run app.AgentRun) {

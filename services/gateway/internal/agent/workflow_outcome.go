@@ -111,6 +111,8 @@ func adaptBrowserFormOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.T
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalSnapshotStale}
 		case app.ToolErrorDraftForbiddenControl:
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalDraftActionForbidden}
+		case app.ToolErrorBrowserActionTargetMismatch:
+			outcome = browserActionTargetMismatchOutcome(outcome, call)
 		}
 		return outcome
 	}
@@ -136,6 +138,34 @@ func adaptBrowserFormOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.T
 		"value_source": firstNonEmptyString(payload["value_source"]), "value_digest": firstNonEmptyString(payload["value_digest"]),
 	}}}
 	return outcome
+}
+
+// browserActionTargetMismatchOutcome marks an action Runtime refused before
+// dispatch because its control does not accept it. Nothing reached the page,
+// so the action stage may choose again within its correction bound.
+func browserActionTargetMismatchOutcome(outcome app.ToolOutcome, call app.ToolCall) app.ToolOutcome {
+	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalActionTargetMismatch}
+	outcome.Retryable = false
+	outcome.Refs = []app.ResourceRef{{
+		Kind: "browser_action_rejection", Ref: firstNonEmptyString(call.Arguments["uid"]), Provenance: call.ID,
+		Attributes: map[string]string{
+			"operation":   strings.TrimPrefix(call.Tool, "browser."),
+			"snapshot_id": firstNonEmptyString(call.Arguments["snapshot_id"]),
+		},
+	}}
+	return outcome
+}
+
+// browserControlOptionCount counts the option list a snapshot control
+// shows; older projections nest it under "evidence".
+func browserControlOptionCount(control map[string]any) int {
+	options := control["options"]
+	if options == nil {
+		if evidence, ok := anyMap(control["evidence"]); ok {
+			options = evidence["options"]
+		}
+	}
+	return len(anySlice(options))
 }
 
 func browserDraftOutcomePayload(value any) map[string]any {
@@ -649,6 +679,9 @@ func adaptBrowserSnapshotOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 			"container":   firstNonEmptyString(control["container"]),
 			"fingerprint": firstNonEmptyString(control["fingerprint"]),
 		}
+		optionCount := browserControlOptionCount(control)
+		attributes["option_count"] = strconv.Itoa(optionCount)
+		attributes["accepts"] = strings.Join(toolhub.BrowserControlAccepts(attributes["role"], optionCount), ",")
 		attributes = browserOutcomeIdentityAttributes(snapshot, attributes)
 		outcome.Refs = append(outcome.Refs, app.ResourceRef{Kind: "browser_element", Ref: ref, Provenance: call.ID, Attributes: attributes})
 	}
@@ -665,6 +698,8 @@ func adaptBrowserClickOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalSnapshotStale}
 		case app.ToolErrorBrowserInteractionLoop:
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionLoopDetected}
+		case app.ToolErrorBrowserActionTargetMismatch:
+			outcome = browserActionTargetMismatchOutcome(outcome, call)
 		case "":
 			// Fallback prose matching for tool calls persisted before
 			// ErrorCode existed and for unclassified adapter errors.

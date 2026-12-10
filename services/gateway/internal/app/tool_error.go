@@ -20,6 +20,11 @@ const (
 	// ToolErrorBrowserInteractionLoop: the same semantic browser control was
 	// selected again after Runtime had already validated its state transition.
 	ToolErrorBrowserInteractionLoop ToolErrorCode = "browser_interaction_loop"
+	// ToolErrorBrowserActionTargetMismatch: Runtime refused an action before
+	// dispatch because the chosen control does not accept it (typing into an
+	// option list, selecting in a text field, clicking a text field again
+	// after its click was validated). The caller may choose again.
+	ToolErrorBrowserActionTargetMismatch ToolErrorCode = "browser_action_target_mismatch"
 	// ToolErrorDocumentOperationTimeout: a bounded document operation
 	// exhausted its end-to-end execution deadline.
 	ToolErrorDocumentOperationTimeout ToolErrorCode = "document_operation_timeout"

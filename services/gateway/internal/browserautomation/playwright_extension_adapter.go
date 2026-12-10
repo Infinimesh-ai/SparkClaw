@@ -215,7 +215,8 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 				return "playwright_mcp.page.info", nil, err
 			}
 			page := cloneArgs(mapValue(output["page"]))
-			if !sameClientPresentationURL(url, firstStringValue(page, "url")) {
+			if !sameClientPresentationURL(url, firstStringValue(page, "url")) &&
+				!settledClientPresentationPage(a.settledObservation, url, page) {
 				return "playwright_mcp.page.info", nil, errorsForPlaywrightSnapshot("result presentation target changed")
 			}
 			page["selected"] = true

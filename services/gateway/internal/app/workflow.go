@@ -315,6 +315,7 @@ const (
 	OutcomeSignalInteractionVerificationRequired OutcomeSignal = "interaction_verification_required"
 	OutcomeSignalInteractionGoalSatisfied        OutcomeSignal = "interaction_goal_satisfied"
 	OutcomeSignalInteractionLoopDetected         OutcomeSignal = "interaction_loop_detected"
+	OutcomeSignalActionTargetMismatch            OutcomeSignal = "action_target_mismatch"
 	OutcomeSignalInteractionAttemptLimit         OutcomeSignal = "interaction_attempt_limit"
 	OutcomeSignalInteractionVerificationFailed   OutcomeSignal = "interaction_verification_failed"
 	OutcomeSignalUnsafeClickTarget               OutcomeSignal = "unsafe_click_target"

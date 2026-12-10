@@ -106,3 +106,39 @@ func TestExplicitClientOpenAndBackendPresentationRetainNewTabSemantics(t *testin
 		}
 	}
 }
+
+// A search result page is recorded without its provider query. Handing it
+// off still presents the same verified page when it is exactly the page of
+// the last stable observation; a page that moved since is still refused.
+func TestClientResultPresentationAcceptsSettledPageWithDroppedQuery(t *testing.T) {
+	controller := newFakePlaywrightController()
+	adapter := NewClientPlaywrightExtensionAdapter(playwrightAdapterTestConfig(), controller)
+	t.Cleanup(func() { _ = adapter.Close() })
+	const live = "https://www.bing.com/search?q=SparkClaw&form=QBLH"
+	opened, err := adapter.Call(t.Context(), "browser.open", map[string]any{"url": live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageID := selectedPageID(mapValue(opened.Output))
+	present := func() error {
+		_, err := adapter.Call(t.Context(), "browser.open", map[string]any{
+			"url": "https://www.bing.com/search", "page_id": pageID, "presentation": "visible", "reason": "workflow_result_presentation",
+		})
+		return err
+	}
+	if err := present(); err == nil {
+		t.Fatal("without a stable observation of this page the dropped query must not match")
+	}
+	adapter.mu.Lock()
+	adapter.settledObservation = map[string]any{"page_id": pageID, "url": live}
+	adapter.mu.Unlock()
+	if err := present(); err != nil {
+		t.Fatalf("settled result page with dropped query was refused: %v", err)
+	}
+	adapter.mu.Lock()
+	adapter.settledObservation = map[string]any{"page_id": pageID, "url": "https://www.bing.com/search?q=Other"}
+	adapter.mu.Unlock()
+	if err := present(); err == nil {
+		t.Fatal("a page that changed after the stable observation must be refused")
+	}
+}

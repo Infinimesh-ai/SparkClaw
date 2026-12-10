@@ -27,9 +27,12 @@ func settleBrowserRoute(expectedRaw, currentRaw string, targetKind app.BrowserTa
 	if expectedErr != nil || currentErr != nil || expected.Scheme == "" || expected.Host == "" || current.Scheme == "" || current.Host == "" {
 		return "", errors.New("browser_route_diverged: expected or current route is invalid")
 	}
-	if !browserURLsShareOrigin(expected, current) &&
+	// A server redirect inside the target's site (bing.com to www.bing.com,
+	// http to https) is how the site serves the owner's URL, not a
+	// divergence. Leaving the registrable domain still is.
+	if !browserURLsShareOrigin(expected, current) && !app.BrowserRouteStaysOnSite(expectedRaw, currentRaw) &&
 		(targetKind != app.BrowserTargetRegisteredDestination || !registeredDestinationAllowsOrigin(expected, current)) {
-		return "", errors.New("browser_route_diverged: browser left the frozen target origin")
+		return "", errors.New("browser_route_diverged: browser left the frozen target site")
 	}
 	if (expected.Path != "" && expected.Path != "/" && current.Path != expected.Path) ||
 		(expected.Fragment != "" && current.Fragment != expected.Fragment) {

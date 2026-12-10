@@ -52,9 +52,12 @@ var documentFailureSentences = map[string]ownerSentence{
 }
 
 var (
-	originalUnchanged = ownerSentence{"原文件保持不变。", "The original file is unchanged."}
-	actionRejected    = ownerSentence{"你已拒绝，这项操作没有执行。", "You declined, so the action was not performed."}
-	stepFailed        = ownerSentence{"这一步没能完成，请稍后重试。", "This step could not be completed. Please try again later."}
+	// browserRouteDiverged is a workflow decision, not a browser fault: the
+	// page left the site the request was about, so nothing more was done.
+	browserRouteDiverged = ownerSentence{"网页跳到了这次任务目标之外的网站，为避免在错误的页面上操作，已经停下，没有继续操作。浏览器本身可以正常使用。", "The page moved to a site outside this request's target, so the task stopped there to avoid acting on the wrong page. The browser itself is working."}
+	originalUnchanged    = ownerSentence{"原文件保持不变。", "The original file is unchanged."}
+	actionRejected       = ownerSentence{"你已拒绝，这项操作没有执行。", "You declined, so the action was not performed."}
+	stepFailed           = ownerSentence{"这一步没能完成，请稍后重试。", "This step could not be completed. Please try again later."}
 )
 
 func ownerToolFailureReason(call app.ToolCall) ownerSentence {
@@ -70,6 +73,8 @@ func ownerToolFailureReason(call app.ToolCall) ownerSentence {
 		}
 	}
 	switch {
+	case strings.HasPrefix(call.Tool, "browser.") && strings.Contains(lower, "browser_route_diverged"):
+		return browserRouteDiverged
 	case strings.HasPrefix(call.Tool, "reminders."):
 		switch {
 		case strings.Contains(lower, "due_time"):
@@ -113,8 +118,13 @@ var blockedReasonSentences = []struct {
 	{"browser_navigation_failed", ownerSentence{"网页没能加载出来，请稍后重试。", "The web page failed to load. Please try again later."}},
 	{"browser_command_timeout", ownerSentence{"打开网页超时了，请稍后重试。", "Opening the web page timed out. Please try again later."}},
 	{"browser_open_failed", ownerSentence{"没能打开这个网页，请稍后重试。", "The web page could not be opened. Please try again later."}},
+	{"browser_route_diverged", browserRouteDiverged},
+	{"browser_action_failed", ownerSentence{"网页上的这一步操作没有成功，没有继续往下操作，请换个说法或稍后重试。", "That step on the web page did not succeed, so nothing further was done. Please rephrase or try again later."}},
+	{"browser_click_failed", ownerSentence{"网页上的这一步操作没有成功，没有继续往下操作，请换个说法或稍后重试。", "That step on the web page did not succeed, so nothing further was done. Please rephrase or try again later."}},
 	{"browser_", ownerSentence{"浏览器暂时不可用，没能完成网页操作，请稍后重试。", "The browser is unavailable right now, so the web page action did not complete. Please try again later."}},
 	{"public_target", ownerSentence{"没能打开这个网页，请确认网址后再试。", "The web page could not be opened. Please check the address and try again."}},
+	{"interaction_target_mismatch", ownerSentence{"没能在网页上找到适合这一步的输入框或按钮，没有继续操作，请说得更具体一些后再试。", "No input field or control on the page fit that step, so nothing further was done. Please be more specific and try again."}},
+	{"interaction_loop_detected", ownerSentence{"网页操作没有新的进展（重复操作了同一个控件），已经停下。", "The web page action made no further progress (the same control was used again), so the task stopped."}},
 	{"interaction_", ownerSentence{"网页操作没有完成，请稍后重试。", "The web page action did not complete. Please try again later."}},
 	{"draft_", ownerSentence{"网页表单没有填写完成，没有提交任何内容。", "The web form was not completed, and nothing was submitted."}},
 	{"snapshot_", ownerSentence{"网页内容已经变化，请重新发起这次操作。", "The web page changed. Please make the request again."}},

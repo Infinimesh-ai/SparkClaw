@@ -27,6 +27,8 @@ type browserSnapshotRecord struct {
 	Labels             map[string]string
 	Roles              map[string]string
 	Containers         map[string]string
+	ShortRefs          map[string]string
+	OptionCounts       map[string]int
 	// Values holds what each control shows: its text or value, and the
 	// names of its selected options.
 	Values map[string][]string
@@ -52,6 +54,11 @@ func (h *ToolHub) clickBrowserInteraction(ctx context.Context, args map[string]a
 				}
 			}
 			if repeatedValidatedBrowserSemanticAction(calls, runID, snapshot, elementRef) {
+				if browserInteractionMergedRun(run) && BrowserActionFitsControl("browser.type", snapshot.Roles[elementRef], snapshot.OptionCounts[elementRef]) {
+					// Clicking a validated text field again is a wrong next
+					// step, not a stuck page: the model may still type.
+					return Result{}, BrowserRepeatedFieldClickError(snapshot.ShortRefs[elementRef], snapshot.Roles[elementRef], snapshot.Labels[elementRef])
+				}
 				return Result{}, &app.CodedToolError{
 					Code: app.ToolErrorBrowserInteractionLoop,
 					Err:  errors.New("browser click repeats a semantic action whose state transition was already validated"),
@@ -247,6 +254,8 @@ func findBrowserSnapshotRecord(calls []app.ToolCall, runID, snapshotID string) (
 			Labels:             map[string]string{},
 			Roles:              map[string]string{},
 			Containers:         map[string]string{},
+			ShortRefs:          map[string]string{},
+			OptionCounts:       map[string]int{},
 			Values:             map[string][]string{},
 		}
 		for _, raw := range browserInteractionSlice(firstBrowserValue(snapshot["controls"], snapshot["refs"])) {
@@ -259,6 +268,8 @@ func findBrowserSnapshotRecord(calls []app.ToolCall, runID, snapshotID string) (
 				record.Labels[ref] = strings.TrimSpace(firstBrowserString(control["accessible_name"], control["name"]))
 				record.Roles[ref] = strings.TrimSpace(firstBrowserString(control["role"]))
 				record.Containers[ref] = strings.TrimSpace(firstBrowserString(control["container"]))
+				record.ShortRefs[ref] = strings.TrimSpace(firstBrowserString(control["short_ref"]))
+				record.OptionCounts[ref] = browserControlOptionCount(control)
 				record.Values[ref] = browserControlShownValues(control)
 			}
 		}

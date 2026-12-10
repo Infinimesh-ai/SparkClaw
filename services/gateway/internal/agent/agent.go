@@ -1468,6 +1468,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 	if err := r.validateWorkflowToolPlan(ctx, runID, plan, def); err != nil {
 		call.Status = app.ToolCallStatusBlocked
 		call.Error = err.Error()
+		call.ErrorCode = string(app.ToolErrorCodeFrom(err))
 		done := time.Now().UTC()
 		call.CompletedAt = &done
 		call.ObservationSummary = adaptToolResult(toolResultAdapterInput{Call: call, Err: err, MaxBytes: r.observationSummaryLimit()})

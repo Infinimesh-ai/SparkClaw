@@ -4,14 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
-func stringValue(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return fmt.Sprint(v)
-}
+var stringValue = workflowprofile.StringValue
 
 func stringSliceValue(v any) []string {
 	switch values := v.(type) {
@@ -33,24 +30,7 @@ func stringSliceValue(v any) []string {
 	}
 }
 
-func anyMap(v any) (map[string]any, bool) {
-	switch value := v.(type) {
-	case map[string]any:
-		return value, true
-	case nil:
-		return nil, false
-	default:
-		raw, err := json.Marshal(value)
-		if err != nil {
-			return nil, false
-		}
-		var out map[string]any
-		if err := json.Unmarshal(raw, &out); err != nil {
-			return nil, false
-		}
-		return out, true
-	}
-}
+var anyMap = workflowprofile.AnyMap
 
 func anySlice(v any) []any {
 	switch value := v.(type) {

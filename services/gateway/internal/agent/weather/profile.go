@@ -1,18 +1,24 @@
-package agent
+// Package weather is the weather Workflow domain: the browser.weather
+// Profile, the location rules its route grounding reads, and its grounded
+// summaries.
+package weather
 
 import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
 
-type browserWeatherProfile struct{}
+// Profile is the browser.weather Workflow.
+type Profile struct{}
 
-func (browserWeatherProfile) ID() app.WorkflowID           { return app.WorkflowBrowserWeather }
-func (browserWeatherProfile) Revision() int                { return 4 }
-func (browserWeatherProfile) Capability() app.CapabilityID { return app.CapabilityBrowserWeather }
-func (browserWeatherProfile) RoutingSemantics() workflowRoutingSemantics {
-	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
-		Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "查询指定地点的天气", EN: "Check the weather for named locations"},
-		Route: workflowRouteTemplate{Operation: app.RouteOperationRead, FactScope: app.RouteFactScopeWeatherSnapshot},
+func (Profile) ID() app.WorkflowID           { return app.WorkflowBrowserWeather }
+func (Profile) Revision() int                { return 4 }
+func (Profile) Capability() app.CapabilityID { return app.CapabilityBrowserWeather }
+func (Profile) RoutingSemantics() semanticrouting.WorkflowSemantics {
+	return semanticrouting.WorkflowSemantics{Variants: []semanticrouting.IntentVariant{{
+		Key: "read", ClarifyLabel: semanticrouting.ClarifyLabel{ZH: "查询指定地点的天气", EN: "Check the weather for named locations"},
+		Route: semanticrouting.RouteTemplate{Operation: app.RouteOperationRead, FactScope: app.RouteFactScopeWeatherSnapshot},
 		EmbedTexts: []string{
 			"上海今天的天气怎么样", "杭州明天会下雨吗", "Show me the weather in London", "北京未来三天的天气预报",
 			"成都现在多少度", "出门要不要带伞，地点是深圳", "武汉这周末天气好吗", "青岛今天风大不大",
@@ -24,18 +30,19 @@ func (browserWeatherProfile) RoutingSemantics() workflowRoutingSemantics {
 		},
 	}}}
 }
-func (browserWeatherProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (Profile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 
-func weatherIntent(lower string) bool {
-	return containsEnglishSemanticTerm(lower, "weather", "forecast", "temperature", "rain", "snow", "wind", "umbrella") ||
-		containsAny(lower, "天气", "气温", "温度", "预报", "下雨", "降雨", "下雪", "降雪", "刮风", "风力", "带伞")
+// Intent reports whether lower-cased text asks about the weather.
+func Intent(lower string) bool {
+	return workflowprofile.ContainsEnglishSemanticTerm(lower, "weather", "forecast", "temperature", "rain", "snow", "wind", "umbrella") ||
+		workflowprofile.ContainsAny(lower, "天气", "气温", "温度", "预报", "下雨", "降雨", "下雪", "降雪", "刮风", "风力", "带伞")
 }
 
-func (p browserWeatherProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p Profile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	target := app.TargetRef{Kind: app.TargetKindLocation, Ref: route.Slots.TargetRef}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationRead, target, app.DataScopePublic)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationRead, target, app.DataScopePublic)
 	intent.Objectives[0].Output = app.OutputKindImage
 	nodeID := app.WorkflowNodeID("weather")
 	renderScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: app.ToolCapabilityWeatherRender}}}
@@ -66,27 +73,27 @@ func (p browserWeatherProfile) Resolve(route app.RouteDecision, sourceTurnID str
 	}, nil
 }
 
-func (browserWeatherProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (Profile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 
-func (browserWeatherProfile) DirectStage(state *app.WorkflowState) bool {
+func (Profile) DirectStage(state *app.WorkflowState) bool {
 	return state != nil && state.Plan.ProfileRevision >= 3
 }
 
-func (browserWeatherProfile) alwaysDirectWorkflowProfile() {}
+func (Profile) AlwaysDirectWorkflowProfile() {}
 
-func (browserWeatherProfile) DirectStageArguments(*app.WorkflowState) map[string]any {
+func (Profile) DirectStageArguments(*app.WorkflowState) map[string]any {
 	return nil
 }
 
-func (browserWeatherProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+func (Profile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	node := state.Nodes[outcome.NodeID]
 	switch {
-	case node.Stage == "lookup_weather" && containsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable):
+	case node.Stage == "lookup_weather" && workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable):
 		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "weather_payload_available"
-	case node.Stage == "render_card" && containsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherCardAvailable):
+	case node.Stage == "render_card" && workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherCardAvailable):
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "weather_card_available"
 	default:
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "weather_stage_failed"
@@ -94,15 +101,21 @@ func (browserWeatherProfile) Assess(state *app.WorkflowState, outcome app.ToolOu
 	return assessment
 }
 
-func (browserWeatherProfile) StageContext(state *app.WorkflowState) workflowStageContext {
-	return workflowStageContextForState(state, "weather", "info", "public", "", "Dispatched by the browser.weather workflow contract.")
+func (Profile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
+	return workflowprofile.StageContextForState(state, "weather", "info", "public", "", "Dispatched by the browser.weather workflow contract.")
 }
 
-func (browserWeatherProfile) TransitionInstruction(outcome app.ToolOutcome, _ app.NodeAssessment) string {
+func (Profile) TransitionInstruction(outcome app.ToolOutcome, _ app.NodeAssessment) string {
 	switch {
-	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable):
+	case workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable):
 		return "workflow_requirement: Render the bound typed weather payload. Call media.render_weather_card without adding, rewriting, or reinterpreting weather fields."
 	default:
 		return ""
 	}
+}
+
+// StructuralGatherNodes declares the structurally judged lookup node
+// (design Section 5.2).
+func (Profile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
+	return map[app.WorkflowNodeID][]string{"weather": {app.ToolCapabilityInfoQuestion}}
 }

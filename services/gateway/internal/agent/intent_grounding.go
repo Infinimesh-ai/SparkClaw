@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
@@ -72,8 +73,8 @@ func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, c
 	if explicitCurrentBrowserTab(strings.ToLower(content)) {
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"})
 	}
-	if location := weatherLocationFromRequest(content); location != "" {
-		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindLocation), Ref: location, Facts: map[string]string{"location_source": weatherLocationSourceRule}})
+	if location := weatherworkflow.LocationFromRequest(content); location != "" {
+		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindLocation), Ref: location, Facts: map[string]string{"location_source": weatherworkflow.LocationSourceRule}})
 	}
 	for _, document := range documents.References {
 		facts := map[string]string{

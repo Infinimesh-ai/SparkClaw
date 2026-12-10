@@ -36,7 +36,7 @@ func (aiChatProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
 	return workflowPreparation{}, nil
 }
 func (aiChatProfile) DirectStage(*app.WorkflowState) bool { return true }
-func (aiChatProfile) alwaysDirectWorkflowProfile()        {}
+func (aiChatProfile) AlwaysDirectWorkflowProfile()        {}
 func (p aiChatProfile) DirectStageArguments(*app.WorkflowState) map[string]any {
 	return map[string]any{"provider": p.provider}
 }

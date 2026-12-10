@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
@@ -1128,14 +1129,7 @@ func transitionPredicateMatches(predicate app.TransitionPredicate, outcome app.T
 	return true
 }
 
-func containsOutcomeSignal(values []app.OutcomeSignal, want app.OutcomeSignal) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
-}
+var containsOutcomeSignal = workflowprofile.ContainsOutcomeSignal
 
 func anyOutcomeSignal(wants, values []app.OutcomeSignal) bool {
 	for _, want := range wants {
@@ -1146,14 +1140,7 @@ func anyOutcomeSignal(wants, values []app.OutcomeSignal) bool {
 	return false
 }
 
-func workflowPlanNode(plan app.WorkflowPlan, nodeID app.WorkflowNodeID) (app.WorkflowNode, bool) {
-	for _, node := range plan.Nodes {
-		if node.ID == nodeID {
-			return node, true
-		}
-	}
-	return app.WorkflowNode{}, false
-}
+var workflowPlanNode = workflowprofile.PlanNode
 
 func appendUniqueString(values []string, additions ...string) []string {
 	for _, addition := range additions {

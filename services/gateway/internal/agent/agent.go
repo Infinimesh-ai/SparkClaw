@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
@@ -1155,9 +1156,7 @@ func completedToolCallsForResume(calls []app.ToolCall) []app.ToolCall {
 	return out
 }
 
-func toolCallCompleted(call app.ToolCall) bool {
-	return call.Status.Completed()
-}
+var toolCallCompleted = workflowprofile.ToolCallCompleted
 
 func observationsForResume(calls []app.ToolCall) []string {
 	out := []string{}

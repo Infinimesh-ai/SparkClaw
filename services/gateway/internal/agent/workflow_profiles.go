@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -250,18 +251,9 @@ func terminalGenericAssessment(outcome app.ToolOutcome, completedReason, failedR
 	return assessment
 }
 
-func singleObjectiveIntent(sourceTurnID string, domain app.IntentDomain, operation app.IntentOperation, target app.TargetRef, scope app.DataScope) app.IntentEnvelope {
-	return app.IntentEnvelope{
-		Version: 1, SourceTurnID: sourceTurnID,
-		Objectives:  []app.Objective{{ID: "objective_1", Domain: domain, Operation: operation, Target: target, Output: app.OutputKindText, Explicit: true}},
-		Constraints: app.IntentConstraints{DataScope: scope, EvidenceDepth: app.EvidenceDepthSummary},
-		Resolution:  app.IntentResolution{Status: app.IntentResolved},
-	}
-}
+var singleObjectiveIntent = workflowprofile.SingleObjectiveIntent
 
-func baseNodeAssessment(outcome app.ToolOutcome) app.NodeAssessment {
-	return app.NodeAssessment{OutcomeID: outcome.ID, NodeID: outcome.NodeID}
-}
+var baseNodeAssessment = workflowprofile.BaseNodeAssessment
 
 func newWorkflowState(route app.RouteDecision, returnRoute app.ReturnRoute, intent app.IntentEnvelope, plan app.WorkflowPlan) *app.WorkflowState {
 	nodes := make(map[app.WorkflowNodeID]app.WorkflowNodeState, len(plan.Nodes))
@@ -366,24 +358,7 @@ func workflowPlanDigest(plan app.WorkflowPlan) string {
 	return "plan_" + hex.EncodeToString(sum[:])
 }
 
-func workflowStageContextForState(state *app.WorkflowState, taskType, evidenceNeed, dataScope, browserMode, reason string) workflowStageContext {
-	nodeID := state.ActiveNodeIDs[0]
-	nodeState := state.Nodes[nodeID]
-	stageContext := workflowStageContext{
-		TaskType: taskType, EvidenceNeed: evidenceNeed, DataScope: dataScope, ToolMode: "workflow_bounded", BrowserMode: browserMode,
-		RequiresToolEvidence: true, EstimatedRisk: app.RiskRead, ModelLaneHint: workflowModelLaneForProfile(state.Plan.ProfileID), Reason: reason,
-		WorkflowID: state.Plan.ProfileID, WorkflowNodeID: nodeID, ScopeRevision: nodeState.ScopeRevision,
-	}
-	if node, ok := workflowPlanNode(state.Plan, nodeID); ok {
-		if capabilities, gated := workflowStageCapabilityNames(node, nodeState.Stage); gated && len(capabilities) > 0 {
-			stageContext.Capability = capabilities[0]
-		}
-	}
-	if stageContext.Capability == "" && len(nodeState.CurrentScope.Requirements) > 0 {
-		stageContext.Capability = nodeState.CurrentScope.Requirements[0].Name
-	}
-	return stageContext
-}
+var workflowStageContextForState = workflowprofile.StageContextForState
 
 func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.AgentRun, actorRef string, stageContext *workflowStageContext) ([]app.ToolDefinition, error) {
 	state := run.Workflow.Nodes[stageContext.WorkflowNodeID]
@@ -535,17 +510,7 @@ func workflowDefinitionsMatchingRequirements(definitions []app.ToolDefinition, r
 	return visible
 }
 
-func workflowStageCapabilityNames(node app.WorkflowNode, stage string) ([]string, bool) {
-	if len(node.StageCapabilities) == 0 {
-		return nil, false
-	}
-	for _, rule := range node.StageCapabilities {
-		if rule.Stage == stage {
-			return append([]string(nil), rule.Capabilities...), true
-		}
-	}
-	return nil, true
-}
+var workflowStageCapabilityNames = workflowprofile.StageCapabilityNames
 
 func (r Runtime) auditDirectorySearch(ctx context.Context, run app.AgentRun, view app.DirectoryView) {
 	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: "tools.directory.searched", Summary: "Searched the active workflow capability scope", Fields: map[string]any{

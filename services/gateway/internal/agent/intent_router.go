@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
@@ -390,26 +391,4 @@ func routeLeaf(decision app.RouteDecision) (app.CapabilityID, error) {
 	return decision.CapabilityPath[len(decision.CapabilityPath)-1], nil
 }
 
-func containsEnglishSemanticTerm(content string, terms ...string) bool {
-	lower := strings.ToLower(content)
-	for _, term := range terms {
-		term = strings.ToLower(strings.TrimSpace(term))
-		for start := 0; term != "" && start < len(lower); {
-			index := strings.Index(lower[start:], term)
-			if index < 0 {
-				break
-			}
-			index += start
-			end := index + len(term)
-			if (index == 0 || !isSemanticWordByte(lower[index-1])) && (end == len(lower) || !isSemanticWordByte(lower[end])) {
-				return true
-			}
-			start = index + 1
-		}
-	}
-	return false
-}
-
-func isSemanticWordByte(value byte) bool {
-	return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_'
-}
+var containsEnglishSemanticTerm = workflowprofile.ContainsEnglishSemanticTerm

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -53,22 +54,7 @@ var gatherFingerprintIgnoredArguments = map[string]bool{
 }
 
 // workflowGatherStage is the gathering state one model step sees.
-type workflowGatherStage struct {
-	NodeID      app.WorkflowNodeID
-	FloorMet    bool
-	OnExhausted app.GatherExhaustion
-	// Floor states what meets the floor, in tool names. It is fixed for the
-	// node, so the step request stays prefix-stable.
-	Floor []workflowGatherFloorTools
-	// Exhausted names the gathering tools whose call cap is used up; they
-	// are no longer visible, and the step says why.
-	Exhausted []string
-	// Rounds counts the completed rounds of a round-gathering node.
-	Rounds int
-	// Check lets the Profile rewrite a gathering call's arguments or reject
-	// it with an observation; nil admits every call as is.
-	Check func(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string)
-}
+type workflowGatherStage = workflowprofile.GatherStage
 
 // workflowGatherCallProfile is a Profile that checks the gathering calls
 // its model writes.
@@ -76,10 +62,7 @@ type workflowGatherCallProfile interface {
 	GatherCallCheck(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string)
 }
 
-type workflowGatherFloorTools struct {
-	Tools []string
-	Min   int
-}
+type workflowGatherFloorTools = workflowprofile.GatherFloorTools
 
 // gatherStageFloor names, for each floor, the registered tools of its
 // capability.

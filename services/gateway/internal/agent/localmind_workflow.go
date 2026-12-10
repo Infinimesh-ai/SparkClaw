@@ -48,7 +48,7 @@ func (localMindReadProfile) DirectStage(*app.WorkflowState) bool { return true }
 func (localMindReadProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	return localMindDelegationArguments(state)
 }
-func (localMindReadProfile) alwaysDirectWorkflowProfile() {}
+func (localMindReadProfile) AlwaysDirectWorkflowProfile() {}
 
 func (localMindWriteProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindWrite }
 func (localMindWriteProfile) Revision() int                { return 1 }
@@ -78,7 +78,7 @@ func (localMindWriteProfile) DirectStage(*app.WorkflowState) bool { return true 
 func (localMindWriteProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	return localMindDelegationArguments(state)
 }
-func (localMindWriteProfile) alwaysDirectWorkflowProfile() {}
+func (localMindWriteProfile) AlwaysDirectWorkflowProfile() {}
 
 func (localMindQueryProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindQuery }
 func (localMindQueryProfile) Revision() int                { return 1 }
@@ -118,7 +118,7 @@ func (localMindQueryProfile) DirectStage(*app.WorkflowState) bool { return true 
 func (localMindQueryProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	return map[string]any{"task_id": localMindRouteTaskID(state), "wait_ms": 0}
 }
-func (localMindQueryProfile) alwaysDirectWorkflowProfile() {}
+func (localMindQueryProfile) AlwaysDirectWorkflowProfile() {}
 
 func (localMindCancelProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindCancel }
 func (localMindCancelProfile) Revision() int                { return 1 }
@@ -158,7 +158,7 @@ func (localMindCancelProfile) DirectStage(*app.WorkflowState) bool { return true
 func (localMindCancelProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	return map[string]any{"task_id": localMindRouteTaskID(state)}
 }
-func (localMindCancelProfile) alwaysDirectWorkflowProfile() {}
+func (localMindCancelProfile) AlwaysDirectWorkflowProfile() {}
 
 func localMindSourceKinds() []app.MessageSourceKind {
 	return []app.MessageSourceKind{app.MessageSourceWeb, app.MessageSourceThirdPartyDevice, app.MessageSourceTimer}

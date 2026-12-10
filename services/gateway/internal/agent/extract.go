@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -159,15 +160,7 @@ func isTerminalTask(content string) bool {
 	)
 }
 
-func containsAny(content string, needles ...string) bool {
-	lower := strings.ToLower(content)
-	for _, needle := range needles {
-		if strings.Contains(lower, strings.ToLower(needle)) {
-			return true
-		}
-	}
-	return false
-}
+var containsAny = workflowprofile.ContainsAny
 
 func trimForEpisode(value string, limit int) string {
 	value = strings.TrimSpace(value)

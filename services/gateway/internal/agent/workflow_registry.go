@@ -6,41 +6,21 @@ import (
 	"fmt"
 	"sort"
 
+	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
 
-const workflowExecutionModelLane = "deep"
-const documentWorkflowModelLane = "fast"
+const workflowExecutionModelLane = workflowprofile.ExecutionModelLane
+const documentWorkflowModelLane = workflowprofile.DocumentModelLane
 
-func workflowModelLaneForProfile(profileID app.WorkflowID) string {
-	switch profileID {
-	case app.WorkflowDocumentRead, app.WorkflowDocumentEdit, app.WorkflowMedicineBoxQuery, app.WorkflowMedicineBoxEdit, app.WorkflowMedicineDrugInfo:
-		return documentWorkflowModelLane
-	default:
-		return workflowExecutionModelLane
-	}
-}
+var workflowModelLaneForProfile = workflowprofile.ModelLaneForProfile
 
-type workflowProfile interface {
-	ID() app.WorkflowID
-	Revision() int
-	Capability() app.CapabilityID
-	RoutingSemantics() workflowRoutingSemantics
-	Finalization() workflowFinalizationMode
-	Resolve(app.RouteDecision, string) (app.IntentEnvelope, app.WorkflowPlan, error)
-	Prepare(*app.WorkflowState) (workflowPreparation, error)
-	Assess(*app.WorkflowState, app.ToolOutcome) app.NodeAssessment
-	StageContext(*app.WorkflowState) workflowStageContext
-	TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string
-}
+type workflowProfile = workflowprofile.Profile
 
-type workflowPreparation struct {
-	TransitionID app.TransitionID
-	CompleteNode bool
-	OutcomeRefs  []app.ResourceRef
-}
+type workflowPreparation = workflowprofile.Preparation
 
 type workflowDecisionSemantics interface {
 	DecisionRules(app.WorkflowNode) []string
@@ -72,21 +52,15 @@ type workflowUnavailableStageProfile interface {
 	AllowUnavailableTools() bool
 }
 
-type workflowDirectStageProfile interface {
-	DirectStage(*app.WorkflowState) bool
-	DirectStageArguments(*app.WorkflowState) map[string]any
-}
+type workflowDirectStageProfile = workflowprofile.DirectStageProfile
 
-type workflowAlwaysDirectProfile interface {
-	workflowDirectStageProfile
-	alwaysDirectWorkflowProfile()
-}
+type workflowAlwaysDirectProfile = workflowprofile.AlwaysDirectProfile
 
-type workflowFinalizationMode string
+type workflowFinalizationMode = workflowprofile.FinalizationMode
 
 const (
-	workflowFinalizationGrounded workflowFinalizationMode = "grounded"
-	workflowFinalizationModel    workflowFinalizationMode = "model"
+	workflowFinalizationGrounded = workflowprofile.FinalizationGrounded
+	workflowFinalizationModel    = workflowprofile.FinalizationModel
 )
 
 type workflowRoutingSemantics = semanticrouting.WorkflowSemantics
@@ -94,45 +68,16 @@ type workflowRoutingVariant = semanticrouting.IntentVariant
 type workflowClarifyLabel = semanticrouting.ClarifyLabel
 type workflowRouteTemplate = semanticrouting.RouteTemplate
 
-type workflowStageContext struct {
-	TaskType             string                        `json:"task_type"`
-	EvidenceNeed         string                        `json:"evidence_need"`
-	DataScope            string                        `json:"data_scope,omitempty"`
-	ToolMode             string                        `json:"tool_mode"`
-	BrowserMode          string                        `json:"browser_mode,omitempty"`
-	RequiresToolEvidence bool                          `json:"requires_tool_evidence,omitempty"`
-	EstimatedRisk        app.RiskLevel                 `json:"estimated_risk"`
-	ModelLaneHint        string                        `json:"model_lane_hint"`
-	Reason               string                        `json:"reason"`
-	WorkflowID           app.WorkflowID                `json:"-"`
-	WorkflowNodeID       app.WorkflowNodeID            `json:"-"`
-	ScopeRevision        int                           `json:"-"`
-	Capability           string                        `json:"-"`
-	EvidenceRequirements []workflowEvidenceRequirement `json:"-"`
-	SemanticVariables    []string                      `json:"semantic_variables"`
-	// FinalizedByModel marks a stage of a Profile whose user-visible answer is
-	// synthesized from the completed evidence. Its step final only reports the
-	// node complete and carries no answer text.
-	FinalizedByModel bool `json:"-"`
-	// Gather is set while the active node runs a model-judged gathering
-	// loop: its final carries a verdict instead of an answer.
-	Gather *workflowGatherStage `json:"-"`
-}
+type workflowStageContext = workflowprofile.StageContext
 
-type workflowEvidenceSliceMode string
+type workflowEvidenceSliceMode = workflowprofile.EvidenceSliceMode
 
 const (
-	workflowEvidenceHead       workflowEvidenceSliceMode = "head"
-	workflowEvidenceStructured workflowEvidenceSliceMode = "structured"
+	workflowEvidenceHead       = workflowprofile.EvidenceHead
+	workflowEvidenceStructured = workflowprofile.EvidenceStructured
 )
 
-type workflowEvidenceRequirement struct {
-	SourceNodeID app.WorkflowNodeID
-	ResourceKind string
-	Mode         workflowEvidenceSliceMode
-	MaxBytes     int
-	Optional     bool
-}
+type workflowEvidenceRequirement = workflowprofile.EvidenceRequirement
 
 type workflowProfileRegistry struct {
 	byCapability map[app.CapabilityID]workflowProfile
@@ -193,7 +138,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		medicineDrugInfoProfile{},
 		conversationAnswerProfile{},
 		browserInternetSearchProfile{},
-		browserWeatherProfile{},
+		weatherworkflow.Profile{},
 		browserAutomationProfile{},
 		browserPageReadProfile{},
 		browserInteractionProfile{},

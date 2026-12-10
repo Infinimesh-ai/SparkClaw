@@ -1,0 +1,125 @@
+// Package workflowprofile is the contract between the agent stage loop and
+// the Workflow Profiles of its domains.
+//
+// Seam: a domain package (agent/weather, ...) imports workflowprofile, never
+// the agent package, and exports its Profile types and the pure domain logic
+// they need. The agent package registers those Profiles in its profile
+// registry and keeps the Runtime glue (model calls, store access). The agent
+// package names these types through aliases, so its stage loop and the
+// Profiles it still holds itself are unchanged. workflowprofile imports no
+// domain package.
+package workflowprofile
+
+import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
+)
+
+// Profile is one registered Workflow: how a route resolves into a frozen
+// plan and how the stage loop assesses and instructs each of its stages.
+type Profile interface {
+	ID() app.WorkflowID
+	Revision() int
+	Capability() app.CapabilityID
+	RoutingSemantics() semanticrouting.WorkflowSemantics
+	Finalization() FinalizationMode
+	Resolve(app.RouteDecision, string) (app.IntentEnvelope, app.WorkflowPlan, error)
+	Prepare(*app.WorkflowState) (Preparation, error)
+	Assess(*app.WorkflowState, app.ToolOutcome) app.NodeAssessment
+	StageContext(*app.WorkflowState) StageContext
+	TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string
+}
+
+// Preparation is the deterministic work a Profile does on a freshly
+// resolved Workflow before the first stage.
+type Preparation struct {
+	TransitionID app.TransitionID
+	CompleteNode bool
+	OutcomeRefs  []app.ResourceRef
+}
+
+// DirectStageProfile is a Profile whose stages Runtime may invoke without a
+// model step.
+type DirectStageProfile interface {
+	DirectStage(*app.WorkflowState) bool
+	DirectStageArguments(*app.WorkflowState) map[string]any
+}
+
+// AlwaysDirectProfile is a DirectStageProfile whose stages never need a
+// model step.
+type AlwaysDirectProfile interface {
+	DirectStageProfile
+	AlwaysDirectWorkflowProfile()
+}
+
+// FinalizationMode decides who writes the user-visible answer.
+type FinalizationMode string
+
+const (
+	FinalizationGrounded FinalizationMode = "grounded"
+	FinalizationModel    FinalizationMode = "model"
+)
+
+// StageContext is what one stage of the active node runs with.
+type StageContext struct {
+	TaskType             string                `json:"task_type"`
+	EvidenceNeed         string                `json:"evidence_need"`
+	DataScope            string                `json:"data_scope,omitempty"`
+	ToolMode             string                `json:"tool_mode"`
+	BrowserMode          string                `json:"browser_mode,omitempty"`
+	RequiresToolEvidence bool                  `json:"requires_tool_evidence,omitempty"`
+	EstimatedRisk        app.RiskLevel         `json:"estimated_risk"`
+	ModelLaneHint        string                `json:"model_lane_hint"`
+	Reason               string                `json:"reason"`
+	WorkflowID           app.WorkflowID        `json:"-"`
+	WorkflowNodeID       app.WorkflowNodeID    `json:"-"`
+	ScopeRevision        int                   `json:"-"`
+	Capability           string                `json:"-"`
+	EvidenceRequirements []EvidenceRequirement `json:"-"`
+	SemanticVariables    []string              `json:"semantic_variables"`
+	// FinalizedByModel marks a stage of a Profile whose user-visible answer is
+	// synthesized from the completed evidence. Its step final only reports the
+	// node complete and carries no answer text.
+	FinalizedByModel bool `json:"-"`
+	// Gather is set while the active node runs a model-judged gathering
+	// loop: its final carries a verdict instead of an answer.
+	Gather *GatherStage `json:"-"`
+}
+
+type EvidenceSliceMode string
+
+const (
+	EvidenceHead       EvidenceSliceMode = "head"
+	EvidenceStructured EvidenceSliceMode = "structured"
+)
+
+type EvidenceRequirement struct {
+	SourceNodeID app.WorkflowNodeID
+	ResourceKind string
+	Mode         EvidenceSliceMode
+	MaxBytes     int
+	Optional     bool
+}
+
+// GatherStage is the gathering state one model step sees.
+type GatherStage struct {
+	NodeID      app.WorkflowNodeID
+	FloorMet    bool
+	OnExhausted app.GatherExhaustion
+	// Floor states what meets the floor, in tool names. It is fixed for the
+	// node, so the step request stays prefix-stable.
+	Floor []GatherFloorTools
+	// Exhausted names the gathering tools whose call cap is used up; they
+	// are no longer visible, and the step says why.
+	Exhausted []string
+	// Rounds counts the completed rounds of a round-gathering node.
+	Rounds int
+	// Check lets the Profile rewrite a gathering call's arguments or reject
+	// it with an observation; nil admits every call as is.
+	Check func(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string)
+}
+
+type GatherFloorTools struct {
+	Tools []string
+	Min   int
+}

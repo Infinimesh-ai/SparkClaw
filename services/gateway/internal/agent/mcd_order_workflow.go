@@ -62,5 +62,5 @@ func (mcdOrderProfile) RunStage(ctx context.Context, r Runtime, run app.AgentRun
 
 func (mcdOrderProfile) DirectStage(*app.WorkflowState) bool                    { return true }
 func (mcdOrderProfile) DirectStageArguments(*app.WorkflowState) map[string]any { return nil }
-func (mcdOrderProfile) alwaysDirectWorkflowProfile()                           {}
+func (mcdOrderProfile) AlwaysDirectWorkflowProfile()                           {}
 func (mcdOrderProfile) AllowUnavailableTools() bool                            { return true }

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	toolweather "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
@@ -98,7 +99,7 @@ func TestWeatherWorkflowFreezesDedicatedLookupAndRenderScopes(t *testing.T) {
 }
 
 func TestWeatherRevision3InvokesBothBoundStagesDirectly(t *testing.T) {
-	profile := browserWeatherProfile{}
+	profile := weatherworkflow.Profile{}
 	for _, stage := range []string{"lookup_weather", "render_card"} {
 		state := &app.WorkflowState{
 			Plan:          app.WorkflowPlan{ProfileID: app.WorkflowBrowserWeather, ProfileRevision: 3},
@@ -116,7 +117,7 @@ func TestWeatherRevision3InvokesBothBoundStagesDirectly(t *testing.T) {
 }
 
 func TestWeatherTransitionInstructionOnlyRendersBoundTypedPayload(t *testing.T) {
-	instruction := browserWeatherProfile{}.TransitionInstruction(app.ToolOutcome{
+	instruction := weatherworkflow.Profile{}.TransitionInstruction(app.ToolOutcome{
 		Signals: []app.OutcomeSignal{app.OutcomeSignalWeatherPayloadAvailable},
 	}, app.NodeAssessment{})
 	if instruction != "workflow_requirement: Render the bound typed weather payload. Call media.render_weather_card without adding, rewriting, or reinterpreting weather fields." {

@@ -1,26 +1,28 @@
 // Grounded summary builders for the weather-card strategy.
-package agent
+package weather
 
 import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func groundedWeatherCardSummary(calls []app.ToolCall) (string, bool) {
+// CardSummary is the grounded answer once a weather card is rendered.
+func CardSummary(calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != "media.render_weather_card" || !toolCallCompleted(call) {
+		if call.Tool != "media.render_weather_card" || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
-		result, ok := anyMap(call.Result)
+		result, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			continue
 		}
-		mediaPath := strings.TrimSpace(stringValue(result["media_path"]))
+		mediaPath := strings.TrimSpace(workflowprofile.StringValue(result["media_path"]))
 		if mediaPath == "" {
-			mediaPath = strings.TrimSpace(stringValue(result["uri"]))
+			mediaPath = strings.TrimSpace(workflowprofile.StringValue(result["uri"]))
 			mediaPath = strings.TrimPrefix(mediaPath, "workspace://")
 		}
 		if mediaPath == "" || !strings.HasPrefix(filepath.ToSlash(mediaPath), "media/") {
@@ -31,13 +33,14 @@ func groundedWeatherCardSummary(calls []app.ToolCall) (string, bool) {
 	return "", false
 }
 
-func groundedWeatherFailureSummary(calls []app.ToolCall) (string, bool) {
+// FailureSummary is the grounded answer when the card could not be made.
+func FailureSummary(calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
 		if call.Tool != "media.render_weather_card" {
 			continue
 		}
-		if toolCallCompleted(call) {
+		if workflowprofile.ToolCallCompleted(call) {
 			return "", false
 		}
 		if !call.Status.Failed() && call.Error == "" {

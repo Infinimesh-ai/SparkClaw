@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
@@ -90,7 +91,7 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedDocumentMutationSummary(calls); ok {
 		return grounded, strategyDocumentMutation
 	}
-	if grounded, ok := groundedWeatherFailureSummary(calls); ok {
+	if grounded, ok := weatherworkflow.FailureSummary(calls); ok {
 		return grounded, strategyWeatherFailure
 	}
 	if owner := strings.TrimSpace(fallback); isOwnerIncompleteAnswer(owner) {
@@ -104,7 +105,7 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedDocumentPendingApprovalSummary(goal, calls); ok {
 		return grounded, strategyGroundedResult
 	}
-	if grounded, ok := groundedWeatherCardSummary(calls); ok {
+	if grounded, ok := weatherworkflow.CardSummary(calls); ok {
 		return grounded, strategyWeatherCard
 	}
 	if grounded, ok := groundedBrowserAutomationSummary(goal, fallback, calls); ok {

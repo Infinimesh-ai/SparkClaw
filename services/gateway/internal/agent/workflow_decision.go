@@ -440,8 +440,8 @@ func (r Runtime) workflowDecisionSourceLineage(ctx context.Context, run app.Agen
 
 func (r Runtime) workflowDecisionEvidence(ctx context.Context, run app.AgentRun, node app.WorkflowNode, entries []app.ToolDirectoryEntry, evidenceBudget int) (string, error) {
 	if run.Workflow != nil {
-		if policy, ok := registeredAgentDocumentFormatPolicies().policyForRoute(run.Workflow.Route); ok && policy.DecisionEvidence != nil {
-			return policy.DecisionEvidence(r, ctx, run, node, entries, evidenceBudget)
+		if policy, ok := registeredAgentDocumentFormatPolicies().PolicyForRoute(run.Workflow.Route); ok && policy.DecisionEvidence != nil {
+			return policy.DecisionEvidence(ctx, r, run, node, entries, evidenceBudget)
 		}
 	}
 	requirements := []workflowEvidenceRequirement{}

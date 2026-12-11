@@ -73,7 +73,7 @@ func modelRequiredWorkflowArguments(selectedEntries []app.ToolDirectoryEntryID, 
 		if capability.Name != app.ToolCapabilityDocumentEdit {
 			continue
 		}
-		policy, ok := registeredAgentDocumentFormatPolicies().operation(
+		policy, ok := registeredAgentDocumentFormatPolicies().Operation(
 			capability.Qualifiers[app.CapabilityQualifierFormat],
 			capability.Qualifiers[app.CapabilityQualifierOperation],
 		)
@@ -113,7 +113,7 @@ func runtimeBoundModelArguments(run app.AgentRun, node app.WorkflowNode, state a
 			}
 		}
 		if capability.Name == app.ToolCapabilityDocumentEdit {
-			policy, ok := registeredAgentDocumentFormatPolicies().operation(
+			policy, ok := registeredAgentDocumentFormatPolicies().Operation(
 				capability.Qualifiers[app.CapabilityQualifierFormat],
 				capability.Qualifiers[app.CapabilityQualifierOperation],
 			)

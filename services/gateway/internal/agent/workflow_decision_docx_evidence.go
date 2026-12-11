@@ -6,10 +6,11 @@ import (
 	"strings"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func (r Runtime) workflowDOCXDecisionEvidence(ctx context.Context, run app.AgentRun, node app.WorkflowNode, entries []app.ToolDirectoryEntry, evidenceBudget int) (string, error) {
+func workflowDOCXDecisionEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, node app.WorkflowNode, entries []app.ToolDirectoryEntry, evidenceBudget int) (string, error) {
 	remaining := evidenceBudget
 	sections := []string{}
 	for _, dependency := range node.DependsOn {
@@ -17,11 +18,11 @@ func (r Runtime) workflowDOCXDecisionEvidence(ctx context.Context, run app.Agent
 		if !ok || len(state.ToolCallIDs) == 0 {
 			continue
 		}
-		call, ref, err := r.resolveWorkflowEvidenceCall(ctx, run, workflowEvidenceRequirement{SourceNodeID: dependency})
+		call, ref, err := host.WorkflowEvidenceSource(ctx, run, dependency)
 		if err != nil {
 			return "", err
 		}
-		output, artifactBytes, err := r.readArchivedToolObservation(ctx, run, call)
+		output, artifactBytes, err := host.ReadArchivedToolObservation(ctx, run, call)
 		if err != nil {
 			return "", err
 		}
@@ -35,7 +36,7 @@ func (r Runtime) workflowDOCXDecisionEvidence(ctx context.Context, run app.Agent
 		for projectionLimit > 0 {
 			projection := projectDOCXDecisionEvidence(outputMap, run.Workflow.Route, entries, projectionLimit)
 			if strings.TrimSpace(projection) == "" {
-				projection = sliceDocumentStructuredEvidence(outputMap, projectionLimit)
+				projection = host.SliceStructuredDocumentEvidence(outputMap, projectionLimit)
 			}
 			if strings.TrimSpace(projection) == "" {
 				break
@@ -53,7 +54,7 @@ func (r Runtime) workflowDOCXDecisionEvidence(ctx context.Context, run app.Agent
 		sections = append(sections, section)
 		used := len([]byte(section))
 		remaining -= used
-		r.addAudit(ctx, app.AuditEvent{
+		host.Audit(ctx, app.AuditEvent{
 			SessionID: run.SessionID,
 			RunID:     run.ID,
 			Actor:     "runtime",

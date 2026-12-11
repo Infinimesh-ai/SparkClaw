@@ -101,7 +101,7 @@ type documentEditProfile struct {
 }
 
 func (documentEditProfile) DecisionRules(app.WorkflowNode) []string {
-	return registeredAgentDocumentFormatPolicies().decisionRules()
+	return registeredAgentDocumentFormatPolicies().DecisionRules()
 }
 
 var terminalGenericAssessment = workflowprofile.TerminalGenericAssessment

@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func (r Runtime) bindDOCXMutationEvidence(ctx context.Context, run app.AgentRun, operation string, args map[string]any) (map[string]any, error) {
-	evidence, ok, err := r.currentDOCXReadEvidence(ctx, run, args)
+func bindDOCXMutationEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, operation string, args map[string]any) (map[string]any, error) {
+	evidence, ok, err := currentDOCXReadEvidence(ctx, host, run, args)
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +55,8 @@ func (r Runtime) bindDOCXMutationEvidence(ctx context.Context, run app.AgentRun,
 	return args, nil
 }
 
-func (r Runtime) validateDOCXMutationEvidence(ctx context.Context, run app.AgentRun, toolName, operation string, args map[string]any) error {
-	evidence, ok, err := r.currentDOCXReadEvidence(ctx, run, args)
+func validateDOCXMutationEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, toolName, operation string, args map[string]any) error {
+	evidence, ok, err := currentDOCXReadEvidence(ctx, host, run, args)
 	if err != nil {
 		return err
 	}
@@ -65,15 +66,15 @@ func (r Runtime) validateDOCXMutationEvidence(ctx context.Context, run app.Agent
 	return documentworkflow.ValidateDOCXMutationAgainstEvidence(toolName, operation, args, evidence)
 }
 
-func (r Runtime) currentDOCXReadEvidence(ctx context.Context, run app.AgentRun, args map[string]any) (documentworkflow.DOCXReadEvidence, bool, error) {
-	if run.Workflow == nil || r.store == nil {
+func currentDOCXReadEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (documentworkflow.DOCXReadEvidence, bool, error) {
+	if run.Workflow == nil || host.Store() == nil {
 		return documentworkflow.DOCXReadEvidence{}, false, nil
 	}
 	locateState, ok := run.Workflow.Nodes[documentworkflow.DocumentLocateEvidenceNodeID]
 	if !ok || locateState.Status != app.WorkflowNodeSucceeded || len(locateState.ToolCallIDs) != 1 {
 		return documentworkflow.DOCXReadEvidence{}, false, nil
 	}
-	call, ok, err := r.store.GetToolCall(ctx, locateState.ToolCallIDs[0])
+	call, ok, err := host.Store().GetToolCall(ctx, locateState.ToolCallIDs[0])
 	if err != nil {
 		return documentworkflow.DOCXReadEvidence{}, false, err
 	}
@@ -99,15 +100,15 @@ func (r Runtime) currentDOCXReadEvidence(ctx context.Context, run app.AgentRun, 
 	return evidence, true, nil
 }
 
-func (r Runtime) revalidateApprovedDOCXMutation(ctx context.Context, call app.ToolCall, operation string) error {
-	run, ok, err := r.store.GetRun(ctx, call.RunID)
+func revalidateApprovedDOCXMutation(ctx context.Context, host workflowprofile.DocumentPolicyHost, call app.ToolCall, operation string) error {
+	run, ok, err := host.Store().GetRun(ctx, call.RunID)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return errors.New("approved DOCX mutation run is unavailable")
 	}
-	initial, ok, err := r.currentDOCXReadEvidence(ctx, run, call.Arguments)
+	initial, ok, err := currentDOCXReadEvidence(ctx, host, run, call.Arguments)
 	if err != nil {
 		return err
 	}
@@ -117,11 +118,11 @@ func (r Runtime) revalidateApprovedDOCXMutation(ctx context.Context, call app.To
 	if err := documentworkflow.ValidateDOCXMutationAgainstEvidence(call.Tool, operation, call.Arguments, initial); err != nil {
 		return err
 	}
-	read, err := r.tools.Execute(ctx, toolspec.FilesRead, map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
+	read, err := host.ExecuteTool(ctx, toolspec.FilesRead, map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
 	if err != nil {
 		return fmt.Errorf("approved DOCX mutation source could not be reread: %w", err)
 	}
-	result, ok := anyMap(read.Output)
+	result, ok := anyMap(read)
 	if !ok {
 		return errors.New("approved DOCX mutation source reread is invalid")
 	}

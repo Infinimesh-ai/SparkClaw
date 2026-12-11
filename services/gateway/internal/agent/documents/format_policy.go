@@ -1,25 +1,17 @@
 package documents
 
 import (
-	"strings"
-
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-type AgentDocumentRouteGrounding struct {
-	Status app.RouteStatus
-	Reason string
-}
+type (
+	AgentDocumentRouteGrounding = workflowprofile.DocumentRouteGrounding
+	OrderedDocumentDecisionRule = workflowprofile.OrderedDocumentDecisionRule
+)
 
-type OrderedDocumentDecisionRule struct {
-	Order int
-	Text  string
-}
-
-func CanonicalAgentDocumentKey(value string) string {
-	return strings.ToLower(strings.TrimSpace(value))
-}
+var CanonicalAgentDocumentKey = workflowprofile.CanonicalDocumentKey
 
 func MaterializeDOCXMutationSchemas(definitions []app.ToolDefinition, _ app.DirectoryView, _ []app.ToolDirectoryEntryID) []app.ToolDefinition {
 	projected := append([]app.ToolDefinition(nil), definitions...)

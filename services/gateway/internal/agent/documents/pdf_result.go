@@ -1,62 +1,14 @@
 package documents
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
-type DocumentReadCoverage struct {
-	Applies            bool
-	ReadComplete       bool
-	CoverageStatus     string
-	TotalPages         int
-	MissingPageIndexes []int
-	PageStatusCounts   map[string]int
-}
-
-func (coverage DocumentReadCoverage) Attributes() map[string]string {
-	if !coverage.Applies {
-		return nil
-	}
-	attributes := map[string]string{
-		"read_complete":   strconv.FormatBool(coverage.ReadComplete),
-		"coverage_status": coverage.CoverageStatus,
-		"total_pages":     strconv.Itoa(coverage.TotalPages),
-	}
-	if raw, err := json.Marshal(coverage.MissingPageIndexes); err == nil {
-		attributes["missing_page_indexes"] = string(raw)
-	}
-	if raw, err := json.Marshal(coverage.PageStatusCounts); err == nil {
-		attributes["page_status_counts"] = string(raw)
-	}
-	return attributes
-}
-
-func (coverage DocumentReadCoverage) Manifest() string {
-	if !coverage.Applies {
-		return ""
-	}
-	parts := []string{
-		"read_complete=" + strconv.FormatBool(coverage.ReadComplete),
-		"coverage_status=" + coverage.CoverageStatus,
-		"total_pages=" + strconv.Itoa(coverage.TotalPages),
-		fmt.Sprintf("missing_page_indexes=%v", coverage.MissingPageIndexes),
-	}
-	keys := make([]string, 0, len(coverage.PageStatusCounts))
-	for key := range coverage.PageStatusCounts {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	counts := make([]string, 0, len(keys))
-	for _, key := range keys {
-		counts = append(counts, fmt.Sprintf("%s:%d", key, coverage.PageStatusCounts[key]))
-	}
-	parts = append(parts, "page_status_counts={"+strings.Join(counts, ",")+"}")
-	return strings.Join(parts, " ")
-}
+type DocumentReadCoverage = workflowprofile.DocumentReadCoverage
 
 func PDFIntegerList(value any) []int {
 	values := anySlice(value)

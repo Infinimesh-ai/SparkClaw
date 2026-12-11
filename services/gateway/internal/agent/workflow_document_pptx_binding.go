@@ -7,16 +7,17 @@ import (
 	"strings"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func (r Runtime) bindPPTXEditArguments(ctx context.Context, run app.AgentRun, operation string, args map[string]any) (map[string]any, error) {
+func bindPPTXEditArguments(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, operation string, args map[string]any) (map[string]any, error) {
 	if run.Workflow == nil {
 		return args, nil
 	}
 	if cleanOptionalString(args[app.DocumentSourceSHA256Argument]) == "" {
-		sourceSHA, err := r.currentPPTXWorkflowSourceSHA256(ctx, run, args)
+		sourceSHA, err := currentPPTXWorkflowSourceSHA256(ctx, host, run, args)
 		if err != nil {
 			return nil, err
 		}
@@ -35,7 +36,7 @@ func (r Runtime) bindPPTXEditArguments(ctx context.Context, run app.AgentRun, op
 			slideIndex = indexes[0]
 			args["slide_index"] = slideIndex
 		}
-		updates, err := r.bindPPTXUpdates(ctx, run, args, slideIndex, anySlice(args["updates"]))
+		updates, err := bindPPTXUpdates(ctx, host, run, args, slideIndex, anySlice(args["updates"]))
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +48,7 @@ func (r Runtime) bindPPTXEditArguments(ctx context.Context, run app.AgentRun, op
 				continue
 			}
 			slideIndex := intLikeValue(slideUpdate["slide_index"])
-			updates, err := r.bindPPTXUpdates(ctx, run, args, slideIndex, anySlice(slideUpdate["updates"]))
+			updates, err := bindPPTXUpdates(ctx, host, run, args, slideIndex, anySlice(slideUpdate["updates"]))
 			if err != nil {
 				return nil, err
 			}
@@ -65,7 +66,7 @@ func (r Runtime) bindPPTXEditArguments(ctx context.Context, run app.AgentRun, op
 		}
 		templateIndex := 0
 		if _, err := fmt.Sscanf(strings.TrimSpace(stringValue(args["template_slide_ref"])), "slide:%d", &templateIndex); err == nil && templateIndex > 0 {
-			updates, err := r.bindPPTXUpdates(ctx, run, args, templateIndex, anySlice(args["template_updates"]))
+			updates, err := bindPPTXUpdates(ctx, host, run, args, templateIndex, anySlice(args["template_updates"]))
 			if err != nil {
 				return nil, err
 			}
@@ -79,15 +80,15 @@ func (r Runtime) bindPPTXEditArguments(ctx context.Context, run app.AgentRun, op
 	return args, nil
 }
 
-func (r Runtime) currentPPTXWorkflowSourceSHA256(ctx context.Context, run app.AgentRun, args map[string]any) (string, error) {
-	if run.Workflow == nil || r.store == nil {
+func currentPPTXWorkflowSourceSHA256(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (string, error) {
+	if run.Workflow == nil || host.Store() == nil {
 		return "", nil
 	}
 	state, ok := run.Workflow.Nodes[documentworkflow.DocumentLocateEvidenceNodeID]
 	if !ok || state.Status != app.WorkflowNodeSucceeded || len(state.ToolCallIDs) != 1 {
 		return "", nil
 	}
-	call, ok, err := r.store.GetToolCall(ctx, state.ToolCallIDs[0])
+	call, ok, err := host.Store().GetToolCall(ctx, state.ToolCallIDs[0])
 	if err != nil {
 		return "", err
 	}
@@ -108,11 +109,11 @@ func (r Runtime) currentPPTXWorkflowSourceSHA256(ctx context.Context, run app.Ag
 	return strings.TrimSpace(stringValue(firstNonNil(metadata["sha256"], result[app.DocumentSourceSHA256Argument]))), nil
 }
 
-func (r Runtime) bindPPTXUpdates(ctx context.Context, run app.AgentRun, args map[string]any, slideIndex int, updates []any) ([]any, error) {
+func bindPPTXUpdates(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any, slideIndex int, updates []any) ([]any, error) {
 	if slideIndex <= 0 {
 		return updates, nil
 	}
-	shapeText, err := r.pptxSlideShapeText(ctx, run, strings.TrimSpace(stringValue(args["path"])), slideIndex)
+	shapeText, err := pptxSlideShapeText(ctx, host, run, strings.TrimSpace(stringValue(args["path"])), slideIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -146,12 +147,17 @@ func (r Runtime) bindPPTXUpdates(ctx context.Context, run app.AgentRun, args map
 	return updates, nil
 }
 
-func (r Runtime) pptxSlideShapeText(ctx context.Context, run app.AgentRun, expectedPath string, slideIndex int) (map[int]string, error) {
-	storedCalls, err := r.store.ListToolCalls(ctx, run.SessionID)
+func pptxSlideShapeText(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, expectedPath string, slideIndex int) (map[int]string, error) {
+	storedCalls, err := host.Store().ListToolCalls(ctx, run.SessionID)
 	if err != nil {
 		return nil, err
 	}
-	calls := toolCallsForRun(storedCalls, run.ID)
+	calls := []app.ToolCall{}
+	for _, call := range storedCalls {
+		if call.RunID == run.ID {
+			calls = append(calls, call)
+		}
+	}
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
 		if call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
@@ -189,8 +195,8 @@ func (r Runtime) pptxSlideShapeText(ctx context.Context, run app.AgentRun, expec
 	return nil, nil
 }
 
-func (r Runtime) validatePPTXEditEvidence(ctx context.Context, run app.AgentRun, operation string, args map[string]any) error {
-	evidence, err := r.currentPPTXWorkflowEditEvidence(ctx, run, args)
+func validatePPTXEditEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, operation string, args map[string]any) error {
+	evidence, err := currentPPTXWorkflowEditEvidence(ctx, host, run, args)
 	if err != nil {
 		return err
 	}
@@ -202,15 +208,15 @@ func (r Runtime) validatePPTXEditEvidence(ctx context.Context, run app.AgentRun,
 	return documentworkflow.ValidatePPTXEditAgainstEvidence(run, operation, args, evidence)
 }
 
-func (r Runtime) currentPPTXWorkflowEditEvidence(ctx context.Context, run app.AgentRun, args map[string]any) (documentworkflow.PPTXWorkflowEditEvidence, error) {
-	if run.Workflow == nil || r.store == nil {
+func currentPPTXWorkflowEditEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (documentworkflow.PPTXWorkflowEditEvidence, error) {
+	if run.Workflow == nil || host.Store() == nil {
 		return documentworkflow.PPTXWorkflowEditEvidence{}, errors.New("PPTX edit requires current workflow localization evidence")
 	}
 	state, ok := run.Workflow.Nodes[documentworkflow.DocumentLocateEvidenceNodeID]
 	if !ok || state.Status != app.WorkflowNodeSucceeded || len(state.ToolCallIDs) != 1 {
 		return documentworkflow.PPTXWorkflowEditEvidence{}, errors.New("PPTX edit requires one completed current workflow localization read")
 	}
-	call, ok, err := r.store.GetToolCall(ctx, state.ToolCallIDs[0])
+	call, ok, err := host.Store().GetToolCall(ctx, state.ToolCallIDs[0])
 	if err != nil {
 		return documentworkflow.PPTXWorkflowEditEvidence{}, err
 	}
@@ -230,15 +236,15 @@ func (r Runtime) currentPPTXWorkflowEditEvidence(ctx context.Context, run app.Ag
 	return evidence, nil
 }
 
-func (r Runtime) revalidateApprovedPPTXMutation(ctx context.Context, call app.ToolCall, operation string) error {
-	run, ok, err := r.store.GetRun(ctx, call.RunID)
+func revalidateApprovedPPTXMutation(ctx context.Context, host workflowprofile.DocumentPolicyHost, call app.ToolCall, operation string) error {
+	run, ok, err := host.Store().GetRun(ctx, call.RunID)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return errors.New("approved PPTX mutation run is unavailable")
 	}
-	initial, err := r.currentPPTXWorkflowEditEvidence(ctx, run, call.Arguments)
+	initial, err := currentPPTXWorkflowEditEvidence(ctx, host, run, call.Arguments)
 	if err != nil {
 		return errors.New("approved PPTX mutation lost its workflow localization evidence")
 	}
@@ -248,11 +254,11 @@ func (r Runtime) revalidateApprovedPPTXMutation(ctx context.Context, call app.To
 	if err := documentworkflow.ValidatePPTXEditAgainstEvidence(run, operation, call.Arguments, initial); err != nil {
 		return err
 	}
-	read, err := r.tools.Execute(ctx, toolspec.FilesRead, map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
+	read, err := host.ExecuteTool(ctx, toolspec.FilesRead, map[string]any{"path": call.Arguments["path"]}, call.SessionID, call.RunID)
 	if err != nil {
 		return fmt.Errorf("approved PPTX mutation source could not be reread: %w", err)
 	}
-	result, ok := anyMap(read.Output)
+	result, ok := anyMap(read)
 	if !ok {
 		return errors.New("approved PPTX mutation source reread is invalid")
 	}

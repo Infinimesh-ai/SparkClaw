@@ -64,7 +64,7 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 	}
 	formatPolicy := agentDocumentFormatPolicy{}
 	if run.Workflow != nil {
-		formatPolicy, _ = registeredAgentDocumentFormatPolicies().policyForRoute(run.Workflow.Route)
+		formatPolicy, _ = registeredAgentDocumentFormatPolicies().PolicyForRoute(run.Workflow.Route)
 	}
 	for _, requirement := range requirements {
 		if remaining <= 0 {
@@ -89,7 +89,7 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 		}
 		evidencePolicy := formatPolicy
 		if outputMap, ok := outputAsMap(output); ok {
-			if resultPolicy, registered := registeredAgentDocumentFormatPolicies().policyForResult(call, outputMap); registered {
+			if resultPolicy, registered := registeredAgentDocumentFormatPolicies().PolicyForResult(call, outputMap); registered {
 				evidencePolicy = resultPolicy
 			}
 		}
@@ -304,8 +304,10 @@ func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode
 		}
 	}
 	if run.Workflow != nil {
-		if policy, ok := registeredAgentDocumentFormatPolicies().policyForRoute(run.Workflow.Route); ok && policy.SliceWorkflowEvidence != nil {
-			return policy.SliceWorkflowEvidence(run, tool, output, mode, maxBytes, ownerRequest)
+		if policy, ok := registeredAgentDocumentFormatPolicies().PolicyForRoute(run.Workflow.Route); ok && policy.SliceWorkflowEvidence != nil {
+			if text, handled, err := policy.SliceWorkflowEvidence(run, tool, output, mode, maxBytes, ownerRequest); handled {
+				return text, err
+			}
 		}
 	}
 	return slicePersistedToolEvidenceForRequest(tool, output, mode, maxBytes, ownerRequest), nil

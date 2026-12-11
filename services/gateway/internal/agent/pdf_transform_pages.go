@@ -1,8 +1,6 @@
 package agent
 
 import (
-	"context"
-
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -13,7 +11,7 @@ import (
 // pages. When the request names its pages once and plainly, the call must list
 // exactly those pages.
 
-func (r Runtime) validatePDFTransformEvidence(_ context.Context, run app.AgentRun, operation string, args map[string]any) error {
+func validatePDFTransformEvidence(run app.AgentRun, operation string, args map[string]any) error {
 	if run.Workflow == nil {
 		return nil
 	}

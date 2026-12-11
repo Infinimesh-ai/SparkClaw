@@ -7,20 +7,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestAgentDocumentPoliciesRegisterExactOperations(t *testing.T) {
 	registry := registeredAgentDocumentFormatPolicies()
 	for _, spec := range app.DocumentFormatOperationSpecs() {
-		policy, ok := registry.format(spec.Format)
+		policy, ok := registry.Format(spec.Format)
 		if !ok {
 			t.Fatalf("agent document format policy %q is missing", spec.Format)
 		}
 		expectedOperations := make([]string, 0, len(spec.Operations))
 		for _, operation := range spec.Operations {
 			expectedOperations = append(expectedOperations, operation.Name)
-			if _, ok := registry.operation(spec.Format, operation.Name); !ok {
+			if _, ok := registry.Operation(spec.Format, operation.Name); !ok {
 				t.Errorf("agent document operation policy %s:%s is missing", spec.Format, operation.Name)
 			}
 		}
@@ -30,11 +31,11 @@ func TestAgentDocumentPoliciesRegisterExactOperations(t *testing.T) {
 			}
 		}
 	}
-	image, ok := registry.format(app.DocumentFormatImage)
+	image, ok := registry.Format(app.DocumentFormatImage)
 	if !ok || len(image.Operations) != 0 {
 		t.Fatalf("image routing policy is missing or executable: %#v", image)
 	}
-	if _, ok := registry.operation(app.DocumentFormatXLSX, "update_slide"); ok {
+	if _, ok := registry.Operation(app.DocumentFormatXLSX, "update_slide"); ok {
 		t.Fatal("cross-format operation lookup unexpectedly succeeded")
 	}
 }
@@ -71,7 +72,7 @@ func TestRegisteredAgentDocumentPoliciesRejectCatalogMismatch(t *testing.T) {
 					t.Fatalf("canonical Agent document policy panic %q does not identify %q", message, test.want)
 				}
 			}()
-			_ = newRegisteredAgentDocumentFormatPolicyRegistry(policies...)
+			_ = workflowprofile.NewRegisteredDocumentFormatPolicyRegistry(nil, policies...)
 		})
 	}
 }
@@ -114,14 +115,14 @@ func TestAgentDocumentOperationResolutionUsesFrozenFormatQualifier(t *testing.T)
 }
 
 func TestAgentDocumentPolicyRegistrySupportsSyntheticOperation(t *testing.T) {
-	registry := newAgentDocumentFormatPolicyRegistry(agentDocumentFormatPolicy{
+	registry := workflowprofile.NewDocumentFormatPolicyRegistry(nil, agentDocumentFormatPolicy{
 		Format: "synthetic", RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
 		Operations: map[string]agentDocumentOperationPolicy{"rewrite": {}},
 	})
-	if _, ok := registry.operation("synthetic", "rewrite"); !ok {
+	if _, ok := registry.Operation("synthetic", "rewrite"); !ok {
 		t.Fatal("synthetic Agent document operation was not registered")
 	}
-	if _, ok := registry.operation("synthetic", "missing"); ok {
+	if _, ok := registry.Operation("synthetic", "missing"); ok {
 		t.Fatal("unknown synthetic Agent document operation unexpectedly resolved")
 	}
 }
@@ -133,7 +134,7 @@ func TestAgentDocumentPolicyRegistryRejectsDuplicateFormats(t *testing.T) {
 			t.Fatal("duplicate Agent document format policy did not fail closed")
 		}
 	}()
-	_ = newAgentDocumentFormatPolicyRegistry(policy, policy)
+	_ = workflowprofile.NewDocumentFormatPolicyRegistry(nil, policy, policy)
 }
 
 func TestSharedAgentDocumentDispatchDoesNotNameFormats(t *testing.T) {

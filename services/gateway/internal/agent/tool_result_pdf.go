@@ -4,15 +4,16 @@ import (
 	"strings"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func projectPDFReadCoverage(call app.ToolCall, output map[string]any) documentworkflow.DocumentReadCoverage {
+func projectPDFReadCoverage(call app.ToolCall, output map[string]any) workflowprofile.DocumentReadCoverage {
 	document, _ := anyMap(output["document"])
 	format := strings.ToLower(strings.TrimSpace(firstNonEmptyString(document["format"], output["kind"])))
 	if call.Tool != toolspec.PDFExtractText && format != app.DocumentFormatPDF {
-		return documentworkflow.DocumentReadCoverage{}
+		return workflowprofile.DocumentReadCoverage{}
 	}
 	stats, _ := anyMap(document["stats"])
 	readComplete := false
@@ -43,7 +44,7 @@ func projectPDFReadCoverage(call app.ToolCall, output map[string]any) documentwo
 	if totalPages == 0 {
 		totalPages = len(anySlice(document["pages"]))
 	}
-	return documentworkflow.DocumentReadCoverage{
+	return workflowprofile.DocumentReadCoverage{
 		Applies: true, ReadComplete: readComplete, CoverageStatus: status, TotalPages: totalPages,
 		MissingPageIndexes: missing, PageStatusCounts: counts,
 	}

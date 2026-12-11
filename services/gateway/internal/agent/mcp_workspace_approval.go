@@ -339,7 +339,7 @@ func (r Runtime) completeMCPDocumentPreflight(ctx context.Context, run *app.Agen
 	if preflight.InputRef != run.Workflow.Route.Slots.TargetRef || preflight.Format != run.Workflow.Route.Facts["document_format"] {
 		return errors.New("approved document no longer matches the frozen locator and format")
 	}
-	if edit && !registeredAgentDocumentFormatPolicies().allowsRouteOperation(preflight.Format, run.Workflow.Route.Slots.Operation) {
+	if edit && !registeredAgentDocumentFormatPolicies().AllowsRouteOperation(preflight.Format, run.Workflow.Route.Slots.Operation) {
 		return errors.New("approved document format does not support the requested operation")
 	}
 	reference := workflowprofile.DocumentContextReference{

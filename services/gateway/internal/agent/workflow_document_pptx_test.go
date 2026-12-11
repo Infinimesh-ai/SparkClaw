@@ -1031,7 +1031,7 @@ func prepareRealPPTXEditorNode(t *testing.T, request, selectedTool, selectedOper
 		t.Fatalf("prepare real PPTX tool: tools=%#v err=%v", visibleToolNames(tools), err)
 	}
 	run, _ = testGetRun(st, run.ID)
-	if evidence, err := runtime.currentPPTXWorkflowEditEvidence(context.Background(), run, map[string]any{"path": "deck.pptx"}); err != nil || evidence.SourceSHA256 == "" {
+	if evidence, err := currentPPTXWorkflowEditEvidence(context.Background(), runtime, run, map[string]any{"path": "deck.pptx"}); err != nil || evidence.SourceSHA256 == "" {
 		closeRuntime()
 		t.Fatalf("prepare real PPTX editor lost its compact localization evidence: evidence=%#v err=%v", evidence, err)
 	}

@@ -114,7 +114,7 @@ func (r Runtime) candidateExecutable(candidate semanticrouting.Candidate, ground
 			if !r.jingSiDocumentPreflightAuthorized(grounding.Run, t.Ref) {
 				return false
 			}
-			if (candidate.Route.Operation == app.RouteOperationEdit || candidate.Route.Operation == app.RouteOperationTransform) && t.Document.Format != "" && !registeredAgentDocumentFormatPolicies().allowsRouteOperation(t.Document.Format, candidate.Route.Operation) {
+			if (candidate.Route.Operation == app.RouteOperationEdit || candidate.Route.Operation == app.RouteOperationTransform) && t.Document.Format != "" && !registeredAgentDocumentFormatPolicies().AllowsRouteOperation(t.Document.Format, candidate.Route.Operation) {
 				return false
 			}
 		}

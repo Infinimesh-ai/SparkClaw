@@ -394,7 +394,7 @@ func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding 
 		return target, failure, nil
 	}
 	if (operation == app.RouteOperationTransform || operation == app.RouteOperationEdit) &&
-		!registeredAgentDocumentFormatPolicies().allowsRouteOperation(preflight.Format, operation) {
+		!registeredAgentDocumentFormatPolicies().AllowsRouteOperation(preflight.Format, operation) {
 		return target, groundedDocumentFailure{Status: app.RouteClarify, Reason: "document_operation_variant_conflicts_with_format"}, nil
 	}
 	target.Ref = preflight.InputRef
@@ -423,7 +423,7 @@ func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding 
 	if edit {
 		target.Facts["output_path"] = preflight.OutputRef
 	}
-	if policy, ok := registeredAgentDocumentFormatPolicies().format(preflight.Format); ok && policy.GroundRoute != nil {
+	if policy, ok := registeredAgentDocumentFormatPolicies().Format(preflight.Format); ok && policy.GroundRoute != nil {
 		grounding := policy.GroundRoute(content, operation, target.Facts)
 		if grounding.Status != "" {
 			return target, groundedDocumentFailure{Status: grounding.Status, Reason: grounding.Reason}, nil

@@ -997,7 +997,7 @@ func sliceDocumentStructuredEvidence(output map[string]any, maxBytes int) string
 }
 
 func sliceDocumentStructuredEvidenceForRequest(output map[string]any, maxBytes int, ownerRequest string) string {
-	if policy, ok := registeredAgentDocumentFormatPolicies().policyForResult(app.ToolCall{}, output); ok && policy.SliceStructuredEvidence != nil {
+	if policy, ok := registeredAgentDocumentFormatPolicies().PolicyForResult(app.ToolCall{}, output); ok && policy.SliceStructuredEvidence != nil {
 		if projection := policy.SliceStructuredEvidence(output, maxBytes, ownerRequest); projection != "" {
 			return projection
 		}
@@ -1091,7 +1091,7 @@ func documentReadEvidence(call app.ToolCall, output map[string]any, evidenceLimi
 	}
 	evidence := []toolEvidence{}
 	document, documentOK := anyMap(output["document"])
-	formatPolicy, hasFormatPolicy := registeredAgentDocumentFormatPolicies().policyForResult(call, output)
+	formatPolicy, hasFormatPolicy := registeredAgentDocumentFormatPolicies().PolicyForResult(call, output)
 	hasSpecializedEvidence := documentOK && hasFormatPolicy && formatPolicy.BuildReadEvidence != nil
 	if !hasSpecializedEvidence {
 		if text := strings.TrimSpace(stringValue(output["content"])); text != "" && text != "<nil>" {

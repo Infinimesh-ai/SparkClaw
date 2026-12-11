@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func (r Runtime) bindXLSXEditEvidence(ctx context.Context, run app.AgentRun, operation string, args map[string]any) (map[string]any, error) {
-	evidence, ok, err := r.currentXLSXEditEvidence(ctx, run, operation, args)
+func bindXLSXEditEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, operation string, args map[string]any) (map[string]any, error) {
+	evidence, ok, err := currentXLSXEditEvidence(ctx, host, run, operation, args)
 	if err != nil {
 		return nil, err
 	}
@@ -36,8 +37,8 @@ func (r Runtime) bindXLSXEditEvidence(ctx context.Context, run app.AgentRun, ope
 	return args, nil
 }
 
-func (r Runtime) validateXLSXEditEvidence(ctx context.Context, run app.AgentRun, operation string, args map[string]any) error {
-	evidence, ok, err := r.currentXLSXEditEvidence(ctx, run, operation, args)
+func validateXLSXEditEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, operation string, args map[string]any) error {
+	evidence, ok, err := currentXLSXEditEvidence(ctx, host, run, operation, args)
 	if err != nil {
 		return err
 	}
@@ -50,20 +51,20 @@ func (r Runtime) validateXLSXEditEvidence(ctx context.Context, run app.AgentRun,
 	if field := documentworkflow.XLSXTargetHashArgument(operation); field != "" && cleanOptionalString(args[field]) != evidence.TargetHash {
 		return errors.New("XLSX " + field + " conflicts with current workflow localization evidence")
 	}
-	root := r.tools.Config().Workspaces.DefaultRoot
-	preflight, err := preflightDocumentPath(root, cleanOptionalString(args["path"]), false)
-	if err != nil || preflight.Format != app.DocumentFormatXLSX {
+	root := host.Tools().Config().Workspaces.DefaultRoot
+	inputRef, format, err := host.PreflightDocumentPath(root, cleanOptionalString(args["path"]), false)
+	if err != nil || format != app.DocumentFormatXLSX {
 		return errors.New("XLSX package preflight could not resolve the evidence-bound workbook")
 	}
-	packagePath := filepath.Join(root, filepath.FromSlash(preflight.InputRef))
+	packagePath := filepath.Join(root, filepath.FromSlash(inputRef))
 	if _, err := document.ValidateXLSXPackageForOperation(packagePath, operation, args); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (r Runtime) currentXLSXEditEvidence(ctx context.Context, run app.AgentRun, operation string, args map[string]any) (documentworkflow.XLSXEditEvidence, bool, error) {
-	document, ok, err := r.currentXLSXReadDocument(ctx, run, args)
+func currentXLSXEditEvidence(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, operation string, args map[string]any) (documentworkflow.XLSXEditEvidence, bool, error) {
+	document, ok, err := currentXLSXReadDocument(ctx, host, run, args)
 	if err != nil {
 		return documentworkflow.XLSXEditEvidence{}, false, err
 	}
@@ -107,15 +108,15 @@ func (r Runtime) currentXLSXEditEvidence(ctx context.Context, run app.AgentRun, 
 	return evidence, evidence.TargetHash != "", nil
 }
 
-func (r Runtime) currentXLSXReadDocument(ctx context.Context, run app.AgentRun, args map[string]any) (map[string]any, bool, error) {
-	if run.Workflow == nil || r.store == nil {
+func currentXLSXReadDocument(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (map[string]any, bool, error) {
+	if run.Workflow == nil || host.Store() == nil {
 		return nil, false, nil
 	}
 	locateState, ok := run.Workflow.Nodes[documentworkflow.DocumentLocateEvidenceNodeID]
 	if !ok || locateState.Status != app.WorkflowNodeSucceeded || len(locateState.ToolCallIDs) != 1 {
 		return nil, false, nil
 	}
-	call, ok, err := r.store.GetToolCall(ctx, locateState.ToolCallIDs[0])
+	call, ok, err := host.Store().GetToolCall(ctx, locateState.ToolCallIDs[0])
 	if err != nil {
 		return nil, false, err
 	}

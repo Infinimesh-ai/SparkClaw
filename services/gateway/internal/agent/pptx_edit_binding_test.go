@@ -87,7 +87,7 @@ func TestBindPPTXSlideUpdateArgumentsUsesOwnerOrdinalAndReadEvidence(t *testing.
 	})
 
 	runtime := Runtime{store: st}
-	args, err := runtime.bindPPTXEditArguments(t.Context(), run, "update_slide", map[string]any{
+	args, err := bindPPTXEditArguments(t.Context(), runtime, run, "update_slide", map[string]any{
 		"path": "uploads/deck.pptx", "slide_index": 2,
 		"updates": []any{
 			map[string]any{"shape_index": 1, "new_text": "Improved title\nSupporting line", "break_mode": "paragraph"},

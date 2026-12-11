@@ -34,7 +34,7 @@ func VerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (string, b
 	if snapshotIndex < 0 {
 		return "", false
 	}
-	snapshot, ok := browserSnapshotPayload(calls[snapshotIndex].Result)
+	snapshot, ok := BrowserSnapshotPayload(calls[snapshotIndex].Result)
 	if !ok || cleanOptionalString(snapshot["presentation"]) != string(app.BrowserPresentationVisible) {
 		return "", false
 	}
@@ -43,7 +43,7 @@ func VerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (string, b
 		if call.Tool != toolspec.BrowserAssessGoal || !toolCallCompleted(call) {
 			continue
 		}
-		assessment := browserOutcomePayload(call.Result)
+		assessment := BrowserOutcomePayload(call.Result)
 		if strings.TrimSpace(stringValue(assessment["status"])) != "succeeded" ||
 			!boolLikeValue(assessment["goal_satisfied"]) {
 			continue
@@ -76,7 +76,7 @@ func WorkflowResultAnswer(goal string, run app.AgentRun, calls []app.ToolCall) (
 	if call.RunID != run.ID || call.WorkflowID != state.Plan.ProfileID || !slices.Contains(evidence.SourceToolCallIDs, call.ID) {
 		return "", false
 	}
-	snapshot, ok := browserSnapshotPayload(call.Result)
+	snapshot, ok := BrowserSnapshotPayload(call.Result)
 	if !ok || cleanOptionalString(snapshot["snapshot_id"]) != evidence.VisibleSnapshotID ||
 		cleanOptionalString(snapshot["digest"]) != evidence.VisibleSnapshotDigest ||
 		cleanOptionalString(snapshot["page_id"]) != evidence.VisiblePageID ||
@@ -168,7 +168,7 @@ func LatestResultSnapshot(calls []app.ToolCall) int {
 		case toolspec.BrowserStatus:
 			continue
 		case toolspec.BrowserAssessGoal:
-			assessment := browserOutcomePayload(call.Result)
+			assessment := BrowserOutcomePayload(call.Result)
 			if assessment["status"] == "succeeded" && boolLikeValue(assessment["goal_satisfied"]) {
 				continue
 			}
@@ -181,7 +181,7 @@ func LatestResultSnapshot(calls []app.ToolCall) int {
 func browserResultAnswer(goal, resultURL string, snapshot map[string]any, result any) string {
 	// The outer ToolHub envelope may OR the requested visibility into metadata.
 	// Only the provider's output can establish actual surface visibility.
-	visible := boolLikeValue(browserOutcomePayload(result)["surface_visible"])
+	visible := boolLikeValue(BrowserOutcomePayload(result)["surface_visible"])
 	if textlang.DetectHan(goal) == textlang.UnifiedHan {
 		if visible {
 			return "浏览器操作已完成，结果已在可见浏览器中打开：\n" + resultURL
@@ -354,8 +354,6 @@ var (
 	uniqueNonEmpty                 = workflowprofile.UniqueNonEmpty
 	cleanUserFinalAnswer           = workflowprofile.CleanUserFinalAnswer
 	shouldPreferModelFinal         = workflowprofile.ShouldPreferModelFinal
-	browserOutcomePayload          = workflowprofile.BrowserOutcomePayload
-	browserSnapshotPayload         = workflowprofile.BrowserSnapshotPayload
 	browserSessionGenerationString = workflowprofile.BrowserSessionGenerationString
 )
 

@@ -29,11 +29,11 @@ func StructuredEvidenceProjection(workflow *app.WorkflowState, output any, maxBy
 	if !ok {
 		return "", false
 	}
-	snapshot, ok := workflowprofile.BrowserSnapshotPayload(outputMap)
+	snapshot, ok := BrowserSnapshotPayload(outputMap)
 	if !ok {
 		return "", false
 	}
-	base := workflowprofile.BrowserInteractionSnapshotProjection(snapshot)
+	base := BrowserInteractionSnapshotProjection(snapshot)
 	controls := anySlice(base["controls"])
 	projection := map[string]any{
 		"schema_version": BrowserEffectVerificationProjectionSchema,

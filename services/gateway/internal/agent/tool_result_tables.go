@@ -2,8 +2,9 @@ package agent
 
 import (
 	"fmt"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
 func documentTableEvidence(document map[string]any) string {

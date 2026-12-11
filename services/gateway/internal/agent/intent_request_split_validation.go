@@ -3,10 +3,11 @@ package agent
 import (
 	"errors"
 	"fmt"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
 // requestSplit carries only verbatim spans of the owner request and typed metadata.

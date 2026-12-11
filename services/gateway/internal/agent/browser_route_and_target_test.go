@@ -164,7 +164,7 @@ func TestBrowserSnapshotOutcomeRecordsWhatEachControlAccepts(t *testing.T) {
 	if accepts["e57"] != "select,click/1" || accepts["e1"] != "type,click/0" {
 		t.Fatalf("element accepts = %#v", accepts)
 	}
-	projection := workflowprofile.BrowserInteractionSnapshotProjection(call.Result.(map[string]any)["snapshot"].(map[string]any))
+	projection := browserworkflow.BrowserInteractionSnapshotProjection(call.Result.(map[string]any)["snapshot"].(map[string]any))
 	if got := fmt.Sprint(workflowprofile.AnySlice(projection["controls"])[0].(map[string]any)["accepts"]); got != "[select click]" {
 		t.Fatalf("model projection accepts = %s", got)
 	}

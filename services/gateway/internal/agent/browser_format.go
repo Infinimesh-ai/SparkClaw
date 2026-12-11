@@ -8,9 +8,12 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-// browserAutomationContentText is agent/browser's ContentText, which the
-// composition file passes in.
-var browserAutomationContentText func(result map[string]any) string
+// agent/browser's tool payload readers, set by the composition file.
+var (
+	browserAutomationContentText func(result map[string]any) string
+	browserSnapshotPayload       func(value any) (map[string]any, bool)
+	browserSnapshotProjection    func(snapshot map[string]any) map[string]any
+)
 
 func browserAutomationObservationDetail(output any) string {
 	if result, ok := output.(browserautomation.Result); ok {

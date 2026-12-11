@@ -148,7 +148,7 @@ func browserDraftOutcomePayload(value any) map[string]any {
 	if firstNonEmptyString(outer["draft_action_id"]) != "" {
 		return outer
 	}
-	return browserOutcomePayload(value)
+	return BrowserOutcomePayload(value)
 }
 
 func refineVisualOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
@@ -204,7 +204,7 @@ func refineHealthOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOut
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalBrowserUnavailable}
 		return outcome
 	}
-	payload := browserOutcomePayload(call.Result)
+	payload := BrowserOutcomePayload(call.Result)
 	if browserHealthHealthy(payload) {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalBrowserHealthy}
 	} else {
@@ -225,7 +225,7 @@ func refineFocusOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutc
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalFocusCompleted}
 		outcome.Refs = browserPageRefs(call.Result, call.ID)
 		if len(outcome.Refs) == 0 {
-			payload := browserOutcomePayload(call.Result)
+			payload := BrowserOutcomePayload(call.Result)
 			pageID := firstNonEmptyString(payload["page_id"], call.Arguments["page_id"])
 			if pageID != "" {
 				outcome.Refs = []app.ResourceRef{{
@@ -266,7 +266,7 @@ func refineNavigateOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolO
 			return outcome
 		}
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNavigateCompleted}
-		payload := browserOutcomePayload(call.Result)
+		payload := BrowserOutcomePayload(call.Result)
 		pageID := firstNonEmptyString(payload["page_id"], call.Arguments["page_id"])
 		if pageID != "" {
 			outcome.Refs = []app.ResourceRef{{
@@ -290,7 +290,7 @@ func browserToolOutcomeRequiresAuthBlock(call app.ToolCall) bool {
 
 func refineWaitOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
 	if toolCallCompleted(call) {
-		payload := browserOutcomePayload(call.Result)
+		payload := BrowserOutcomePayload(call.Result)
 		if strings.EqualFold(firstNonEmptyString(call.Arguments["mode"]), "stable_state") &&
 			strings.EqualFold(firstNonEmptyString(payload["status"]), "stable") {
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalTargetSettled}
@@ -316,7 +316,7 @@ func refineSnapshotOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolO
 	if !toolCallCompleted(call) {
 		return outcome
 	}
-	snapshot, ok := browserSnapshotPayload(call.Result)
+	snapshot, ok := BrowserSnapshotPayload(call.Result)
 	if !ok {
 		return outcome
 	}
@@ -361,7 +361,7 @@ func refineSnapshotOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolO
 			"container":   firstNonEmptyString(control["container"]),
 			"fingerprint": firstNonEmptyString(control["fingerprint"]),
 		}
-		optionCount := workflowprofile.BrowserControlOptionCount(control)
+		optionCount := browserControlOptionCount(control)
 		attributes["option_count"] = strconv.Itoa(optionCount)
 		attributes["accepts"] = strings.Join(toolbrowser.BrowserControlAccepts(attributes["role"], optionCount), ",")
 		attributes = browserOutcomeIdentityAttributes(snapshot, attributes)
@@ -393,7 +393,7 @@ func refineClickOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutc
 		}
 		return outcome
 	}
-	payload := browserOutcomePayload(call.Result)
+	payload := BrowserOutcomePayload(call.Result)
 	ref := firstNonEmptyString(payload["clicked"], call.Arguments["uid"])
 	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalClickCompleted}
 	outcome.Refs = []app.ResourceRef{{Kind: "browser_click", Ref: ref, Provenance: call.ID, Attributes: map[string]string{
@@ -468,7 +468,7 @@ func browserOutcomePages(value any) []any {
 	if pages := anySlice(outer["pages"]); len(pages) > 0 {
 		return pages
 	}
-	return anySlice(browserOutcomePayload(value)["pages"])
+	return anySlice(BrowserOutcomePayload(value)["pages"])
 }
 
 func browserPageRefs(value any, provenance string) []app.ResourceRef {

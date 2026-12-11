@@ -15,6 +15,8 @@ func init() {
 		registerOutcomeRefinement(id, refine)
 	}
 	browserAutomationContentText = browserworkflow.ContentText
+	browserSnapshotPayload = browserworkflow.BrowserSnapshotPayload
+	browserSnapshotProjection = browserworkflow.BrowserInteractionSnapshotProjection
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{Phase: groundedSummaryVerifiedAction, Strategy: strategyGroundedResult, Summarize: browserworkflow.GroundedAutomationSummary},
 		// A browser read answers with the model's own final when it is

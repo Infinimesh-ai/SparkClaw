@@ -202,7 +202,7 @@ func modelVisibleToolSummary(call app.ToolCall, output any, fallback string) str
 	case strings.HasPrefix(call.Tool, "browser."):
 		parts := []string{call.Tool + " completed"}
 		if call.Tool == toolspec.BrowserSnapshot && outputMap != nil {
-			if snapshot, ok := workflowprofile.BrowserSnapshotPayload(outputMap); ok {
+			if snapshot, ok := browserSnapshotPayload(outputMap); ok {
 				for _, key := range []string{"controls_total", "controls_returned", "truncated"} {
 					if value, exists := snapshot[key]; exists && workflowprofile.UsefulStructuredValue(value) {
 						parts = append(parts, key+"="+strings.TrimSpace(workflowprofile.StringValue(value)))
@@ -790,32 +790,19 @@ func browserAutomationEvidence(tool string, output map[string]any, evidenceLimit
 	}
 	switch tool {
 	case toolspec.BrowserSnapshot:
-		if snapshot, ok := workflowprofile.BrowserSnapshotPayload(output); ok {
-			projection := workflowprofile.BrowserInteractionSnapshotProjection(snapshot)
-			if raw, err := json.Marshal(projection); err == nil {
-				value := string(raw)
-				return []workflowprofile.ToolEvidence{{
-					Kind: "browser.interaction_snapshot", Text: trimForEpisode(value, evidenceLimit),
-					Truncated: len([]rune(value)) > evidenceLimit,
-				}}
+		if snapshot, ok := browserSnapshotPayload(output); ok {
+			if raw, err := json.Marshal(browserSnapshotProjection(snapshot)); err == nil {
+				return trimmedEvidence("browser.interaction_snapshot", string(raw), evidenceLimit)
 			}
 		}
 		if snapshot := summarizeBrowserSnapshotText(text); snapshot != "" {
-			return []workflowprofile.ToolEvidence{{
-				Kind:      "browser.accessibility_snapshot",
-				Text:      trimForEpisode(snapshot, evidenceLimit),
-				Truncated: len([]rune(snapshot)) > evidenceLimit,
-			}}
+			return trimmedEvidence("browser.accessibility_snapshot", snapshot, evidenceLimit)
 		}
 	case toolspec.BrowserOpen, toolspec.BrowserNavigate, toolspec.BrowserWait, toolspec.BrowserListTabs, toolspec.BrowserStatus, toolspec.BrowserFocus, toolspec.BrowserClose:
 		return nil
 	}
 	if text != "" && text != "<nil>" {
-		return []workflowprofile.ToolEvidence{{
-			Kind:      "browser.text",
-			Text:      trimForEpisode(text, evidenceLimit),
-			Truncated: len([]rune(text)) > evidenceLimit,
-		}}
+		return trimmedEvidence("browser.text", text, evidenceLimit)
 	}
 	return nil
 }
@@ -828,7 +815,7 @@ func slicePersistedToolEvidenceForRequest(tool string, output any, mode workflow
 		if outputMap, ok := workflowprofile.OutputAsMap(output); ok {
 			switch {
 			case tool == toolspec.BrowserSnapshot:
-				if snapshot, ok := workflowprofile.BrowserSnapshotPayload(outputMap); ok {
+				if snapshot, ok := browserSnapshotPayload(outputMap); ok {
 					return sliceBrowserSnapshotEvidence(snapshot, maxBytes)
 				}
 			case tool == toolspec.FilesRead || tool == toolspec.PDFExtractText || tool == toolspec.ImagesInspect:
@@ -892,7 +879,7 @@ func sliceDocumentSearchEvidence(output map[string]any, maxBytes int) string {
 }
 
 func sliceBrowserSnapshotEvidence(snapshot map[string]any, maxBytes int) string {
-	projection := workflowprofile.BrowserInteractionSnapshotProjection(snapshot)
+	projection := browserSnapshotProjection(snapshot)
 	controls := workflowprofile.AnySlice(projection["controls"])
 	delete(projection, "controls")
 	projection["controls"] = []any{}
@@ -1524,4 +1511,9 @@ func summaryBudget(maxBytes int) int {
 		return 120
 	}
 	return maxBytes / 4
+}
+
+// trimmedEvidence is one evidence item of text cut to limit runes.
+func trimmedEvidence(kind, text string, limit int) []workflowprofile.ToolEvidence {
+	return []workflowprofile.ToolEvidence{{Kind: kind, Text: trimForEpisode(text, limit), Truncated: len([]rune(text)) > limit}}
 }

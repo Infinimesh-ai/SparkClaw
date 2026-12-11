@@ -574,7 +574,7 @@ func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []workflowp
 			if json.Unmarshal([]byte(item.Text), &snapshot) != nil {
 				continue
 			}
-			raw, err := json.Marshal(workflowprofile.BrowserInteractionSnapshotProjection(snapshot))
+			raw, err := json.Marshal(browserSnapshotProjection(snapshot))
 			if err == nil {
 				item.Text = string(raw)
 				projected = append(projected, item)

@@ -1,4 +1,4 @@
-package workflowprofile
+package browser
 
 import (
 	"strings"
@@ -6,17 +6,17 @@ import (
 	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 )
 
-// The browser tool payload readers shared by the stage loop's outcome and
-// result adapters and the browser Profiles of agent/browser.
+// The browser tool payload readers of the browser Profiles; the core's tool
+// result evidence reaches them through the composition file.
 
 // BrowserOutcomePayload is the provider output of a browser tool result:
 // its nested output, or the result itself.
 func BrowserOutcomePayload(value any) map[string]any {
-	outer, ok := AnyMap(value)
+	outer, ok := anyMap(value)
 	if !ok {
 		return map[string]any{}
 	}
-	if nested, ok := AnyMap(outer["output"]); ok {
+	if nested, ok := anyMap(outer["output"]); ok {
 		return nested
 	}
 	return outer
@@ -25,24 +25,24 @@ func BrowserOutcomePayload(value any) map[string]any {
 // BrowserSnapshotPayload is the snapshot a browser tool result carries.
 func BrowserSnapshotPayload(value any) (map[string]any, bool) {
 	payload := BrowserOutcomePayload(value)
-	if snapshot, ok := AnyMap(payload["snapshot"]); ok {
+	if snapshot, ok := anyMap(payload["snapshot"]); ok {
 		return snapshot, true
 	}
-	if value := strings.TrimSpace(StringValue(payload["snapshot_id"])); value != "" && value != "<nil>" {
+	if value := strings.TrimSpace(stringValue(payload["snapshot_id"])); value != "" && value != "<nil>" {
 		return payload, true
 	}
 	return nil, false
 }
 
-// BrowserControlOptionCount is the size of a snapshot control's option list.
-func BrowserControlOptionCount(control map[string]any) int {
+// browserControlOptionCount is the size of a snapshot control's option list.
+func browserControlOptionCount(control map[string]any) int {
 	options := control["options"]
 	if options == nil {
-		if evidence, ok := AnyMap(control["evidence"]); ok {
+		if evidence, ok := anyMap(control["evidence"]); ok {
 			options = evidence["options"]
 		}
 	}
-	return len(AnySlice(options))
+	return len(anySlice(options))
 }
 
 // BrowserInteractionSnapshotProjection is the model view of a page
@@ -57,8 +57,8 @@ func BrowserInteractionSnapshotProjection(snapshot map[string]any) map[string]an
 		}
 	}
 	controls := []any{}
-	for _, raw := range AnySlice(snapshot["controls"]) {
-		control, ok := AnyMap(raw)
+	for _, raw := range anySlice(snapshot["controls"]) {
+		control, ok := anyMap(raw)
 		if !ok {
 			continue
 		}
@@ -71,14 +71,14 @@ func BrowserInteractionSnapshotProjection(snapshot map[string]any) map[string]an
 				candidate[key] = value
 			}
 		}
-		if shortRef := strings.TrimSpace(StringValue(control["short_ref"])); shortRef != "" && shortRef != "<nil>" {
+		if shortRef := strings.TrimSpace(stringValue(control["short_ref"])); shortRef != "" && shortRef != "<nil>" {
 			candidate["ref"] = shortRef
 		}
 		// The actions this control takes, from its role and option list,
 		// so the action step can match browser.type, browser.select and
 		// browser.click to a fitting control.
-		candidate["accepts"] = toolbrowser.BrowserControlAccepts(StringValue(control["role"]), BrowserControlOptionCount(control))
-		if strings.TrimSpace(StringValue(candidate["ref"])) != "" {
+		candidate["accepts"] = toolbrowser.BrowserControlAccepts(stringValue(control["role"]), browserControlOptionCount(control))
+		if strings.TrimSpace(stringValue(candidate["ref"])) != "" {
 			controls = append(controls, candidate)
 		}
 	}

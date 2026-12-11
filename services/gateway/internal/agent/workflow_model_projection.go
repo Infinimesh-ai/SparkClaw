@@ -150,7 +150,7 @@ func runtimeBoundWorkflowArgument(run app.AgentRun, node app.WorkflowNode, state
 	if run.Workflow == nil {
 		return "", false
 	}
-	if browserFormActionWorkflow(run.Workflow) &&
+	if workflowprofile.BrowserFormActionWorkflow(run.Workflow) &&
 		(binding.Capability == app.ToolCapabilityBrowserFormType || binding.Capability == app.ToolCapabilityBrowserFormSelect) {
 		if snapshot, ok := workflowprofile.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
 			var value string

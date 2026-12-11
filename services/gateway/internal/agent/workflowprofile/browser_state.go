@@ -52,3 +52,15 @@ func CurrentBrowserSnapshot(refs []app.ResourceRef) (app.ResourceRef, bool) {
 	}
 	return app.ResourceRef{}, false
 }
+
+// IsBrowserInteractionR4 reports a browser.interaction Workflow of
+// revision 4 or later.
+func IsBrowserInteractionR4(state *app.WorkflowState) bool {
+	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInteraction && state.Plan.ProfileRevision >= app.BrowserWorkflowRevision4
+}
+
+// BrowserFormActionWorkflow reports a workflow whose action stage may type
+// and select: browser.interaction revision 4.
+func BrowserFormActionWorkflow(state *app.WorkflowState) bool {
+	return IsBrowserInteractionR4(state)
+}

@@ -91,10 +91,13 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 			return err
 		}
 	}
-	if plan.WorkflowID == app.WorkflowBrowserInteraction &&
-		(plan.Capability == app.ToolCapabilityBrowserFormType || plan.Capability == app.ToolCapabilityBrowserFormSelect) {
-		if err := validateBrowserFormDraftPlan(run, plan); err != nil {
-			return err
+	if profile, err := r.profiles.Get(plan.WorkflowID); err == nil {
+		if validating, ok := profile.(workflowprofile.ToolPlanProfile); ok {
+			if err := validating.ValidateToolPlan(run.Workflow, workflowprofile.ToolPlan{
+				Name: plan.Name, Args: plan.Args, WorkflowNodeID: plan.WorkflowNodeID, Capability: plan.Capability,
+			}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

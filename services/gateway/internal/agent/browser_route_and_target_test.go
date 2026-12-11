@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 )
@@ -181,20 +182,20 @@ func TestBrowserFormActionPlanRefusesOptionListForTyping(t *testing.T) {
 	})
 	state.Route.Slots.Query = "在搜索框输入 SparkClaw"
 	run := app.AgentRun{Workflow: state}
-	plan := toolPlan{Name: "browser.type", Capability: app.ToolCapabilityBrowserFormType, WorkflowNodeID: "browser_result", Args: map[string]any{
+	plan := workflowprofile.ToolPlan{Name: "browser.type", Capability: app.ToolCapabilityBrowserFormType, WorkflowNodeID: "browser_result", Args: map[string]any{
 		"uid": "snapshot_1:e57:a", "page_id": "page_1", "snapshot_id": "snapshot_1", "session_generation": "7", "page_generation": "3", "text": "SparkClaw",
 	}}
-	err := validateBrowserFormDraftPlan(run, plan)
+	err := browserworkflow.ValidateFormActionPlan(run.Workflow, plan)
 	if app.ToolErrorCodeFrom(err) != app.ToolErrorBrowserActionTargetMismatch || !strings.Contains(err.Error(), "e57") {
 		t.Fatalf("typing into an option list was not refused as correctable: %v", err)
 	}
 	plan.Args["uid"] = "snapshot_1:e1:b"
-	if err := validateBrowserFormDraftPlan(run, plan); err != nil {
+	if err := browserworkflow.ValidateFormActionPlan(run.Workflow, plan); err != nil {
 		t.Fatalf("typing into the search field was refused: %v", err)
 	}
-	schemas := materializeBrowserFormDraftSchemas([]app.ToolDefinition{{Name: "browser.type", InputSchema: map[string]any{
+	schemas := browserworkflow.MaterializeFormDraftSchemas([]app.ToolDefinition{{Name: "browser.type", InputSchema: map[string]any{
 		"properties": map[string]any{"uid": map[string]any{"type": "string"}},
-	}}}, run, "browser_result")
+	}}}, run.Workflow, "browser_result")
 	if got := fmt.Sprint(schemas[0].InputSchema["properties"].(map[string]any)["uid"].(map[string]any)["enum"]); got != "[snapshot_1:e1:b]" {
 		t.Fatalf("browser.type uid enum = %s", got)
 	}

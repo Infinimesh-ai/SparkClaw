@@ -424,12 +424,6 @@ func BrowserInteractionActionCount(state *app.WorkflowState) int {
 	return len(state.Browser.Actions)
 }
 
-// IsBrowserInteractionR4 reports the merged revision, where typing and
-// selecting run inside browser.interaction.
-func IsBrowserInteractionR4(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInteraction && state.Plan.ProfileRevision >= BrowserInteractionRevision4
-}
-
 func freezeBrowserInteractionR4Goal(state *app.WorkflowState, refs []app.ResourceRef) {
 	if state.Browser.Goal != nil {
 		return

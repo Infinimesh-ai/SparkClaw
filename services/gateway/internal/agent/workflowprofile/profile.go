@@ -168,3 +168,25 @@ type ApprovalComposerProfile interface {
 type ApprovedFinalAnswerProfile interface {
 	ApprovedFinalAnswer(state *app.WorkflowState, approvedCalls []app.ToolCall) (string, bool)
 }
+
+// ToolPlan is a tool call the stage loop planned for the active node,
+// before it runs.
+type ToolPlan struct {
+	Name           string
+	Args           map[string]any
+	WorkflowNodeID app.WorkflowNodeID
+	Capability     string
+}
+
+// ToolPlanProfile is a Profile that validates a planned tool call of its
+// Workflow against the Workflow state before it runs.
+type ToolPlanProfile interface {
+	ValidateToolPlan(state *app.WorkflowState, plan ToolPlan) error
+}
+
+// ToolSchemaProfile is a Profile that narrows the tool schemas an active
+// node exposes to its Workflow state. The stage loop applies it after its
+// own schema materialization and before the model tool projection.
+type ToolSchemaProfile interface {
+	MaterializeToolSchemas(definitions []app.ToolDefinition, state *app.WorkflowState, nodeID app.WorkflowNodeID) []app.ToolDefinition
+}

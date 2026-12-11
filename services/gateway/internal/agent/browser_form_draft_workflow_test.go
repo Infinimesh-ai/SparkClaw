@@ -145,7 +145,7 @@ func TestBrowserFormDraftMaterializesCurrentAllowedUIDEnums(t *testing.T) {
 		{Name: "browser.type", Description: "Type", InputSchema: map[string]any{"type": "object", "properties": cloneAnyMap(properties)}},
 		{Name: "browser.select", Description: "Select", InputSchema: map[string]any{"type": "object", "properties": cloneAnyMap(properties)}},
 	}
-	materialized := materializeBrowserFormDraftSchemas(definitions, run, "browser_form_draft")
+	materialized := browserworkflow.MaterializeFormDraftSchemas(definitions, run.Workflow, "browser_form_draft")
 	propertyEnum := func(definition app.ToolDefinition, key string) []any {
 		properties, _ := anyMap(definition.InputSchema["properties"])
 		property, _ := anyMap(properties[key])

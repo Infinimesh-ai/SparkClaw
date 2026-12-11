@@ -44,6 +44,7 @@ var (
 	BrowserActiveStage          = workflowprofile.BrowserActiveStage
 	CurrentBrowserSnapshotRefs  = workflowprofile.CurrentBrowserSnapshotRefs
 	CurrentBrowserSnapshot      = workflowprofile.CurrentBrowserSnapshot
+	IsBrowserInteractionR4      = workflowprofile.IsBrowserInteractionR4
 )
 
 var (

@@ -14,6 +14,8 @@ var anyMap = workflowprofile.AnyMap
 
 var anySlice = workflowprofile.AnySlice
 
+var cloneAnyMap = workflowprofile.CloneAnyMap
+
 func firstPresent(values map[string]any, keys ...string) any {
 	for _, key := range keys {
 		if value, ok := values[key]; ok && strings.TrimSpace(stringValue(value)) != "" && stringValue(value) != "<nil>" {

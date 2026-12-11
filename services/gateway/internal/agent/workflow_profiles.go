@@ -269,7 +269,9 @@ func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.Age
 	primaryEntryIDs := workflowEntryIDsMatchingRequirements(view, entryIDs, state.CurrentScope.Requirements)
 	visibleDefinitions = materializeDocumentOperationSchemas(visibleDefinitions, view, primaryEntryIDs)
 	visibleDefinitions = materializeBrowserGoalAssessmentSchemas(visibleDefinitions, run, stageContext.WorkflowNodeID)
-	visibleDefinitions = materializeBrowserFormDraftSchemas(visibleDefinitions, run, stageContext.WorkflowNodeID)
+	if narrowing, ok := profile.(workflowprofile.ToolSchemaProfile); ok {
+		visibleDefinitions = narrowing.MaterializeToolSchemas(visibleDefinitions, run.Workflow, stageContext.WorkflowNodeID)
+	}
 	visibleDefinitions = workflowModelToolProjection(run, entryIDs, visibleDefinitions)
 	stageContext.SemanticVariables = workflowModelSemanticVariables(visibleDefinitions)
 	r.auditWorkflowStageExposure(ctx, run, stageContext.WorkflowNodeID, state.Stage, capabilities, visibleDefinitions)

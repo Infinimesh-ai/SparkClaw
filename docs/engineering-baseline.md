@@ -94,4 +94,4 @@ A dependency that changes address is still there. Rules for moving code between 
 - **M6** A file over 800 lines is not moved whole; split it by responsibility first.
 - **M7** A core file or type named after a domain is either generic and renamed, or domain code and moved.
 
-Done means the measured numbers went down. The ratchet tests in `services/gateway/internal/ratchet` record them; a rise needs the owner's approval and a line in the commit message.
+Done means a dependency went away, not that files are in new folders. The ratchet tests that recorded line and file counts were removed on 2026-12-11 at the owner's decision; the rules stay and are checked in review.

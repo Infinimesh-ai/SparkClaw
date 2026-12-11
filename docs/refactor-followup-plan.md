@@ -135,6 +135,8 @@ Single-domain use is legitimate for a contract that the core calls and one domai
 
 ### 5.3 Guards
 
+> Removed on 2026-12-11 at the owner's decision: the ratchet tests (`internal/ratchet`, G1 to G6) and the rule that a rise needs approval. The dependency-direction tests named below stay, and rules M1 to M7 are checked in review. The rest of this section records the mechanism as it was.
+
 The dependency-direction rules already hold in tests (`agent/domain_imports_*_test.go`, `toolhub/core/imports_test.go`, `app/leaf_test.go`, `toolspec/literals_test.go`). They check where imports point; they cannot see a pile. These ratchets can. Each records today's number in a checked-in file and fails when the number rises:
 
 | Step | Ratchet | Today |

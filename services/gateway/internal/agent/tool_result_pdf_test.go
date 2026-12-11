@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 func TestPDFWorkspaceReadOutcomePreservesPartialCoverage(t *testing.T) {
 	call := pdfCoverageToolCall("partial", "covered page", false)
 	outcome := adaptWorkspaceReadOutcome(call, "document_read")
-	if !containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) || len(outcome.Refs) != 1 {
+	if !workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) || len(outcome.Refs) != 1 {
 		t.Fatalf("partial PDF evidence should remain usable: %#v", outcome)
 	}
 	attributes := outcome.Refs[0].Attributes
@@ -25,7 +26,7 @@ func TestPDFWorkspaceReadOutcomePreservesPartialCoverage(t *testing.T) {
 func TestPDFWorkspaceReadOutcomeBlocksUnavailableCoverage(t *testing.T) {
 	call := pdfCoverageToolCall("unavailable", "", false)
 	outcome := adaptWorkspaceReadOutcome(call, "document_read")
-	if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
+	if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
 		t.Fatalf("unavailable PDF evidence produced a content signal: %#v", outcome)
 	}
 	assessment := (documentworkflow.DocumentDirectRead{}).Assess(nil, outcome)
@@ -63,16 +64,16 @@ func TestDocumentFinalEvidenceClaimCoverageDistinguishesSourceAndProjectionLimit
 	}{
 		{
 			name: "complete source and projection", call: pdfCoverageToolCall("complete", "complete document", true),
-			wantSource: workflowCoverageComplete, wantClaim: workflowCoverageComplete,
+			wantSource: workflowprofile.CoverageComplete, wantClaim: workflowprofile.CoverageComplete,
 		},
 		{
 			name: "incomplete source", call: pdfCoverageToolCall("partial", "covered pages", false),
-			wantSource: workflowCoveragePartial, wantClaim: workflowCoveragePartial,
+			wantSource: workflowprofile.CoveragePartial, wantClaim: workflowprofile.CoveragePartial,
 			wantOmission: "source_read_incomplete", wantLimitation: true,
 		},
 		{
 			name: "complete source exceeds finalizer window", call: pdfCoverageToolCall("complete", strings.Repeat("projected content ", defaultWorkflowFinalEvidenceMaxBytes), true),
-			wantSource: workflowCoverageComplete, wantClaim: workflowCoveragePartial,
+			wantSource: workflowprofile.CoverageComplete, wantClaim: workflowprofile.CoveragePartial,
 			wantOmission: "finalizer_content_truncated", wantLimitation: true,
 		},
 	}
@@ -101,7 +102,7 @@ func TestDocumentFinalEvidenceUsesConfiguredStageByteBudget(t *testing.T) {
 		nil,
 		200_000,
 	)
-	if projection.Coverage.Claim != workflowCoverageComplete ||
+	if projection.Coverage.Claim != workflowprofile.CoverageComplete ||
 		containsString(projection.Coverage.Omissions, "finalizer_content_truncated") ||
 		len(projection.Evidence) != 1 || !strings.Contains(projection.Evidence[0], content) {
 		t.Fatalf("configured finalizer budget did not preserve the complete document: %#v", projection.Coverage)

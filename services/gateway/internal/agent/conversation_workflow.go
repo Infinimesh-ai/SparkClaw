@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -37,8 +38,8 @@ func (conversationAnswerProfile) RoutingSemantics() workflowRoutingSemantics {
 		},
 	}}
 }
-func (conversationAnswerProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationModel
+func (conversationAnswerProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationModel
 }
 func (conversationAnswerProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	operation := app.IntentOperationAnswer
@@ -55,7 +56,7 @@ func (conversationAnswerProfile) Resolve(route app.RouteDecision, sourceTurnID s
 	} else if route.Slots.Operation != app.RouteOperationAnswer {
 		return app.IntentEnvelope{}, app.WorkflowPlan{}, errors.New("conversation workflow received an unsupported operation")
 	}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainConversation, operation, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainConversation, operation, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
 	intent.Objectives[0].Output = output
 	detectNodeID := detectResponseMediaNodeID
 	answerNodeID := app.WorkflowNodeID("answer")
@@ -76,26 +77,26 @@ func (conversationAnswerProfile) Resolve(route app.RouteDecision, sourceTurnID s
 	}, nil
 }
 
-func (conversationAnswerProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (conversationAnswerProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (conversationAnswerProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return app.NodeAssessment{OutcomeID: outcome.ID, NodeID: outcome.NodeID, Status: app.AssessmentBlocked, ReasonCode: "conversation_answer_accepts_no_tools"}
 }
-func (conversationAnswerProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (conversationAnswerProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	nodeID := state.ActiveNodeIDs[0]
 	node := state.Nodes[nodeID]
 	if state.Route.Slots.Operation == app.RouteOperationPublish {
-		return workflowStageContext{
+		return workflowprofile.StageContext{
 			TaskType: "publish", EvidenceNeed: "message_content", DataScope: "local", ToolMode: "none",
-			RequiresToolEvidence: false, EstimatedRisk: app.RiskRead, ModelLaneHint: workflowExecutionModelLane,
+			RequiresToolEvidence: false, EstimatedRisk: app.RiskRead, ModelLaneHint: workflowprofile.ExecutionModelLane,
 			Reason:     "Publish only the governed owner-authored message parts; delivery destination and approval remain outside the business workflow.",
 			WorkflowID: app.WorkflowConversationAnswer, WorkflowNodeID: nodeID, ScopeRevision: node.ScopeRevision,
 		}
 	}
-	return workflowStageContext{
+	return workflowprofile.StageContext{
 		TaskType: "answer", EvidenceNeed: "none", DataScope: "local", ToolMode: "none",
-		RequiresToolEvidence: false, EstimatedRisk: app.RiskRead, ModelLaneHint: workflowExecutionModelLane,
+		RequiresToolEvidence: false, EstimatedRisk: app.RiskRead, ModelLaneHint: workflowprofile.ExecutionModelLane,
 		Reason:     "Answer only from the owner request and conversation context; no tools or external evidence are allowed.",
 		WorkflowID: app.WorkflowConversationAnswer, WorkflowNodeID: nodeID, ScopeRevision: node.ScopeRevision,
 	}
@@ -104,10 +105,10 @@ func (conversationAnswerProfile) TransitionInstruction(app.ToolOutcome, app.Node
 	return ""
 }
 
-func (r Runtime) runWorkflowMessageContentStep(ctx context.Context, run app.AgentRun) workflowExecutionResult {
+func (r Runtime) runWorkflowMessageContentStep(ctx context.Context, run app.AgentRun) workflowprofile.StageResult {
 	if run.Workflow == nil || run.Workflow.Route.Slots.Operation != app.RouteOperationPublish || run.MessageContext == nil {
-		result := workflowExecutionResult{Halted: true}
-		result.Fail(workflowFailureMessageContentInvalid, errors.New("ordinary message workflow lost its normalized request content"))
+		result := workflowprofile.StageResult{Halted: true}
+		result.Fail(workflowprofile.FailureMessageContentInvalid, errors.New("ordinary message workflow lost its normalized request content"))
 		r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.message_content_failed", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}
@@ -153,19 +154,19 @@ func isMediaMessagePart(kind app.MessagePartKind) bool {
 	}
 }
 
-func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID string, run app.AgentRun, content string, contextSnapshot agentContextSnapshot, emit StreamHandler) workflowExecutionResult {
-	if run.Workflow != nil && run.Workflow.Route.Facts[websiteURLQuestionFact] != "" {
-		return workflowExecutionResult{FinalAnswer: run.Workflow.Route.Facts["url"], Completed: true}
+func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID string, run app.AgentRun, content string, contextSnapshot agentContextSnapshot, emit StreamHandler) workflowprofile.StageResult {
+	if run.Workflow != nil && run.Workflow.Route.Facts[workflowprofile.WebsiteURLQuestionFact] != "" {
+		return workflowprofile.StageResult{FinalAnswer: run.Workflow.Route.Facts["url"], Completed: true}
 	}
 	if run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowConversationAnswer && run.Workflow.Plan.ProfileRevision == 3 && run.MessageContext != nil && run.MessageContext.ResponseMedia != nil {
 		switch run.MessageContext.ResponseMedia.Status {
 		case app.ResponseMediaClarify:
-			return workflowExecutionResult{FinalAnswer: responseMediaClarification(), Completed: true}
+			return workflowprofile.StageResult{FinalAnswer: responseMediaClarification(), Completed: true}
 		case app.ResponseMediaBlocked:
-			return workflowExecutionResult{FinalAnswer: responseMediaBlockedMessage(run.MessageContext.ResponseMedia.ReasonCode), Completed: true}
+			return workflowprofile.StageResult{FinalAnswer: responseMediaBlockedMessage(run.MessageContext.ResponseMedia.ReasonCode), Completed: true}
 		case app.ResponseMediaSelected:
 			if err := r.revalidateFrozenResponseMedia(ctx, &run); err != nil {
-				return workflowExecutionResult{Halted: true, FinalAnswer: "Blocked: response media changed after it was selected."}
+				return workflowprofile.StageResult{Halted: true, FinalAnswer: "Blocked: response media changed after it was selected."}
 			}
 		}
 	}
@@ -175,37 +176,37 @@ func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID strin
 	}, "\n")
 	admission, contextErr := r.admitConversationAnswerPrompt(ctx, run, system, content, contextSnapshot)
 	if contextErr != nil {
-		result := workflowExecutionResult{}
-		result.Fail(workflowFailurePromptFixedOversized, contextErr)
+		result := workflowprofile.StageResult{}
+		result.Fail(workflowprofile.FailurePromptFixedOversized, contextErr)
 		return result
 	}
 	r.auditConversationPromptCompression(ctx, run, admission)
 	started := time.Now().UTC()
-	chat, err := r.chatWorkflowFinalAnswer(ctx, run, modelcapacity.OperationConversationAnswer, "workflow_answer", workflowExecutionModelLane, admission.System, admission.User, emit)
+	chat, err := r.chatWorkflowFinalAnswer(ctx, run, modelcapacity.OperationConversationAnswer, "workflow_answer", workflowprofile.ExecutionModelLane, admission.System, admission.User, emit)
 	completed := time.Now().UTC()
-	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, run.ID, "workflow_answer", chat, err, started, completed)); saveErr != nil {
-		result := workflowExecutionResult{Chat: chat, Halted: true}
-		result.Fail(workflowFailureStateInvalid, saveErr)
+	if _, saveErr := r.store.SaveModelCall(ctx, workflowprofile.ModelCallFromChat(sessionID, run.ID, "workflow_answer", chat, err, started, completed)); saveErr != nil {
+		result := workflowprofile.StageResult{Chat: chat, Halted: true}
+		result.Fail(workflowprofile.FailureStateInvalid, saveErr)
 		return result
 	}
 	if err != nil {
-		result := workflowExecutionResult{Chat: chat, Halted: true}
-		result.Fail(workflowFailureModelUnavailable, err)
+		result := workflowprofile.StageResult{Chat: chat, Halted: true}
+		result.Fail(workflowprofile.FailureModelUnavailable, err)
 		r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.model_answer_failed", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}
 	answer, answerErr := finalAnswerContent(chat.Content, finalAnswerFormatFromContext(ctx))
 	if answerErr != nil {
-		result := workflowExecutionResult{Chat: chat, Halted: true}
-		result.Fail(workflowFailureConversationOutputInvalid, answerErr)
+		result := workflowprofile.StageResult{Chat: chat, Halted: true}
+		result.Fail(workflowprofile.FailureConversationOutputInvalid, answerErr)
 		r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.model_answer_invalid", result.FailureCode, result.FailureDiagnostic, nil)
 		return result
 	}
-	return workflowExecutionResult{Chat: chat, FinalAnswer: answer, FinalAnswerStreamed: emit != nil, Completed: true}
+	return workflowprofile.StageResult{Chat: chat, FinalAnswer: answer, FinalAnswerStreamed: emit != nil, Completed: true}
 }
 
 func (r Runtime) admitConversationAnswerPrompt(ctx context.Context, run app.AgentRun, system, content string, snapshot agentContextSnapshot) (contextAdmission, error) {
-	task := modelrouter.Task{Operation: modelcapacity.OperationConversationAnswer, LaneHint: workflowExecutionModelLane}
+	task := modelrouter.Task{Operation: modelcapacity.OperationConversationAnswer, LaneHint: workflowprofile.ExecutionModelLane}
 	_, inputBudget, _, err := r.models.CapacityForTask(task)
 	if err != nil {
 		return contextAdmission{}, err
@@ -238,7 +239,7 @@ func (r Runtime) auditConversationPromptCompression(ctx context.Context, run app
 		return
 	}
 	profile, inputBudget, outputBudget, err := r.models.CapacityForTask(modelrouter.Task{
-		Operation: modelcapacity.OperationConversationAnswer, LaneHint: workflowExecutionModelLane,
+		Operation: modelcapacity.OperationConversationAnswer, LaneHint: workflowprofile.ExecutionModelLane,
 	})
 	if err != nil {
 		return

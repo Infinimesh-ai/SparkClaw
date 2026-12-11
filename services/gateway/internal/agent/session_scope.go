@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -14,7 +15,7 @@ func (r Runtime) ownerIDForSession(ctx context.Context, sessionID string) (strin
 			return "", err
 		}
 		if ok {
-			return firstNonEmptyString(strings.TrimSpace(session.OwnerID), app.DefaultOwnerID), nil
+			return workflowprofile.FirstNonEmptyString(strings.TrimSpace(session.OwnerID), app.DefaultOwnerID), nil
 		}
 	}
 	return app.DefaultOwnerID, nil

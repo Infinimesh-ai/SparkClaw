@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -112,7 +113,7 @@ func TestIterationPagesByPersistedCursorAndAggregates(t *testing.T) {
 	page := func(cursor, count string) []app.ResourceRef {
 		refs := []app.ResourceRef{{Kind: "page_metrics", Ref: "m" + count + cursor, Provenance: "tc", Attributes: map[string]string{"count": count}}}
 		if cursor != "" {
-			refs = append(refs, app.ResourceRef{Kind: workflowPageCursorRefKind, Ref: cursor, Provenance: "tc", Attributes: map[string]string{"search": "alice", "cursor": "ignored"}})
+			refs = append(refs, app.ResourceRef{Kind: workflowprofile.PageCursorRefKind, Ref: cursor, Provenance: "tc", Attributes: map[string]string{"search": "alice", "cursor": "ignored"}})
 		}
 		return refs
 	}
@@ -146,7 +147,7 @@ func TestIterationPagesByPersistedCursorAndAggregates(t *testing.T) {
 func TestIterationCursorStopsAtMaxItems(t *testing.T) {
 	run := iterationTestRun(app.NodeRepeat{Source: app.NodeRepeatResultCursor, Capability: "test.read", Argument: "cursor", MaxItems: 2}, app.RouteDecision{})
 	cursor := func(value string) app.ResourceRef {
-		return app.ResourceRef{Kind: workflowPageCursorRefKind, Ref: value, Provenance: "tc"}
+		return app.ResourceRef{Kind: workflowprofile.PageCursorRefKind, Ref: value, Provenance: "tc"}
 	}
 	applyIterationOutcome(t, run, "1", app.AssessmentComplete, cursor("c2"))
 	applyIterationOutcome(t, run, "2", app.AssessmentComplete, cursor("c3"))

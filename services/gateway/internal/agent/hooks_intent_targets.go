@@ -80,7 +80,7 @@ func (r Runtime) groundModelTargets(ctx context.Context, grounding intentGroundi
 			if modelrouter.IsUnavailable(err) {
 				// A model outage is reported as such, not as a missing target.
 				base.Status, base.Slots, base.Facts = app.RouteBlocked, app.RouteSlots{}, nil
-				base.Reason = routingFailureReason(err)
+				base.Reason = workflowprofile.RoutingFailureReason(err)
 				return nil, &base, nil
 			}
 			if ctx.Err() != nil {

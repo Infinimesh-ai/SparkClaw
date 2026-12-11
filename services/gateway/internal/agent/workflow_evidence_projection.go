@@ -15,40 +15,26 @@ import (
 
 const workflowEvidenceProjectionRecordSchema = "workflow_evidence_projection_record_v1"
 
-const (
-	workflowCoverageComplete    = workflowprofile.CoverageComplete
-	workflowCoverageBounded     = workflowprofile.CoverageBounded
-	workflowCoveragePartial     = workflowprofile.CoveragePartial
-	workflowCoverageNotRequired = workflowprofile.CoverageNotRequired
-	workflowCoverageUnknown     = workflowprofile.CoverageUnknown
-)
-
-type (
-	workflowEvidenceProjectionConsumer = workflowprofile.EvidenceProjectionConsumer
-	workflowEvidenceProjectionCoverage = workflowprofile.EvidenceProjectionCoverage
-	workflowEvidenceProjectionInput    = workflowprofile.EvidenceProjectionInput
-)
-
 type workflowEvidenceProjectionRecord struct {
-	ProjectionID              string                             `json:"projection_id"`
-	ProjectionSchemaVersion   string                             `json:"projection_schema_version"`
-	SourceEventIDs            []string                           `json:"source_event_ids,omitempty"`
-	DerivedAssertionIDs       []string                           `json:"derived_assertion_ids,omitempty"`
-	Consumer                  workflowEvidenceProjectionConsumer `json:"consumer"`
-	Coverage                  workflowEvidenceProjectionCoverage `json:"coverage"`
-	ModelPayloadDigest        string                             `json:"model_payload_digest"`
-	ModelPayloadBytes         int                                `json:"model_payload_bytes"`
-	ArchivedBytes             int                                `json:"archived_bytes"`
-	RuntimeBindingManifestRef string                             `json:"runtime_binding_manifest_ref,omitempty"`
-	CandidateCount            int                                `json:"candidate_count,omitempty"`
-	SelectedItemCount         int                                `json:"selected_item_count,omitempty"`
-	RepairAttempt             int                                `json:"repair_attempt,omitempty"`
-	ValidationErrorCodes      []string                           `json:"validation_error_codes,omitempty"`
-	Reused                    bool                               `json:"reused,omitempty"`
-	CreatedAt                 time.Time                          `json:"created_at"`
+	ProjectionID              string                                     `json:"projection_id"`
+	ProjectionSchemaVersion   string                                     `json:"projection_schema_version"`
+	SourceEventIDs            []string                                   `json:"source_event_ids,omitempty"`
+	DerivedAssertionIDs       []string                                   `json:"derived_assertion_ids,omitempty"`
+	Consumer                  workflowprofile.EvidenceProjectionConsumer `json:"consumer"`
+	Coverage                  workflowprofile.EvidenceProjectionCoverage `json:"coverage"`
+	ModelPayloadDigest        string                                     `json:"model_payload_digest"`
+	ModelPayloadBytes         int                                        `json:"model_payload_bytes"`
+	ArchivedBytes             int                                        `json:"archived_bytes"`
+	RuntimeBindingManifestRef string                                     `json:"runtime_binding_manifest_ref,omitempty"`
+	CandidateCount            int                                        `json:"candidate_count,omitempty"`
+	SelectedItemCount         int                                        `json:"selected_item_count,omitempty"`
+	RepairAttempt             int                                        `json:"repair_attempt,omitempty"`
+	ValidationErrorCodes      []string                                   `json:"validation_error_codes,omitempty"`
+	Reused                    bool                                       `json:"reused,omitempty"`
+	CreatedAt                 time.Time                                  `json:"created_at"`
 }
 
-func (r Runtime) recordWorkflowEvidenceProjection(ctx context.Context, run app.AgentRun, input workflowEvidenceProjectionInput) workflowEvidenceProjectionRecord {
+func (r Runtime) recordWorkflowEvidenceProjection(ctx context.Context, run app.AgentRun, input workflowprofile.EvidenceProjectionInput) workflowEvidenceProjectionRecord {
 	payloadDigest := sha256.Sum256([]byte(input.Payload))
 	record := workflowEvidenceProjectionRecord{
 		ProjectionID:              app.NewID("evidence_projection"),
@@ -114,7 +100,7 @@ func (r Runtime) recordWorkflowEvidenceProjection(ctx context.Context, run app.A
 	return record
 }
 
-func workflowEvidenceConsumerForStage(run app.AgentRun, stage workflowStageContext) workflowEvidenceProjectionConsumer {
+func workflowEvidenceConsumerForStage(run app.AgentRun, stage workflowprofile.StageContext) workflowprofile.EvidenceProjectionConsumer {
 	semanticVariable := workflowStageSemanticVariable(stage)
 	consumerSchema := "workflow_stage_semantic_output_v1"
 	if strings.HasPrefix(stage.Reason, "workflow_stage: ") && strings.HasPrefix(workflowprofile.BrowserActiveStage(run.Workflow), workflowprofile.BrowserStageAssessGoalPrefix) {
@@ -124,14 +110,14 @@ func workflowEvidenceConsumerForStage(run app.AgentRun, stage workflowStageConte
 	if run.Workflow != nil {
 		workflowID = run.Workflow.Plan.ProfileID
 	}
-	return workflowEvidenceProjectionConsumer{
+	return workflowprofile.EvidenceProjectionConsumer{
 		WorkflowID: workflowID, NodeID: stage.WorkflowNodeID,
 		Stage:            browserOrWorkflowStage(run.Workflow, stage.WorkflowNodeID),
 		SemanticVariable: semanticVariable, ConsumerSchemaVersion: consumerSchema,
 	}
 }
 
-func workflowStageSemanticVariable(stage workflowStageContext) string {
+func workflowStageSemanticVariable(stage workflowprofile.StageContext) string {
 	switch {
 	case stage.Capability == app.ToolCapabilityBrowserGoalAssess:
 		return "browser_goal_verdict"
@@ -165,28 +151,28 @@ func workflowProjectionBindingManifestRef(run app.AgentRun, nodeID app.WorkflowN
 	return "workflow_state:" + run.ID + ":" + string(nodeID) + ":" + strconv.Itoa(scopeRevision)
 }
 
-func normalizeWorkflowProjectionCoverage(coverage workflowEvidenceProjectionCoverage, payload string) workflowEvidenceProjectionCoverage {
+func normalizeWorkflowProjectionCoverage(coverage workflowprofile.EvidenceProjectionCoverage, payload string) workflowprofile.EvidenceProjectionCoverage {
 	if coverage.Source == "" {
-		coverage.Source = workflowCoverageNotRequired
+		coverage.Source = workflowprofile.CoverageNotRequired
 	}
 	if coverage.Target == "" {
-		coverage.Target = workflowCoverageNotRequired
+		coverage.Target = workflowprofile.CoverageNotRequired
 	}
 	if coverage.Claim == "" {
-		coverage.Claim = workflowCoverageNotRequired
+		coverage.Claim = workflowprofile.CoverageNotRequired
 	}
 	if coverage.Candidate == "" {
-		coverage.Candidate = workflowCoverageNotRequired
+		coverage.Candidate = workflowprofile.CoverageNotRequired
 	}
 	if coverage.Transition == "" {
-		coverage.Transition = workflowCoverageNotRequired
+		coverage.Transition = workflowprofile.CoverageNotRequired
 	}
 	if coverage.Presentation == "" {
-		coverage.Presentation = workflowCoverageNotRequired
+		coverage.Presentation = workflowprofile.CoverageNotRequired
 	}
-	if strings.TrimSpace(payload) == "" && coverage.Source != workflowCoverageNotRequired {
+	if strings.TrimSpace(payload) == "" && coverage.Source != workflowprofile.CoverageNotRequired {
 		coverage.CompleteForConsumer = false
-		coverage.Omissions = appendUniqueString(coverage.Omissions, "model_payload_empty")
+		coverage.Omissions = workflowprofile.AppendUniqueString(coverage.Omissions, "model_payload_empty")
 	}
 	return coverage
 }

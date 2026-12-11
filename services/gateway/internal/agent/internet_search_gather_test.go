@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -139,7 +140,7 @@ func TestInternetSearchFollowUpWithAddedTimeScopeIsRejected(t *testing.T) {
 	for _, event := range storetest.MustListAudit(t, st, session.ID) {
 		if event.Type == "workflow_gather.call_rejected" {
 			rejected++
-			if reason := stringValue(event.Fields["reason"]); !strings.Contains(reason, "2026") || !strings.Contains(reason, "latest") {
+			if reason := workflowprofile.StringValue(event.Fields["reason"]); !strings.Contains(reason, "2026") || !strings.Contains(reason, "latest") {
 				t.Fatalf("rejection must name the added time scope: %q", reason)
 			}
 		}

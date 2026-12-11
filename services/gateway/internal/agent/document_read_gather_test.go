@@ -9,6 +9,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -58,9 +59,9 @@ func TestScopedDocumentReadGathersSecondRoundAfterJudgment(t *testing.T) {
 	if workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "" {
 		t.Fatal("a new round must start without the previous round's frozen task mode")
 	}
-	projection := workflowFinalEvidenceProjection{Coverage: workflowEvidenceProjectionCoverage{Claim: workflowCoverageComplete}}
+	projection := workflowprofile.FinalEvidenceProjection{Coverage: workflowprofile.EvidenceProjectionCoverage{Claim: workflowprofile.CoverageComplete}}
 	documentworkflow.ApplyScopeToFinalProjection(result.Run, &projection)
-	if projection.Coverage.Claim != workflowCoverageComplete || len(projection.Evidence) == 0 || !strings.Contains(projection.Evidence[0], `"rounds":[`) {
+	if projection.Coverage.Claim != workflowprofile.CoverageComplete || len(projection.Evidence) == 0 || !strings.Contains(projection.Evidence[0], `"rounds":[`) {
 		t.Fatalf("completed rounds should finalize as complete scope: %#v", projection)
 	}
 }
@@ -122,7 +123,7 @@ func TestMultiDocumentReadKeepsOneVerdictPerFile(t *testing.T) {
 }
 
 func TestRevision13PlanDeclaresRoundGathering(t *testing.T) {
-	capacity := workflowCapacity{CompactionBytes: 114278, MaxObservationBytes: 228556, EnvelopeBytes: 57139}
+	capacity := workflowprofile.Capacity{CompactionBytes: 114278, MaxObservationBytes: 228556, EnvelopeBytes: 57139}
 	for _, test := range []struct {
 		name   string
 		route  app.RouteDecision

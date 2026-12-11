@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -46,7 +47,7 @@ func integrationCredentialPersistenceContext(ctx context.Context) context.Contex
 // rewrites the finished execution as cancelled when the bound integration
 // credentials changed while it ran. The returned context is detached from
 // the cancelled parent so the terminal state can still be persisted.
-func (r Runtime) cancelExecutionForCredentialChange(ctx context.Context, runID string, execution *workflowExecutionResult, cause error) (context.Context, error) {
+func (r Runtime) cancelExecutionForCredentialChange(ctx context.Context, runID string, execution *workflowprofile.StageResult, cause error) (context.Context, error) {
 	ctx = context.WithoutCancel(ctx)
 	if err := r.stopPendingApprovalsForIntegrationChange(ctx, runID, cause); err != nil {
 		return ctx, err

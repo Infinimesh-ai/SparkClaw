@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -114,10 +115,10 @@ func splitSpanAssignments(text string, spans []string, index int, used []bool, b
 
 func splitObjectContainsConstraint(object string) bool {
 	lower := strings.ToLower(object)
-	if lower == "不" || containsAny(lower, "不要", "不得", "不能", "不准", "不可", "别", "勿", "禁止", "只读", "先确认", "不发送", "不删除") {
+	if lower == "不" || workflowprofile.ContainsAny(lower, "不要", "不得", "不能", "不准", "不可", "别", "勿", "禁止", "只读", "先确认", "不发送", "不删除") {
 		return true
 	}
-	return containsEnglishSemanticTerm(lower, "not", "no", "never", "without", "only", "cannot") || strings.Contains(lower, "don't") || strings.Contains(lower, "can't") || strings.Contains(lower, "read only") || strings.Contains(lower, "confirm first")
+	return workflowprofile.ContainsEnglishSemanticTerm(lower, "not", "no", "never", "without", "only", "cannot") || strings.Contains(lower, "don't") || strings.Contains(lower, "can't") || strings.Contains(lower, "read only") || strings.Contains(lower, "confirm first")
 }
 
 // This allowlist validates residual text; it is never used to split requests.

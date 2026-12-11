@@ -88,7 +88,7 @@ func TestBrowserEmailWorkflowProjectsOnlyMessageFieldsAndRestoresFrozenBindings(
 			break
 		}
 	}
-	properties, _ := anyMap(emailDefinition.InputSchema["properties"])
+	properties, _ := workflowprofile.AnyMap(emailDefinition.InputSchema["properties"])
 	if len(properties) != 3 || properties["recipient"] == nil || properties["subject"] == nil || properties["body"] == nil {
 		t.Fatalf("model-visible email schema = %#v", emailDefinition.InputSchema)
 	}

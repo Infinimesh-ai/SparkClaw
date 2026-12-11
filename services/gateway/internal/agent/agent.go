@@ -54,15 +54,10 @@ type Runtime struct {
 	semanticRouter  *semanticIntentRouter
 	messageControl  MessageControlRouter
 	integrationRuns *integrationrun.Registry
-	emailAdmission  EmailAdmission
+	emailAdmission  workflowprofile.EmailAdmission
 	clarification   *clarificationScope
 	goals           GoalBackend
 }
-
-type EmailAdmission = workflowprofile.EmailAdmission
-
-// ScheduleAction is the typed scheduled-task action HandleScheduleActionWithIngress takes.
-type ScheduleAction = workflowprofile.ScheduleAction
 
 type Result struct {
 	ClientAction   *app.ClientAction     `json:"client_action,omitempty"`
@@ -133,7 +128,7 @@ func (r Runtime) WithIntegrationRuns(registry *integrationrun.Registry) Runtime 
 	return r
 }
 
-func (r Runtime) WithEmailAdmission(admission EmailAdmission) Runtime {
+func (r Runtime) WithEmailAdmission(admission workflowprofile.EmailAdmission) Runtime {
 	r.emailAdmission = admission
 	return r
 }
@@ -176,15 +171,15 @@ func (r Runtime) HandleMCPConversation(ctx context.Context, sessionID, messageID
 	return r.handleMessageWithMediaLocators(ctx, sessionID, request.Text, nil, nil, messageID, runID, &ingress, nil, request.Media, &request.Invocation, "")
 }
 
-func (r Runtime) HandleScheduleActionWithIngress(ctx context.Context, sessionID, content string, action ScheduleAction, ingress app.MessageIngressContext) (Result, error) {
+func (r Runtime) HandleScheduleActionWithIngress(ctx context.Context, sessionID, content string, action workflowprofile.ScheduleAction, ingress app.MessageIngressContext) (Result, error) {
 	return r.handleMessage(ctx, sessionID, content, nil, nil, "", "", &ingress, &action)
 }
 
-func (r Runtime) handleMessage(ctx context.Context, sessionID, visibleContent string, attachments []MessageAttachment, emit StreamHandler, messageID, requestedRunID string, ingress *app.MessageIngressContext, scheduleAction *ScheduleAction) (Result, error) {
+func (r Runtime) handleMessage(ctx context.Context, sessionID, visibleContent string, attachments []MessageAttachment, emit StreamHandler, messageID, requestedRunID string, ingress *app.MessageIngressContext, scheduleAction *workflowprofile.ScheduleAction) (Result, error) {
 	return r.handleMessageWithMediaLocators(ctx, sessionID, visibleContent, attachments, emit, messageID, requestedRunID, ingress, scheduleAction, nil, nil, "")
 }
 
-func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, visibleContent string, attachments []MessageAttachment, emit StreamHandler, messageID, requestedRunID string, ingress *app.MessageIngressContext, scheduleAction *ScheduleAction, mediaLocators []app.MessageMediaLocator, invocation *app.MCPInvocationRef, authorizedContext string) (Result, error) {
+func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, visibleContent string, attachments []MessageAttachment, emit StreamHandler, messageID, requestedRunID string, ingress *app.MessageIngressContext, scheduleAction *workflowprofile.ScheduleAction, mediaLocators []app.MessageMediaLocator, invocation *app.MCPInvocationRef, authorizedContext string) (Result, error) {
 	if requestedRunID != "" {
 		existing, ok, err := r.store.GetRun(ctx, requestedRunID)
 		if err != nil {
@@ -322,7 +317,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		resourceContext = messageplane.ResourceProjection(restoredResources)
 		run.MessageContext.RequestContent = app.MessageContent{Parts: append([]app.MessagePart{deliveryTextPart(agentContent)}, restoredResources...)}
 	}
-	run.Risk = classifyRisk(semanticRoutingContent(agentContent))
+	run.Risk = classifyRisk(workflowprofile.SemanticRoutingContent(agentContent))
 	if run, err = r.saveRun(ctx, run); err != nil {
 		return Result{}, fmt.Errorf("persist classified run: %w", err)
 	}
@@ -374,7 +369,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		run.MessageContext.IntentDecision = routing.Decision
 	}
 	if routingErr != nil {
-		route := app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteBlocked, CatalogRevision: r.capabilities.Revision(), Reason: routingFailureReason(routingErr)}
+		route := app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteBlocked, CatalogRevision: r.capabilities.Revision(), Reason: workflowprofile.RoutingFailureReason(routingErr)}
 		run.MessageContext.Route = route
 		if run, err = r.saveRun(ctx, run); err != nil {
 			return Result{}, fmt.Errorf("persist routing failure: %w", err)
@@ -487,7 +482,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 			return Result{}, blockErr
 		}
 		result.RouteDecision = &route
-		result.WorkflowResult, err = r.workflowResultForDispatchFailure(ctx, result.Run, route, returnRoute, result.Message.Content, workflowFailureSetup)
+		result.WorkflowResult, err = r.workflowResultForDispatchFailure(ctx, result.Run, route, returnRoute, result.Message.Content, workflowprofile.FailureSetup)
 		if err != nil {
 			return Result{}, err
 		}
@@ -862,7 +857,7 @@ func (r Runtime) completeRunAfterTerminalApprovedAction(ctx context.Context, ses
 		return Result{}, false, nil
 	}
 	last := seedCalls[len(seedCalls)-1]
-	if !toolCallCompleted(last) || !isTerminalApprovedActionTool(last.Tool) {
+	if !workflowprofile.ToolCallCompleted(last) || !isTerminalApprovedActionTool(last.Tool) {
 		return Result{}, false, nil
 	}
 	storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)
@@ -944,7 +939,7 @@ func emitCompletedFinalAnswer(ctx context.Context, run app.AgentRun, spanID, ans
 }
 
 func finalAnswerGoal(run app.AgentRun, fallback string) string {
-	return strings.TrimSpace(semanticRoutingContent(fallback))
+	return strings.TrimSpace(workflowprofile.SemanticRoutingContent(fallback))
 }
 
 func finalAnswerLanguageInstruction(originalGoal string) string {
@@ -1159,8 +1154,6 @@ func completedToolCallsForResume(calls []app.ToolCall) []app.ToolCall {
 	return out
 }
 
-var toolCallCompleted = workflowprofile.ToolCallCompleted
-
 func observationsForResume(calls []app.ToolCall) []string {
 	out := []string{}
 	for _, call := range calls {
@@ -1194,8 +1187,6 @@ func hasWorkflowStepModelCall(calls []app.ModelCall) bool {
 	return false
 }
 
-var modelCallFromChat = workflowprofile.ModelCallFromChat
-
 func modelCallFromGuard(sessionID, runID string, guard modelrouter.GuardResult, err error, started, completed time.Time) app.ModelCall {
 	status := app.ModelCallStatusCompleted
 	errorText := ""
@@ -1213,7 +1204,7 @@ func modelCallFromGuard(sessionID, runID string, guard modelrouter.GuardResult, 
 		guard.Model = "unknown"
 	}
 	return app.ModelCall{
-		ID:             firstNonEmptyString(guard.CaptureID, app.NewID("mcall")),
+		ID:             workflowprofile.FirstNonEmptyString(guard.CaptureID, app.NewID("mcall")),
 		SessionID:      sessionID,
 		RunID:          runID,
 		Lane:           guard.Lane,
@@ -1512,7 +1503,7 @@ func (r Runtime) toolResultObservationBudget() (int, int) {
 	return maxBytes, max(defaultToolResultEvidenceLimit, maxBytes/3)
 }
 
-func enrichPlanWithBrowserMode(stageContext workflowStageContext, plan toolPlan) toolPlan {
+func enrichPlanWithBrowserMode(stageContext workflowprofile.StageContext, plan toolPlan) toolPlan {
 	if !strings.HasPrefix(plan.Name, "browser.") {
 		return plan
 	}
@@ -1542,11 +1533,11 @@ func hasNonEmptyStringArg(args map[string]any, key string) bool {
 	if !ok || value == nil {
 		return false
 	}
-	text := strings.TrimSpace(stringValue(value))
+	text := strings.TrimSpace(workflowprofile.StringValue(value))
 	return text != "" && text != "<nil>"
 }
 
-func browserModeForToolPlan(stageContext workflowStageContext, tool string) string {
+func browserModeForToolPlan(stageContext workflowprofile.StageContext, tool string) string {
 	mode := strings.ToLower(strings.TrimSpace(stageContext.BrowserMode))
 	if mode == "autonomous" || mode == "collaborative" {
 		return mode
@@ -1594,13 +1585,13 @@ func quoteEpisodeField(value string, limit int) string {
 }
 
 func classifyRisk(content string) app.RiskLevel {
-	if containsAny(content, "delete", "send email", "支付", "删除", "发送") || isTerminalTask(content) {
+	if workflowprofile.ContainsAny(content, "delete", "send email", "支付", "删除", "发送") || isTerminalTask(content) {
 		return app.RiskDangerous
 	}
-	if containsAny(content, "patch", "apply", "修改", "补丁") {
+	if workflowprofile.ContainsAny(content, "patch", "apply", "修改", "补丁") {
 		return app.RiskReversible
 	}
-	if containsAny(content, "draft", "草稿", "记住", "remember") {
+	if workflowprofile.ContainsAny(content, "draft", "草稿", "记住", "remember") {
 		return app.RiskDraft
 	}
 	return app.RiskRead
@@ -1655,8 +1646,8 @@ func observationSummary(name string, output any) string {
 			return fmt.Sprintf("%s returned %v result(s).", name, count)
 		}
 		if path, ok := v["path"]; ok {
-			visiblePath := stringValue(path)
-			if relPath := strings.TrimSpace(stringValue(v["rel_path"])); relPath != "" && relPath != "<nil>" {
+			visiblePath := workflowprofile.StringValue(path)
+			if relPath := strings.TrimSpace(workflowprofile.StringValue(v["rel_path"])); relPath != "" && relPath != "<nil>" {
 				visiblePath = relPath
 			}
 			if name == toolspec.FilesRead {
@@ -1696,12 +1687,12 @@ func observationDetail(output any) string {
 	case map[string]any:
 		fields := make([]string, 0, 4)
 		for _, key := range []string{"path", "url", "status", "backend", "index_kind", "screenshot_path"} {
-			if value, ok := v[key]; ok && stringValue(value) != "" {
-				fields = append(fields, key+"="+quoteObservationField(stringValue(value), 160))
+			if value, ok := v[key]; ok && workflowprofile.StringValue(value) != "" {
+				fields = append(fields, key+"="+quoteObservationField(workflowprofile.StringValue(value), 160))
 			}
 		}
 		if citations, ok := v["citations"]; ok {
-			if values := stringSliceValue(citations); len(values) > 0 {
+			if values := workflowprofile.StringSliceValue(citations); len(values) > 0 {
 				fields = append(fields, "citations="+quoteObservationField(strings.Join(values, ","), 240))
 			}
 		}
@@ -1760,23 +1751,23 @@ func approvalSummary(name string, args map[string]any) string {
 	return spec.Approval.RenderSummary(func(argument string, format toolspec.ArgumentFormat) string {
 		switch format {
 		case toolspec.FormatTrim:
-			return strings.TrimSpace(stringValue(args[argument]))
+			return strings.TrimSpace(workflowprofile.StringValue(args[argument]))
 		case toolspec.FormatInt:
-			return strconv.Itoa(intLikeValue(args[argument]))
+			return strconv.Itoa(workflowprofile.IntLikeValue(args[argument]))
 		}
-		return stringValue(args[argument])
+		return workflowprofile.StringValue(args[argument])
 	})
 }
 
 // emailSendApprovalSummary composes the toolspec.ComposerEmailSend summary.
 func emailSendApprovalSummary(args map[string]any) string {
-	provider := strings.TrimSpace(stringValue(args["provider"]))
+	provider := strings.TrimSpace(workflowprofile.StringValue(args["provider"]))
 	if displayName := app.EmailProviderDisplayName(provider); displayName != "" {
 		provider = displayName
 	}
 	return fmt.Sprintf(
 		"Send one email via %s account %q. Recipient: %q. Subject: %q. Full body: %q",
-		provider, stringValue(args["account_hint"]), stringValue(args["recipient"]), stringValue(args["subject"]), stringValue(args["body"]),
+		provider, workflowprofile.StringValue(args["account_hint"]), workflowprofile.StringValue(args["recipient"]), workflowprofile.StringValue(args["subject"]), workflowprofile.StringValue(args["body"]),
 	)
 }
 
@@ -1791,11 +1782,11 @@ func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string,
 		}
 	case toolspec.ComposerReminderCancel:
 		if r.tools != nil {
-			if summary, ok := r.tools.ReminderCancelSummary(ctx, stringValue(args["reminder_id"])); ok {
+			if summary, ok := r.tools.ReminderCancelSummary(ctx, workflowprofile.StringValue(args["reminder_id"])); ok {
 				return summary
 			}
 		}
-		return "取消定时任务：" + stringValue(args["reminder_id"])
+		return "取消定时任务：" + workflowprofile.StringValue(args["reminder_id"])
 	case toolspec.ComposerMCDPayment:
 		if summary, ok := r.profileApprovalSummary(ctx, runID, spec.Approval.Composer, args); ok {
 			return summary

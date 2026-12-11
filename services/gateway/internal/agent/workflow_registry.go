@@ -11,15 +11,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
 
-const workflowExecutionModelLane = workflowprofile.ExecutionModelLane
-const documentWorkflowModelLane = workflowprofile.DocumentModelLane
-
-var workflowModelLaneForProfile = workflowprofile.ModelLaneForProfile
-
-type workflowProfile = workflowprofile.Profile
-
-type workflowPreparation = workflowprofile.Preparation
-
 type workflowDecisionSemantics interface {
 	DecisionRules(app.WorkflowNode) []string
 	DecisionResolvedInstruction(app.ToolDirectoryEntry) string
@@ -39,49 +30,23 @@ type workflowDecisionReasonCodes struct {
 	Selected string
 }
 
-// A typed Runtime stage still uses the frozen Workflow scope and ordinary
-// tool outcomes; it reaches the Runtime through the StageRuntime.
-type workflowRuntimeStageProfile = workflowprofile.RuntimeStageProfile
-
 // Some runtime-owned entry stages deliberately render a disabled capability
 // without model calls when no execution tools can be materialized.
 type workflowUnavailableStageProfile interface {
 	AllowUnavailableTools() bool
 }
 
-type workflowDirectStageProfile = workflowprofile.DirectStageProfile
-
-type workflowAlwaysDirectProfile = workflowprofile.AlwaysDirectProfile
-
-type workflowFinalizationMode = workflowprofile.FinalizationMode
-
-const (
-	workflowFinalizationGrounded = workflowprofile.FinalizationGrounded
-	workflowFinalizationModel    = workflowprofile.FinalizationModel
-)
-
 type workflowRoutingSemantics = semanticrouting.WorkflowSemantics
 type workflowRoutingVariant = semanticrouting.IntentVariant
 type workflowClarifyLabel = semanticrouting.ClarifyLabel
 type workflowRouteTemplate = semanticrouting.RouteTemplate
 
-type workflowStageContext = workflowprofile.StageContext
-
-type workflowEvidenceSliceMode = workflowprofile.EvidenceSliceMode
-
-const (
-	workflowEvidenceHead       = workflowprofile.EvidenceHead
-	workflowEvidenceStructured = workflowprofile.EvidenceStructured
-)
-
-type workflowEvidenceRequirement = workflowprofile.EvidenceRequirement
-
 type workflowProfileRegistry struct {
-	byCapability map[app.CapabilityID]workflowProfile
-	byID         map[app.WorkflowID]workflowProfile
-	byContract   map[workflowProfileKey]workflowProfile
+	byCapability map[app.CapabilityID]workflowprofile.Profile
+	byID         map[app.WorkflowID]workflowprofile.Profile
+	byContract   map[workflowProfileKey]workflowprofile.Profile
 	// capacity sizes the caps of capacity-derived plans when they are frozen.
-	capacity workflowCapacity
+	capacity workflowprofile.Capacity
 }
 
 type workflowProfileKey struct {
@@ -90,16 +55,16 @@ type workflowProfileKey struct {
 }
 
 type resolvedWorkflow struct {
-	Profile workflowProfile
+	Profile workflowprofile.Profile
 	Intent  app.IntentEnvelope
 	Plan    app.WorkflowPlan
 }
 
-func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegistry {
+func newWorkflowProfileRegistry(profiles ...workflowprofile.Profile) workflowProfileRegistry {
 	registry := workflowProfileRegistry{
-		byCapability: make(map[app.CapabilityID]workflowProfile, len(profiles)),
-		byID:         make(map[app.WorkflowID]workflowProfile, len(profiles)),
-		byContract:   make(map[workflowProfileKey]workflowProfile, len(profiles)),
+		byCapability: make(map[app.CapabilityID]workflowprofile.Profile, len(profiles)),
+		byID:         make(map[app.WorkflowID]workflowprofile.Profile, len(profiles)),
+		byContract:   make(map[workflowProfileKey]workflowprofile.Profile, len(profiles)),
 	}
 	for _, profile := range profiles {
 		if profile == nil || profile.ID() == "" || profile.Revision() <= 0 || profile.Capability() == "" || profile.Finalization() == "" {
@@ -122,7 +87,7 @@ func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegi
 	return registry
 }
 
-func workflowProfileDirectoryLimit(profile workflowProfile) int {
+func workflowProfileDirectoryLimit(profile workflowprofile.Profile) int {
 	if bounded, ok := profile.(workflowDirectoryLimitProfile); ok {
 		if limit := bounded.DirectoryLimit(); limit > 0 && limit <= 32 {
 			return limit
@@ -131,7 +96,7 @@ func workflowProfileDirectoryLimit(profile workflowProfile) int {
 	return 32
 }
 
-func workflowProfileDecisionReasonCodes(profile workflowProfile) workflowDecisionReasonCodes {
+func workflowProfileDecisionReasonCodes(profile workflowprofile.Profile) workflowDecisionReasonCodes {
 	if semantic, ok := profile.(workflowDecisionReasonProfile); ok {
 		codes := semantic.DecisionReasonCodes()
 		if codes.NoMatch != "" && codes.Invalid != "" && codes.Selected != "" {
@@ -143,7 +108,7 @@ func workflowProfileDecisionReasonCodes(profile workflowProfile) workflowDecisio
 	}
 }
 
-func (r workflowProfileRegistry) Get(id app.WorkflowID, revision ...int) (workflowProfile, error) {
+func (r workflowProfileRegistry) Get(id app.WorkflowID, revision ...int) (workflowprofile.Profile, error) {
 	if len(revision) > 1 {
 		return nil, errors.New("workflow profile lookup accepts at most one revision")
 	}
@@ -194,8 +159,8 @@ func (r workflowProfileRegistry) routingRules(section workflowprofile.RoutingRul
 	return out
 }
 
-func (r workflowProfileRegistry) sortedProfiles() []workflowProfile {
-	profiles := make([]workflowProfile, 0, len(r.byID))
+func (r workflowProfileRegistry) sortedProfiles() []workflowprofile.Profile {
+	profiles := make([]workflowprofile.Profile, 0, len(r.byID))
 	for _, profile := range r.byID {
 		profiles = append(profiles, profile)
 	}
@@ -226,7 +191,7 @@ func (r workflowProfileRegistry) Resolve(catalog capability.Catalog, decision ap
 	}
 	var intent app.IntentEnvelope
 	var plan app.WorkflowPlan
-	if sized, ok := profile.(workflowCapacityProfile); ok {
+	if sized, ok := profile.(workflowprofile.CapacityProfile); ok {
 		intent, plan, err = sized.ResolveWithCapacity(decision, sourceTurnID, r.capacity)
 	} else {
 		intent, plan, err = profile.Resolve(decision, sourceTurnID)
@@ -244,12 +209,12 @@ func (r workflowProfileRegistry) Resolve(catalog capability.Catalog, decision ap
 }
 
 // workflowProfileAlwaysDirect reports the always-direct marker.
-func workflowProfileAlwaysDirect(profile workflowProfile) bool {
-	_, alwaysDirect := profile.(workflowAlwaysDirectProfile)
+func workflowProfileAlwaysDirect(profile workflowprofile.Profile) bool {
+	_, alwaysDirect := profile.(workflowprofile.AlwaysDirectProfile)
 	return alwaysDirect
 }
 
-func freezeWorkflowSupportRequirements(profile workflowProfile, plan *app.WorkflowPlan) {
+func freezeWorkflowSupportRequirements(profile workflowprofile.Profile, plan *app.WorkflowPlan) {
 	if plan == nil {
 		return
 	}

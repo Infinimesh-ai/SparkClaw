@@ -38,15 +38,15 @@ func (r Runtime) MaterializedCapability(ctx context.Context, runID string, nodeI
 	return r.materializedWorkflowCapability(ctx, runID, nodeID, scopeRevision, toolName)
 }
 
-func (r Runtime) RunDirectStage(ctx context.Context, sessionID string, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, observations []workflowObservation, args map[string]any, budget *workflowRunBudget) workflowExecutionResult {
+func (r Runtime) RunDirectStage(ctx context.Context, sessionID string, run app.AgentRun, stage workflowprofile.StageContext, tools []app.ToolDefinition, observations []workflowprofile.Observation, args map[string]any, budget *workflowprofile.RunBudget) workflowprofile.StageResult {
 	return r.runWorkflowDirectStage(ctx, sessionID, run, stage, tools, observations, args, budget)
 }
 
-func (r Runtime) RunDirectToolOnce(ctx context.Context, sessionID string, run app.AgentRun, stage workflowStageContext, tools []app.ToolDefinition, observations []workflowObservation, budget *workflowRunBudget) workflowExecutionResult {
+func (r Runtime) RunDirectToolOnce(ctx context.Context, sessionID string, run app.AgentRun, stage workflowprofile.StageContext, tools []app.ToolDefinition, observations []workflowprofile.Observation, budget *workflowprofile.RunBudget) workflowprofile.StageResult {
 	return r.runWorkflowDirectToolOnce(ctx, sessionID, run, stage, tools, observations, budget)
 }
 
-func (r Runtime) BlockActiveNode(ctx context.Context, run *app.AgentRun, reason workflowFailureCode) error {
+func (r Runtime) BlockActiveNode(ctx context.Context, run *app.AgentRun, reason workflowprofile.FailureCode) error {
 	return r.blockActiveWorkflowNodeForProtocolFailure(ctx, run, reason)
 }
 

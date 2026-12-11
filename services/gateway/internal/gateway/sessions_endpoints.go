@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -207,7 +208,7 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer admission.close()
-	var action *agent.ScheduleAction
+	var action *workflowprofile.ScheduleAction
 	if input.Schedule != nil {
 		value := input.Schedule.agentAction()
 		action = &value
@@ -242,8 +243,8 @@ type scheduleActionInput struct {
 	Recurrence        *string            `json:"recurrence,omitempty"`
 }
 
-func (input scheduleActionInput) agentAction() agent.ScheduleAction {
-	return agent.ScheduleAction{
+func (input scheduleActionInput) agentAction() workflowprofile.ScheduleAction {
+	return workflowprofile.ScheduleAction{
 		Operation: input.Operation, ScheduleID: input.ScheduleID, ExpectedUpdatedAt: input.ExpectedUpdatedAt,
 		Text: input.Text, DueTime: input.DueTime, Timezone: input.Timezone, Recurrence: input.Recurrence,
 	}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -453,7 +454,7 @@ func compactToolCallObservationForContext(call app.ToolCall) string {
 }
 
 func persistedModelVisibleToolSummary(call app.ToolCall, fallback string) string {
-	if toolCallCompleted(call) {
+	if workflowprofile.ToolCallCompleted(call) {
 		return modelVisibleToolSummary(call, nil, fallback)
 	}
 	if modelProjectionRestrictedTool(call) {
@@ -483,8 +484,8 @@ func compactToolResultMessageForContext(decoded toolResultMessage) string {
 		keys := []string{"artifact_uri", "path", "output_path", "url", "final_url", "title", "query", "count", "status_code", "truncated"}
 		structured := []string{}
 		for _, key := range keys {
-			if value, ok := decoded.Structured[key]; ok && usefulStructuredValue(value) {
-				structured = append(structured, key+"="+strings.Join(strings.Fields(stringValue(value)), " "))
+			if value, ok := decoded.Structured[key]; ok && workflowprofile.UsefulStructuredValue(value) {
+				structured = append(structured, key+"="+strings.Join(strings.Fields(workflowprofile.StringValue(value)), " "))
 			}
 		}
 		if len(structured) > 0 {
@@ -532,30 +533,30 @@ func persistedToolMessageHasRuntimeFields(call app.ToolCall, structured map[stri
 		"path", "rel_path", "output_path", "url", "final_url", "page_id", "snapshot_id",
 		"previous_snapshot_id", "digest", "operation", app.DocumentSourceSHA256Argument,
 	} {
-		if usefulStructuredValue(structured[key]) {
+		if workflowprofile.UsefulStructuredValue(structured[key]) {
 			return true
 		}
 	}
-	if source, ok := anyMap(structured["source"]); ok {
+	if source, ok := workflowprofile.AnyMap(structured["source"]); ok {
 		for _, key := range []string{"path", "rel_path", "kind", "bytes", "max_bytes", "content_type", app.DocumentSourceSHA256Argument} {
-			if usefulStructuredValue(source[key]) {
+			if workflowprofile.UsefulStructuredValue(source[key]) {
 				return true
 			}
 		}
 	}
-	if pipeline, ok := anyMap(structured["document_pipeline"]); ok {
-		return usefulStructuredValue(pipeline["document_id"]) || usefulStructuredValue(pipeline["strategy"]) || usefulStructuredValue(pipeline["index"])
+	if pipeline, ok := workflowprofile.AnyMap(structured["document_pipeline"]); ok {
+		return workflowprofile.UsefulStructuredValue(pipeline["document_id"]) || workflowprofile.UsefulStructuredValue(pipeline["strategy"]) || workflowprofile.UsefulStructuredValue(pipeline["index"])
 	}
 	return false
 }
 
-func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []toolEvidence) []toolEvidence {
+func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []workflowprofile.ToolEvidence) []workflowprofile.ToolEvidence {
 	if call.Tool == toolspec.FilesRead || call.Capability == app.ToolCapabilityDocumentRead {
 		allowed := map[string]bool{
 			"content_full": true, "content_excerpt": true, "document.paragraphs": true,
 			"document.tables": true, "document.pages": true,
 		}
-		projected := make([]toolEvidence, 0, len(evidence))
+		projected := make([]workflowprofile.ToolEvidence, 0, len(evidence))
 		for _, item := range evidence {
 			if allowed[item.Kind] {
 				projected = append(projected, item)
@@ -564,7 +565,7 @@ func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []toolEvide
 		return projected
 	}
 	if strings.HasPrefix(call.Tool, "browser.") {
-		projected := make([]toolEvidence, 0, len(evidence))
+		projected := make([]workflowprofile.ToolEvidence, 0, len(evidence))
 		for _, item := range evidence {
 			if item.Kind != "browser.interaction_snapshot" {
 				continue
@@ -573,7 +574,7 @@ func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []toolEvide
 			if json.Unmarshal([]byte(item.Text), &snapshot) != nil {
 				continue
 			}
-			raw, err := json.Marshal(browserInteractionSnapshotProjection(snapshot))
+			raw, err := json.Marshal(workflowprofile.BrowserInteractionSnapshotProjection(snapshot))
 			if err == nil {
 				item.Text = string(raw)
 				projected = append(projected, item)
@@ -584,7 +585,7 @@ func projectLegacyToolEvidenceForContext(call app.ToolCall, evidence []toolEvide
 	return nil
 }
 
-func compactPreferredToolEvidence(evidence []toolEvidence) string {
+func compactPreferredToolEvidence(evidence []workflowprofile.ToolEvidence) string {
 	if len(evidence) == 0 {
 		return ""
 	}
@@ -628,65 +629,65 @@ func compactPreferredToolEvidence(evidence []toolEvidence) string {
 }
 
 func compactDocumentSourceForContext(value any) string {
-	source, ok := anyMap(value)
+	source, ok := workflowprofile.AnyMap(value)
 	if !ok || len(source) == 0 {
 		return ""
 	}
 	fields := []string{}
 	for _, key := range []string{"truncated", "read_complete", "coverage_status", "missing_page_indexes", "page_status_counts"} {
-		if value, ok := source[key]; ok && usefulStructuredValue(value) {
-			fields = append(fields, key+"="+strings.Join(strings.Fields(stringValue(value)), " "))
+		if value, ok := source[key]; ok && workflowprofile.UsefulStructuredValue(value) {
+			fields = append(fields, key+"="+strings.Join(strings.Fields(workflowprofile.StringValue(value)), " "))
 		}
 	}
 	return trimForEpisode(strings.Join(fields, "; "), 360)
 }
 
 func compactToolMessageForContext(value any) string {
-	message, ok := anyMap(value)
+	message, ok := workflowprofile.AnyMap(value)
 	if !ok || len(message) == 0 {
 		return ""
 	}
 	fields := []string{}
 	for _, key := range []string{"truncated", "compacted"} {
-		if value, ok := message[key]; ok && usefulStructuredValue(value) {
-			fields = append(fields, key+"="+strings.Join(strings.Fields(stringValue(value)), " "))
+		if value, ok := message[key]; ok && workflowprofile.UsefulStructuredValue(value) {
+			fields = append(fields, key+"="+strings.Join(strings.Fields(workflowprofile.StringValue(value)), " "))
 		}
 	}
-	if note := strings.TrimSpace(stringValue(message["note"])); note != "" && note != "<nil>" {
+	if note := strings.TrimSpace(workflowprofile.StringValue(message["note"])); note != "" && note != "<nil>" {
 		fields = append(fields, "note="+trimForEpisode(strings.Join(strings.Fields(note), " "), 180))
 	}
 	return trimForEpisode(strings.Join(fields, "; "), 360)
 }
 
 func compactEvidencePolicyForContext(value any) string {
-	policy, ok := anyMap(value)
+	policy, ok := workflowprofile.AnyMap(value)
 	if !ok || len(policy) == 0 {
 		return ""
 	}
 	fields := []string{}
 	for _, key := range []string{"content_is_excerpt", "excerpt_does_not_change_source_coverage"} {
-		if value, ok := policy[key]; ok && usefulStructuredValue(value) {
-			fields = append(fields, key+"="+strings.Join(strings.Fields(stringValue(value)), " "))
+		if value, ok := policy[key]; ok && workflowprofile.UsefulStructuredValue(value) {
+			fields = append(fields, key+"="+strings.Join(strings.Fields(workflowprofile.StringValue(value)), " "))
 		}
 	}
 	return trimForEpisode(strings.Join(fields, "; "), 240)
 }
 
 func compactDocumentPipelineForContext(value any) string {
-	pipeline, ok := anyMap(value)
+	pipeline, ok := workflowprofile.AnyMap(value)
 	if !ok || len(pipeline) == 0 {
 		return ""
 	}
 	fields := []string{}
 	for _, key := range []string{"status"} {
-		if value, ok := pipeline[key]; ok && usefulStructuredValue(value) {
-			fields = append(fields, key+"="+strings.Join(strings.Fields(stringValue(value)), " "))
+		if value, ok := pipeline[key]; ok && workflowprofile.UsefulStructuredValue(value) {
+			fields = append(fields, key+"="+strings.Join(strings.Fields(workflowprofile.StringValue(value)), " "))
 		}
 	}
-	if profile, ok := anyMap(pipeline["profile"]); ok {
+	if profile, ok := workflowprofile.AnyMap(pipeline["profile"]); ok {
 		for _, key := range []string{"token_estimate", "language", "has_tables", "complexity"} {
-			if value, ok := profile[key]; ok && usefulStructuredValue(value) {
-				fields = append(fields, "profile."+key+"="+strings.Join(strings.Fields(stringValue(value)), " "))
+			if value, ok := profile[key]; ok && workflowprofile.UsefulStructuredValue(value) {
+				fields = append(fields, "profile."+key+"="+strings.Join(strings.Fields(workflowprofile.StringValue(value)), " "))
 			}
 		}
 	}

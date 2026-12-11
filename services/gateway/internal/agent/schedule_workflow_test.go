@@ -7,6 +7,7 @@ import (
 	"time"
 
 	scheduleworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/schedule"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -69,7 +70,7 @@ func TestTypedScheduleCreateRouteSelectsWorkflowWithoutSemanticFusion(t *testing
 		ClientTimezone: "Asia/Shanghai",
 	}
 	result, err := runtime.HandleScheduleActionWithIngress(t.Context(), session.ID, `一分钟后提醒我吃饭
-MOCK_STEP_RESPONSE:{"type":"action","tool":"reminders.create","arguments":{"text":"吃饭","due_time":"2099-08-19T09:01:00+08:00","timezone":"Asia/Shanghai"}}`, ScheduleAction{
+MOCK_STEP_RESPONSE:{"type":"action","tool":"reminders.create","arguments":{"text":"吃饭","due_time":"2099-08-19T09:01:00+08:00","timezone":"Asia/Shanghai"}}`, workflowprofile.ScheduleAction{
 		Operation: app.RouteOperationCreate,
 	}, ingress)
 	if err != nil {
@@ -104,7 +105,7 @@ func TestScheduleEditWorkflowListsResolvesAndVersionBindsMutation(t *testing.T) 
 	}
 	createdOutput := created.Output.(map[string]any)
 	newText, newDue, timezone, recurrence := "新提醒", "2026-08-02T10:30", "Asia/Shanghai", "weekly"
-	route, err := runtime.scheduleActionRoute(ScheduleAction{
+	route, err := runtime.scheduleActionRoute(workflowprofile.ScheduleAction{
 		Operation: app.RouteOperationEdit, ScheduleID: createdOutput["reminder_id"].(string),
 		ExpectedUpdatedAt: createdOutput["updated_at"].(string), Text: &newText, DueTime: &newDue,
 		Timezone: &timezone, Recurrence: &recurrence,
@@ -129,7 +130,7 @@ func TestScheduleEditWorkflowListsResolvesAndVersionBindsMutation(t *testing.T) 
 		Name: "reminders.list", Args: map[string]any{"status": "pending"}, WorkflowID: app.WorkflowScheduleManage,
 		WorkflowNodeID: "schedule_manage", ScopeRevision: 1, Capability: app.ToolCapabilityScheduleManage,
 	})
-	if approval != nil || !toolCallCompleted(listCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(listCall) {
 		t.Fatalf("schedule discovery failed: call=%#v approval=%#v", listCall, approval)
 	}
 	definition, _ := runtime.tools.Definition(listCall.Tool)
@@ -163,7 +164,7 @@ func TestScheduleEditWorkflowListsResolvesAndVersionBindsMutation(t *testing.T) 
 		}, WorkflowID: app.WorkflowScheduleManage, WorkflowNodeID: "schedule_manage",
 		ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityScheduleManage,
 	})
-	if updateApproval != nil || !toolCallCompleted(updateCall) {
+	if updateApproval != nil || !workflowprofile.ToolCallCompleted(updateCall) {
 		t.Fatalf("bound schedule update failed: call=%#v approval=%#v", updateCall, updateApproval)
 	}
 	for key, expected := range map[string]string{
@@ -231,7 +232,7 @@ func scheduleCancelThroughWorkflow(t *testing.T, semantic bool) (app.ToolCall, *
 	}
 	createdOutput := created.Output.(map[string]any)
 	reminderID := createdOutput["reminder_id"].(string)
-	route, err := runtime.scheduleActionRoute(ScheduleAction{Operation: app.RouteOperationDelete, ScheduleID: reminderID, ExpectedUpdatedAt: createdOutput["updated_at"].(string)}, "取消交周报的提醒")
+	route, err := runtime.scheduleActionRoute(workflowprofile.ScheduleAction{Operation: app.RouteOperationDelete, ScheduleID: reminderID, ExpectedUpdatedAt: createdOutput["updated_at"].(string)}, "取消交周报的提醒")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,7 @@ func TestSemanticScheduleCancelWaitsForOwnerApproval(t *testing.T) {
 
 func TestTypedScheduleCancelRunsWithoutApproval(t *testing.T) {
 	call, approval, _, _ := scheduleCancelThroughWorkflow(t, false)
-	if approval != nil || !toolCallCompleted(call) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(call) {
 		t.Fatalf("typed schedule-page cancel changed behaviour: call=%#v approval=%#v", call, approval)
 	}
 }

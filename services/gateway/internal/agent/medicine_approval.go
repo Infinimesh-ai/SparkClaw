@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -25,7 +26,7 @@ func (r Runtime) medicineBatchApprovalSummary(ctx context.Context, runID string,
 	if run, ok, err := r.store.GetRun(ctx, runID); err == nil && ok {
 		if calls, err := r.store.ListToolCalls(ctx, run.SessionID); err == nil {
 			for _, call := range calls {
-				if call.RunID != runID || call.Tool != toolspec.MedicineBoxRead || !toolCallCompleted(call) {
+				if call.RunID != runID || call.Tool != toolspec.MedicineBoxRead || !workflowprofile.ToolCallCompleted(call) {
 					continue
 				}
 				var snapshot struct {

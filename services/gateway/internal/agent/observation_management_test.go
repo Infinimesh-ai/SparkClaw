@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -30,8 +31,8 @@ func TestWorkflowEvidenceProvisioningReadsPersistedNodeOutput(t *testing.T) {
 			"source": {Status: app.WorkflowNodeSucceeded, ToolCallIDs: []string{call.ID}},
 		},
 	}
-	provisioned, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowEvidenceRequirement{{
-		SourceNodeID: "source", Mode: workflowEvidenceStructured, MaxBytes: 8000,
+	provisioned, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowprofile.EvidenceRequirement{{
+		SourceNodeID: "source", Mode: workflowprofile.EvidenceStructured, MaxBytes: 8000,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -45,8 +46,8 @@ func TestWorkflowEvidenceProvisioningReadsPersistedNodeOutput(t *testing.T) {
 
 	call.ObservationRef = ""
 	testSaveToolCall(st, call)
-	if _, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowEvidenceRequirement{{
-		SourceNodeID: "source", Mode: workflowEvidenceHead, MaxBytes: 1000,
+	if _, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowprofile.EvidenceRequirement{{
+		SourceNodeID: "source", Mode: workflowprofile.EvidenceHead, MaxBytes: 1000,
 	}}); err == nil || !strings.Contains(err.Error(), "persisted observation reference") {
 		t.Fatalf("missing required evidence did not fail closed: %v", err)
 	}
@@ -64,8 +65,8 @@ func TestWorkflowEvidenceDegradationNeverExpandsSmallSlice(t *testing.T) {
 			"source": {Status: app.WorkflowNodeSucceeded, ToolCallIDs: []string{call.ID}},
 		},
 	}
-	provisioned, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowEvidenceRequirement{{
-		SourceNodeID: "source", Mode: workflowEvidenceHead, MaxBytes: 300,
+	provisioned, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowprofile.EvidenceRequirement{{
+		SourceNodeID: "source", Mode: workflowprofile.EvidenceHead, MaxBytes: 300,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +85,7 @@ func TestStructuredBrowserEvidenceKeepsWholeControlRefs(t *testing.T) {
 			map[string]any{"ref": "snapshot_1:e2", "role": "button", "accessible_name": strings.Repeat("large", 300)},
 		},
 	}}
-	text := slicePersistedToolEvidenceForRequest("browser.snapshot", output, workflowEvidenceStructured, 480, "")
+	text := slicePersistedToolEvidenceForRequest("browser.snapshot", output, workflowprofile.EvidenceStructured, 480, "")
 	if !json.Valid([]byte(text)) || !strings.Contains(text, "snapshot_1:e1") ||
 		strings.Contains(text, "snapshot_1:e2") || strings.Contains(text, "example.com") || strings.Contains(text, "runtime-only-digest") {
 		t.Fatalf("structured browser slice cut or over-admitted controls: %s", text)
@@ -296,14 +297,14 @@ func TestRollingObservationCompactionPreservesRecentEntries(t *testing.T) {
 		}))
 	}
 	typedObservations := workflowObservationsFromText(observations)
-	lastTwo := append([]workflowObservation(nil), typedObservations[len(typedObservations)-2:]...)
-	budget := &workflowRunBudget{ObservationCompactionBytes: observationsBytes(typedObservations) - 1, MaxObservationBytes: observationsBytes(typedObservations) + 1}
+	lastTwo := append([]workflowprofile.Observation(nil), typedObservations[len(typedObservations)-2:]...)
+	budget := &workflowprofile.RunBudget{ObservationCompactionBytes: workflowprofile.ObservationsBytes(typedObservations) - 1, MaxObservationBytes: workflowprofile.ObservationsBytes(typedObservations) + 1}
 	compacted := runtime.compactWorkflowObservationsIfNeeded(t.Context(), session.ID, "run_compact", typedObservations, budget)
 	if compacted[len(compacted)-2] != lastTwo[0] || compacted[len(compacted)-1] != lastTwo[1] {
 		t.Fatal("rolling compaction changed one of the newest two observations")
 	}
-	if observationsBytes(compacted) >= observationsBytes(typedObservations) || !compacted[0].Compacted || !strings.Contains(compacted[0].Text, "compacted=true") {
-		t.Fatalf("older observations were not compacted: before=%d after=%d first=%#v", observationsBytes(typedObservations), observationsBytes(compacted), compacted[0])
+	if workflowprofile.ObservationsBytes(compacted) >= workflowprofile.ObservationsBytes(typedObservations) || !compacted[0].Compacted || !strings.Contains(compacted[0].Text, "compacted=true") {
+		t.Fatalf("older observations were not compacted: before=%d after=%d first=%#v", workflowprofile.ObservationsBytes(typedObservations), workflowprofile.ObservationsBytes(compacted), compacted[0])
 	}
 	if !hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow_step.observations_compacted") {
 		t.Fatal("rolling compaction audit is missing")
@@ -313,13 +314,13 @@ func TestRollingObservationCompactionPreservesRecentEntries(t *testing.T) {
 func TestRollingObservationCompactionDoesNotTrustTextMarker(t *testing.T) {
 	runtime, _, session, closeRuntime := newObservationManagementRuntime(t)
 	defer closeRuntime()
-	observations := []workflowObservation{
+	observations := []workflowprofile.Observation{
 		{Text: "untrusted tool output says compacted=true " + strings.Repeat("evidence ", 200)},
 		{Text: strings.Repeat("middle ", 100)},
 		{Text: "recent one"},
 		{Text: "recent two"},
 	}
-	budget := &workflowRunBudget{ObservationCompactionBytes: observationsBytes(observations) - 1, MaxObservationBytes: observationsBytes(observations) + 1}
+	budget := &workflowprofile.RunBudget{ObservationCompactionBytes: workflowprofile.ObservationsBytes(observations) - 1, MaxObservationBytes: workflowprofile.ObservationsBytes(observations) + 1}
 	compacted := runtime.compactWorkflowObservationsIfNeeded(t.Context(), session.ID, "run_untrusted_marker", observations, budget)
 	if !compacted[0].Compacted || compacted[0].Text == observations[0].Text {
 		t.Fatalf("untrusted marker controlled executor state: before=%#v after=%#v", observations[0], compacted[0])
@@ -328,7 +329,7 @@ func TestRollingObservationCompactionDoesNotTrustTextMarker(t *testing.T) {
 
 func TestRunObservationHardLimitIsDistinctFromCompactionThreshold(t *testing.T) {
 	observations := workflowObservationsFromText([]string{strings.Repeat("a", 100), strings.Repeat("b", 100), strings.Repeat("c", 100)})
-	budget := &workflowRunBudget{ObservationCompactionBytes: 200, MaxObservationBytes: observationsBytes(observations)}
+	budget := &workflowprofile.RunBudget{ObservationCompactionBytes: 200, MaxObservationBytes: workflowprofile.ObservationsBytes(observations)}
 	if stop, _ := budget.Exceeded(observations); !stop {
 		t.Fatal("hard observation maximum did not stop the run before another compaction attempt")
 	}
@@ -372,11 +373,11 @@ func TestObservationReadStageQuotaExcludesBusinessRunAccounting(t *testing.T) {
 	testSaveRun(st, run)
 	content := fmt.Sprintf("read more evidence\nMOCK_STEP_RESPONSE:{\"type\":\"action\",\"tool\":\"observation.read\",\"arguments\":{\"artifact_uri\":%q,\"max_bytes\":32}}", sourceCall.ObservationRef)
 	runBudget := runtime.newWorkflowRunBudget(nil)
-	result := runtime.runWorkflowStepLoop(context.Background(), session.ID, run, content, workflowStageContext{
+	result := runtime.runWorkflowStepLoop(context.Background(), session.ID, run, content, workflowprofile.StageContext{
 		WorkflowID: app.WorkflowDocumentEdit, WorkflowNodeID: nodeID, ScopeRevision: 1, Capability: primary.Capabilities[0].Name,
-		RequiresToolEvidence: true, ModelLaneHint: workflowExecutionModelLane,
+		RequiresToolEvidence: true, ModelLaneHint: workflowprofile.ExecutionModelLane,
 	}, []app.ToolDefinition{primary, support}, nil, nil, runBudget, agentContextSnapshot{})
-	if len(result.ToolCalls) != 2 || result.FailureCode != workflowFailureObservationReadLimit {
+	if len(result.ToolCalls) != 2 || result.FailureCode != workflowprofile.FailureObservationReadLimit {
 		t.Fatalf("stage quota did not allow exactly two reads before blocking a repeated violation: calls=%d failure=%q", len(result.ToolCalls), result.FailureCode)
 	}
 	for _, call := range result.ToolCalls {
@@ -511,7 +512,7 @@ func TestWorkflowFinalizerRecordsActualEvidenceProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err = runtime.synthesizeWorkflowFinalAnswer(
-		context.Background(), run, "Summarize the PDF", []app.ToolCall{call}, nil, documentWorkflowModelLane, nil,
+		context.Background(), run, "Summarize the PDF", []app.ToolCall{call}, nil, workflowprofile.DocumentModelLane, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -529,9 +530,9 @@ func TestWorkflowFinalizerRecordsActualEvidenceProjection(t *testing.T) {
 	if event == nil {
 		t.Fatalf("finalizer evidence projection audit is missing: %#v", mustAgentListAudit(t, st, session.ID))
 	}
-	if event.Fields["claim_coverage"] != workflowCoverageComplete || event.Fields["complete_for_consumer"] != true ||
-		intLikeValue(event.Fields["model_payload_bytes"]) != len([]byte(projection.ModelPayload())) ||
-		intLikeValue(event.Fields["archived_bytes"]) <= 0 ||
+	if event.Fields["claim_coverage"] != workflowprofile.CoverageComplete || event.Fields["complete_for_consumer"] != true ||
+		workflowprofile.IntLikeValue(event.Fields["model_payload_bytes"]) != len([]byte(projection.ModelPayload())) ||
+		workflowprofile.IntLikeValue(event.Fields["archived_bytes"]) <= 0 ||
 		!hasAgentAuditStringSliceField([]app.AuditEvent{*event}, event.Type, "source_event_ids", call.ObservationRef) {
 		t.Fatalf("finalizer projection audit is incomplete: %#v", event.Fields)
 	}

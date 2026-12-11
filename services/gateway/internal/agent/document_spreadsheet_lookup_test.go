@@ -14,6 +14,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -67,9 +68,9 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 	if err != nil {
 		t.Fatal(err)
 	}
-	output, _ := anyMap(search.Output)
-	hit, _ := anyMap(anySlice(output["hits"])[0])
-	parent := stringValue(hit["parent_node_id"])
+	output, _ := workflowprofile.AnyMap(search.Output)
+	hit, _ := workflowprofile.AnyMap(workflowprofile.AnySlice(output["hits"])[0])
+	parent := workflowprofile.StringValue(hit["parent_node_id"])
 	var steps, finals atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if strings.HasSuffix(request.URL.Path, "/tokenize") {

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -16,8 +17,8 @@ func TestWorkflowModelStepHonorsExplicitLaneAndDefaultsDeep(t *testing.T) {
 		laneHint string
 		wantLane string
 	}{
-		{name: "explicit fast", laneHint: documentWorkflowModelLane, wantLane: documentWorkflowModelLane},
-		{name: "empty defaults deep", wantLane: workflowExecutionModelLane},
+		{name: "explicit fast", laneHint: workflowprofile.DocumentModelLane, wantLane: workflowprofile.DocumentModelLane},
+		{name: "empty defaults deep", wantLane: workflowprofile.ExecutionModelLane},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			workflowRun := app.AgentRun{ID: app.NewID("run_workflow_lane"), SessionID: session.ID, Risk: app.RiskRead, StartedAt: time.Now().UTC()}
@@ -26,7 +27,7 @@ func TestWorkflowModelStepHonorsExplicitLaneAndDefaultsDeep(t *testing.T) {
 				t.Context(), session.ID, workflowRun,
 				`workflow goal
 MOCK_STEP_RESPONSE:{"type":"final","answer":"done"}`,
-				workflowStageContext{WorkflowID: app.WorkflowBrowserInternetSearch, ModelLaneHint: test.laneHint}, nil, nil, nil, nil, agentContextSnapshot{},
+				workflowprofile.StageContext{WorkflowID: app.WorkflowBrowserInternetSearch, ModelLaneHint: test.laneHint}, nil, nil, nil, nil, agentContextSnapshot{},
 			)
 			if workflowResult.Chat.Lane != test.wantLane ||
 				!hasModelCallOperation(testListModelCalls(st, session.ID, workflowRun.ID), "workflow_step_1", test.wantLane) {
@@ -41,12 +42,12 @@ func TestWorkflowProfileModelLanePolicy(t *testing.T) {
 		profileID app.WorkflowID
 		wantLane  string
 	}{
-		{profileID: app.WorkflowDocumentRead, wantLane: documentWorkflowModelLane},
-		{profileID: app.WorkflowDocumentEdit, wantLane: documentWorkflowModelLane},
-		{profileID: app.WorkflowBrowserInternetSearch, wantLane: workflowExecutionModelLane},
-		{profileID: app.WorkflowConversationAnswer, wantLane: workflowExecutionModelLane},
+		{profileID: app.WorkflowDocumentRead, wantLane: workflowprofile.DocumentModelLane},
+		{profileID: app.WorkflowDocumentEdit, wantLane: workflowprofile.DocumentModelLane},
+		{profileID: app.WorkflowBrowserInternetSearch, wantLane: workflowprofile.ExecutionModelLane},
+		{profileID: app.WorkflowConversationAnswer, wantLane: workflowprofile.ExecutionModelLane},
 	} {
-		if got := workflowModelLaneForProfile(test.profileID); got != test.wantLane {
+		if got := workflowprofile.ModelLaneForProfile(test.profileID); got != test.wantLane {
 			t.Errorf("workflowModelLaneForProfile(%q) = %q, want %q", test.profileID, got, test.wantLane)
 		}
 	}

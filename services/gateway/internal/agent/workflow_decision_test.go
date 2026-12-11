@@ -9,6 +9,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -29,7 +30,7 @@ func TestDocumentEditDecisionInvalidOutputRetriesThenBlocks(t *testing.T) {
 		decision.LastAssessment.ReasonCode != "edit_operation_selection_invalid" {
 		t.Fatalf("invalid decision output did not exhaust its own attempt bound: %#v", decision)
 	}
-	if countModelCalls(testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID), "workflow_operation_selection", documentWorkflowModelLane) != 2 {
+	if countModelCalls(testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) != 2 {
 		t.Fatalf("invalid decision output did not retry on the document workflow lane: %#v", testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID))
 	}
 	projections := []app.AuditEvent{}
@@ -41,7 +42,7 @@ func TestDocumentEditDecisionInvalidOutputRetriesThenBlocks(t *testing.T) {
 	}
 	var initial, repair *app.AuditEvent
 	for index := range projections {
-		switch intLikeValue(projections[index].Fields["repair_attempt"]) {
+		switch workflowprofile.IntLikeValue(projections[index].Fields["repair_attempt"]) {
 		case 0:
 			initial = &projections[index]
 		case 1:
@@ -52,7 +53,7 @@ func TestDocumentEditDecisionInvalidOutputRetriesThenBlocks(t *testing.T) {
 		initial.Fields["model_payload_digest"] != repair.Fields["model_payload_digest"] ||
 		initial.Fields["reused"] != false || repair.Fields["reused"] != true ||
 		!hasAgentAuditStringSliceField([]app.AuditEvent{*repair}, repair.Type, "validation_error_codes", "selection_empty_or_invalid") ||
-		initial.Fields["complete_for_consumer"] != true || intLikeValue(initial.Fields["archived_bytes"]) <= 0 {
+		initial.Fields["complete_for_consumer"] != true || workflowprofile.IntLikeValue(initial.Fields["archived_bytes"]) <= 0 {
 		t.Fatalf("decision repair did not reuse one complete evidence projection: %#v", projections)
 	}
 }
@@ -98,7 +99,7 @@ func TestWorkflowDecisionCandidateProjectionUsesOnlyProjectionLocalIDs(t *testin
 		if strings.Contains(projection, string(entry.ID)) || strings.Contains(projection, entry.Name) {
 			t.Fatalf("candidate projection leaked Runtime directory representation: %s", projection)
 		}
-		candidateID := workflowDecisionCandidateID(entry.ID)
+		candidateID := workflowprofile.DecisionCandidateID(entry.ID)
 		if bindings[candidateID] != entry.ID || !strings.Contains(projection, candidateID) {
 			t.Fatalf("candidate %q was not locally bound to %q: projection=%s bindings=%#v", candidateID, entry.ID, projection, bindings)
 		}
@@ -139,7 +140,7 @@ func TestDocumentEditDecisionEmptySelectionRetriesThenBlocksWithoutFastFallback(
 		decision.LastAssessment == nil || decision.LastAssessment.ReasonCode != "no_registered_editor_matches" {
 		t.Fatalf("empty decision output did not preserve its terminal reason: %#v", decision)
 	}
-	if countModelCalls(testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID), "workflow_operation_selection", documentWorkflowModelLane) != 2 {
+	if countModelCalls(testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) != 2 {
 		t.Fatalf("empty decision output did not use the decision node attempt bound: %#v", testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID))
 	}
 	if hasModelCallOperation(testListModelCalls(st, dispatch.Run.SessionID, dispatch.Run.ID), "workflow_directory_selection", "fast") {
@@ -148,7 +149,7 @@ func TestDocumentEditDecisionEmptySelectionRetriesThenBlocksWithoutFastFallback(
 }
 
 func mockWorkflowDecisionSelectedResponse(entryID app.ToolDirectoryEntryID) string {
-	return "\nMOCK_OPERATION_SELECTION_RESPONSE:{\"status\":\"selected\",\"candidate_id\":\"" + workflowDecisionCandidateID(entryID) + "\"}"
+	return "\nMOCK_OPERATION_SELECTION_RESPONSE:{\"status\":\"selected\",\"candidate_id\":\"" + workflowprofile.DecisionCandidateID(entryID) + "\"}"
 }
 
 func mockWorkflowDecisionNoMatchResponse() string {

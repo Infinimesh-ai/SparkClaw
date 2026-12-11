@@ -22,7 +22,7 @@ type provisionedWorkflowEvidence struct {
 	ArchivedBytes             int
 	SourceEventIDs            []string
 	DerivedAssertionIDs       []string
-	Coverage                  workflowEvidenceProjectionCoverage
+	Coverage                  workflowprofile.EvidenceProjectionCoverage
 	RuntimeBindingManifestRef string
 }
 
@@ -33,13 +33,13 @@ type archivedToolObservation struct {
 	Output    json.RawMessage `json:"output"`
 }
 
-func (r Runtime) provisionWorkflowEvidence(ctx context.Context, run app.AgentRun, lane string, requirements []workflowEvidenceRequirement) (provisionedWorkflowEvidence, error) {
+func (r Runtime) provisionWorkflowEvidence(ctx context.Context, run app.AgentRun, lane string, requirements []workflowprofile.EvidenceRequirement) (provisionedWorkflowEvidence, error) {
 	return r.provisionWorkflowEvidenceWithin(ctx, run, r.workflowStageEvidenceLimit(lane), requirements)
 }
 
 // provisionWorkflowEvidenceWithin provisions requirements under one total
 // byte budget.
-func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.AgentRun, stageLimit int, requirements []workflowEvidenceRequirement) (provisionedWorkflowEvidence, error) {
+func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.AgentRun, stageLimit int, requirements []workflowprofile.EvidenceRequirement) (provisionedWorkflowEvidence, error) {
 	if len(requirements) == 0 {
 		return provisionedWorkflowEvidence{}, nil
 	}
@@ -56,13 +56,13 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 	archivedBytes := 0
 	sourceEventIDs := []string{}
 	derivedAssertionIDs := []string{}
-	coverage := workflowEvidenceProjectionCoverage{
-		Source: workflowCoverageComplete, Target: workflowCoverageComplete,
-		Claim: workflowCoverageNotRequired, Candidate: workflowCoverageNotRequired,
-		Transition: workflowCoverageNotRequired, Presentation: workflowCoverageNotRequired,
+	coverage := workflowprofile.EvidenceProjectionCoverage{
+		Source: workflowprofile.CoverageComplete, Target: workflowprofile.CoverageComplete,
+		Claim: workflowprofile.CoverageNotRequired, Candidate: workflowprofile.CoverageNotRequired,
+		Transition: workflowprofile.CoverageNotRequired, Presentation: workflowprofile.CoverageNotRequired,
 		CompleteForConsumer: true,
 	}
-	formatPolicy := agentDocumentFormatPolicy{}
+	formatPolicy := workflowprofile.DocumentFormatPolicy{}
 	if run.Workflow != nil {
 		formatPolicy, _ = registeredAgentDocumentFormatPolicies().PolicyForRoute(run.Workflow.Route)
 	}
@@ -88,7 +88,7 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 			return provisionedWorkflowEvidence{}, err
 		}
 		evidencePolicy := formatPolicy
-		if outputMap, ok := outputAsMap(output); ok {
+		if outputMap, ok := workflowprofile.OutputAsMap(output); ok {
 			if resultPolicy, registered := registeredAgentDocumentFormatPolicies().PolicyForResult(call, outputMap); registered {
 				evidencePolicy = resultPolicy
 			}
@@ -119,7 +119,7 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 				return provisionedWorkflowEvidence{}, err
 			}
 		}
-		sections = append(sections, formatProvisionedEvidenceSection(ref, call.Tool, requirement.Mode, text))
+		sections = append(sections, workflowprofile.FormatProvisionedEvidenceSection(ref, call.Tool, requirement.Mode, text))
 		compactLimit := min(limit, max(512, limit/2))
 		minimalLimit := min(compactLimit, max(256, limit/4))
 		compactText, _ := sliceWorkflowEvidenceForRun(run, call.Tool, output, requirement.Mode, compactLimit, ownerRequest)
@@ -135,14 +135,14 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 			}
 		}
 		if strings.TrimSpace(compactText) != "" {
-			compactSections = append(compactSections, formatProvisionedEvidenceSection(ref, call.Tool, requirement.Mode, compactText))
+			compactSections = append(compactSections, workflowprofile.FormatProvisionedEvidenceSection(ref, call.Tool, requirement.Mode, compactText))
 		}
 		if strings.TrimSpace(minimalText) != "" {
-			minimalSections = append(minimalSections, formatProvisionedEvidenceSection(ref, call.Tool, requirement.Mode, minimalText))
+			minimalSections = append(minimalSections, workflowprofile.FormatProvisionedEvidenceSection(ref, call.Tool, requirement.Mode, minimalText))
 		}
 		providedBytes += used
 		archivedBytes += artifactBytes
-		sourceEventIDs = appendUniqueString(sourceEventIDs, firstNonEmptyString(call.ObservationRef, call.ID))
+		sourceEventIDs = workflowprofile.AppendUniqueString(sourceEventIDs, workflowprofile.FirstNonEmptyString(call.ObservationRef, call.ID))
 		remaining -= used
 		auditFields := map[string]any{
 			"source_ref": ref, "tool_call_id": call.ID, "tool": call.Tool, "mode": requirement.Mode,
@@ -158,7 +158,7 @@ func (r Runtime) provisionWorkflowEvidenceWithin(ctx context.Context, run app.Ag
 			if state, ok := run.Workflow.Nodes[run.Workflow.ActiveNodeIDs[0]]; ok {
 				for _, ref := range state.OutcomeRefs {
 					if ref.Kind == "browser_transition" || ref.Kind == "browser_presentation_equivalence" {
-						derivedAssertionIDs = appendUniqueString(derivedAssertionIDs, ref.Ref)
+						derivedAssertionIDs = workflowprofile.AppendUniqueString(derivedAssertionIDs, ref.Ref)
 					}
 				}
 			}
@@ -203,39 +203,39 @@ func activeWorkflowScopeRevision(state *app.WorkflowState) int {
 	return state.Nodes[activeWorkflowNodeID(state)].ScopeRevision
 }
 
-func workflowCoverageForProvisionedEvidence(tool string, output any, text string, fields map[string]any) workflowEvidenceProjectionCoverage {
-	coverage := workflowEvidenceProjectionCoverage{
-		Source: workflowCoverageComplete, Target: workflowCoverageComplete,
-		Claim: workflowCoverageNotRequired, Candidate: workflowCoverageNotRequired,
-		Transition: workflowCoverageNotRequired, Presentation: workflowCoverageNotRequired,
+func workflowCoverageForProvisionedEvidence(tool string, output any, text string, fields map[string]any) workflowprofile.EvidenceProjectionCoverage {
+	coverage := workflowprofile.EvidenceProjectionCoverage{
+		Source: workflowprofile.CoverageComplete, Target: workflowprofile.CoverageComplete,
+		Claim: workflowprofile.CoverageNotRequired, Candidate: workflowprofile.CoverageNotRequired,
+		Transition: workflowprofile.CoverageNotRequired, Presentation: workflowprofile.CoverageNotRequired,
 		CompleteForConsumer: strings.TrimSpace(text) != "",
 	}
-	if outputMap, ok := outputAsMap(output); ok {
-		if (tool == toolspec.FilesRead || tool == toolspec.PDFExtractText || tool == toolspec.ImagesInspect) && !fileReadComplete(outputMap) {
-			coverage.Source = workflowCoveragePartial
+	if outputMap, ok := workflowprofile.OutputAsMap(output); ok {
+		if (tool == toolspec.FilesRead || tool == toolspec.PDFExtractText || tool == toolspec.ImagesInspect) && !workflowprofile.FileReadComplete(outputMap) {
+			coverage.Source = workflowprofile.CoveragePartial
 			coverage.CompleteForConsumer = false
 			coverage.Omissions = append(coverage.Omissions, "source_read_incomplete")
 		}
 		if tool == toolspec.BrowserSnapshot {
-			coverage.Source = workflowCoverageComplete
-			coverage.Target = workflowCoverageBounded
-			coverage.Candidate = workflowCoverageBounded
+			coverage.Source = workflowprofile.CoverageComplete
+			coverage.Target = workflowprofile.CoverageBounded
+			coverage.Candidate = workflowprofile.CoverageBounded
 		}
 	}
 	if complete, ok := fields["selection_complete"].(bool); ok && !complete {
-		coverage.Target = workflowCoveragePartial
+		coverage.Target = workflowprofile.CoveragePartial
 		coverage.CompleteForConsumer = false
 		coverage.Omissions = append(coverage.Omissions, "required_target_omitted")
 	}
 	for _, key := range []string{"omitted_sheets", "omitted_rows", "omitted_cells"} {
-		if intLikeValue(fields[key]) > 0 {
-			coverage.Omissions = appendUniqueString(coverage.Omissions, key)
+		if workflowprofile.IntLikeValue(fields[key]) > 0 {
+			coverage.Omissions = workflowprofile.AppendUniqueString(coverage.Omissions, key)
 		}
 	}
 	return coverage
 }
 
-func mergeWorkflowEvidenceProjectionCoverage(left, right workflowEvidenceProjectionCoverage) workflowEvidenceProjectionCoverage {
+func mergeWorkflowEvidenceProjectionCoverage(left, right workflowprofile.EvidenceProjectionCoverage) workflowprofile.EvidenceProjectionCoverage {
 	merged := left
 	merged.Source = leastCompleteWorkflowCoverage(left.Source, right.Source)
 	merged.Target = leastCompleteWorkflowCoverage(left.Target, right.Target)
@@ -245,15 +245,15 @@ func mergeWorkflowEvidenceProjectionCoverage(left, right workflowEvidenceProject
 	merged.Presentation = leastCompleteWorkflowCoverage(left.Presentation, right.Presentation)
 	merged.CompleteForConsumer = left.CompleteForConsumer && right.CompleteForConsumer
 	for _, omission := range right.Omissions {
-		merged.Omissions = appendUniqueString(merged.Omissions, omission)
+		merged.Omissions = workflowprofile.AppendUniqueString(merged.Omissions, omission)
 	}
 	return merged
 }
 
 func leastCompleteWorkflowCoverage(left, right string) string {
 	rank := map[string]int{
-		workflowCoverageUnknown: 0, workflowCoveragePartial: 1, workflowCoverageBounded: 2,
-		workflowCoverageComplete: 3, workflowCoverageNotRequired: 4,
+		workflowprofile.CoverageUnknown: 0, workflowprofile.CoveragePartial: 1, workflowprofile.CoverageBounded: 2,
+		workflowprofile.CoverageComplete: 3, workflowprofile.CoverageNotRequired: 4,
 	}
 	if left == "" {
 		return right
@@ -289,13 +289,13 @@ func (r Runtime) workflowLaneProfile(lane string) config.ModelProfile {
 // workflowLaneForRun is the lane that owns the run's workflow model calls.
 func workflowLaneForRun(run app.AgentRun) string {
 	if run.Workflow == nil {
-		return workflowExecutionModelLane
+		return workflowprofile.ExecutionModelLane
 	}
-	return workflowModelLaneForProfile(run.Workflow.Plan.ProfileID)
+	return workflowprofile.ModelLaneForProfile(run.Workflow.Plan.ProfileID)
 }
 
-func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode workflowEvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
-	if mode == workflowEvidenceStructured {
+func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode workflowprofile.EvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
+	if mode == workflowprofile.EvidenceStructured {
 		if projection, handled, err := domainStructuredEvidence(run, tool, output, maxBytes); handled {
 			return projection, err
 		}
@@ -310,9 +310,7 @@ func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode
 	return slicePersistedToolEvidenceForRequest(tool, output, mode, maxBytes, ownerRequest), nil
 }
 
-var formatProvisionedEvidenceSection = workflowprofile.FormatProvisionedEvidenceSection
-
-func (r Runtime) resolveWorkflowEvidenceCall(ctx context.Context, run app.AgentRun, requirement workflowEvidenceRequirement) (app.ToolCall, string, error) {
+func (r Runtime) resolveWorkflowEvidenceCall(ctx context.Context, run app.AgentRun, requirement workflowprofile.EvidenceRequirement) (app.ToolCall, string, error) {
 	if run.Workflow == nil {
 		return app.ToolCall{}, "", errors.New("workflow state is unavailable for evidence provisioning")
 	}
@@ -342,7 +340,7 @@ func (r Runtime) resolveWorkflowEvidenceCall(ctx context.Context, run app.AgentR
 		if err != nil {
 			return app.ToolCall{}, "", err
 		}
-		if !ok || !toolCallCompleted(call) || call.RunID != run.ID || call.SessionID != run.SessionID || strings.TrimSpace(call.ObservationRef) == "" {
+		if !ok || !workflowprofile.ToolCallCompleted(call) || call.RunID != run.ID || call.SessionID != run.SessionID || strings.TrimSpace(call.ObservationRef) == "" {
 			continue
 		}
 		if selected.ID == "" || toolCallCompletionTime(call).After(toolCallCompletionTime(selected)) {

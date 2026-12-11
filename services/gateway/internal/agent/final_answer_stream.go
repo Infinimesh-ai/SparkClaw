@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -66,8 +67,8 @@ func finalAnswerContent(content string, format FinalAnswerFormat) (string, error
 	default:
 		return "", errors.New("unsupported final answer format")
 	}
-	answer = cleanUserFinalAnswer(answer)
-	if answer == "" || strings.ContainsRune(answer, 0) || looksIncompleteAnswer(answer) {
+	answer = workflowprofile.CleanUserFinalAnswer(answer)
+	if answer == "" || strings.ContainsRune(answer, 0) || workflowprofile.LooksIncompleteAnswer(answer) {
 		return "", errors.New("workflow finalizer returned no usable answer")
 	}
 	return answer, nil

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -183,13 +184,13 @@ func TestMessageControlTerminalRouteReasonsSelectOwnerMessages(t *testing.T) {
 
 func TestOwnerWorkflowFailureMessageIsLocalized(t *testing.T) {
 	run := app.AgentRun{}
-	if got := ownerWorkflowFailureMessage(workflowFailureModelUnavailable, run, "帮我总结一下"); got != "模型暂时不可用，请稍后重试。" {
+	if got := ownerWorkflowFailureMessage(workflowprofile.FailureModelUnavailable, run, "帮我总结一下"); got != "模型暂时不可用，请稍后重试。" {
 		t.Fatalf("chinese model-unavailable message = %q", got)
 	}
-	if got := ownerWorkflowFailureMessage(workflowFailurePromptFixedOversized, run, "summarize this"); !strings.Contains(got, "not supported") {
+	if got := ownerWorkflowFailureMessage(workflowprofile.FailurePromptFixedOversized, run, "summarize this"); !strings.Contains(got, "not supported") {
 		t.Fatalf("english oversized-prompt message = %q", got)
 	}
-	if got := ownerWorkflowFailureMessage(workflowFailureCode("unknown_code"), run, "你好"); got != workflowFailureFallback.zh {
+	if got := ownerWorkflowFailureMessage(workflowprofile.FailureCode("unknown_code"), run, "你好"); got != workflowFailureFallback.zh {
 		t.Fatalf("unknown workflow failure = %q", got)
 	}
 }
@@ -245,19 +246,19 @@ func TestOwnerQuestionAdmissionOutageSaysTheModelIsUnavailable(t *testing.T) {
 
 func TestModelOutagesOverrideTheStageFailure(t *testing.T) {
 	outage := &modelrouter.UnavailableError{Err: errors.New("connection refused")}
-	var result workflowExecutionResult
-	result.Fail(workflowFailureSemanticPreflight, fmt.Errorf("plan edit: %w", outage))
-	if result.FailureCode != workflowFailureModelUnavailable {
+	var result workflowprofile.StageResult
+	result.Fail(workflowprofile.FailureSemanticPreflight, fmt.Errorf("plan edit: %w", outage))
+	if result.FailureCode != workflowprofile.FailureModelUnavailable {
 		t.Fatalf("model outage during preflight kept code %q", result.FailureCode)
 	}
-	result.Fail(workflowFailureSemanticPreflight, errors.New("plan is invalid"))
-	if result.FailureCode != workflowFailureSemanticPreflight {
+	result.Fail(workflowprofile.FailureSemanticPreflight, errors.New("plan is invalid"))
+	if result.FailureCode != workflowprofile.FailureSemanticPreflight {
 		t.Fatalf("ordinary preflight failure became %q", result.FailureCode)
 	}
-	if got := routingFailureReason(fmt.Errorf("split: %w", outage)); routeReasonCode(got) != "model_unavailable" {
+	if got := workflowprofile.RoutingFailureReason(fmt.Errorf("split: %w", outage)); routeReasonCode(got) != "model_unavailable" {
 		t.Fatalf("routing outage reason = %q", got)
 	}
-	if got := routingFailureReason(errors.New("catalog mismatch")); routeReasonCode(got) != "routing_failed" {
+	if got := workflowprofile.RoutingFailureReason(errors.New("catalog mismatch")); routeReasonCode(got) != "routing_failed" {
 		t.Fatalf("routing failure reason = %q", got)
 	}
 	for _, reason := range []string{"model_unavailable"} {
@@ -265,7 +266,7 @@ func TestModelOutagesOverrideTheStageFailure(t *testing.T) {
 			t.Fatalf("%s does not say the model is unavailable: %q", reason, zh)
 		}
 	}
-	if got := ownerWorkflowFailureMessage(workflowFailureModelUnavailable, app.AgentRun{}, "你好"); !strings.HasPrefix(got, "模型暂时不可用") {
+	if got := ownerWorkflowFailureMessage(workflowprofile.FailureModelUnavailable, app.AgentRun{}, "你好"); !strings.HasPrefix(got, "模型暂时不可用") {
 		t.Fatalf("workflow model outage = %q", got)
 	}
 }

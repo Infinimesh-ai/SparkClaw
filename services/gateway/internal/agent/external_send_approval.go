@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -76,7 +77,7 @@ func (r Runtime) externalSendApprovalForRun(ctx context.Context, runID string) (
 		return nil, fmt.Errorf("load external send approvals: %w", err)
 	}
 	for _, approval := range approvalsForRun(approvals, runID) {
-		if cleanOptionalString(approval.Arguments["message_control_action"]) == externalSendApprovalAction {
+		if workflowprofile.CleanOptionalString(approval.Arguments["message_control_action"]) == externalSendApprovalAction {
 			copy := approval
 			return &copy, nil
 		}
@@ -183,8 +184,8 @@ func (r Runtime) externalSendApproved(ctx context.Context, run app.AgentRun, con
 	if err != nil {
 		return false, err
 	}
-	return cleanOptionalString(approval.Arguments["endpoint_id"]) == string(requirement.EndpointID) &&
-		cleanOptionalString(approval.Arguments["content_sha256"]) == digest, nil
+	return workflowprofile.CleanOptionalString(approval.Arguments["endpoint_id"]) == string(requirement.EndpointID) &&
+		workflowprofile.CleanOptionalString(approval.Arguments["content_sha256"]) == digest, nil
 }
 
 // protectExternalSendResult keeps an unapproved external result away from its
@@ -239,7 +240,7 @@ func (r Runtime) resumeExternalSendApproval(ctx context.Context, run app.AgentRu
 		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
 			r.addAudit(ctx, app.AuditEvent{
 				SessionID: run.SessionID, RunID: run.ID, Actor: "message_control", Type: auditType, Summary: summary,
-				Fields: map[string]any{"approval_id": approval.ID, "endpoint_id": cleanOptionalString(approval.Arguments["endpoint_id"])},
+				Fields: map[string]any{"approval_id": approval.ID, "endpoint_id": workflowprofile.CleanOptionalString(approval.Arguments["endpoint_id"])},
 			})
 			return ctx
 		},

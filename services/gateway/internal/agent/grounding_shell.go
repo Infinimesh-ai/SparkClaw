@@ -4,6 +4,7 @@ package agent
 import (
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -27,41 +28,41 @@ func shellAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
 			continue
 		}
 		if call.Status == app.ToolCallStatusApprovalPending {
-			return pendingApprovalAnswer(goal), true
+			return workflowprofile.PendingApprovalAnswer(goal), true
 		}
 		if !call.Status.Completed() && !call.Status.Failed() {
 			continue
 		}
-		result, ok := anyMap(call.Result)
+		result, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			if call.Error != "" {
-				return "Command: " + quoteInline(stringValue(call.Arguments["command"])) + "\nStatus: " + string(call.Status) + "\nError: " + call.Error, true
+				return "Command: " + workflowprofile.QuoteInline(workflowprofile.StringValue(call.Arguments["command"])) + "\nStatus: " + string(call.Status) + "\nError: " + call.Error, true
 			}
 			continue
 		}
 		lines := []string{
-			"Command: " + quoteInline(stringValue(call.Arguments["command"])),
+			"Command: " + workflowprofile.QuoteInline(workflowprofile.StringValue(call.Arguments["command"])),
 			"Tool status: " + string(call.Status),
 		}
-		if status := cleanOptionalString(result["status"]); status != "" {
+		if status := workflowprofile.CleanOptionalString(result["status"]); status != "" {
 			lines = append(lines, "Sandbox status: "+status)
 		}
-		if backend := cleanOptionalString(result["backend"]); backend != "" {
+		if backend := workflowprofile.CleanOptionalString(result["backend"]); backend != "" {
 			lines = append(lines, "Backend: "+backend)
 		}
-		if network := cleanOptionalString(result["network"]); network != "" {
+		if network := workflowprofile.CleanOptionalString(result["network"]); network != "" {
 			lines = append(lines, "Network: "+network)
 		}
 		if call.Error != "" {
 			lines = append(lines, "Error: "+call.Error)
 		}
-		if stdout := cleanOptionalString(result["stdout"]); stdout != "" {
+		if stdout := workflowprofile.CleanOptionalString(result["stdout"]); stdout != "" {
 			lines = append(lines, "", "Stdout:", shellOutputLines(stdout, 8, 1200))
 		}
-		if stderr := cleanOptionalString(result["stderr"]); stderr != "" {
+		if stderr := workflowprofile.CleanOptionalString(result["stderr"]); stderr != "" {
 			lines = append(lines, "", "Stderr:", shellOutputLines(stderr, 6, 900))
 		}
-		if ref := cleanOptionalString(call.ObservationRef); ref != "" {
+		if ref := workflowprofile.CleanOptionalString(call.ObservationRef); ref != "" {
 			lines = append(lines, "Observation: "+ref)
 		}
 		return strings.Join(lines, "\n"), true

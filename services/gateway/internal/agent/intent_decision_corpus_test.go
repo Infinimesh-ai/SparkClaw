@@ -14,6 +14,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -63,7 +64,7 @@ func loadIntentRoutingContextCorpus(t testing.TB) intentRoutingContextCorpus {
 // routeIntentWithHistory.
 func intentDecisionEligible(graph *semanticrouting.Graph, source app.MessageSourceKind, externalMCP bool, content string) []semanticrouting.Candidate {
 	eligible := graph.EligibleCandidates(source)
-	if externalMCP || !containsEnglishSemanticTerm(content, "localmind") {
+	if externalMCP || !workflowprofile.ContainsEnglishSemanticTerm(content, "localmind") {
 		eligible = withoutLocalMindCandidates(eligible)
 	}
 	return eligible

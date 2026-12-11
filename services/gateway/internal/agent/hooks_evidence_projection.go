@@ -43,7 +43,7 @@ func domainStructuredEvidence(run app.AgentRun, tool string, output any, maxByte
 // (domains*.go) register them; they run in registration order.
 var evidenceCoverageSources []func(state *app.WorkflowState, nodeID app.WorkflowNodeID, coverage *workflowprofile.EvidenceProjectionCoverage)
 
-func workflowProjectionCoverageForStage(run app.AgentRun, stage workflowStageContext, coverage workflowEvidenceProjectionCoverage) workflowEvidenceProjectionCoverage {
+func workflowProjectionCoverageForStage(run app.AgentRun, stage workflowprofile.StageContext, coverage workflowprofile.EvidenceProjectionCoverage) workflowprofile.EvidenceProjectionCoverage {
 	if run.Workflow == nil {
 		return coverage
 	}

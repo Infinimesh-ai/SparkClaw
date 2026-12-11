@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -100,10 +101,10 @@ func gatherFrozenFirstTools(node app.WorkflowNode, visible []app.ToolDefinition)
 
 // workflowStageRunsDirectly reports a stage Runtime runs without a model
 // step: a Profile's direct stage or a repeated node's cursor page.
-func workflowStageRunsDirectly(profile workflowProfile, state *app.WorkflowState) bool {
+func workflowStageRunsDirectly(profile workflowprofile.Profile, state *app.WorkflowState) bool {
 	if _, ok := workflowIterationDirectArguments(state); ok {
 		return true
 	}
-	directProfile, ok := profile.(workflowDirectStageProfile)
+	directProfile, ok := profile.(workflowprofile.DirectStageProfile)
 	return ok && directProfile.DirectStage(state)
 }

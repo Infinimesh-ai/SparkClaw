@@ -10,6 +10,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -43,7 +44,7 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 		Name: "files.read", Args: map[string]any{"path": inputRef}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("XLSX localization read did not complete: call=%#v approval=%#v", readCall, approval)
 	}
 	readDefinition, _ := runtime.tools.Definition(readCall.Tool)
@@ -66,7 +67,7 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 	selectedEntry := app.ToolDirectoryEntryID("")
 	for _, capability := range editorDefinition.Capabilities {
 		if capability.Qualifiers[app.CapabilityQualifierOperation] == "update_row" &&
-			matchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
+			workflowprofile.MatchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
 			selectedEntry = directoryEntryID(editorDefinition, capability)
 			break
 		}
@@ -88,13 +89,13 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 		t.Fatalf("operation selection exposed the wrong XLSX editor: %#v", visibleToolNames(editTools))
 	}
 	for _, runtimeBound := range []string{"path", "output_path", "operation", "source_sha256", "source_row_hash"} {
-		if containsString(toolDefinitionRequiredArgs(editTools[0].InputSchema), runtimeBound) ||
+		if containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), runtimeBound) ||
 			containsString(toolDefinitionPropertyNames(editTools[0].InputSchema), runtimeBound) {
 			t.Fatalf("model-visible XLSX editor exposes runtime-bound %s: %#v", runtimeBound, editTools[0].InputSchema)
 		}
 	}
 	for _, semantic := range []string{"sheet", "row", "values"} {
-		if !containsString(toolDefinitionRequiredArgs(editTools[0].InputSchema), semantic) {
+		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), semantic) {
 			t.Fatalf("model-visible XLSX editor lost semantic argument %s: %#v", semantic, editTools[0].InputSchema)
 		}
 	}
@@ -105,7 +106,7 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 	}
 	registeredEditor, _ := runtime.tools.Definition("xlsx.update_row")
 	for _, runtimeBound := range []string{"path", "output_path", "source_sha256", "source_row_hash"} {
-		if !containsString(toolDefinitionRequiredArgs(registeredEditor.InputSchema), runtimeBound) {
+		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(registeredEditor.InputSchema), runtimeBound) {
 			t.Fatalf("registered XLSX editor lost execution argument %s: %#v", runtimeBound, registeredEditor.InputSchema)
 		}
 	}
@@ -167,12 +168,12 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 	if err != nil || executed.Status != app.ToolCallStatusCompletedAfterApproval {
 		t.Fatalf("evidence-bound XLSX edit failed after approval: call=%#v err=%v", executed, err)
 	}
-	executedOutput, ok := anyMap(executed.Result)
+	executedOutput, ok := workflowprofile.AnyMap(executed.Result)
 	if !ok || executedOutput["package_preservation"] != "verified" {
 		t.Fatalf("approved XLSX user path omitted verified package preservation: %#v", executed.Result)
 	}
-	changeSummary, ok := anyMap(executedOutput["change_summary"])
-	if !ok || changeSummary["package_preservation"] != "verified" || len(documentAnySliceFromAny(changeSummary["target_deltas"])) != 2 {
+	changeSummary, ok := workflowprofile.AnyMap(executedOutput["change_summary"])
+	if !ok || changeSummary["package_preservation"] != "verified" || len(workflowprofile.AnySliceFromAny(changeSummary["target_deltas"])) != 2 {
 		t.Fatalf("approved XLSX user path omitted typed target deltas: %#v", executedOutput)
 	}
 	outputRead, err := runtime.tools.Execute(context.Background(), "files.read", map[string]any{"path": outputRef}, session.ID, storedRun.ID)
@@ -209,9 +210,9 @@ func TestDocumentEditBlocksUnverifiedXLSXPackageFeatureBeforeApproval(t *testing
 		t.Fatalf("XLSX table fixture did not reach the selected editor: %#v", visibleToolNames(tools))
 	}
 	readOutput := replaceAgentXLSXLocateEvidence(t, runtime, st, storedRun, inputRef)
-	documentMap, _ := anyMap(readOutput["document"])
-	contentScope, _ := anyMap(documentMap["content_scope"])
-	coverage, _ := anyMap(contentScope["package_coverage"])
+	documentMap, _ := workflowprofile.AnyMap(readOutput["document"])
+	contentScope, _ := workflowprofile.AnyMap(documentMap["content_scope"])
+	coverage, _ := workflowprofile.AnyMap(contentScope["package_coverage"])
 	if coverage["status"] != "partial" || coverage["mutation_supported"] != false {
 		t.Fatalf("read-only unsupported package coverage is missing: %#v", coverage)
 	}
@@ -351,7 +352,7 @@ func replaceAgentXLSXLocateEvidence(t *testing.T, runtime Runtime, st store.RunR
 	readCall.Status = app.ToolCallStatusCompleted
 	readCall.Error = ""
 	testSaveToolCall(st, readCall)
-	output, ok := anyMap(read.Output)
+	output, ok := workflowprofile.AnyMap(read.Output)
 	if !ok {
 		t.Fatalf("XLSX read output is not structured: %#v", read.Output)
 	}
@@ -360,22 +361,22 @@ func replaceAgentXLSXLocateEvidence(t *testing.T, runtime Runtime, st store.RunR
 
 func assertAgentXLSXRow(t *testing.T, raw any, wantA string, wantB float64, wantFormula string) {
 	t.Helper()
-	result, ok := anyMap(raw)
+	result, ok := workflowprofile.AnyMap(raw)
 	if !ok {
 		t.Fatalf("XLSX read output is not structured: %#v", raw)
 	}
-	document, ok := anyMap(result["document"])
+	document, ok := workflowprofile.AnyMap(result["document"])
 	if !ok {
 		t.Fatalf("XLSX read omitted document evidence: %#v", result)
 	}
-	sheet, ok := documentworkflow.MatchXLSXSheetEvidence(documentAnySliceFromAny(document["sheets"]), "Data")
+	sheet, ok := documentworkflow.MatchXLSXSheetEvidence(workflowprofile.AnySliceFromAny(document["sheets"]), "Data")
 	if !ok {
 		t.Fatalf("XLSX read omitted Data sheet: %#v", document)
 	}
 	a2, okA := documentworkflow.MatchXLSXCellEvidence(sheet, "A2")
 	b2, okB := documentworkflow.MatchXLSXCellEvidence(sheet, "B2")
 	c2, okC := documentworkflow.MatchXLSXCellEvidence(sheet, "C2")
-	if !okA || !okB || !okC || cleanOptionalString(a2["raw_value"]) != wantA || b2["raw_value"] != wantB || cleanOptionalString(c2["formula"]) != wantFormula {
+	if !okA || !okB || !okC || workflowprofile.CleanOptionalString(a2["raw_value"]) != wantA || b2["raw_value"] != wantB || workflowprofile.CleanOptionalString(c2["formula"]) != wantFormula {
 		t.Fatalf("XLSX row evidence mismatch: A2=%#v B2=%#v C2=%#v", a2, b2, c2)
 	}
 }

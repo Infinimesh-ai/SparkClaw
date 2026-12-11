@@ -5,6 +5,7 @@ import (
 	"time"
 
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	toolweather "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
@@ -33,7 +34,7 @@ func TestWeatherRouteRecognizesGroundedLocations(t *testing.T) {
 	for _, test := range tests {
 		decision := mustRouteIntent(t, runtime, test.query)
 		if decision.Status != app.RouteMatched || len(decision.CapabilityPath) != 2 || decision.CapabilityPath[1] != app.CapabilityBrowserWeather ||
-			decision.Slots.FactScope != app.RouteFactScopeWeatherSnapshot || decision.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserWeather, test.query, currentSearchDateForTimezone(time.Now(), "")) || decision.Slots.TargetKind != string(app.TargetKindLocation) ||
+			decision.Slots.FactScope != app.RouteFactScopeWeatherSnapshot || decision.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserWeather, test.query, workflowprofile.CurrentDateForTimezone(time.Now(), "")) || decision.Slots.TargetKind != string(app.TargetKindLocation) ||
 			decision.Slots.TargetRef != test.location || decision.Slots.Location != test.location {
 			t.Fatalf("unexpected weather route for %q: %#v", test.query, decision)
 		}
@@ -130,7 +131,7 @@ func TestWeatherPayloadOutcomeRequiresDedicatedTypedBoundary(t *testing.T) {
 		ID: "tc_weather", Tool: "weather.lookup", Status: app.ToolCallStatusCompleted,
 		Result: map[string]any{"schema_version": toolweather.PayloadSchemaVersion, "request_id": "request", "location": "杭州"},
 	}, "weather")
-	if !containsOutcomeSignal(valid.Signals, app.OutcomeSignalWeatherPayloadAvailable) ||
+	if !workflowprofile.ContainsOutcomeSignal(valid.Signals, app.OutcomeSignalWeatherPayloadAvailable) ||
 		len(valid.Refs) != 1 || valid.Refs[0].Kind != "weather_payload" || valid.Refs[0].Ref != "tc_weather" {
 		t.Fatalf("dedicated weather payload did not advance the workflow: %#v", valid)
 	}
@@ -142,7 +143,7 @@ func TestWeatherPayloadOutcomeRequiresDedicatedTypedBoundary(t *testing.T) {
 		outcome := adaptWeatherPayloadWorkflowOutcome(app.ToolCall{
 			ID: "tc_invalid", Tool: "weather.lookup", Status: app.ToolCallStatusCompleted, Result: result,
 		}, "weather")
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable) {
+		if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable) {
 			t.Fatalf("incomplete weather payload advanced the workflow: %#v", outcome)
 		}
 	}

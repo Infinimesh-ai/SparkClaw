@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -73,7 +74,7 @@ func parseWorkflowStepOutputFor(content string, visible []app.ToolDefinition, an
 
 // parseWorkflowGatherStepOutput parses one step of a gathering stage. An
 // action parses as usual; a final must carry a verdict the floor allows.
-func parseWorkflowGatherStepOutput(content string, visible []app.ToolDefinition, gather workflowGatherStage) (workflowStepOutput, error) {
+func parseWorkflowGatherStepOutput(content string, visible []app.ToolDefinition, gather workflowprofile.GatherStage) (workflowStepOutput, error) {
 	raw := extractJSONObject(content)
 	var envelope struct {
 		Type    string   `json:"type"`

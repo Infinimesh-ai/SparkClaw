@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -59,7 +60,7 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 	}
 	for _, definition := range dispatch.Tools {
 		if definition.Name == toolspec.EmailList {
-			properties, _ := anyMap(definition.InputSchema["properties"])
+			properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
 			if _, visible := properties["cursor"]; visible {
 				t.Fatalf("the cursor must stay runtime-owned: %#v", properties)
 			}

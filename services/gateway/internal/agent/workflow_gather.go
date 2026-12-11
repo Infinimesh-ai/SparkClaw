@@ -53,24 +53,19 @@ var gatherFingerprintIgnoredArguments = map[string]bool{
 	"browser_mode": true, "presentation": true, "surface_visible": true, "reason": true,
 }
 
-// workflowGatherStage is the gathering state one model step sees.
-type workflowGatherStage = workflowprofile.GatherStage
-
 // workflowGatherCallProfile is a Profile that checks the gathering calls
 // its model writes.
 type workflowGatherCallProfile interface {
 	GatherCallCheck(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string)
 }
 
-type workflowGatherFloorTools = workflowprofile.GatherFloorTools
-
 // gatherStageFloor names, for each floor, the registered tools of its
 // capability.
-func gatherStageFloor(node app.WorkflowNode, definitions []app.ToolDefinition) []workflowGatherFloorTools {
+func gatherStageFloor(node app.WorkflowNode, definitions []app.ToolDefinition) []workflowprofile.GatherFloorTools {
 	if node.Gather == nil {
 		return nil
 	}
-	out := make([]workflowGatherFloorTools, 0, len(node.Gather.Floor))
+	out := make([]workflowprofile.GatherFloorTools, 0, len(node.Gather.Floor))
 	for _, floor := range node.Gather.Floor {
 		tools := []string{}
 		for _, definition := range definitions {
@@ -81,13 +76,13 @@ func gatherStageFloor(node app.WorkflowNode, definitions []app.ToolDefinition) [
 			}
 		}
 		sort.Strings(tools)
-		out = append(out, workflowGatherFloorTools{Tools: tools, Min: floor.Min})
+		out = append(out, workflowprofile.GatherFloorTools{Tools: tools, Min: floor.Min})
 	}
 	return out
 }
 
 // gatherFloorStatement is the contract line that says what meets the floor.
-func gatherFloorStatement(floor []workflowGatherFloorTools) string {
+func gatherFloorStatement(floor []workflowprofile.GatherFloorTools) string {
 	parts := []string{}
 	for _, item := range floor {
 		if len(item.Tools) == 0 {
@@ -213,7 +208,7 @@ type workflowStructuralGatherProfile interface {
 // freezeWorkflowStructuralGathers declares the Profile's structurally
 // judged nodes on a freshly resolved plan. Only nodes the plan has, and
 // capabilities their scopes reach, are declared.
-func freezeWorkflowStructuralGathers(profile workflowProfile, plan *app.WorkflowPlan) {
+func freezeWorkflowStructuralGathers(profile workflowprofile.Profile, plan *app.WorkflowPlan) {
 	declaring, ok := profile.(workflowStructuralGatherProfile)
 	if !ok || plan == nil {
 		return
@@ -244,7 +239,7 @@ func activeStructuralGatherNode(state *app.WorkflowState, nodeID app.WorkflowNod
 	if state == nil || nodeID == "" {
 		return false
 	}
-	node, ok := workflowPlanNode(state.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(state.Plan, nodeID)
 	if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeStructural {
 		return false
 	}
@@ -281,7 +276,7 @@ func gatherCeiling(gather app.NodeGather) int {
 // freezeWorkflowGatherCaps writes each gathering capability's cap, derived
 // from the model capacity, into the plan before it is validated and
 // digested. It also sizes the plan budget for the derived calls.
-func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowCapacity) {
+func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowprofile.Capacity) {
 	if plan == nil {
 		return
 	}
@@ -337,7 +332,7 @@ func freezeWorkflowGatherCaps(plan *app.WorkflowPlan, capacity workflowCapacity)
 			plan.Budget = &app.WorkflowBudget{}
 		}
 		if plan.Budget.MaxStages == 0 {
-			plan.Budget.MaxStages = min(maxWorkflowStageCap, stages)
+			plan.Budget.MaxStages = min(workflowprofile.MaxStageCap, stages)
 		}
 	}
 }
@@ -357,7 +352,7 @@ func activeModelGatherNode(state *app.WorkflowState) (app.WorkflowNode, app.Work
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
 		return app.WorkflowNode{}, app.WorkflowNodeState{}, false
 	}
-	node, ok := workflowPlanNode(state.Plan, state.ActiveNodeIDs[0])
+	node, ok := workflowprofile.PlanNode(state.Plan, state.ActiveNodeIDs[0])
 	if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeModel {
 		return app.WorkflowNode{}, app.WorkflowNodeState{}, false
 	}
@@ -473,11 +468,11 @@ type workflowGatherRoundProfile interface {
 // A hard failure the Profile reports still blocks. A round-gathering node
 // keeps the Profile's own transitions inside a round; the round's
 // completion returns to the judge unless the Profile proves it sufficient.
-func gatherAssessment(profile workflowProfile, state *app.WorkflowState, outcome app.ToolOutcome, assessment app.NodeAssessment) app.NodeAssessment {
+func gatherAssessment(profile workflowprofile.Profile, state *app.WorkflowState, outcome app.ToolOutcome, assessment app.NodeAssessment) app.NodeAssessment {
 	if state == nil {
 		return assessment
 	}
-	node, ok := workflowPlanNode(state.Plan, outcome.NodeID)
+	node, ok := workflowprofile.PlanNode(state.Plan, outcome.NodeID)
 	if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeModel || assessment.Status == app.AssessmentBlocked {
 		return assessment
 	}
@@ -583,7 +578,7 @@ func completeGatherNode(run *app.AgentRun, nodeID app.WorkflowNodeID, verdict ap
 	if run.Workflow == nil || workflowPlanDigest(run.Workflow.Plan) != run.Workflow.PlanDigest {
 		return errors.New("persisted workflow plan digest mismatch")
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, nodeID)
 	if !ok || node.Gather == nil {
 		return errors.New("gather verdict does not belong to a gathering node")
 	}
@@ -723,7 +718,7 @@ func recordGatherLedger(state *app.WorkflowState, calls []app.ToolCall, definiti
 		if definition.Risk != app.RiskRead {
 			state.Ledger.Generation++
 		}
-		node, ok := workflowPlanNode(state.Plan, call.WorkflowNodeID)
+		node, ok := workflowprofile.PlanNode(state.Plan, call.WorkflowNodeID)
 		if !ok || node.Gather == nil || node.Gather.Judge != app.GatherJudgeModel || !containsString(node.Gather.Capabilities, call.Capability) {
 			// Only a model-judged node has caps to count against.
 			continue

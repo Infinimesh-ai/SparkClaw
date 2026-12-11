@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -72,8 +73,8 @@ func TestScopedDocumentReadContinuesOneFrozenRange(t *testing.T) {
 			t.Fatalf("continuation did not reuse its frozen selector: %#v", call.Arguments)
 		}
 	}
-	last, _ := anyMap(ranges[len(ranges)-1].Result)
-	if !strings.Contains(stringValue(last["content"]), "LATE_EXCEPTION") || last["read_complete"] != true {
+	last, _ := workflowprofile.AnyMap(ranges[len(ranges)-1].Result)
+	if !strings.Contains(workflowprofile.StringValue(last["content"]), "LATE_EXCEPTION") || last["read_complete"] != true {
 		t.Fatalf("late range missing: %#v", last)
 	}
 }
@@ -199,7 +200,7 @@ func TestScopedFinalProjectionPreservesLateRangeAndExposureLimitation(t *testing
 	}
 	projection := buildWorkflowFinalEvidenceProjection(app.AgentRun{ID: "run", Workflow: state}, calls, nil, nil, 1000)
 	payload := projection.ModelPayload()
-	if !strings.Contains(payload, "LATE_EXCEPTION_ONLY") || !strings.Contains(payload, `"model_exposure_complete":false`) || projection.Coverage.Claim != workflowCoveragePartial {
+	if !strings.Contains(payload, "LATE_EXCEPTION_ONLY") || !strings.Contains(payload, `"model_exposure_complete":false`) || projection.Coverage.Claim != workflowprofile.CoveragePartial {
 		t.Fatalf("finalizer lost the late range or claimed complete exposure: %s", payload)
 	}
 }
@@ -303,12 +304,12 @@ func TestScopedFinalProjectionRetainsPlainTextRequiredUnitContext(t *testing.T) 
 		"dependencies": []any{map[string]any{"id": "heading", "text": "Fee amount (EUR)"}}}
 	calls := []app.ToolCall{{ID: "read", Tool: "document.read_range", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusCompleted, Result: output}}
 	full := buildWorkflowFinalEvidenceProjection(app.AgentRun{ID: "run", Workflow: state}, calls, nil, nil, 4096)
-	if !strings.Contains(full.ModelPayload(), "Fee amount (EUR)") || full.Coverage.Claim != workflowCoverageComplete || !full.Coverage.CompleteForConsumer {
+	if !strings.Contains(full.ModelPayload(), "Fee amount (EUR)") || full.Coverage.Claim != workflowprofile.CoverageComplete || !full.Coverage.CompleteForConsumer {
 		t.Fatalf("plain-text value lost its required unit context: %s", full.ModelPayload())
 	}
 	partial := buildWorkflowFinalEvidenceProjection(app.AgentRun{ID: "run", Workflow: state}, calls, nil, nil, 100)
 	payload := partial.ModelPayload()
-	if partial.Coverage.Claim != workflowCoveragePartial || partial.Coverage.CompleteForConsumer || !strings.Contains(payload, `"model_exposure_complete":false`) || strings.Contains(payload, "evenly_spaced_windows") || strings.Contains(payload, `"text":"12"`) {
+	if partial.Coverage.Claim != workflowprofile.CoveragePartial || partial.Coverage.CompleteForConsumer || !strings.Contains(payload, `"model_exposure_complete":false`) || strings.Contains(payload, "evenly_spaced_windows") || strings.Contains(payload, `"text":"12"`) {
 		t.Fatalf("omitted context advertised complete or sampled exposure: coverage=%#v payload=%s", partial.Coverage, payload)
 	}
 }

@@ -82,7 +82,7 @@ func (e *toolExposureEngine) Search(ctx context.Context, request app.ExposureReq
 	primaryEntries := make([]app.ToolDirectoryEntry, 0, len(entries))
 	supportEntries := make([]app.ToolDirectoryEntry, 0, len(state.CurrentScope.SupportRequirements))
 	for _, entry := range entries {
-		if matchesAnyRequirement(entry.Capability, state.CurrentScope.SupportRequirements) {
+		if workflowprofile.MatchesAnyRequirement(entry.Capability, state.CurrentScope.SupportRequirements) {
 			supportEntries = append(supportEntries, entry)
 		} else {
 			primaryEntries = append(primaryEntries, entry)
@@ -208,8 +208,8 @@ func (e *toolExposureEngine) eligibleDefinitions(actorRef string, run app.AgentR
 			continue
 		}
 		for _, capability := range definition.Capabilities {
-			primary := matchesAnyRequirement(capability, scope.Requirements) && allowedRisks[definition.Risk]
-			support := matchesAnyRequirement(capability, scope.SupportRequirements) && definition.Risk == app.RiskRead
+			primary := workflowprofile.MatchesAnyRequirement(capability, scope.Requirements) && allowedRisks[definition.Risk]
+			support := workflowprofile.MatchesAnyRequirement(capability, scope.SupportRequirements) && definition.Risk == app.RiskRead
 			if primary || support {
 				out = append(out, eligibleDefinition{definition: definition, capability: capability})
 			}
@@ -247,8 +247,6 @@ func (e *toolExposureEngine) activeNode(ctx context.Context, runID string, workf
 	}
 	return app.AgentRun{}, app.WorkflowNode{}, app.WorkflowNodeState{}, errExposureWorkflowMismatch
 }
-
-var matchesAnyRequirement = workflowprofile.MatchesAnyRequirement
 
 func hasDeniedEffect(effects []app.ToolEffect, denied map[app.ToolEffect]bool) bool {
 	for _, effect := range effects {

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -44,7 +45,7 @@ func TestFusionRouterMapsCurrentInternetFactsToOneSearchLeaf(t *testing.T) {
 			t.Fatalf("route %q: %v", goal, err)
 		}
 		if routing.Route.Status != app.RouteMatched || len(routing.Route.CapabilityPath) != 2 || routing.Route.CapabilityPath[1] != app.CapabilityBrowserInternetSearch ||
-			routing.Route.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, currentSearchDateForTimezone(time.Now(), "")) || routing.Route.Slots.FactScope != app.RouteFactScopeCurrentInternet {
+			routing.Route.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, workflowprofile.CurrentDateForTimezone(time.Now(), "")) || routing.Route.Slots.FactScope != app.RouteFactScopeCurrentInternet {
 			t.Fatalf("current fact did not normalize to browser.internet_search: goal=%q route=%#v fusion=%+v", goal, routing.Route, routing.Decision)
 		}
 		resolved, err := runtime.profiles.Resolve(runtime.capabilities, routing.Route, "turn")
@@ -66,7 +67,7 @@ func TestInternetSearchSemanticRoutingCoversShortFreshnessPhrases(t *testing.T) 
 	} {
 		decision := mustRouteIntent(t, runtime, goal)
 		if decision.Status != app.RouteMatched || len(decision.CapabilityPath) != 2 || decision.CapabilityPath[1] != app.CapabilityBrowserInternetSearch ||
-			decision.Slots.FactScope != app.RouteFactScopeCurrentInternet || decision.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, currentSearchDateForTimezone(time.Now(), "")) {
+			decision.Slots.FactScope != app.RouteFactScopeCurrentInternet || decision.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, workflowprofile.CurrentDateForTimezone(time.Now(), "")) {
 			t.Fatalf("fresh Internet fact did not deterministically route to browser.internet_search: goal=%q route=%#v", goal, decision)
 		}
 	}
@@ -83,7 +84,7 @@ func TestInternetSearchSemanticRoutingCoversPublishedCatalogResearch(t *testing.
 	} {
 		decision := mustRouteIntent(t, runtime, goal)
 		if decision.Status != app.RouteMatched || len(decision.CapabilityPath) != 2 || decision.CapabilityPath[1] != app.CapabilityBrowserInternetSearch ||
-			decision.Slots.FactScope != app.RouteFactScopeCurrentInternet || decision.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, currentSearchDateForTimezone(time.Now(), "")) {
+			decision.Slots.FactScope != app.RouteFactScopeCurrentInternet || decision.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, workflowprofile.CurrentDateForTimezone(time.Now(), "")) {
 			t.Fatalf("published catalog research did not route to browser.internet_search: goal=%q route=%#v", goal, decision)
 		}
 	}
@@ -173,8 +174,8 @@ func TestBrowserWeatherDispatchesOnlyInfoQuestionInitially(t *testing.T) {
 	if dispatch.Profile.ID() != app.WorkflowBrowserWeather || !exactVisibleToolNames(dispatch.Tools, "weather.lookup") || dispatch.Context.Capability != app.ToolCapabilityInfoQuestion {
 		t.Fatalf("browser.weather exposed the wrong Workflow capability: %#v", dispatch)
 	}
-	properties, _ := anyMap(dispatch.Tools[0].InputSchema["properties"])
-	if _, modelCanGenerateLocation := properties["location"]; modelCanGenerateLocation || len(toolDefinitionRequiredArgs(dispatch.Tools[0].InputSchema)) != 0 {
+	properties, _ := workflowprofile.AnyMap(dispatch.Tools[0].InputSchema["properties"])
+	if _, modelCanGenerateLocation := properties["location"]; modelCanGenerateLocation || len(workflowprofile.ToolDefinitionRequiredArgs(dispatch.Tools[0].InputSchema)) != 0 {
 		t.Fatalf("weather lookup exposed Runtime-bound location to the model: %#v", dispatch.Tools[0].InputSchema)
 	}
 }
@@ -236,7 +237,7 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"web.search","arguments":{"query":"`+
 	}
 	assertWorkflowClosure(t, result, st, session.ID, app.CapabilityBrowserInternetSearch, app.WorkflowBrowserInternetSearch,
 		[]string{"web.search"}, []string{app.ToolCapabilityWebDiscovery})
-	wantQuery := frozenQuery + " " + currentSearchDateForTimezone(time.Now(), "")
+	wantQuery := frozenQuery + " " + workflowprofile.CurrentDateForTimezone(time.Now(), "")
 	if requestedQuery != wantQuery || result.RouteDecision == nil || result.RouteDecision.Slots.Query != wantQuery {
 		t.Fatalf("provider query was rewritten after route freeze: route=%#v provider_query=%q", result.RouteDecision, requestedQuery)
 	}
@@ -244,9 +245,9 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"web.search","arguments":{"query":"`+
 	if len(calls) != 1 {
 		t.Fatalf("expected one production web.search call, got %#v", calls)
 	}
-	rawResult, ok := anyMap(calls[0].Result)
-	rawAggregate, aggregateOK := anyMap(rawResult["aggregate"])
-	if !ok || !aggregateOK || !strings.Contains(stringValue(rawAggregate["summary"]), "RAW-ANSWER-TAIL-MUST-NOT-ENTER-MODEL-CONTEXT") ||
+	rawResult, ok := workflowprofile.AnyMap(calls[0].Result)
+	rawAggregate, aggregateOK := workflowprofile.AnyMap(rawResult["aggregate"])
+	if !ok || !aggregateOK || !strings.Contains(workflowprofile.StringValue(rawAggregate["summary"]), "RAW-ANSWER-TAIL-MUST-NOT-ENTER-MODEL-CONTEXT") ||
 		!strings.Contains(fmt.Sprint(rawAggregate["recommended_next_actions"]), "UNTRUSTED-ACTION-MUST-NOT-ENTER-MODEL-CONTEXT") {
 		t.Fatalf("complete fixed Info result should remain persisted outside model context: %#v", calls[0].Result)
 	}
@@ -349,7 +350,7 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"web.search","arguments":{"query":"ไป
 		t.Fatalf("gold route did not complete its fixed search Workflow: %#v", run.Workflow)
 	}
 	calls := toolCallsForRun(testListToolCalls(st, session.ID), run.ID)
-	wantQuery := materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, currentSearchDateForTimezone(time.Now(), ""))
+	wantQuery := materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, workflowprofile.CurrentDateForTimezone(time.Now(), ""))
 	if requestedQuery != wantQuery || routing.Route.Slots.Query != wantQuery || len(calls) != 1 || calls[0].Tool != "web.search" || calls[0].Capability != app.ToolCapabilityWebDiscovery {
 		t.Fatalf("gold search did not preserve its frozen route query: route=%#v provider_query=%q calls=%#v", routing.Route, requestedQuery, calls)
 	}
@@ -438,7 +439,7 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"web.search","arguments":{"query":"ๅฎ
 			}
 			want := tc.query
 			if tc.dated {
-				want += " " + currentSearchDateForTimezone(time.Now(), "")
+				want += " " + workflowprofile.CurrentDateForTimezone(time.Now(), "")
 			}
 			if result.RouteDecision == nil || result.RouteDecision.Slots.Query != want {
 				t.Fatalf("route did not persist the requested time scope: %#v", result.RouteDecision)
@@ -1182,7 +1183,7 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 			if a.opened {
 				pageID = "page_2"
 			}
-			pageURL := firstNonEmptyString(a.currentURL, "https://example.com/checkout")
+			pageURL := workflowprofile.FirstNonEmptyString(a.currentURL, "https://example.com/checkout")
 			pages = []any{fakeBrowserPage(pageID, pageURL, args)}
 		}
 		return browserautomation.Result{Tool: tool, Output: map[string]any{"pages": pages}, Pages: pages, Text: "browser tabs", Untrusted: true, Provider: "fake-interaction-browser"}, nil
@@ -1194,7 +1195,7 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 		return result, nil
 	case "browser.open":
 		a.opened = true
-		a.currentURL = firstNonEmptyString(args["url"], a.currentURL, "https://example.com/")
+		a.currentURL = workflowprofile.FirstNonEmptyString(args["url"], a.currentURL, "https://example.com/")
 		pages := []any{fakeBrowserPage("page_2", a.currentURL, args)}
 		return browserautomation.Result{Tool: tool, RawTool: "agent_browser_tab_new", Output: map[string]any{"pages": pages}, Pages: pages, Text: "* page_2: Checkout (https://example.com/)", Untrusted: true, Provider: "fake-interaction-browser"}, nil
 	case "browser.wait":
@@ -1211,7 +1212,7 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 				"status": "stable", "reason_code": "browser_target_settled",
 				"page_id": fakeInteractionPageID(a), "url": a.currentURL,
 				"state_digest":       fmt.Sprintf("stable-%d-%d", generation, a.clicks),
-				"state_changed":      boolValue(args["allow_no_change"]) || a.clicks > 0,
+				"state_changed":      workflowprofile.BoolValue(args["allow_no_change"]) || a.clicks > 0,
 				"session_generation": generation, "presentation": presentation,
 				"provider_session_ref": "fake-" + presentation,
 			},
@@ -1262,7 +1263,7 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 			pageID = "page_2"
 		}
 		expectedSnapshotID := fmt.Sprintf("snapshot_%s_1", pageID)
-		if a.snapshots != 1 || stringValue(args["snapshot_id"]) != expectedSnapshotID || !strings.Contains(stringValue(args["uid"]), expectedSnapshotID+":e1:") {
+		if a.snapshots != 1 || workflowprofile.StringValue(args["snapshot_id"]) != expectedSnapshotID || !strings.Contains(workflowprofile.StringValue(args["uid"]), expectedSnapshotID+":e1:") {
 			return browserautomation.Result{}, fmt.Errorf("click was not bound to the latest pre-click snapshot: %#v", args)
 		}
 		a.clicks++
@@ -1276,7 +1277,7 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 		}, nil
 	case "browser.close":
 		a.closes++
-		a.closedPageID = stringValue(args["page_id"])
+		a.closedPageID = workflowprofile.StringValue(args["page_id"])
 		return browserautomation.Result{Tool: tool, RawTool: "agent_browser_tab_close", Arguments: args, Output: map[string]any{"pages": []any{}}, Pages: []any{}, Untrusted: true, Provider: "fake-interaction-browser"}, nil
 	default:
 		return browserautomation.Result{}, fmt.Errorf("unexpected browser.interaction tool %q", tool)
@@ -1284,7 +1285,7 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 }
 
 func fakeBrowserIdentity(args map[string]any) (uint64, string) {
-	presentation := firstNonEmptyString(args["presentation"], "hidden")
+	presentation := workflowprofile.FirstNonEmptyString(args["presentation"], "hidden")
 	if presentation == "visible" {
 		return 2, presentation
 	}
@@ -1340,7 +1341,7 @@ func assertWorkflowClosure(t *testing.T, result Result, st *store.MemoryStore, s
 		t.Fatalf("routing still called the removed Embedding or Tree channel: %#v", modelCalls)
 	}
 	foundWorkflowStep := false
-	wantWorkflowLane := workflowModelLaneForProfile(workflowID)
+	wantWorkflowLane := workflowprofile.ModelLaneForProfile(workflowID)
 	for _, call := range modelCalls {
 		if !strings.HasPrefix(call.Operation, "workflow_step_") {
 			continue
@@ -1360,7 +1361,7 @@ func assertWorkflowClosure(t *testing.T, result Result, st *store.MemoryStore, s
 	} else if !foundWorkflowStep {
 		t.Fatalf("matched workflow did not persist a model execution step: %#v", modelCalls)
 	}
-	if workflowID == app.WorkflowDocumentRead && !hasModelCallOperation(modelCalls, "workflow_final_answer", documentWorkflowModelLane) {
+	if workflowID == app.WorkflowDocumentRead && !hasModelCallOperation(modelCalls, "workflow_final_answer", workflowprofile.DocumentModelLane) {
 		t.Fatalf("document.read did not finalize direct evidence on Fast: %#v", modelCalls)
 	}
 	assertNoLegacyRoutingAudit(t, mustAgentListAudit(t, st, sessionID))

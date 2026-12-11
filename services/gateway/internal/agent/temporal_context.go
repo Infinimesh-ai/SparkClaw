@@ -12,7 +12,7 @@ func temporalContextForTimezone(now time.Time, timezone string) string {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	local := now.In(clientTimeLocation(timezone))
+	local := now.In(workflowprofile.ClientTimeLocation(timezone))
 	yesterday := local.AddDate(0, 0, -1)
 	tomorrow := local.AddDate(0, 0, 1)
 	oneYearAgo := local.AddDate(-1, 0, 0)
@@ -35,5 +35,3 @@ func temporalContextForTimezone(now time.Time, timezone string) string {
 		"- latest/recent/current/today require current external evidence when the answer depends on changing facts.",
 	}, "\n")
 }
-
-var clientTimeLocation = workflowprofile.ClientTimeLocation

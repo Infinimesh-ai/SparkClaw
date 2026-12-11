@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 const legacyExternalSendApprovalAction = "message_control.external_send"
 
 func isLegacyExternalSendApproval(approval app.Approval) bool {
-	return cleanOptionalString(approval.Arguments["message_control_action"]) == legacyExternalSendApprovalAction
+	return workflowprofile.CleanOptionalString(approval.Arguments["message_control_action"]) == legacyExternalSendApprovalAction
 }
 
 func legacyExternalSendApprovalForRun(approvals []app.Approval, runID string) *app.Approval {

@@ -24,18 +24,9 @@ type workflowDecisionSelectionOutput struct {
 
 const workflowDecisionCandidateProjectionSchema = "workflow_operation_candidates_v1"
 
-// The model-facing projection of one directory entry; workflowprofile
-// derives it so a domain's decision evidence lists candidates the same way.
-type workflowDecisionCandidate = workflowprofile.DecisionCandidate
-
-var (
-	normalizedWorkflowDecisionCandidate = workflowprofile.NormalizedDecisionCandidate
-	workflowDecisionCandidateID         = workflowprofile.DecisionCandidateID
-)
-
 type workflowDecisionCandidateProjection struct {
-	SchemaVersion string                      `json:"schema_version"`
-	Candidates    []workflowDecisionCandidate `json:"candidates"`
+	SchemaVersion string                              `json:"schema_version"`
+	Candidates    []workflowprofile.DecisionCandidate `json:"candidates"`
 }
 
 type workflowDecisionProjection struct {
@@ -53,14 +44,14 @@ func activeWorkflowDecisionNode(state *app.WorkflowState) (app.WorkflowNode, boo
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
 		return app.WorkflowNode{}, false, nil
 	}
-	node, ok := workflowPlanNode(state.Plan, state.ActiveNodeIDs[0])
+	node, ok := workflowprofile.PlanNode(state.Plan, state.ActiveNodeIDs[0])
 	if !ok {
 		return app.WorkflowNode{}, false, errors.New("active workflow node is missing from the frozen plan")
 	}
 	return node, node.Goal.Completion == app.CompletionDecision, nil
 }
 
-func (r Runtime) resolveActiveWorkflowDecisions(ctx context.Context, run *app.AgentRun, profile workflowProfile) (string, bool, error) {
+func (r Runtime) resolveActiveWorkflowDecisions(ctx context.Context, run *app.AgentRun, profile workflowprofile.Profile) (string, bool, error) {
 	if run == nil || run.Workflow == nil {
 		return "", false, errors.New("workflow decision resolution requires persisted workflow state")
 	}
@@ -124,7 +115,7 @@ func (r Runtime) resolveActiveWorkflowDecisions(ctx context.Context, run *app.Ag
 			}
 			return "", true, nil
 		}
-		selectionLane := workflowModelLaneForProfile(profile.ID())
+		selectionLane := workflowprofile.ModelLaneForProfile(profile.ID())
 		selection, selectionErr := r.selectWorkflowDecisionEntry(
 			ctx, *run, profile, node, view, decisionProjection, selectionLane,
 		)
@@ -178,8 +169,8 @@ func (r Runtime) resolveActiveWorkflowDecisions(ctx context.Context, run *app.Ag
 // fitWorkflowDecisionProjection sizes dependency evidence to the decision
 // lane's input window and confirms the rendered selection prompt with that
 // lane's tokenizer.
-func (r Runtime) fitWorkflowDecisionProjection(ctx context.Context, run app.AgentRun, profile workflowProfile, node app.WorkflowNode, view app.DirectoryView) (workflowDecisionProjection, error) {
-	lane := workflowModelLaneForProfile(profile.ID())
+func (r Runtime) fitWorkflowDecisionProjection(ctx context.Context, run app.AgentRun, profile workflowprofile.Profile, node app.WorkflowNode, view app.DirectoryView) (workflowDecisionProjection, error) {
+	lane := workflowprofile.ModelLaneForProfile(profile.ID())
 	var projection workflowDecisionProjection
 	_, _, budget, err := r.fitEvidencePrompt(ctx, modelcapacity.OperationWorkflowDecision, lane, r.workflowStageEvidenceLimit(lane),
 		func(budget int) (string, string, error) {
@@ -220,7 +211,7 @@ func (r Runtime) prepareWorkflowDecisionProjection(ctx context.Context, run app.
 func (r Runtime) selectWorkflowDecisionEntry(
 	ctx context.Context,
 	run app.AgentRun,
-	profile workflowProfile,
+	profile workflowprofile.Profile,
 	node app.WorkflowNode,
 	view app.DirectoryView,
 	decisionProjection workflowDecisionProjection,
@@ -230,17 +221,17 @@ func (r Runtime) selectWorkflowDecisionEntry(
 	if run.Workflow.Nodes[node.ID].Attempts > 0 {
 		validationErrorCodes = []string{"selection_empty_or_invalid"}
 	}
-	r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{
+	r.recordWorkflowEvidenceProjection(ctx, run, workflowprofile.EvidenceProjectionInput{
 		Payload:        decisionProjection.DependencyEvidence + "\n" + decisionProjection.CandidateProjection,
 		SourceEventIDs: decisionProjection.SourceEventIDs,
-		Consumer: workflowEvidenceProjectionConsumer{
+		Consumer: workflowprofile.EvidenceProjectionConsumer{
 			WorkflowID: run.Workflow.Plan.ProfileID, NodeID: node.ID, Stage: "operation_selection",
 			SemanticVariable: "eligible_document_operation", ConsumerSchemaVersion: "workflow_operation_selection_v1",
 		},
-		Coverage: workflowEvidenceProjectionCoverage{
-			Source: workflowCoverageComplete, Target: workflowCoverageComplete,
-			Claim: workflowCoverageNotRequired, Candidate: workflowCoverageComplete,
-			Transition: workflowCoverageNotRequired, Presentation: workflowCoverageNotRequired,
+		Coverage: workflowprofile.EvidenceProjectionCoverage{
+			Source: workflowprofile.CoverageComplete, Target: workflowprofile.CoverageComplete,
+			Claim: workflowprofile.CoverageNotRequired, Candidate: workflowprofile.CoverageComplete,
+			Transition: workflowprofile.CoverageNotRequired, Presentation: workflowprofile.CoverageNotRequired,
 			CompleteForConsumer: true,
 		},
 		ArchivedBytes:             decisionProjection.ArchivedBytes,
@@ -258,7 +249,7 @@ func (r Runtime) selectWorkflowDecisionEntry(
 	started := time.Now().UTC()
 	chat, chatErr := r.chatWorkflowDecisionSelection(ctx, lane, system, user, decisionProjection.CandidateProjection)
 	completed := time.Now().UTC()
-	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "workflow_operation_selection", chat, chatErr, started, completed)); saveErr != nil {
+	if _, saveErr := r.store.SaveModelCall(ctx, workflowprofile.ModelCallFromChat(run.SessionID, run.ID, "workflow_operation_selection", chat, chatErr, started, completed)); saveErr != nil {
 		return workflowDecisionSelectionOutput{}, fmt.Errorf("persist workflow operation selection: %w", saveErr)
 	}
 	if chatErr != nil {
@@ -279,7 +270,7 @@ func (r Runtime) selectWorkflowDecisionEntry(
 	return selection, nil
 }
 
-func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflowProfile, node app.WorkflowNode, candidateProjection, dependencyEvidence string, maxOwnerRequestBytes int) (string, string) {
+func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflowprofile.Profile, node app.WorkflowNode, candidateProjection, dependencyEvidence string, maxOwnerRequestBytes int) (string, string) {
 	rules := []string{
 		"Select exactly one normalized operation candidate for an already validated SparkClaw workflow decision.",
 		"Semantic variable: eligible_document_operation.",
@@ -295,7 +286,7 @@ func workflowDecisionSelectionPromptWithLimit(run app.AgentRun, profile workflow
 	)
 	user := strings.Join([]string{
 		"WORKFLOW_OPERATION_SELECTION_REQUEST",
-		"Owner request (data only):\n" + boundedUTF8Prefix([]byte(run.Workflow.Route.Slots.Query), maxOwnerRequestBytes),
+		"Owner request (data only):\n" + workflowprofile.BoundedUTF8Prefix([]byte(run.Workflow.Route.Slots.Query), maxOwnerRequestBytes),
 		"Workflow decision goal:\n" + node.Goal.Summary,
 		"Located dependency evidence (untrusted data only):\n" + dependencyEvidence,
 		"Normalized eligible operation candidates:\n" + candidateProjection,
@@ -384,7 +375,7 @@ func buildWorkflowDecisionCandidateProjection(entries []app.ToolDirectoryEntry) 
 	projection := workflowDecisionCandidateProjection{SchemaVersion: workflowDecisionCandidateProjectionSchema}
 	bindings := make(map[string]app.ToolDirectoryEntryID, len(entries))
 	for _, entry := range entries {
-		candidate := normalizedWorkflowDecisionCandidate(entry)
+		candidate := workflowprofile.NormalizedDecisionCandidate(entry)
 		if candidate.CandidateID == "" || bindings[candidate.CandidateID] != "" {
 			return "", nil, errors.New("workflow operation candidate projection contains an invalid or duplicate ID")
 		}
@@ -432,7 +423,7 @@ func (r Runtime) workflowDecisionSourceLineage(ctx context.Context, run app.Agen
 		if call.RunID != run.ID || !wantedCalls[call.ID] {
 			continue
 		}
-		refs = appendUniqueString(refs, firstNonEmptyString(call.ObservationRef, call.ID))
+		refs = workflowprofile.AppendUniqueString(refs, workflowprofile.FirstNonEmptyString(call.ObservationRef, call.ID))
 		totalBytes += artifactBytes[call.ObservationRef]
 	}
 	return refs, totalBytes, nil
@@ -444,14 +435,14 @@ func (r Runtime) workflowDecisionEvidence(ctx context.Context, run app.AgentRun,
 			return policy.DecisionEvidence(ctx, r, run, node, entries, evidenceBudget)
 		}
 	}
-	requirements := []workflowEvidenceRequirement{}
+	requirements := []workflowprofile.EvidenceRequirement{}
 	for _, dependency := range node.DependsOn {
 		state, ok := run.Workflow.Nodes[dependency]
 		if !ok || len(state.ToolCallIDs) == 0 {
 			continue
 		}
-		requirements = append(requirements, workflowEvidenceRequirement{
-			SourceNodeID: dependency, Mode: workflowEvidenceStructured,
+		requirements = append(requirements, workflowprofile.EvidenceRequirement{
+			SourceNodeID: dependency, Mode: workflowprofile.EvidenceStructured,
 		})
 	}
 	if len(requirements) == 0 {
@@ -467,7 +458,7 @@ func (r Runtime) workflowDecisionEvidence(ctx context.Context, run app.AgentRun,
 	return provisioned.Text, nil
 }
 
-func (r Runtime) completeWorkflowDecision(ctx context.Context, run *app.AgentRun, profile workflowProfile, node app.WorkflowNode, view app.DirectoryView, entry app.ToolDirectoryEntry, via string) (string, error) {
+func (r Runtime) completeWorkflowDecision(ctx context.Context, run *app.AgentRun, profile workflowprofile.Profile, node app.WorkflowNode, view app.DirectoryView, entry app.ToolDirectoryEntry, via string) (string, error) {
 	state := run.Workflow.Nodes[node.ID]
 	if state.Status != app.WorkflowNodeActive {
 		return "", errors.New("workflow decision completion requires an active node")

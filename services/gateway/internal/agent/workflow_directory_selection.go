@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -45,7 +46,7 @@ func workflowDirectoryPartitions(state app.WorkflowNodeState, view app.Directory
 	for _, requirement := range state.CurrentScope.SupportRequirements {
 		matches := []app.ToolDirectoryEntryID{}
 		for _, entry := range view.Entries {
-			if matchesAnyRequirement(entry.Capability, []app.CapabilityRequirement{requirement}) {
+			if workflowprofile.MatchesAnyRequirement(entry.Capability, []app.CapabilityRequirement{requirement}) {
 				matches = append(matches, entry.ID)
 			}
 		}
@@ -74,13 +75,13 @@ func workflowPersistedDecisionSelection(run app.AgentRun, state app.WorkflowNode
 	if run.Workflow == nil {
 		return nil, false, errors.New("workflow state is unavailable during directory selection")
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, view.NodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, view.NodeID)
 	if !ok {
 		return nil, false, errors.New("active workflow node is missing from the frozen plan")
 	}
 	decisionDependencies := []app.WorkflowNodeID{}
 	for _, dependency := range node.DependsOn {
-		dependencyNode, exists := workflowPlanNode(run.Workflow.Plan, dependency)
+		dependencyNode, exists := workflowprofile.PlanNode(run.Workflow.Plan, dependency)
 		if exists && dependencyNode.Goal.Completion == app.CompletionDecision {
 			decisionDependencies = append(decisionDependencies, dependency)
 		}

@@ -35,8 +35,8 @@ func (browserInternetSearchProfile) RoutingSemantics() workflowRoutingSemantics 
 		},
 	}}}
 }
-func (browserInternetSearchProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (browserInternetSearchProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 
 // Resolve freezes the first query and adds the gathering loop
@@ -48,7 +48,7 @@ func (p browserInternetSearchProfile) Resolve(route app.RouteDecision, sourceTur
 }
 
 func (p browserInternetSearchProfile) basePlan(sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan) {
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationSearch, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationSearch, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
 	nodeID := app.WorkflowNodeID("search_info")
 	return intent, app.WorkflowPlan{
 		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
@@ -67,37 +67,31 @@ func (p browserInternetSearchProfile) basePlan(sourceTurnID string) (app.IntentE
 		}},
 	}
 }
-func (browserInternetSearchProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (browserInternetSearchProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (browserInternetSearchProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	if internetSearchGathers(state) {
 		return assessInternetSearchQuery(state, outcome)
 	}
-	assessment := baseNodeAssessment(outcome)
-	if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || containsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) {
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
+	if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) {
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "info_search_returned"
 	} else {
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "info_search_failed"
 	}
 	return assessment
 }
-func (browserInternetSearchProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (browserInternetSearchProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	instruction := "Dispatched by the browser.internet_search workflow contract."
 	if internetSearchGathers(state) {
 		instruction = internetSearchFollowUpInstruction
 	}
-	return workflowStageContextForState(state, "search", "web", "public", "", instruction)
+	return workflowprofile.StageContextForState(state, "search", "web", "public", "", instruction)
 }
 func (browserInternetSearchProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""
 }
-
-var terminalGenericAssessment = workflowprofile.TerminalGenericAssessment
-
-var singleObjectiveIntent = workflowprofile.SingleObjectiveIntent
-
-var baseNodeAssessment = workflowprofile.BaseNodeAssessment
 
 func newWorkflowState(route app.RouteDecision, returnRoute app.ReturnRoute, intent app.IntentEnvelope, plan app.WorkflowPlan) *app.WorkflowState {
 	nodes := make(map[app.WorkflowNodeID]app.WorkflowNodeState, len(plan.Nodes))
@@ -123,7 +117,7 @@ func newWorkflowState(route app.RouteDecision, returnRoute app.ReturnRoute, inte
 	return state
 }
 
-func prepareWorkflowState(profile workflowProfile, state *app.WorkflowState) error {
+func prepareWorkflowState(profile workflowprofile.Profile, state *app.WorkflowState) error {
 	preparation, err := profile.Prepare(state)
 	if err != nil {
 		return err
@@ -136,7 +130,7 @@ func prepareWorkflowState(profile workflowProfile, state *app.WorkflowState) err
 			return errors.New("deterministic workflow completion requires one active node")
 		}
 		nodeID := state.ActiveNodeIDs[0]
-		node, ok := workflowPlanNode(state.Plan, nodeID)
+		node, ok := workflowprofile.PlanNode(state.Plan, nodeID)
 		if !ok || node.Goal.Completion != app.CompletionDeterministic {
 			return errors.New("deterministic workflow completion requires a declared deterministic node")
 		}
@@ -165,7 +159,7 @@ func prepareWorkflowState(profile workflowProfile, state *app.WorkflowState) err
 		return errors.New("deterministic workflow preparation requires one active node")
 	}
 	nodeID := state.ActiveNodeIDs[0]
-	node, ok := workflowPlanNode(state.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(state.Plan, nodeID)
 	if !ok {
 		return errors.New("deterministic workflow node is missing from the frozen plan")
 	}
@@ -202,11 +196,9 @@ func workflowPlanDigest(plan app.WorkflowPlan) string {
 	return "plan_" + hex.EncodeToString(sum[:])
 }
 
-var workflowStageContextForState = workflowprofile.StageContextForState
-
-func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.AgentRun, actorRef string, stageContext *workflowStageContext) ([]app.ToolDefinition, error) {
+func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.AgentRun, actorRef string, stageContext *workflowprofile.StageContext) ([]app.ToolDefinition, error) {
 	state := run.Workflow.Nodes[stageContext.WorkflowNodeID]
-	node, ok := workflowPlanNode(run.Workflow.Plan, stageContext.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, stageContext.WorkflowNodeID)
 	if ok && node.Goal.Completion == app.CompletionDecision {
 		return nil, errors.New("workflow decision node must be resolved before tool materialization")
 	}
@@ -282,21 +274,21 @@ func workflowEntryIDsMatchingRequirements(view app.DirectoryView, selected []app
 	out := make([]app.ToolDirectoryEntryID, 0, len(selected))
 	for _, entryID := range selected {
 		entry, ok := directoryViewEntry(view, entryID)
-		if ok && matchesAnyRequirement(entry.Capability, requirements) {
+		if ok && workflowprofile.MatchesAnyRequirement(entry.Capability, requirements) {
 			out = append(out, entryID)
 		}
 	}
 	return out
 }
 
-func workflowStageUsesModel(profile workflowProfile, workflow *app.WorkflowState, node app.WorkflowNode, state app.WorkflowNodeState) bool {
-	if _, ok := profile.(workflowRuntimeStageProfile); ok {
+func workflowStageUsesModel(profile workflowprofile.Profile, workflow *app.WorkflowState, node app.WorkflowNode, state app.WorkflowNodeState) bool {
+	if _, ok := profile.(workflowprofile.RuntimeStageProfile); ok {
 		return false
 	}
 	if node.Goal.Completion != app.CompletionEvidence || node.InvocationMode == app.WorkflowInvocationDirectOnce {
 		return false
 	}
-	if direct, ok := profile.(workflowDirectStageProfile); ok && direct.DirectStage(workflow) {
+	if direct, ok := profile.(workflowprofile.DirectStageProfile); ok && direct.DirectStage(workflow) {
 		return false
 	}
 	return true
@@ -306,7 +298,7 @@ func workflowStageVisibleTools(run app.AgentRun, nodeID app.WorkflowNodeID, defi
 	if run.Workflow == nil {
 		return nil, nil, errors.New("workflow state is unavailable while projecting stage tools")
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, nodeID)
 	if !ok {
 		return nil, nil, errors.New("active workflow node is missing from the frozen plan")
 	}
@@ -314,7 +306,7 @@ func workflowStageVisibleTools(run app.AgentRun, nodeID app.WorkflowNodeID, defi
 	if !ok {
 		return nil, nil, errors.New("active workflow node state is unavailable")
 	}
-	capabilities, gated := workflowStageCapabilityNames(node, state.Stage)
+	capabilities, gated := workflowprofile.StageCapabilityNames(node, state.Stage)
 	if !gated {
 		if includeSupport {
 			return definitions, nil, nil
@@ -331,7 +323,7 @@ func workflowStageVisibleTools(run app.AgentRun, nodeID app.WorkflowNodeID, defi
 	visible := make([]app.ToolDefinition, 0, len(definitions))
 	for _, definition := range definitions {
 		for _, capability := range definition.Capabilities {
-			if allowed[capability.Name] || includeSupport && matchesAnyRequirement(capability, state.CurrentScope.SupportRequirements) {
+			if allowed[capability.Name] || includeSupport && workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.SupportRequirements) {
 				visible = append(visible, definition)
 				break
 			}
@@ -347,7 +339,7 @@ func workflowDefinitionsMatchingRequirements(definitions []app.ToolDefinition, r
 	visible := make([]app.ToolDefinition, 0, len(definitions))
 	for _, definition := range definitions {
 		for _, capability := range definition.Capabilities {
-			if matchesAnyRequirement(capability, requirements) {
+			if workflowprofile.MatchesAnyRequirement(capability, requirements) {
 				visible = append(visible, definition)
 				break
 			}
@@ -355,8 +347,6 @@ func workflowDefinitionsMatchingRequirements(definitions []app.ToolDefinition, r
 	}
 	return visible
 }
-
-var workflowStageCapabilityNames = workflowprofile.StageCapabilityNames
 
 func (r Runtime) auditDirectorySearch(ctx context.Context, run app.AgentRun, view app.DirectoryView) {
 	r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: "tools.directory.searched", Summary: "Searched the active workflow capability scope", Fields: map[string]any{

@@ -3,8 +3,6 @@ package agent
 
 import (
 	"strings"
-
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
 func indentBlock(value string) string {
@@ -17,8 +15,6 @@ func indentBlock(value string) string {
 	}
 	return strings.Join(lines, "\n")
 }
-
-var cleanOptionalString = workflowprofile.CleanOptionalString
 
 func boundedContentLines(content string, maxLines, maxChars int) []string {
 	if maxLines <= 0 {
@@ -49,5 +45,3 @@ func boundedContentLines(content string, maxLines, maxChars int) []string {
 	}
 	return out
 }
-
-var quoteInline = workflowprofile.QuoteInline

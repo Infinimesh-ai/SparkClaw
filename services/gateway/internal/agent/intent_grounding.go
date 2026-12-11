@@ -130,7 +130,7 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 		return app.RouteDecision{}, errors.New("semantic candidate no longer resolves to a Catalog route")
 	}
 	if isLocalMindCapability(candidate.Capability) {
-		if !containsEnglishSemanticTerm(content, "localmind") {
+		if !workflowprofile.ContainsEnglishSemanticTerm(content, "localmind") {
 			base.Status = app.RouteUnmatched
 			base.Reason = "explicit_localmind_assignment_required"
 			return base, nil
@@ -147,7 +147,7 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 	base.Slots.Operation = candidate.Route.Operation
 	base.Slots.FactScope = candidate.Route.FactScope
 	if node.Route.RequireQuery {
-		base.Slots.Query = materializeRoutedQuery(candidate.Capability, content, currentSearchDateForTimezone(time.Now(), clientTimezone))
+		base.Slots.Query = materializeRoutedQuery(candidate.Capability, content, workflowprofile.CurrentDateForTimezone(time.Now(), clientTimezone))
 	}
 	if node.Route.RequireTarget {
 		if grounding.HasUnavailableDocuments && slices.Contains(node.Route.TargetKinds, "workspace_path") {
@@ -205,10 +205,10 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 				return base, nil
 			}
 			base.Slots.TargetKind, base.Slots.TargetRef, base.Slots.TargetRefs = multi[0].Kind, multi[0].Ref, groundedTargetRefs(multi)
-			base.Facts = cloneFacts(multi[0].Facts)
+			base.Facts = workflowprofile.CloneFacts(multi[0].Facts)
 			for index, target := range multi {
 				for key, value := range target.Facts {
-					base.Facts[groundedTargetFactKey(index, key)] = value
+					base.Facts[workflowprofile.GroundedTargetFactKey(index, key)] = value
 				}
 			}
 			if multi[0].Kind == "workspace_path" {
@@ -252,7 +252,7 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 			delete(target.Facts, documentPreflightOutputRefFact)
 		}
 		base.Slots.TargetKind, base.Slots.TargetRef = target.Kind, target.Ref
-		base.Facts = cloneFacts(target.Facts)
+		base.Facts = workflowprofile.CloneFacts(target.Facts)
 		if target.Kind == string(app.TargetKindLocation) {
 			base.Slots.Location, base.Slots.Format = target.Ref, "image"
 		}
@@ -297,7 +297,7 @@ func (r Runtime) jingSiDocumentPreflightAuthorized(run app.AgentRun, ref string)
 			continue
 		}
 		for _, capability := range definition.Capabilities {
-			if matchesAnyRequirement(capability, requirements) {
+			if workflowprofile.MatchesAnyRequirement(capability, requirements) {
 				return true
 			}
 		}
@@ -337,8 +337,6 @@ func uniqueGroundedTargetRefs(targets []groundedTarget) bool {
 	}
 	return true
 }
-
-var groundedTargetFactKey = workflowprofile.GroundedTargetFactKey
 
 func groundedTargetRefs(targets []groundedTarget) []string {
 	refs := make([]string, 0, len(targets))
@@ -388,7 +386,7 @@ func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding 
 		return target, groundedDocumentFailure{Status: app.RouteClarify, Reason: "document_operation_variant_conflicts_with_format"}, nil
 	}
 	target.Ref = preflight.InputRef
-	target.Facts = cloneFacts(target.Facts)
+	target.Facts = workflowprofile.CloneFacts(target.Facts)
 	if target.Facts == nil {
 		target.Facts = map[string]string{}
 	}
@@ -401,7 +399,7 @@ func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding 
 		}
 		target.Facts["document_id"] = record.ID
 		target.Facts["document_source"] = record.Source
-		target.Facts["document_source_id"] = firstNonEmptyString(
+		target.Facts["document_source_id"] = workflowprofile.FirstNonEmptyString(
 			record.SourceToolCallID,
 			record.SourceMessageID,
 			record.SourceRunID,

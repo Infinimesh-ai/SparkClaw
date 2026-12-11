@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -72,7 +73,7 @@ func TestIterationWholeListApprovalResumesWithoutReplay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := applyWorkflowOutcome(&stored, outcome, terminalGenericAssessment(outcome, "deleted", "delete_failed")); err != nil {
+		if _, err := applyWorkflowOutcome(&stored, outcome, workflowprofile.TerminalGenericAssessment(outcome, "deleted", "delete_failed")); err != nil {
 			t.Fatal(err)
 		}
 		saved, err := runtime.saveRun(t.Context(), stored)
@@ -94,14 +95,14 @@ func TestIterationWholeListApprovalResumesWithoutReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	executed, err := runtime.ExecuteApprovedToolCall(t.Context(), approved)
-	if err != nil || !toolCallCompleted(executed) {
+	if err != nil || !workflowprofile.ToolCallCompleted(executed) {
 		t.Fatalf("approved first item: %#v %v", executed, err)
 	}
 	apply(executed)
 
 	for _, want := range items[1:] {
 		next, extra := call()
-		if extra != nil || !toolCallCompleted(next) || next.Arguments["path"] != want {
+		if extra != nil || !workflowprofile.ToolCallCompleted(next) || next.Arguments["path"] != want {
 			t.Fatalf("%s should run under the whole-list approval: %#v %#v", want, next, extra)
 		}
 		apply(next)
@@ -112,7 +113,7 @@ func TestIterationWholeListApprovalResumesWithoutReplay(t *testing.T) {
 	paths := map[string]int{}
 	for _, stored := range testListToolCalls(st, session.ID) {
 		if stored.RunID == run.ID {
-			paths[stringValue(stored.Arguments["path"])]++
+			paths[workflowprofile.StringValue(stored.Arguments["path"])]++
 		}
 	}
 	for _, name := range items {

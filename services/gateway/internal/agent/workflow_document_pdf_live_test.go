@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -81,8 +82,8 @@ func TestLiveOvisOCR2PDFReadCoverageTraceAndCache(t *testing.T) {
 		firstPage["ocr_provenance_ref"] == "" {
 		t.Fatalf("live OCR page provenance is incomplete: %#v", firstPage)
 	}
-	if !strings.Contains(digitsOnly(firstNonEmptyString(firstOutput["content"])), "4286") {
-		t.Fatalf("live OCR did not recover the fixture total: %q", firstNonEmptyString(firstOutput["content"]))
+	if !strings.Contains(digitsOnly(workflowprofile.FirstNonEmptyString(firstOutput["content"])), "4286") {
+		t.Fatalf("live OCR did not recover the fixture total: %q", workflowprofile.FirstNonEmptyString(firstOutput["content"]))
 	}
 
 	modelCalls := testListModelCalls(state, session.ID, first.Call.RunID)
@@ -136,19 +137,19 @@ func invokeLivePDFRead(t *testing.T, ctx context.Context, runtime Runtime, sessi
 	if err != nil {
 		t.Fatalf("invoke live PDF read: %v", err)
 	}
-	output, ok := anyMap(invocation.Result)
+	output, ok := workflowprofile.AnyMap(invocation.Result)
 	if !ok {
 		t.Fatalf("live PDF read returned an invalid output: %#v", invocation.Result)
 	}
-	documentValue, ok := anyMap(output["document"])
+	documentValue, ok := workflowprofile.AnyMap(output["document"])
 	if !ok {
 		t.Fatalf("live PDF read omitted the document representation: %#v", output)
 	}
-	pages := documentAnySliceFromAny(documentValue["pages"])
+	pages := workflowprofile.AnySliceFromAny(documentValue["pages"])
 	if len(pages) != 1 {
 		t.Fatalf("live PDF fixture returned %d pages: %#v", len(pages), documentValue)
 	}
-	page, ok := anyMap(pages[0])
+	page, ok := workflowprofile.AnyMap(pages[0])
 	if !ok {
 		t.Fatalf("live PDF page has an invalid shape: %#v", pages[0])
 	}

@@ -27,7 +27,7 @@ func (adapter *embeddedGroundingBrowserAdapter) Call(ctx context.Context, tool s
 		snapshot["profile_id"] = "client_embedded"
 	}
 	for _, value := range result.Pages {
-		if page, ok := anyMap(value); ok {
+		if page, ok := workflowprofile.AnyMap(value); ok {
 			page["profile_id"] = "client_embedded"
 		}
 	}

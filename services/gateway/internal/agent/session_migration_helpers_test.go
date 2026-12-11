@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -17,7 +18,7 @@ func mustResolveDocumentContext(t testing.TB, runtime Runtime, sessionID, runID,
 	return value
 }
 
-func mustWorkflowResultForRun(t testing.TB, runtime Runtime, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowFailureCode) *app.WorkflowResult {
+func mustWorkflowResultForRun(t testing.TB, runtime Runtime, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowprofile.FailureCode) *app.WorkflowResult {
 	t.Helper()
 	result, err := runtime.workflowResultForRun(t.Context(), run, route, returnRoute, summary, failureCodes...)
 	if err != nil {

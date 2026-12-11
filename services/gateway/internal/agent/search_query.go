@@ -6,7 +6,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -211,5 +210,3 @@ func foldFullWidth(text string) string {
 		return r
 	}, text)
 }
-
-var currentSearchDateForTimezone = workflowprofile.CurrentDateForTimezone

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -45,7 +46,7 @@ func TestRenderRealWorkflowStepTTFTRequests(t *testing.T) {
 		t.Fatal("files.read is not registered")
 	}
 	visible := []app.ToolDefinition{tool}
-	stage := workflowStageContext{
+	stage := workflowprofile.StageContext{
 		TaskType: "workflow_step", EvidenceNeed: "tool", ToolMode: "visible_tools", RequiresToolEvidence: true,
 		EstimatedRisk: app.RiskRead, ModelLaneHint: "fast", Reason: "Read the requested files and finish when the evidence answers the goal.",
 		WorkflowID: app.WorkflowDocumentRead, WorkflowNodeID: "document_read", ScopeRevision: 1, FinalizedByModel: true,
@@ -54,11 +55,13 @@ func TestRenderRealWorkflowStepTTFTRequests(t *testing.T) {
 	task := workflowStepModelTask(run, stage)
 	ctx := withWorkflowStageClock(context.Background(), time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
 	summaryBytes := cfg.ObservationSummaryBytes()
-	sized := func(index, size int) workflowObservation { return ttftObservation(corpus, index, size, summaryBytes) }
-	observation := func(index int) workflowObservation { return sized(index, summaryBytes/2) }
+	sized := func(index, size int) workflowprofile.Observation {
+		return ttftObservation(corpus, index, size, summaryBytes)
+	}
+	observation := func(index int) workflowprofile.Observation { return sized(index, summaryBytes/2) }
 	goal := "读取 notes 目录下的全部分卷，汇总每一卷提到的设计取舍。"
 	evidence, snapshot := provisionedWorkflowEvidence{}, agentContextSnapshot{}
-	render := func(name string, step int, observations []workflowObservation) int {
+	render := func(name string, step int, observations []workflowprofile.Observation) int {
 		goal := goal
 		if strings.HasPrefix(name, "append") || name == "probe" {
 			// A different goal keeps the pair's prefix apart from the limit
@@ -86,8 +89,8 @@ func TestRenderRealWorkflowStepTTFTRequests(t *testing.T) {
 		return tokens
 	}
 	_, maximum := cfg.RunObservationBudget()
-	observations := []workflowObservation{}
-	for observationsBytes(append(observations, observation(len(observations)))) <= maximum {
+	observations := []workflowprofile.Observation{}
+	for workflowprofile.ObservationsBytes(append(observations, observation(len(observations)))) <= maximum {
 		observations = append(observations, observation(len(observations)))
 	}
 	render("limit_observations", len(observations)+1, observations)
@@ -109,16 +112,16 @@ func TestRenderRealWorkflowStepTTFTRequests(t *testing.T) {
 	if value := os.Getenv("SPARKCLAW_STEP_TTFT_TARGET_BYTES"); value != "" {
 		fmt.Sscan(value, &targetBytes)
 	}
-	history := []workflowObservation{}
-	for observationsBytes(history) < targetBytes {
+	history := []workflowprofile.Observation{}
+	for workflowprofile.ObservationsBytes(history) < targetBytes {
 		history = append(history, observation(len(history)))
 	}
 	render("append_before", len(history)+1, history)
-	appended := append(append([]workflowObservation(nil), history...), sized(len(history), 6000))
+	appended := append(append([]workflowprofile.Observation(nil), history...), sized(len(history), 6000))
 	render("append_after", len(appended)+1, appended)
 }
 
-func ttftObservation(corpus string, index, size, summaryBytes int) workflowObservation {
+func ttftObservation(corpus string, index, size, summaryBytes int) workflowprofile.Observation {
 	chunk := corpus[(index*7919)%len(corpus):]
 	chunk = strings.ToValidUTF8(chunk[:min(len(chunk), size)], "")
 	call := app.ToolCall{
@@ -128,7 +131,7 @@ func ttftObservation(corpus string, index, size, summaryBytes int) workflowObser
 	text := adaptToolResult(toolResultAdapterInput{Call: call, Output: map[string]any{
 		"path": call.Arguments["path"], "content": chunk, "bytes": len(chunk), "truncated": false,
 	}, MaxBytes: summaryBytes})
-	return workflowObservation{Text: text}
+	return workflowprofile.Observation{Text: text}
 }
 
 // ttftCorpus joins the repository's Chinese design documents as realistic

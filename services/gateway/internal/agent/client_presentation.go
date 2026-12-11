@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -96,7 +97,7 @@ Select the range symbol, NEVER calculate dates for relative requests: 今天=tod
 	defer cancel()
 	started := time.Now().UTC()
 	response, callErr := r.models.ChatWithProfileOptions(bounded, modelcapacity.OperationWorkflowDecision, "fast", system, string(raw), options)
-	if _, err := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "client_schedule_view", response, callErr, started, time.Now().UTC())); err != nil {
+	if _, err := r.store.SaveModelCall(ctx, workflowprofile.ModelCallFromChat(run.SessionID, run.ID, "client_schedule_view", response, callErr, started, time.Now().UTC())); err != nil {
 		return nil, err
 	}
 	if callErr != nil {

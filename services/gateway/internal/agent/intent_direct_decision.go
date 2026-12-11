@@ -141,7 +141,7 @@ func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query strin
 	started := time.Now().UTC()
 	chat, callErr := r.models.ChatWithProfileOptions(callCtx, operation, "fast", admission.System, admission.User, options)
 	completed := time.Now().UTC()
-	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, runID, "intent_decision", chat, callErr, started, completed)); saveErr != nil {
+	if _, saveErr := r.store.SaveModelCall(ctx, workflowprofile.ModelCallFromChat(sessionID, runID, "intent_decision", chat, callErr, started, completed)); saveErr != nil {
 		slog.Warn("intent decision model call unavailable", "run_id", runID, "code", store.StoreErrorCodeOf(saveErr))
 	}
 	if callErr != nil {

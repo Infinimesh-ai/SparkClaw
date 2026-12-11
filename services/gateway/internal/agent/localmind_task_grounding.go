@@ -78,16 +78,16 @@ func localMindKnownTargets(calls []app.ToolCall) (map[string]groundedTarget, gro
 	latestDelegate := groundedTarget{}
 	latestDelegateAt := time.Time{}
 	for _, call := range calls {
-		if !toolCallCompleted(call) || !isLocalMindTaskToolCall(call) {
+		if !workflowprofile.ToolCallCompleted(call) || !isLocalMindTaskToolCall(call) {
 			continue
 		}
-		output, ok := anyMap(call.Result)
+		output, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			continue
 		}
-		taskID := strings.TrimSpace(stringValue(output["taskId"]))
-		stateVersion := strings.TrimSpace(stringValue(output["stateVersion"]))
-		status := strings.TrimSpace(stringValue(output["status"]))
+		taskID := strings.TrimSpace(workflowprofile.StringValue(output["taskId"]))
+		stateVersion := strings.TrimSpace(workflowprofile.StringValue(output["stateVersion"]))
+		status := strings.TrimSpace(workflowprofile.StringValue(output["status"]))
 		if taskID == "" || taskID == "<nil>" || stateVersion == "" || stateVersion == "<nil>" || status == "" || status == "<nil>" {
 			continue
 		}

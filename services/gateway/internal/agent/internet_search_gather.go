@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -55,8 +56,8 @@ func (browserInternetSearchProfile) DirectStageArguments(state *app.WorkflowStat
 // no results, as evidence for the floor. A failed follow-up does not discard
 // the earlier results; a failed first query still blocks.
 func assessInternetSearchQuery(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
-	if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || containsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) {
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
+	if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) {
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "info_search_returned"
 		assessment.SelectedRefs = append(append([]app.ResourceRef(nil), outcome.Refs...), app.ResourceRef{Kind: internetSearchQueryRefKind, Ref: outcome.ToolCallID, Provenance: outcome.ToolCallID})
 		return assessment
@@ -86,7 +87,7 @@ func (browserInternetSearchProfile) GatherCallCheck(state *app.WorkflowState, to
 	if !internetSearchGathers(state) || tool != toolspec.WebSearch {
 		return args, ""
 	}
-	query := strings.TrimSpace(stringValue(args["query"]))
+	query := strings.TrimSpace(workflowprofile.StringValue(args["query"]))
 	if query == "" || query == "<nil>" {
 		return args, "query_rejected: web.search needs a query."
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -131,14 +132,14 @@ func TestBrowserWorkflowStageContextsStayHiddenUntilPresentation(t *testing.T) {
 				"browser": {Stage: "scan_tabs"},
 			},
 		}
-		var stageContext workflowStageContext
+		var stageContext workflowprofile.StageContext
 		if workflowID == app.WorkflowBrowserAutomation {
 			stageContext = (browserworkflow.BrowserAutomationProfile{}).StageContext(state)
 		} else {
 			stageContext = (browserworkflow.BrowserInteractionProfile{}).StageContext(state)
 		}
 		plan := enrichPlanWithBrowserMode(stageContext, toolPlan{Name: "browser.list_tabs", Args: map[string]any{}})
-		if plan.Args["browser_mode"] != "autonomous" || plan.Args["presentation"] != "hidden" || boolValue(plan.Args["surface_visible"]) {
+		if plan.Args["browser_mode"] != "autonomous" || plan.Args["presentation"] != "hidden" || workflowprofile.BoolValue(plan.Args["surface_visible"]) {
 			t.Fatalf("%s execution stage was not hidden: %#v", workflowID, plan.Args)
 		}
 	}
@@ -261,7 +262,7 @@ func TestBrowserAutomationReusesRegisteredDestinationPage(t *testing.T) {
 	}
 	assessment := (browserworkflow.BrowserAutomationProfile{}).Assess(state, outcome)
 	if assessment.Status != app.AssessmentNeedsMoreEvidence ||
-		!containsOutcomeSignal(assessment.Signals, app.OutcomeSignalTargetTabExists) ||
+		!workflowprofile.ContainsOutcomeSignal(assessment.Signals, app.OutcomeSignalTargetTabExists) ||
 		len(assessment.SelectedRefs) != 1 || assessment.SelectedRefs[0].Ref != "page_7" {
 		t.Fatalf("registered target page was not reused by browser.automation: %#v", assessment)
 	}
@@ -394,13 +395,13 @@ func TestBrowserInteractionMaterializesSnapshotAndExpandsFrozenElementShortRef(t
 		t.Fatal("browser.assess_goal is unavailable")
 	}
 	projected := materializeBrowserGoalAssessmentSchemas([]app.ToolDefinition{assessmentDefinition}, stored, "browser_result")
-	properties, _ := anyMap(projected[0].InputSchema["properties"])
-	if _, exposed := properties["reason"]; exposed || containsString(toolDefinitionRequiredArgs(projected[0].InputSchema), "reason") {
+	properties, _ := workflowprofile.AnyMap(projected[0].InputSchema["properties"])
+	if _, exposed := properties["reason"]; exposed || containsString(workflowprofile.ToolDefinitionRequiredArgs(projected[0].InputSchema), "reason") {
 		t.Fatalf("model-visible goal assessment schema retained free-form rationale: %#v", projected[0].InputSchema)
 	}
-	evidenceSchema, _ := anyMap(properties["evidence_refs"])
-	itemSchema, _ := anyMap(evidenceSchema["items"])
-	if !reflect.DeepEqual(itemSchema["enum"], []any{"e7"}) || !strings.Contains(stringValue(itemSchema["description"]), "tool call IDs") {
+	evidenceSchema, _ := workflowprofile.AnyMap(properties["evidence_refs"])
+	itemSchema, _ := workflowprofile.AnyMap(evidenceSchema["items"])
+	if !reflect.DeepEqual(itemSchema["enum"], []any{"e7"}) || !strings.Contains(workflowprofile.StringValue(itemSchema["description"]), "tool call IDs") {
 		t.Fatalf("goal assessment schema did not constrain citations to current short refs: %#v", evidenceSchema)
 	}
 }
@@ -447,9 +448,9 @@ func TestBrowserAfterActionProjectionCarriesValidatedTransitionAndActionSemantic
 	if err := json.Unmarshal([]byte(projectionText), &projection); err != nil {
 		t.Fatal(err)
 	}
-	action, _ := anyMap(projection["action"])
-	transition, _ := anyMap(projection["transition"])
-	coverage, _ := anyMap(projection["coverage"])
+	action, _ := workflowprofile.AnyMap(projection["action"])
+	transition, _ := workflowprofile.AnyMap(projection["transition"])
+	coverage, _ := workflowprofile.AnyMap(projection["coverage"])
 	if projection["schema_version"] != browserworkflow.BrowserEffectVerificationProjectionSchema || action["candidate_id"] != "e7" ||
 		action["semantic_label"] != "Drafts" || action["role"] != "link" ||
 		transition["settled"] != true || transition["rendered_content_changed"] != true ||
@@ -759,7 +760,7 @@ func TestBrowserInteractionConsequentialWordsDoNotOverrideSemanticRouting(t *tes
 }
 
 func TestWorkflowPromptContextKeepsStageAndProvidedToolList(t *testing.T) {
-	stageContext := workflowStageContext{WorkflowID: app.WorkflowBrowserInteraction, Reason: "workflow_stage: validate_transition. Validate before goal assessment."}
+	stageContext := workflowprofile.StageContext{WorkflowID: app.WorkflowBrowserInteraction, Reason: "workflow_stage: validate_transition. Validate before goal assessment."}
 	tools := []app.ToolDefinition{{Name: "browser.snapshot"}, {Name: "browser.click"}, {Name: "browser.validate_transition"}}
 	prompt := appendWorkflowStepContext("WORKFLOW_STEP_REQUEST", stageContext, tools)
 	for _, expected := range []string{"workflow_stage: validate_transition", "browser.snapshot", "browser.click", "browser.validate_transition"} {

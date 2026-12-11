@@ -10,6 +10,7 @@ import (
 	"time"
 
 	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -50,7 +51,7 @@ func newMedicineRuntime(t *testing.T, response string) (Runtime, *store.MemorySt
 	runtime.models = modelrouter.New(cfg)
 	return runtime, st, session
 }
-func dispatchMedicineTest(t *testing.T, r Runtime, st *store.MemoryStore, session app.Session, op app.RouteOperation, text string, source app.MessageSourceKind) (app.AgentRun, workflowExecutionResult) {
+func dispatchMedicineTest(t *testing.T, r Runtime, st *store.MemoryStore, session app.Session, op app.RouteOperation, text string, source app.MessageSourceKind) (app.AgentRun, workflowprofile.StageResult) {
 	t.Helper()
 	now := time.Now().UTC()
 	message := app.Message{ID: app.NewID("msg"), SessionID: session.ID, Role: "user", Content: text, CreatedAt: now}

@@ -36,8 +36,8 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 	matchedCapability := app.CapabilityDescriptor{}
 	matchedSupport := false
 	for _, capability := range definition.Capabilities {
-		primary := matchesAnyRequirement(capability, state.CurrentScope.Requirements)
-		support := matchesAnyRequirement(capability, state.CurrentScope.SupportRequirements)
+		primary := workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements)
+		support := workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.SupportRequirements)
 		if capability.Name != plan.Capability || !primary && !support {
 			continue
 		}
@@ -56,7 +56,7 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 		return errors.New("tool arguments contradict the materialized capability qualifiers")
 	}
 
-	node, ok := workflowPlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
 	if !ok {
 		return errors.New("active workflow node is missing from the frozen plan")
 	}
@@ -122,7 +122,7 @@ func (r Runtime) materializeWorkflowBoundArguments(ctx context.Context, runID st
 	if !ok || state.Status != app.WorkflowNodeActive || state.ScopeRevision != plan.ScopeRevision {
 		return plan, nil
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
 	if !ok {
 		return plan, nil
 	}
@@ -143,7 +143,7 @@ func (r Runtime) materializeWorkflowBoundArguments(ctx context.Context, runID st
 			continue
 		}
 		if binding.ResourceKind == "browser_element" {
-			if ref, ok := materializedBrowserElementRef(state, strings.TrimSpace(stringValue(args[binding.Argument]))); ok {
+			if ref, ok := materializedBrowserElementRef(state, strings.TrimSpace(workflowprofile.StringValue(args[binding.Argument]))); ok {
 				args[binding.Argument] = ref
 				changed = true
 			}
@@ -168,7 +168,7 @@ func (r Runtime) materializeWorkflowBoundArguments(ctx context.Context, runID st
 		changed = true
 	}
 	if plan.Capability == app.ToolCapabilityBrowserGoalAssess {
-		requested := stringListValue(args["evidence_refs"])
+		requested := workflowprofile.StringListValue(args["evidence_refs"])
 		resolved := make([]string, 0, len(requested))
 		for _, ref := range requested {
 			fullRef, ok := materializedBrowserGoalEvidenceRef(state, strings.TrimSpace(ref))
@@ -198,7 +198,7 @@ func toolDefinitionDeclaresArgument(definition app.ToolDefinition, argument stri
 func materializedWorkflowResourceKind(kind string) bool {
 	switch kind {
 	case "query", "location", "path", "weather_payload", "url", "browser_tab", "browser_page", "browser_snapshot",
-		"browser_before_snapshot", "browser_after_snapshot", "browser_result_url", "public_target_url", "browser_click", "browser_draft", "schedule", "schedule_patch", "localmind_task", "email_admission", workflowPageCursorRefKind:
+		"browser_before_snapshot", "browser_after_snapshot", "browser_result_url", "public_target_url", "browser_click", "browser_draft", "schedule", "schedule_patch", "localmind_task", "email_admission", workflowprofile.PageCursorRefKind:
 		return true
 	default:
 		return false
@@ -268,7 +268,7 @@ func qualifierBoundArgumentsAllowed(definition app.ToolDefinition, capability ap
 		if _, declared := properties[qualifier]; !declared {
 			continue
 		}
-		if strings.TrimSpace(stringValue(args[qualifier])) != expected {
+		if strings.TrimSpace(workflowprofile.StringValue(args[qualifier])) != expected {
 			return false
 		}
 	}
@@ -292,7 +292,7 @@ func (r Runtime) materializedWorkflowCapability(ctx context.Context, runID strin
 		return "", errors.New("workflow selected an unregistered tool")
 	}
 	for _, descriptor := range definition.Capabilities {
-		if !matchesAnyRequirement(descriptor, state.CurrentScope.Requirements) && !matchesAnyRequirement(descriptor, state.CurrentScope.SupportRequirements) {
+		if !workflowprofile.MatchesAnyRequirement(descriptor, state.CurrentScope.Requirements) && !workflowprofile.MatchesAnyRequirement(descriptor, state.CurrentScope.SupportRequirements) {
 			continue
 		}
 		entryID := directoryEntryID(definition, descriptor)
@@ -313,7 +313,7 @@ func containsDirectoryEntryID(values []app.ToolDirectoryEntryID, expected app.To
 }
 
 func workflowArgumentAllowed(binding app.ArgumentBinding, node app.WorkflowNode, intent app.IntentEnvelope, route app.RouteDecision, state app.WorkflowNodeState, args map[string]any) bool {
-	requested := strings.TrimSpace(stringValue(args[binding.Argument]))
+	requested := strings.TrimSpace(workflowprofile.StringValue(args[binding.Argument]))
 	if requested == "" || requested == "<nil>" {
 		return false
 	}
@@ -354,7 +354,7 @@ func (r Runtime) bindWorkflowToolArguments(ctx context.Context, runID string, pl
 	if !ok || state.ScopeRevision != plan.ScopeRevision {
 		return args, nil
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
 	if !ok {
 		return args, nil
 	}
@@ -473,15 +473,15 @@ func (r Runtime) blockWorkflowSetup(ctx context.Context, run app.AgentRun, goal 
 	if run.Workflow != nil {
 		run.Workflow.Status = app.WorkflowStatusBlocked
 	}
-	code := workflowFailureSetup
+	code := workflowprofile.FailureSetup
 	if modelrouter.IsUnavailable(setupErr) {
-		code = workflowFailureModelUnavailable
+		code = workflowprofile.FailureModelUnavailable
 	}
 	finished, err := r.finishRun(ctx, run, runFinish{
 		Label: "workflow setup failure", State: "blocked", Summary: ownerWorkflowFailureMessage(code, run, goal),
 		Now: time.Now().UTC(), Goal: goal, Records: runRecordsNone,
 		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
-			r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.blocked", workflowFailureSetup, workflowFailureDiagnostic(setupErr), nil)
+			r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.blocked", workflowprofile.FailureSetup, workflowprofile.FailureDiagnostic(setupErr), nil)
 			return ctx
 		},
 		Message: runMessageText,
@@ -492,26 +492,26 @@ func (r Runtime) blockWorkflowSetup(ctx context.Context, run app.AgentRun, goal 
 	return Result{Run: finished.Run, Message: finished.Message, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
 }
 
-func (r Runtime) runWorkflowStream(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowProfile, stageContext workflowStageContext, visibleTools []app.ToolDefinition, history agentContextSnapshot, emit StreamHandler) workflowExecutionResult {
+func (r Runtime) runWorkflowStream(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowprofile.Profile, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, history agentContextSnapshot, emit StreamHandler) workflowprofile.StageResult {
 	return r.runWorkflowWithSeedAndStream(ctx, sessionID, run, content, profile, stageContext, visibleTools, nil, nil, history, emit)
 }
 
-func (r Runtime) runWorkflowWithSeed(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowProfile, stageContext workflowStageContext, visibleTools []app.ToolDefinition, seedCalls []app.ToolCall, seedObservations []string, history agentContextSnapshot) workflowExecutionResult {
+func (r Runtime) runWorkflowWithSeed(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowprofile.Profile, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, seedCalls []app.ToolCall, seedObservations []string, history agentContextSnapshot) workflowprofile.StageResult {
 	return r.runWorkflowWithSeedAndStream(ctx, sessionID, run, content, profile, stageContext, visibleTools, seedCalls, seedObservations, history, nil)
 }
 
-func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowProfile, stageContext workflowStageContext, visibleTools []app.ToolDefinition, seedCalls []app.ToolCall, seedObservations []string, history agentContextSnapshot, emit StreamHandler) workflowExecutionResult {
+func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowprofile.Profile, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, seedCalls []app.ToolCall, seedObservations []string, history agentContextSnapshot, emit StreamHandler) workflowprofile.StageResult {
 	actorRef := r.workflowActorRef(run)
 	allCalls := append([]app.ToolCall(nil), seedCalls...)
 	allApprovals := []app.Approval{}
 	allObservations := workflowObservationsFromText(seedObservations)
-	latest := workflowExecutionResult{}
+	latest := workflowprofile.StageResult{}
 	runBudget := r.newWorkflowRunBudgetForRun(run, seedCalls)
 
 	for stage, limit := 0, workflowStageLimitForState(run.Workflow); stage < limit; stage++ {
 		if stop, reason := runBudget.Exceeded(allObservations); stop {
 			if finalized, err := r.finalizeExhaustedGatherNode(ctx, &run, reason); err != nil {
-				latest.Fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
 				latest.Halted = true
 				break
 			} else if finalized && (run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked) {
@@ -529,7 +529,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				Summary:   reason,
 				Fields: map[string]any{
 					"run_tool_calls":      runBudget.ToolCalls,
-					"observation_bytes":   observationsBytes(allObservations),
+					"observation_bytes":   workflowprofile.ObservationsBytes(allObservations),
 					"repeated_tool":       runBudget.RepeatedRun.Tool,
 					"repeated_tool_calls": runBudget.RepeatedRun.Count,
 				},
@@ -538,7 +538,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			break
 		}
 		allObservations = r.compactWorkflowObservationsIfNeeded(ctx, sessionID, run.ID, allObservations, runBudget)
-		stageResult := workflowExecutionResult{}
+		stageResult := workflowprofile.StageResult{}
 		gatherNode, gatherState, gathering := activeModelGatherNode(run.Workflow)
 		if gathering && workflowStageRunsDirectly(profile, run.Workflow) {
 			// A Profile's direct stage inside a round, such as a continuation
@@ -549,7 +549,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			// Every frozen cap is used up: the verdict comes from the
 			// exhaustion rule, not another model step.
 			if _, err := r.finalizeExhaustedGatherNode(ctx, &run, "gather caps exhausted"); err != nil {
-				latest.Fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
 				latest.Halted = true
 				break
 			}
@@ -559,7 +559,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			stageContext = profile.StageContext(run.Workflow)
 			var err error
 			if visibleTools, err = r.materializeActiveWorkflowTools(ctx, run, actorRef, &stageContext); err != nil {
-				latest.Fail(workflowFailureToolOutsideActiveScope, err)
+				latest.Fail(workflowprofile.FailureToolOutsideActiveScope, err)
 				latest.Halted = true
 				break
 			}
@@ -573,12 +573,12 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if gathering && gatherNode.Gather.FrozenFirst && gatherNodeCalls(gatherState) == 0 && len(gatherState.OutcomeRefs) == 0 {
 			// The first call uses Runtime-bound arguments and runs directly.
 			var args map[string]any
-			if directProfile, ok := profile.(workflowDirectStageProfile); ok {
+			if directProfile, ok := profile.(workflowprofile.DirectStageProfile); ok {
 				args = directProfile.DirectStageArguments(run.Workflow)
 			}
 			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, gatherFrozenFirstTools(gatherNode, visibleTools), allObservations, args, runBudget)
 		} else if gathering {
-			stageContext.Gather = &workflowGatherStage{
+			stageContext.Gather = &workflowprofile.GatherStage{
 				NodeID: gatherNode.ID, FloorMet: gatherFloorMet(gatherNode, gatherState), OnExhausted: gatherNode.Gather.OnExhausted,
 				Floor: gatherStageFloor(gatherNode, r.tools.Definitions()), Exhausted: gatherExhausted,
 			}
@@ -590,7 +590,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 			stageContext.FinalizedByModel = true
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
-		} else if runtimeProfile, ok := profile.(workflowRuntimeStageProfile); ok {
+		} else if runtimeProfile, ok := profile.(workflowprofile.RuntimeStageProfile); ok {
 			stageResult = runtimeProfile.RunStage(ctx, r, run, stageContext, visibleTools, allObservations, runBudget)
 		} else if activeWorkflowNodeUsesMessageContent(run.Workflow) {
 			stageResult = r.runWorkflowMessageContentStep(ctx, run)
@@ -600,10 +600,10 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, workflowIterationTools(run.Workflow, visibleTools), allObservations, iterationArgs, runBudget)
 		} else if activeWorkflowNodeUsesDirectToolOnce(run.Workflow) {
 			stageResult = r.runWorkflowDirectToolOnce(ctx, sessionID, run, stageContext, visibleTools, allObservations, runBudget)
-		} else if directProfile, ok := profile.(workflowDirectStageProfile); ok && directProfile.DirectStage(run.Workflow) {
+		} else if directProfile, ok := profile.(workflowprofile.DirectStageProfile); ok && directProfile.DirectStage(run.Workflow) {
 			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, visibleTools, allObservations, directProfile.DirectStageArguments(run.Workflow), runBudget)
 		} else {
-			stageContext.FinalizedByModel = profile.Finalization() == workflowFinalizationModel
+			stageContext.FinalizedByModel = profile.Finalization() == workflowprofile.FinalizationModel
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
 		}
 		allCalls = append(allCalls, stageResult.ToolCalls...)
@@ -612,14 +612,14 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		latest = stageResult
 		gatherCounted := gathering
 		if err := r.recordWorkflowGatherLedger(ctx, run.ID, stageResult.ToolCalls, gatherCounted); err != nil {
-			latest.Fail(workflowFailureStateInvalid, err)
+			latest.Fail(workflowprofile.FailureStateInvalid, err)
 			latest.Halted = true
 			break
 		}
 		gatherApplied := false
 		if stageResult.GatherVerdict != nil {
 			if err := r.applyWorkflowGatherVerdict(ctx, run.ID, stageContext.WorkflowNodeID, *stageResult.GatherVerdict); err != nil {
-				latest.Fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
 				latest.Halted = true
 				break
 			}
@@ -631,7 +631,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		}
 		if stageResult.FailureCode != "" {
 			if err := r.blockActiveWorkflowNodeForProtocolFailure(ctx, &run, stageResult.FailureCode); err != nil {
-				latest.Fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.protocol_block_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 			} else {
 				latest.FinalAnswer, latest.BlockedAnswer = "", false
@@ -645,7 +645,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if stageResult.Completed && strings.TrimSpace(stageResult.FinalAnswer) != "" {
 			storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 			if loadErr != nil {
-				latest.Fail(workflowFailureStateInvalid, loadErr)
+				latest.Fail(workflowprofile.FailureStateInvalid, loadErr)
 				latest.Halted = true
 				break
 			}
@@ -659,14 +659,14 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 					auditSummary = "Completed a normalized multipart message workflow"
 				}
 				if err := completeActiveNoToolNode(&storedRun, completion); err != nil {
-					latest.Fail(workflowFailureStateInvalid, err)
+					latest.Fail(workflowprofile.FailureStateInvalid, err)
 					latest.Halted = true
 					r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.no_tool_completion_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 					break
 				}
 				saved, saveErr := r.saveRun(ctx, storedRun)
 				if saveErr != nil {
-					latest.Fail(workflowFailureStateInvalid, saveErr)
+					latest.Fail(workflowprofile.FailureStateInvalid, saveErr)
 					latest.Halted = true
 					break
 				}
@@ -685,7 +685,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if stageResult.StageOutcome != nil {
 			stored, ok, err := r.store.GetRun(ctx, run.ID)
 			if err != nil || !ok || stored.Workflow == nil {
-				latest.Fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
 				break
 			}
 			outcome := *stageResult.StageOutcome
@@ -695,7 +695,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 				_, err = r.saveRun(ctx, stored)
 			}
 			if err != nil {
-				latest.Fail(workflowFailureStateInvalid, err)
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
 				break
 			}
 			r.auditWorkflowOutcome(ctx, stored, outcome, assessment, transitioned, nil)
@@ -716,19 +716,19 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			}
 			outcome, err := adaptWorkflowOutcome(definition, call)
 			if err != nil {
-				latest.Fail(workflowFailureOutcomeInvalid, err)
+				latest.Fail(workflowprofile.FailureOutcomeInvalid, err)
 				latest.Halted = true
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.outcome_adaptation_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{"tool_call_id": call.ID})
 				break
 			}
 			storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 			if loadErr != nil {
-				latest.Fail(workflowFailureStateInvalid, loadErr)
+				latest.Fail(workflowprofile.FailureStateInvalid, loadErr)
 				latest.Halted = true
 				break
 			}
 			if !ok || storedRun.Workflow == nil {
-				latest.Fail(workflowFailureStateInvalid, errors.New("workflow state was not available after tool execution"))
+				latest.Fail(workflowprofile.FailureStateInvalid, errors.New("workflow state was not available after tool execution"))
 				latest.Halted = true
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.state_reload_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 				break
@@ -737,7 +737,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			changed, applyErr := applyWorkflowOutcome(&storedRun, outcome, assessment)
 			saved, saveErr := r.saveRun(ctx, storedRun)
 			if saveErr != nil {
-				latest.Fail(workflowFailureStateInvalid, saveErr)
+				latest.Fail(workflowprofile.FailureStateInvalid, saveErr)
 				latest.Halted = true
 				break
 			}
@@ -759,7 +759,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 
 			}
 			if applyErr != nil && assessment.Status != app.AssessmentBlocked {
-				latest.Fail(workflowFailureTransitionFailed, applyErr)
+				latest.Fail(workflowprofile.FailureTransitionFailed, applyErr)
 				latest.Halted = true
 				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.outcome_application_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{"tool_call_id": call.ID})
 				break
@@ -767,7 +767,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			if changed {
 				transitioned = true
 				if instruction := strings.TrimSpace(profile.TransitionInstruction(outcome, assessment)); instruction != "" {
-					allObservations = append(allObservations, workflowObservation{Text: instruction})
+					allObservations = append(allObservations, workflowprofile.Observation{Text: instruction})
 				}
 			}
 		}
@@ -777,12 +777,12 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 
 		storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 		if loadErr != nil {
-			latest.Fail(workflowFailureStateInvalid, loadErr)
+			latest.Fail(workflowprofile.FailureStateInvalid, loadErr)
 			latest.Halted = true
 			break
 		}
 		if !ok || storedRun.Workflow == nil {
-			latest.Fail(workflowFailureStateInvalid, errors.New("workflow state could not be reloaded"))
+			latest.Fail(workflowprofile.FailureStateInvalid, errors.New("workflow state could not be reloaded"))
 			latest.Halted = true
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.state_reload_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
 			break
@@ -793,7 +793,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		}
 		decisionObservation, decisionChanged, decisionErr := r.resolveActiveWorkflowDecisions(ctx, &run, profile)
 		if decisionErr != nil {
-			latest.Fail(workflowFailureTransitionFailed, decisionErr)
+			latest.Fail(workflowprofile.FailureTransitionFailed, decisionErr)
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.decision_resolution_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
@@ -802,20 +802,20 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		if decisionChanged {
 			transitioned = true
 			if strings.TrimSpace(decisionObservation) != "" {
-				allObservations = append(allObservations, workflowObservation{Text: decisionObservation})
+				allObservations = append(allObservations, workflowprofile.Observation{Text: decisionObservation})
 			}
 		}
 		if run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked {
 			break
 		}
 		if !transitioned {
-			allObservations = append(allObservations, workflowObservation{Text: "workflow_requirement: The active workflow completion rule is not satisfied. Call the single materialized capability before returning a final answer."})
+			allObservations = append(allObservations, workflowprofile.Observation{Text: "workflow_requirement: The active workflow completion rule is not satisfied. Call the single materialized capability before returning a final answer."})
 		}
 		stageContext = profile.StageContext(run.Workflow)
 		var err error
 		visibleTools, err = r.materializeActiveWorkflowTools(ctx, run, actorRef, &stageContext)
 		if err != nil {
-			latest.Fail(workflowFailureToolOutsideActiveScope, err)
+			latest.Fail(workflowprofile.FailureToolOutsideActiveScope, err)
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.tool_materialization_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{
@@ -825,7 +825,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			break
 		}
 		if refreshed, ok, loadErr := r.store.GetRun(ctx, run.ID); loadErr != nil {
-			latest.Fail(workflowFailureStateInvalid, loadErr)
+			latest.Fail(workflowprofile.FailureStateInvalid, loadErr)
 			latest.Halted = true
 			break
 		} else if ok {
@@ -845,7 +845,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 	}
 	storedRun, ok, loadErr := r.store.GetRun(ctx, run.ID)
 	if loadErr != nil {
-		latest.Fail(workflowFailureStateInvalid, loadErr)
+		latest.Fail(workflowprofile.FailureStateInvalid, loadErr)
 		return withPublicFailureProjection(latest)
 	}
 	if ok && storedRun.Workflow != nil {
@@ -862,16 +862,16 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			latest.Completed = false
 			latest.SetBlockedAnswer(ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls))
 			if scopedRead.CanPresentPartialEvidence(storedRun, allCalls) {
-				chat, answer, err := r.synthesizeWorkflowFinalAnswer(ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations), documentWorkflowModelLane, nil)
+				chat, answer, err := r.synthesizeWorkflowFinalAnswer(ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations), workflowprofile.DocumentModelLane, nil)
 				if err == nil && strings.TrimSpace(answer) != "" {
 					latest.Chat = chat
 					latest.FinalAnswer += "\n\n" + answer
 				}
 			}
-		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && profile.Finalization() == workflowFinalizationModel:
+		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && profile.Finalization() == workflowprofile.FinalizationModel:
 			chat, answer, err := r.synthesizeWorkflowFinalAnswer(
 				ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations),
-				workflowModelLaneForProfile(profile.ID()), emit,
+				workflowprofile.ModelLaneForProfile(profile.ID()), emit,
 			)
 			latest.FinalAnswerStreamed = emit != nil
 			if err == nil {
@@ -881,7 +881,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			} else {
 				latest.Chat.Content = ""
 				latest.Halted = true
-				latest.Fail(workflowFailureFinalizationFailed, err)
+				latest.Fail(workflowprofile.FailureFinalizationFailed, err)
 				r.addAudit(ctx, app.AuditEvent{
 					SessionID: storedRun.SessionID,
 					RunID:     storedRun.ID,
@@ -919,33 +919,33 @@ func activeWorkflowNodeUsesDirectToolOnce(state *app.WorkflowState) bool {
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
 		return false
 	}
-	node, ok := workflowPlanNode(state.Plan, state.ActiveNodeIDs[0])
+	node, ok := workflowprofile.PlanNode(state.Plan, state.ActiveNodeIDs[0])
 	return ok && node.InvocationMode == app.WorkflowInvocationDirectOnce
 }
 
-func (r Runtime) runWorkflowDirectToolOnce(ctx context.Context, sessionID string, run app.AgentRun, stageContext workflowStageContext, visibleTools []app.ToolDefinition, observations []workflowObservation, runBudget *workflowRunBudget) workflowExecutionResult {
+func (r Runtime) runWorkflowDirectToolOnce(ctx context.Context, sessionID string, run app.AgentRun, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, observations []workflowprofile.Observation, runBudget *workflowprofile.RunBudget) workflowprofile.StageResult {
 	return r.runWorkflowDirectTool(ctx, sessionID, run, stageContext, visibleTools, observations, nil, true, runBudget)
 }
 
-func (r Runtime) runWorkflowDirectStage(ctx context.Context, sessionID string, run app.AgentRun, stageContext workflowStageContext, visibleTools []app.ToolDefinition, observations []workflowObservation, args map[string]any, runBudget *workflowRunBudget) workflowExecutionResult {
+func (r Runtime) runWorkflowDirectStage(ctx context.Context, sessionID string, run app.AgentRun, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, observations []workflowprofile.Observation, args map[string]any, runBudget *workflowprofile.RunBudget) workflowprofile.StageResult {
 	return r.runWorkflowDirectTool(ctx, sessionID, run, stageContext, visibleTools, observations, args, false, runBudget)
 }
 
-func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, run app.AgentRun, stageContext workflowStageContext, visibleTools []app.ToolDefinition, observations []workflowObservation, args map[string]any, requireDirectOnce bool, runBudget *workflowRunBudget) workflowExecutionResult {
-	result := workflowExecutionResult{Observations: append([]workflowObservation(nil), observations...)}
+func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, run app.AgentRun, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, observations []workflowprofile.Observation, args map[string]any, requireDirectOnce bool, runBudget *workflowprofile.RunBudget) workflowprofile.StageResult {
+	result := workflowprofile.StageResult{Observations: append([]workflowprofile.Observation(nil), observations...)}
 	if run.Workflow == nil || len(run.Workflow.ActiveNodeIDs) != 1 || len(visibleTools) != 1 ||
 		stageContext.WorkflowID != run.Workflow.Plan.ProfileID || stageContext.WorkflowNodeID != run.Workflow.ActiveNodeIDs[0] || stageContext.ScopeRevision <= 0 {
-		result.Fail(workflowFailureDirectToolInvocationInvalid, nil)
+		result.Fail(workflowprofile.FailureDirectToolInvocationInvalid, nil)
 		return result
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, stageContext.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, stageContext.WorkflowNodeID)
 	if !ok || requireDirectOnce && node.InvocationMode != app.WorkflowInvocationDirectOnce {
-		result.Fail(workflowFailureDirectToolInvocationInvalid, nil)
+		result.Fail(workflowprofile.FailureDirectToolInvocationInvalid, nil)
 		return result
 	}
 	capability, err := r.materializedWorkflowCapability(ctx, run.ID, stageContext.WorkflowNodeID, stageContext.ScopeRevision, visibleTools[0].Name)
 	if err != nil {
-		result.Fail(workflowFailureToolOutsideActiveScope, err)
+		result.Fail(workflowprofile.FailureToolOutsideActiveScope, err)
 		r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.direct_tool_scope_rejected", result.FailureCode, result.FailureDiagnostic, map[string]any{"tool": visibleTools[0].Name})
 		return result
 	}
@@ -960,7 +960,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	plan = enrichPlanWithBrowserMode(stageContext, plan)
 	call, approval, observation, persistErr := r.runToolPlan(ctx, sessionID, run.ID, plan)
 	if persistErr != nil {
-		result.Fail(workflowFailureStateInvalid, persistErr)
+		result.Fail(workflowprofile.FailureStateInvalid, persistErr)
 		return result
 	}
 	runBudget.ObserveToolCall(call)
@@ -969,7 +969,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 		result.Approvals = []app.Approval{*approval}
 	}
 	if strings.TrimSpace(observation) != "" {
-		result.Observations = append(result.Observations, workflowObservation{Text: observation})
+		result.Observations = append(result.Observations, workflowprofile.Observation{Text: observation})
 	}
 	if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID); ok {
 		goal := run.Workflow.Route.Slots.Query
@@ -978,7 +978,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 		}
 		block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, handoff, sessionID, run.ID, goal, plan, call)
 		if err != nil {
-			result.Fail(workflowFailureStateInvalid, err)
+			result.Fail(workflowprofile.FailureStateInvalid, err)
 			return result
 		}
 		if ok {
@@ -1006,7 +1006,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	return result
 }
 
-func (r Runtime) blockActiveWorkflowNodeForProtocolFailure(ctx context.Context, run *app.AgentRun, reason workflowFailureCode) error {
+func (r Runtime) blockActiveWorkflowNodeForProtocolFailure(ctx context.Context, run *app.AgentRun, reason workflowprofile.FailureCode) error {
 	if run == nil || run.Workflow == nil || len(run.Workflow.ActiveNodeIDs) != 1 {
 		return errors.New("workflow protocol failure requires one active node")
 	}
@@ -1089,7 +1089,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 	if selectionErr != nil {
 		return modelrouter.ChatResult{}, "", selectionErr
 	}
-	var finalEvidence workflowFinalEvidenceProjection
+	var finalEvidence workflowprofile.FinalEvidenceProjection
 	_, user, _, fitErr := r.fitEvidencePrompt(ctx, modelcapacity.OperationWorkflowFinalAnswer, laneForFinalStream(lane), r.workflowFinalEvidenceLimit(lane),
 		func(budget int) (string, string, error) {
 			finalEvidence = buildWorkflowFinalEvidenceProjection(run, inputs.Calls, observations, inputs.ArchivedBytesByCall, budget)
@@ -1128,10 +1128,10 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 	if run.Workflow != nil {
 		workflowID = run.Workflow.Plan.ProfileID
 	}
-	r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{
+	r.recordWorkflowEvidenceProjection(ctx, run, workflowprofile.EvidenceProjectionInput{
 		Payload: finalEvidence.ModelPayload(), SourceEventIDs: finalEvidence.SourceEventIDs,
 		DerivedAssertionIDs: finalEvidence.DerivedAssertionIDs,
-		Consumer: workflowEvidenceProjectionConsumer{
+		Consumer: workflowprofile.EvidenceProjectionConsumer{
 			WorkflowID: workflowID, NodeID: app.WorkflowNodeID("workflow_finalizer"),
 			Stage: "finalization", SemanticVariable: "final_answer_content", ConsumerSchemaVersion: "workflow_final_answer_v1",
 		},
@@ -1144,7 +1144,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 	started := time.Now().UTC()
 	chat, err := r.chatWorkflowFinalAnswer(ctx, run, modelcapacity.OperationWorkflowFinalAnswer, "workflow_final_answer", laneForFinalStream(lane), system, user, emit)
 	completed := time.Now().UTC()
-	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "workflow_final_answer", chat, err, started, completed)); saveErr != nil {
+	if _, saveErr := r.store.SaveModelCall(ctx, workflowprofile.ModelCallFromChat(run.SessionID, run.ID, "workflow_final_answer", chat, err, started, completed)); saveErr != nil {
 		return chat, "", saveErr
 	}
 	if err != nil {
@@ -1164,7 +1164,7 @@ const defaultWorkflowFinalEvidenceMaxBytes = 8000
 func workflowDocumentRetrieval(calls []app.ToolCall) string {
 	found := ""
 	for _, call := range calls {
-		if !toolCallCompleted(call) {
+		if !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
 		switch call.Capability {
@@ -1177,25 +1177,21 @@ func workflowDocumentRetrieval(calls []app.ToolCall) string {
 	return found
 }
 
-// workflowFinalEvidenceInputs holds completed calls whose document reads are
-// replaced by their full archived outputs, ready for budgeted projection.
-type workflowFinalEvidenceInputs = workflowprofile.FinalEvidenceInputs
-
-func (r Runtime) workflowFinalEvidence(ctx context.Context, run app.AgentRun, calls []app.ToolCall, observations []string) (workflowFinalEvidenceProjection, error) {
+func (r Runtime) workflowFinalEvidence(ctx context.Context, run app.AgentRun, calls []app.ToolCall, observations []string) (workflowprofile.FinalEvidenceProjection, error) {
 	inputs, err := r.workflowFinalEvidenceInputs(ctx, run, calls)
 	if err != nil {
-		return workflowFinalEvidenceProjection{}, err
+		return workflowprofile.FinalEvidenceProjection{}, err
 	}
 	return buildWorkflowFinalEvidenceProjection(run, inputs.Calls, observations, inputs.ArchivedBytesByCall, r.workflowFinalEvidenceLimit(workflowLaneForRun(run))), nil
 }
 
-func (r Runtime) workflowFinalEvidenceInputs(ctx context.Context, run app.AgentRun, calls []app.ToolCall) (workflowFinalEvidenceInputs, error) {
+func (r Runtime) workflowFinalEvidenceInputs(ctx context.Context, run app.AgentRun, calls []app.ToolCall) (workflowprofile.FinalEvidenceInputs, error) {
 	materialized := append([]app.ToolCall(nil), calls...)
 	archivedBytesByCall := map[string]int{}
 	artifactBytesByURI := map[string]int{}
 	objects, err := r.store.ListArtifactObjects(ctx, 0)
 	if err != nil {
-		return workflowFinalEvidenceInputs{}, fmt.Errorf("workflow finalization artifact metadata is unavailable: %w", err)
+		return workflowprofile.FinalEvidenceInputs{}, fmt.Errorf("workflow finalization artifact metadata is unavailable: %w", err)
 	}
 	for _, object := range objects {
 		if object.SessionID == run.SessionID && object.RunID == run.ID {
@@ -1205,17 +1201,17 @@ func (r Runtime) workflowFinalEvidenceInputs(ctx context.Context, run app.AgentR
 	for index := range materialized {
 		call := materialized[index]
 		archivedBytesByCall[call.ID] = artifactBytesByURI[call.ObservationRef]
-		if !toolCallCompleted(call) || !scopedRead.ContentCapability(call.Capability) || strings.TrimSpace(call.ObservationRef) == "" {
+		if !workflowprofile.ToolCallCompleted(call) || !scopedRead.ContentCapability(call.Capability) || strings.TrimSpace(call.ObservationRef) == "" {
 			continue
 		}
 		output, artifactBytes, err := r.readArchivedToolObservation(ctx, run, call)
 		if err != nil {
-			return workflowFinalEvidenceInputs{}, fmt.Errorf("workflow finalization evidence is unavailable: %w", err)
+			return workflowprofile.FinalEvidenceInputs{}, fmt.Errorf("workflow finalization evidence is unavailable: %w", err)
 		}
 		materialized[index].Result = output
 		archivedBytesByCall[call.ID] = artifactBytes
 	}
-	return workflowFinalEvidenceInputs{Calls: materialized, ArchivedBytesByCall: archivedBytesByCall}, nil
+	return workflowprofile.FinalEvidenceInputs{Calls: materialized, ArchivedBytesByCall: archivedBytesByCall}, nil
 }
 
 func workflowFinalEvidence(calls []app.ToolCall, observations []string) []string {

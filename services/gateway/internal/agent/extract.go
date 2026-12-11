@@ -117,7 +117,7 @@ func extractURLs(content string) []string {
 // An ICANN suffix avoids treating ordinary attachment names as web addresses.
 func extractBrowserBareURLs(content string) []string {
 	lower := strings.ToLower(content)
-	if !containsAny(lower, "浏览器", "browser") || !containsAny(lower, "打开", "访问", "open", "visit") {
+	if !workflowprofile.ContainsAny(lower, "浏览器", "browser") || !workflowprofile.ContainsAny(lower, "打开", "访问", "open", "visit") {
 		return nil
 	}
 	pattern := regexp.MustCompile(`(?i)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?:/[^\s<>"')，。！？；、]*)?`)
@@ -146,21 +146,19 @@ func extractBrowserBareURLs(content string) []string {
 }
 
 func isCodeInspectionTask(content string) bool {
-	return containsAny(content,
+	return workflowprofile.ContainsAny(content,
 		"inspect repo", "read repo", "explain repo", "repo", "repository", "codebase",
 		"failing test", "failed test", "test failure", "解释代码", "读代码",
 	)
 }
 
 func isTerminalTask(content string) bool {
-	return containsAny(content,
+	return workflowprofile.ContainsAny(content,
 		"shell", "terminal", "exec", "run command", "sandbox command",
 		"run tests", "run test", "sandboxed test", "failing test", "failed test",
 		"go test", "npm test", "pytest", "cargo test", "命令", "终端", "测试",
 	)
 }
-
-var containsAny = workflowprofile.ContainsAny
 
 func trimForEpisode(value string, limit int) string {
 	value = strings.TrimSpace(value)

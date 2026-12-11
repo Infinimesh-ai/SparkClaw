@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
@@ -247,24 +248,24 @@ func (futureWorkflowProfile) RoutingSemantics() workflowRoutingSemantics {
 		EmbedTexts: []string{"translate this"}, TreeDescription: "Translate one supplied passage.",
 	}}}
 }
-func (futureWorkflowProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (futureWorkflowProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 func (p futureWorkflowProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperation("translate"), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperation("translate"), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
 	nodeID := app.WorkflowNodeID("translate")
 	return intent, app.WorkflowPlan{SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 1, InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence,
 		Nodes: []app.WorkflowNode{{ID: nodeID, InitialStage: "translate", Goal: app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "translate", Completion: app.CompletionEvidence},
 			InitialScope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: "future.translate"}}}, AllowedRisks: []app.RiskLevel{app.RiskRead}, MaxAttempts: 1}}}, nil
 }
-func (futureWorkflowProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (futureWorkflowProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (futureWorkflowProfile) Assess(*app.WorkflowState, app.ToolOutcome) app.NodeAssessment {
 	return app.NodeAssessment{Status: app.AssessmentComplete}
 }
-func (futureWorkflowProfile) StageContext(*app.WorkflowState) workflowStageContext {
-	return workflowStageContext{}
+func (futureWorkflowProfile) StageContext(*app.WorkflowState) workflowprofile.StageContext {
+	return workflowprofile.StageContext{}
 }
 func (futureWorkflowProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""

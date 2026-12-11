@@ -8,6 +8,7 @@ import (
 	"time"
 
 	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -136,13 +137,13 @@ func TestResumedWorkflowRunStateKeepsPausedAndCancelledOutcomes(t *testing.T) {
 	running := app.AgentRun{Workflow: &app.WorkflowState{Status: app.WorkflowStatusRunning}}
 	for _, test := range []struct {
 		name      string
-		execution workflowExecutionResult
+		execution workflowprofile.StageResult
 		want      string
 	}{
-		{"login blocked again", workflowExecutionResult{BrowserLoginBlock: &app.BrowserLoginBlock{ID: "block"}}, "browser_login_blocked"},
-		{"cancelled", workflowExecutionResult{Halted: true, Cancelled: true}, "cancelled"},
-		{"approval requested", workflowExecutionResult{Approvals: []app.Approval{{ID: "approval"}}}, "approval_pending"},
-		{"incomplete", workflowExecutionResult{Halted: true}, "blocked"},
+		{"login blocked again", workflowprofile.StageResult{BrowserLoginBlock: &app.BrowserLoginBlock{ID: "block"}}, "browser_login_blocked"},
+		{"cancelled", workflowprofile.StageResult{Halted: true, Cancelled: true}, "cancelled"},
+		{"approval requested", workflowprofile.StageResult{Approvals: []app.Approval{{ID: "approval"}}}, "approval_pending"},
+		{"incomplete", workflowprofile.StageResult{Halted: true}, "blocked"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := resumedWorkflowRunState(running, test.execution); got != test.want {

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -13,7 +14,7 @@ import (
 // hidden snapshot refs, but an explicitly requested visual stage still needs
 // that exact page, generation and digest before it can take a screenshot.
 func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *testing.T) {
-	for _, profile := range []workflowProfile{browserworkflow.BrowserAutomationProfile{}, browserworkflow.BrowserInteractionProfile{}} {
+	for _, profile := range []workflowprofile.Profile{browserworkflow.BrowserAutomationProfile{}, browserworkflow.BrowserInteractionProfile{}} {
 		t.Run(string(profile.ID()), func(t *testing.T) {
 			runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 				cfg.config.Tools.BrowserAutomation.Enabled = true
@@ -54,7 +55,7 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 			redirected := false
 			for _, transition := range plan.Nodes[0].Transitions {
 				if transition.NextStage == browserworkflow.BrowserStageVisualInspect && len(transition.On.OutcomeSignals) == 1 &&
-					containsOutcomeSignal(assessment.Signals, transition.On.OutcomeSignals[0]) {
+					workflowprofile.ContainsOutcomeSignal(assessment.Signals, transition.On.OutcomeSignals[0]) {
 					redirected = true
 				}
 			}

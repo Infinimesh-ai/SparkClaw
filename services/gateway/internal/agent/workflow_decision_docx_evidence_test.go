@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -37,9 +38,9 @@ func TestDOCXDecisionEvidencePrioritizesLateExplicitTargets(t *testing.T) {
 
 func TestDOCXDecisionEvidenceQuotedAnchorsAndReorderingStayStable(t *testing.T) {
 	output := syntheticDOCXDecisionOutput(160)
-	document, _ := anyMap(output["document"])
-	blocks := documentAnySliceFromAny(document["evidence_blocks"])
-	target, _ := anyMap(blocks[149])
+	document, _ := workflowprofile.AnyMap(output["document"])
+	blocks := workflowprofile.AnySliceFromAny(document["evidence_blocks"])
+	target, _ := workflowprofile.AnyMap(blocks[149])
 	target["text"] = "心得与体会 target paragraph"
 
 	project := func(request string) string {
@@ -65,9 +66,9 @@ func TestDOCXDecisionEvidenceQuotedAnchorsAndReorderingStayStable(t *testing.T) 
 
 func TestDOCXDecisionEvidenceUsesHeadTailAndStoryFallback(t *testing.T) {
 	output := syntheticDOCXDecisionOutput(80)
-	document, _ := anyMap(output["document"])
-	enrichment, _ := anyMap(document["enrichment"])
-	extensions, _ := anyMap(enrichment["extensions"])
+	document, _ := workflowprofile.AnyMap(output["document"])
+	enrichment, _ := workflowprofile.AnyMap(document["enrichment"])
+	extensions, _ := workflowprofile.AnyMap(enrichment["extensions"])
 	extensions["story_parts"] = []any{
 		map[string]any{
 			"kind": "header", "part_name": "/word/header1.xml",
@@ -114,7 +115,7 @@ func TestDOCXDecisionEvidenceBudgetsKeepWholeUTF8Records(t *testing.T) {
 			}
 		}
 		var summary map[string]any
-		if err := json.Unmarshal([]byte(strings.SplitN(evidence, "\n", 2)[0]), &summary); err != nil || intLikeValue(summary["bytes_used"]) != len([]byte(evidence)) {
+		if err := json.Unmarshal([]byte(strings.SplitN(evidence, "\n", 2)[0]), &summary); err != nil || workflowprofile.IntLikeValue(summary["bytes_used"]) != len([]byte(evidence)) {
 			t.Fatalf("limit %d reported the wrong byte usage: summary=%#v bytes=%d err=%v", limit, summary, len([]byte(evidence)), err)
 		}
 		if !strings.Contains(evidence, `"candidate_id":"document.p[118]"`) {
@@ -125,7 +126,7 @@ func TestDOCXDecisionEvidenceBudgetsKeepWholeUTF8Records(t *testing.T) {
 
 func TestWorkflowDOCXDecisionEvidenceKeepsArchivedFallbackWithinBudget(t *testing.T) {
 	runtime, _, _, dispatch := newDocumentDecisionFixture(t, "Improve paragraph 1 in report.docx")
-	node, ok := workflowPlanNode(dispatch.Run.Workflow.Plan, "select_edit_operation")
+	node, ok := workflowprofile.PlanNode(dispatch.Run.Workflow.Plan, "select_edit_operation")
 	if !ok {
 		t.Fatal("decision node is missing")
 	}

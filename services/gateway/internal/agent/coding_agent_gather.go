@@ -1,6 +1,9 @@
 package agent
 
-import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+)
 
 // coding.agent_manage revision 3 (docs/evidence-gathering-loop-design.md,
 // G3). A read request may call the read-only coding-agent MCP tools in
@@ -47,7 +50,7 @@ func codingAgentReadGathers(state *app.WorkflowState) bool {
 // read after the floor is met does not discard the earlier reads; a failed
 // first read still blocks.
 func assessCodingAgentRead(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	if outcome.Status.Completed() {
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "coding_agent_tool_completed"
 		assessment.SelectedRefs = append(append([]app.ResourceRef(nil), outcome.Refs...), app.ResourceRef{Kind: codingAgentReadRefKind, Ref: outcome.ToolCallID, Provenance: outcome.ToolCallID})

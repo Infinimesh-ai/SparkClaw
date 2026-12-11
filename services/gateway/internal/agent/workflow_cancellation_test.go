@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -58,13 +59,13 @@ func TestFinalizeWorkflowRunStateRequiresSucceededWorkflow(t *testing.T) {
 	tests := []struct {
 		name      string
 		status    app.WorkflowStatus
-		execution workflowExecutionResult
+		execution workflowprofile.StageResult
 		wantState string
 	}{
-		{name: "running workflow", status: app.WorkflowStatusRunning, execution: workflowExecutionResult{}, wantState: "failed"},
-		{name: "model timeout", status: app.WorkflowStatusRunning, execution: workflowExecutionResult{Halted: true}, wantState: "failed"},
-		{name: "gateway cancellation", status: app.WorkflowStatusRunning, execution: workflowExecutionResult{Halted: true, Cancelled: true}, wantState: "cancelled"},
-		{name: "succeeded workflow", status: app.WorkflowStatusSucceeded, execution: workflowExecutionResult{}, wantState: "completed"},
+		{name: "running workflow", status: app.WorkflowStatusRunning, execution: workflowprofile.StageResult{}, wantState: "failed"},
+		{name: "model timeout", status: app.WorkflowStatusRunning, execution: workflowprofile.StageResult{Halted: true}, wantState: "failed"},
+		{name: "gateway cancellation", status: app.WorkflowStatusRunning, execution: workflowprofile.StageResult{Halted: true, Cancelled: true}, wantState: "cancelled"},
+		{name: "succeeded workflow", status: app.WorkflowStatusSucceeded, execution: workflowprofile.StageResult{}, wantState: "completed"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

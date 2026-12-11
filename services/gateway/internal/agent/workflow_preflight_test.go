@@ -9,6 +9,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -168,7 +169,7 @@ func TestPDFTransformMaterializesOperationSpecificSchemas(t *testing.T) {
 			}}}
 			projected := documentworkflow.MaterializePDFTransformSchemas(definitions, view, []app.ToolDirectoryEntryID{entryID})
 			schema := projected[0].InputSchema
-			required := toolDefinitionRequiredArgs(schema)
+			required := workflowprofile.ToolDefinitionRequiredArgs(schema)
 			properties := toolDefinitionPropertyNames(schema)
 			slices.Sort(required)
 			if !slices.Equal(required, test.wantRequired) || !slices.Equal(properties, test.wantProperties) || schema["additionalProperties"] != false {
@@ -324,7 +325,7 @@ func TestDocumentContentMutationRoutesToEditR6ThenSelectsXLSXEditor(t *testing.T
 	if !exactVisibleToolNames(dispatch.Tools, "xlsx.append_row", "observation.read") {
 		t.Fatalf("XLSX content mutation exposed the wrong editor: %#v", visibleToolNames(dispatch.Tools))
 	}
-	if !hasModelCallOperation(testListModelCalls(st, session.ID, dispatch.Run.ID), "workflow_operation_selection", documentWorkflowModelLane) ||
+	if !hasModelCallOperation(testListModelCalls(st, session.ID, dispatch.Run.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) ||
 		!hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow.decision_resolved") {
 		t.Fatalf("XLSX editor was not selected through the explicit document decision node")
 	}
@@ -424,7 +425,7 @@ func advanceDocumentEditToEditor(t *testing.T, runtime Runtime, st *store.Memory
 	selectedEntry := app.ToolDirectoryEntryID("")
 	state := dispatch.Run.Workflow.Nodes["select_edit_operation"]
 	for _, capability := range selectedDefinition.Capabilities {
-		if !matchesAnyRequirement(capability, state.CurrentScope.Requirements) ||
+		if !workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements) ||
 			selectedOperation != "" && capability.Qualifiers[app.CapabilityQualifierOperation] != selectedOperation {
 			continue
 		}

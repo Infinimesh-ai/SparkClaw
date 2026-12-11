@@ -6,10 +6,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func validateWorkflowPlan(intent app.IntentEnvelope, profile workflowProfile, plan app.WorkflowPlan) error {
+func validateWorkflowPlan(intent app.IntentEnvelope, profile workflowprofile.Profile, plan app.WorkflowPlan) error {
 	if profile == nil || plan.ProfileID != profile.ID() || plan.ProfileRevision != profile.Revision() {
 		return errors.New("workflow plan identity does not match its registered profile")
 	}

@@ -39,6 +39,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -160,8 +161,8 @@ type mcStage struct {
 	SemanticVariables    []string `json:"semantic_variables,omitempty"`
 }
 
-func (stage mcStage) context() workflowStageContext {
-	return workflowStageContext{
+func (stage mcStage) context() workflowprofile.StageContext {
+	return workflowprofile.StageContext{
 		TaskType: stage.TaskType, EvidenceNeed: stage.EvidenceNeed, ToolMode: stage.ToolMode,
 		RequiresToolEvidence: stage.RequiresToolEvidence, EstimatedRisk: app.RiskLevel(stage.EstimatedRisk),
 		ModelLaneHint: stage.ModelLaneHint, Reason: stage.Reason, WorkflowID: app.WorkflowID(stage.WorkflowID),
@@ -355,7 +356,7 @@ type mcContext struct {
 	// finalizedByModel mirrors the stage flag production sets for Profiles whose
 	// answer is synthesized after the workflow.
 	finalizedByModel bool
-	gather           *workflowGatherStage
+	gather           *workflowprofile.GatherStage
 }
 
 func (h *mcHarness) decisionEligible(t *testing.T, input mcDecisionInput) []semanticrouting.Candidate {
@@ -413,21 +414,21 @@ func (h *mcHarness) visibleTools(t *testing.T, names []string) []app.ToolDefinit
 	return out
 }
 
-func (h *mcHarness) stepObservations(input mcStepInput) []workflowObservation {
-	out := []workflowObservation{}
+func (h *mcHarness) stepObservations(input mcStepInput) []workflowprofile.Observation {
+	out := []workflowprofile.Observation{}
 	for index, observation := range input.Observations {
 		switch {
 		case observation.ParseError != "":
-			out = append(out, workflowObservation{Text: recoverableWorkflowStepParseObservation(errors.New(observation.ParseError), index+1)})
+			out = append(out, workflowprofile.Observation{Text: recoverableWorkflowStepParseObservation(errors.New(observation.ParseError), index+1)})
 		case observation.Duplicate != nil:
-			out = append(out, workflowObservation{Text: gatherDuplicateObservation(observation.Duplicate.Tool, app.GatherEntry{CallID: observation.Duplicate.OriginalCallID})})
+			out = append(out, workflowprofile.Observation{Text: gatherDuplicateObservation(observation.Duplicate.Tool, app.GatherEntry{CallID: observation.Duplicate.OriginalCallID})})
 		case observation.ToolCall != nil:
 			call := *observation.ToolCall
 			var callErr error
 			if call.Error != "" {
 				callErr = errors.New(call.Error)
 			}
-			out = append(out, workflowObservation{Text: adaptToolResult(toolResultAdapterInput{
+			out = append(out, workflowprofile.Observation{Text: adaptToolResult(toolResultAdapterInput{
 				Call: call, Output: call.Result, Err: callErr,
 				MaxBytes: h.cfg.Runtime.ObservationSummaryMaxBytes,
 			})})
@@ -483,7 +484,7 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		node := app.WorkflowNode{ID: "select_operation", Goal: app.NodeGoal{Summary: input.Goal}}
 		system, user := workflowDecisionSelectionPromptWithLimit(run, profile, node, projection, input.Evidence, 1<<20)
 		body := h.capture(t, `{"status":"no_match","reason_code":"unsupported_operation"}`, func() {
-			_, _ = h.runtime.chatWorkflowDecisionSelection(ctx, workflowModelLaneForProfile(profile.ID()), system, user, projection)
+			_, _ = h.runtime.chatWorkflowDecisionSelection(ctx, workflowprofile.ModelLaneForProfile(profile.ID()), system, user, projection)
 		})
 		byID := map[app.ToolDirectoryEntryID]app.ToolDirectoryEntry{}
 		for _, entry := range entries {
@@ -495,11 +496,11 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		visible := h.visibleTools(t, input.Tools)
 		stage := input.Stage.context()
 		if profile, err := defaultWorkflowProfileRegistry().Get(stage.WorkflowID); err == nil {
-			stage.FinalizedByModel = profile.Finalization() == workflowFinalizationModel
+			stage.FinalizedByModel = profile.Finalization() == workflowprofile.FinalizationModel
 		}
 		if input.Gather != nil {
-			stage.Gather = &workflowGatherStage{NodeID: stage.WorkflowNodeID, FloorMet: input.Gather.FloorMet, OnExhausted: app.GatherExhaustedPartial,
-				Floor: []workflowGatherFloorTools{{Tools: input.Gather.FloorTools, Min: 1}}, Exhausted: input.Gather.ExhaustedTools}
+			stage.Gather = &workflowprofile.GatherStage{NodeID: stage.WorkflowNodeID, FloorMet: input.Gather.FloorMet, OnExhausted: app.GatherExhaustedPartial,
+				Floor: []workflowprofile.GatherFloorTools{{Tools: input.Gather.FloorTools, Min: 1}}, Exhausted: input.Gather.ExhaustedTools}
 			stage.FinalizedByModel = true
 		}
 		run := mcRun(stage.WorkflowID, input.Goal)
@@ -533,7 +534,7 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			calls[index].SessionID, calls[index].RunID = run.SessionID, run.ID
 		}
 		body := h.capture(t, "ok", func() {
-			if _, _, err := h.runtime.synthesizeWorkflowFinalAnswer(ctx, run, input.Goal, calls, nil, documentWorkflowModelLane, nil); err != nil {
+			if _, _, err := h.runtime.synthesizeWorkflowFinalAnswer(ctx, run, input.Goal, calls, nil, workflowprofile.DocumentModelLane, nil); err != nil {
 				t.Fatalf("final answer path: %v", err)
 			}
 		})

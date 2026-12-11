@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
@@ -24,14 +25,14 @@ func (s ownerSentence) text(chinese bool) string {
 }
 
 func isOwnerIncompleteAnswer(answer string) bool {
-	return strings.HasPrefix(answer, blockedAnswerTaskIncomplete+"：") || strings.HasPrefix(answer, blockedAnswerCouldNotContinue+": ")
+	return strings.HasPrefix(answer, workflowprofile.BlockedAnswerTaskIncomplete+"：") || strings.HasPrefix(answer, workflowprofile.BlockedAnswerCouldNotContinue+": ")
 }
 
 func ownerIncomplete(chinese bool, reason ownerSentence) string {
 	if chinese {
-		return blockedAnswerTaskIncomplete + "：" + reason.zh
+		return workflowprofile.BlockedAnswerTaskIncomplete + "：" + reason.zh
 	}
-	return blockedAnswerCouldNotContinue + ": " + reason.en
+	return workflowprofile.BlockedAnswerCouldNotContinue + ": " + reason.en
 }
 
 var documentPipelineErrorPattern = regexp.MustCompile(`\bdocument [a-z_]+ ([a-z_]+):`)
@@ -184,7 +185,7 @@ func ownerBlockedWorkflowText(state *app.WorkflowState, goal string, calls []app
 			}
 			break
 		}
-		if toolCallCompleted(call) {
+		if workflowprofile.ToolCallCompleted(call) {
 			break
 		}
 	}

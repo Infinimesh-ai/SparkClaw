@@ -8,12 +8,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 // HandleAdmittedWorkbenchMessage executes already-admitted work with stable
 // record IDs. Admission/replay decisions belong to the execution service.
-func (r Runtime) HandleAdmittedWorkbenchMessage(ctx context.Context, sessionID, messageID, runID, content string, attachments []MessageAttachment, ingress app.MessageIngressContext, action *ScheduleAction, emit StreamHandler) (Result, error) {
+func (r Runtime) HandleAdmittedWorkbenchMessage(ctx context.Context, sessionID, messageID, runID, content string, attachments []MessageAttachment, ingress app.MessageIngressContext, action *workflowprofile.ScheduleAction, emit StreamHandler) (Result, error) {
 	return r.handleMessage(ctx, sessionID, content, attachments, emit, messageID, runID, &ingress, action)
 }
 

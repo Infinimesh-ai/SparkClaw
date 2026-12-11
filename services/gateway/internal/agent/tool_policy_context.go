@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -71,7 +72,7 @@ func (r Runtime) toolPolicyExecutionContext(ctx context.Context, runID string, d
 		context.ResourceClass = app.PolicyResourceSparkClawWorkspaceData
 		context.AccessClass = app.PolicyAccessWorkspaceSourceRead
 		if definition.Name == toolspec.WorkspaceDataAccess {
-			if requested := app.PolicyAccessClass(strings.TrimSpace(stringValue(args["access_class"]))); requested == app.PolicyAccessWorkspaceDerivativeDisclosure {
+			if requested := app.PolicyAccessClass(strings.TrimSpace(workflowprofile.StringValue(args["access_class"]))); requested == app.PolicyAccessWorkspaceDerivativeDisclosure {
 				context.AccessClass = requested
 			}
 		}
@@ -86,11 +87,11 @@ func (r Runtime) approvedWorkspaceContractCoversTool(ctx context.Context, run ap
 		return false, nil
 	}
 	if toolDefinitionHasCapability(definition, app.ToolCapabilityObservationRead) {
-		source, err := r.workspaceObservationSourceCall(ctx, run, strings.TrimSpace(stringValue(args["artifact_uri"])))
+		source, err := r.workspaceObservationSourceCall(ctx, run, strings.TrimSpace(workflowprofile.StringValue(args["artifact_uri"])))
 		if err != nil {
 			return false, err
 		}
-		if source == nil || !toolCallCompleted(*source) || source.Capability == app.ToolCapabilityObservationRead {
+		if source == nil || !workflowprofile.ToolCallCompleted(*source) || source.Capability == app.ToolCapabilityObservationRead {
 			return false, nil
 		}
 		sourceDefinition, ok := r.tools.Definition(source.Tool)
@@ -99,7 +100,7 @@ func (r Runtime) approvedWorkspaceContractCoversTool(ctx context.Context, run ap
 		}
 		return r.approvedWorkspaceContractCoversTool(ctx, run, sourceDefinition, source.Arguments)
 	}
-	path := strings.TrimSpace(stringValue(args["path"]))
+	path := strings.TrimSpace(workflowprofile.StringValue(args["path"]))
 	if path != "" && path != strings.TrimSpace(run.Workflow.Route.Slots.TargetRef) {
 		return false, nil
 	}
@@ -149,7 +150,7 @@ func toolReadsSparkClawWorkspaceData(ctx context.Context, r Runtime, run app.Age
 	if !toolDefinitionHasCapability(definition, app.ToolCapabilityObservationRead) {
 		return false, nil
 	}
-	artifactURI := strings.TrimSpace(stringValue(args["artifact_uri"]))
+	artifactURI := strings.TrimSpace(workflowprofile.StringValue(args["artifact_uri"]))
 	if artifactURI == "" {
 		return false, nil
 	}
@@ -174,7 +175,7 @@ func toolDefinitionHasCapability(definition app.ToolDefinition, name string) boo
 }
 
 func toolPolicyOutputClass(definition app.ToolDefinition, args map[string]any) app.PolicyOutputClass {
-	if output := strings.TrimSpace(stringValue(args["output_class"])); output != "" {
+	if output := strings.TrimSpace(workflowprofile.StringValue(args["output_class"])); output != "" {
 		return app.PolicyOutputClass(output)
 	}
 	values := make([]string, 0, len(definition.Directory.OutputKinds))
@@ -243,7 +244,7 @@ func samePolicyExecutionContext(left, right *app.PolicyExecutionContext) bool {
 
 func (r Runtime) validateContextBoundToolApproval(ctx context.Context, call app.ToolCall, approval app.Approval, definition app.ToolDefinition) error {
 	if call.PolicyContext == nil || approval.PolicyContext == nil ||
-		compactToolArgsFingerprint(call.Arguments) != compactToolArgsFingerprint(approval.Arguments) ||
+		workflowprofile.CompactToolArgsFingerprint(call.Arguments) != workflowprofile.CompactToolArgsFingerprint(approval.Arguments) ||
 		!samePolicyExecutionContext(call.PolicyContext, approval.PolicyContext) {
 		return errors.New("context-bound tool approval contract was modified")
 	}
@@ -266,7 +267,7 @@ func (r Runtime) validateContextBoundToolApproval(ctx context.Context, call app.
 func ownerRecordChangeClass(run app.AgentRun, tool string, args map[string]any) app.PolicyChangeClass {
 	switch tool {
 	case toolspec.MedicineBoxWrite:
-		if batch, ok := anyMap(args["batch"]); ok && stringValue(batch["operation"]) == medicine.OperationDelete {
+		if batch, ok := workflowprofile.AnyMap(args["batch"]); ok && workflowprofile.StringValue(batch["operation"]) == medicine.OperationDelete {
 			return app.PolicyChangeOwnerRecordDelete
 		}
 	case toolspec.RemindersCancel:

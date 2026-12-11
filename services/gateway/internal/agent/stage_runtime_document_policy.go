@@ -25,7 +25,7 @@ func (r Runtime) PreflightDocumentPath(workspaceRoot, requestedPath string, edit
 }
 
 func (r Runtime) WorkflowEvidenceSource(ctx context.Context, run app.AgentRun, sourceNodeID app.WorkflowNodeID) (app.ToolCall, string, error) {
-	return r.resolveWorkflowEvidenceCall(ctx, run, workflowEvidenceRequirement{SourceNodeID: sourceNodeID})
+	return r.resolveWorkflowEvidenceCall(ctx, run, workflowprofile.EvidenceRequirement{SourceNodeID: sourceNodeID})
 }
 
 func (r Runtime) ReadArchivedToolObservation(ctx context.Context, run app.AgentRun, call app.ToolCall) (any, int, error) {

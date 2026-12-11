@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 )
@@ -60,9 +61,9 @@ func TestDocumentReadRetrievesPassagesOfALargeDocument(t *testing.T) {
 	if strings.Join(tools, ",") != "document.outline,document.search,document.read_range" {
 		t.Fatalf("retrieval did not read, search and read a range: %v", tools)
 	}
-	output, _ := anyMap(rangeCall.Result)
-	if !strings.Contains(stringValue(output["content"]), "慢开始门限") {
-		t.Fatalf("the range read missed the slow-start passage: %.300s", stringValue(output["content"]))
+	output, _ := workflowprofile.AnyMap(rangeCall.Result)
+	if !strings.Contains(workflowprofile.StringValue(output["content"]), "慢开始门限") {
+		t.Fatalf("the range read missed the slow-start passage: %.300s", workflowprofile.StringValue(output["content"]))
 	}
 	if result.Run.Workflow == nil || result.Run.Workflow.Status != app.WorkflowStatusSucceeded ||
 		result.Run.Workflow.Plan.ProfileRevision != 13 || result.Message.Content != "Mock workflow answer grounded in the completed document evidence." {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -103,7 +104,7 @@ func TestWebsiteURLLookupCallsModelOnce(t *testing.T) {
 			if err != nil || calls.Load() != 1 || route.Facts["url"] != tc.wantURL {
 				t.Fatalf("route=%#v calls=%d error=%v", route, calls.Load(), err)
 			}
-			if tc.wantURL == "" && (route.Status != app.RouteClarify || route.Reason != websiteURLNeedsInput) || tc.wantURL != "" && route.Status != app.RouteMatched {
+			if tc.wantURL == "" && (route.Status != app.RouteClarify || route.Reason != workflowprofile.WebsiteURLNeedsInput) || tc.wantURL != "" && route.Status != app.RouteMatched {
 				t.Fatalf("unexpected route for model result: %#v", route)
 			}
 		})

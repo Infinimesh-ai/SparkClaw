@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
 )
@@ -86,7 +87,7 @@ func (r Runtime) completeConversationMediaDetection(ctx context.Context, run *ap
 		}
 	}
 	nodeID := run.Workflow.ActiveNodeIDs[0]
-	node, ok := workflowPlanNode(run.Workflow.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, nodeID)
 	if !ok || node.Goal.Completion != app.CompletionDeterministic {
 		return errors.New("conversation response-media detector has an invalid workflow contract")
 	}
@@ -372,15 +373,15 @@ func responseMediaPart(index int, relPath, caption string) app.MessagePart {
 	}
 }
 
-func (r Runtime) runConversationResponseContentStep(ctx context.Context, run app.AgentRun) workflowExecutionResult {
+func (r Runtime) runConversationResponseContentStep(ctx context.Context, run app.AgentRun) workflowprofile.StageResult {
 	if run.MessageContext == nil || run.MessageContext.ResponseMedia == nil {
-		return workflowExecutionResult{Halted: true, FinalAnswer: "Blocked: the response-media decision is unavailable."}
+		return workflowprofile.StageResult{Halted: true, FinalAnswer: "Blocked: the response-media decision is unavailable."}
 	}
 	switch run.MessageContext.ResponseMedia.Status {
 	case app.ResponseMediaClarify:
-		return workflowExecutionResult{FinalAnswer: responseMediaClarification(), Completed: true}
+		return workflowprofile.StageResult{FinalAnswer: responseMediaClarification(), Completed: true}
 	case app.ResponseMediaBlocked:
-		return workflowExecutionResult{FinalAnswer: responseMediaBlockedMessage(run.MessageContext.ResponseMedia.ReasonCode), Completed: true}
+		return workflowprofile.StageResult{FinalAnswer: responseMediaBlockedMessage(run.MessageContext.ResponseMedia.ReasonCode), Completed: true}
 	case app.ResponseMediaNone:
 		content := cloneMessageContent(run.MessageContext.ResponseContent)
 		if len(content.Parts) == 0 {
@@ -388,18 +389,18 @@ func (r Runtime) runConversationResponseContentStep(ctx context.Context, run app
 		}
 		run.MessageContext.ResponseContent = content
 		if _, err := r.saveRun(ctx, run); err != nil {
-			result := workflowExecutionResult{Halted: true}
-			result.Fail(workflowFailureStateInvalid, err)
+			result := workflowprofile.StageResult{Halted: true}
+			result.Fail(workflowprofile.FailureStateInvalid, err)
 			return result
 		}
-		return workflowExecutionResult{FinalAnswer: publishedMessageSummary(content), Completed: true}
+		return workflowprofile.StageResult{FinalAnswer: publishedMessageSummary(content), Completed: true}
 	case app.ResponseMediaSelected:
 		if err := r.revalidateFrozenResponseMedia(ctx, &run); err != nil {
-			return workflowExecutionResult{Halted: true, FinalAnswer: "Blocked: response media changed after it was selected."}
+			return workflowprofile.StageResult{Halted: true, FinalAnswer: "Blocked: response media changed after it was selected."}
 		}
-		return workflowExecutionResult{FinalAnswer: publishedMessageSummary(run.MessageContext.ResponseContent), Completed: true}
+		return workflowprofile.StageResult{FinalAnswer: publishedMessageSummary(run.MessageContext.ResponseContent), Completed: true}
 	default:
-		return workflowExecutionResult{Halted: true, FinalAnswer: "Blocked: the response-media decision is invalid."}
+		return workflowprofile.StageResult{Halted: true, FinalAnswer: "Blocked: the response-media decision is invalid."}
 	}
 }
 

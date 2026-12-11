@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -85,7 +86,7 @@ func TestTreePromptUsesLegalVariantsAndPreservesOwnerQuestion(t *testing.T) {
 
 func TestWorkflowOwnerGoalIsFixed(t *testing.T) {
 	goal := strings.Repeat("原样问题", 40)
-	builder := workflowStepContextBuilderForTimezone(goal, 1, nil, workflowStageContext{}, nil, provisionedWorkflowEvidence{}, agentContextSnapshot{}, "")
+	builder := workflowStepContextBuilderForTimezone(goal, 1, nil, workflowprofile.StageContext{}, nil, provisionedWorkflowEvidence{}, agentContextSnapshot{}, "")
 	for _, section := range builder.Sections {
 		if section.Kind != "owner_goal" {
 			continue

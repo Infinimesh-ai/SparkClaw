@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
@@ -87,7 +87,7 @@ func (s *Server) createSchedule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	result, err := s.runtime.HandleScheduleActionWithIngress(r.Context(), session.ID, input.Content, agent.ScheduleAction{
+	result, err := s.runtime.HandleScheduleActionWithIngress(r.Context(), session.ID, input.Content, workflowprofile.ScheduleAction{
 		Operation: app.RouteOperationCreate,
 	}, ingress)
 	if err != nil {

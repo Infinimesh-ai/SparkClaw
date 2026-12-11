@@ -18,7 +18,7 @@ func workflowModelToolProjection(run app.AgentRun, selectedEntries []app.ToolDir
 		return definitions
 	}
 	nodeID := run.Workflow.ActiveNodeIDs[0]
-	node, ok := workflowPlanNode(run.Workflow.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, nodeID)
 	if !ok {
 		return definitions
 	}
@@ -51,7 +51,7 @@ func workflowModelSemanticVariables(definitions []app.ToolDefinition) []string {
 		variables = append(variables, "eligible_tool")
 	}
 	for _, definition := range definitions {
-		properties, _ := anyMap(definition.InputSchema["properties"])
+		properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
 		names := make([]string, 0, len(properties))
 		for name := range properties {
 			names = append(names, name)
@@ -221,12 +221,12 @@ func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, r
 		if out[index].Name != toolspec.BrowserAssessGoal {
 			continue
 		}
-		schema := cloneAnyMap(out[index].InputSchema)
-		properties, _ := anyMap(schema["properties"])
-		properties = cloneAnyMap(properties)
+		schema := workflowprofile.CloneAnyMap(out[index].InputSchema)
+		properties, _ := workflowprofile.AnyMap(schema["properties"])
+		properties = workflowprofile.CloneAnyMap(properties)
 		delete(properties, "reason")
-		evidenceRefs, _ := anyMap(properties["evidence_refs"])
-		evidenceRefs = cloneAnyMap(evidenceRefs)
+		evidenceRefs, _ := workflowprofile.AnyMap(properties["evidence_refs"])
+		evidenceRefs = workflowprofile.CloneAnyMap(evidenceRefs)
 		evidenceRefs["items"] = map[string]any{
 			"type": "string", "enum": allowed,
 			"description": "Copy one or more exact ref values from the current browser snapshot evidence; tool call IDs and artifact URIs are invalid.",
@@ -234,7 +234,7 @@ func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, r
 		evidenceRefs["minItems"] = 1
 		properties["evidence_refs"] = evidenceRefs
 		schema["properties"] = properties
-		required := toolDefinitionRequiredArgs(schema)
+		required := workflowprofile.ToolDefinitionRequiredArgs(schema)
 		visibleRequired := make([]string, 0, len(required))
 		for _, name := range required {
 			if _, visible := properties[name]; visible {
@@ -248,18 +248,18 @@ func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, r
 }
 
 func projectToolSchemaWithoutArguments(schema map[string]any, removed map[string]bool) map[string]any {
-	projected := cloneAnyMap(schema)
-	properties, ok := anyMap(projected["properties"])
+	projected := workflowprofile.CloneAnyMap(schema)
+	properties, ok := workflowprofile.AnyMap(projected["properties"])
 	if !ok {
 		return projected
 	}
-	properties = cloneAnyMap(properties)
+	properties = workflowprofile.CloneAnyMap(properties)
 	for argument := range removed {
 		delete(properties, argument)
 	}
 	projected["properties"] = properties
 
-	required := toolDefinitionRequiredArgs(projected)
+	required := workflowprofile.ToolDefinitionRequiredArgs(projected)
 	visibleRequired := make([]string, 0, len(required))
 	for _, argument := range required {
 		if !removed[argument] {
@@ -272,12 +272,12 @@ func projectToolSchemaWithoutArguments(schema map[string]any, removed map[string
 }
 
 func requireToolSchemaArguments(schema map[string]any, required []string) map[string]any {
-	projected := cloneAnyMap(schema)
-	properties, ok := anyMap(projected["properties"])
+	projected := workflowprofile.CloneAnyMap(schema)
+	properties, ok := workflowprofile.AnyMap(projected["properties"])
 	if !ok {
 		return projected
 	}
-	visibleRequired := toolDefinitionRequiredArgs(projected)
+	visibleRequired := workflowprofile.ToolDefinitionRequiredArgs(projected)
 	for _, argument := range required {
 		if _, visible := properties[argument]; visible && !containsString(visibleRequired, argument) {
 			visibleRequired = append(visibleRequired, argument)

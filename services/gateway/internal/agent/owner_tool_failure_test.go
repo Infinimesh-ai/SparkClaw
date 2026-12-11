@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -42,7 +43,7 @@ func TestOwnerFailureTextsHideRawErrorsAndKeepBlockedClassification(t *testing.T
 				ownerBlockedWorkflowMessage(state, tc.goal, []app.ToolCall{tc.call}),
 				groundedSummary(tc.goal, "", []app.ToolCall{tc.call}),
 			} {
-				if !strings.Contains(got, tc.want) || !looksIncompleteAnswer(got) {
+				if !strings.Contains(got, tc.want) || !workflowprofile.LooksIncompleteAnswer(got) {
 					t.Fatalf("got %q, want an owner sentence containing %q", got, tc.want)
 				}
 				for _, raw := range tc.hidden {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -305,10 +306,10 @@ func TestToolExposureAppliesStaticPolicyBeforeRanking(t *testing.T) {
 
 func TestCapabilityQualifierMatchingUsesRequirementSubset(t *testing.T) {
 	capability := app.CapabilityDescriptor{Name: "document.modify", Qualifiers: map[string]string{"format": "docx", "operation": "replace"}}
-	if !matchesAnyRequirement(capability, []app.CapabilityRequirement{{Name: "document.modify", Qualifiers: map[string]string{"format": "docx"}}}) {
+	if !workflowprofile.MatchesAnyRequirement(capability, []app.CapabilityRequirement{{Name: "document.modify", Qualifiers: map[string]string{"format": "docx"}}}) {
 		t.Fatal("descriptor should satisfy a requirement whose qualifiers are a subset")
 	}
-	if matchesAnyRequirement(capability, []app.CapabilityRequirement{{Name: "document.modify", Qualifiers: map[string]string{"format": "xlsx"}}}) {
+	if workflowprofile.MatchesAnyRequirement(capability, []app.CapabilityRequirement{{Name: "document.modify", Qualifiers: map[string]string{"format": "xlsx"}}}) {
 		t.Fatal("descriptor must not satisfy a conflicting qualifier")
 	}
 }

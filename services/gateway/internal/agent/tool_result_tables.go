@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"strings"
 )
 
@@ -15,7 +16,7 @@ func documentTableEvidence(document map[string]any) string {
 		if i >= 3 {
 			break
 		}
-		table, ok := anyMap(item)
+		table, ok := workflowprofile.AnyMap(item)
 		if !ok {
 			continue
 		}
@@ -31,12 +32,12 @@ func documentTableEvidence(document map[string]any) string {
 			rowValues := []string{}
 			if cells, ok := row.([]any); ok {
 				for _, cell := range cells {
-					rowValues = append(rowValues, strings.TrimSpace(stringValue(cell)))
+					rowValues = append(rowValues, strings.TrimSpace(workflowprofile.StringValue(cell)))
 				}
-			} else if rowMap, ok := anyMap(row); ok {
+			} else if rowMap, ok := workflowprofile.AnyMap(row); ok {
 				if cells, ok := rowMap["cells"].([]any); ok {
 					for _, cell := range cells {
-						rowValues = append(rowValues, strings.TrimSpace(stringValue(cell)))
+						rowValues = append(rowValues, strings.TrimSpace(workflowprofile.StringValue(cell)))
 					}
 				}
 			}

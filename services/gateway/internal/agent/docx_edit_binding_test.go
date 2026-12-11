@@ -12,6 +12,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -49,7 +50,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 		Name: "files.read", Args: map[string]any{"path": inputRef}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("DOCX localization read did not complete: call=%#v approval=%#v", readCall, approval)
 	}
 	readDefinition, _ := runtime.tools.Definition(readCall.Tool)
@@ -72,7 +73,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	selectedEntry := app.ToolDirectoryEntryID("")
 	for _, capability := range editorDefinition.Capabilities {
 		if capability.Qualifiers[app.CapabilityQualifierOperation] == "replace_paragraph" &&
-			matchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
+			workflowprofile.MatchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
 			selectedEntry = directoryEntryID(editorDefinition, capability)
 			break
 		}
@@ -94,13 +95,13 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 		t.Fatalf("materialized the wrong DOCX editor: %#v", editTools)
 	}
 	for _, runtimeBound := range []string{"path", "output_path", "source_sha256", "source_evidence", "location", "source_hash", "old_text"} {
-		if containsString(toolDefinitionRequiredArgs(editTools[0].InputSchema), runtimeBound) ||
+		if containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), runtimeBound) ||
 			containsString(toolDefinitionPropertyNames(editTools[0].InputSchema), runtimeBound) {
 			t.Fatalf("model-visible DOCX editor exposes runtime-bound %s: %#v", runtimeBound, editTools[0].InputSchema)
 		}
 	}
 	for _, semantic := range []string{"paragraph_index", "text"} {
-		if !containsString(toolDefinitionRequiredArgs(editTools[0].InputSchema), semantic) {
+		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), semantic) {
 			t.Fatalf("model-visible DOCX editor lost semantic argument %s: %#v", semantic, editTools[0].InputSchema)
 		}
 	}
@@ -109,14 +110,14 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 			t.Fatalf("DOCX editor stage did not declare semantic variable %s: %#v", semantic, stageContext.SemanticVariables)
 		}
 	}
-	if !containsString(toolDefinitionRequiredArgs(editorDefinition.InputSchema), "source_sha256") {
+	if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editorDefinition.InputSchema), "source_sha256") {
 		t.Fatalf("registered DOCX editor lost its runtime-validated document hash: %#v", editorDefinition.InputSchema)
 	}
 	storedRun, _ = testGetRun(st, storedRun.ID)
 
-	readResult, _ := anyMap(readCall.Result)
-	document, _ := anyMap(readResult["document"])
-	evidence, ok := documentworkflow.MatchDOCXParagraphEvidence(documentAnySliceFromAny(document["evidence_blocks"]), documentworkflow.DOCXParagraphTarget{Index: 25})
+	readResult, _ := workflowprofile.AnyMap(readCall.Result)
+	document, _ := workflowprofile.AnyMap(readResult["document"])
+	evidence, ok := documentworkflow.MatchDOCXParagraphEvidence(workflowprofile.AnySliceFromAny(document["evidence_blocks"]), documentworkflow.DOCXParagraphTarget{Index: 25})
 	if !ok || evidence.SourceHash == "" {
 		t.Fatalf("localization read omitted paragraph 25 evidence: %#v", readCall.Result)
 	}
@@ -185,17 +186,17 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	output, _ := anyMap(outputRead.Output)
-	if !strings.Contains(stringValue(output["content"]), "Expanded reflection.") ||
-		strings.Contains(stringValue(output["content"]), "Current reflection paragraph") {
+	output, _ := workflowprofile.AnyMap(outputRead.Output)
+	if !strings.Contains(workflowprofile.StringValue(output["content"]), "Expanded reflection.") ||
+		strings.Contains(workflowprofile.StringValue(output["content"]), "Current reflection paragraph") {
 		t.Fatalf("approved DOCX replacement did not update paragraph 25: %#v", output)
 	}
 	inputRead, err := runtime.tools.Execute(context.Background(), "files.read", map[string]any{"path": inputRef}, session.ID, storedRun.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	input, _ := anyMap(inputRead.Output)
-	if !strings.Contains(stringValue(input["content"]), "Current reflection paragraph") {
+	input, _ := workflowprofile.AnyMap(inputRead.Output)
+	if !strings.Contains(workflowprofile.StringValue(input["content"]), "Current reflection paragraph") {
 		t.Fatalf("approved DOCX edit changed the frozen input: %#v", input)
 	}
 }
@@ -267,7 +268,7 @@ func TestDocumentEditBindsEveryDOCXMutationToCurrentReadEvidence(t *testing.T) {
 			name: "replace_text", tool: "office.replace_text", operation: "replace_text",
 			args: map[string]any{"replacements": []any{map[string]any{"find": "First paragraph", "replace": "Updated paragraph"}}, "expected_replacements": 1},
 			check: func(t *testing.T, args map[string]any) {
-				if len(documentAnySliceFromAny(args["evidence_targets"])) != 1 {
+				if len(workflowprofile.AnySliceFromAny(args["evidence_targets"])) != 1 {
 					t.Fatalf("replace_text lacks exact match evidence: %#v", args)
 				}
 			},
@@ -297,7 +298,7 @@ func TestDocumentEditBindsEveryDOCXMutationToCurrentReadEvidence(t *testing.T) {
 			name: "set_text_style", tool: "docx.set_text_style", operation: "set_text_style",
 			args: map[string]any{"paragraph_index": 1, "style": map[string]any{"bold": true}},
 			check: func(t *testing.T, args map[string]any) {
-				if cleanOptionalString(args["before_format_sha256"]) == "" {
+				if workflowprofile.CleanOptionalString(args["before_format_sha256"]) == "" {
 					t.Fatalf("style mutation lacks before-format evidence: %#v", args)
 				}
 			},
@@ -322,17 +323,17 @@ func TestDocumentEditBindsEveryDOCXMutationToCurrentReadEvidence(t *testing.T) {
 			if approval == nil || call.Status != app.ToolCallStatusApprovalPending {
 				t.Fatalf("evidence-bound %s did not enter approval: call=%#v approval=%#v", tc.operation, call, approval)
 			}
-			if cleanOptionalString(call.Arguments["source_sha256"]) == "" {
+			if workflowprofile.CleanOptionalString(call.Arguments["source_sha256"]) == "" {
 				t.Fatalf("%s lacks current document SHA: %#v", tc.operation, call.Arguments)
 			}
-			source, ok := anyMap(call.Arguments["source_evidence"])
+			source, ok := workflowprofile.AnyMap(call.Arguments["source_evidence"])
 			if !ok || source["tool_call_id"] != readCall.ID || source["run_id"] != run.ID || source["session_id"] != session.ID ||
-				source["node_id"] != string(documentworkflow.DocumentLocateEvidenceNodeID) || intLikeValue(source["scope_revision"]) != 1 ||
+				source["node_id"] != string(documentworkflow.DocumentLocateEvidenceNodeID) || workflowprofile.IntLikeValue(source["scope_revision"]) != 1 ||
 				source["path"] != "report.docx" || source["operation"] != tc.operation {
 				t.Fatalf("%s source provenance is incomplete: %#v", tc.operation, source)
 			}
 			if tc.operation != "replace_text" && tc.name != "insert_start" {
-				if cleanOptionalString(call.Arguments["source_hash"]) == "" || cleanOptionalString(call.Arguments["old_text"]) == "" {
+				if workflowprofile.CleanOptionalString(call.Arguments["source_hash"]) == "" || workflowprofile.CleanOptionalString(call.Arguments["old_text"]) == "" {
 					t.Fatalf("%s lacks paragraph evidence: %#v", tc.operation, call.Arguments)
 				}
 			}
@@ -418,7 +419,7 @@ func prepareDOCXMutationRun(t *testing.T, root, selectedTool, selectedOperation 
 		Name: "files.read", Args: map[string]any{"path": "report.docx"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		closeRuntime()
 		t.Fatalf("DOCX localization read failed: call=%#v approval=%#v", readCall, approval)
 	}
@@ -442,7 +443,7 @@ func prepareDOCXMutationRun(t *testing.T, root, selectedTool, selectedOperation 
 	state := run.Workflow.Nodes["select_edit_operation"]
 	selectedEntry := app.ToolDirectoryEntryID("")
 	for _, capability := range selectedDefinition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == selectedOperation && matchesAnyRequirement(capability, state.CurrentScope.Requirements) {
+		if capability.Qualifiers[app.CapabilityQualifierOperation] == selectedOperation && workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements) {
 			selectedEntry = directoryEntryID(selectedDefinition, capability)
 			break
 		}

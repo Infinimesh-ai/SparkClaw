@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -20,7 +21,7 @@ func mustRouteIntent(t *testing.T, runtime Runtime, content string) app.RouteDec
 	return mustRouteIntentOutput(t, runtime, "", content, nil, app.MessageSourceWeb).Route
 }
 
-func (runtime Runtime) runWorkflow(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowProfile, stageContext workflowStageContext, visibleTools []app.ToolDefinition) workflowExecutionResult {
+func (runtime Runtime) runWorkflow(ctx context.Context, sessionID string, run app.AgentRun, content string, profile workflowprofile.Profile, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition) workflowprofile.StageResult {
 	return runtime.runWorkflowWithSeed(ctx, sessionID, run, content, profile, stageContext, visibleTools, nil, nil, agentContextSnapshot{})
 }
 

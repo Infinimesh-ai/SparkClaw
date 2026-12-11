@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -29,7 +30,7 @@ func setRunState(run *app.AgentRun, state string, now time.Time) {
 
 // workflowRunState decides the final state of a run from its workflow and
 // the typed outcome of the execution that just ended (E2).
-func workflowRunState(run app.AgentRun, execution workflowExecutionResult) string {
+func workflowRunState(run app.AgentRun, execution workflowprofile.StageResult) string {
 	switch {
 	case execution.BrowserLoginBlock != nil:
 		return "browser_login_blocked"
@@ -48,7 +49,7 @@ func workflowRunState(run app.AgentRun, execution workflowExecutionResult) strin
 	}
 }
 
-func finalizeWorkflowRunState(run *app.AgentRun, execution workflowExecutionResult, now time.Time) {
+func finalizeWorkflowRunState(run *app.AgentRun, execution workflowprofile.StageResult, now time.Time) {
 	setRunState(run, workflowRunState(*run, execution), now)
 }
 
@@ -56,7 +57,7 @@ func finalizeWorkflowRunState(run *app.AgentRun, execution workflowExecutionResu
 // workflow continued after an approval or a browser handoff. A login that
 // blocks it again and a cancellation keep their states, as in
 // workflowRunState; any other unfinished outcome is blocked.
-func resumedWorkflowRunState(run app.AgentRun, execution workflowExecutionResult) string {
+func resumedWorkflowRunState(run app.AgentRun, execution workflowprofile.StageResult) string {
 	switch {
 	case execution.BrowserLoginBlock != nil:
 		return "browser_login_blocked"

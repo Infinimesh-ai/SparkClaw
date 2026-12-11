@@ -22,8 +22,8 @@ import (
 
 type matchedWorkflowDispatch struct {
 	Run     app.AgentRun
-	Profile workflowProfile
-	Context workflowStageContext
+	Profile workflowprofile.Profile
+	Context workflowprofile.StageContext
 	Tools   []app.ToolDefinition
 }
 
@@ -87,7 +87,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 			run = refreshed
 		}
 	}
-	workflowExecution := workflowExecutionResult{}
+	workflowExecution := workflowprofile.StageResult{}
 	var credentialChange error
 	if run.Workflow.Status == app.WorkflowStatusRunning {
 		stageContext := profile.StageContext(run.Workflow)
@@ -301,7 +301,7 @@ func (r Runtime) completeTerminalRoute(ctx context.Context, run app.AgentRun, go
 	}, nil
 }
 
-func (r Runtime) workflowResultForRun(ctx context.Context, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowFailureCode) (*app.WorkflowResult, error) {
+func (r Runtime) workflowResultForRun(ctx context.Context, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowprofile.FailureCode) (*app.WorkflowResult, error) {
 	if run.Workflow == nil {
 		return nil, nil
 	}
@@ -360,18 +360,18 @@ func (r Runtime) workflowResultData(ctx context.Context, run app.AgentRun) (map[
 		if err != nil {
 			return nil, err
 		}
-		if !ok || !toolCallCompleted(call) {
+		if !ok || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
 		definition, ok := r.tools.Definition(call.Tool)
 		if !ok || definition.OutcomeAdapter != app.OutcomeAdapterDocumentEdit {
 			continue
 		}
-		output, ok := anyMap(call.Result)
+		output, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			continue
 		}
-		changeSummary, ok := anyMap(output["change_summary"])
+		changeSummary, ok := workflowprofile.AnyMap(output["change_summary"])
 		if !ok || len(changeSummary) == 0 {
 			continue
 		}
@@ -414,7 +414,7 @@ func (r Runtime) workflowResultContent(ctx context.Context, run app.AgentRun, su
 		if err != nil {
 			return app.MessageContent{}, err
 		}
-		if !ok || !toolCallCompleted(call) {
+		if !ok || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
 		part, ok, err := r.workflowOutputPart(ctx, run.SessionID, call, ref, refIndex)
@@ -574,7 +574,7 @@ func (r Runtime) workflowResultContentFromToolCalls(ctx context.Context, run app
 		return app.MessageContent{}, err
 	}
 	for _, call := range toolCallsForRun(storedCalls, run.ID) {
-		if !toolCallCompleted(call) {
+		if !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
 		for index, ref := range toolCallOutputRefs(call, r.tools) {
@@ -619,15 +619,15 @@ func (r Runtime) workflowOutputPart(ctx context.Context, sessionID string, call 
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-	output, _ := anyMap(call.Result)
-	if declared := cleanOptionalString(output["content_type"]); declared != "" {
+	output, _ := workflowprofile.AnyMap(call.Result)
+	if declared := workflowprofile.CleanOptionalString(output["content_type"]); declared != "" {
 		contentType = declared
 	}
 	disposition := app.MessageDispositionAttachment
 	if kind == app.MessagePartImage {
 		disposition = app.MessageDispositionInline
 	}
-	caption := cleanOptionalString(output["summary"])
+	caption := workflowprofile.CleanOptionalString(output["summary"])
 	if definition.OutcomeAdapter == app.OutcomeAdapterWeatherCard {
 		caption = ""
 	}
@@ -638,9 +638,9 @@ func (r Runtime) workflowOutputPart(ctx context.Context, sessionID string, call 
 	return app.MessagePart{
 		ID: fmt.Sprintf("%s:output:%d", call.ID, index), Kind: kind, Disposition: disposition,
 		ArtifactID: artifactID, Resource: &resourceRef,
-		Name: name, ContentType: contentType, Bytes: intLikeValue(output["bytes"]),
-		Width: intLikeValue(output["width"]), Height: intLikeValue(output["height"]),
-		SHA256: cleanOptionalString(output["sha256"]), Caption: caption,
+		Name: name, ContentType: contentType, Bytes: workflowprofile.IntLikeValue(output["bytes"]),
+		Width: workflowprofile.IntLikeValue(output["width"]), Height: workflowprofile.IntLikeValue(output["height"]),
+		SHA256: workflowprofile.CleanOptionalString(output["sha256"]), Caption: caption,
 	}, true, nil
 }
 
@@ -704,27 +704,27 @@ func toolCallOutputRefs(call app.ToolCall, tools interface {
 	if !ok || (!containsOutputKind(definition.Directory.OutputKinds, app.OutputKindFile) && !containsOutputKind(definition.Directory.OutputKinds, app.OutputKindImage)) {
 		return nil
 	}
-	output, ok := anyMap(call.Result)
+	output, ok := workflowprofile.AnyMap(call.Result)
 	if !ok {
 		return nil
 	}
 	paths := []string{}
-	for _, value := range anySlice(output["output_paths"]) {
-		paths = append(paths, cleanOptionalString(value))
+	for _, value := range workflowprofile.AnySlice(output["output_paths"]) {
+		paths = append(paths, workflowprofile.CleanOptionalString(value))
 	}
-	for _, value := range anySlice(output["outputs"]) {
-		if item, ok := anyMap(value); ok {
-			paths = append(paths, firstNonEmptyString(item["output_path"], item["path"]))
+	for _, value := range workflowprofile.AnySlice(output["outputs"]) {
+		if item, ok := workflowprofile.AnyMap(value); ok {
+			paths = append(paths, workflowprofile.FirstNonEmptyString(item["output_path"], item["path"]))
 		}
 	}
-	paths = append(paths, firstNonEmptyString(output["output_path"], output["media_path"], output["screenshot_path"]))
+	paths = append(paths, workflowprofile.FirstNonEmptyString(output["output_path"], output["media_path"], output["screenshot_path"]))
 	if len(paths) == 0 || strings.TrimSpace(paths[len(paths)-1]) == "" {
 		if containsOutputKind(definition.Directory.OutputKinds, app.OutputKindImage) {
-			paths = append(paths, cleanOptionalString(output["path"]))
+			paths = append(paths, workflowprofile.CleanOptionalString(output["path"]))
 		}
 	}
 	refs := []app.ResourceRef{}
-	for _, path := range uniqueNonEmpty(paths) {
+	for _, path := range workflowprofile.UniqueNonEmpty(paths) {
 		refs = append(refs, app.ResourceRef{Kind: "path", Ref: path, Provenance: call.ID})
 	}
 	return refs
@@ -812,7 +812,7 @@ func containsOutputKind(values []app.OutputKind, expected app.OutputKind) bool {
 	return false
 }
 
-func (r Runtime) workflowResultForDispatchFailure(ctx context.Context, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowFailureCode) (*app.WorkflowResult, error) {
+func (r Runtime) workflowResultForDispatchFailure(ctx context.Context, run app.AgentRun, route app.RouteDecision, returnRoute app.ReturnRoute, summary string, failureCodes ...workflowprofile.FailureCode) (*app.WorkflowResult, error) {
 	workflow := app.WorkflowContractRef{}
 	if leaf, err := r.capabilities.ResolveLeaf(route.CapabilityPath); err == nil && leaf.Workflow != nil {
 		workflow = *leaf.Workflow
@@ -953,7 +953,7 @@ func (r Runtime) blockPersistedWorkflowResume(ctx context.Context, run app.Agent
 	if run.Workflow != nil {
 		route := run.Workflow.Route
 		result.RouteDecision = &route
-		workflowResult, resultErr := r.workflowResultForRun(ctx, result.Run, route, run.Workflow.ReturnRoute, result.Message.Content, workflowFailureSetup)
+		workflowResult, resultErr := r.workflowResultForRun(ctx, result.Run, route, run.Workflow.ReturnRoute, result.Message.Content, workflowprofile.FailureSetup)
 		if resultErr != nil {
 			return Result{}, resultErr
 		}

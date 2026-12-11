@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -68,7 +69,7 @@ func TestDocumentReadR9ExpansionDoesNotFreezeContentAndRecordsNavigation(t *test
 		}
 		call := app.ToolCall{ID: fmt.Sprint(i), Tool: "document.outline", Capability: app.ToolCapabilityDocumentOutline, Status: app.ToolCallStatusCompleted, Arguments: args, Result: output}
 		outcome := workflowOutcomeAdapters[app.OutcomeAdapterDocumentRetrieval](call, documentworkflow.DocumentReadNodeID)
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
+		if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
 			t.Fatal("outline previews emitted the content acquisition signal")
 		}
 		assessment := (documentworkflow.ReadProfile{}).Assess(state, outcome)

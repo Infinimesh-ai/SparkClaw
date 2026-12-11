@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -16,9 +17,9 @@ func TestFitEvidencePromptShrinksDenseEvidenceToTheInputWindow(t *testing.T) {
 	defer closeRuntime()
 	// Twice the derived budget of one-token-per-two-bytes text overflows the
 	// window, as numeric sheets do on real tokenizers.
-	initial := 2 * runtime.workflowFinalEvidenceLimit(documentWorkflowModelLane)
+	initial := 2 * runtime.workflowFinalEvidenceLimit(workflowprofile.DocumentModelLane)
 	renders := 0
-	_, user, budget, err := runtime.fitEvidencePrompt(context.Background(), modelcapacity.OperationWorkflowFinalAnswer, documentWorkflowModelLane, initial,
+	_, user, budget, err := runtime.fitEvidencePrompt(context.Background(), modelcapacity.OperationWorkflowFinalAnswer, workflowprofile.DocumentModelLane, initial,
 		func(budget int) (string, string, error) {
 			renders++
 			return "system", strings.Repeat("7 ", budget/2), nil
@@ -29,11 +30,11 @@ func TestFitEvidencePromptShrinksDenseEvidenceToTheInputWindow(t *testing.T) {
 	if renders < 2 || budget >= initial || len(user) > budget {
 		t.Fatalf("dense evidence was not refitted: renders=%d budget=%d initial=%d user=%d", renders, budget, initial, len(user))
 	}
-	tokens, err := runtime.models.CountProfileChatInput(context.Background(), modelcapacity.OperationWorkflowFinalAnswer, documentWorkflowModelLane, "system", user, modelrouter.ChatOptions{})
+	tokens, err := runtime.models.CountProfileChatInput(context.Background(), modelcapacity.OperationWorkflowFinalAnswer, workflowprofile.DocumentModelLane, "system", user, modelrouter.ChatOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, _ := runtime.models.Profile(documentWorkflowModelLane)
+	profile, _ := runtime.models.Profile(workflowprofile.DocumentModelLane)
 	if tokens > profile.InputTokens(modelcapacity.OutputAnswer) {
 		t.Fatalf("fitted prompt still exceeds the input window: %d tokens", tokens)
 	}
@@ -43,7 +44,7 @@ func TestFitEvidencePromptFailsClosedWhenFixedTextOverflows(t *testing.T) {
 	runtime, _, _, closeRuntime := newObservationManagementRuntime(t)
 	defer closeRuntime()
 	fixed := strings.Repeat("x ", 200000)
-	_, _, _, err := runtime.fitEvidencePrompt(context.Background(), modelcapacity.OperationWorkflowFinalAnswer, documentWorkflowModelLane, 4096,
+	_, _, _, err := runtime.fitEvidencePrompt(context.Background(), modelcapacity.OperationWorkflowFinalAnswer, workflowprofile.DocumentModelLane, 4096,
 		func(int) (string, string, error) { return "system", fixed, nil })
 	var tooLong *modelrouter.InputTooLongError
 	if !errors.As(err, &tooLong) {
@@ -54,7 +55,7 @@ func TestFitEvidencePromptFailsClosedWhenFixedTextOverflows(t *testing.T) {
 func TestWorkflowFinalEvidenceCarriesDocumentsUpToTheModelBudget(t *testing.T) {
 	runtime, st, session, closeRuntime := newObservationManagementRuntime(t)
 	defer closeRuntime()
-	limit := runtime.workflowFinalEvidenceLimit(documentWorkflowModelLane)
+	limit := runtime.workflowFinalEvidenceLimit(workflowprofile.DocumentModelLane)
 	if limit <= defaultWorkflowFinalEvidenceMaxBytes {
 		t.Fatalf("document finalizer budget %d did not grow past the fixed 8000-byte default", limit)
 	}

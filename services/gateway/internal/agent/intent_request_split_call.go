@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -41,7 +42,7 @@ func (r Runtime) splitIntentRequest(ctx context.Context, sessionID, runID, owner
 	started := time.Now().UTC()
 	chat, callErr := r.models.ChatWithProfileOptions(callCtx, op, "fast", admission.System, admission.User, options)
 	completed := time.Now().UTC()
-	if _, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(sessionID, runID, "intent_request_split", chat, callErr, started, completed)); saveErr != nil {
+	if _, saveErr := r.store.SaveModelCall(ctx, workflowprofile.ModelCallFromChat(sessionID, runID, "intent_request_split", chat, callErr, started, completed)); saveErr != nil {
 		slog.Warn("intent split model call unavailable", "run_id", runID, "code", store.StoreErrorCodeOf(saveErr))
 	}
 	if callErr != nil {

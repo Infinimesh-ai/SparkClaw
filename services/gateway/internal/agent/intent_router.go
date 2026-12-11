@@ -78,7 +78,7 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	if r.semanticRouter == nil || r.semanticRouter.graph == nil {
 		return IntentRoutingOutput{}, errors.New("semantic intent router is unavailable")
 	}
-	groundingContent := strings.TrimSpace(semanticRoutingContent(ownerText))
+	groundingContent := strings.TrimSpace(workflowprofile.SemanticRoutingContent(ownerText))
 	content := groundingContent
 	var delivery DeliveryDirective
 	businessContent := content
@@ -190,7 +190,7 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 		treePromptContext.Deferred = split.Deferred
 	}
 	eligible := r.semanticRouter.graph.EligibleCandidates(sourceKind)
-	if grounding.ExternalMCP || !containsEnglishSemanticTerm(content, "localmind") {
+	if grounding.ExternalMCP || !workflowprofile.ContainsEnglishSemanticTerm(content, "localmind") {
 		eligible = withoutLocalMindCandidates(eligible)
 	}
 	if len(eligible) == 0 {
@@ -356,27 +356,9 @@ func (r Runtime) routeCapability(ctx context.Context, sessionID, runID, content 
 	return decision.Route, err
 }
 
-var (
-	mockControlLine        = workflowprofile.MockControlLine
-	semanticRoutingContent = workflowprofile.SemanticRoutingContent
-)
-
 func routeLeaf(decision app.RouteDecision) (app.CapabilityID, error) {
 	if decision.Status != app.RouteMatched || len(decision.CapabilityPath) == 0 {
 		return "", fmt.Errorf("route status %q does not select a capability leaf", decision.Status)
 	}
 	return decision.CapabilityPath[len(decision.CapabilityPath)-1], nil
 }
-
-var containsEnglishSemanticTerm = workflowprofile.ContainsEnglishSemanticTerm
-
-var (
-	routingFailureReason = workflowprofile.RoutingFailureReason
-	cloneFacts           = workflowprofile.CloneFacts
-)
-
-const (
-	websiteURLQuestionFact = workflowprofile.WebsiteURLQuestionFact
-	websiteURLNeedsInput   = workflowprofile.WebsiteURLNeedsInput
-	websiteURLUnavailable  = workflowprofile.WebsiteURLUnavailable
-)

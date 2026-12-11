@@ -9,6 +9,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -31,8 +32,8 @@ func TestXLSXStructuredEvidencePrioritizesExplicitTailTarget(t *testing.T) {
 			t.Fatalf("XLSX model projection exposes Runtime-owned field %s: %s", runtimeField, text)
 		}
 	}
-	omitted, _ := anyMap(projection["omitted"])
-	if intLikeValue(omitted["rows"]) == 0 || intLikeValue(omitted["cells"]) == 0 {
+	omitted, _ := workflowprofile.AnyMap(projection["omitted"])
+	if workflowprofile.IntLikeValue(omitted["rows"]) == 0 || workflowprofile.IntLikeValue(omitted["cells"]) == 0 {
 		t.Fatalf("projection did not disclose omitted evidence: %#v", omitted)
 	}
 	if len([]byte(text)) > 8000 {
@@ -92,8 +93,8 @@ func TestWorkflowXLSXEvidenceUsesOwnerRequestAndAuditsSelectionCounts(t *testing
 			"source": {Status: app.WorkflowNodeSucceeded, ToolCallIDs: []string{call.ID}},
 		},
 	}
-	provisioned, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowEvidenceRequirement{{
-		SourceNodeID: "source", Mode: workflowEvidenceStructured, MaxBytes: 8000,
+	provisioned, err := runtime.provisionWorkflowEvidence(context.Background(), run, workflowLaneForRun(run), []workflowprofile.EvidenceRequirement{{
+		SourceNodeID: "source", Mode: workflowprofile.EvidenceStructured, MaxBytes: 8000,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +109,7 @@ func TestWorkflowXLSXEvidenceUsesOwnerRequestAndAuditsSelectionCounts(t *testing
 		}
 	}
 	if fields["evidence_schema_version"] != documentworkflow.XLSXSheetEvidenceSchemaVersion ||
-		intLikeValue(fields["selected_rows"]) == 0 || intLikeValue(fields["omitted_rows"]) == 0 ||
+		workflowprofile.IntLikeValue(fields["selected_rows"]) == 0 || workflowprofile.IntLikeValue(fields["omitted_rows"]) == 0 ||
 		fields["selection_complete"] != true {
 		t.Fatalf("XLSX evidence audit counts are incomplete: %#v", fields)
 	}

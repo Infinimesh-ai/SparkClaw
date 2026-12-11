@@ -19,7 +19,7 @@ func browserR4RouteState(t *testing.T, targetURL, stage string, refs []app.Resou
 	_, plan, err := (browserworkflow.BrowserInteractionProfile{}).ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
 		Operation: app.RouteOperationInteract, Query: "点击 More information",
 		TargetKind: "url", TargetRef: targetURL,
-	}}, "turn", workflowCapacity{CompactionBytes: 110000})
+	}}, "turn", workflowprofile.Capacity{CompactionBytes: 110000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,8 +164,8 @@ func TestBrowserSnapshotOutcomeRecordsWhatEachControlAccepts(t *testing.T) {
 	if accepts["e57"] != "select,click/1" || accepts["e1"] != "type,click/0" {
 		t.Fatalf("element accepts = %#v", accepts)
 	}
-	projection := browserInteractionSnapshotProjection(call.Result.(map[string]any)["snapshot"].(map[string]any))
-	if got := fmt.Sprint(anySlice(projection["controls"])[0].(map[string]any)["accepts"]); got != "[select click]" {
+	projection := workflowprofile.BrowserInteractionSnapshotProjection(call.Result.(map[string]any)["snapshot"].(map[string]any))
+	if got := fmt.Sprint(workflowprofile.AnySlice(projection["controls"])[0].(map[string]any)["accepts"]); got != "[select click]" {
 		t.Fatalf("model projection accepts = %s", got)
 	}
 }
@@ -300,7 +300,7 @@ type recordingFillAdapter struct {
 
 func (a *recordingFillAdapter) Call(ctx context.Context, tool string, args map[string]any) (browserautomation.Result, error) {
 	if tool == "browser.type" || tool == "browser.select" {
-		*a.filledRef = stringValue(args["uid"])
+		*a.filledRef = workflowprofile.StringValue(args["uid"])
 	}
 	return a.fakeFormBrowserAdapter.Call(ctx, tool, args)
 }

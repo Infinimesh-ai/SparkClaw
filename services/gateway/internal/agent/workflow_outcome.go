@@ -30,10 +30,10 @@ var workflowOutcomeAdapters = map[app.ToolOutcomeAdapter]workflowOutcomeAdapter{
 
 func adaptWeatherPayloadWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	output, ok := anyMap(call.Result)
-	if ok && toolCallCompleted(call) && intLikeValue(output["schema_version"]) == toolweather.PayloadSchemaVersion &&
-		firstNonEmptyString(output["request_id"]) != "" &&
-		firstNonEmptyString(output["location"]) != "" {
+	output, ok := workflowprofile.AnyMap(call.Result)
+	if ok && workflowprofile.ToolCallCompleted(call) && workflowprofile.IntLikeValue(output["schema_version"]) == toolweather.PayloadSchemaVersion &&
+		workflowprofile.FirstNonEmptyString(output["request_id"]) != "" &&
+		workflowprofile.FirstNonEmptyString(output["location"]) != "" {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalWeatherPayloadAvailable}
 		outcome.Refs = []app.ResourceRef{{Kind: "weather_payload", Ref: call.ID, Provenance: call.ID}}
 	}
@@ -42,8 +42,8 @@ func adaptWeatherPayloadWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNo
 
 func adaptWeatherCardWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	output, ok := anyMap(call.Result)
-	if ok && toolCallCompleted(call) && strings.TrimSpace(stringValue(output["media_path"])) != "" {
+	output, ok := workflowprofile.AnyMap(call.Result)
+	if ok && workflowprofile.ToolCallCompleted(call) && strings.TrimSpace(workflowprofile.StringValue(output["media_path"])) != "" {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalWeatherCardAvailable}
 	}
 	return outcome
@@ -79,8 +79,8 @@ func adaptGenericWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 			outcome.Retryable = false
 		}
 	}
-	if output, ok := anyMap(call.Result); ok {
-		if ref := firstNonEmptyString(output["output_path"], output["screenshot_path"], output["path"]); ref != "" {
+	if output, ok := workflowprofile.AnyMap(call.Result); ok {
+		if ref := workflowprofile.FirstNonEmptyString(output["output_path"], output["screenshot_path"], output["path"]); ref != "" {
 			outcome.Refs = []app.ResourceRef{{Kind: "path", Ref: ref, Provenance: call.ID}}
 		}
 	}
@@ -89,16 +89,16 @@ func adaptGenericWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 
 func adaptLocalMindTaskOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	if !toolCallCompleted(call) {
+	if !workflowprofile.ToolCallCompleted(call) {
 		return outcome
 	}
-	output, ok := anyMap(call.Result)
+	output, ok := workflowprofile.AnyMap(call.Result)
 	if !ok {
 		return outcome
 	}
-	taskID := strings.TrimSpace(stringValue(output["taskId"]))
-	stateVersion := strings.TrimSpace(stringValue(output["stateVersion"]))
-	status := strings.ToLower(strings.TrimSpace(stringValue(output["status"])))
+	taskID := strings.TrimSpace(workflowprofile.StringValue(output["taskId"]))
+	stateVersion := strings.TrimSpace(workflowprofile.StringValue(output["stateVersion"]))
+	status := strings.ToLower(strings.TrimSpace(workflowprofile.StringValue(output["status"])))
 	terminal, terminalOK := output["terminal"].(bool)
 	if taskID == "" || taskID == "<nil>" || stateVersion == "" || stateVersion == "<nil>" || status == "" || status == "<nil>" || !terminalOK {
 		return outcome
@@ -113,7 +113,7 @@ func adaptLocalMindTaskOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		attributes["accepted_at"] = workflowprofile.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano)
 	}
 	if _, exists := call.Arguments["wait_ms"]; exists {
-		attributes["wait_ms"] = strings.TrimSpace(stringValue(call.Arguments["wait_ms"]))
+		attributes["wait_ms"] = strings.TrimSpace(workflowprofile.StringValue(call.Arguments["wait_ms"]))
 	}
 	outcome.Refs = []app.ResourceRef{{
 		Kind: string(app.TargetKindLocalMindTask), Ref: taskID, Provenance: call.ID, Attributes: attributes,
@@ -133,23 +133,23 @@ func adaptLocalMindTaskOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 
 func adaptScheduleListOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	if !toolCallCompleted(call) {
+	if !workflowprofile.ToolCallCompleted(call) {
 		return outcome
 	}
-	output, _ := anyMap(call.Result)
+	output, _ := workflowprofile.AnyMap(call.Result)
 	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalSchedulesListed}
-	for _, raw := range anySlice(output["reminders"]) {
-		item, ok := anyMap(raw)
+	for _, raw := range workflowprofile.AnySlice(output["reminders"]) {
+		item, ok := workflowprofile.AnyMap(raw)
 		if !ok {
 			continue
 		}
-		id := strings.TrimSpace(stringValue(item["reminder_id"]))
+		id := strings.TrimSpace(workflowprofile.StringValue(item["reminder_id"]))
 		if id == "" || id == "<nil>" {
 			continue
 		}
 		attributes := map[string]string{}
 		for _, key := range []string{"text", "text_summary", "due_time", "timezone", "recurrence", "channel", "status", "updated_at"} {
-			value := strings.TrimSpace(stringValue(item[key]))
+			value := strings.TrimSpace(workflowprofile.StringValue(item[key]))
 			if value != "" && value != "<nil>" {
 				attributes[key] = value
 			}
@@ -161,7 +161,7 @@ func adaptScheduleListOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.
 
 func adaptScheduleChangeOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	if output, ok := anyMap(call.Result); ok && toolCallCompleted(call) && strings.TrimSpace(stringValue(output["reminder_id"])) != "" {
+	if output, ok := workflowprofile.AnyMap(call.Result); ok && workflowprofile.ToolCallCompleted(call) && strings.TrimSpace(workflowprofile.StringValue(output["reminder_id"])) != "" {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalScheduleChanged}
 	}
 	return outcome
@@ -173,7 +173,7 @@ func adaptWebSearchWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID)
 	if err != nil {
 		return outcome
 	}
-	projection := websearch.ProjectInfoEvidence(result, strings.TrimSpace(stringValue(call.Arguments["query"])), websearch.MaxInfoProjectionBytes)
+	projection := websearch.ProjectInfoEvidence(result, strings.TrimSpace(workflowprofile.StringValue(call.Arguments["query"])), websearch.MaxInfoProjectionBytes)
 	if projection.Status == websearch.InfoProjectionFailed {
 		return outcome
 	}
@@ -184,7 +184,7 @@ func adaptWebSearchWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID)
 			outcome.Signals = append(outcome.Signals, app.OutcomeSignalSourcePageAvailable)
 		}
 		outcome.Refs = refs
-	} else if toolCallCompleted(call) && projection.Status == websearch.InfoProjectionNoResults {
+	} else if workflowprofile.ToolCallCompleted(call) && projection.Status == websearch.InfoProjectionNoResults {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNoResults}
 	}
 	return outcome
@@ -210,17 +210,17 @@ func infoProjectionResourceRefs(projection websearch.InfoEvidenceProjection, pro
 
 func adaptWebPageWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	output, _ := anyMap(call.Result)
-	if boolValue(output["auth_challenge_detected"]) || boolValue(output["login_handoff_required"]) {
+	output, _ := workflowprofile.AnyMap(call.Result)
+	if workflowprofile.BoolValue(output["auth_challenge_detected"]) || workflowprofile.BoolValue(output["login_handoff_required"]) {
 		outcome.Signals = append(outcome.Signals, app.OutcomeSignalAuthenticationRequired)
 	}
-	if boolValue(output["needs_structure_snapshot"]) {
+	if workflowprofile.BoolValue(output["needs_structure_snapshot"]) {
 		outcome.Signals = append(outcome.Signals, app.OutcomeSignalStructureRequired)
 	}
-	if text := strings.TrimSpace(stringValue(output["text"])); text != "" && text != "<nil>" {
+	if text := strings.TrimSpace(workflowprofile.StringValue(output["text"])); text != "" && text != "<nil>" {
 		outcome.Signals = append(outcome.Signals, app.OutcomeSignalContentAvailable)
 	}
-	if rawURL := firstNonEmptyString(output["final_url"], output["url"]); rawURL != "" {
+	if rawURL := workflowprofile.FirstNonEmptyString(output["final_url"], output["url"]); rawURL != "" {
 		outcome.Refs = append(outcome.Refs, app.ResourceRef{Kind: "url", Ref: rawURL, Provenance: call.ID})
 	}
 	return outcome
@@ -228,19 +228,19 @@ func adaptWebPageWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 
 func adaptWorkspaceSearchOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	output, _ := anyMap(call.Result)
-	if intLikeValue(output["count"]) > 0 {
+	output, _ := workflowprofile.AnyMap(call.Result)
+	if workflowprofile.IntLikeValue(output["count"]) > 0 {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
-		for _, raw := range anySlice(output["results"]) {
-			item, ok := anyMap(raw)
+		for _, raw := range workflowprofile.AnySlice(output["results"]) {
+			item, ok := workflowprofile.AnyMap(raw)
 			if !ok {
 				continue
 			}
-			if path := strings.TrimSpace(stringValue(item["path"])); path != "" && path != "<nil>" {
+			if path := strings.TrimSpace(workflowprofile.StringValue(item["path"])); path != "" && path != "<nil>" {
 				outcome.Refs = appendUniqueResourceRefs(outcome.Refs, app.ResourceRef{Kind: "path", Ref: path, Provenance: call.ID})
 			}
 		}
-	} else if toolCallCompleted(call) {
+	} else if workflowprofile.ToolCallCompleted(call) {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNoResults}
 	}
 	return outcome
@@ -248,10 +248,10 @@ func adaptWorkspaceSearchOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 
 func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	output, ok := anyMap(call.Result)
-	if ok && toolCallCompleted(call) && boolValue(output["retrieval_required"]) {
+	output, ok := workflowprofile.AnyMap(call.Result)
+	if ok && workflowprofile.ToolCallCompleted(call) && workflowprofile.BoolValue(output["retrieval_required"]) {
 		// An indexed large document returned its outline, not its text.
-		path := firstNonEmptyString(output["rel_path"], output["path"])
+		path := workflowprofile.FirstNonEmptyString(output["rel_path"], output["path"])
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalRetrievalRequired}
 		outcome.Refs = []app.ResourceRef{
 			{Kind: "path", Ref: path, Provenance: call.ID},
@@ -259,14 +259,14 @@ func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		}
 		return outcome
 	}
-	if ok && toolCallCompleted(call) {
+	if ok && workflowprofile.ToolCallCompleted(call) {
 		coverage := projectDocumentReadCoverage(call, output)
 		contentAvailable := !coverage.Applies || coverage.CoverageStatus == "complete" ||
-			(coverage.CoverageStatus == "partial" && strings.TrimSpace(firstNonEmptyString(output["content"])) != "")
+			(coverage.CoverageStatus == "partial" && strings.TrimSpace(workflowprofile.FirstNonEmptyString(output["content"])) != "")
 		if contentAvailable {
 			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalContentAvailable}
 		}
-		if path := firstNonEmptyString(output["rel_path"], output["path"]); path != "" {
+		if path := workflowprofile.FirstNonEmptyString(output["rel_path"], output["path"]); path != "" {
 			outcome.Refs = []app.ResourceRef{{Kind: "path", Ref: path, Provenance: call.ID, Attributes: coverage.Attributes()}}
 		}
 	}
@@ -275,16 +275,16 @@ func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 
 func adaptDocumentEditOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
 	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	if !toolCallCompleted(call) {
+	if !workflowprofile.ToolCallCompleted(call) {
 		return outcome
 	}
-	output, _ := anyMap(call.Result)
-	for _, raw := range anySlice(output["outputs"]) {
-		if outputPath := strings.TrimSpace(stringValue(raw)); outputPath != "" && outputPath != "<nil>" {
+	output, _ := workflowprofile.AnyMap(call.Result)
+	for _, raw := range workflowprofile.AnySlice(output["outputs"]) {
+		if outputPath := strings.TrimSpace(workflowprofile.StringValue(raw)); outputPath != "" && outputPath != "<nil>" {
 			outcome.Refs = appendUniqueResourceRefs(outcome.Refs, app.ResourceRef{Kind: "path", Ref: outputPath, Provenance: call.ID})
 		}
 	}
-	if outputPath := strings.TrimSpace(stringValue(output["output_path"])); outputPath != "" && outputPath != "<nil>" {
+	if outputPath := strings.TrimSpace(workflowprofile.StringValue(output["output_path"])); outputPath != "" && outputPath != "<nil>" {
 		outcome.Refs = appendUniqueResourceRefs(outcome.Refs, app.ResourceRef{Kind: "path", Ref: outputPath, Provenance: call.ID})
 	}
 	if len(outcome.Refs) > 0 {
@@ -304,7 +304,7 @@ func applyWorkflowOutcome(run *app.AgentRun, outcome app.ToolOutcome, assessment
 	if containsString(state.AppliedOutcomeIDs, outcome.ID) {
 		return false, nil
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, outcome.NodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, outcome.NodeID)
 	if !ok {
 		return false, errors.New("active workflow node is missing from frozen plan")
 	}
@@ -316,7 +316,7 @@ func applyWorkflowOutcome(run *app.AgentRun, outcome app.ToolOutcome, assessment
 	}
 	state.Attempts++
 	state.AppliedOutcomeIDs = append(state.AppliedOutcomeIDs, outcome.ID)
-	state.ToolCallIDs = appendUniqueString(state.ToolCallIDs, outcome.ToolCallID)
+	state.ToolCallIDs = workflowprofile.AppendUniqueString(state.ToolCallIDs, outcome.ToolCallID)
 	selectedRefs := outcome.Refs
 	if assessment.SelectedRefs != nil {
 		selectedRefs = assessment.SelectedRefs
@@ -394,7 +394,7 @@ func activeWorkflowNodeUsesModelAnswer(state *app.WorkflowState) bool {
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
 		return false
 	}
-	node, ok := workflowPlanNode(state.Plan, state.ActiveNodeIDs[0])
+	node, ok := workflowprofile.PlanNode(state.Plan, state.ActiveNodeIDs[0])
 	return ok && node.Goal.Completion == app.CompletionModelAnswer
 }
 
@@ -402,7 +402,7 @@ func activeWorkflowNodeUsesMessageContent(state *app.WorkflowState) bool {
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
 		return false
 	}
-	node, ok := workflowPlanNode(state.Plan, state.ActiveNodeIDs[0])
+	node, ok := workflowprofile.PlanNode(state.Plan, state.ActiveNodeIDs[0])
 	return ok && node.Goal.Completion == app.CompletionMessage
 }
 
@@ -414,7 +414,7 @@ func completeActiveNoToolNode(run *app.AgentRun, completion app.CompletionRule) 
 		return errors.New("no-tool workflow requires one active node")
 	}
 	nodeID := run.Workflow.ActiveNodeIDs[0]
-	node, ok := workflowPlanNode(run.Workflow.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, nodeID)
 	if !ok || node.Goal.Completion != completion || (completion != app.CompletionModelAnswer && completion != app.CompletionMessage) {
 		return errors.New("active workflow node has the wrong no-tool completion rule")
 	}
@@ -489,20 +489,14 @@ func transitionPredicateMatches(predicate app.TransitionPredicate, outcome app.T
 	return true
 }
 
-var containsOutcomeSignal = workflowprofile.ContainsOutcomeSignal
-
 func anyOutcomeSignal(wants, values []app.OutcomeSignal) bool {
 	for _, want := range wants {
-		if containsOutcomeSignal(values, want) {
+		if workflowprofile.ContainsOutcomeSignal(values, want) {
 			return true
 		}
 	}
 	return false
 }
-
-var workflowPlanNode = workflowprofile.PlanNode
-
-var appendUniqueString = workflowprofile.AppendUniqueString
 
 func appendUniqueResourceRefs(values []app.ResourceRef, additions ...app.ResourceRef) []app.ResourceRef {
 	seen := map[string]bool{}

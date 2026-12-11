@@ -20,10 +20,9 @@ import (
 // continues with the unfinished items only.
 
 const (
-	maxWorkflowRepeatItems    = 32
-	maxWorkflowRepeatRetries  = 2
-	workflowIterationRefKind  = "iteration_item"
-	workflowPageCursorRefKind = workflowprofile.PageCursorRefKind
+	maxWorkflowRepeatItems   = 32
+	maxWorkflowRepeatRetries = 2
+	workflowIterationRefKind = "iteration_item"
 )
 
 // freezeWorkflowNodeIteration fixes the item list when a repeat node becomes
@@ -54,7 +53,7 @@ func freezeWorkflowNodeIteration(state *app.WorkflowState, node app.WorkflowNode
 		for _, key := range node.Repeat.ItemFacts {
 			fact := state.Route.Facts[key]
 			if multi {
-				fact = state.Route.Facts[groundedTargetFactKey(index, key)]
+				fact = state.Route.Facts[workflowprofile.GroundedTargetFactKey(index, key)]
 			}
 			if strings.TrimSpace(fact) != "" {
 				if item.Facts == nil {
@@ -151,7 +150,7 @@ func recordWorkflowIterationCall(nodeState *app.WorkflowNodeState, toolCallID st
 	if it == nil || it.Current < 0 || it.Current >= len(it.Items) || strings.TrimSpace(toolCallID) == "" {
 		return
 	}
-	it.Items[it.Current].ToolCallIDs = appendUniqueString(it.Items[it.Current].ToolCallIDs, toolCallID)
+	it.Items[it.Current].ToolCallIDs = workflowprofile.AppendUniqueString(it.Items[it.Current].ToolCallIDs, toolCallID)
 }
 
 // advanceWorkflowNodeIteration settles the current item after a terminal
@@ -262,7 +261,7 @@ func workflowIterationHasValue(items []app.IterationItem, value string) bool {
 func workflowIterationNextCursor(repeat app.NodeRepeat, refs []app.ResourceRef) (string, map[string]any, bool) {
 	kind := repeat.CursorRefKind
 	if kind == "" {
-		kind = workflowPageCursorRefKind
+		kind = workflowprofile.PageCursorRefKind
 	}
 	for _, ref := range refs {
 		if ref.Kind != kind || strings.TrimSpace(ref.Ref) == "" {
@@ -331,7 +330,7 @@ func workflowIterationDirectArguments(state *app.WorkflowState) (map[string]any,
 		return nil, false
 	}
 	nodeID := state.ActiveNodeIDs[0]
-	node, ok := workflowPlanNode(state.Plan, nodeID)
+	node, ok := workflowprofile.PlanNode(state.Plan, nodeID)
 	if !ok || node.Repeat == nil || node.Repeat.Source != app.NodeRepeatResultCursor {
 		return nil, false
 	}
@@ -355,7 +354,7 @@ func workflowIterationTools(state *app.WorkflowState, visible []app.ToolDefiniti
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
 		return visible
 	}
-	node, ok := workflowPlanNode(state.Plan, state.ActiveNodeIDs[0])
+	node, ok := workflowprofile.PlanNode(state.Plan, state.ActiveNodeIDs[0])
 	if !ok || node.Repeat == nil {
 		return visible
 	}
@@ -509,7 +508,7 @@ func (r Runtime) workflowIterationApprovalListSummary(ctx context.Context, runID
 	if err != nil || !ok || run.Workflow == nil {
 		return ""
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
 	if !ok || node.Repeat == nil || node.Repeat.Capability != plan.Capability {
 		return ""
 	}
@@ -526,7 +525,7 @@ func (r Runtime) recordWorkflowIterationApproval(ctx context.Context, runID stri
 	if err != nil || !ok || run.Workflow == nil {
 		return err
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
 	if !ok || node.Repeat == nil || node.Repeat.Capability != plan.Capability {
 		return nil
 	}
@@ -548,7 +547,7 @@ func (r Runtime) workflowIterationApprovalGranted(ctx context.Context, sessionID
 	if err != nil || !ok || run.Workflow == nil {
 		return false
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, plan.WorkflowNodeID)
 	if !ok || node.Repeat == nil || node.Repeat.Capability != plan.Capability {
 		return false
 	}

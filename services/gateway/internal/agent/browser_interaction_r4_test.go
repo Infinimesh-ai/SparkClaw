@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -106,15 +107,15 @@ func (a *fakeFormBrowserAdapter) Call(_ context.Context, tool string, args map[s
 			Text:    "snapshot " + snapshotID,
 		}), nil
 	case "browser.type", "browser.select":
-		if !strings.HasPrefix(stringValue(args["uid"]), a.lastSnapshotID+":") {
+		if !strings.HasPrefix(workflowprofile.StringValue(args["uid"]), a.lastSnapshotID+":") {
 			return browserautomation.Result{}, fmt.Errorf("fill was not bound to the latest snapshot: %#v", args)
 		}
-		a.filled = firstNonEmptyString(args["text"], args["value"])
+		a.filled = workflowprofile.FirstNonEmptyString(args["text"], args["value"])
 		a.pageGeneration++
 		a.actions = append(a.actions, tool)
 		return identity(browserautomation.Result{RawTool: "agent_browser_fill", Output: map[string]any{"filled": args["uid"], "page_id": "page_1", "url": fakeFormURL}}), nil
 	case "browser.click":
-		if !strings.HasPrefix(stringValue(args["uid"]), a.lastSnapshotID+":") {
+		if !strings.HasPrefix(workflowprofile.StringValue(args["uid"]), a.lastSnapshotID+":") {
 			return browserautomation.Result{}, fmt.Errorf("click was not bound to the latest snapshot: %#v", args)
 		}
 		a.clicked = true
@@ -231,7 +232,7 @@ func TestBrowserInteractionR4CapFinalizesWithLastValidatedState(t *testing.T) {
 	_, plan, err := profile.ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
 		Operation: app.RouteOperationInteract, Query: "点击下一步",
 		TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
-	}}, "turn", workflowCapacity{})
+	}}, "turn", workflowprofile.Capacity{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,11 +278,11 @@ func TestBrowserInteractionR4CapScalesWithCapacity(t *testing.T) {
 		{compaction: 110000, want: 11},
 		{compaction: 10_000_000, want: app.BrowserInteractionActionCeiling},
 	} {
-		got := browserworkflow.BrowserInteractionActionCap(workflowCapacity{CompactionBytes: test.compaction})
+		got := browserworkflow.BrowserInteractionActionCap(workflowprofile.Capacity{CompactionBytes: test.compaction})
 		if got != test.want {
 			t.Fatalf("compaction %d: cap = %d, want %d", test.compaction, got, test.want)
 		}
-		if budget := browserworkflow.BrowserInteractionR4Budget(got); budget != min(maxWorkflowStageCap, 5*got+20) {
+		if budget := browserworkflow.BrowserInteractionR4Budget(got); budget != min(workflowprofile.MaxStageCap, 5*got+20) {
 			t.Fatalf("cap %d: budget = %d", got, budget)
 		}
 	}

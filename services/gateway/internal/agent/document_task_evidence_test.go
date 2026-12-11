@@ -10,6 +10,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
@@ -77,7 +78,7 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 		}
 		decisions := map[string]bool{}
 		for _, fragment := range batch.Fragments {
-			decisions[fragment.Alias] = strings.Contains(stringValue(fragment.Source["text"]), "MATCH")
+			decisions[fragment.Alias] = strings.Contains(workflowprofile.StringValue(fragment.Source["text"]), "MATCH")
 		}
 		response, _ := json.Marshal(decisions)
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(response)}}}})
@@ -107,7 +108,7 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 		text += body
 		nodes = append(nodes, map[string]any{"id": fmt.Sprintf("source-%d", i), "text": body, "locator": map[string]any{"block": fmt.Sprintf("document.p[%d]", i+1)}, "dependencies": []string{"header"}})
 	}
-	inputs := workflowFinalEvidenceInputs{Calls: []app.ToolCall{{ID: "read", Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"nodes": nodes, "dependencies": []any{header}, "content": text, "read_complete": true}}}, ArchivedBytesByCall: map[string]int{"read": len(text)}}
+	inputs := workflowprofile.FinalEvidenceInputs{Calls: []app.ToolCall{{ID: "read", Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"nodes": nodes, "dependencies": []any{header}, "content": text, "read_complete": true}}}, ArchivedBytesByCall: map[string]int{"read": len(text)}}
 	projected, selection, err := documentworkflow.SelectDocumentTaskEvidence(t.Context(), runtime, run, "List all MATCH items and cite their paragraphs.", inputs, 2400)
 	if err != nil || selection == nil {
 		t.Fatalf("selection failed: %+v %v", selection, err)
@@ -115,17 +116,17 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 	if selection.Processed != 15 || selection.Selected != 2 || selection.Batches < 2 || selection.Batches != requests || len(selection.ModelCalls) != requests {
 		t.Fatalf("lost batch/telemetry: %+v requests=%d", selection, requests)
 	}
-	output, _ := anyMap(projected.Calls[0].Result)
-	if len(anySlice(output["nodes"])) != 2 || !strings.Contains(stringValue(output["content"]), "item 14") || len(anySlice(output["dependencies"])) != 1 {
+	output, _ := workflowprofile.AnyMap(projected.Calls[0].Result)
+	if len(workflowprofile.AnySlice(output["nodes"])) != 2 || !strings.Contains(workflowprofile.StringValue(output["content"]), "item 14") || len(workflowprofile.AnySlice(output["dependencies"])) != 1 {
 		t.Fatalf("missing late item or dependencies: %+v", output)
 	}
-	original, _ := anyMap(inputs.Calls[0].Result)
-	if len(anySlice(original["nodes"])) != 15 || original["content"] != text {
+	original, _ := workflowprofile.AnyMap(inputs.Calls[0].Result)
+	if len(workflowprofile.AnySlice(original["nodes"])) != 15 || original["content"] != text {
 		t.Fatal("selection mutated the archived source")
 	}
 	final := buildWorkflowFinalEvidenceProjection(run, projected.Calls, nil, nil, 2400)
 	documentworkflow.ApplyDocumentTaskSelection(&final, selection)
-	if final.Coverage.Claim != workflowCoverageBounded || !strings.Contains(final.ModelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.ModelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.ModelPayload(), "Amounts: USD") || !strings.Contains(final.ModelPayload(), "source-14") {
+	if final.Coverage.Claim != workflowprofile.CoverageBounded || !strings.Contains(final.ModelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.ModelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.ModelPayload(), "Amounts: USD") || !strings.Contains(final.ModelPayload(), "source-14") {
 		t.Fatalf("final lost original source/selection lineage: %s", final.ModelPayload())
 	}
 }
@@ -140,7 +141,7 @@ func TestUnevenRangeBatchesUseTheirActualFinalEvidenceCosts(t *testing.T) {
 		calls = append(calls, app.ToolCall{ID: fmt.Sprint(len(calls)), Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"content": text, "dependencies": []any{map[string]any{"id": "header", "text": "USD"}}, "nodes": []any{map[string]any{"id": "value", "text": text}}, "read_complete": true}})
 	}
 	projection := buildWorkflowFinalEvidenceProjection(app.AgentRun{Workflow: state}, calls, nil, nil, 2800)
-	if projection.Coverage.Claim != workflowCoverageComplete || !strings.Contains(projection.ModelPayload(), "large exact source") || !strings.Contains(projection.ModelPayload(), "small final exception") {
+	if projection.Coverage.Claim != workflowprofile.CoverageComplete || !strings.Contains(projection.ModelPayload(), "large exact source") || !strings.Contains(projection.ModelPayload(), "small final exception") {
 		t.Fatalf("equal-share budget dropped a source that fits: %s", projection.ModelPayload())
 	}
 }

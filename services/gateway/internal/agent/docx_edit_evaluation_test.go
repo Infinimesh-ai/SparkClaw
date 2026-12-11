@@ -10,6 +10,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -71,7 +72,7 @@ func TestDOCXEditBilingualRouteAndOperationSelectionMatrix(t *testing.T) {
 				decision.OutcomeRefs[0].Attributes[app.CapabilityQualifierOperation] != tc.operation {
 				t.Fatalf("operation selection did not persist the expected frozen entry: %#v", decision)
 			}
-			if countModelCalls(testListModelCalls(st, session.ID, dispatch.Run.ID), "workflow_operation_selection", documentWorkflowModelLane) != 1 {
+			if countModelCalls(testListModelCalls(st, session.ID, dispatch.Run.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) != 1 {
 				t.Fatalf("multi-operation DOCX decision did not use exactly one bounded selection call")
 			}
 		})
@@ -162,7 +163,7 @@ func TestRealFastDOCXSectionImprovementSelection(t *testing.T) {
 		t.Skip("set SPARKCLAW_RUN_REAL_DOCX_OPERATION_EVAL=1 to call the configured Fast model")
 	}
 	runtime, _, _, dispatch := newDocumentDecisionFixture(t, "完善 report.docx 中的心得与体会")
-	node, ok := workflowPlanNode(dispatch.Run.Workflow.Plan, "select_edit_operation")
+	node, ok := workflowprofile.PlanNode(dispatch.Run.Workflow.Plan, "select_edit_operation")
 	if !ok {
 		t.Fatal("decision node is missing")
 	}
@@ -196,12 +197,12 @@ func TestRealFastDOCXSectionImprovementSelection(t *testing.T) {
 		}
 		output = observation.Output
 	} else {
-		document, _ := anyMap(output["document"])
-		blocks := documentAnySliceFromAny(document["evidence_blocks"])
-		heading, _ := anyMap(blocks[23])
+		document, _ := workflowprofile.AnyMap(output["document"])
+		blocks := workflowprofile.AnySliceFromAny(document["evidence_blocks"])
+		heading, _ := workflowprofile.AnyMap(blocks[23])
 		heading["type"] = "heading"
 		heading["text"] = "五、心得与体会"
-		paragraph, _ := anyMap(blocks[24])
+		paragraph, _ := workflowprofile.AnyMap(blocks[24])
 		paragraph["text"] = "本次实验以航空订票系统为对象，完成了 Selenium 自动化测试实践。"
 	}
 	dispatch.Run.Workflow.Route.Slots.Query = "完善心得与体会"
@@ -216,7 +217,7 @@ func TestRealFastDOCXSectionImprovementSelection(t *testing.T) {
 	cfg.Model.Mock = false
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	chat, err := modelrouter.New(cfg).ChatWithProfile(ctx, modelcapacity.OperationWorkflowStep, documentWorkflowModelLane, system, user)
+	chat, err := modelrouter.New(cfg).ChatWithProfile(ctx, modelcapacity.OperationWorkflowStep, workflowprofile.DocumentModelLane, system, user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +287,7 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 		Name: "files.read", Args: map[string]any{"path": "report.docx"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("real DOCX localization read failed: call=%#v approval=%#v", readCall, approval)
 	}
 	definition, _ := runtime.tools.Definition(readCall.Tool)
@@ -321,7 +322,7 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 		t.Fatalf("real DOCX mutation did not wait for approval: call=%#v approval=%#v", editCall, editApproval)
 	}
 	if editCall.Arguments["path"] != "report.docx" || editCall.Arguments["output_path"] != "report-2.docx" ||
-		cleanOptionalString(editCall.Arguments["source_sha256"]) == "" || cleanOptionalString(editCall.Arguments["before_format_sha256"]) == "" {
+		workflowprofile.CleanOptionalString(editCall.Arguments["source_sha256"]) == "" || workflowprofile.CleanOptionalString(editCall.Arguments["before_format_sha256"]) == "" {
 		t.Fatalf("approval omitted frozen path/version/format evidence: %#v", editCall.Arguments)
 	}
 	if _, err := os.Stat(outputPath); !os.IsNotExist(err) {
@@ -343,9 +344,9 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 	if err != nil || executed.Status != app.ToolCallStatusCompletedAfterApproval {
 		t.Fatalf("approved real DOCX mutation failed: call=%#v err=%v", executed, err)
 	}
-	executedResult, _ := anyMap(executed.Result)
-	changeSummary, _ := anyMap(executedResult["change_summary"])
-	if changeSummary["high_level_preservation"] != "verified" || !boolValue(changeSummary["original_unchanged"]) ||
+	executedResult, _ := workflowprofile.AnyMap(executed.Result)
+	changeSummary, _ := workflowprofile.AnyMap(executedResult["change_summary"])
+	if changeSummary["high_level_preservation"] != "verified" || !workflowprofile.BoolValue(changeSummary["original_unchanged"]) ||
 		changeSummary["operation"] != "set_text_style" {
 		t.Fatalf("real DOCX mutation omitted preservation evidence: %#v", changeSummary)
 	}
@@ -353,20 +354,20 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	output, _ := anyMap(outputRead.Output)
-	document, _ := anyMap(output["document"])
-	paragraphs := documentAnySliceFromAny(document["paragraphs"])
+	output, _ := workflowprofile.AnyMap(outputRead.Output)
+	document, _ := workflowprofile.AnyMap(output["document"])
+	paragraphs := workflowprofile.AnySliceFromAny(document["paragraphs"])
 	if len(paragraphs) == 0 {
 		t.Fatalf("output reread omitted DOCX paragraphs: %#v", output)
 	}
-	firstParagraph, _ := anyMap(paragraphs[0])
-	runs := documentAnySliceFromAny(firstParagraph["runs"])
+	firstParagraph, _ := workflowprofile.AnyMap(paragraphs[0])
+	runs := workflowprofile.AnySliceFromAny(firstParagraph["runs"])
 	if len(runs) == 0 {
 		t.Fatalf("output reread omitted DOCX run evidence: %#v", firstParagraph)
 	}
 	for _, value := range runs {
-		runEvidence, _ := anyMap(value)
-		if strings.TrimSpace(stringValue(runEvidence["text"])) != "" && !boolValue(runEvidence["effective_bold"]) {
+		runEvidence, _ := workflowprofile.AnyMap(value)
+		if strings.TrimSpace(workflowprofile.StringValue(runEvidence["text"])) != "" && !workflowprofile.BoolValue(runEvidence["effective_bold"]) {
 			t.Fatalf("output reread did not prove bold style: %#v", firstParagraph)
 		}
 	}
@@ -400,7 +401,7 @@ func docxEvaluationEntryID(t *testing.T, runtime Runtime, run app.AgentRun, tool
 	}
 	state := run.Workflow.Nodes["select_edit_operation"]
 	for _, capability := range definition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == operation && matchesAnyRequirement(capability, state.CurrentScope.Requirements) {
+		if capability.Qualifiers[app.CapabilityQualifierOperation] == operation && workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements) {
 			return directoryEntryID(definition, capability)
 		}
 	}

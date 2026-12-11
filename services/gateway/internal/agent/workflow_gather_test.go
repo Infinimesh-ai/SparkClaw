@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -28,7 +29,7 @@ const (
 // read-only lookup capability. It changes nothing but the node declaration,
 // as a G1+ Profile would.
 type gatherTestProfile struct {
-	finalization workflowFinalizationMode
+	finalization workflowprofile.FinalizationMode
 	maxActions   int
 	onExhausted  app.GatherExhaustion
 }
@@ -42,9 +43,9 @@ func (gatherTestProfile) RoutingSemantics() workflowRoutingSemantics {
 		EmbedTexts: []string{"look this up"}, TreeDescription: "Look facts up in the test index.",
 	}}}
 }
-func (p gatherTestProfile) Finalization() workflowFinalizationMode { return p.finalization }
+func (p gatherTestProfile) Finalization() workflowprofile.FinalizationMode { return p.finalization }
 func (p gatherTestProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperation("read"), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperation("read"), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopePublic)
 	nodeID := app.WorkflowNodeID("gather")
 	onExhausted := p.onExhausted
 	if onExhausted == "" {
@@ -59,11 +60,11 @@ func (p gatherTestProfile) Resolve(route app.RouteDecision, sourceTurnID string)
 				Floor: []app.GatherFloor{{RefKind: gatherTestRefKind, Min: 1, Capability: gatherTestCapability}}, MaxActions: p.maxActions, OnExhausted: onExhausted},
 		}}}, nil
 }
-func (gatherTestProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (gatherTestProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (gatherTestProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	if outcome.Status != app.ToolCallStatusCompleted {
 		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "lookup_failed"
 		return assessment
@@ -74,8 +75,8 @@ func (gatherTestProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) a
 	assessment.SelectedRefs = []app.ResourceRef{{Kind: gatherTestRefKind, Ref: outcome.ToolCallID, Provenance: "tool"}}
 	return assessment
 }
-func (gatherTestProfile) StageContext(state *app.WorkflowState) workflowStageContext {
-	return workflowStageContextForState(state, "lookup", "lookup_results", "public", "autonomous",
+func (gatherTestProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
+	return workflowprofile.StageContextForState(state, "lookup", "lookup_results", "public", "autonomous",
 		"workflow_stage: gather. Look up what the request needs in the test index.")
 }
 func (gatherTestProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
@@ -89,7 +90,7 @@ type gatherTestHarness struct {
 	executions []string
 }
 
-func newGatherTestHarness(t *testing.T, profile workflowProfile, failing map[string]bool) *gatherTestHarness {
+func newGatherTestHarness(t *testing.T, profile workflowprofile.Profile, failing map[string]bool) *gatherTestHarness {
 	t.Helper()
 	cfg := agentTestConfig()
 	cfg.Model.Fast.ContextTokens = 262144
@@ -137,7 +138,7 @@ func newGatherTestHarness(t *testing.T, profile workflowProfile, failing map[str
 	return harness
 }
 
-func (h *gatherTestHarness) run(t *testing.T, goal string) (workflowExecutionResult, app.AgentRun) {
+func (h *gatherTestHarness) run(t *testing.T, goal string) (workflowprofile.StageResult, app.AgentRun) {
 	t.Helper()
 	path, err := h.runtime.capabilities.PathTo(app.CapabilityID(gatherTestWorkflow))
 	if err != nil {
@@ -163,7 +164,7 @@ func gatherTestNode(t *testing.T, run app.AgentRun) (app.WorkflowNode, app.Workf
 	if run.Workflow == nil {
 		t.Fatal("run has no workflow state")
 	}
-	node, ok := workflowPlanNode(run.Workflow.Plan, "gather")
+	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, "gather")
 	if !ok {
 		t.Fatal("gather node missing from plan")
 	}
@@ -175,7 +176,7 @@ func gatherScriptGoal(goal string, steps ...string) string {
 }
 
 func TestGatherLoopRunsSeveralCallsUntilJudgedSufficient(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationModel, maxActions: 4}, nil)
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationModel, maxActions: 4}, nil)
 	execution, run := h.run(t, gatherScriptGoal("look up alpha and beta",
 		`call fixture.lookup {"query":"alpha"}`, `call fixture.lookup {"query":"beta"}`, "final sufficient"))
 	node, state := gatherTestNode(t, run)
@@ -206,7 +207,7 @@ func TestGatherLoopRunsSeveralCallsUntilJudgedSufficient(t *testing.T) {
 }
 
 func TestGatherLoopUnavailableWithoutEvidenceBlocks(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationModel, maxActions: 4}, nil)
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationModel, maxActions: 4}, nil)
 	_, run := h.run(t, gatherScriptGoal("find Li Lei's phone number", "final unavailable Li Lei's phone number"))
 	_, state := gatherTestNode(t, run)
 	if len(h.executions) != 0 {
@@ -221,7 +222,7 @@ func TestGatherLoopUnavailableWithoutEvidenceBlocks(t *testing.T) {
 }
 
 func TestGatherLoopRejectsRepeatedCallsAndEndsPartial(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationModel, maxActions: 4}, nil)
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationModel, maxActions: 4}, nil)
 	execution, run := h.run(t, gatherScriptGoal("look up alpha",
 		`call fixture.lookup {"query":"alpha"}`, `call fixture.lookup {"query":" alpha "}`, `call fixture.lookup {"query":"alpha"}`, "final sufficient"))
 	_, state := gatherTestNode(t, run)
@@ -250,7 +251,7 @@ func TestGatherLoopRejectsRepeatedCallsAndEndsPartial(t *testing.T) {
 }
 
 func TestGatherLoopExhaustedCapsFinalizeAsPartialWithGapStatement(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationGrounded, maxActions: 2}, nil)
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationGrounded, maxActions: 2}, nil)
 	execution, run := h.run(t, gatherScriptGoal("查一下 alpha、beta 和 gamma",
 		`call fixture.lookup {"query":"alpha"}`, `call fixture.lookup {"query":"beta"}`, `call fixture.lookup {"query":"gamma"}`, "final sufficient"))
 	_, state := gatherTestNode(t, run)
@@ -270,7 +271,7 @@ func TestGatherLoopExhaustedCapsFinalizeAsPartialWithGapStatement(t *testing.T) 
 }
 
 func TestGatherLoopExhaustedCapsBlockWhenDeclared(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationModel, maxActions: 1, onExhausted: app.GatherExhaustedBlock}, nil)
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationModel, maxActions: 1, onExhausted: app.GatherExhaustedBlock}, nil)
 	_, run := h.run(t, gatherScriptGoal("look up alpha and beta",
 		`call fixture.lookup {"query":"alpha"}`, `call fixture.lookup {"query":"beta"}`))
 	if len(h.executions) != 1 || run.Workflow.Status != app.WorkflowStatusBlocked {
@@ -279,7 +280,7 @@ func TestGatherLoopExhaustedCapsBlockWhenDeclared(t *testing.T) {
 }
 
 func TestGatherLoopRetriesFailedCallOnce(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationModel, maxActions: 4}, map[string]bool{"alpha": true})
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationModel, maxActions: 4}, map[string]bool{"alpha": true})
 	_, run := h.run(t, gatherScriptGoal("look up alpha",
 		`call fixture.lookup {"query":"alpha"}`, `call fixture.lookup {"query":"alpha"}`, `call fixture.lookup {"query":"alpha"}`,
 		`call fixture.lookup {"query":"beta"}`, "final partial alpha"))
@@ -293,7 +294,7 @@ func TestGatherLoopRetriesFailedCallOnce(t *testing.T) {
 }
 
 func TestGatherLoopResumeKeepsLedgerAndCaps(t *testing.T) {
-	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowFinalizationModel, maxActions: 4}, nil)
+	h := newGatherTestHarness(t, gatherTestProfile{finalization: workflowprofile.FinalizationModel, maxActions: 4}, nil)
 	_, run := h.run(t, gatherScriptGoal("look up alpha", `call fixture.lookup {"query":"alpha"}`, "final sufficient"))
 	raw := fmt.Sprintf("%#v", run.Workflow.Ledger)
 	stored, ok, err := h.store.GetRun(t.Context(), run.ID)
@@ -390,7 +391,7 @@ func TestGatherRoundAssessmentReturnsToTheJudge(t *testing.T) {
 	}
 }
 
-type roundSufficientProfile struct{ workflowProfile }
+type roundSufficientProfile struct{ workflowprofile.Profile }
 
 func (roundSufficientProfile) GatherRoundSufficient(*app.WorkflowState, app.ToolOutcome) bool {
 	return true
@@ -437,7 +438,7 @@ func TestFreezeWorkflowGatherCapsDerivesFromCapacity(t *testing.T) {
 		}
 		return app.WorkflowPlan{Nodes: []app.WorkflowNode{{ID: "n", MaxAttempts: 1, Gather: gather}}}
 	}
-	large := workflowCapacity{CompactionBytes: 200000, MaxObservationBytes: 300000, EnvelopeBytes: 24000}
+	large := workflowprofile.Capacity{CompactionBytes: 200000, MaxObservationBytes: 300000, EnvelopeBytes: 24000}
 	frozen := plan(40000)
 	freezeWorkflowGatherCaps(&frozen, large)
 	caps := frozen.Nodes[0].Gather.Caps
@@ -458,11 +459,11 @@ func TestFreezeWorkflowGatherCapsDerivesFromCapacity(t *testing.T) {
 	repeated := plan(40000)
 	repeated.Nodes[0].Repeat = &app.NodeRepeat{MaxItems: 8}
 	freezeWorkflowGatherCaps(&repeated, large)
-	if repeated.Budget == nil || repeated.Budget.MaxStages != maxWorkflowStageCap {
+	if repeated.Budget == nil || repeated.Budget.MaxStages != workflowprofile.MaxStageCap {
 		t.Fatalf("a repeated gathering node must size its stages per item: %#v", repeated.Budget)
 	}
 	small := plan(40000)
-	freezeWorkflowGatherCaps(&small, workflowCapacity{})
+	freezeWorkflowGatherCaps(&small, workflowprofile.Capacity{})
 	if small.Nodes[0].Gather.Caps["fixed"] != 1 || small.Nodes[0].Gather.Caps["envelope"] != 1 {
 		t.Fatalf("an unknown capacity must still allow one call: %#v", small.Nodes[0].Gather.Caps)
 	}
@@ -476,7 +477,7 @@ func TestFreezeWorkflowGatherCapsDerivesFromCapacity(t *testing.T) {
 func TestGatherStepSchemaAndParserEnforceFloor(t *testing.T) {
 	visible := []app.ToolDefinition{{Name: gatherTestTool, InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}}}
 	statuses := func(floorMet bool) []any {
-		variants := workflowGatherStepSchema(visible, workflowGatherStage{FloorMet: floorMet})["anyOf"].([]any)
+		variants := workflowGatherStepSchema(visible, workflowprofile.GatherStage{FloorMet: floorMet})["anyOf"].([]any)
 		final := variants[len(variants)-1].(map[string]any)
 		for _, property := range final["properties"].(modelrouter.OrderedProperties) {
 			if property.Name == "status" {
@@ -492,11 +493,11 @@ func TestGatherStepSchemaAndParserEnforceFloor(t *testing.T) {
 	if got := statuses(true); len(got) != 3 {
 		t.Fatalf("a met floor must allow every verdict: %#v", got)
 	}
-	if _, err := parseWorkflowGatherStepOutput(`{"type":"final","status":"sufficient","missing":[]}`, visible, workflowGatherStage{}); err == nil || !strings.Contains(err.Error(), "gather_floor_unmet") {
+	if _, err := parseWorkflowGatherStepOutput(`{"type":"final","status":"sufficient","missing":[]}`, visible, workflowprofile.GatherStage{}); err == nil || !strings.Contains(err.Error(), "gather_floor_unmet") {
 		t.Fatalf("sufficient before the floor must be rejected: %v", err)
 	}
 	long := strings.Repeat("长", gatherMaxMissingRunes+10)
-	parsed, err := parseWorkflowGatherStepOutput(`{"type":"final","status":"partial","missing":["a","a"," b ","`+long+`","c","d","e","f","g","h","i"]}`, visible, workflowGatherStage{FloorMet: true})
+	parsed, err := parseWorkflowGatherStepOutput(`{"type":"final","status":"partial","missing":["a","a"," b ","`+long+`","c","d","e","f","g","h","i"]}`, visible, workflowprofile.GatherStage{FloorMet: true})
 	if err != nil || parsed.Final.Verdict == nil {
 		t.Fatalf("partial verdict did not parse: %v", err)
 	}
@@ -504,7 +505,7 @@ func TestGatherStepSchemaAndParserEnforceFloor(t *testing.T) {
 	if len(missing) != gatherMaxMissingItems || missing[1] != "b" || len([]rune(missing[2])) != gatherMaxMissingRunes {
 		t.Fatalf("missing list was not trimmed and bounded: %#v", missing)
 	}
-	action, err := parseWorkflowGatherStepOutput(`{"type":"action","tool":"fixture.lookup","arguments":{},"reason":"r"}`, visible, workflowGatherStage{})
+	action, err := parseWorkflowGatherStepOutput(`{"type":"action","tool":"fixture.lookup","arguments":{},"reason":"r"}`, visible, workflowprofile.GatherStage{})
 	if err != nil || action.Kind != "action" {
 		t.Fatalf("an action must parse in a gathering stage: %v", err)
 	}
@@ -595,11 +596,11 @@ func TestGatherContractNamesTheFloorTools(t *testing.T) {
 		{Name: "document.search", Capabilities: []app.CapabilityDescriptor{{Name: "document.search"}}},
 		{Name: "document.read_range", Capabilities: []app.CapabilityDescriptor{{Name: "document.read_range"}}},
 	})
-	contract := workflowGatherStepOutputContract(workflowGatherStage{Floor: floor})
+	contract := workflowGatherStepOutputContract(workflowprofile.GatherStage{Floor: floor})
 	if !strings.Contains(contract, "Verdict floor: sufficient and partial need at least 1 completed call(s) of document.read_range") || strings.Contains(contract, "of document.search") {
 		t.Fatalf("contract does not name what meets the floor:\n%s", contract)
 	}
-	if contract != workflowGatherStepOutputContract(workflowGatherStage{Floor: floor, FloorMet: true}) {
+	if contract != workflowGatherStepOutputContract(workflowprofile.GatherStage{Floor: floor, FloorMet: true}) {
 		t.Fatal("the contract must not change when the floor is met, so the step request stays prefix-stable")
 	}
 }

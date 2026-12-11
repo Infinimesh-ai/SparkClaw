@@ -15,6 +15,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -303,7 +304,7 @@ func TestPPTXSemanticMutationGetsOneSameProjectionRepair(t *testing.T) {
 		name           string
 		initialText    string
 		repairText     string
-		wantFailure    workflowFailureCode
+		wantFailure    workflowprofile.FailureCode
 		wantToolCalls  int
 		wantApprovals  int
 		wantRejections int
@@ -312,7 +313,7 @@ func TestPPTXSemanticMutationGetsOneSameProjectionRepair(t *testing.T) {
 		{name: "valid repair reaches approval", repairText: "Revised title", wantToolCalls: 1, wantApprovals: 1, wantRejections: 1},
 		{name: "cosmetic repair reaches approval", initialText: "Original third title!", repairText: "A clearer third-slide title", wantToolCalls: 1, wantApprovals: 1, wantRejections: 1, wantErrorCode: "cosmetic_only_change"},
 		{name: "layout preflight repair reaches one approval", initialText: strings.Repeat("Expanded title ", 80), repairText: "Concise title", wantToolCalls: 1, wantApprovals: 1, wantRejections: 1, wantErrorCode: string(app.ToolErrorPPTXLayoutFitConflict)},
-		{name: "second invalid output blocks", repairText: "", wantFailure: workflowFailureSemanticOutputInvalid, wantRejections: 2},
+		{name: "second invalid output blocks", repairText: "", wantFailure: workflowprofile.FailureSemanticOutputInvalid, wantRejections: 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			runtime, st, session, run, root, closeRuntime := prepareRealPPTXUpdateNode(t)
@@ -394,12 +395,12 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"pptx.update_slide","arguments":{"upd
 		result.ToolCalls[0].Status != app.ToolCallStatusApprovalPending {
 		t.Fatalf("PPTX replacement_text alias did not reach approval: failure=%q calls=%#v approvals=%#v", result.FailureCode, result.ToolCalls, result.Approvals)
 	}
-	updates := anySlice(result.ToolCalls[0].Arguments["updates"])
+	updates := workflowprofile.AnySlice(result.ToolCalls[0].Arguments["updates"])
 	if len(updates) != 1 {
 		t.Fatalf("canonicalized PPTX action lost its update: %#v", result.ToolCalls[0].Arguments)
 	}
-	update, _ := anyMap(updates[0])
-	if stringValue(update["text"]) != "A clearer third-slide title" || update["replacement_text"] != nil {
+	update, _ := workflowprofile.AnyMap(updates[0])
+	if workflowprofile.StringValue(update["text"]) != "A clearer third-slide title" || update["replacement_text"] != nil {
 		t.Fatalf("PPTX replacement_text alias was not removed before approval: %#v", update)
 	}
 }
@@ -606,7 +607,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 		Name: "files.read", Args: map[string]any{"path": "deck.pptx"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("real PPTX localization read failed: call=%#v approval=%#v", readCall, approval)
 	}
 	readDefinition, _ := runtime.tools.Definition("files.read")
@@ -623,7 +624,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
 		t.Fatalf("single-slide PPTX operation selection failed: changed=%t err=%v", changed, err)
 	}
-	if calls := countModelCalls(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", documentWorkflowModelLane); calls != 0 {
+	if calls := countModelCalls(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane); calls != 0 {
 		t.Fatalf("deterministic single-slide operation selection called the model %d times", calls)
 	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
@@ -634,32 +635,32 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	if !containsString(stageContext.SemanticVariables, "pptx.update_slide.updates") {
 		t.Fatalf("PPTX editor stage did not declare its semantic content variable: %#v", stageContext.SemanticVariables)
 	}
-	properties, _ := anyMap(tools[0].InputSchema["properties"])
+	properties, _ := workflowprofile.AnyMap(tools[0].InputSchema["properties"])
 	for _, name := range []string{"path", "output_path", "source_sha256", "slide_index"} {
-		if _, exposed := properties[name]; exposed || slices.Contains(toolDefinitionRequiredArgs(tools[0].InputSchema), name) {
+		if _, exposed := properties[name]; exposed || slices.Contains(workflowprofile.ToolDefinitionRequiredArgs(tools[0].InputSchema), name) {
 			t.Fatalf("runtime-owned PPTX argument %s leaked into the model schema: %#v", name, tools[0].InputSchema)
 		}
 	}
-	updatesSchema, _ := anyMap(properties["updates"])
-	updateItemSchema, _ := anyMap(updatesSchema["items"])
-	updateProperties, _ := anyMap(updateItemSchema["properties"])
+	updatesSchema, _ := workflowprofile.AnyMap(properties["updates"])
+	updateItemSchema, _ := workflowprofile.AnyMap(updatesSchema["items"])
+	updateProperties, _ := workflowprofile.AnyMap(updateItemSchema["properties"])
 	if _, exposed := updateProperties["old_text"]; exposed || updateProperties["break_mode"] != nil ||
-		slices.Contains(toolDefinitionRequiredArgs(updateItemSchema), "old_text") || intLikeValue(updatesSchema["maxItems"]) != documentworkflow.PPTXModelMaxTextUpdates {
+		slices.Contains(workflowprofile.ToolDefinitionRequiredArgs(updateItemSchema), "old_text") || workflowprofile.IntLikeValue(updatesSchema["maxItems"]) != documentworkflow.PPTXModelMaxTextUpdates {
 		t.Fatalf("runtime-owned PPTX evidence or newline control leaked into the model schema: %#v", tools[0].InputSchema)
 	}
 	registeredUpdateSlide, ok := runtime.tools.Definition("pptx.update_slide")
 	if !ok {
 		t.Fatal("registered PPTX update-slide definition is missing")
 	}
-	registeredProperties, _ := anyMap(registeredUpdateSlide.InputSchema["properties"])
-	registeredUpdates, _ := anyMap(registeredProperties["updates"])
-	registeredUpdateItem, _ := anyMap(registeredUpdates["items"])
+	registeredProperties, _ := workflowprofile.AnyMap(registeredUpdateSlide.InputSchema["properties"])
+	registeredUpdates, _ := workflowprofile.AnyMap(registeredProperties["updates"])
+	registeredUpdateItem, _ := workflowprofile.AnyMap(registeredUpdates["items"])
 	for _, name := range []string{"path", "output_path", "source_sha256", "slide_index"} {
-		if _, declared := registeredProperties[name]; !declared || !slices.Contains(toolDefinitionRequiredArgs(registeredUpdateSlide.InputSchema), name) {
+		if _, declared := registeredProperties[name]; !declared || !slices.Contains(workflowprofile.ToolDefinitionRequiredArgs(registeredUpdateSlide.InputSchema), name) {
 			t.Fatalf("registered PPTX editor lost required Runtime argument %s: %#v", name, registeredUpdateSlide.InputSchema)
 		}
 	}
-	if registeredUpdateProperties, _ := anyMap(registeredUpdateItem["properties"]); registeredUpdateProperties["old_text"] == nil || !slices.Contains(toolDefinitionRequiredArgs(registeredUpdateItem), "old_text") {
+	if registeredUpdateProperties, _ := workflowprofile.AnyMap(registeredUpdateItem["properties"]); registeredUpdateProperties["old_text"] == nil || !slices.Contains(workflowprofile.ToolDefinitionRequiredArgs(registeredUpdateItem), "old_text") {
 		t.Fatalf("registered PPTX editor lost required old_text validation: %#v", registeredUpdateSlide.InputSchema)
 	}
 	if refreshed, ok := testGetRun(st, storedRun.ID); ok {
@@ -674,7 +675,7 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 		WorkflowID: app.WorkflowDocumentEdit, WorkflowNodeID: "document_edit", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentEdit,
 	})
 	if editApproval == nil || editCall.Status != app.ToolCallStatusApprovalPending || editCall.Arguments["path"] != "deck.pptx" ||
-		editCall.Arguments["output_path"] != "deck-2.pptx" || intLikeValue(editCall.Arguments["slide_index"]) != 3 {
+		editCall.Arguments["output_path"] != "deck-2.pptx" || workflowprofile.IntLikeValue(editCall.Arguments["slide_index"]) != 3 {
 		t.Fatalf("real PPTX edit did not enter approval with frozen resources: call=%#v approval=%#v", editCall, editApproval)
 	}
 	sealedBinding, sealed, err := toolhub.PPTXSealedCandidateFromArguments(editCall.Arguments)
@@ -684,19 +685,19 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	if err := toolhub.ValidatePPTXSealedApprovalArguments(editCall.Arguments, editApproval.Arguments); err != nil {
 		t.Fatalf("PPTX approval and tool call do not bind the same candidate: %v", err)
 	}
-	readDocument, _ := anyMap(readCall.Result.(map[string]any)["document"])
-	readMetadata, _ := anyMap(readDocument["metadata"])
+	readDocument, _ := workflowprofile.AnyMap(readCall.Result.(map[string]any)["document"])
+	readMetadata, _ := workflowprofile.AnyMap(readDocument["metadata"])
 	readRaw, _ := json.Marshal(readCall.Result)
 	if readCall.Result.(map[string]any)["projection_schema"] != documentworkflow.PPTXBusinessProjectionSchema ||
-		strings.Contains(string(readRaw), "text_structure") || strings.TrimSpace(stringValue(readMetadata["sha256"])) == "" ||
+		strings.Contains(string(readRaw), "text_structure") || strings.TrimSpace(workflowprofile.StringValue(readMetadata["sha256"])) == "" ||
 		editCall.Arguments["source_sha256"] != readMetadata["sha256"] {
 		t.Fatalf("PPTX edit was not bound to the compact localization projection: read=%s args=%#v", readRaw, editCall.Arguments)
 	}
 	if !strings.Contains(editApproval.Summary, "第 3 页") || !strings.Contains(editApproval.Summary, "deck.pptx") {
 		t.Fatalf("PPTX approval omitted its affected-slide summary: %#v", editApproval)
 	}
-	updates := anySlice(editCall.Arguments["updates"])
-	update, _ := anyMap(updates[0])
+	updates := workflowprofile.AnySlice(editCall.Arguments["updates"])
+	update, _ := workflowprofile.AnyMap(updates[0])
 	if update["old_text"] != "Original third title" {
 		t.Fatalf("PPTX approval did not bind old_text from current read: %#v", editCall.Arguments)
 	}
@@ -926,7 +927,7 @@ func prepareRealPPTXEditorNode(t *testing.T, request, selectedTool, selectedOper
 		Name: "files.read", Args: map[string]any{"path": "deck.pptx"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: documentworkflow.DocumentLocateEvidenceNodeID, ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		closeRuntime()
 		t.Fatalf("prepare real PPTX read: call=%#v approval=%#v", readCall, approval)
 	}
@@ -953,7 +954,7 @@ func prepareRealPPTXEditorNode(t *testing.T, request, selectedTool, selectedOper
 	for _, capability := range definition.Capabilities {
 		if capability.Name == app.ToolCapabilityDocumentEdit &&
 			capability.Qualifiers[app.CapabilityQualifierOperation] == selectedOperation &&
-			matchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
+			workflowprofile.MatchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
 			selectedEntry = directoryEntryID(definition, capability)
 			break
 		}

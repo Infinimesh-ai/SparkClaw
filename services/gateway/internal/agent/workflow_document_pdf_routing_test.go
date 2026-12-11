@@ -13,6 +13,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -127,7 +128,7 @@ func TestPDFTransformWorkflowRoutesApprovesExecutesAndRereads(t *testing.T) {
 		Name: "pdf.extract_text", Args: map[string]any{"path": "report.pdf"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: "document_locate_evidence", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("governed PDF read failed: call=%#v approval=%#v", readCall, approval)
 	}
 	definition, _ := runtime.tools.Definition(readCall.Tool)
@@ -160,14 +161,14 @@ func TestPDFTransformWorkflowRoutesApprovesExecutesAndRereads(t *testing.T) {
 	}
 	for _, runtimeBound := range []string{"operation", "path", "output_path"} {
 		if containsString(toolDefinitionPropertyNames(tools[0].InputSchema), runtimeBound) ||
-			containsString(toolDefinitionRequiredArgs(tools[0].InputSchema), runtimeBound) {
+			containsString(workflowprofile.ToolDefinitionRequiredArgs(tools[0].InputSchema), runtimeBound) {
 			t.Fatalf("model-visible PDF transform leaked runtime-bound %s: %#v", runtimeBound, tools[0].InputSchema)
 		}
 	}
 	if !containsString(stageContext.SemanticVariables, "pdf.transform.pages") {
 		t.Fatalf("PDF editor stage did not retain its semantic page variable: %#v", stageContext.SemanticVariables)
 	}
-	if calls := countModelCalls(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", documentWorkflowModelLane); calls != 1 {
+	if calls := countModelCalls(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane); calls != 1 {
 		t.Fatalf("ambiguous PDF transform family used %d bounded operation-selection calls, want 1", calls)
 	}
 
@@ -208,7 +209,7 @@ func TestPDFTransformWorkflowRoutesApprovesExecutesAndRereads(t *testing.T) {
 		t.Fatal(err)
 	}
 	readOutput := readResult.Output.(map[string]any)
-	if readOutput["read_complete"] != true || !strings.Contains(stringValue(readOutput["content"]), "page 2") || strings.Contains(stringValue(readOutput["content"]), "page 1") {
+	if readOutput["read_complete"] != true || !strings.Contains(workflowprofile.StringValue(readOutput["content"]), "page 2") || strings.Contains(workflowprofile.StringValue(readOutput["content"]), "page 1") {
 		t.Fatalf("exported PDF did not reread as the selected page: %#v", readOutput)
 	}
 	current, err := os.ReadFile(filepath.Join(root, "report.pdf"))
@@ -267,7 +268,7 @@ func TestPDFDeletePagesRejectsRemainingPagesBeforeApproval(t *testing.T) {
 		Name: "pdf.extract_text", Args: map[string]any{"path": "report.pdf"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: "document_locate_evidence", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("governed PDF read failed: call=%#v approval=%#v", readCall, approval)
 	}
 	definition, _ := runtime.tools.Definition(readCall.Tool)
@@ -297,9 +298,9 @@ func TestPDFDeletePagesRejectsRemainingPagesBeforeApproval(t *testing.T) {
 	if err != nil || !exactVisibleToolNames(tools, "pdf.transform", "observation.read") {
 		t.Fatalf("PDF transform did not materialize: tools=%#v err=%v", visibleToolNames(tools), err)
 	}
-	properties, _ := anyMap(tools[0].InputSchema["properties"])
-	pages, _ := anyMap(properties["pages"])
-	if !strings.Contains(stringValue(pages["description"]), "pages to remove") {
+	properties, _ := workflowprofile.AnyMap(tools[0].InputSchema["properties"])
+	pages, _ := workflowprofile.AnyMap(properties["pages"])
+	if !strings.Contains(workflowprofile.StringValue(pages["description"]), "pages to remove") {
 		t.Fatalf("model-visible delete_pages schema does not say what pages means: %#v", tools[0].InputSchema)
 	}
 

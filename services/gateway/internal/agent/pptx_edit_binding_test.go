@@ -6,6 +6,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -97,12 +98,12 @@ func TestBindPPTXSlideUpdateArgumentsUsesOwnerOrdinalAndReadEvidence(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if intLikeValue(args["slide_index"]) != 3 {
+	if workflowprofile.IntLikeValue(args["slide_index"]) != 3 {
 		t.Fatalf("owner ordinal did not override guessed slide index: %#v", args)
 	}
-	updates := anySlice(args["updates"])
-	first, _ := anyMap(updates[0])
-	second, _ := anyMap(updates[1])
+	updates := workflowprofile.AnySlice(args["updates"])
+	first, _ := workflowprofile.AnyMap(updates[0])
+	second, _ := workflowprofile.AnyMap(updates[1])
 	if first["old_text"] != "Exact third title" {
 		t.Fatalf("missing old_text was not grounded from structured read: %#v", first)
 	}

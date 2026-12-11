@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
@@ -38,7 +39,7 @@ func workflowStepChatOptionsFor(visible []app.ToolDefinition, finalAnswer bool) 
 // the final carries the sufficiency verdict. While the floor is unmet the
 // verdict may only be "unavailable", so the model cannot end the loop early
 // by claiming enough evidence.
-func workflowGatherStepChatOptions(visible []app.ToolDefinition, gather workflowGatherStage) modelrouter.ChatOptions {
+func workflowGatherStepChatOptions(visible []app.ToolDefinition, gather workflowprofile.GatherStage) modelrouter.ChatOptions {
 	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name:        workflowStepSchemaName,
 		Description: "One evidence-gathering step: an action on one visible tool, or final with the verdict on the gathered evidence.",
@@ -46,7 +47,7 @@ func workflowGatherStepChatOptions(visible []app.ToolDefinition, gather workflow
 	}}
 }
 
-func workflowGatherStepSchema(visible []app.ToolDefinition, gather workflowGatherStage) map[string]any {
+func workflowGatherStepSchema(visible []app.ToolDefinition, gather workflowprofile.GatherStage) map[string]any {
 	schema := workflowStepSchemaFor(visible, false)
 	variants := schema["anyOf"].([]any)
 	statuses := []any{string(app.GatherUnavailable)}

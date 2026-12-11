@@ -55,7 +55,7 @@ func (r Runtime) applyGroundedSummary(ctx context.Context, sessionID, runID, goa
 			Fields: map[string]any{
 				"strategy":         strategy,
 				"had_final":        strings.TrimSpace(fallback) != "",
-				"fallback_blocked": looksIncompleteAnswer(fallback),
+				"fallback_blocked": workflowprofile.LooksIncompleteAnswer(fallback),
 				"tools":            toolNamesForAudit(calls),
 			},
 		})
@@ -65,8 +65,8 @@ func (r Runtime) applyGroundedSummary(ctx context.Context, sessionID, runID, goa
 }
 
 func fallbackPolicyEligible(fallback string) bool {
-	cleaned := cleanUserFinalAnswer(fallback)
-	return cleaned == "" || looksIncompleteAnswer(cleaned)
+	cleaned := workflowprofile.CleanUserFinalAnswer(fallback)
+	return cleaned == "" || workflowprofile.LooksIncompleteAnswer(cleaned)
 }
 
 func toolNamesForAudit(calls []app.ToolCall) []string {
@@ -76,7 +76,7 @@ func toolNamesForAudit(calls []app.ToolCall) []string {
 			names = append(names, call.Tool)
 		}
 	}
-	return uniqueNonEmpty(names)
+	return workflowprofile.UniqueNonEmpty(names)
 }
 
 func groundedSummary(goal, fallback string, calls []app.ToolCall) string {
@@ -91,7 +91,7 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedLocalMindTaskSummary(calls); ok {
 		return grounded, strategyLocalMindTask
 	}
-	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && !looksIncompleteAnswer(cleaned) {
+	if cleaned := workflowprofile.CleanUserFinalAnswer(fallback); cleaned != "" && !workflowprofile.LooksIncompleteAnswer(cleaned) {
 		return cleaned, strategyGroundedResult
 	}
 	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryCompletedAction, goal, fallback, calls); ok {
@@ -156,20 +156,20 @@ func isLocalMindWorkflow(id app.WorkflowID) bool {
 func groundedLocalMindTaskSummary(calls []app.ToolCall) (string, bool) {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
-		if !toolCallCompleted(call) || !isLocalMindTaskToolCall(call) || !isLocalMindWorkflow(call.WorkflowID) {
+		if !workflowprofile.ToolCallCompleted(call) || !isLocalMindTaskToolCall(call) || !isLocalMindWorkflow(call.WorkflowID) {
 			continue
 		}
-		output, ok := anyMap(call.Result)
+		output, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			continue
 		}
-		taskID := strings.TrimSpace(stringValue(output["taskId"]))
-		status := strings.ToLower(strings.TrimSpace(stringValue(output["status"])))
+		taskID := strings.TrimSpace(workflowprofile.StringValue(output["taskId"]))
+		status := strings.ToLower(strings.TrimSpace(workflowprofile.StringValue(output["status"])))
 		terminal, terminalOK := output["terminal"].(bool)
 		if taskID == "" || taskID == "<nil>" || status == "" || status == "<nil>" || !terminalOK {
 			continue
 		}
-		if !terminal && (call.WorkflowID == app.WorkflowLocalMindRead || call.WorkflowID == app.WorkflowLocalMindWrite) && strings.TrimSpace(stringValue(call.Arguments["wait_ms"])) == "0" {
+		if !terminal && (call.WorkflowID == app.WorkflowLocalMindRead || call.WorkflowID == app.WorkflowLocalMindWrite) && strings.TrimSpace(workflowprofile.StringValue(call.Arguments["wait_ms"])) == "0" {
 			return fmt.Sprintf("LocalMind 任务 `%s` 等待已达到 10 分钟上限，最新状态：%s。", taskID, status), true
 		}
 		if status == "completed" {
@@ -197,9 +197,9 @@ func localMindResultText(value any) string {
 	if text, ok := value.(string); ok {
 		return strings.TrimSpace(text)
 	}
-	if object, ok := anyMap(value); ok {
+	if object, ok := workflowprofile.AnyMap(value); ok {
 		for _, key := range []string{"answer", "message", "summary"} {
-			if text := strings.TrimSpace(stringValue(object[key])); text != "" && text != "<nil>" {
+			if text := strings.TrimSpace(workflowprofile.StringValue(object[key])); text != "" && text != "<nil>" {
 				return text
 			}
 		}
@@ -227,7 +227,7 @@ func failedToolCalls(calls []app.ToolCall) []app.ToolCall {
 	laterCompleted := map[string]bool{}
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if toolCallCompleted(call) {
+		if workflowprofile.ToolCallCompleted(call) {
 			laterCompleted[call.Tool] = true
 			continue
 		}
@@ -264,15 +264,8 @@ func isReadOnlyEvidenceTool(tool string) bool {
 
 func isActionOrModificationGoal(goal string) bool {
 	lower := strings.ToLower(goal)
-	return containsAny(lower,
+	return workflowprofile.ContainsAny(lower,
 		"modify", "edit", "replace", "delete", "remove", "write", "create", "update", "change", "send", "forward", "deliver",
 		"修改", "编辑", "替换", "删除", "删掉", "移除", "写入", "生成", "创建", "改成", "换成", "发送", "发给", "发到", "转发", "投递", "传给",
 	)
 }
-
-var pendingApprovalAnswer = workflowprofile.PendingApprovalAnswer
-
-var (
-	cleanUserFinalAnswer   = workflowprofile.CleanUserFinalAnswer
-	shouldPreferModelFinal = workflowprofile.ShouldPreferModelFinal
-)

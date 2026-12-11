@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -46,7 +47,7 @@ func TestDocumentEditWorkflowReadsApprovesResumesAndReturnsTextCopy(t *testing.T
 		Name: "files.read", Args: map[string]any{"path": "notes.md"}, WorkflowID: app.WorkflowDocumentEdit,
 		WorkflowNodeID: "document_locate_evidence", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentRead,
 	})
-	if approval != nil || !toolCallCompleted(readCall) {
+	if approval != nil || !workflowprofile.ToolCallCompleted(readCall) {
 		t.Fatalf("document read did not complete before mutation: call=%#v approval=%#v", readCall, approval)
 	}
 	definition, _ := runtime.tools.Definition(readCall.Tool)
@@ -64,7 +65,7 @@ func TestDocumentEditWorkflowReadsApprovesResumesAndReturnsTextCopy(t *testing.T
 	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
 		t.Fatalf("single-candidate text operation decision did not resolve deterministically: changed=%t err=%v", changed, err)
 	}
-	if hasModelCallOperation(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", documentWorkflowModelLane) {
+	if hasModelCallOperation(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) {
 		t.Fatalf("single-candidate text edit made an unnecessary operation-selection model call")
 	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
@@ -206,9 +207,9 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"text.replace_text","arguments":{"pat
 		t.Fatalf("document edit did not run one bound read before the editor: %#v", result.ToolCalls)
 	}
 	modelCalls := testListModelCalls(st, session.ID, dispatch.Run.ID)
-	if countModelCalls(modelCalls, "workflow_step_1", documentWorkflowModelLane) != 1 ||
-		countModelCalls(modelCalls, "workflow_step_2", documentWorkflowModelLane) != 0 ||
-		hasModelCallOperation(modelCalls, "workflow_operation_selection", documentWorkflowModelLane) {
+	if countModelCalls(modelCalls, "workflow_step_1", workflowprofile.DocumentModelLane) != 1 ||
+		countModelCalls(modelCalls, "workflow_step_2", workflowprofile.DocumentModelLane) != 0 ||
+		hasModelCallOperation(modelCalls, "workflow_operation_selection", workflowprofile.DocumentModelLane) {
 		t.Fatalf("document localization made an unnecessary model call: %#v", modelCalls)
 	}
 	if result.ToolCalls[0].CompletedAt == nil || modelCalls[0].StartedAt.Before(*result.ToolCalls[0].CompletedAt) {
@@ -240,7 +241,7 @@ func TestDocumentEditDirectLocalizationRejectsMismatchedWorkflowHint(t *testing.
 
 	result := runtime.runWorkflowDirectToolOnce(context.Background(), session.ID, dispatch.Run, dispatch.Context, dispatch.Tools, nil, nil)
 
-	if result.FailureCode != workflowFailureDirectToolInvocationInvalid || len(result.ToolCalls) != 0 {
+	if result.FailureCode != workflowprofile.FailureDirectToolInvocationInvalid || len(result.ToolCalls) != 0 {
 		t.Fatalf("mismatched direct localization hint was not rejected before execution: %#v", result)
 	}
 	if calls := toolCallsForRun(testListToolCalls(st, session.ID), dispatch.Run.ID); len(calls) != 0 {
@@ -279,16 +280,16 @@ MOCK_STEP_RESPONSE:{"type":"final","answer":"已经完善。"}`, dispatch.Profil
 	locate := storedRun.Workflow.Nodes["document_locate_evidence"]
 	editor := storedRun.Workflow.Nodes["document_edit"]
 	if locate.Status != app.WorkflowNodeSucceeded || editor.Status != app.WorkflowNodeBlocked ||
-		editor.LastAssessment == nil || editor.LastAssessment.ReasonCode != string(workflowFailureRequiredToolNotCalled) {
+		editor.LastAssessment == nil || editor.LastAssessment.ReasonCode != string(workflowprofile.FailureRequiredToolNotCalled) {
 		t.Fatalf("premature final did not block the editor after direct localization: %#v", storedRun.Workflow)
 	}
 	if len(result.ToolCalls) != 1 || result.ToolCalls[0].Tool != "files.read" {
 		t.Fatalf("direct localization should be the only executed tool: %#v", result.ToolCalls)
 	}
 	modelCalls := testListModelCalls(st, session.ID, dispatch.Run.ID)
-	if countModelCalls(modelCalls, "workflow_step_1", documentWorkflowModelLane) != 1 ||
-		countModelCalls(modelCalls, "workflow_step_2", documentWorkflowModelLane) != 1 ||
-		countModelCalls(modelCalls, "workflow_step_3", documentWorkflowModelLane) != 0 {
+	if countModelCalls(modelCalls, "workflow_step_1", workflowprofile.DocumentModelLane) != 1 ||
+		countModelCalls(modelCalls, "workflow_step_2", workflowprofile.DocumentModelLane) != 1 ||
+		countModelCalls(modelCalls, "workflow_step_3", workflowprofile.DocumentModelLane) != 0 {
 		t.Fatalf("editor protocol retry was not bounded to two calls: %#v", modelCalls)
 	}
 	if result.FinalAnswer != "The workflow is blocked: required tool not called." {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
@@ -96,7 +97,7 @@ func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Appro
 			digest, digestErr := app.ApprovalInputsDigest(approval.InputValues)
 			formDigest, formErr := app.ApprovalFormDigest(approval)
 			inputErr := app.ValidateApprovalInputs(approval.InputForm, approval.InputValues)
-			if inputErr != nil || digestErr != nil || formErr != nil || digest != approval.InputsDigest || formDigest != approval.InputFormDigest || compactToolArgsFingerprint(call.Arguments) != compactToolArgsFingerprint(approval.Arguments) {
+			if inputErr != nil || digestErr != nil || formErr != nil || digest != approval.InputsDigest || formDigest != approval.InputFormDigest || workflowprofile.CompactToolArgsFingerprint(call.Arguments) != workflowprofile.CompactToolArgsFingerprint(approval.Arguments) {
 				call.Status = app.ToolCallStatusFailedAfterApproval
 				call.Error = "approval input binding is invalid"
 				call.ErrorCode = string(app.ToolErrorPolicyBlocked)
@@ -150,7 +151,7 @@ func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Appro
 		}
 		return call, nil
 	}
-	if def.ArgumentsImmutable && compactToolArgsFingerprint(call.Arguments) != compactToolArgsFingerprint(approval.Arguments) {
+	if def.ArgumentsImmutable && workflowprofile.CompactToolArgsFingerprint(call.Arguments) != workflowprofile.CompactToolArgsFingerprint(approval.Arguments) {
 		now := time.Now().UTC()
 		call.Status = app.ToolCallStatusFailedAfterApproval
 		call.CompletedAt = &now

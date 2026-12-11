@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -23,13 +24,13 @@ func (s *workflowSessionFailureStore) GetSession(context.Context, string) (app.S
 }
 
 func TestWorkflowFailureProjectionKeepsDiagnosticsOutOfPublicResults(t *testing.T) {
-	codes := []workflowFailureCode{
-		workflowFailureEvidenceUnavailable,
-		workflowFailureToolOutsideActiveScope,
-		workflowFailureSemanticPreflight,
-		workflowFailureSemanticOutputInvalid,
-		workflowFailurePromptFixedOversized,
-		workflowFailureObservationReadLimit,
+	codes := []workflowprofile.FailureCode{
+		workflowprofile.FailureEvidenceUnavailable,
+		workflowprofile.FailureToolOutsideActiveScope,
+		workflowprofile.FailureSemanticPreflight,
+		workflowprofile.FailureSemanticOutputInvalid,
+		workflowprofile.FailurePromptFixedOversized,
+		workflowprofile.FailureObservationReadLimit,
 	}
 	for _, code := range codes {
 		t.Run(string(code), func(t *testing.T) {
@@ -52,7 +53,7 @@ func TestWorkflowFailureProjectionKeepsDiagnosticsOutOfPublicResults(t *testing.
 					Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{nodeID: {Status: app.WorkflowNodeBlocked}},
 				},
 			}
-			execution := workflowExecutionResult{}
+			execution := workflowprofile.StageResult{}
 			execution.Fail(code, errors.New(sentinel))
 			runtime := Runtime{store: st}
 			runtime.auditWorkflowExecutionFailure(t.Context(), session.ID, run.ID, "workflow.test_failure", execution.FailureCode, execution.FailureDiagnostic, nil)
@@ -117,7 +118,7 @@ func TestWorkflowSetupFailureUsesSafePublicProjection(t *testing.T) {
 			t.Fatalf("setup diagnostic leaked through public projection: %s", encoded)
 		}
 	}
-	if result.WorkflowResult == nil || result.WorkflowResult.Error == nil || result.WorkflowResult.Error.Code != string(workflowFailureSetup) {
+	if result.WorkflowResult == nil || result.WorkflowResult.Error == nil || result.WorkflowResult.Error.Code != string(workflowprofile.FailureSetup) {
 		t.Fatalf("setup failure did not expose its stable reason code: %#v", result.WorkflowResult)
 	}
 	auditJSON, err := json.Marshal(mustAgentListAudit(t, st, session.ID))

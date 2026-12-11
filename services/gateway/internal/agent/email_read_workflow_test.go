@@ -7,6 +7,7 @@ import (
 	"time"
 
 	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -47,7 +48,7 @@ func TestBrowserEmailReadRouteRunsOnlyReaderWithFrozenAccount(t *testing.T) {
 	}
 	for _, definition := range dispatch.Tools {
 		if definition.Name == toolspec.EmailRead {
-			properties, _ := anyMap(definition.InputSchema["properties"])
+			properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
 			if len(properties) != 0 {
 				t.Fatalf("model-visible read parameters: %#v", properties)
 			}
@@ -94,14 +95,14 @@ func TestEmailReadAdmissionRequiresReadRevision(t *testing.T) {
 func TestEmailReadEmptyInboxIsSuccessfulAndMalformedOutputIsNot(t *testing.T) {
 	call := app.ToolCall{ID: "read-empty", Tool: toolspec.EmailRead, Status: app.ToolCallStatusCompleted, Result: app.EmailReadResult{Provider: app.EmailProviderGmail, Status: "empty", BrowserCredentialGeneration: 7, ScriptRevision: 1}}
 	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read")
-	if outcome.Retryable || !containsOutcomeSignal(outcome.Signals, app.OutcomeSignalEmailRead) {
+	if outcome.Retryable || !workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalEmailRead) {
 		t.Fatalf("empty inbox not successful: %#v", outcome)
 	}
 	if summary, ok := mailworkflow.ReadReceiptSummary([]app.ToolCall{call}); !ok || !strings.Contains(summary, "没有找到") {
 		t.Fatalf("empty inbox summary=%q ok=%v", summary, ok)
 	}
 	call.Result = map[string]any{"provider": app.EmailProviderGmail, "status": "read"}
-	if containsOutcomeSignal(workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read").Signals, app.OutcomeSignalEmailRead) {
+	if workflowprofile.ContainsOutcomeSignal(workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read").Signals, app.OutcomeSignalEmailRead) {
 		t.Fatal("malformed output completed the read")
 	}
 }
@@ -109,7 +110,7 @@ func TestEmailReadEmptyInboxIsSuccessfulAndMalformedOutputIsNot(t *testing.T) {
 func TestEmailReadPartialCaptureReportsPartialWithoutCompletion(t *testing.T) {
 	call := app.ToolCall{ID: "read-partial", Tool: toolspec.EmailRead, Status: app.ToolCallStatusCompleted, Result: app.EmailReadResult{Provider: app.EmailProviderGmail, Status: "partial", Capture: emailCaptureReceiptFixture(), BrowserCredentialGeneration: 7, ScriptRevision: 1}}
 	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read")
-	if outcome.Retryable || containsOutcomeSignal(outcome.Signals, app.OutcomeSignalEmailRead) || (mailworkflow.BrowserProfile{}).Assess(nil, outcome).Status == app.AssessmentComplete {
+	if outcome.Retryable || workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalEmailRead) || (mailworkflow.BrowserProfile{}).Assess(nil, outcome).Status == app.AssessmentComplete {
 		t.Fatalf("partial capture completed: %#v", outcome)
 	}
 	if summary, ok := mailworkflow.ReadReceiptSummary([]app.ToolCall{call}); !ok || !strings.Contains(summary, "采集尚不完整") || !strings.Contains(summary, "2 个附件") {

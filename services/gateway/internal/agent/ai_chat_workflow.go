@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/aichatexport"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -8,10 +9,12 @@ import (
 
 type aiChatProfile struct{ provider string }
 
-func (p aiChatProfile) ID() app.WorkflowID                   { return app.WorkflowID("ai_chat." + p.provider) }
-func (p aiChatProfile) Capability() app.CapabilityID         { return app.CapabilityID(p.ID()) }
-func (aiChatProfile) Revision() int                          { return 1 }
-func (aiChatProfile) Finalization() workflowFinalizationMode { return workflowFinalizationGrounded }
+func (p aiChatProfile) ID() app.WorkflowID           { return app.WorkflowID("ai_chat." + p.provider) }
+func (p aiChatProfile) Capability() app.CapabilityID { return app.CapabilityID(p.ID()) }
+func (aiChatProfile) Revision() int                  { return 1 }
+func (aiChatProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
+}
 func (p aiChatProfile) RoutingSemantics() workflowRoutingSemantics {
 	name := p.provider
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
@@ -30,11 +33,11 @@ func (p aiChatProfile) Resolve(route app.RouteDecision, turn string) (app.Intent
 	if _, err := aichatexport.ConversationID(p.provider, route.Slots.TargetRef); err != nil {
 		return app.IntentEnvelope{}, app.WorkflowPlan{}, err
 	}
-	intent := singleObjectiveIntent(turn, app.IntentDomainWeb, app.IntentOperationRead, app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}, app.DataScopeLocal)
+	intent := workflowprofile.SingleObjectiveIntent(turn, app.IntentDomainWeb, app.IntentOperationRead, app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}, app.DataScopeLocal)
 	return intent, app.WorkflowPlan{SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 1, InitialNodeIDs: []app.WorkflowNodeID{"export"}, Completion: app.CompletionEvidence, ResultProjection: app.WorkflowResultOutputsOnly, Nodes: []app.WorkflowNode{{ID: "export", InitialStage: "capture", Goal: app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Save original RevivalStack JSON and return its workspace receipt", Completion: app.CompletionEvidence}, InitialScope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: toolspec.AIChatExport}}}, ArgumentBindings: []app.ArgumentBinding{{Capability: toolspec.AIChatExport, Argument: "url", ResourceKind: "url", Source: app.ArgumentBindingRouteSlot, SourceKey: "target_ref"}}, AllowedRisks: []app.RiskLevel{app.RiskDraft}, MaxAttempts: 1}}}, nil
 }
-func (aiChatProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (aiChatProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (aiChatProfile) DirectStage(*app.WorkflowState) bool { return true }
 func (aiChatProfile) AlwaysDirectWorkflowProfile()        {}
@@ -42,7 +45,7 @@ func (p aiChatProfile) DirectStageArguments(*app.WorkflowState) map[string]any {
 	return map[string]any{"provider": p.provider}
 }
 func (aiChatProfile) Assess(_ *app.WorkflowState, out app.ToolOutcome) app.NodeAssessment {
-	a := baseNodeAssessment(out)
+	a := workflowprofile.BaseNodeAssessment(out)
 	a.Status = app.AssessmentBlocked
 	a.ReasonCode = "ai_chat_export_failed"
 	if out.Status == app.ToolCallStatusCompleted && len(out.Refs) > 0 {
@@ -52,8 +55,8 @@ func (aiChatProfile) Assess(_ *app.WorkflowState, out app.ToolOutcome) app.NodeA
 	}
 	return a
 }
-func (aiChatProfile) StageContext(s *app.WorkflowState) workflowStageContext {
-	return workflowStageContextForState(s, "export", "ai_conversation", "private", "", "Save the original file and report its path and coverage. Do not summarize or create memories.")
+func (aiChatProfile) StageContext(s *app.WorkflowState) workflowprofile.StageContext {
+	return workflowprofile.StageContextForState(s, "export", "ai_conversation", "private", "", "Save the original file and report its path and coverage. Do not summarize or create memories.")
 }
 func (aiChatProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return "Report only the verified workspace receipt and coverage limitations."

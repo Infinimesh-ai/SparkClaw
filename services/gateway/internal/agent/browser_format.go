@@ -3,6 +3,7 @@ package agent
 import (
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -22,20 +23,20 @@ func browserAutomationObservationDetail(output any) string {
 	if !ok {
 		return ""
 	}
-	tool := strings.TrimSpace(stringValue(result["tool"]))
+	tool := strings.TrimSpace(workflowprofile.StringValue(result["tool"]))
 	if !strings.HasPrefix(tool, "browser.") {
 		return ""
 	}
 	fields := []string{}
-	if raw := strings.TrimSpace(stringValue(result["raw_tool"])); raw != "" && raw != "<nil>" {
+	if raw := strings.TrimSpace(workflowprofile.StringValue(result["raw_tool"])); raw != "" && raw != "<nil>" {
 		fields = append(fields, "raw_tool="+quoteObservationField(raw, 80))
 	}
-	if path := strings.TrimSpace(stringValue(result["screenshot_path"])); path != "" && path != "<nil>" {
+	if path := strings.TrimSpace(workflowprofile.StringValue(result["screenshot_path"])); path != "" && path != "<nil>" {
 		fields = append(fields, "screenshot_path="+quoteObservationField(path, 240))
 	}
-	text := strings.TrimSpace(stringValue(result["text"]))
+	text := strings.TrimSpace(workflowprofile.StringValue(result["text"]))
 	if text == "" || text == "<nil>" {
-		if outputMap, ok := anyMap(result["output"]); ok {
+		if outputMap, ok := workflowprofile.AnyMap(result["output"]); ok {
 			text = browserAutomationContentText(outputMap)
 		}
 	}
@@ -69,7 +70,7 @@ func browserAutomationResultObservationDetail(result browserautomation.Result) s
 	}
 	text := strings.TrimSpace(result.Text)
 	if text == "" || text == "<nil>" {
-		if outputMap, ok := anyMap(result.Output); ok {
+		if outputMap, ok := workflowprofile.AnyMap(result.Output); ok {
 			text = browserAutomationContentText(outputMap)
 		}
 	}

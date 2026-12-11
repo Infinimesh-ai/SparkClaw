@@ -12,6 +12,7 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
@@ -164,7 +165,7 @@ func TestXLSXOperationSelectionPromptUsesProductionDirectoryAndEvidence(t *testi
 
 	for _, entry := range directory.entries {
 		operation := entry.Capability.Qualifiers[app.CapabilityQualifierOperation]
-		candidateID := workflowDecisionCandidateID(entry.ID)
+		candidateID := workflowprofile.DecisionCandidateID(entry.ID)
 		if entry.ID == "" || operation == "" || !strings.Contains(user, candidateID) ||
 			!strings.Contains(user, entry.WhenToUse) || !strings.Contains(user, entry.WhenNotToUse) {
 			t.Fatalf("production prompt omitted XLSX %s directory boundary: %s", operation, user)

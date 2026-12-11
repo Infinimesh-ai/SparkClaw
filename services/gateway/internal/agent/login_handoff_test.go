@@ -9,6 +9,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -49,7 +50,7 @@ func TestBrowserLoginResumeUsesValidatedRegisteredPostLoginURL(t *testing.T) {
 	if !ok || stored.Workflow == nil {
 		t.Fatal("blocked browser Workflow was not persisted")
 	}
-	stored.Workflow.Route.Facts = cloneFacts(stored.Workflow.Route.Facts)
+	stored.Workflow.Route.Facts = workflowprofile.CloneFacts(stored.Workflow.Route.Facts)
 	if stored.Workflow.Route.Facts == nil {
 		stored.Workflow.Route.Facts = map[string]string{}
 	}
@@ -81,7 +82,7 @@ func TestBrowserLoginResumeUsesValidatedRegisteredPostLoginURL(t *testing.T) {
 	if adapter.lastOpenArgs["url"] != "https://workspace.example.com/home" ||
 		adapter.lastOpenArgs["browser_mode"] != "collaborative" ||
 		adapter.lastOpenArgs["presentation"] != "visible" ||
-		!boolValue(adapter.lastOpenArgs["surface_visible"]) ||
+		!workflowprofile.BoolValue(adapter.lastOpenArgs["surface_visible"]) ||
 		adapter.lastOpenArgs["reason"] != browserworkflow.BrowserResultPresentationReason {
 		t.Fatalf("final presentation did not open the validated post-login page visibly: %#v", adapter.lastOpenArgs)
 	}

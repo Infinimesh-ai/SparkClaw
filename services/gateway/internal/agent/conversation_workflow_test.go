@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/delivery"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
@@ -213,7 +214,7 @@ func TestTimerSourceDoesNotOverrideSupportedSearchRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	if routing.Route.Status != app.RouteMatched || routing.Route.CapabilityPath[1] != app.CapabilityBrowserInternetSearch ||
-		routing.Route.Slots.Operation != app.RouteOperationSearch || routing.Route.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, currentSearchDateForTimezone(time.Now(), "")) {
+		routing.Route.Slots.Operation != app.RouteOperationSearch || routing.Route.Slots.Query != materializeRoutedQuery(app.CapabilityBrowserInternetSearch, goal, workflowprofile.CurrentDateForTimezone(time.Now(), "")) {
 		t.Fatalf("Timer source overrode the supported search request: %#v", routing.Route)
 	}
 }
@@ -695,7 +696,7 @@ func TestHandleScheduleActionPersistsClientTimezoneFromWebIngress(t *testing.T) 
 		ReturnRoute:    app.ReturnRoute{Mode: app.ReturnToSource, SourceEndpointID: app.EndpointID("session:" + session.ID)},
 		ClientTimezone: "America/New_York",
 	}
-	result, err := runtime.HandleScheduleActionWithIngress(t.Context(), session.ID, "删除定时任务", ScheduleAction{
+	result, err := runtime.HandleScheduleActionWithIngress(t.Context(), session.ID, "删除定时任务", workflowprofile.ScheduleAction{
 		Operation: app.RouteOperationDelete, ScheduleID: "missing-schedule", ExpectedUpdatedAt: "2026-08-19T01:00:00Z",
 	}, ingress)
 	if err != nil {

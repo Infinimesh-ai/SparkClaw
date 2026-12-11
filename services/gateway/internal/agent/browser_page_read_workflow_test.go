@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -36,12 +37,12 @@ func TestBrowserPageReadRunsFixedHiddenManagedBrowserChain(t *testing.T) {
 		if call.Tool != want[index] {
 			t.Fatalf("page-read call %d = %q, want %q", index, call.Tool, want[index])
 		}
-		if stringValue(call.Arguments["browser_mode"]) != "autonomous" || stringValue(call.Arguments["presentation"]) != "hidden" || boolValue(call.Arguments["surface_visible"]) {
+		if workflowprofile.StringValue(call.Arguments["browser_mode"]) != "autonomous" || workflowprofile.StringValue(call.Arguments["presentation"]) != "hidden" || workflowprofile.BoolValue(call.Arguments["surface_visible"]) {
 			t.Fatalf("page-read call was not hidden/autonomous: %#v", call)
 		}
 	}
 	readArgs := calls[2].Arguments
-	if !boolValue(readArgs["require_browser_session"]) || !boolValue(readArgs["reuse_active_page"]) {
+	if !workflowprofile.BoolValue(readArgs["require_browser_session"]) || !workflowprofile.BoolValue(readArgs["reuse_active_page"]) {
 		t.Fatalf("page-read did not require and reuse the managed browser page: %#v", readArgs)
 	}
 }

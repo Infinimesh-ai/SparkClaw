@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -14,7 +15,7 @@ func groundedFileReadSummary(goal, fallback string, calls []app.ToolCall) (strin
 	if !hasCompletedFileRead(calls) {
 		return "", "", false
 	}
-	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && shouldPreferModelFinal(goal, cleaned) {
+	if cleaned := workflowprofile.CleanUserFinalAnswer(fallback); cleaned != "" && workflowprofile.ShouldPreferModelFinal(goal, cleaned) {
 		return cleaned, strategyGroundedResult, true
 	}
 	return fileReadFallbackFailure(calls), strategyFileReadNoFinal, true
@@ -22,7 +23,7 @@ func groundedFileReadSummary(goal, fallback string, calls []app.ToolCall) (strin
 
 func hasCompletedFileRead(calls []app.ToolCall) bool {
 	for _, call := range calls {
-		if call.Tool == toolspec.FilesRead && toolCallCompleted(call) {
+		if call.Tool == toolspec.FilesRead && workflowprofile.ToolCallCompleted(call) {
 			return true
 		}
 	}
@@ -33,28 +34,28 @@ func fileReadFallbackFailure(calls []app.ToolCall) string {
 	paths := []string{}
 	truncated := false
 	for _, call := range calls {
-		if call.Tool != toolspec.FilesRead || !toolCallCompleted(call) {
+		if call.Tool != toolspec.FilesRead || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
-		result, _ := anyMap(call.Result)
-		path := cleanOptionalString(firstPresent(result, "rel_path", "path"))
+		result, _ := workflowprofile.AnyMap(call.Result)
+		path := workflowprofile.CleanOptionalString(workflowprofile.FirstPresent(result, "rel_path", "path"))
 		if path == "" {
-			path = cleanOptionalString(call.Arguments["path"])
+			path = workflowprofile.CleanOptionalString(call.Arguments["path"])
 		}
 		if path != "" {
 			paths = append(paths, filepath.ToSlash(path))
 		}
-		if boolLikeValue(result["truncated"]) {
+		if workflowprofile.BoolLikeValue(result["truncated"]) {
 			truncated = true
 		}
 	}
 	lines := []string{
-		blockedAnswerTaskIncomplete + "。",
+		workflowprofile.BlockedAnswerTaskIncomplete + "。",
 		"兜底策略：files.read_no_final",
 		"原因：文件读取已完成，但系统没有生成用户请求的最终回答；不会用原文片段伪装成摘要或答案。",
 	}
 	if len(paths) > 0 {
-		lines = append(lines, "已读取文件："+strings.Join(uniqueNonEmpty(paths), ", "))
+		lines = append(lines, "已读取文件："+strings.Join(workflowprofile.UniqueNonEmpty(paths), ", "))
 	}
 	if truncated {
 		lines = append(lines, "读取状态：内容被 max_bytes 截断，需要提高 max_bytes 或使用更精确的读取工具后再回答。")
@@ -81,36 +82,36 @@ func fileSearchAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool)
 		if call.Tool != toolspec.FilesSearch || call.Status != app.ToolCallStatusCompleted {
 			continue
 		}
-		result, ok := anyMap(call.Result)
+		result, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			continue
 		}
-		query := cleanOptionalString(result["query"])
-		count := intLikeValue(result["count"])
+		query := workflowprofile.CleanOptionalString(result["query"])
+		count := workflowprofile.IntLikeValue(result["count"])
 		lines := []string{
-			"Query: " + quoteInline(query),
+			"Query: " + workflowprofile.QuoteInline(query),
 			fmt.Sprintf("Matches: %d", count),
 		}
 		lines = append(lines, fmt.Sprintf("Complete: %t", result["complete"] == true))
-		results := anySlice(result["results"])
+		results := workflowprofile.AnySlice(result["results"])
 		if len(results) == 0 {
 			lines = append(lines, "No matching workspace files were found.")
 			return strings.Join(lines, "\n"), true
 		}
 		lines = append(lines, "Files:")
 		for _, item := range results {
-			entry, ok := anyMap(item)
+			entry, ok := workflowprofile.AnyMap(item)
 			if !ok {
 				continue
 			}
 			parts := []string{}
-			if path := cleanOptionalString(entry["rel_path"]); path != "" {
+			if path := workflowprofile.CleanOptionalString(entry["rel_path"]); path != "" {
 				parts = append(parts, path)
 			}
-			if score := intLikeValue(entry["score"]); score > 0 {
+			if score := workflowprofile.IntLikeValue(entry["score"]); score > 0 {
 				parts = append(parts, fmt.Sprintf("score=%d", score))
 			}
-			if reason := cleanOptionalString(entry["reason"]); reason != "" {
+			if reason := workflowprofile.CleanOptionalString(entry["reason"]); reason != "" {
 				parts = append(parts, "reason="+reason)
 			}
 			if len(parts) > 0 {

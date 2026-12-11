@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -36,7 +37,7 @@ func modelViewState(revision int) *app.WorkflowState {
 
 func TestRevision10FinalEvidenceCarriesSourceNotRuntimeRecords(t *testing.T) {
 	output := modelViewReadOutput()
-	got, truncated := documentworkflow.DocumentFinalEvidence(modelViewState(10), output, stringValue(output["content"]), 1<<20)
+	got, truncated := documentworkflow.DocumentFinalEvidence(modelViewState(10), output, workflowprofile.StringValue(output["content"]), 1<<20)
 	if truncated {
 		t.Fatal("small evidence was truncated")
 	}
@@ -51,8 +52,8 @@ func TestRevision10FinalEvidenceCarriesSourceNotRuntimeRecords(t *testing.T) {
 		}
 	}
 	// The same output under revision 9 keeps its persisted JSON projection.
-	frozen, _ := documentworkflow.DocumentFinalEvidence(modelViewState(9), output, stringValue(output["content"]), 1<<20)
-	legacy, _ := documentworkflow.ScopedDocumentFinalEvidence(output, stringValue(output["content"]), 1<<20)
+	frozen, _ := documentworkflow.DocumentFinalEvidence(modelViewState(9), output, workflowprofile.StringValue(output["content"]), 1<<20)
+	legacy, _ := documentworkflow.ScopedDocumentFinalEvidence(output, workflowprofile.StringValue(output["content"]), 1<<20)
 	if frozen != legacy || !strings.Contains(frozen, modelViewBodyID) {
 		t.Fatal("revision 9 final projection changed")
 	}
@@ -73,8 +74,8 @@ func TestRevision10FinalEvidenceTruncatesExplicitly(t *testing.T) {
 
 func TestRevision10TaskSelectionUsesAliasesAndLocators(t *testing.T) {
 	output := modelViewReadOutput()
-	heading, _ := anyMap(anySlice(output["dependencies"])[0])
-	body, _ := anyMap(anySlice(output["nodes"])[0])
+	heading, _ := workflowprofile.AnyMap(workflowprofile.AnySlice(output["dependencies"])[0])
+	body, _ := workflowprofile.AnyMap(workflowprofile.AnySlice(output["nodes"])[0])
 	lookup := map[string]map[string]any{modelViewHeadingID: heading, modelViewBodyID: body}
 	payload, err := documentworkflow.DocumentTaskBatchViewPayload([]documentworkflow.DocumentTaskCandidate{{Node: body}}, lookup)
 	if err != nil {

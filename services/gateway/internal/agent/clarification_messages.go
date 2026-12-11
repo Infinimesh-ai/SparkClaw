@@ -3,6 +3,7 @@ package agent
 import (
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
@@ -54,10 +55,10 @@ func (m ownerFailureMessage) text(chinese, timer bool) string {
 // ("document_format_read_only: document format \"md\" is read-only"); only the
 // stable code before it selects the owner message.
 var routingFailureMessages = map[string]ownerFailureMessage{
-	websiteURLNeedsInput: {class: failureNeedsInput,
+	workflowprofile.WebsiteURLNeedsInput: {class: failureNeedsInput,
 		zh: "我不确定这个网页的网址。请提供完整的网址。",
 		en: "I'm not sure of the address for that page. Please provide the full URL."},
-	websiteURLUnavailable: {class: failureNeedsInput,
+	workflowprofile.WebsiteURLUnavailable: {class: failureNeedsInput,
 		zh: "未能获取这个网页的网址。请提供完整的网址。",
 		en: "I couldn't get the address for that page. Please provide the full URL."},
 	// Unsupported: no capability serves this request in this place.
@@ -287,55 +288,55 @@ func groundedTargetFailure(reason string) (ownerFailureMessage, bool) {
 	return pair[1], true
 }
 
-var workflowFailureMessages = map[workflowFailureCode]ownerFailureMessage{
-	workflowFailurePromptFixedOversized: {class: failureUnsupported,
+var workflowFailureMessages = map[workflowprofile.FailureCode]ownerFailureMessage{
+	workflowprofile.FailurePromptFixedOversized: {class: failureUnsupported,
 		zh: "当前配置的模型上下文容量不足，不支持处理这类请求，需要换用上下文更大的模型。",
 		en: "The configured model's context window is too small; this kind of request is not supported until a larger model is configured."},
 
-	workflowFailureModelUnavailable: {class: failureUnavailable,
+	workflowprofile.FailureModelUnavailable: {class: failureUnavailable,
 		zh: "模型暂时不可用，请稍后重试。",
 		en: "The model is temporarily unavailable. Please try again later."},
-	workflowFailureConversationOutputInvalid: {class: failureUnavailable,
+	workflowprofile.FailureConversationOutputInvalid: {class: failureUnavailable,
 		zh: "模型暂时不可用：这次没有返回可用的回答，请稍后重试。",
 		en: "The model is temporarily unavailable: it returned no usable answer this time. Please try again later."},
-	workflowFailureEvidenceUnavailable: {class: failureUnavailable,
+	workflowprofile.FailureEvidenceUnavailable: {class: failureUnavailable,
 		zh: "完成这项任务所需的资料暂时取不到，请稍后重试。",
 		en: "The information this task needs is unavailable right now. Please try again later."},
-	workflowFailureRequiredToolNotCalled: {class: failureUnavailable,
+	workflowprofile.FailureRequiredToolNotCalled: {class: failureUnavailable,
 		zh: "这次处理没有执行到所需的操作，暂时没能完成，请稍后重试，或把要求说得更具体。",
 		en: "This attempt did not perform the required action. Please try again later, or make the request more specific."},
-	workflowFailureToolOutsideActiveScope: {class: failureUnavailable,
+	workflowprofile.FailureToolOutsideActiveScope: {class: failureUnavailable,
 		zh: "这次处理尝试了当前任务不允许的操作，已停止且没有做任何改动，请稍后重试，或把要求说得更具体。",
 		en: "This attempt tried an action outside the current task and was stopped without changes. Please try again later, or make the request more specific."},
-	workflowFailureSemanticPreflight: {class: failureUnavailable,
+	workflowprofile.FailureSemanticPreflight: {class: failureUnavailable,
 		zh: "执行前的检查暂时没有通过，操作没有执行，请稍后重试，或补充更具体的要求。",
 		en: "The pre-execution check did not pass and nothing was executed. Please try again later, or add more specific requirements."},
-	workflowFailureSemanticOutputInvalid: {class: failureUnavailable,
+	workflowprofile.FailureSemanticOutputInvalid: {class: failureUnavailable,
 		zh: "这次生成的操作不符合要求，已停止执行，请稍后重试，或补充更具体的要求。",
 		en: "The generated action did not meet its requirements and was not executed. Please try again later, or add more specific requirements."},
-	workflowFailureDirectToolInvocationInvalid: {class: failureUnavailable,
+	workflowprofile.FailureDirectToolInvocationInvalid: {class: failureUnavailable,
 		zh: "这项功能的执行配置有误，暂时无法使用。",
 		en: "This feature's execution configuration is invalid, so it is unavailable for now."},
-	workflowFailureSetup: {class: failureUnavailable,
+	workflowprofile.FailureSetup: {class: failureUnavailable,
 		zh: "这项功能暂时无法启动，请稍后重试。",
 		en: "This feature cannot start right now. Please try again later."},
-	workflowFailureOutcomeInvalid: {class: failureUnavailable,
+	workflowprofile.FailureOutcomeInvalid: {class: failureUnavailable,
 		zh: "暂时无法确认这次操作的结果，请先检查实际结果，再决定是否重试。",
 		en: "The result of this action cannot be confirmed right now. Check the actual result before deciding whether to retry."},
-	workflowFailureTransitionFailed: {class: failureUnavailable,
+	workflowprofile.FailureTransitionFailed: {class: failureUnavailable,
 		zh: "暂时无法记录这次操作的结果，任务已停止，请先检查实际结果，再决定是否重试。",
 		en: "The result of this action cannot be recorded right now, so the task stopped. Check the actual result before deciding whether to retry."},
-	workflowFailureFinalizationFailed: {class: failureUnavailable,
+	workflowprofile.FailureFinalizationFailed: {class: failureUnavailable,
 		zh: "任务已执行，但结果暂时无法展示，请先检查实际结果，不要直接重复执行。",
 		en: "The task ran, but its result cannot be shown right now. Check the actual result instead of running it again."},
 
-	workflowFailureObservationReadLimit: {class: failureNeedsInput,
+	workflowprofile.FailureObservationReadLimit: {class: failureNeedsInput,
 		zh: "这项任务需要读取的内容超过了单次处理的上限，请缩小范围后重试。",
 		en: "This task needs to read more than a single run allows. Please narrow the scope and retry."},
-	workflowFailureStateInvalid: {class: failureNeedsInput,
+	workflowprofile.FailureStateInvalid: {class: failureNeedsInput,
 		zh: "这项任务保存的进度已失效，无法继续，请重新发起请求。",
 		en: "This task's saved progress is no longer valid. Please send the request again."},
-	workflowFailureMessageContentInvalid: {class: failureNeedsInput,
+	workflowprofile.FailureMessageContentInvalid: {class: failureNeedsInput,
 		zh: "要发送的内容无法整理成可发送的消息，请检查内容后重试。",
 		en: "The content could not be prepared as a message. Please check it and retry."},
 }
@@ -344,7 +345,7 @@ var workflowFailureFallback = ownerFailureMessage{class: failureUnavailable,
 	zh: "这次处理暂时没能完成，请稍后重试。",
 	en: "This request could not be completed right now. Please try again later."}
 
-func workflowFailure(code workflowFailureCode) ownerFailureMessage {
+func workflowFailure(code workflowprofile.FailureCode) ownerFailureMessage {
 	if message, ok := workflowFailureMessages[code]; ok {
 		return message
 	}
@@ -374,12 +375,12 @@ func ownerBlockedWorkflowMessage(state *app.WorkflowState, goal string, calls []
 	return ownerBlockedWorkflowText(state, goal, calls)
 }
 
-func ownerWorkflowFailureMessage(code workflowFailureCode, run app.AgentRun, goal string) string {
+func ownerWorkflowFailureMessage(code workflowprofile.FailureCode, run app.AgentRun, goal string) string {
 	if scopedRead.Applies(run.Workflow) && scopedRead.ScopeFact(run.Workflow, "scope_status") == "partial" {
 		return scopedRead.PartialMessage(run.Workflow, goal)
 	}
 	chinese := textlang.IsChinese(goal)
-	if code == workflowFailureRequiredToolNotCalled && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowDocumentEdit {
+	if code == workflowprofile.FailureRequiredToolNotCalled && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowDocumentEdit {
 		if chinese {
 			return "这次未能生成有效的文档修改，原文件保持不变。请说明要修改的段落，或给出替换前后的文字。"
 		}

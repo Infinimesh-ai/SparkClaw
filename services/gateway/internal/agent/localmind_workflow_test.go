@@ -292,7 +292,7 @@ func TestLocalMindQueryReadsOnceAndReturnsActualTerminalState(t *testing.T) {
 	executions := 0
 	registerLocalMindAgentTool(t, hub, "localmind.task.get", app.ToolCapabilityLocalMindTaskStatus, app.RiskRead, false, func(_ context.Context, args map[string]any, _, _ string) (toolhub.Result, error) {
 		executions++
-		if args["task_id"] != "task-query" || stringValue(args["wait_ms"]) != "0" {
+		if args["task_id"] != "task-query" || workflowprofile.StringValue(args["wait_ms"]) != "0" {
 			t.Fatalf("query was not an immediate bound read: %#v", args)
 		}
 		return toolhub.Result{Output: localMindTaskOutput("task-query", "failed", true, "v9", "")}, nil
@@ -334,7 +334,7 @@ func TestLocalMindDelegationPreservesFailedCancelledAndTimeout(t *testing.T) {
 }
 
 func TestLocalMindStatusPollingDoesNotConsumeGenericRepetitionBudget(t *testing.T) {
-	budget := &workflowRunBudget{MaxToolCalls: 32, MaxRepeatedToolCalls: 3}
+	budget := &workflowprofile.RunBudget{MaxToolCalls: 32, MaxRepeatedToolCalls: 3}
 	for index := 0; index < 25; index++ {
 		budget.ObserveToolCall(app.ToolCall{
 			Tool: "localmind.task.get", Capability: app.ToolCapabilityLocalMindTaskStatus,
@@ -420,7 +420,7 @@ func registerLocalMindAgentTool(t *testing.T, hub *toolhub.ToolHub, name, capabi
 	}
 }
 
-func executeLocalMindRoute(t *testing.T, runtime Runtime, session app.Session, workflowID app.WorkflowID, goal, taskID string) (workflowExecutionResult, app.AgentRun) {
+func executeLocalMindRoute(t *testing.T, runtime Runtime, session app.Session, workflowID app.WorkflowID, goal, taskID string) (workflowprofile.StageResult, app.AgentRun) {
 	t.Helper()
 	route := localMindMatchedRoute(t, workflowID, goal, taskID)
 	run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, StartedAt: time.Now().UTC()}

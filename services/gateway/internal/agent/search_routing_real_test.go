@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -188,10 +189,10 @@ func TestRealSearchRoutingAcceptance(t *testing.T) {
 			}
 			got := strings.TrimSpace(route.Slots.Query)
 			if dated[tc.ID] {
-				suffix := " " + currentSearchDateForTimezone(began, "")
+				suffix := " " + workflowprofile.CurrentDateForTimezone(began, "")
 				if !strings.HasSuffix(got, suffix) {
 					// A bounded call may cross the client date boundary.
-					suffix = " " + currentSearchDateForTimezone(time.Now(), "")
+					suffix = " " + workflowprofile.CurrentDateForTimezone(time.Now(), "")
 				}
 				if !strings.HasSuffix(got, suffix) {
 					t.Errorf("case=%s: missing explicit current-date anchor: %q", tc.ID, got)

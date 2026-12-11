@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -23,8 +24,8 @@ type localMindCancelProfile struct{}
 func (localMindReadProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindRead }
 func (localMindReadProfile) Revision() int                { return 1 }
 func (localMindReadProfile) Capability() app.CapabilityID { return app.CapabilityLocalMindRead }
-func (localMindReadProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (localMindReadProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 func (localMindReadProfile) RoutingSemantics() workflowRoutingSemantics {
 	return localMindDelegationSemantics(false)
@@ -32,13 +33,13 @@ func (localMindReadProfile) RoutingSemantics() workflowRoutingSemantics {
 func (p localMindReadProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	return resolveLocalMindDelegation(p.ID(), p.Revision(), app.ToolCapabilityLocalMindDelegateRead, app.RiskRead, route, sourceTurnID)
 }
-func (localMindReadProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (localMindReadProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (localMindReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return assessLocalMindDelegation(state, outcome)
 }
-func (localMindReadProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (localMindReadProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	return localMindStageContext(state)
 }
 func (localMindReadProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
@@ -53,8 +54,8 @@ func (localMindReadProfile) AlwaysDirectWorkflowProfile() {}
 func (localMindWriteProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindWrite }
 func (localMindWriteProfile) Revision() int                { return 1 }
 func (localMindWriteProfile) Capability() app.CapabilityID { return app.CapabilityLocalMindWrite }
-func (localMindWriteProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (localMindWriteProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 func (localMindWriteProfile) RoutingSemantics() workflowRoutingSemantics {
 	return localMindDelegationSemantics(true)
@@ -62,13 +63,13 @@ func (localMindWriteProfile) RoutingSemantics() workflowRoutingSemantics {
 func (p localMindWriteProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	return resolveLocalMindDelegation(p.ID(), p.Revision(), app.ToolCapabilityLocalMindDelegateWrite, app.RiskDangerous, route, sourceTurnID)
 }
-func (localMindWriteProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (localMindWriteProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (localMindWriteProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return assessLocalMindDelegation(state, outcome)
 }
-func (localMindWriteProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (localMindWriteProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	return localMindStageContext(state)
 }
 func (localMindWriteProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
@@ -83,8 +84,8 @@ func (localMindWriteProfile) AlwaysDirectWorkflowProfile() {}
 func (localMindQueryProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindQuery }
 func (localMindQueryProfile) Revision() int                { return 1 }
 func (localMindQueryProfile) Capability() app.CapabilityID { return app.CapabilityLocalMindQuery }
-func (localMindQueryProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (localMindQueryProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 func (localMindQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
@@ -99,16 +100,16 @@ func (localMindQueryProfile) RoutingSemantics() workflowRoutingSemantics {
 	}}}
 }
 func (p localMindQueryProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationRead, app.TargetRef{Kind: app.TargetKindLocalMindTask, Ref: route.Slots.TargetRef}, app.DataScopeWorkspace)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationRead, app.TargetRef{Kind: app.TargetKindLocalMindTask, Ref: route.Slots.TargetRef}, app.DataScopeWorkspace)
 	return intent, singleLocalMindTaskPlan(p.ID(), p.Revision(), "query_localmind_task", localMindCapabilityRequirement(app.ToolCapabilityLocalMindTaskStatus, route), app.RiskRead), nil
 }
-func (localMindQueryProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (localMindQueryProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (localMindQueryProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return assessLocalMindManagement(outcome, "localmind_task_queried", "localmind_task_query_failed")
 }
-func (localMindQueryProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (localMindQueryProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	return localMindStageContext(state)
 }
 func (localMindQueryProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
@@ -123,8 +124,8 @@ func (localMindQueryProfile) AlwaysDirectWorkflowProfile() {}
 func (localMindCancelProfile) ID() app.WorkflowID           { return app.WorkflowLocalMindCancel }
 func (localMindCancelProfile) Revision() int                { return 1 }
 func (localMindCancelProfile) Capability() app.CapabilityID { return app.CapabilityLocalMindCancel }
-func (localMindCancelProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationGrounded
+func (localMindCancelProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationGrounded
 }
 func (localMindCancelProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
@@ -139,16 +140,16 @@ func (localMindCancelProfile) RoutingSemantics() workflowRoutingSemantics {
 	}}}
 }
 func (p localMindCancelProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationDelete, app.TargetRef{Kind: app.TargetKindLocalMindTask, Ref: route.Slots.TargetRef}, app.DataScopeWorkspace)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, app.IntentOperationDelete, app.TargetRef{Kind: app.TargetKindLocalMindTask, Ref: route.Slots.TargetRef}, app.DataScopeWorkspace)
 	return intent, singleLocalMindTaskPlan(p.ID(), p.Revision(), "cancel_localmind_task", localMindCapabilityRequirement(app.ToolCapabilityLocalMindTaskCancel, route), app.RiskDangerous), nil
 }
-func (localMindCancelProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (localMindCancelProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 func (localMindCancelProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	return assessLocalMindManagement(outcome, "localmind_task_cancel_requested", "localmind_task_cancel_failed")
 }
-func (localMindCancelProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (localMindCancelProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	return localMindStageContext(state)
 }
 func (localMindCancelProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
@@ -194,7 +195,7 @@ func resolveLocalMindDelegation(profileID app.WorkflowID, revision int, delegate
 	if delegateRisk == app.RiskDangerous {
 		operation = app.IntentOperationEdit
 	}
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, operation, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeWorkspace)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainWorkspace, operation, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeWorkspace)
 	delegateNodeID := app.WorkflowNodeID("delegate_to_localmind")
 	queryNodeID := app.WorkflowNodeID("query_current_task")
 	delegateRequirement := localMindCapabilityRequirement(delegateCapability, route)
@@ -252,7 +253,7 @@ func localMindCapabilityRequirement(name string, route app.RouteDecision) app.Ca
 }
 
 func assessLocalMindDelegation(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	if outcome.NodeID == "delegate_to_localmind" {
 		if toolCallCompletedStatus(outcome.Status) && localMindTaskRef(outcome.Refs) != nil {
 			assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "localmind_task_delegated"
@@ -267,13 +268,13 @@ func assessLocalMindDelegation(state *app.WorkflowState, outcome app.ToolOutcome
 		return assessment
 	}
 	switch {
-	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskCompleted):
+	case workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskCompleted):
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "localmind_task_completed"
-	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskFailed):
+	case workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskFailed):
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "localmind_task_failed"
-	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskCancelled):
+	case workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskCancelled):
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "localmind_task_cancelled"
-	case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskPending):
+	case workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalLocalMindTaskPending):
 		if localMindDelegationDeadlineExpired(state) && ref.Attributes["wait_ms"] == "0" {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "localmind_task_wait_timeout"
 		} else {
@@ -286,7 +287,7 @@ func assessLocalMindDelegation(state *app.WorkflowState, outcome app.ToolOutcome
 }
 
 func assessLocalMindManagement(outcome app.ToolOutcome, completedReason, failedReason string) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	if toolCallCompletedStatus(outcome.Status) && localMindTaskRef(outcome.Refs) != nil {
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, completedReason
 	} else {
@@ -299,8 +300,8 @@ func toolCallCompletedStatus(status app.ToolCallStatus) bool {
 	return status.Completed()
 }
 
-func localMindStageContext(state *app.WorkflowState) workflowStageContext {
-	return workflowStageContextForState(state, "localmind_task", "external", "workspace", "", "Dispatched by an explicit LocalMind Workflow contract.")
+func localMindStageContext(state *app.WorkflowState) workflowprofile.StageContext {
+	return workflowprofile.StageContextForState(state, "localmind_task", "external", "workspace", "", "Dispatched by an explicit LocalMind Workflow contract.")
 }
 
 func localMindDelegationArguments(state *app.WorkflowState) map[string]any {

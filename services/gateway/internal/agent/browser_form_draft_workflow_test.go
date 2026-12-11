@@ -6,6 +6,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -49,7 +50,7 @@ func TestAdaptBrowserFormOutcomePreservesFrozenDraftLineage(t *testing.T) {
 func TestBrowserFillActionsRunWithoutApprovalInsideFrozenBoundary(t *testing.T) {
 	for _, test := range []struct {
 		name       string
-		profile    workflowProfile
+		profile    workflowprofile.Profile
 		capability app.CapabilityID
 		operation  app.RouteOperation
 		stage      string
@@ -142,13 +143,13 @@ func TestBrowserFormDraftMaterializesCurrentAllowedUIDEnums(t *testing.T) {
 		"page_generation": map[string]any{"type": []any{"string", "number"}},
 	}
 	definitions := []app.ToolDefinition{
-		{Name: "browser.type", Description: "Type", InputSchema: map[string]any{"type": "object", "properties": cloneAnyMap(properties)}},
-		{Name: "browser.select", Description: "Select", InputSchema: map[string]any{"type": "object", "properties": cloneAnyMap(properties)}},
+		{Name: "browser.type", Description: "Type", InputSchema: map[string]any{"type": "object", "properties": workflowprofile.CloneAnyMap(properties)}},
+		{Name: "browser.select", Description: "Select", InputSchema: map[string]any{"type": "object", "properties": workflowprofile.CloneAnyMap(properties)}},
 	}
 	materialized := browserworkflow.MaterializeFormDraftSchemas(definitions, run.Workflow, "browser_form_draft")
 	propertyEnum := func(definition app.ToolDefinition, key string) []any {
-		properties, _ := anyMap(definition.InputSchema["properties"])
-		property, _ := anyMap(properties[key])
+		properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
+		property, _ := workflowprofile.AnyMap(properties[key])
 		values, _ := property["enum"].([]any)
 		return values
 	}
@@ -158,8 +159,8 @@ func TestBrowserFormDraftMaterializesCurrentAllowedUIDEnums(t *testing.T) {
 	if got := propertyEnum(materialized[1], "uid"); len(got) != 1 || got[0] != topicRef {
 		t.Fatalf("browser.select uid enum = %#v, want current select controls", got)
 	}
-	originalProperties, _ := anyMap(definitions[0].InputSchema["properties"])
-	uid, _ := anyMap(originalProperties["uid"])
+	originalProperties, _ := workflowprofile.AnyMap(definitions[0].InputSchema["properties"])
+	uid, _ := workflowprofile.AnyMap(originalProperties["uid"])
 	if uid["enum"] != nil {
 		t.Fatalf("materialization mutated the registered schema: %#v", definitions[0].InputSchema)
 	}
@@ -207,7 +208,7 @@ func TestBrowserFormDraftMaterializesCurrentSnapshotBindings(t *testing.T) {
 		if definition.Name != "browser.type" && definition.Name != "browser.select" {
 			continue
 		}
-		properties, _ := anyMap(definition.InputSchema["properties"])
+		properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
 		for _, key := range []string{"page_id", "snapshot_id", "session_generation", "page_generation"} {
 			if _, visible := properties[key]; visible {
 				t.Fatalf("%s exposes runtime-bound %s: %#v", definition.Name, key, definition.InputSchema)

@@ -183,7 +183,7 @@ func TestRuntimeAnswersFileReadWithLocalContent(t *testing.T) {
 	if hasAgentAuditField(mustAgentListAudit(t, st, session.ID), "fallback.policy_applied", "strategy", "files.read_no_final") {
 		t.Fatalf("successful document read should not use the missing-final fallback: %#v", mustAgentListAudit(t, st, session.ID))
 	}
-	if !hasModelCallOperation(testListModelCalls(st, session.ID, result.Run.ID), "workflow_final_answer", documentWorkflowModelLane) {
+	if !hasModelCallOperation(testListModelCalls(st, session.ID, result.Run.ID), "workflow_final_answer", workflowprofile.DocumentModelLane) {
 		t.Fatalf("document read did not run its profile finalizer: %#v", testListModelCalls(st, session.ID, result.Run.ID))
 	}
 	if result.Run.Workflow == nil || result.Run.Workflow.Status != app.WorkflowStatusSucceeded || result.Run.Workflow.Plan.ProfileID != app.WorkflowDocumentRead {
@@ -266,7 +266,7 @@ func TestRuntimeFileReadSummaryDoesNotFakeAnswer(t *testing.T) {
 		t.Fatalf("expected one completed file read call, got %#v", calls)
 	}
 	resultMap, ok := calls[1].Result.(map[string]any)
-	if !ok || boolLikeValue(resultMap["truncated"]) {
+	if !ok || workflowprofile.BoolLikeValue(resultMap["truncated"]) {
 		t.Fatalf("files.read should return this small file without source truncation: %#v", calls[1].Result)
 	}
 }
@@ -1112,7 +1112,7 @@ func TestToolResultAdapterOmitsRuntimeOwnedPathForFileRead(t *testing.T) {
 	if strings.Contains(message, "/home/dev/SparkClaw") || strings.Contains(message, "uploads/sample.docx") {
 		t.Fatalf("model-visible files.read observation should not expose a governed path:\n%s", message)
 	}
-	if decoded.Structured["already_read"] != true || !strings.Contains(stringValue(decoded.Structured["next_step_hint"]), "Use returned content") {
+	if decoded.Structured["already_read"] != true || !strings.Contains(workflowprofile.StringValue(decoded.Structured["next_step_hint"]), "Use returned content") {
 		t.Fatalf("files.read should discourage rereads: %#v", decoded.Structured)
 	}
 }
@@ -1310,7 +1310,7 @@ func TestWebSearchOutcomeUsesTypedAggregateInsteadOfLegacyTopLevelFields(t *test
 		},
 	}
 	outcome := adaptWebSearchWorkflowOutcome(call, "search_info")
-	if !containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || !containsOutcomeSignal(outcome.Signals, app.OutcomeSignalSourcePageAvailable) || len(outcome.Refs) != 1 {
+	if !workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || !workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalSourcePageAvailable) || len(outcome.Refs) != 1 {
 		t.Fatalf("typed aggregate was classified through the legacy no-results path: %#v", outcome)
 	}
 	if outcome.Refs[0].Ref != "https://example.com/source" || outcome.Refs[0].Attributes["source_id"] != "src-link" || outcome.Refs[0].Attributes["source_index"] != "1" {
@@ -1329,7 +1329,7 @@ func TestWebSearchOutcomeDoesNotClassifyInvalidAggregateAsNoResults(t *testing.T
 		},
 	}
 	outcome := adaptWebSearchWorkflowOutcome(call, "search_info")
-	if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) || containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) {
+	if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) || workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) {
 		t.Fatalf("invalid aggregate must block the workflow instead of completing as no-results: %#v", outcome)
 	}
 }
@@ -1718,7 +1718,7 @@ func TestToolResultMessagesStayInCausalOrder(t *testing.T) {
 
 func TestWorkflowStepPromptCarriesObservationsOnceAndKeepsSystemSectionsStable(t *testing.T) {
 	observation := `{"role":"tool","tool_call_id":"tc_once","tool":"files.read","status":"completed"}`
-	stageContext := workflowStageContext{ModelLaneHint: "deep", WorkflowID: app.WorkflowDocumentRead}
+	stageContext := workflowprofile.StageContext{ModelLaneHint: "deep", WorkflowID: app.WorkflowDocumentRead}
 	visibleTools := []app.ToolDefinition{{
 		Name:        "files.read",
 		Description: "Read one governed workspace document.",
@@ -1763,7 +1763,7 @@ func TestWorkflowStepPromptCarriesObservationsOnceAndKeepsSystemSectionsStable(t
 }
 
 func TestWorkflowStepPromptIsPrefixStableAcrossSteps(t *testing.T) {
-	stageContext := workflowStageContext{ModelLaneHint: "deep", WorkflowID: app.WorkflowDocumentRead, Reason: "read the document"}
+	stageContext := workflowprofile.StageContext{ModelLaneHint: "deep", WorkflowID: app.WorkflowDocumentRead, Reason: "read the document"}
 	visibleTools := []app.ToolDefinition{{Name: "files.read", Description: "Read one document.", InputSchema: map[string]any{"type": "object"}, Risk: app.RiskRead}}
 	snapshot := agentContextSnapshot{Messages: []app.Message{{Role: "user", Content: "earlier question"}}}
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
@@ -1861,7 +1861,7 @@ func TestAdmitWorkflowStepPromptDegradesProductionEvidenceProjection(t *testing.
 	st := store.NewMemoryStore()
 	session := storetest.MustCreateSession(t, st, "admit workflow prompt")
 	runtime := NewRuntime(st, toolhub.New(cfg, st), policy.New(cfg), modelrouter.New(cfg), nil)
-	stageContext := workflowStageContext{
+	stageContext := workflowprofile.StageContext{
 		WorkflowID: "document.edit", ModelLaneHint: "deep", SemanticVariables: []string{"document.edit.new_text"},
 	}
 	fullEvidence := "FULL_EVIDENCE " + strings.Repeat("document evidence ", 1800)
@@ -1906,7 +1906,7 @@ func TestCompactToolDefinitionPreservesBoundedArgumentEnums(t *testing.T) {
 		},
 	}
 	compact := compactToolDefinitionForPrompt(definition)
-	enums, ok := anyMap(compact["argument_enums"])
+	enums, ok := workflowprofile.AnyMap(compact["argument_enums"])
 	if !ok {
 		t.Fatalf("compact definition omitted bounded argument enums: %#v", compact)
 	}
@@ -1951,7 +1951,7 @@ func TestObservationContextSeparatesSourceAndMessageState(t *testing.T) {
 				"strategy": map[string]any{"strategy": "small_direct", "context_mode": "full_text"},
 			},
 		},
-		Evidence: []toolEvidence{{
+		Evidence: []workflowprofile.ToolEvidence{{
 			Kind:            "content_excerpt",
 			Text:            "模型可见摘录",
 			Excerpt:         true,
@@ -2209,13 +2209,13 @@ func TestCompressBrowserSnapshotIncludesElementsFromResultStruct(t *testing.T) {
 	}
 }
 
-func testWorkflowBudgets() (workflowStageBudget, *workflowRunBudget) {
+func testWorkflowBudgets() (workflowStageBudget, *workflowprofile.RunBudget) {
 	now := time.Now().UTC()
 	return workflowStageBudget{
 		StartedAt:            now,
 		MaxDuration:          time.Minute,
 		MaxNoProgressActions: 3,
-	}, &workflowRunBudget{
+	}, &workflowprofile.RunBudget{
 		StartedAt:                  now,
 		MaxDuration:                time.Hour,
 		MaxToolCalls:               16,
@@ -2239,7 +2239,7 @@ func exactVisibleToolNames(definitions []app.ToolDefinition, expected ...string)
 
 func TestRunBudgetStopsRepeatedToolWithoutFollowUpAction(t *testing.T) {
 	stage, runBudget := testWorkflowBudgets()
-	runBudget.RepeatedRun = repeatedToolCallRun{Tool: "files.read", Fingerprint: "fp", Count: 3}
+	runBudget.RepeatedRun = workflowprofile.RepeatedToolCallRun{Tool: "files.read", Fingerprint: "fp", Count: 3}
 	stop, reason := shouldStopWorkflowStepLoop(context.Background(), stage, runBudget, nil, 0)
 	if !stop {
 		t.Fatal("expected repeated same tool calls to stop the run")
@@ -2251,7 +2251,7 @@ func TestRunBudgetStopsRepeatedToolWithoutFollowUpAction(t *testing.T) {
 
 func TestRunBudgetAllowsRepeatedToolWhenFollowedByDifferentAction(t *testing.T) {
 	stage, runBudget := testWorkflowBudgets()
-	runBudget.RepeatedRun = repeatedToolCallRun{Tool: "docx.insert_paragraph", Fingerprint: "fp", Count: 1}
+	runBudget.RepeatedRun = workflowprofile.RepeatedToolCallRun{Tool: "docx.insert_paragraph", Fingerprint: "fp", Count: 1}
 	stop, reason := shouldStopWorkflowStepLoop(context.Background(), stage, runBudget, nil, 0)
 	if stop {
 		t.Fatalf("different follow-up action should reset repeated-tool budget, got %q", reason)
@@ -2709,17 +2709,17 @@ func (fakeBrowserAutomationAdapter) Call(ctx context.Context, tool string, args 
 			Provider:  "fake-browser",
 		}, nil
 	case "browser.open":
-		target := firstNonEmptyString(args["url"], "https://example.com/")
+		target := workflowprofile.FirstNonEmptyString(args["url"], "https://example.com/")
 		page := fakeBrowserPage("page_2", target, args)
 		return browserautomation.Result{
 			Tool: tool, RawTool: "agent_browser_tab_new", Arguments: args,
 			Output: map[string]any{"pages": []any{page}}, Pages: []any{page},
-			Text: target, SessionGeneration: uint64(intLikeValue(page["session_generation"])),
-			Presentation: firstNonEmptyString(page["presentation"]), Untrusted: true, Provider: "fake-browser",
+			Text: target, SessionGeneration: uint64(workflowprofile.IntLikeValue(page["session_generation"])),
+			Presentation: workflowprofile.FirstNonEmptyString(page["presentation"]), Untrusted: true, Provider: "fake-browser",
 		}, nil
 	case "browser.wait":
 		generation, presentation := fakeBrowserIdentity(args)
-		target := firstNonEmptyString(args["expected_url"], "https://example.com/")
+		target := workflowprofile.FirstNonEmptyString(args["expected_url"], "https://example.com/")
 		return browserautomation.Result{
 			Tool: tool, RawTool: "agent_browser_stable_state", Arguments: args,
 			Output: map[string]any{
@@ -2805,9 +2805,9 @@ func (a *loginBlockBrowserAdapter) ReadPage(ctx context.Context, url string, arg
 			AuthChallengeDetected: true,
 			Provider:              "login-block-fake",
 			Actions:               []string{"agent_browser_tab_new", "agent_browser_read", "agent_browser_snapshot"},
-			BrowserMode:           stringValue(args["browser_mode"]),
-			Presentation:          stringValue(args["presentation"]),
-			SurfaceVisible:        boolValue(args["surface_visible"]),
+			BrowserMode:           workflowprofile.StringValue(args["browser_mode"]),
+			Presentation:          workflowprofile.StringValue(args["presentation"]),
+			SurfaceVisible:        workflowprofile.BoolValue(args["surface_visible"]),
 			Untrusted:             true,
 		}, nil
 	}
@@ -2820,9 +2820,9 @@ func (a *loginBlockBrowserAdapter) ReadPage(ctx context.Context, url string, arg
 		Rendered:       true,
 		Provider:       "login-block-fake",
 		Actions:        []string{"agent_browser_tab_new", "agent_browser_read", "agent_browser_snapshot"},
-		BrowserMode:    stringValue(args["browser_mode"]),
-		Presentation:   stringValue(args["presentation"]),
-		SurfaceVisible: boolValue(args["surface_visible"]),
+		BrowserMode:    workflowprofile.StringValue(args["browser_mode"]),
+		Presentation:   workflowprofile.StringValue(args["presentation"]),
+		SurfaceVisible: workflowprofile.BoolValue(args["surface_visible"]),
 		Untrusted:      true,
 	}, nil
 }
@@ -2857,9 +2857,9 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 	case "browser.focus":
 		a.focusCalls++
 		generation, presentation := a.identity(args)
-		selectedURL := firstNonEmptyString(a.selectedTabURL, args["url"], "https://example.com/protected")
+		selectedURL := workflowprofile.FirstNonEmptyString(a.selectedTabURL, args["url"], "https://example.com/protected")
 		page := map[string]any{
-			"page_id": firstNonEmptyString(args["page_id"], "page_2"), "url": selectedURL,
+			"page_id": workflowprofile.FirstNonEmptyString(args["page_id"], "page_2"), "url": selectedURL,
 			"title": "Authenticated destination", "selected": true,
 			"session_generation": generation, "presentation": presentation,
 			"provider_session_ref": "login-block-" + presentation,
@@ -2878,8 +2878,8 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 			Tool: tool, RawTool: "agent_browser_stable_state", Arguments: args,
 			Output: map[string]any{
 				"status": "stable", "reason_code": "browser_target_settled",
-				"page_id":      firstNonEmptyString(args["page_id"], "page_2"),
-				"url":          firstNonEmptyString(a.selectedTabURL, args["expected_url"]),
+				"page_id":      workflowprofile.FirstNonEmptyString(args["page_id"], "page_2"),
+				"url":          workflowprofile.FirstNonEmptyString(a.selectedTabURL, args["expected_url"]),
 				"text":         "browser page reached a stable observable state",
 				"state_digest": "authenticated-stable", "state_changed": true,
 				"session_generation": generation, "presentation": presentation,
@@ -2907,10 +2907,10 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 			text = "请登录 密码"
 		}
 		snapshotID := fmt.Sprintf("snapshot_%s_%d", presentation, a.snapshotCalls)
-		pageID := firstNonEmptyString(args["page_id"], "page_2")
+		pageID := workflowprofile.FirstNonEmptyString(args["page_id"], "page_2")
 		snapshot := map[string]any{
 			"snapshot_id": snapshotID, "page_id": pageID,
-			"url":   firstNonEmptyString(a.selectedTabURL, args["url"], "https://example.com/protected"),
+			"url":   workflowprofile.FirstNonEmptyString(a.selectedTabURL, args["url"], "https://example.com/protected"),
 			"title": title, "text": text, "digest": "digest-" + snapshotID,
 			"session_generation": generation, "presentation": presentation,
 			"provider_session_ref": "login-block-" + presentation,
@@ -2936,7 +2936,7 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 		a.openCalls++
 		a.lastOpenArgs = workflowprofile.ClonePlanArgs(args)
 		if strings.TrimSpace(a.openAuthGateText) != "" {
-			target := stringValue(args["url"])
+			target := workflowprofile.StringValue(args["url"])
 			return browserautomation.Result{
 				Tool:      tool,
 				RawTool:   "agent_browser_tab_new",
@@ -2951,7 +2951,7 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 			}, nil
 		}
 		if a.openAuthChallenge && !a.visibleValidated {
-			target := stringValue(args["url"])
+			target := workflowprofile.StringValue(args["url"])
 			generation, presentation := a.identity(args)
 			return browserautomation.Result{
 				Tool:      tool,
@@ -2978,7 +2978,7 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 				Untrusted: true, Provider: "login-block-fake",
 			}, nil
 		}
-		target := firstNonEmptyString(args["url"], a.selectedTabURL)
+		target := workflowprofile.FirstNonEmptyString(args["url"], a.selectedTabURL)
 		a.selectedTabURL = target
 		generation, presentation := a.identity(args)
 		page := map[string]any{
@@ -3008,7 +3008,7 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 }
 
 func (a *loginBlockBrowserAdapter) identity(args map[string]any) (uint64, string) {
-	presentation := firstNonEmptyString(args["presentation"], "hidden")
+	presentation := workflowprofile.FirstNonEmptyString(args["presentation"], "hidden")
 	switch {
 	case presentation == "visible" && a.visibleValidated:
 		return 4, presentation
@@ -3062,7 +3062,7 @@ func hasAgentAuditStringSliceField(events []app.AuditEvent, typ, key, value stri
 			}
 		case []any:
 			for _, item := range values {
-				if stringValue(item) == value {
+				if workflowprofile.StringValue(item) == value {
 					return true
 				}
 			}
@@ -3338,7 +3338,7 @@ func TestAgentContextKeepsDocumentOperationContextInToolMemory(t *testing.T) {
 				"read_complete": true,
 			},
 		},
-		Evidence: []toolEvidence{
+		Evidence: []workflowprofile.ToolEvidence{
 			{Kind: "content_full", Text: strings.Repeat("开头内容 ", 120)},
 			{Kind: "document.operation_context", Text: `DocumentOperationContext: edit_candidate 1: heading={heading_blockId="document.p[24]" heading_type=heading heading_location.paragraph_index=24 heading_old_text_excerpt="五、心得与体会"} body={body_blockId="document.p[25]" body_type=paragraph body_location.paragraph_index=25 body_old_text_excerpt="心得正文"}`},
 			{Kind: "document.anchors", Text: `blockId="document.p[25]" type=paragraph paragraphIndex=25 headingPath="五、心得与体会" quote="心得正文"`},
@@ -3457,14 +3457,14 @@ func TestTemporalContextAndFreshSearchDateUseClientTimezone(t *testing.T) {
 			t.Fatalf("client temporal context missing %q:\n%s", want, context)
 		}
 	}
-	if got := currentSearchDateForTimezone(now, "America/New_York"); got != "2025-12-31" {
+	if got := workflowprofile.CurrentDateForTimezone(now, "America/New_York"); got != "2025-12-31" {
 		t.Fatalf("New York fresh-search date = %q; want 2025-12-31", got)
 	}
-	if got := currentSearchDateForTimezone(now, "Asia/Tokyo"); got != "2026-01-01" {
+	if got := workflowprofile.CurrentDateForTimezone(now, "Asia/Tokyo"); got != "2026-01-01" {
 		t.Fatalf("Tokyo fresh-search date = %q; want 2026-01-01", got)
 	}
 	admission, err := admitWithEstimatedTokens(workflowStepContextBuilderForTimezone(
-		"What time is it?", 1, nil, workflowStageContext{}, nil,
+		"What time is it?", 1, nil, workflowprofile.StageContext{}, nil,
 		provisionedWorkflowEvidence{}, agentContextSnapshot{}, "America/New_York",
 	), 100000)
 	if err != nil {
@@ -3782,7 +3782,7 @@ func TestRepeatedFailedToolCallStopsSameArguments(t *testing.T) {
 }
 
 func TestRepeatedToolBudgetRequiresSameArgumentsAndResult(t *testing.T) {
-	run := repeatedToolCallRun{}
+	run := workflowprofile.RepeatedToolCallRun{}
 	for _, call := range []app.ToolCall{
 		{
 			Tool:      "browser.read",
@@ -3812,7 +3812,7 @@ func TestRepeatedToolBudgetRequiresSameArgumentsAndResult(t *testing.T) {
 			},
 		},
 	} {
-		run = advanceRepeatedToolCallRun(run, call)
+		run = workflowprofile.AdvanceRepeatedToolCallRun(run, call)
 		if run.Count != 1 {
 			t.Fatalf("different browser.read URLs should not accumulate repeated-tool budget: %#v", run)
 		}
@@ -3820,13 +3820,13 @@ func TestRepeatedToolBudgetRequiresSameArgumentsAndResult(t *testing.T) {
 }
 
 func TestRepeatedToolBudgetAccumulatesStableIdenticalResults(t *testing.T) {
-	run := repeatedToolCallRun{}
+	run := workflowprofile.RepeatedToolCallRun{}
 	for _, fetchedAt := range []string{
 		"2026-07-08T10:19:12Z",
 		"2026-07-08T10:19:13Z",
 		"2026-07-08T10:19:14Z",
 	} {
-		run = advanceRepeatedToolCallRun(run, app.ToolCall{
+		run = workflowprofile.AdvanceRepeatedToolCallRun(run, app.ToolCall{
 			Tool:      "browser.read",
 			Status:    app.ToolCallStatusCompleted,
 			Arguments: map[string]any{"url": "https://example.test/same"},
@@ -3842,7 +3842,7 @@ func TestRepeatedToolBudgetAccumulatesStableIdenticalResults(t *testing.T) {
 		t.Fatalf("same tool, same arguments and same stable result should accumulate, got %#v", run)
 	}
 
-	run = advanceRepeatedToolCallRun(run, app.ToolCall{
+	run = workflowprofile.AdvanceRepeatedToolCallRun(run, app.ToolCall{
 		Tool:      "browser.read",
 		Status:    app.ToolCallStatusCompleted,
 		Arguments: map[string]any{"url": "https://example.test/same"},

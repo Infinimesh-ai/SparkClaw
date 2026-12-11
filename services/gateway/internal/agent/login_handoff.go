@@ -15,7 +15,7 @@ import (
 const browserHandoffTransitionLease = 2 * time.Minute
 
 func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, sessionID, runID, goal string, plan toolPlan, call app.ToolCall) (app.BrowserLoginBlock, bool, error) {
-	if !toolCallCompleted(call) {
+	if !workflowprofile.ToolCallCompleted(call) {
 		return app.BrowserLoginBlock{}, false, nil
 	}
 	assessment, observed, needed, err := handoff.LoginChallenge(call, plan.Args, func() ([]app.ToolCall, error) {
@@ -197,10 +197,10 @@ func (r Runtime) resumeLoginBlockByStatus(ctx context.Context, handoff workflowp
 	case app.BrowserHandoffStatusReopeningVisible:
 		return r.reopenBrowserLoginBlock(
 			ctx, handoff, run.SessionID, run, block, block.LastUserReply, nil, nil,
-			firstNonEmptyString(block.LastError, "browser_login_recover_reopening_visible"),
+			workflowprofile.FirstNonEmptyString(block.LastError, "browser_login_recover_reopening_visible"),
 		)
 	case app.BrowserHandoffStatusValidatingVisible:
-		return r.resumeVisibleLogin(ctx, handoff, run, block, goal, firstNonEmptyString(block.LastUserReply, userReply), emit)
+		return r.resumeVisibleLogin(ctx, handoff, run, block, goal, workflowprofile.FirstNonEmptyString(block.LastUserReply, userReply), emit)
 	}
 	interruptedCallID, err := r.browserHandoffInterruptedCallID(ctx, handoff, run, block)
 	if err != nil {
@@ -762,14 +762,14 @@ func beginBrowserHandoffTransition(block *app.BrowserLoginBlock, runtimeID strin
 		return
 	}
 	now := time.Now().UTC()
-	block.TransitionOwnerID = firstNonEmptyString(runtimeID, "runtime")
+	block.TransitionOwnerID = workflowprofile.FirstNonEmptyString(runtimeID, "runtime")
 	leaseUntil := now.Add(browserHandoffTransitionLease)
 	block.TransitionLeaseUntil = &leaseUntil
 }
 
 func (r Runtime) claimBrowserHandoffTransition(ctx context.Context, block app.BrowserLoginBlock) (app.BrowserLoginBlock, bool, error) {
 	now := time.Now().UTC()
-	if block.TransitionOwnerID == firstNonEmptyString(r.instanceID, "runtime") &&
+	if block.TransitionOwnerID == workflowprofile.FirstNonEmptyString(r.instanceID, "runtime") &&
 		block.TransitionLeaseUntil != nil && block.TransitionLeaseUntil.After(now) {
 		return block, false, nil
 	}
@@ -823,7 +823,7 @@ func resetBrowserWorkflowAfterHandoff(run *app.AgentRun, nodeID app.WorkflowNode
 	if len(run.Workflow.ActiveNodeIDs) != 1 || run.Workflow.ActiveNodeIDs[0] != nodeID {
 		return errors.New("browser handoff does not own the active workflow node")
 	}
-	nodePlan, ok := workflowPlanNode(run.Workflow.Plan, nodeID)
+	nodePlan, ok := workflowprofile.PlanNode(run.Workflow.Plan, nodeID)
 	if !ok {
 		return errors.New("browser handoff workflow node is missing from the frozen plan")
 	}

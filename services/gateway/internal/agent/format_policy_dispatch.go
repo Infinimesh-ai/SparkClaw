@@ -11,29 +11,23 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-type (
-	agentDocumentOperationPolicy      = workflowprofile.DocumentOperationPolicy
-	agentDocumentFormatPolicy         = workflowprofile.DocumentFormatPolicy
-	agentDocumentFormatPolicyRegistry = workflowprofile.DocumentFormatPolicyRegistry
-)
-
 var (
 	agentDocumentPoliciesOnce sync.Once
-	agentDocumentPolicies     agentDocumentFormatPolicyRegistry
+	agentDocumentPolicies     workflowprofile.DocumentFormatPolicyRegistry
 )
 
-func registeredAgentDocumentFormatPolicies() agentDocumentFormatPolicyRegistry {
+func registeredAgentDocumentFormatPolicies() workflowprofile.DocumentFormatPolicyRegistry {
 	agentDocumentPoliciesOnce.Do(func() {
 		agentDocumentPolicies = documentFormatPolicyRegistry()
 	})
 	return agentDocumentPolicies
 }
 
-func agentDocumentOperationForPlan(run app.AgentRun, definition app.ToolDefinition, plan toolPlan) (agentDocumentOperationPolicy, string, string, bool) {
+func agentDocumentOperationForPlan(run app.AgentRun, definition app.ToolDefinition, plan toolPlan) (workflowprofile.DocumentOperationPolicy, string, string, bool) {
 	if plan.WorkflowID != app.WorkflowDocumentEdit || run.Workflow == nil {
-		return agentDocumentOperationPolicy{}, "", "", false
+		return workflowprofile.DocumentOperationPolicy{}, "", "", false
 	}
-	routeFormat := workflowprofile.CanonicalDocumentKey(firstNonEmptyString(run.Workflow.Route.Slots.Format, run.Workflow.Route.Facts["document_format"]))
+	routeFormat := workflowprofile.CanonicalDocumentKey(workflowprofile.FirstNonEmptyString(run.Workflow.Route.Slots.Format, run.Workflow.Route.Facts["document_format"]))
 	for _, capability := range definition.Capabilities {
 		format := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierFormat])
 		operation := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierOperation])
@@ -43,7 +37,7 @@ func agentDocumentOperationForPlan(run app.AgentRun, definition app.ToolDefiniti
 		policy, ok := registeredAgentDocumentFormatPolicies().Operation(format, operation)
 		return policy, format, operation, ok
 	}
-	return agentDocumentOperationPolicy{}, "", "", false
+	return workflowprofile.DocumentOperationPolicy{}, "", "", false
 }
 
 func scopeDocumentDirectoryEntries(route app.RouteDecision, entries []app.ToolDirectoryEntry) []app.ToolDirectoryEntry {

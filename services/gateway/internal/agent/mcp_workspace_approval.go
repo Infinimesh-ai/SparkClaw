@@ -265,7 +265,7 @@ func (r Runtime) validateWorkspaceDataAccessApproval(ctx context.Context, call a
 	if err != nil || !required {
 		return errors.New("workspace data approval request is no longer active")
 	}
-	if compactToolArgsFingerprint(expected) != compactToolArgsFingerprint(call.Arguments) {
+	if workflowprofile.CompactToolArgsFingerprint(expected) != workflowprofile.CompactToolArgsFingerprint(call.Arguments) {
 		return errors.New("workspace data approval no longer matches the frozen request")
 	}
 	definition, ok := r.tools.Definition(call.Tool)
@@ -302,7 +302,7 @@ func (r Runtime) resumeMCPWorkspaceDataApproval(ctx context.Context, run app.Age
 		return result, true, resultErr
 	}
 	var completeErr error
-	switch strings.TrimSpace(stringValue(call.Arguments["contract_revision"])) {
+	switch strings.TrimSpace(workflowprofile.StringValue(call.Arguments["contract_revision"])) {
 	case responseMediaAccessContractRevision:
 		completeErr = r.completeConversationMediaDetection(ctx, &run)
 	case documentPathAccessContractRevision:
@@ -349,7 +349,7 @@ func (r Runtime) completeMCPDocumentPreflight(ctx context.Context, run *app.Agen
 	if err != nil {
 		return err
 	}
-	facts := cloneFacts(run.Workflow.Route.Facts)
+	facts := workflowprofile.CloneFacts(run.Workflow.Route.Facts)
 	if facts == nil {
 		facts = map[string]string{}
 	}
@@ -357,7 +357,7 @@ func (r Runtime) completeMCPDocumentPreflight(ctx context.Context, run *app.Agen
 	facts["document_format"] = preflight.Format
 	facts["document_id"] = record.ID
 	facts["document_source"] = record.Source
-	facts["document_source_id"] = firstNonEmptyString(record.SourceToolCallID, record.SourceMessageID, record.SourceRunID, record.ID)
+	facts["document_source_id"] = workflowprofile.FirstNonEmptyString(record.SourceToolCallID, record.SourceMessageID, record.SourceRunID, record.ID)
 	facts["document_activity"] = record.LastActivity
 	if edit {
 		facts["output_path"] = preflight.OutputRef

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -174,7 +175,7 @@ func TestEmailQueryRevisionsDeclareTheirPlans(t *testing.T) {
 	if current.ProfileRevision != 2 || gather == nil || gather.Round == nil || gather.Round.Stage != mailworkflow.QueryStage || gather.MaxActions != mailworkflow.QueryMaxFilters {
 		t.Fatalf("revision 2 gathers one listing per round: %#v", current.Nodes[0])
 	}
-	freezeWorkflowGatherCaps(&current, workflowCapacity{CompactionBytes: 114278, MaxObservationBytes: 228556, EnvelopeBytes: 57139})
+	freezeWorkflowGatherCaps(&current, workflowprofile.Capacity{CompactionBytes: 114278, MaxObservationBytes: 228556, EnvelopeBytes: 57139})
 	if err := validateNodeGather(current.Nodes[0]); err != nil {
 		t.Fatalf("revision 2 node must validate: %v", err)
 	}

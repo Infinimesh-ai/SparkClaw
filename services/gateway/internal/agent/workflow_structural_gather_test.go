@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -30,7 +31,7 @@ func (p structuralGatherTestProfile) Resolve(route app.RouteDecision, sourceTurn
 }
 
 func (p structuralGatherTestProfile) Assess(_ *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	if outcome.Status == app.ToolCallStatusCompleted && p.completes {
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "lookup_complete"
 		assessment.SelectedRefs = []app.ResourceRef{{Kind: gatherTestRefKind, Ref: outcome.ToolCallID, Provenance: "tool"}}
@@ -54,7 +55,7 @@ func structuralStepGoal(t *testing.T, goal, query string) string {
 }
 
 func TestStructuralGatherNodeCompletesAsBefore(t *testing.T) {
-	h := newGatherTestHarness(t, structuralGatherTestProfile{gatherTestProfile: gatherTestProfile{finalization: workflowFinalizationModel}, completes: true}, nil)
+	h := newGatherTestHarness(t, structuralGatherTestProfile{gatherTestProfile: gatherTestProfile{finalization: workflowprofile.FinalizationModel}, completes: true}, nil)
 	_, run := h.run(t, structuralStepGoal(t, "look up alpha", "alpha"))
 	node, state := gatherTestNode(t, run)
 	if node.Gather == nil || node.Gather.Judge != app.GatherJudgeStructural || strings.Join(node.Gather.Capabilities, ",") != gatherTestCapability {
@@ -81,7 +82,7 @@ func TestStructuralGatherNodeCompletesAsBefore(t *testing.T) {
 }
 
 func TestStructuralGatherNodeRejectsRepeatedReads(t *testing.T) {
-	h := newGatherTestHarness(t, structuralGatherTestProfile{gatherTestProfile: gatherTestProfile{finalization: workflowFinalizationModel}}, nil)
+	h := newGatherTestHarness(t, structuralGatherTestProfile{gatherTestProfile: gatherTestProfile{finalization: workflowprofile.FinalizationModel}}, nil)
 	_, run := h.run(t, structuralStepGoal(t, "look up alpha", "alpha"))
 	_, state := gatherTestNode(t, run)
 	if strings.Join(h.executions, ",") != "alpha" {

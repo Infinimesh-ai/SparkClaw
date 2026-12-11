@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -112,7 +113,7 @@ func TestSynchronizationReadWorkflowRejectsSentSelectorInjection(t *testing.T) {
 	node := run.Workflow.Nodes["email_read"]
 	for _, def := range dispatch.Tools {
 		if def.Name == toolspec.EmailRead {
-			props, _ := anyMap(def.InputSchema["properties"])
+			props, _ := workflowprofile.AnyMap(def.InputSchema["properties"])
 			if len(props) != 0 {
 				t.Fatal("default workflow gained model parameters")
 			}

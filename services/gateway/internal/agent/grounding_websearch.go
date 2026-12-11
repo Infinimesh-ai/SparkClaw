@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
@@ -25,7 +26,7 @@ func groundedWebSearchSummary(goal, fallback string, calls []app.ToolCall) (stri
 	if latestCompletedWebSearchIsInfo(calls) {
 		return answer, true
 	}
-	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && shouldPreferModelFinal(goal, cleaned) {
+	if cleaned := workflowprofile.CleanUserFinalAnswer(fallback); cleaned != "" && workflowprofile.ShouldPreferModelFinal(goal, cleaned) {
 		return cleaned, true
 	}
 	return answer, true
@@ -37,26 +38,26 @@ func webSearchAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) 
 	}
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
-		if call.Tool != toolspec.WebSearch || !toolCallCompleted(call) {
+		if call.Tool != toolspec.WebSearch || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
-		result, ok := anyMap(call.Result)
+		result, ok := workflowprofile.AnyMap(call.Result)
 		if !ok {
 			continue
 		}
-		if strings.TrimSpace(stringValue(result["provider"])) == websearch.InfoProviderName {
+		if strings.TrimSpace(workflowprofile.StringValue(result["provider"])) == websearch.InfoProviderName {
 			projection, _ := infoEvidenceProjection(call, result, websearch.MaxInfoProjectionBytes)
 			return renderInfoSearchAnswer(projection), true
 		}
-		answer := strings.TrimSpace(stringValue(result["answer"]))
-		count := intLikeValue(result["count"])
+		answer := strings.TrimSpace(workflowprofile.StringValue(result["answer"]))
+		count := workflowprofile.IntLikeValue(result["count"])
 		if answer != "" && answer != "<nil>" {
 			return answer, true
 		}
 		if count == 0 {
 			return "没有找到可靠的联网搜索结果。", true
 		}
-		if citations := stringSliceValue(result["citations"]); len(citations) > 0 {
+		if citations := workflowprofile.StringSliceValue(result["citations"]); len(citations) > 0 {
 			return "找到了相关来源：" + strings.Join(citations, ", "), true
 		}
 	}
@@ -87,15 +88,15 @@ const (
 func renderInfoSearchQueries(calls []app.ToolCall) (string, bool) {
 	sections := []string{}
 	for _, call := range calls {
-		if call.Tool != toolspec.WebSearch || !toolCallCompleted(call) {
+		if call.Tool != toolspec.WebSearch || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
-		result, ok := anyMap(call.Result)
-		if !ok || strings.TrimSpace(stringValue(result["provider"])) != websearch.InfoProviderName {
+		result, ok := workflowprofile.AnyMap(call.Result)
+		if !ok || strings.TrimSpace(workflowprofile.StringValue(result["provider"])) != websearch.InfoProviderName {
 			continue
 		}
 		projection, _ := infoEvidenceProjection(call, result, websearch.MaxInfoProjectionBytes)
-		query := cleanInfoEvidenceForUser(stringValue(call.Arguments["query"]))
+		query := cleanInfoEvidenceForUser(workflowprofile.StringValue(call.Arguments["query"]))
 		section := renderInfoSearchAnswer(projection)
 		if query != "" && query != "<nil>" {
 			section = "搜索“" + query + "”：\n" + section
@@ -111,11 +112,11 @@ func renderInfoSearchQueries(calls []app.ToolCall) (string, bool) {
 func latestCompletedWebSearchIsInfo(calls []app.ToolCall) bool {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
-		if call.Tool != toolspec.WebSearch || !toolCallCompleted(call) {
+		if call.Tool != toolspec.WebSearch || !workflowprofile.ToolCallCompleted(call) {
 			continue
 		}
-		result, ok := anyMap(call.Result)
-		return ok && strings.TrimSpace(stringValue(result["provider"])) == websearch.InfoProviderName
+		result, ok := workflowprofile.AnyMap(call.Result)
+		return ok && strings.TrimSpace(workflowprofile.StringValue(result["provider"])) == websearch.InfoProviderName
 	}
 	return false
 }

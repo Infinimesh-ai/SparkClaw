@@ -16,6 +16,7 @@ import (
 	"time"
 
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
@@ -304,7 +305,7 @@ func newMCDFlowRuntime(t *testing.T, f *mcdFlowFixture, enabled bool) (Runtime, 
 	runtime.models = modelrouter.New(cfg)
 	return runtime, st, session
 }
-func dispatchMCDTest(t *testing.T, r Runtime, st *store.MemoryStore, session app.Session, source app.MessageSourceKind) (app.AgentRun, workflowExecutionResult) {
+func dispatchMCDTest(t *testing.T, r Runtime, st *store.MemoryStore, session app.Session, source app.MessageSourceKind) (app.AgentRun, workflowprofile.StageResult) {
 	t.Helper()
 	text := "帮我点一份麦辣鸡腿堡套餐"
 	now := time.Now().UTC()

@@ -45,19 +45,19 @@ func TestAgentDocumentPoliciesRegisterExactOperations(t *testing.T) {
 func TestRegisteredAgentDocumentPoliciesRejectCatalogMismatch(t *testing.T) {
 	tests := []struct {
 		name   string
-		mutate func([]agentDocumentFormatPolicy)
+		mutate func([]workflowprofile.DocumentFormatPolicy)
 		want   string
 	}{
-		{name: "missing operation", mutate: func(policies []agentDocumentFormatPolicy) {
+		{name: "missing operation", mutate: func(policies []workflowprofile.DocumentFormatPolicy) {
 			delete(policies[0].Operations, app.DocumentOperationReplaceText)
 		}, want: app.DocumentFormatText + ":" + app.DocumentOperationReplaceText},
-		{name: "extra operation", mutate: func(policies []agentDocumentFormatPolicy) {
-			policies[0].Operations["rewrite"] = agentDocumentOperationPolicy{}
+		{name: "extra operation", mutate: func(policies []workflowprofile.DocumentFormatPolicy) {
+			policies[0].Operations["rewrite"] = workflowprofile.DocumentOperationPolicy{}
 		}, want: app.DocumentFormatText + ":rewrite"},
-		{name: "executable image", mutate: func(policies []agentDocumentFormatPolicy) {
-			policies[len(policies)-1].Operations = map[string]agentDocumentOperationPolicy{"rewrite": {}}
+		{name: "executable image", mutate: func(policies []workflowprofile.DocumentFormatPolicy) {
+			policies[len(policies)-1].Operations = map[string]workflowprofile.DocumentOperationPolicy{"rewrite": {}}
 		}, want: "image routing policy"},
-		{name: "missing format", mutate: func(policies []agentDocumentFormatPolicy) {
+		{name: "missing format", mutate: func(policies []workflowprofile.DocumentFormatPolicy) {
 			policies[0].Format = "retired"
 		}, want: `canonical document policy "text" is missing`},
 	}
@@ -117,9 +117,9 @@ func TestAgentDocumentOperationResolutionUsesFrozenFormatQualifier(t *testing.T)
 }
 
 func TestAgentDocumentPolicyRegistrySupportsSyntheticOperation(t *testing.T) {
-	registry := workflowprofile.NewDocumentFormatPolicyRegistry(nil, agentDocumentFormatPolicy{
+	registry := workflowprofile.NewDocumentFormatPolicyRegistry(nil, workflowprofile.DocumentFormatPolicy{
 		Format: "synthetic", RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
-		Operations: map[string]agentDocumentOperationPolicy{"rewrite": {}},
+		Operations: map[string]workflowprofile.DocumentOperationPolicy{"rewrite": {}},
 	})
 	if _, ok := registry.Operation("synthetic", "rewrite"); !ok {
 		t.Fatal("synthetic Agent document operation was not registered")
@@ -130,7 +130,7 @@ func TestAgentDocumentPolicyRegistrySupportsSyntheticOperation(t *testing.T) {
 }
 
 func TestAgentDocumentPolicyRegistryRejectsDuplicateFormats(t *testing.T) {
-	policy := agentDocumentFormatPolicy{Format: "synthetic"}
+	policy := workflowprofile.DocumentFormatPolicy{Format: "synthetic"}
 	defer func() {
 		if recover() == nil {
 			t.Fatal("duplicate Agent document format policy did not fail closed")

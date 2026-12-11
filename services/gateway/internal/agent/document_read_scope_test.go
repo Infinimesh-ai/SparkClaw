@@ -317,7 +317,7 @@ func TestInitialDocumentSelectionRepairIsBoundedAndCannotChangeFrozenScope(t *te
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
 	call := app.ToolCall{ID: "bad-selection", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusFailed, Error: "node is not in this document"}
-	outcome := adaptDocumentRetrievalOutcome(call, documentworkflow.DocumentReadNodeID)
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterDocumentRetrieval](call, documentworkflow.DocumentReadNodeID)
 	for attempt := 0; attempt < 3; attempt++ {
 		assessment := (documentworkflow.ReadProfile{}).Assess(state, outcome)
 		want := app.AssessmentNeedsMoreEvidence

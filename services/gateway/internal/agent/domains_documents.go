@@ -28,6 +28,7 @@ func init() {
 	approvalComposers[toolspec.ComposerPPTXDeckSlides] = documentworkflow.PPTXDeckApprovalSummary
 	unlistedToolApprovalSummaries = append(unlistedToolApprovalSummaries, documentworkflow.UnlistedToolApprovalSummary)
 	toolOutputPathSources = append(toolOutputPathSources, documentworkflow.DocumentOutputPaths)
+	registerOutcomeRefinement(app.OutcomeAdapterDocumentRetrieval, documentworkflow.AdaptRetrievalOutcome)
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{
 			Phase: groundedSummaryCompletedAction, Strategy: strategyDocumentMutation,

@@ -1,6 +1,9 @@
 package documents
 
 import (
+	"strings"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -17,9 +20,9 @@ const (
 	// outline listings, and the final range read.
 	documentReadMaxAttempts = documentRetrievalMaxQueries + 2
 
-	DocumentOutlineResourceKind = "document_outline"
-	DocumentSearchResourceKind  = "document_search"
-	DocumentRangeResourceKind   = "document_range"
+	DocumentOutlineResourceKind = workflowprofile.DocumentOutlineResourceKind
+	DocumentSearchResourceKind  = workflowprofile.DocumentSearchResourceKind
+	DocumentRangeResourceKind   = workflowprofile.DocumentRangeResourceKind
 )
 
 func DocumentRetrievalScope() app.CapabilityScope {
@@ -118,3 +121,39 @@ const documentRetrievalRoundInstruction = "Large-document retrieval stage: the d
 	"In a scanned document pages have no text until read: when search returns sections but no chunks, read the best section ID or a page range; its scanned pages are recognized first, at most 8 per call. " +
 	"For a request about the whole document, such as summarizing an entire book or report, document.summarize reads it whole. " +
 	"document.outline lists the structure. Passages read earlier are in the observations."
+
+// AdaptRetrievalOutcome refines the generic outcome of a document index
+// query: it maps index queries to retrieval-stage
+// signals; each result is a resource ref the next stage provisions.
+func AdaptRetrievalOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
+	if call.Status == app.ToolCallStatusFailed {
+		// A rejected query, such as an unknown section ID, is a miss: the
+		// step model sees the error and may query again within the stage's
+		// bounded query transitions.
+		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNoResults}
+		outcome.Refs = []app.ResourceRef{{Kind: "document_call", Provenance: call.ID, Attributes: map[string]string{"capability": call.Capability}}}
+		return outcome
+	}
+	output, ok := anyMap(call.Result)
+	if !ok || !toolCallCompleted(call) {
+		return outcome
+	}
+	path := firstNonEmptyString(output["rel_path"], output["path"])
+	switch call.Capability {
+	case app.ToolCapabilityDocumentSearch:
+		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNoResults}
+		if intLikeValue(output["count"]) > 0 {
+			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
+		}
+		outcome.Refs = []app.ResourceRef{{Kind: DocumentSearchResourceKind, Ref: path, Provenance: call.ID, Attributes: DocumentReadOutcomeAttributes(call, output)}}
+	case app.ToolCapabilityDocumentOutline:
+		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
+		outcome.Refs = []app.ResourceRef{{Kind: DocumentOutlineResourceKind, Ref: path, Provenance: call.ID, Attributes: DocumentReadOutcomeAttributes(call, output)}}
+	case app.ToolCapabilityDocumentReadRange, app.ToolCapabilityDocumentSummarize:
+		if strings.TrimSpace(firstNonEmptyString(output["content"])) != "" {
+			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalContentAvailable}
+		}
+		outcome.Refs = []app.ResourceRef{{Kind: DocumentRangeResourceKind, Ref: path, Provenance: call.ID, Attributes: DocumentReadOutcomeAttributes(call, output)}}
+	}
+	return outcome
+}

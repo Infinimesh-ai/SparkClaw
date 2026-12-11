@@ -67,7 +67,7 @@ func TestDocumentReadR9ExpansionDoesNotFreezeContentAndRecordsNavigation(t *test
 			t.Fatal("expansion required a premature content mode", err)
 		}
 		call := app.ToolCall{ID: fmt.Sprint(i), Tool: "document.outline", Capability: app.ToolCapabilityDocumentOutline, Status: app.ToolCallStatusCompleted, Arguments: args, Result: output}
-		outcome := adaptDocumentRetrievalOutcome(call, documentworkflow.DocumentReadNodeID)
+		outcome := workflowOutcomeAdapters[app.OutcomeAdapterDocumentRetrieval](call, documentworkflow.DocumentReadNodeID)
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalContentAvailable) {
 			t.Fatal("outline previews emitted the content acquisition signal")
 		}

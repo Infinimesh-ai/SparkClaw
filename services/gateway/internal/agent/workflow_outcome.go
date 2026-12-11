@@ -8,7 +8,6 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
@@ -27,7 +26,6 @@ var workflowOutcomeAdapters = map[app.ToolOutcomeAdapter]workflowOutcomeAdapter{
 	app.OutcomeAdapterWebPage:             adaptWebPageWorkflowOutcome,
 	app.OutcomeAdapterWorkspaceSearch:     adaptWorkspaceSearchOutcome,
 	app.OutcomeAdapterWorkspaceRead:       adaptWorkspaceReadOutcome,
-	app.OutcomeAdapterDocumentRetrieval:   adaptDocumentRetrievalOutcome,
 	app.OutcomeAdapterBrowserHealth:       adaptBrowserHealthOutcome,
 	app.OutcomeAdapterBrowserTabs:         adaptBrowserTabsOutcome,
 	app.OutcomeAdapterBrowserFocus:        adaptBrowserFocusOutcome,
@@ -434,7 +432,7 @@ func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalRetrievalRequired}
 		outcome.Refs = []app.ResourceRef{
 			{Kind: "path", Ref: path, Provenance: call.ID},
-			{Kind: documentworkflow.DocumentOutlineResourceKind, Ref: path, Provenance: call.ID},
+			{Kind: workflowprofile.DocumentOutlineResourceKind, Ref: path, Provenance: call.ID},
 		}
 		return outcome
 	}
@@ -448,42 +446,6 @@ func adaptWorkspaceReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		if path := firstNonEmptyString(output["rel_path"], output["path"]); path != "" {
 			outcome.Refs = []app.ResourceRef{{Kind: "path", Ref: path, Provenance: call.ID, Attributes: coverage.Attributes()}}
 		}
-	}
-	return outcome
-}
-
-// adaptDocumentRetrievalOutcome maps index queries to retrieval-stage
-// signals; each result is a resource ref the next stage provisions.
-func adaptDocumentRetrievalOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
-	outcome := adaptGenericWorkflowOutcome(call, nodeID)
-	if call.Status == app.ToolCallStatusFailed {
-		// A rejected query, such as an unknown section ID, is a miss: the
-		// step model sees the error and may query again within the stage's
-		// bounded query transitions.
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNoResults}
-		outcome.Refs = []app.ResourceRef{{Kind: "document_call", Provenance: call.ID, Attributes: map[string]string{"capability": call.Capability}}}
-		return outcome
-	}
-	output, ok := anyMap(call.Result)
-	if !ok || !toolCallCompleted(call) {
-		return outcome
-	}
-	path := firstNonEmptyString(output["rel_path"], output["path"])
-	switch call.Capability {
-	case app.ToolCapabilityDocumentSearch:
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalNoResults}
-		if intLikeValue(output["count"]) > 0 {
-			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
-		}
-		outcome.Refs = []app.ResourceRef{{Kind: documentworkflow.DocumentSearchResourceKind, Ref: path, Provenance: call.ID, Attributes: documentworkflow.DocumentReadOutcomeAttributes(call, output)}}
-	case app.ToolCapabilityDocumentOutline:
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalResultsAvailable}
-		outcome.Refs = []app.ResourceRef{{Kind: documentworkflow.DocumentOutlineResourceKind, Ref: path, Provenance: call.ID, Attributes: documentworkflow.DocumentReadOutcomeAttributes(call, output)}}
-	case app.ToolCapabilityDocumentReadRange, app.ToolCapabilityDocumentSummarize:
-		if strings.TrimSpace(firstNonEmptyString(output["content"])) != "" {
-			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalContentAvailable}
-		}
-		outcome.Refs = []app.ResourceRef{{Kind: documentworkflow.DocumentRangeResourceKind, Ref: path, Provenance: call.ID, Attributes: documentworkflow.DocumentReadOutcomeAttributes(call, output)}}
 	}
 	return outcome
 }

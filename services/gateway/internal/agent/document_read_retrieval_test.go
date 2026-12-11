@@ -146,7 +146,7 @@ func TestDocumentReadSummarizesAWholeLargeDocumentBySection(t *testing.T) {
 
 func TestFailedRetrievalQueryLetsTheStageQueryAgain(t *testing.T) {
 	call := app.ToolCall{ID: "tc_search", Tool: "document.search", Capability: app.ToolCapabilityDocumentSearch, Status: app.ToolCallStatusFailed, Error: `section "n0006" is not in this document outline`}
-	outcome := adaptDocumentRetrievalOutcome(call, documentworkflow.DocumentReadNodeID)
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterDocumentRetrieval](call, documentworkflow.DocumentReadNodeID)
 	assessment := documentworkflow.DocumentDirectRead{}.Assess(nil, outcome)
 	if assessment.Status != app.AssessmentNeedsMoreEvidence {
 		t.Fatalf("a failed retrieval query blocked the node: %+v", assessment)

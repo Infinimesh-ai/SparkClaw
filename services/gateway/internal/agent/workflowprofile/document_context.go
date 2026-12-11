@@ -12,6 +12,14 @@ import (
 // recent conversation. Intent routing, clarification and the routing prompt
 // read it; the documents domain resolves it.
 
+// The resource kinds of document retrieval outcomes: an outline, a search
+// result and a read range of one document.
+const (
+	DocumentOutlineResourceKind = "document_outline"
+	DocumentSearchResourceKind  = "document_search"
+	DocumentRangeResourceKind   = "document_range"
+)
+
 // The provenance of a document reference.
 const (
 	DocumentProvenanceExplicitCurrent = "explicit_current"

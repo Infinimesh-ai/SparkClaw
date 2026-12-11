@@ -354,24 +354,10 @@ func (r Runtime) routeCapability(ctx context.Context, sessionID, runID, content 
 	return decision.Route, err
 }
 
-// mockControlLine reports a mock-model control line of a test goal, which
-// is never part of the request itself.
-func mockControlLine(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "MOCK_") && (strings.Contains(trimmed, "_RESPONSE:") || strings.HasPrefix(trimmed, "MOCK_GATHER_SCRIPT:"))
-}
-
-func semanticRoutingContent(content string) string {
-	lines := strings.Split(content, "\n")
-	out := lines[:0]
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if mockControlLine(trimmed) {
-			continue
-		}
-		out = append(out, line)
-	}
-	return strings.TrimSpace(strings.Join(out, "\n"))
-}
+var (
+	mockControlLine        = workflowprofile.MockControlLine
+	semanticRoutingContent = workflowprofile.SemanticRoutingContent
+)
 
 func cloneFacts(value map[string]string) map[string]string {
 	if len(value) == 0 {

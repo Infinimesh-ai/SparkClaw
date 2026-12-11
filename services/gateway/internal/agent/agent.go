@@ -361,7 +361,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		if action, ok, err := r.goalActionForMessage(ctx, envelope.OwnerID, sessionID); err != nil {
 			return Result{}, fmt.Errorf("load goal binding: %w", err)
 		} else if ok {
-			return r.runGoalAction(ctx, goalRunInput{run: run, ownerID: envelope.OwnerID, action: action, content: agentContent, route: envelope.ReturnRoute, emit: emit})
+			return r.runGoalAction(ctx, run, envelope.OwnerID, action, agentContent, envelope.ReturnRoute, emit)
 		}
 	}
 	var routing IntentRoutingOutput

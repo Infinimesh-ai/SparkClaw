@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 )
 
 type RiskLevel string
@@ -623,7 +621,7 @@ type Message struct {
 	Attachments      []MessageAttachment   `json:"attachments,omitempty"`
 	RequestedMedia   []MessageMediaLocator `json:"requested_media,omitempty"`
 	FilesUnavailable bool                  `json:"files_unavailable,omitempty"`
-	Clarification    *clarification.Record `json:"clarification,omitempty"`
+	Clarification    *ClarificationRecord  `json:"clarification,omitempty"`
 	// Seq is monotonic within a conversation (link-layer paging).
 	Seq int64 `json:"seq,omitempty"`
 	// ClientMessageID is the sending client's idempotency key.

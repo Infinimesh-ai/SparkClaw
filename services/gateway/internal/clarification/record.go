@@ -9,6 +9,8 @@ import (
 	"errors"
 	"regexp"
 	"time"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 const SchemaVersion = 2
@@ -21,36 +23,13 @@ var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$`)
 var candidatePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}#[a-z][a-z0-9_]{0,47}$`)
 var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
-type Binding struct {
-	OwnerID        string `json:"owner_id"`
-	ClientID       string `json:"client_id"`
-	InstallationID string `json:"installation_id"`
-	ConversationID string `json:"conversation_id"`
-}
-type Option struct {
-	Number        int    `json:"n"`
-	Kind          string `json:"kind"`
-	CandidateID   string `json:"candidate_id,omitempty"`
-	FileID        string `json:"file_id,omitempty"`
-	DeliveryMode  string `json:"delivery_mode,omitempty"`
-	BindingSHA256 string `json:"binding_sha256"`
-}
-type Record struct {
-	SchemaVersion       int      `json:"schema_version"`
-	ID                  string   `json:"id"`
-	RequestID           string   `json:"request_id"`
-	SourceMessageID     string   `json:"source_message_id"`
-	SourceTextSHA256    string   `json:"source_text_sha256"`
-	ContextSHA256       string   `json:"context_sha256"`
-	PromptSHA256        string   `json:"prompt_sha256"`
-	IssuedAt            string   `json:"issued_at"`
-	ExpiresAt           string   `json:"expires_at"`
-	GraphRevision       string   `json:"graph_revision"`
-	CatalogRevision     string   `json:"catalog_revision"`
-	CalibrationRevision string   `json:"calibration_revision"`
-	Options             []Option `json:"options"`
-	MAC                 string   `json:"mac,omitempty"`
-}
+// The record types live in app so that app stays a pure-types leaf.
+type (
+	Binding = app.ClarificationBinding
+	Option  = app.ClarificationOption
+	Record  = app.ClarificationRecord
+)
+
 type Revisions struct{ Graph, Catalog, Calibration string }
 
 func ValidBinding(binding Binding) bool {

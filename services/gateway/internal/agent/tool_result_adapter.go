@@ -513,36 +513,6 @@ func compactBrowserToolStructuredFields(tool string, fields map[string]any) map[
 	return compact
 }
 
-func fileReadComplete(output map[string]any) bool {
-	if boolValue(output["truncated"]) {
-		return false
-	}
-	if value, exists := output["read_complete"]; exists {
-		return boolValue(value)
-	}
-	document, ok := anyMap(output["document"])
-	if !ok {
-		return true
-	}
-	if strategy, ok := anyMap(document["strategy"]); ok {
-		if value, exists := strategy["complete"]; exists {
-			return boolValue(value)
-		}
-	}
-	if scope, ok := anyMap(document["content_scope"]); ok {
-		if value, exists := scope["complete"]; exists {
-			return boolValue(value)
-		}
-	}
-	if pipeline, ok := anyMap(document["pipeline"]); ok {
-		status := strings.TrimSpace(stringValue(pipeline["status"]))
-		if status == "partial" || status == "failed" {
-			return false
-		}
-	}
-	return true
-}
-
 func documentPipelineFields(output map[string]any) map[string]any {
 	document, ok := anyMap(output["document"])
 	if !ok {
@@ -1063,22 +1033,12 @@ func preferredEvidenceText(output map[string]any) string {
 	return ""
 }
 
-func outputAsMap(output any) (map[string]any, bool) {
-	if outputMap, ok := anyMap(output); ok {
-		return outputMap, true
-	}
-	raw, err := json.Marshal(output)
-	if err != nil {
-		return nil, false
-	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, false
-	}
-	return out, len(out) > 0
-}
-
 var firstNonNil = workflowprofile.FirstNonNil
+
+var (
+	fileReadComplete = workflowprofile.FileReadComplete
+	outputAsMap      = workflowprofile.OutputAsMap
+)
 
 var documentAnySliceFromAny = workflowprofile.AnySliceFromAny
 

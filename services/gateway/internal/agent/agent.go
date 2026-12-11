@@ -11,7 +11,6 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
-	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
@@ -1803,10 +1802,27 @@ func (r Runtime) approvalSummaryForPlan(ctx context.Context, runID, name string,
 		}
 		return "取消定时任务：" + stringValue(args["reminder_id"])
 	case toolspec.ComposerMCDPayment:
-		run, ok, err := r.store.GetRun(ctx, runID)
-		if err == nil && ok && run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowMCDOrder && run.Workflow.MCDOrder != nil {
-			return mcdworkflow.McdPaymentSummary(args, run.Workflow.MCDOrder.Quote)
+		if summary, ok := r.profileApprovalSummary(ctx, runID, spec.Approval.Composer, args); ok {
+			return summary
 		}
 	}
 	return approvalSummary(name, args)
+}
+
+// profileApprovalSummary asks the Profile of the run's Workflow to compose
+// the approval summary (workflowprofile.ApprovalComposerProfile).
+func (r Runtime) profileApprovalSummary(ctx context.Context, runID string, composer toolspec.ApprovalComposer, args map[string]any) (string, bool) {
+	run, ok, err := r.store.GetRun(ctx, runID)
+	if err != nil || !ok || run.Workflow == nil {
+		return "", false
+	}
+	profile, err := r.profiles.Get(run.Workflow.Plan.ProfileID)
+	if err != nil {
+		return "", false
+	}
+	composing, ok := profile.(workflowprofile.ApprovalComposerProfile)
+	if !ok {
+		return "", false
+	}
+	return composing.ComposeApprovalSummary(composer, run.Workflow, args)
 }

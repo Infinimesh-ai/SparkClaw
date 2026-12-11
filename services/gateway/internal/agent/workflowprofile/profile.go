@@ -15,6 +15,7 @@ package workflowprofile
 import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // Profile is one registered Workflow: how a route resolves into a frozen
@@ -151,4 +152,19 @@ type RoutingRule struct {
 // registered Profiles in Profile ID order, each Profile's rules in order.
 type RoutingRuleProfile interface {
 	RoutingRules() []RoutingRule
+}
+
+// ApprovalComposerProfile is a Profile that writes the approval summary of
+// a tool call from its run's Workflow state, for the approval composers it
+// owns. The core asks the Profile of the run's Workflow; a false result
+// falls back to the static approval wording.
+type ApprovalComposerProfile interface {
+	ComposeApprovalSummary(composer toolspec.ApprovalComposer, state *app.WorkflowState, args map[string]any) (string, bool)
+}
+
+// ApprovedFinalAnswerProfile is a Profile that answers a Workflow resumed
+// after an approval and succeeded without a final answer, from the tool
+// calls the approval resumed with.
+type ApprovedFinalAnswerProfile interface {
+	ApprovedFinalAnswer(state *app.WorkflowState, approvedCalls []app.ToolCall) (string, bool)
 }

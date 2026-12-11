@@ -69,6 +69,13 @@ func medicineChangedFields(before, after medicinesvc.Fields) string {
 	return strings.Join(parts, "；")
 }
 
+// ApprovedFinalAnswer answers a box edit resumed after the owner approved a
+// batch with the receipt of the approved write
+// (workflowprofile.ApprovedFinalAnswerProfile).
+func (BoxEditProfile) ApprovedFinalAnswer(_ *app.WorkflowState, approvedCalls []app.ToolCall) (string, bool) {
+	return ApprovedMedicineReceipt(approvedCalls)
+}
+
 // ApprovedMedicineReceipt is the answer after the owner approved a batch:
 // the receipt of the write that ran after approval.
 func ApprovedMedicineReceipt(calls []app.ToolCall) (string, bool) {

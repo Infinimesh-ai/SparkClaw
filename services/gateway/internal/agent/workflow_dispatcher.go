@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/delivery"
@@ -149,9 +148,11 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 
 	} else {
 		run.Summary = summarizeRun(workflowExecution.Chat, workflowObservationTexts(workflowExecution.Observations), workflowExecution.Approvals)
-		if strings.TrimSpace(workflowExecution.FinalAnswer) == "" && run.Workflow.Plan.ProfileID == app.WorkflowMedicineBoxEdit && run.Workflow.Status == app.WorkflowStatusSucceeded {
-			if receipt, ok := medicineworkflow.ApprovedMedicineReceipt(seedCalls); ok {
-				workflowExecution.FinalAnswer = receipt
+		if strings.TrimSpace(workflowExecution.FinalAnswer) == "" && run.Workflow.Status == app.WorkflowStatusSucceeded {
+			if answering, ok := profile.(workflowprofile.ApprovedFinalAnswerProfile); ok {
+				if answer, ok := answering.ApprovedFinalAnswer(run.Workflow, seedCalls); ok {
+					workflowExecution.FinalAnswer = answer
+				}
 			}
 		}
 		if strings.TrimSpace(workflowExecution.FinalAnswer) != "" {

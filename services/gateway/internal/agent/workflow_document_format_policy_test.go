@@ -93,7 +93,7 @@ func TestDocumentDecisionRulesPreservePromptOrder(t *testing.T) {
 		"Return a typed no_match when the owner negates an edit, asks only to quote edit instructions, or requests troubleshooting without changing the document.",
 		"For PPTX, obey the frozen scope: single_slide selects update_slide, whole_deck selects update_deck, exact_text selects replace_text, and structural selects only add_slide, duplicate_slide, or delete_slide.",
 	}
-	got := (documentEditProfile{}).DecisionRules(app.WorkflowNode{})
+	got := (documentworkflow.EditProfile{}).DecisionRules(app.WorkflowNode{})
 	if !slices.Equal(got, want) {
 		t.Fatalf("document decision prompt rules changed:\ngot:  %#v\nwant: %#v", got, want)
 	}

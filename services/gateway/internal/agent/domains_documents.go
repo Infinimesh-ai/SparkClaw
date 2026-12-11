@@ -9,5 +9,5 @@ import (
 // documentFormatPolicyRegistry registers the format policies of the
 // documents domain.
 func documentFormatPolicyRegistry() workflowprofile.DocumentFormatPolicyRegistry {
-	return workflowprofile.NewRegisteredDocumentFormatPolicyRegistry(documentworkflow.CommonDocumentDecisionRules(), documentworkflow.FormatPolicies()...)
+	return documentworkflow.FormatPolicyRegistry()
 }

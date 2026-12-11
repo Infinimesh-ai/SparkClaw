@@ -8,7 +8,6 @@ import (
 	"errors"
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -92,16 +91,6 @@ func (browserInternetSearchProfile) StageContext(state *app.WorkflowState) workf
 }
 func (browserInternetSearchProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""
-}
-
-// documentEditProfile is the document.edit Profile with the decision rules
-// of the registered document format policies, which hold Runtime hooks.
-type documentEditProfile struct {
-	documentworkflow.EditProfile
-}
-
-func (documentEditProfile) DecisionRules(app.WorkflowNode) []string {
-	return registeredAgentDocumentFormatPolicies().DecisionRules()
 }
 
 var terminalGenericAssessment = workflowprofile.TerminalGenericAssessment

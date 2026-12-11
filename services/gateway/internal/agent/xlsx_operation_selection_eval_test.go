@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
@@ -158,7 +160,7 @@ func TestXLSXOperationSelectionPromptUsesProductionDirectoryAndEvidence(t *testi
 	}
 	run, node := xlsxOperationSelectionPromptFixture("Set Data!B12 to 42.5.", 0)
 	evidence := xlsxOperationSelectionEvidence(t, "formatted_numbers")
-	system, user := workflowDecisionSelectionPromptWithLimit(run, documentEditProfile{}, node, candidateProjection, evidence, 8000)
+	system, user := workflowDecisionSelectionPromptWithLimit(run, documentworkflow.EditProfile{}, node, candidateProjection, evidence, 8000)
 
 	for _, entry := range directory.entries {
 		operation := entry.Capability.Qualifiers[app.CapabilityQualifierOperation]
@@ -242,7 +244,7 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 
 		for attempt := 0; attempt < 2; attempt++ {
 			run, node := xlsxOperationSelectionPromptFixture(testCase.Prompt, attempt)
-			system, user := workflowDecisionSelectionPromptWithLimit(run, documentEditProfile{}, node, candidateProjection, evidence, 8000)
+			system, user := workflowDecisionSelectionPromptWithLimit(run, documentworkflow.EditProfile{}, node, candidateProjection, evidence, 8000)
 			chat, callErr := models.ChatWithProfile(ctx, modelcapacity.OperationWorkflowDecision, "fast", system, user)
 			if callErr != nil {
 				reason = "model_error: " + callErr.Error()

@@ -37,7 +37,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		browserworkflow.BrowserInteractionProfile{},
 		mailworkflow.BrowserProfile{},
 		documentworkflow.ReadProfile{},
-		documentEditProfile{},
+		documentworkflow.EditProfile{},
 		localMindReadProfile{},
 		localMindWriteProfile{},
 		localMindQueryProfile{},

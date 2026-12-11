@@ -373,7 +373,7 @@ func TestPPTXSemanticMutationGetsOneSameProjectionRepair(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			runtime, st, session, run, root, closeRuntime := prepareRealPPTXUpdateNode(t)
 			defer closeRuntime()
-			profile := documentEditProfile{}
+			profile := documentworkflow.EditProfile{}
 			stageContext := profile.StageContext(run.Workflow)
 			visibleTools, err := runtime.materializeActiveWorkflowTools(
 				context.Background(), run, runtime.workflowActorRef(run), &stageContext,
@@ -434,7 +434,7 @@ func TestPPTXSemanticMutationGetsOneSameProjectionRepair(t *testing.T) {
 func TestPPTXReplacementTextAliasIsCanonicalizedBeforeApproval(t *testing.T) {
 	runtime, _, session, run, _, closeRuntime := prepareRealPPTXUpdateNode(t)
 	defer closeRuntime()
-	stageContext := (documentEditProfile{}).StageContext(run.Workflow)
+	stageContext := (documentworkflow.EditProfile{}).StageContext(run.Workflow)
 	visibleTools, err := runtime.materializeActiveWorkflowTools(
 		context.Background(), run, runtime.workflowActorRef(run), &stageContext,
 	)

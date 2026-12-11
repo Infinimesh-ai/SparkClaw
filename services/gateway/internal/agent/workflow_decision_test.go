@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -57,7 +59,7 @@ func TestDocumentEditDecisionInvalidOutputRetriesThenBlocks(t *testing.T) {
 
 func TestWorkflowDecisionPromptDeclaresOnlyEligibleEntrySemanticVariable(t *testing.T) {
 	run := app.AgentRun{Workflow: &app.WorkflowState{Route: app.RouteDecision{Slots: app.RouteSlots{Query: "Update the requested target"}}}}
-	system, _ := workflowDecisionSelectionPromptWithLimit(run, documentEditProfile{}, app.WorkflowNode{}, `{"schema_version":"workflow_operation_candidates_v1","candidates":[{"candidate_id":"candidate_1"}]}`, "candidate-local content", 8000)
+	system, _ := workflowDecisionSelectionPromptWithLimit(run, documentworkflow.EditProfile{}, app.WorkflowNode{}, `{"schema_version":"workflow_operation_candidates_v1","candidates":[{"candidate_id":"candidate_1"}]}`, "candidate-local content", 8000)
 	if !strings.Contains(system, "Semantic variable: eligible_document_operation.") {
 		t.Fatalf("workflow decision prompt does not declare its semantic variable: %s", system)
 	}
@@ -207,7 +209,7 @@ func TestDocumentEditDecisionAndConsumerFailClosed(t *testing.T) {
 }
 
 func TestWorkflowPlanRejectsInvalidDecisionNodes(t *testing.T) {
-	profile := documentEditProfile{}
+	profile := documentworkflow.EditProfile{}
 	resolve := func() (app.IntentEnvelope, app.WorkflowPlan) {
 		intent, plan, err := profile.Resolve(app.RouteDecision{
 			Slots: app.RouteSlots{TargetRef: "report.docx"},
@@ -239,7 +241,7 @@ func TestWorkflowPlanRejectsInvalidDecisionNodes(t *testing.T) {
 }
 
 func TestDocumentEditDecisionRulesSeparateXLSXSiblingOperations(t *testing.T) {
-	rules := strings.Join((documentEditProfile{}).DecisionRules(app.WorkflowNode{}), "\n")
+	rules := strings.Join((documentworkflow.EditProfile{}).DecisionRules(app.WorkflowNode{}), "\n")
 	for _, boundary := range []string{
 		"one explicit cell", "multiple supplied fields", "before or after anchor", "final structured boundary",
 		"complete row", "Clearing a cell", "deleting the workbook file", "ambiguous target", "negates an edit",
@@ -253,7 +255,7 @@ func TestDocumentEditDecisionRulesSeparateXLSXSiblingOperations(t *testing.T) {
 }
 
 func TestWorkflowPlanRejectsInvalidDirectOnceNode(t *testing.T) {
-	profile := documentEditProfile{}
+	profile := documentworkflow.EditProfile{}
 	resolve := func() (app.IntentEnvelope, app.WorkflowPlan) {
 		intent, plan, err := profile.Resolve(app.RouteDecision{
 			Slots: app.RouteSlots{TargetRef: "report.docx"},
@@ -329,7 +331,7 @@ func TestWorkflowDecisionSelectionIsStrict(t *testing.T) {
 
 func TestWorkflowDecisionRetryPromptHasNoRepairRound(t *testing.T) {
 	run := app.AgentRun{Workflow: &app.WorkflowState{Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{"select_edit_operation": {Attempts: 1}}}}
-	_, user := workflowDecisionSelectionPromptWithLimit(run, documentEditProfile{}, app.WorkflowNode{ID: "select_edit_operation"}, `{"candidates":[]}`, "evidence", 8000)
+	_, user := workflowDecisionSelectionPromptWithLimit(run, documentworkflow.EditProfile{}, app.WorkflowNode{ID: "select_edit_operation"}, `{"candidates":[]}`, "evidence", 8000)
 	if strings.Contains(user, "REPAIR_REQUEST") {
 		t.Fatalf("the retry must send the same request without a repair round: %s", user)
 	}

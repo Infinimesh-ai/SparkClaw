@@ -5,11 +5,32 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
+
+var (
+	formatPolicyRegistryOnce sync.Once
+	formatPolicyRegistry     workflowprofile.DocumentFormatPolicyRegistry
+)
+
+// FormatPolicyRegistry is the registry of FormatPolicies with the common
+// decision rules, checked against the canonical format catalog.
+func FormatPolicyRegistry() workflowprofile.DocumentFormatPolicyRegistry {
+	formatPolicyRegistryOnce.Do(func() {
+		formatPolicyRegistry = workflowprofile.NewRegisteredDocumentFormatPolicyRegistry(CommonDocumentDecisionRules(), FormatPolicies()...)
+	})
+	return formatPolicyRegistry
+}
+
+// DecisionRules are the operation-decision rules of the registered format
+// policies in prompt order.
+func (EditProfile) DecisionRules(app.WorkflowNode) []string {
+	return FormatPolicyRegistry().DecisionRules()
+}
 
 // FormatPolicies are the policies of the canonical document formats, in
 // catalog order, followed by the image routing policy.

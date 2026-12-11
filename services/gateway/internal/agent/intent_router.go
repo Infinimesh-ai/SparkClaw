@@ -160,12 +160,14 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	}
 	if selected == nil && !split.Deferred && len(resources) == 0 && len(locators) == 0 && !missingCurrent {
 		if !delivery.ExplicitExternal {
-			if followup, ok, err := r.websiteURLFollowup(ctx, run, businessContent, history); ok || err != nil {
-				return followup, err
+			if followup, ok, err := r.domainRouteFollowup(ctx, run, businessContent, history.MessageCandidates); ok || err != nil {
+				if err != nil {
+					return IntentRoutingOutput{}, err
+				}
+				return IntentRoutingOutput{Route: followup}, nil
 			}
 		}
-		if isWebsiteURLQuestion(businessContent) {
-			route := r.websiteURLAnswerRoute(businessContent)
+		if route, ok := r.domainDirectRoute(businessContent); ok {
 			return IntentRoutingOutput{Route: route, Delivery: delivery, ExpectedEndpoint: expectedEndpoint}, nil
 		}
 	}
@@ -359,17 +361,6 @@ var (
 	semanticRoutingContent = workflowprofile.SemanticRoutingContent
 )
 
-func cloneFacts(value map[string]string) map[string]string {
-	if len(value) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(value))
-	for key, item := range value {
-		out[key] = item
-	}
-	return out
-}
-
 func routeLeaf(decision app.RouteDecision) (app.CapabilityID, error) {
 	if decision.Status != app.RouteMatched || len(decision.CapabilityPath) == 0 {
 		return "", fmt.Errorf("route status %q does not select a capability leaf", decision.Status)
@@ -378,3 +369,14 @@ func routeLeaf(decision app.RouteDecision) (app.CapabilityID, error) {
 }
 
 var containsEnglishSemanticTerm = workflowprofile.ContainsEnglishSemanticTerm
+
+var (
+	routingFailureReason = workflowprofile.RoutingFailureReason
+	cloneFacts           = workflowprofile.CloneFacts
+)
+
+const (
+	websiteURLQuestionFact = workflowprofile.WebsiteURLQuestionFact
+	websiteURLNeedsInput   = workflowprofile.WebsiteURLNeedsInput
+	websiteURLUnavailable  = workflowprofile.WebsiteURLUnavailable
+)

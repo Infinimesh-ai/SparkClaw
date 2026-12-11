@@ -21,12 +21,12 @@ func TestWebsiteURLQuestionRouting(t *testing.T) {
 		"苹果官网的网址是什么？", "请查一下 Apple 中国大陆官网首页网址", "What is the official URL for Apple UK?",
 		"Apple 官网（不要美国站，要中国大陆站）的网址是什么？", "要访问 Apple 中国大陆官网，网址是什么？",
 	} {
-		if !isWebsiteURLQuestion(text) {
+		if !browserworkflow.IsWebsiteURLQuestion(text) {
 			t.Errorf("%q did not route to a URL answer", text)
 		}
 	}
 	for _, text := range []string{"查一下苹果官网最新价格", "打开苹果官网链接", "帮我看看文档里的链接", "苹果官网是什么", "打开苹果官网并点击 Mac"} {
-		if isWebsiteURLQuestion(text) {
+		if browserworkflow.IsWebsiteURLQuestion(text) {
 			t.Errorf("%q was intercepted as a URL question", text)
 		}
 	}
@@ -96,10 +96,10 @@ func TestWebsiteURLLookupCallsModelOnce(t *testing.T) {
 				Operation: tc.operation, TargetKind: string(app.TargetKindPublicNamedTarget), TargetRef: tc.request,
 			}}
 			if tc.operation == app.RouteOperationAnswer {
-				input = runtime.websiteURLAnswerRoute(tc.request)
+				input = browserworkflow.WebsiteURLAnswerRoute(runtime.RouteCatalog(), tc.request)
 			}
 			run := app.AgentRun{ID: "run", SessionID: "session"}
-			route, err := runtime.resolveWebsiteURL(t.Context(), run, input)
+			route, err := browserworkflow.ResolveWebsiteURL(t.Context(), runtime, run, input)
 			if err != nil || calls.Load() != 1 || route.Facts["url"] != tc.wantURL {
 				t.Fatalf("route=%#v calls=%d error=%v", route, calls.Load(), err)
 			}
@@ -156,7 +156,7 @@ func TestWebsiteURLQuestionsIgnoreContextReferences(t *testing.T) {
 		"当前页面的网址是什么", "当前标签页的URL", "what is the current page's url", "上一条消息里的链接", "我昨天发你的链接",
 		"这篇文章的链接", "邀请链接", "网盘下载链接", "give me the link to my last order", "刚才那个网站的网址是什么？",
 	} {
-		if isWebsiteURLQuestion(text) {
+		if browserworkflow.IsWebsiteURLQuestion(text) {
 			t.Errorf("%q was answered from model knowledge instead of its context", text)
 		}
 	}
@@ -172,10 +172,10 @@ func TestWebsiteURLLookupOutageSaysTheModelIsUnavailable(t *testing.T) {
 	cfg.Model.Fast.BaseURL = server.URL
 	runtime := Runtime{store: store.NewMemoryStore(), models: modelrouter.New(cfg), capabilities: capability.MustDefaultCatalog()}
 	for _, input := range []app.RouteDecision{
-		runtime.websiteURLAnswerRoute("苹果官网的网址是什么？"),
+		browserworkflow.WebsiteURLAnswerRoute(runtime.RouteCatalog(), "苹果官网的网址是什么？"),
 		{Status: app.RouteMatched, Slots: app.RouteSlots{Operation: app.RouteOperationOpen, TargetKind: string(app.TargetKindPublicNamedTarget), TargetRef: "打开苹果官网"}},
 	} {
-		route, err := runtime.resolveWebsiteURL(t.Context(), app.AgentRun{ID: "run", SessionID: "session"}, input)
+		route, err := browserworkflow.ResolveWebsiteURL(t.Context(), runtime, app.AgentRun{ID: "run", SessionID: "session"}, input)
 		if err != nil || route.Status != app.RouteBlocked || routeReasonCode(route.Reason) != "model_unavailable" {
 			t.Fatalf("outage route = %#v, error = %v", route, err)
 		}

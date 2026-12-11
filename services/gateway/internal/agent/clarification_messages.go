@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
@@ -209,15 +208,6 @@ var (
 		en: "Please describe your request in more detail."}
 	routingUnavailableFallback = routingFailureMessages["routing_failed"]
 )
-
-// routingFailureReason names a routing error by its cause; a model outage is
-// reported as such instead of as a generic routing failure.
-func routingFailureReason(err error) string {
-	if modelrouter.IsUnavailable(err) {
-		return "model_unavailable: " + err.Error()
-	}
-	return "routing_failed: " + err.Error()
-}
 
 func routeReasonCode(reason string) string {
 	code, _, _ := strings.Cut(strings.TrimSpace(reason), ":")

@@ -445,7 +445,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	if route.Facts[workflowprofile.WebsiteURLSourceFact] == "owner" && route.Slots.Query != "" {
 		executionContent = route.Slots.Query
 	}
-	route, err = r.resolveWebsiteURL(ctx, run, route)
+	route, err = r.resolveRoute(ctx, run, route)
 	if err != nil {
 		return Result{}, err
 	}

@@ -25,6 +25,9 @@ func init() {
 			return summary, ok && !modelFinal
 		}},
 	)
+	routeFollowups = append(routeFollowups, browserworkflow.RouteFollowup)
+	directRoutes = append(directRoutes, browserworkflow.DirectRoute)
+	routeResolvers = append(routeResolvers, browserworkflow.ResolveWebsiteURL)
 	verifiedRunResultSummaries = append(verifiedRunResultSummaries, verifiedRunResultSummary{
 		Applies:   func(calls []app.ToolCall) bool { return browserworkflow.LatestResultSnapshot(calls) >= 0 },
 		Summarize: browserworkflow.WorkflowResultAnswer,

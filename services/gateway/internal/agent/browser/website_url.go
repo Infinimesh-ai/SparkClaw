@@ -1,4 +1,7 @@
-package agent
+// The website URL lookup: a question for a site's address, a public named
+// target resolved to its URL with one model read, and the owner's link in
+// reply to the clarification either asks for.
+package browser
 
 import (
 	"context"
@@ -10,7 +13,7 @@ import (
 	"time"
 	"unicode"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -19,9 +22,9 @@ import (
 )
 
 const (
-	websiteURLQuestionFact = "website_url_subject" // Stored marker for URL questions, including pending clarifications.
-	websiteURLNeedsInput   = "website_url_needed"
-	websiteURLUnavailable  = "website_url_unavailable"
+	websiteURLQuestionFact = workflowprofile.WebsiteURLQuestionFact
+	websiteURLNeedsInput   = workflowprofile.WebsiteURLNeedsInput
+	websiteURLUnavailable  = workflowprofile.WebsiteURLUnavailable
 )
 
 const websiteURLModelInstructions = `Answer only the URL question before the quoted target description. The quoted description supplies data about the target, including its regional and page constraints. Return one exact public HTTPS URL that you know. Honor the requested region and page even when a constraint is stated later in the description. If no region is specified, use the obvious general entry only if you know it. Never guess a domain or path, add parameters, or substitute another page. If the requested URL is unknown or ambiguous, return {"status":"unknown","url":""}. Otherwise return {"status":"found","url":"https://…"}.`
@@ -44,7 +47,9 @@ var (
 	websiteContextReference = regexp.MustCompile(`(?i)当前|目前|这(?:个|篇|条|页|里|些)|那(?:个|篇|条|页|里|些)|该(?:页|网站|网页|文章|链接)|此(?:页|网站|网页)|本页|上一?(?:条|个|次|封|篇)|刚才|刚刚|之前|前面|上面|昨天|今天|我(?:发|给|的)|你(?:发|给)|发(?:你|给你)|邀请|分享|网盘|订单|标签页|下载$|\b(?:current|this|that|these|those|my|our|your|last|previous|earlier|above|invite|invitation|share|shared|order|tab)\b`)
 )
 
-func isWebsiteURLQuestion(text string) bool {
+// IsWebsiteURLQuestion reports a request that only asks for a public site's
+// address.
+func IsWebsiteURLQuestion(text string) bool {
 	text = trimWebsiteRequest(text)
 	text = trimWebsiteRequest(websiteAnswerSuffix.ReplaceAllString(text, ""))
 	text = websiteRequestPrefix.ReplaceAllString(text, "")
@@ -89,8 +94,10 @@ func trimWebsiteRequest(text string) string {
 	return strings.TrimFunc(text, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("？?。！!：:", r) })
 }
 
-func (r Runtime) websiteURLAnswerRoute(question string) app.RouteDecision {
-	route := r.terminalRouting(app.RouteMatched, "website_url_question").Route
+// WebsiteURLAnswerRoute is the conversation answer route of a website URL
+// question.
+func WebsiteURLAnswerRoute(catalog workflowprofile.RouteCatalog, question string) app.RouteDecision {
+	route := app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched, CatalogRevision: catalog.Revision(), Reason: "website_url_question"}
 	route.CapabilityPath = []app.CapabilityID{"conversation", app.CapabilityConversationAnswer}
 	route.Slots.Operation = app.RouteOperationAnswer
 	route.Slots.Query = question
@@ -98,10 +105,21 @@ func (r Runtime) websiteURLAnswerRoute(question string) app.RouteDecision {
 	return route
 }
 
-func (r Runtime) websiteURLFollowup(ctx context.Context, run app.AgentRun, text string, history invocationHistory) (IntentRoutingOutput, bool, error) {
+// DirectRoute routes a website URL question without the intent decision.
+func DirectRoute(runtime workflowprofile.RouteRuntime, text string) (app.RouteDecision, bool) {
+	if !IsWebsiteURLQuestion(text) {
+		return app.RouteDecision{}, false
+	}
+	return WebsiteURLAnswerRoute(runtime.RouteCatalog(), text), true
+}
+
+// RouteFollowup resumes the route a website URL clarification left when
+// the owner replies with the link; recent are the conversation's recent
+// messages, newest first.
+func RouteFollowup(ctx context.Context, runtime workflowprofile.RouteRuntime, run app.AgentRun, text string, recent []app.Message) (app.RouteDecision, bool, error) {
 	current := run.MessageContext
-	if current == nil || current.Source.Kind == app.MessageSourceTimer || current.MCP != nil || len(history.MessageCandidates) == 0 {
-		return IntentRoutingOutput{}, false, nil
+	if current == nil || current.Source.Kind == app.MessageSourceTimer || current.MCP != nil || len(recent) == 0 {
+		return app.RouteDecision{}, false, nil
 	}
 	text = strings.TrimSpace(text)
 	for _, prefix := range []string{"网址是", "网址：", "网址:", "URL:", "The URL is "} {
@@ -112,37 +130,40 @@ func (r Runtime) websiteURLFollowup(ctx context.Context, run app.AgentRun, text 
 	}
 	link, err := url.Parse(text)
 	if err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Hostname() == "" || link.User != nil || strings.ContainsFunc(text, unicode.IsSpace) {
-		return IntentRoutingOutput{}, false, nil
+		return app.RouteDecision{}, false, nil
 	}
-	latest := history.MessageCandidates[0]
+	latest := recent[0]
 	if latest.Role != "assistant" || latest.RunID == "" {
-		return IntentRoutingOutput{}, false, nil
+		return app.RouteDecision{}, false, nil
 	}
-	previous, ok, err := r.store.GetRun(ctx, latest.RunID)
+	previous, ok, err := runtime.Store().GetRun(ctx, latest.RunID)
 	if err != nil || !ok || previous.SessionID != run.SessionID || previous.State != "clarification_required" ||
 		previous.CompletedAt == nil || previous.CompletedAt.After(run.StartedAt) {
-		return IntentRoutingOutput{}, false, err
+		return app.RouteDecision{}, false, err
 	}
 	prior := previous.MessageContext
 	if prior == nil || prior.MCP != nil || prior.OwnerID != current.OwnerID || prior.Source.Kind != current.Source.Kind ||
 		prior.Source.Adapter != current.Source.Adapter || prior.Source.EndpointID != current.Source.EndpointID || prior.Source.NativeThreadRef != current.Source.NativeThreadRef ||
 		prior.Authorization.PrincipalID != current.Authorization.PrincipalID || !slices.Equal(prior.Authorization.Scope, current.Authorization.Scope) {
-		return IntentRoutingOutput{}, false, nil
+		return app.RouteDecision{}, false, nil
 	}
 	route := prior.Route
-	if route.Status != app.RouteClarify || (route.Reason != websiteURLNeedsInput && route.Reason != websiteURLUnavailable) || route.CatalogRevision != r.capabilities.Revision() {
-		return IntentRoutingOutput{}, false, nil
+	if route.Status != app.RouteClarify || (route.Reason != websiteURLNeedsInput && route.Reason != websiteURLUnavailable) || route.CatalogRevision != runtime.RouteCatalog().Revision() {
+		return app.RouteDecision{}, false, nil
 	}
 	answerOnly := route.Facts[websiteURLQuestionFact] != ""
 	if !answerOnly && route.Slots.TargetKind != string(app.TargetKindPublicNamedTarget) {
-		return IntentRoutingOutput{}, false, nil
+		return app.RouteDecision{}, false, nil
 	}
 	route.Status, route.Reason = app.RouteMatched, "website_url_owner_provided"
-	route = withWebsiteURL(route, browserworkflow.NormalizeBrowserURL(text), "owner", answerOnly)
-	return IntentRoutingOutput{Route: route}, true, nil
+	route = withWebsiteURL(route, NormalizeBrowserURL(text), "owner", answerOnly)
+	return route, true, nil
 }
 
-func (r Runtime) resolveWebsiteURL(ctx context.Context, run app.AgentRun, route app.RouteDecision) (app.RouteDecision, error) {
+// ResolveWebsiteURL resolves the URL of a public named target, or answers a
+// website URL question, with one model read and the browser's public HTTPS
+// check.
+func ResolveWebsiteURL(ctx context.Context, runtime workflowprofile.RouteRuntime, run app.AgentRun, route app.RouteDecision) (app.RouteDecision, error) {
 	answerOnly := route.Facts[websiteURLQuestionFact] != ""
 	if !answerOnly && route.Slots.TargetKind != string(app.TargetKindPublicNamedTarget) {
 		return route, nil
@@ -167,14 +188,14 @@ func (r Runtime) resolveWebsiteURL(ctx context.Context, run app.AgentRun, route 
 	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	started := time.Now().UTC()
-	chat, callErr := r.models.ChatWithProfileOptions(callCtx, modelcapacity.OperationWorkflowDecision, "fast", websiteURLModelInstructions, question, options)
-	if _, err := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "website_url_lookup", chat, callErr, started, time.Now().UTC())); err != nil {
+	chat, callErr := runtime.ChatWithProfileOptions(callCtx, modelcapacity.OperationWorkflowDecision, "fast", websiteURLModelInstructions, question, options)
+	if _, err := runtime.Store().SaveModelCall(ctx, workflowprofile.ModelCallFromChat(run.SessionID, run.ID, "website_url_lookup", chat, callErr, started, time.Now().UTC())); err != nil {
 		return route, err
 	}
 	if callErr != nil {
 		if modelrouter.IsUnavailable(callErr) {
 			// A model outage is reported as such, not as a missing address.
-			route.Status, route.Reason = app.RouteBlocked, routingFailureReason(callErr)
+			route.Status, route.Reason = app.RouteBlocked, workflowprofile.RoutingFailureReason(callErr)
 			return route, nil
 		}
 		route.Status, route.Reason = app.RouteClarify, websiteURLUnavailable
@@ -201,12 +222,12 @@ func (r Runtime) resolveWebsiteURL(ctx context.Context, run app.AgentRun, route 
 }
 
 func withWebsiteURL(route app.RouteDecision, link, source string, answerOnly bool) app.RouteDecision {
-	route.Facts = cloneFacts(route.Facts)
+	route.Facts = workflowprofile.CloneFacts(route.Facts)
 	if route.Facts == nil {
 		route.Facts = map[string]string{}
 	}
 	route.Facts["url"] = link
-	route.Facts[browserworkflow.WebsiteURLSourceFact] = source
+	route.Facts[WebsiteURLSourceFact] = source
 	if !answerOnly {
 		route.Slots.TargetKind, route.Slots.TargetRef = "url", link
 	}

@@ -86,7 +86,7 @@ func (h *ToolHub) WithExecutionScope(st Repository, resources ExecutionResources
 	scoped.artifacts = resources.Artifacts
 	scoped.reminders = remindertarget.NewResolver(st)
 	scoped.browser = resources.Browser
-	scoped.managedBrowserWindows = newManagedBrowserWindowRegistry()
+	scoped.managedBrowserWindows = scoped.newManagedWindows()
 	scoped.lifecycle = &toolHubLifecycle{}
 	scoped.ownsProviders = false
 	scoped.documents = h.documents.ForScope(&scoped)
@@ -125,6 +125,12 @@ func (h *ToolHub) requireResource(name string) error {
 		return nil
 	}
 	return &app.CodedToolError{Code: app.ToolErrorResourceUnavailable, Err: fmt.Errorf("tool %q requires %s", name, resource)}
+}
+
+// ToolResourceAvailable reports whether the hub's execution scope can run a
+// tool: its resource is bound and the scope permits it.
+func (h *ToolHub) ToolResourceAvailable(name string) bool {
+	return h.requireResource(name) == nil
 }
 
 func (h *ToolHub) validateExecutionSession(ctx context.Context, sessionID string) error {
@@ -187,7 +193,7 @@ func (h *ToolHub) WithBrowser(adapter browserautomation.Adapter) *ToolHub {
 	}
 	scoped := *h
 	scoped.browser = adapter
-	scoped.managedBrowserWindows = newManagedBrowserWindowRegistry()
+	scoped.managedBrowserWindows = scoped.newManagedWindows()
 	scoped.ownsProviders = false
 	return &scoped
 }

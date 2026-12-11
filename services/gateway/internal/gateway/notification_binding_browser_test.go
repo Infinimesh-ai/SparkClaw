@@ -30,12 +30,12 @@ type bindingBrowserController struct {
 	closedID     string
 }
 
-func (c *bindingBrowserController) OpenManagedBrowserWindow(_ context.Context, ownerID, windowID, targetURL string, expiresAt time.Time) error {
+func (c *bindingBrowserController) Open(_ context.Context, ownerID, windowID, targetURL string, expiresAt time.Time) error {
 	c.openedOwner, c.openedID, c.openedURL = ownerID, windowID, targetURL
 	c.openedExpiry = expiresAt
 	return nil
 }
-func (c *bindingBrowserController) CloseManagedBrowserWindow(_ context.Context, _ string, windowID string) error {
+func (c *bindingBrowserController) Close(_ context.Context, _ string, windowID string) error {
 	c.closedID = windowID
 	return nil
 }

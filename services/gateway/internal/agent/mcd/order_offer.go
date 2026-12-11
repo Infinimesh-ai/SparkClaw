@@ -10,7 +10,7 @@ func (s *mcdOrderStage) offer() error {
 	// Coupons are optional savings. Every coupon read must still leave room for
 	// the coupon cart, its no-coupon requote and the required payment path;
 	// otherwise the order continues at menu prices instead of failing later.
-	costs := s.hub.MCDRequestCosts()
+	costs := orderRequestCosts
 	potential := len(s.state.Lines)
 	affordable, err := s.mcdAffords(costs.Read("coupons_list", false), potential)
 	if err != nil || !affordable {

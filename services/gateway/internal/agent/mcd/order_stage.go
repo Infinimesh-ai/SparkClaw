@@ -7,6 +7,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
+	toolmcd "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -14,13 +15,11 @@ import (
 // plus the McDonald's selection the hub binds to the run.
 type OrderTools interface {
 	workflowprofile.StageTools
-	MCDOrderingAvailable() bool
-	MCDStatusAvailable() bool
-	MCDRequestsRemaining(ctx context.Context) (int, error)
-	MCDRequestCosts() mcddining.OrderRequestCosts
-	MCDPreparedQuote() (map[string]any, error)
-	MCDPurchaseArguments() (map[string]any, error)
+	toolmcd.OrderingHost
 }
+
+// orderRequestCosts are the provider-request costs the order stage plans with.
+var orderRequestCosts mcddining.OrderRequestCosts
 
 type mcdOrderStage struct {
 	ctx     context.Context

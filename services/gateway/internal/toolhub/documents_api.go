@@ -4,20 +4,17 @@ import (
 	"context"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents/pptxvisual"
 )
 
-// The document domain lives in toolhub/documents. The hub implements its Host
-// and keeps the document entry points the Runtime and the gateway call.
+// The document domain lives in toolhub/documents. These are the document
+// entry points the Runtime, the gateway and mail management call on the hub.
+// They stay here because the sealed PPTX flow of the Runtime (tool planning,
+// approval, manual calls) is still core code: until it moves behind a Profile
+// in agent/documents, calling toolhub/documents directly would make the core
+// import a domain package.
 
-type (
-	PPTXSealedCandidateBinding = documents.PPTXSealedCandidateBinding
-	PPTXSealedSweepResult      = documents.PPTXSealedSweepResult
-)
-
-const PPTXSealedCandidateArgument = documents.PPTXSealedCandidateArgument
+type PPTXSealedCandidateBinding = documents.PPTXSealedCandidateBinding
 
 func PPTXPublicArguments(args map[string]any) map[string]any {
 	return documents.PPTXPublicArguments(args)
@@ -72,55 +69,10 @@ func (h *ToolHub) DiscardSealedPPTXCandidate(ctx context.Context, name string, a
 	return documents.DiscardSealedPPTXCandidate(ctx, h.documentHost(), name, args, sessionID, runID)
 }
 
-func (h *ToolHub) SweepExpiredPPTXSealedCandidates(ctx context.Context, startAfter string, limit int) (PPTXSealedSweepResult, error) {
+func (h *ToolHub) SweepExpiredPPTXSealedCandidates(ctx context.Context, startAfter string, limit int) (documents.PPTXSealedSweepResult, error) {
 	return documents.SweepExpiredPPTXSealedCandidates(ctx, h.documentHost(), startAfter, limit)
 }
 
 func (h *ToolHub) PPTXSealedCandidateWarningSummary(ctx context.Context, args map[string]any) (string, error) {
 	return documents.PPTXSealedCandidateWarningSummary(ctx, h.documentHost(), args)
-}
-
-// documentHost is h as a documents.Host: nil on a nil hub, so the document
-// code's unavailable-hub checks see it.
-func (h *ToolHub) documentHost() documents.Host {
-	if h == nil {
-		return nil
-	}
-	return h
-}
-
-// Documents is the hub's document service (documents.Host).
-func (h *ToolHub) Documents() *documents.Service {
-	return h.documents
-}
-
-// Models is the hub's model router (documents.Host).
-func (h *ToolHub) Models() modelrouter.Router {
-	return h.models
-}
-
-// ResolveReadPath resolves a readable workspace path (documents.Host).
-func (h *ToolHub) ResolveReadPath(ctx context.Context, path string) (string, error) {
-	return h.resolveReadPath(ctx, path)
-}
-
-// ResolvePath resolves a writable workspace path (documents.Host).
-func (h *ToolHub) ResolvePath(path string) (string, error) {
-	return h.resolvePath(path)
-}
-
-// ForSession is the hub scoped to a session's workspace (documents.Host).
-func (h *ToolHub) ForSession(ctx context.Context, sessionID string) (documents.Host, error) {
-	scoped, err := h.forSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return scoped, nil
-}
-
-// WithPPTXVisualQA replaces the PPTX visual QA runner of the hub's document
-// service.
-func (h *ToolHub) WithPPTXVisualQA(runner pptxvisual.PPTXVisualQARunner) *ToolHub {
-	h.documents.SetPPTXVisualQA(runner)
-	return h
 }

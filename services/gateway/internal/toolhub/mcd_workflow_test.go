@@ -20,6 +20,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcdintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 )
 
 type mcdWorkflowProvider struct {
@@ -117,7 +118,7 @@ func mcdWorkflowHubFixture(t *testing.T) (*ToolHub, *store.MemoryStore, app.Sess
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = hub.Close(); _ = selection.Close(t.Context()) })
-	if !hub.MCDOrderingAvailable() || !hub.MCDStatusAvailable() {
+	if !mcd.OrderingAvailable(hub) || !mcd.StatusAvailable(hub) {
 		t.Fatal("test must supply working read/cart/status/purchase resources")
 	}
 	return hub, local, session, provider

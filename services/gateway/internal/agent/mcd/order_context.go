@@ -15,7 +15,7 @@ func (s *mcdOrderStage) context() error {
 		switch s.state.Phase {
 		case "":
 			// Stop before any store question when the required path cannot fit.
-			affordable, err := s.mcdAffords(s.hub.MCDRequestCosts().Read("stores_favorites", false), 0)
+			affordable, err := s.mcdAffords(orderRequestCosts.Read("stores_favorites", false), 0)
 			if err != nil {
 				return err
 			}
@@ -86,7 +86,7 @@ func (s *mcdOrderStage) context() error {
 			fromFavorite := s.state.Phase == "favorite"
 			s.consumeAnswers()
 			if _, checked := store["methods"]; !checked {
-				costs := s.hub.MCDRequestCosts()
+				costs := orderRequestCosts
 				affordable, err := s.mcdAffords(costs.Read("pickup_slots", false)+costs.Read("pickup_methods", false), 0)
 				if err != nil {
 					return err
@@ -120,7 +120,7 @@ func (s *mcdOrderStage) context() error {
 				return nil
 			}
 			if s.state.PendingKind != "city" || s.state.Answers == nil {
-				if affordable, err := s.mcdAffords(s.hub.MCDRequestCosts().Read("cities_list", false), 0); err != nil || !affordable {
+				if affordable, err := s.mcdAffords(orderRequestCosts.Read("cities_list", false), 0); err != nil || !affordable {
 					if err == nil {
 						s.state.StopReply = McdBudgetExceeded
 					}
@@ -151,7 +151,7 @@ func (s *mcdOrderStage) context() error {
 			s.state.Searches++
 			stores := []map[string]any{}
 			for page := 1; page <= 3; page++ {
-				affordable, err := s.mcdAffords(s.hub.MCDRequestCosts().StoreSearch(), 0)
+				affordable, err := s.mcdAffords(orderRequestCosts.StoreSearch(), 0)
 				if err != nil {
 					return err
 				}

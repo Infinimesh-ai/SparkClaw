@@ -47,7 +47,7 @@ func (s *mcdOrderStage) menu() error {
 		}
 		rows := McdRows(out["products"])
 		if len(rows) == 0 {
-			affordable, err := s.mcdAffords(s.hub.MCDRequestCosts().Read("menu_list", false), 0)
+			affordable, err := s.mcdAffords(orderRequestCosts.Read("menu_list", false), 0)
 			if err != nil {
 				return err
 			}

@@ -181,6 +181,10 @@ G1 到 G6 排在 F6 之前。它们只增加测试，不改生产代码。
 2026-12-11 进展：
 
 - P5 邮件部分：四个 `email_*.go` 已改为 `toolhub/mail` 领域（`b77bcb28`）。hub 只保留三个后端，通过 `mail.Backends`（3 个方法）提供。`toolhub` 顶层以领域命名的文件从 8 个降到 4 个；顶层从 4071 行降到 3708 行；`toolhub` 整棵树从 21512 行降到 21492 行。P5 剩余：`documents_api.go`、`managed_browser.go`、`mcd_purchase.go`、`reminders.go`。
+- P5 其余四个文件（2026-12-11 第二轮）。`toolhub` 顶层以领域命名的文件从 4 个降到 2 个；顶层从 3708 行降到 3174 行；`toolhub` 整棵树从 21546 行降到 21545 行；超过 8 个方法的接口从 12 个降到 11 个。迁入使 `toolhub/browser` 增加 481 行、`toolhub/mcd` 增加 52 行，这两项上调需要负责人批准。
+  - `managed_browser.go` 改为 `toolhub/browser/managed_window.go` 里的 `browser.ManagedWindows`。它当初留下是因为函数都是 `ToolHub` 的方法；实际只用到浏览器适配器和一个配置开关，现在这个类型只接收这两样，不再依赖 hub。gateway 拿到的是 `hub.ManagedBrowserWindows()`，调用 `Open` 和 `Close`。
+  - `mcd_purchase.go` 改为 `toolhub/mcd/ordering.go`：基于 `mcd.OrderingHost`（2 个方法：绑定的选择和通用的 `ToolResourceAvailable`）的函数。`agent/mcd` 的 `OrderTools` 从 10 个方法降到 6 个。
+  - `reminders.go` 和 `documents_api.go` 保留，理由写在各自的文件头。它们的 `Host` 实现已移到组合文件 `domains.go`，其他领域的本来就在那里。留下的是 Runtime 在 hub 上调用的入口：提醒两个（策略上下文、取消摘要），以及密封 PPTX 和文档入口。要去掉它们，需要把 Runtime 的密封 PPTX 流程（`tool_plan_pptx.go`、审批、手动调用）移到 `agent/documents` 的 Profile 后面，并为提醒的两个问题提供按工具的通用钩子；在此之前直接调用会让 core 导入领域包。
 - P6：四个文件已在各自包内按职责拆分（`26fa340e`），代码行没有改动。超过 1000 行的文件从 14 个降到 10 个。新文件的 package 和 import 头使行数 ratchet 在 `agent` 增加 66 行、在 `toolhub` 增加 54 行，已经负责人批准。
 
 方案范围之外的 Profile（AI 对话、LocalMind、编码代理、对话回答、联网搜索）留在 `agent` 顶层。

@@ -201,8 +201,8 @@ type ExternalApprovalResolver interface {
 }
 
 type ManagedBrowserWindowController interface {
-	OpenManagedBrowserWindow(context.Context, string, string, string, time.Time) error
-	CloseManagedBrowserWindow(context.Context, string, string) error
+	Open(ctx context.Context, ownerID, windowID, targetURL string, bindingExpiresAt time.Time) error
+	Close(ctx context.Context, ownerID, windowID string) error
 }
 
 func WithConnectorController(controller ConnectorController) Option {

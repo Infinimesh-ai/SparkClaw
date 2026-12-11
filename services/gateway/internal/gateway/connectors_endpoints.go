@@ -231,7 +231,7 @@ func (s *Server) openNotificationBindingBrowser(w http.ResponseWriter, r *http.R
 	if binding.ExpiresAt != nil {
 		bindingExpiresAt = *binding.ExpiresAt
 	}
-	if err := s.managedBrowserWindows.OpenManagedBrowserWindow(r.Context(), binding.OwnerID, binding.ID, binding.QRCodeURL, bindingExpiresAt); err != nil {
+	if err := s.managedBrowserWindows.Open(r.Context(), binding.OwnerID, binding.ID, binding.QRCodeURL, bindingExpiresAt); err != nil {
 		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("open managed Chromium: %w", err))
 		return
 	}
@@ -246,7 +246,7 @@ func (s *Server) closeNotificationBindingBrowser(ctx context.Context, binding ap
 	if s.managedBrowserWindows == nil || binding.Channel != "weixin" || !weixinproto.IsQRLoginProvider(binding.Provider) {
 		return
 	}
-	if err := s.managedBrowserWindows.CloseManagedBrowserWindow(ctx, binding.OwnerID, binding.ID); err != nil {
+	if err := s.managedBrowserWindows.Close(ctx, binding.OwnerID, binding.ID); err != nil {
 		slog.Warn("failed to close managed Weixin login window", "binding_id", binding.ID, "error", err)
 	}
 }

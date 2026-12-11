@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	toolmcd "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -13,7 +14,7 @@ func (s *mcdOrderStage) guard() error {
 		s.state.StopReply = "请在 SparkX 客户端点餐"
 		return nil
 	}
-	if s.hub.MCDStatusAvailable() {
+	if toolmcd.StatusAvailable(s.hub) {
 		status, err := s.tool(toolspec.MCDPurchaseStatus, nil)
 		if err != nil {
 			s.state.StopReply = "上一单付款结果尚未确认，暂不能再次下单"
@@ -42,7 +43,7 @@ func (s *mcdOrderStage) guard() error {
 		}
 		s.state.MaxOrderCents = McdInt(policy["max_order_cents"])
 	}
-	if !s.hub.MCDOrderingAvailable() || s.state.MaxOrderCents <= 0 {
+	if !toolmcd.OrderingAvailable(s.hub) || s.state.MaxOrderCents <= 0 {
 		s.state.StopReply = McdUnavailable
 	}
 	return nil
@@ -101,11 +102,11 @@ func (s *mcdOrderStage) pay() error {
 			return nil
 		}
 	}
-	args, err := s.hub.MCDPurchaseArguments()
+	args, err := toolmcd.PurchaseArguments(s.hub)
 	if err != nil {
 		return err
 	}
-	quote, err := s.hub.MCDPreparedQuote()
+	quote, err := toolmcd.PreparedQuote(s.hub)
 	if err != nil || !McdQuoteMatchesPlan(s.state, quote) || !McdCouponQuoteValid(s.state.Lines, quote, s.state.LimitCents) {
 		return errors.New("mcd_payment_quote_changed")
 	}

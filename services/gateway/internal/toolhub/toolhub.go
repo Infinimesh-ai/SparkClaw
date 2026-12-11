@@ -24,6 +24,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/remindertarget"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/sandbox"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mail"
@@ -47,7 +48,7 @@ type ToolHub struct {
 	reminders             *remindertarget.Resolver
 	info                  *infoRuntime
 	browser               browserautomation.Adapter
-	managedBrowserWindows *managedBrowserWindowRegistry
+	managedBrowserWindows *browser.ManagedWindows
 	documents             *documents.Service
 	lifecycle             *toolHubLifecycle
 	ownsProviders         bool
@@ -142,16 +143,16 @@ func New(cfg config.Config, st Repository) *ToolHub {
 			origins:     map[string]DynamicToolOrigin{},
 			sourceNames: map[string]map[string]struct{}{},
 		},
-		models:                modelrouter.New(cfg),
-		runner:                sandbox.NewRunner(cfg),
-		artifacts:             artifact.NewStore(cfg.Storage),
-		reminders:             remindertarget.NewResolver(st),
-		info:                  newInfoRuntime(searchInfo, weatherInfo),
-		managedBrowserWindows: newManagedBrowserWindowRegistry(),
-		ownsProviders:         true,
-		lifecycle:             &toolHubLifecycle{},
+		models:        modelrouter.New(cfg),
+		runner:        sandbox.NewRunner(cfg),
+		artifacts:     artifact.NewStore(cfg.Storage),
+		reminders:     remindertarget.NewResolver(st),
+		info:          newInfoRuntime(searchInfo, weatherInfo),
+		ownsProviders: true,
+		lifecycle:     &toolHubLifecycle{},
 	}
 	h.documents = documents.New(h)
+	h.managedBrowserWindows = h.newManagedWindows()
 	for _, def := range defaultDefinitions() {
 		reg, ok := toolRegistry[def.Name]
 		if !ok {
@@ -185,7 +186,7 @@ func (h *ToolHub) Close() error {
 			h.documents.ClearContentCache()
 		}
 		var errs []error
-		errs = append(errs, h.closeManagedBrowserWindows())
+		errs = append(errs, h.managedBrowserWindows.Shutdown())
 		if h.browser != nil {
 			errs = append(errs, h.browser.Close())
 		}

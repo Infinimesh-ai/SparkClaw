@@ -185,7 +185,7 @@ func newGatewayServices(
 		gateway.WithBrowserControlController(browserControl),
 		gateway.WithAIPlatformLogin(aichatexport.NewLoginManager(browserControl)),
 		gateway.WithExternalApprovalResolver(happyApprovals),
-		gateway.WithManagedBrowserWindows(tools),
+		gateway.WithManagedBrowserWindows(tools.ManagedBrowserWindows()),
 		gateway.WithMessageDelivery(connectors.endpoints, providers, connectors.delivery),
 		gateway.WithStoreRuntime(storeRuntime),
 		gateway.WithCredentialVault(vault),

@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 type managedBrowserAdapter struct {
@@ -64,12 +62,10 @@ func (a *managedBrowserAdapter) ReleaseSession(args map[string]any) error {
 }
 
 func TestManagedBrowserWindowReusesAndReleasesDedicatedVisibleProfile(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
 	adapter := &managedBrowserAdapter{}
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
+	hub := newManagedWindowsOn(adapter)
 
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	// The bridge opens tabs in the background; the managed page must be handed
@@ -83,7 +79,7 @@ func TestManagedBrowserWindowReusesAndReleasesDedicatedVisibleProfile(t *testing
 	if got := adapter.callArgs[2]["page_id"]; got != "page_3" {
 		t.Fatalf("managed window surfaced an unexpected page: %#v", adapter.callArgs[2])
 	}
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/replacement", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/replacement", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(adapter.calls[3:], []string{"browser.list_tabs", "browser.navigate", "browser.focus"}) {
@@ -92,14 +88,14 @@ func TestManagedBrowserWindowReusesAndReleasesDedicatedVisibleProfile(t *testing
 	if got := adapter.callArgs[4]["page_id"]; got != "page_3" {
 		t.Fatalf("managed window navigated an unexpected page: %#v", adapter.callArgs[4])
 	}
-	if err := hub.CloseManagedBrowserWindow(t.Context(), "owner-a", "bind-a"); err != nil {
+	if err := hub.Close(t.Context(), "owner-a", "bind-a"); err != nil {
 		t.Fatal(err)
 	}
 	if adapter.releaseArgs == nil || adapter.releaseArgs["presentation"] != "visible" {
 		t.Fatalf("managed window did not release the visible session: %#v", adapter.releaseArgs)
 	}
 	adapter.releaseArgs = nil
-	if err := hub.CloseManagedBrowserWindow(t.Context(), "owner-a", "bind-a"); err != nil {
+	if err := hub.Close(t.Context(), "owner-a", "bind-a"); err != nil {
 		t.Fatal(err)
 	}
 	if adapter.releaseArgs != nil {
@@ -125,8 +121,6 @@ func (a *unhealthyManagedBrowserAdapter) Health(context.Context, map[string]any)
 }
 
 func TestManagedBrowserWindowFailsClosedOnUnhealthyOrMalformedHealth(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
 	for name, output := range map[string]any{
 		"nil payload":     nil,
 		"non-map payload": "ok",
@@ -136,8 +130,8 @@ func TestManagedBrowserWindowFailsClosedOnUnhealthyOrMalformedHealth(t *testing.
 		"explicit false":  map[string]any{"ok": false, "error": "no display"},
 	} {
 		adapter := &unhealthyManagedBrowserAdapter{output: output}
-		hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-		if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", time.Time{}); err == nil {
+		hub := newManagedWindowsOn(adapter)
+		if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", time.Time{}); err == nil {
 			t.Errorf("%s: expected an error, window was opened against an unverified Chromium", name)
 		}
 		if len(adapter.calls) != 0 {
@@ -147,16 +141,14 @@ func TestManagedBrowserWindowFailsClosedOnUnhealthyOrMalformedHealth(t *testing.
 }
 
 func TestManagedBrowserWindowLeaseRenewsAndExpires(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
 	adapter := &managedBrowserAdapter{}
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-	t.Cleanup(func() { _ = hub.Close() })
+	hub := newManagedWindowsOn(adapter)
+	t.Cleanup(func() { _ = hub.Shutdown() })
 	now := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)
-	hub.managedBrowserWindows.now = func() time.Time { return now }
-	hub.managedBrowserWindows.sweepInterval = time.Hour
+	hub.now = func() time.Time { return now }
+	hub.sweepInterval = time.Hour
 
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/first", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/first", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	firstDeadline, firstGeneration, ok := managedBrowserLeaseState(hub, "owner-a\x00bind-a")
@@ -165,7 +157,7 @@ func TestManagedBrowserWindowLeaseRenewsAndExpires(t *testing.T) {
 	}
 
 	now = now.Add(5 * time.Minute)
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/renewed", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/renewed", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	renewedDeadline, renewedGeneration, ok := managedBrowserLeaseState(hub, "owner-a\x00bind-a")
@@ -190,30 +182,28 @@ func TestManagedBrowserWindowLeaseRenewsAndExpires(t *testing.T) {
 }
 
 func TestManagedBrowserWindowLeaseUsesBindingExpiryAndRejectsExpiredBinding(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
 	adapter := &managedBrowserAdapter{}
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-	t.Cleanup(func() { _ = hub.Close() })
+	hub := newManagedWindowsOn(adapter)
+	t.Cleanup(func() { _ = hub.Shutdown() })
 	now := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)
-	hub.managedBrowserWindows.now = func() time.Time { return now }
-	hub.managedBrowserWindows.sweepInterval = time.Hour
+	hub.now = func() time.Time { return now }
+	hub.sweepInterval = time.Hour
 	expiresAt := now.Add(2 * time.Minute)
 
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", expiresAt); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", expiresAt); err != nil {
 		t.Fatal(err)
 	}
 	deadline, _, ok := managedBrowserLeaseState(hub, "owner-a\x00bind-a")
 	if !ok || !deadline.Equal(expiresAt) {
 		t.Fatalf("binding-capped deadline = %v tracked=%v, want %v", deadline, ok, expiresAt)
 	}
-	if err := hub.CloseManagedBrowserWindow(t.Context(), "owner-a", "bind-a"); err != nil {
+	if err := hub.Close(t.Context(), "owner-a", "bind-a"); err != nil {
 		t.Fatal(err)
 	}
 
 	now = expiresAt
 	callsBefore := adapterCallCount(adapter)
-	err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-expired", "https://liteapp.weixin.qq.com/q/expired", expiresAt)
+	err := hub.Open(t.Context(), "owner-a", "bind-expired", "https://liteapp.weixin.qq.com/q/expired", expiresAt)
 	if !errors.Is(err, errManagedBrowserBindingExpired) {
 		t.Fatalf("expired binding error = %v, want %v", err, errManagedBrowserBindingExpired)
 	}
@@ -224,18 +214,18 @@ func TestManagedBrowserWindowLeaseUsesBindingExpiryAndRejectsExpiredBinding(t *t
 	t.Run("expiry during open remains tracked for cleanup", func(t *testing.T) {
 		adapter := &managedBrowserAdapter{}
 		hub := newManagedBrowserTestHub(adapter)
-		t.Cleanup(func() { _ = hub.Close() })
+		t.Cleanup(func() { _ = hub.Shutdown() })
 		startedAt := time.Date(2026, 8, 17, 11, 0, 0, 0, time.UTC)
 		expiresAt := startedAt.Add(time.Minute)
 		clockCalls := 0
-		hub.managedBrowserWindows.now = func() time.Time {
+		hub.now = func() time.Time {
 			clockCalls++
 			if clockCalls == 1 {
 				return startedAt
 			}
 			return expiresAt
 		}
-		err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-crossed", "https://liteapp.weixin.qq.com/q/crossed", expiresAt)
+		err := hub.Open(t.Context(), "owner-a", "bind-crossed", "https://liteapp.weixin.qq.com/q/crossed", expiresAt)
 		if !errors.Is(err, errManagedBrowserBindingExpired) {
 			t.Fatalf("expiry during open error = %v, want %v", err, errManagedBrowserBindingExpired)
 		}
@@ -253,31 +243,29 @@ func TestManagedBrowserWindowLeaseUsesBindingExpiryAndRejectsExpiredBinding(t *t
 }
 
 func TestManagedBrowserWindowStaleSweepDoesNotReleaseRenewedGeneration(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
 	adapter := &managedBrowserAdapter{}
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-	t.Cleanup(func() { _ = hub.Close() })
+	hub := newManagedWindowsOn(adapter)
+	t.Cleanup(func() { _ = hub.Shutdown() })
 	now := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)
-	hub.managedBrowserWindows.now = func() time.Time { return now }
-	hub.managedBrowserWindows.sweepInterval = time.Hour
+	hub.now = func() time.Time { return now }
+	hub.sweepInterval = time.Hour
 
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/first", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/first", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(managedBrowserWindowTTL)
-	leases := hub.managedBrowserWindows.pinExpired(now)
+	leases := hub.pinExpired(now)
 	if len(leases) != 1 {
 		t.Fatalf("expired leases = %d, want 1", len(leases))
 	}
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/renewed", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/renewed", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	lease := leases[0]
 	lease.entry.operationMu.Lock()
 	err := hub.releaseManagedBrowserWindowEntryLocked(lease.entry, lease.generation, now)
 	lease.entry.operationMu.Unlock()
-	hub.managedBrowserWindows.unpin(lease.entry)
+	hub.unpin(lease.entry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,16 +275,14 @@ func TestManagedBrowserWindowStaleSweepDoesNotReleaseRenewedGeneration(t *testin
 }
 
 func TestManagedBrowserWindowReleaseFailureRemainsRetryable(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
 	adapter := &managedBrowserAdapter{releaseErrs: []error{errors.New("close failed")}}
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-	t.Cleanup(func() { _ = hub.Close() })
+	hub := newManagedWindowsOn(adapter)
+	t.Cleanup(func() { _ = hub.Shutdown() })
 	now := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)
-	hub.managedBrowserWindows.now = func() time.Time { return now }
-	hub.managedBrowserWindows.sweepInterval = time.Hour
+	hub.now = func() time.Time { return now }
+	hub.sweepInterval = time.Hour
 
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", time.Time{}); err != nil {
+	if err := hub.Open(t.Context(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/example", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(managedBrowserWindowTTL)
@@ -371,13 +357,13 @@ func TestManagedBrowserWindowLockingIsPerKey(t *testing.T) {
 	t.Run("different keys proceed concurrently", func(t *testing.T) {
 		adapter := newBlockingManagedBrowserAdapter()
 		hub := newManagedBrowserTestHub(adapter)
-		t.Cleanup(func() { _ = hub.Close() })
+		t.Cleanup(func() { _ = hub.Shutdown() })
 		errs := make(chan error, 2)
 		go func() {
-			errs <- hub.OpenManagedBrowserWindow(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/a", time.Time{})
+			errs <- hub.Open(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/a", time.Time{})
 		}()
 		go func() {
-			errs <- hub.OpenManagedBrowserWindow(context.Background(), "owner-b", "bind-b", "https://liteapp.weixin.qq.com/q/b", time.Time{})
+			errs <- hub.Open(context.Background(), "owner-b", "bind-b", "https://liteapp.weixin.qq.com/q/b", time.Time{})
 		}()
 		waitManagedBrowserEntry(t, adapter.entered)
 		waitManagedBrowserEntry(t, adapter.entered)
@@ -393,14 +379,14 @@ func TestManagedBrowserWindowLockingIsPerKey(t *testing.T) {
 	t.Run("same key serializes", func(t *testing.T) {
 		adapter := newBlockingManagedBrowserAdapter()
 		hub := newManagedBrowserTestHub(adapter)
-		t.Cleanup(func() { _ = hub.Close() })
+		t.Cleanup(func() { _ = hub.Shutdown() })
 		errs := make(chan error, 2)
 		go func() {
-			errs <- hub.OpenManagedBrowserWindow(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/first", time.Time{})
+			errs <- hub.Open(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/first", time.Time{})
 		}()
 		waitManagedBrowserEntry(t, adapter.entered)
 		go func() {
-			errs <- hub.OpenManagedBrowserWindow(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/second", time.Time{})
+			errs <- hub.Open(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/second", time.Time{})
 		}()
 		select {
 		case owner := <-adapter.entered:
@@ -418,35 +404,34 @@ func TestManagedBrowserWindowLockingIsPerKey(t *testing.T) {
 	})
 }
 
-func TestManagedBrowserWindowShutdownDrainsBeforeAdapterClose(t *testing.T) {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
+func TestManagedBrowserWindowShutdownReleasesEveryWindowOnce(t *testing.T) {
 	adapter := &managedBrowserAdapter{}
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-	hub.managedBrowserWindows.sweepInterval = time.Hour
+	hub := newManagedWindowsOn(adapter)
+	hub.sweepInterval = time.Hour
 	for _, bindingID := range []string{"bind-a", "bind-b"} {
-		if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", bindingID, "https://liteapp.weixin.qq.com/q/"+bindingID, time.Time{}); err != nil {
+		if err := hub.Open(t.Context(), "owner-a", bindingID, "https://liteapp.weixin.qq.com/q/"+bindingID, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := hub.Close(); err != nil {
+	if err := hub.Shutdown(); err != nil {
 		t.Fatal(err)
 	}
 	adapter.mu.Lock()
 	events := append([]string(nil), adapter.events...)
 	adapter.mu.Unlock()
-	if len(events) != 3 || events[2] != "close" {
-		t.Fatalf("shutdown events = %#v, want two releases then close", events)
+	if len(events) != 2 {
+		t.Fatalf("shutdown events = %#v, want two releases", events)
 	}
-	if err := hub.Close(); err != nil {
+	if err := hub.Shutdown(); err != nil {
 		t.Fatal(err)
 	}
 	adapter.mu.Lock()
-	defer adapter.mu.Unlock()
-	if len(adapter.events) != len(events) || adapter.closeCalls != 1 {
-		t.Fatalf("repeated shutdown was not idempotent: %#v close_calls=%d", adapter.events, adapter.closeCalls)
+	repeated := len(adapter.events)
+	adapter.mu.Unlock()
+	if repeated != len(events) {
+		t.Fatalf("repeated shutdown was not idempotent: %#v", adapter.events)
 	}
-	if err := hub.OpenManagedBrowserWindow(t.Context(), "owner-a", "bind-c", "https://liteapp.weixin.qq.com/q/c", time.Time{}); !errors.Is(err, errManagedBrowserWindowRegistryClosed) {
+	if err := hub.Open(t.Context(), "owner-a", "bind-c", "https://liteapp.weixin.qq.com/q/c", time.Time{}); !errors.Is(err, errManagedBrowserWindowRegistryClosed) {
 		t.Fatalf("open after shutdown error = %v, want registry closed", err)
 	}
 }
@@ -456,11 +441,11 @@ func TestManagedBrowserWindowShutdownWaitsForInflightFirstOpen(t *testing.T) {
 	hub := newManagedBrowserTestHub(adapter)
 	openErr := make(chan error, 1)
 	go func() {
-		openErr <- hub.OpenManagedBrowserWindow(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/a", time.Time{})
+		openErr <- hub.Open(context.Background(), "owner-a", "bind-a", "https://liteapp.weixin.qq.com/q/a", time.Time{})
 	}()
 	waitManagedBrowserEntry(t, adapter.entered)
 	closeErr := make(chan error, 1)
-	go func() { closeErr <- hub.Close() }()
+	go func() { closeErr <- hub.Shutdown() }()
 	select {
 	case err := <-closeErr:
 		t.Fatalf("shutdown returned before in-flight open completed: %v", err)
@@ -475,16 +460,18 @@ func TestManagedBrowserWindowShutdownWaitsForInflightFirstOpen(t *testing.T) {
 	}
 	adapter.mu.Lock()
 	defer adapter.mu.Unlock()
-	if len(adapter.events) != 2 || adapter.events[0] != "release:managed-bind-a" || adapter.events[1] != "close" {
+	if len(adapter.events) != 1 || adapter.events[0] != "release:managed-bind-a" {
 		t.Fatalf("in-flight shutdown events = %#v", adapter.events)
 	}
 }
 
-func newManagedBrowserTestHub(adapter browserautomation.Adapter) *ToolHub {
-	cfg := config.Default()
-	cfg.Tools.BrowserAutomation.Enabled = true
-	hub := New(cfg, store.NewMemoryStore()).WithBrowserAutomationAdapter(adapter)
-	hub.managedBrowserWindows.sweepInterval = time.Hour
+func newManagedWindowsOn(adapter browserautomation.Adapter) *ManagedWindows {
+	return NewManagedWindows(true, func() browserautomation.Adapter { return adapter })
+}
+
+func newManagedBrowserTestHub(adapter browserautomation.Adapter) *ManagedWindows {
+	hub := newManagedWindowsOn(adapter)
+	hub.sweepInterval = time.Hour
 	return hub
 }
 
@@ -499,8 +486,8 @@ func waitManagedBrowserEntry(t *testing.T, entered <-chan string) string {
 	}
 }
 
-func managedBrowserLeaseState(hub *ToolHub, key string) (time.Time, uint64, bool) {
-	registry := hub.managedBrowserWindows
+func managedBrowserLeaseState(hub *ManagedWindows, key string) (time.Time, uint64, bool) {
+	registry := hub
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 	entry := registry.entries[key]

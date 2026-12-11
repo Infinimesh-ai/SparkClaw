@@ -34,6 +34,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	toolhubdocuments "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/trace"
 )
@@ -1623,7 +1624,7 @@ func TestSealedPPTXApprovalCannotBeModified(t *testing.T) {
 	testSaveRun(st, run)
 	args := map[string]any{
 		"path": "deck.pptx", "output_path": "deck-2.pptx",
-		toolhub.PPTXSealedCandidateArgument: map[string]any{"manifest_sha256": strings.Repeat("a", 64)},
+		toolhubdocuments.PPTXSealedCandidateArgument: map[string]any{"manifest_sha256": strings.Repeat("a", 64)},
 	}
 	call := app.ToolCall{
 		ID: "tc_pptx_sealed_modify", SessionID: session.ID, RunID: run.ID, Tool: "pptx.update_slide",

@@ -10,11 +10,14 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/remindertarget"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents/pptxvisual"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mail"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
@@ -134,6 +137,18 @@ func (h *ToolHub) BrowserAutomation() browserautomation.Adapter {
 	return h.browser
 }
 
+// newManagedWindows builds the hub's managed browser windows on the adapter
+// the hub holds when a window is opened or released.
+func (h *ToolHub) newManagedWindows() *browser.ManagedWindows {
+	return browser.NewManagedWindows(h.cfg.Tools.BrowserAutomation.Enabled, func() browserautomation.Adapter { return h.browser })
+}
+
+// ManagedBrowserWindows are the visible windows the gateway opens for an
+// owner outside a run.
+func (h *ToolHub) ManagedBrowserWindows() *browser.ManagedWindows {
+	return h.managedBrowserWindows
+}
+
 // RecordAudit records one audit event (core.Host).
 func (h *ToolHub) RecordAudit(ctx context.Context, event app.AuditEvent) {
 	h.addAudit(ctx, event)
@@ -207,7 +222,68 @@ func (h *ToolHub) WebSearch(ctx context.Context, args map[string]any, sessionID,
 	return h.webSearchTool(ctx, args, sessionID, runID)
 }
 
-var (
-	_ core.Host      = (*ToolHub)(nil)
-	_ documents.Host = (*ToolHub)(nil)
-)
+// documentHost is h as a documents.Host: nil on a nil hub, so the document
+// code's unavailable-hub checks see it.
+func (h *ToolHub) documentHost() documents.Host {
+	if h == nil {
+		return nil
+	}
+	return h
+}
+
+// Documents is the hub's document service (documents.Host).
+func (h *ToolHub) Documents() *documents.Service {
+	return h.documents
+}
+
+// Models is the hub's model router (documents.Host).
+func (h *ToolHub) Models() modelrouter.Router {
+	return h.models
+}
+
+// ResolveReadPath resolves a readable workspace path (documents.Host).
+func (h *ToolHub) ResolveReadPath(ctx context.Context, path string) (string, error) {
+	return h.resolveReadPath(ctx, path)
+}
+
+// ResolvePath resolves a writable workspace path (documents.Host).
+func (h *ToolHub) ResolvePath(path string) (string, error) {
+	return h.resolvePath(path)
+}
+
+// ForSession is the hub scoped to a session's workspace (documents.Host).
+func (h *ToolHub) ForSession(ctx context.Context, sessionID string) (documents.Host, error) {
+	scoped, err := h.forSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return scoped, nil
+}
+
+// WithPPTXVisualQA replaces the PPTX visual QA runner of the hub's document
+// service.
+func (h *ToolHub) WithPPTXVisualQA(runner pptxvisual.PPTXVisualQARunner) *ToolHub {
+	h.documents.SetPPTXVisualQA(runner)
+	return h
+}
+
+// ScheduleRegistry builds the schedule registry with the connector-gated
+// endpoint registry so schedule admission honors the owner's opt-out; with no
+// gate wired, third-party return routes fail closed (schedule.Host).
+func (h *ToolHub) ScheduleRegistry() *messagecontrol.ScheduleRegistry {
+	endpoints := messagecontrol.NewEndpointRegistry(h.store)
+	if h.connectorGate != nil {
+		endpoints.WithChannelEnabled(h.connectorGate)
+	}
+	return messagecontrol.NewScheduleRegistry(h.store).WithEndpoints(endpoints)
+}
+
+// ReminderTargets resolves external reminder targets (schedule.Host).
+func (h *ToolHub) ReminderTargets() *remindertarget.Resolver {
+	return h.reminders
+}
+
+// SessionVisibleToOwner reports whether a session belongs to an owner (schedule.Host).
+func (h *ToolHub) SessionVisibleToOwner(ctx context.Context, sessionID, ownerID string) (bool, error) {
+	return h.sessionVisibleToOwner(ctx, sessionID, ownerID)
+}

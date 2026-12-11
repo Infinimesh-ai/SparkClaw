@@ -1,4 +1,4 @@
-package toolhub
+package browser
 
 import (
 	"context"
@@ -37,7 +37,13 @@ type managedBrowserWindowEntry struct {
 	generation uint64
 }
 
-type managedBrowserWindowRegistry struct {
+// ManagedWindows tracks the visible browser windows the gateway opens for an
+// owner outside a run (a QR sign-in page), one dedicated profile per window.
+// Each window holds a lease; a janitor releases the expired ones.
+type ManagedWindows struct {
+	enabled bool
+	adapter func() browserautomation.Adapter
+
 	mu            sync.Mutex
 	entries       map[string]*managedBrowserWindowEntry
 	closed        bool
@@ -52,22 +58,28 @@ type managedBrowserWindowLease struct {
 	generation uint64
 }
 
-func newManagedBrowserWindowRegistry() *managedBrowserWindowRegistry {
-	return &managedBrowserWindowRegistry{
+// NewManagedWindows builds the registry. adapter returns the browser adapter
+// in use at call time; it may return nil.
+func NewManagedWindows(enabled bool, adapter func() browserautomation.Adapter) *ManagedWindows {
+	return &ManagedWindows{
+		enabled:       enabled,
+		adapter:       adapter,
 		entries:       map[string]*managedBrowserWindowEntry{},
 		now:           func() time.Time { return time.Now().UTC() },
 		sweepInterval: managedBrowserWindowSweepInterval,
 	}
 }
 
-func (h *ToolHub) OpenManagedBrowserWindow(ctx context.Context, ownerID, windowID, targetURL string, bindingExpiresAt time.Time) error {
-	if h == nil || h.browser == nil || !h.cfg.Tools.BrowserAutomation.Enabled {
+// Open opens or reuses the owner's window on targetURL, shows it, and renews
+// its lease up to bindingExpiresAt.
+func (m *ManagedWindows) Open(ctx context.Context, ownerID, windowID, targetURL string, bindingExpiresAt time.Time) error {
+	if m == nil || m.adapter() == nil || !m.enabled {
 		return browserautomation.ErrDisabled
 	}
 	// Fail closed at open time: an adapter that cannot release sessions
 	// would otherwise open a visible window nothing can ever close, and the
 	// gap would only surface at shutdown as an orphaned browser.
-	if _, ok := h.browser.(browserautomation.SessionReleaser); !ok {
+	if _, ok := m.adapter().(browserautomation.SessionReleaser); !ok {
 		return errors.New("browser adapter cannot release a managed session")
 	}
 	args, key, err := managedBrowserWindowArgs(ownerID, windowID)
@@ -77,24 +89,20 @@ func (h *ToolHub) OpenManagedBrowserWindow(ctx context.Context, ownerID, windowI
 	if strings.TrimSpace(targetURL) == "" {
 		return errors.New("managed browser target URL is required")
 	}
-	registry := h.managedBrowserWindows
-	if registry == nil {
-		return errors.New("managed browser registry is unavailable")
-	}
-	if _, err := managedBrowserWindowDeadline(registry.now(), bindingExpiresAt); err != nil {
+	if _, err := managedBrowserWindowDeadline(m.now(), bindingExpiresAt); err != nil {
 		return err
 	}
-	entry, err := registry.pinForOpen(key, ownerID, windowID, args)
+	entry, err := m.pinForOpen(key, ownerID, windowID, args)
 	if err != nil {
 		return err
 	}
-	defer registry.unpin(entry)
+	defer m.unpin(entry)
 
 	args["url"] = targetURL
 	entry.operationMu.Lock()
 	defer entry.operationMu.Unlock()
 
-	health, err := h.browser.Health(ctx, args)
+	health, err := m.adapter().Health(ctx, args)
 	if err != nil {
 		return err
 	}
@@ -108,64 +116,61 @@ func (h *ToolHub) OpenManagedBrowserWindow(ctx context.Context, ownerID, windowI
 		return fmt.Errorf("visible Chromium is unavailable: %s", firstString(output, "error", "reason", "status"))
 	}
 	var opened browserautomation.Result
-	if !registry.isTracked(entry) {
-		opened, err = h.browser.Call(ctx, "browser.open", args)
+	if !m.isTracked(entry) {
+		opened, err = m.adapter().Call(ctx, "browser.open", args)
 	} else {
 		var tabs browserautomation.Result
-		tabs, err = h.browser.Call(ctx, "browser.list_tabs", args)
+		tabs, err = m.adapter().Call(ctx, "browser.list_tabs", args)
 		if err == nil {
 			if pageID := selectedManagedBrowserPage(tabs.Pages); pageID != "" {
 				args["page_id"] = pageID
-				opened, err = h.browser.Call(ctx, "browser.navigate", args)
+				opened, err = m.adapter().Call(ctx, "browser.navigate", args)
 			} else {
-				opened, err = h.browser.Call(ctx, "browser.open", args)
+				opened, err = m.adapter().Call(ctx, "browser.open", args)
 			}
 		}
 	}
 	if err != nil {
 		return err
 	}
-	if err := h.surfaceManagedBrowserPage(ctx, args, opened); err != nil {
+	if err := m.surfaceManagedBrowserPage(ctx, args, opened); err != nil {
 		return err
 	}
-	deadline, expiryErr := managedBrowserWindowDeadline(registry.now(), bindingExpiresAt)
+	deadline, expiryErr := managedBrowserWindowDeadline(m.now(), bindingExpiresAt)
 	if expiryErr != nil {
 		// The binding expired during the browser round trip. Publish an already
 		// expired lease so the janitor owns cleanup and can retry a failed release.
 		deadline = bindingExpiresAt.UTC()
 	}
-	if !registry.renew(entry, deadline) {
-		releaseErr := h.forceReleaseManagedBrowserWindowEntryLocked(entry)
+	if !m.renew(entry, deadline) {
+		releaseErr := m.forceReleaseManagedBrowserWindowEntryLocked(entry)
 		return errors.Join(errManagedBrowserWindowRegistryClosed, releaseErr)
 	}
-	h.ensureManagedBrowserWindowJanitor()
+	m.ensureManagedBrowserWindowJanitor()
 	return expiryErr
 }
 
-func (h *ToolHub) CloseManagedBrowserWindow(ctx context.Context, ownerID, windowID string) error {
+// Close releases one window; closing an unknown window is not an error.
+func (m *ManagedWindows) Close(ctx context.Context, ownerID, windowID string) error {
 	_ = ctx
-	if h == nil || h.browser == nil {
+	if m == nil || m.adapter() == nil {
 		return nil
 	}
 	_, key, err := managedBrowserWindowArgs(ownerID, windowID)
 	if err != nil {
 		return err
 	}
-	registry := h.managedBrowserWindows
-	if registry == nil {
-		return nil
-	}
-	entry := registry.pinExisting(key)
+	entry := m.pinExisting(key)
 	if entry == nil {
 		return nil
 	}
-	defer registry.unpin(entry)
+	defer m.unpin(entry)
 	entry.operationMu.Lock()
 	defer entry.operationMu.Unlock()
-	if registry.isClosed() {
+	if m.isClosed() {
 		return nil
 	}
-	return h.releaseManagedBrowserWindowEntryLocked(entry, 0, time.Time{})
+	return m.releaseManagedBrowserWindowEntryLocked(entry, 0, time.Time{})
 }
 
 func managedBrowserWindowDeadline(now, bindingExpiresAt time.Time) (time.Time, error) {
@@ -183,64 +188,64 @@ func managedBrowserWindowDeadline(now, bindingExpiresAt time.Time) (time.Time, e
 	return deadline, nil
 }
 
-func (r *managedBrowserWindowRegistry) pinForOpen(key, ownerID, windowID string, args map[string]any) (*managedBrowserWindowEntry, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
+func (m *ManagedWindows) pinForOpen(key, ownerID, windowID string, args map[string]any) (*managedBrowserWindowEntry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
 		return nil, errManagedBrowserWindowRegistryClosed
 	}
-	entry := r.entries[key]
+	entry := m.entries[key]
 	if entry == nil {
 		entry = &managedBrowserWindowEntry{
 			key:      key,
 			ownerID:  ownerID,
 			windowID: windowID,
-			args:     cloneManagedBrowserWindowArgs(args),
+			args:     maps.Clone(args),
 		}
-		r.entries[key] = entry
+		m.entries[key] = entry
 	}
 	entry.refs++
 	return entry, nil
 }
 
-func (r *managedBrowserWindowRegistry) pinExisting(key string) *managedBrowserWindowEntry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	entry := r.entries[key]
+func (m *ManagedWindows) pinExisting(key string) *managedBrowserWindowEntry {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry := m.entries[key]
 	if entry != nil {
 		entry.refs++
 	}
 	return entry
 }
 
-func (r *managedBrowserWindowRegistry) unpin(entry *managedBrowserWindowEntry) {
+func (m *ManagedWindows) unpin(entry *managedBrowserWindowEntry) {
 	if entry == nil {
 		return
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	entry.refs--
-	if entry.refs == 0 && !entry.tracked && r.entries[entry.key] == entry {
-		delete(r.entries, entry.key)
+	if entry.refs == 0 && !entry.tracked && m.entries[entry.key] == entry {
+		delete(m.entries, entry.key)
 	}
 }
 
-func (r *managedBrowserWindowRegistry) isTracked(entry *managedBrowserWindowEntry) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.entries[entry.key] == entry && entry.tracked
+func (m *ManagedWindows) isTracked(entry *managedBrowserWindowEntry) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.entries[entry.key] == entry && entry.tracked
 }
 
-func (r *managedBrowserWindowRegistry) isClosed() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.closed
+func (m *ManagedWindows) isClosed() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.closed
 }
 
-func (r *managedBrowserWindowRegistry) renew(entry *managedBrowserWindowEntry, deadline time.Time) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed || r.entries[entry.key] != entry {
+func (m *ManagedWindows) renew(entry *managedBrowserWindowEntry, deadline time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.entries[entry.key] != entry {
 		return false
 	}
 	entry.tracked = true
@@ -249,10 +254,10 @@ func (r *managedBrowserWindowRegistry) renew(entry *managedBrowserWindowEntry, d
 	return true
 }
 
-func (r *managedBrowserWindowRegistry) releaseEligible(entry *managedBrowserWindowEntry, generation uint64, expiredAt time.Time) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.entries[entry.key] != entry || !entry.tracked {
+func (m *ManagedWindows) releaseEligible(entry *managedBrowserWindowEntry, generation uint64, expiredAt time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.entries[entry.key] != entry || !entry.tracked {
 		return false
 	}
 	if generation != 0 && entry.generation != generation {
@@ -261,10 +266,10 @@ func (r *managedBrowserWindowRegistry) releaseEligible(entry *managedBrowserWind
 	return expiredAt.IsZero() || !entry.deadline.After(expiredAt)
 }
 
-func (r *managedBrowserWindowRegistry) markReleased(entry *managedBrowserWindowEntry, generation uint64) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.entries[entry.key] != entry || !entry.tracked {
+func (m *ManagedWindows) markReleased(entry *managedBrowserWindowEntry, generation uint64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.entries[entry.key] != entry || !entry.tracked {
 		return
 	}
 	if generation != 0 && entry.generation != generation {
@@ -274,11 +279,11 @@ func (r *managedBrowserWindowRegistry) markReleased(entry *managedBrowserWindowE
 	entry.deadline = time.Time{}
 }
 
-func (r *managedBrowserWindowRegistry) pinExpired(now time.Time) []managedBrowserWindowLease {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (m *ManagedWindows) pinExpired(now time.Time) []managedBrowserWindowLease {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	leases := make([]managedBrowserWindowLease, 0)
-	for _, entry := range r.entries {
+	for _, entry := range m.entries {
 		if !entry.tracked || entry.deadline.After(now) {
 			continue
 		}
@@ -288,40 +293,39 @@ func (r *managedBrowserWindowRegistry) pinExpired(now time.Time) []managedBrowse
 	return leases
 }
 
-func (r *managedBrowserWindowRegistry) pinAllEntries() []managedBrowserWindowLease {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	leases := make([]managedBrowserWindowLease, 0, len(r.entries))
-	for _, entry := range r.entries {
+func (m *ManagedWindows) pinAllEntries() []managedBrowserWindowLease {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	leases := make([]managedBrowserWindowLease, 0, len(m.entries))
+	for _, entry := range m.entries {
 		entry.refs++
 		leases = append(leases, managedBrowserWindowLease{entry: entry, generation: entry.generation})
 	}
 	return leases
 }
 
-func (r *managedBrowserWindowRegistry) beginClose() (context.CancelFunc, <-chan struct{}) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.closed = true
-	return r.janitorCancel, r.janitorDone
+func (m *ManagedWindows) beginClose() (context.CancelFunc, <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closed = true
+	return m.janitorCancel, m.janitorDone
 }
 
-func (h *ToolHub) ensureManagedBrowserWindowJanitor() {
-	registry := h.managedBrowserWindows
-	registry.mu.Lock()
-	if registry.closed || registry.janitorCancel != nil {
-		registry.mu.Unlock()
+func (m *ManagedWindows) ensureManagedBrowserWindowJanitor() {
+	m.mu.Lock()
+	if m.closed || m.janitorCancel != nil {
+		m.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	interval := registry.sweepInterval
+	interval := m.sweepInterval
 	if interval <= 0 {
 		interval = managedBrowserWindowSweepInterval
 	}
-	registry.janitorCancel = cancel
-	registry.janitorDone = done
-	registry.mu.Unlock()
+	m.janitorCancel = cancel
+	m.janitorDone = done
+	m.mu.Unlock()
 
 	go func() {
 		defer close(done)
@@ -332,24 +336,20 @@ func (h *ToolHub) ensureManagedBrowserWindowJanitor() {
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				_ = h.sweepManagedBrowserWindows(now.UTC())
+				_ = m.sweepManagedBrowserWindows(now.UTC())
 			}
 		}
 	}()
 }
 
-func (h *ToolHub) sweepManagedBrowserWindows(now time.Time) error {
-	registry := h.managedBrowserWindows
-	if registry == nil {
-		return nil
-	}
+func (m *ManagedWindows) sweepManagedBrowserWindows(now time.Time) error {
 	var errs []error
-	for _, lease := range registry.pinExpired(now.UTC()) {
+	for _, lease := range m.pinExpired(now.UTC()) {
 		entry := lease.entry
 		entry.operationMu.Lock()
-		err := h.releaseManagedBrowserWindowEntryLocked(entry, lease.generation, now.UTC())
+		err := m.releaseManagedBrowserWindowEntryLocked(entry, lease.generation, now.UTC())
 		entry.operationMu.Unlock()
-		registry.unpin(entry)
+		m.unpin(entry)
 		if err != nil {
 			slog.Warn("failed to release expired managed browser window", "window_id", entry.windowID, "error", err)
 			errs = append(errs, err)
@@ -358,12 +358,10 @@ func (h *ToolHub) sweepManagedBrowserWindows(now time.Time) error {
 	return errors.Join(errs...)
 }
 
-func (h *ToolHub) closeManagedBrowserWindows() error {
-	registry := h.managedBrowserWindows
-	if registry == nil {
-		return nil
-	}
-	cancel, done := registry.beginClose()
+// Shutdown stops the janitor and releases every window, waiting for in-flight
+// opens. The caller closes the browser adapter afterwards.
+func (m *ManagedWindows) Shutdown() error {
+	cancel, done := m.beginClose()
 	if cancel != nil {
 		cancel()
 	}
@@ -374,12 +372,12 @@ func (h *ToolHub) closeManagedBrowserWindows() error {
 	// Pin every entry, including a first open that has not published its lease
 	// yet. Taking each operation lock waits for those in-flight calls before the
 	// browser adapter is closed.
-	for _, lease := range registry.pinAllEntries() {
+	for _, lease := range m.pinAllEntries() {
 		entry := lease.entry
 		entry.operationMu.Lock()
-		err := h.releaseManagedBrowserWindowEntryLocked(entry, 0, time.Time{})
+		err := m.releaseManagedBrowserWindowEntryLocked(entry, 0, time.Time{})
 		entry.operationMu.Unlock()
-		registry.unpin(entry)
+		m.unpin(entry)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("release managed browser window %s: %w", entry.windowID, err))
 		}
@@ -391,13 +389,13 @@ func (h *ToolHub) closeManagedBrowserWindows() error {
 // bridge opens every automation tab in the background and only an explicit
 // handoff (browser.focus) activates it, so without this step a QR login page
 // exists but is never shown.
-func (h *ToolHub) surfaceManagedBrowserPage(ctx context.Context, args map[string]any, opened browserautomation.Result) error {
+func (m *ManagedWindows) surfaceManagedBrowserPage(ctx context.Context, args map[string]any, opened browserautomation.Result) error {
 	pageID := strings.TrimSpace(stringArg(args, "page_id", ""))
 	if pageID == "" {
 		pageID = selectedManagedBrowserPage(opened.Pages)
 	}
 	if pageID == "" {
-		tabs, err := h.browser.Call(ctx, "browser.list_tabs", args)
+		tabs, err := m.adapter().Call(ctx, "browser.list_tabs", args)
 		if err != nil {
 			return err
 		}
@@ -408,24 +406,23 @@ func (h *ToolHub) surfaceManagedBrowserPage(ctx context.Context, args map[string
 	}
 	focusArgs := maps.Clone(args)
 	focusArgs["page_id"] = pageID
-	_, err := h.browser.Call(ctx, "browser.focus", focusArgs)
+	_, err := m.adapter().Call(ctx, "browser.focus", focusArgs)
 	return err
 }
 
 // releaseManagedBrowserWindowEntryLocked expects entry.operationMu to be held.
-func (h *ToolHub) releaseManagedBrowserWindowEntryLocked(entry *managedBrowserWindowEntry, generation uint64, expiredAt time.Time) error {
-	registry := h.managedBrowserWindows
-	if registry == nil || !registry.releaseEligible(entry, generation, expiredAt) {
+func (m *ManagedWindows) releaseManagedBrowserWindowEntryLocked(entry *managedBrowserWindowEntry, generation uint64, expiredAt time.Time) error {
+	if !m.releaseEligible(entry, generation, expiredAt) {
 		return nil
 	}
-	releaser, ok := h.browser.(browserautomation.SessionReleaser)
+	releaser, ok := m.adapter().(browserautomation.SessionReleaser)
 	if !ok {
 		return errors.New("browser adapter cannot release a managed session")
 	}
 	if err := releaser.ReleaseSession(entry.args); err != nil {
 		return err
 	}
-	registry.markReleased(entry, generation)
+	m.markReleased(entry, generation)
 	return nil
 }
 
@@ -433,15 +430,15 @@ func (h *ToolHub) releaseManagedBrowserWindowEntryLocked(entry *managedBrowserWi
 // the race after a browser call started but before its first lease was
 // published. The new session must still be closed even though it was never
 // marked tracked.
-func (h *ToolHub) forceReleaseManagedBrowserWindowEntryLocked(entry *managedBrowserWindowEntry) error {
-	releaser, ok := h.browser.(browserautomation.SessionReleaser)
+func (m *ManagedWindows) forceReleaseManagedBrowserWindowEntryLocked(entry *managedBrowserWindowEntry) error {
+	releaser, ok := m.adapter().(browserautomation.SessionReleaser)
 	if !ok {
 		return errors.New("browser adapter cannot release a managed session")
 	}
 	if err := releaser.ReleaseSession(entry.args); err != nil {
 		return err
 	}
-	h.managedBrowserWindows.markReleased(entry, 0)
+	m.markReleased(entry, 0)
 	return nil
 }
 
@@ -460,14 +457,6 @@ func managedBrowserWindowArgs(ownerID, windowID string) (map[string]any, string,
 		"owner_id":           ownerID,
 		"browser_profile_id": "managed-" + windowID,
 	}, key, nil
-}
-
-func cloneManagedBrowserWindowArgs(input map[string]any) map[string]any {
-	output := make(map[string]any, len(input))
-	for key, value := range input {
-		output[key] = value
-	}
-	return output
 }
 
 func selectedManagedBrowserPage(pages []any) string {
@@ -489,23 +478,4 @@ func selectedManagedBrowserPage(pages []any) string {
 		}
 	}
 	return fallback
-}
-
-func firstString(obj map[string]any, keys ...string) string {
-	for _, key := range keys {
-		if value := browserAutomationStringValue(obj[key]); strings.TrimSpace(value) != "" && value != "<nil>" {
-			return value
-		}
-	}
-	return ""
-}
-
-func browserAutomationStringValue(value any) string {
-	if value == nil {
-		return ""
-	}
-	if text, ok := value.(string); ok {
-		return text
-	}
-	return fmt.Sprint(value)
 }

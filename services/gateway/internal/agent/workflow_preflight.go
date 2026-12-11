@@ -101,22 +101,6 @@ func unicodeDocumentPaths(content string) []string {
 	return out
 }
 
-// workspaceDocumentPath returns the longest suffix of a non-ASCII path
-// candidate that names a regular file under root, dropping words written
-// directly before the file name. Other candidates are returned unchanged.
-func workspaceDocumentPath(root, path string) string {
-	if strings.TrimSpace(root) == "" || strings.IndexFunc(path, func(r rune) bool { return r > unicode.MaxASCII }) < 0 {
-		return path
-	}
-	for offset := range path {
-		candidate := path[offset:]
-		if info, err := os.Stat(filepath.Join(root, candidate)); err == nil && info.Mode().IsRegular() {
-			return candidate
-		}
-	}
-	return path
-}
-
 func attachmentPathsFromRoutingProjection(content string) []string {
 	const header = "Attached files for this user turn:"
 	index := strings.LastIndex(content, header)

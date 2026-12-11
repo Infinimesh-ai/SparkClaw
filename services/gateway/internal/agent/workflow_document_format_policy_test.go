@@ -142,7 +142,7 @@ func TestAgentDocumentPolicyRegistryRejectsDuplicateFormats(t *testing.T) {
 func TestSharedAgentDocumentDispatchDoesNotNameFormats(t *testing.T) {
 	files := []string{
 		"intent_grounding.go", "workflow_decision.go", "workflow_evidence.go", "workflow_runtime.go",
-		"workflow_profiles.go", "tool_result_adapter.go", "document_records.go",
+		"workflow_profiles.go", "tool_result_adapter.go",
 	}
 	for _, name := range files {
 		raw, err := os.ReadFile(name)

@@ -11,3 +11,11 @@ import (
 func documentFormatPolicyRegistry() workflowprofile.DocumentFormatPolicyRegistry {
 	return documentworkflow.FormatPolicyRegistry()
 }
+
+var documentContext = documentContextExtension{
+	RecordMessage:      documentworkflow.RecordMessageDocuments,
+	RecordToolActivity: documentworkflow.RecordDocumentToolActivity,
+	ConfirmTarget:      documentworkflow.ConfirmDocumentRecord,
+	Resolve:            documentworkflow.ResolveDocumentContext,
+	ResolveExternal:    documentworkflow.ResolveExternalMCPDocumentContext,
+}

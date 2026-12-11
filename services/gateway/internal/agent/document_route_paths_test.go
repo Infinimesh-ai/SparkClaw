@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 )
 
 func TestDocumentRoutePathsFindNonASCIINamesAndTrimLeadingWords(t *testing.T) {
@@ -22,13 +24,13 @@ func TestDocumentRoutePathsFindNonASCIINamesAndTrimLeadingWords(t *testing.T) {
 		paths := documentRoutePaths(test.text)
 		resolved := []string{}
 		for _, path := range paths {
-			resolved = append(resolved, workspaceDocumentPath(root, path))
+			resolved = append(resolved, documentworkflow.WorkspaceDocumentPath(root, path))
 		}
 		if !slices.Contains(resolved, test.want) {
 			t.Errorf("%q resolved to %q, want %q", test.text, resolved, test.want)
 		}
 	}
-	if got := workspaceDocumentPath(root, "不存在的文件.pdf"); got != "不存在的文件.pdf" {
+	if got := documentworkflow.WorkspaceDocumentPath(root, "不存在的文件.pdf"); got != "不存在的文件.pdf" {
 		t.Fatalf("a missing non-ASCII name was rewritten to %q", got)
 	}
 }

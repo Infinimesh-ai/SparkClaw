@@ -119,6 +119,14 @@ func (s *Server) authRequired() bool {
 	return s.cfg.Gateway.PairingRequired || strings.TrimSpace(s.cfg.Gateway.APIToken) != ""
 }
 
+// clientTouchInterval bounds how often an authenticated request records a
+// client's last-seen time, so a busy client does not write on every request.
+const clientTouchInterval = time.Minute
+
+func clientTouchDue(client app.Client, now time.Time) bool {
+	return client.LastSeenAt == nil || now.Sub(*client.LastSeenAt) >= clientTouchInterval
+}
+
 func (s *Server) authenticateBearer(ctx context.Context, token string) (requestPrincipal, bool, error) {
 	if configured := strings.TrimSpace(s.cfg.Gateway.APIToken); configured != "" {
 		if subtle.ConstantTimeCompare([]byte(token), []byte(configured)) == 1 {
@@ -134,12 +142,14 @@ func (s *Server) authenticateBearer(ctx context.Context, token string) (requestP
 	if !ok {
 		return requestPrincipal{}, false, nil
 	}
-	client, ok, err = s.store.TouchClient(ctx, client.ID)
-	if err != nil {
-		return requestPrincipal{}, false, err
-	}
-	if !ok {
-		return requestPrincipal{}, false, nil
+	if clientTouchDue(client, time.Now()) {
+		client, ok, err = s.store.TouchClient(ctx, client.ID)
+		if err != nil {
+			return requestPrincipal{}, false, err
+		}
+		if !ok {
+			return requestPrincipal{}, false, nil
+		}
 	}
 	ownerID := strings.TrimSpace(client.OwnerID)
 	if ownerID == "" {

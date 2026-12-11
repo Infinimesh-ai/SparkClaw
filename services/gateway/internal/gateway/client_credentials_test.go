@@ -238,3 +238,27 @@ func TestRevocationClosesSpeechSocketAndInvalidatesUnusedTickets(t *testing.T) {
 		t.Fatalf("revoked unused ticket=%d", res.StatusCode)
 	}
 }
+
+func TestBearerAuthenticationRecordsLastSeenAtMostOncePerInterval(t *testing.T) {
+	s, st := credentialServer(t)
+	registerCredential(t, st, "client-touch", "touch-token")
+	ctx := t.Context()
+	if _, ok, err := s.authenticateBearer(ctx, "touch-token"); err != nil || !ok {
+		t.Fatalf("first authentication ok=%v err=%v", ok, err)
+	}
+	first, _, _ := st.GetClient(ctx, "client-touch")
+	if first.LastSeenAt == nil {
+		t.Fatal("first authentication did not record last seen")
+	}
+	if _, ok, err := s.authenticateBearer(ctx, "touch-token"); err != nil || !ok {
+		t.Fatalf("second authentication ok=%v err=%v", ok, err)
+	}
+	second, _, _ := st.GetClient(ctx, "client-touch")
+	if second.LastSeenAt == nil || !second.LastSeenAt.Equal(*first.LastSeenAt) {
+		t.Fatalf("second authentication within the interval rewrote last seen: %v -> %v", first.LastSeenAt, second.LastSeenAt)
+	}
+	stale := time.Now().Add(-2 * clientTouchInterval)
+	if !clientTouchDue(app.Client{LastSeenAt: &stale}, time.Now()) {
+		t.Fatal("a last-seen time older than the interval is not due")
+	}
+}

@@ -160,9 +160,6 @@ func defaultDefinitionsBeforeDocumentFormats() []app.ToolDefinition {
 
 func defaultDefinitionsAfterDocumentFormats() []app.ToolDefinition {
 	return []app.ToolDefinition{
-		emailSendDefinition(),
-		emailReadDefinition(),
-		emailListDefinition(),
 		aiChatDefinition(),
 		{
 			Name:        "memory.search",

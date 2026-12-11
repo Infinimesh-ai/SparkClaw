@@ -26,6 +26,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mail"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -52,22 +53,9 @@ type ToolHub struct {
 	ownsProviders         bool
 	resources             *ExecutionResources
 	connectorGate         func(ownerID, channel string) bool
-	emailSender           EmailSender
-	emailReader           EmailReader
-	emailLister           EmailLister
-}
-
-type EmailReader interface {
-	ReadForOwner(context.Context, string, app.EmailReadRequest) (app.EmailReadResult, error)
-}
-
-func (h *ToolHub) WithEmailReader(reader EmailReader) *ToolHub {
-	h.emailReader = reader
-	return h
-}
-
-type EmailSender interface {
-	SendForOwner(context.Context, string, app.EmailSendRequest) (app.EmailSendResult, error)
+	emailSender           mail.Sender
+	emailReader           mail.Reader
+	emailLister           mail.Lister
 }
 
 // WithConnectorGate wires the owner connector opt-in check (usually
@@ -75,11 +63,6 @@ type EmailSender interface {
 // enforces it. Without the gate, third-party return routes fail closed.
 func (h *ToolHub) WithConnectorGate(gate func(ownerID, channel string) bool) *ToolHub {
 	h.connectorGate = gate
-	return h
-}
-
-func (h *ToolHub) WithEmailSender(sender EmailSender) *ToolHub {
-	h.emailSender = sender
 	return h
 }
 

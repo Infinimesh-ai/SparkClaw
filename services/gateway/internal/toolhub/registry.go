@@ -83,18 +83,6 @@ func workflowRegistration(base toolRegistration, capability string, qualifiers m
 	return base
 }
 
-func emailSendRegistration() toolRegistration {
-	return workflowRegistration(
-		toolRegistration{run: argsSessionContext((*ToolHub).emailSend)},
-		app.ToolCapabilityBrowserEmailSend,
-		map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationSend)},
-		"Send one approved plain-text email through the Runtime-selected logged-in browser provider.",
-		"Use only in browser.email after fresh login admission and exact-content owner approval.",
-		"Do not choose a provider or account, send attachments, retry an unknown outcome, or use for reading email.",
-		app.ToolEffectExternalInteract,
-	)
-}
-
 func legacyDocumentMutationRegistration(run toolExecutor, summary string) toolRegistration {
 	registration := workflowRegistration(
 		toolRegistration{run: run}, "document.legacy_mutation", nil,
@@ -142,9 +130,6 @@ var toolRegistry = func() map[string]toolRegistration {
 		"memory.write_candidate": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
 		"memory.propose":         {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
 		"memory.write_sensitive": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
-		toolspec.EmailSend:       emailSendRegistration(),
-		toolspec.EmailRead:       emailReadRegistration(),
-		toolspec.EmailList:       emailListRegistration(),
 		"ai_chat.export":         aiChatRegistration(),
 		"web.search": workflowRegistration(toolRegistration{enabled: infoEnabled, run: ctxArgsSessionRun((*ToolHub).webSearchTool)}, app.ToolCapabilityWebDiscovery,
 			map[string]string{app.CapabilityQualifierProvider: app.CapabilityProviderInfo},

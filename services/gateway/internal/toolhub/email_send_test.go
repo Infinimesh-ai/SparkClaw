@@ -69,15 +69,11 @@ func TestEmailSendRejectsMissingSessionAndInvalidRuntimeNumbers(t *testing.T) {
 }
 
 func TestEmailSendDefinitionIsDangerousNonIdempotentAndApprovalGated(t *testing.T) {
-	definition := withSpecRisk([]app.ToolDefinition{emailSendDefinition()})[0]
-	if definition.Risk != app.RiskDangerous || !definition.RequiresApproval || definition.Idempotent ||
-		definition.OutcomeAdapter != "" {
-		t.Fatalf("email definition effect boundary = %#v", definition)
-	}
 	hub := New(config.Default(), store.NewMemoryStore())
 	t.Cleanup(func() { _ = hub.Close() })
 	registered, ok := hub.Definition("email.send")
-	if !ok || registered.OutcomeAdapter != app.OutcomeAdapterBrowserEmailSend ||
+	if !ok || registered.Risk != app.RiskDangerous || !registered.RequiresApproval || registered.Idempotent ||
+		registered.OutcomeAdapter != app.OutcomeAdapterBrowserEmailSend ||
 		len(registered.Capabilities) != 1 || registered.Capabilities[0].Name != app.ToolCapabilityBrowserEmailSend {
 		t.Fatalf("registered email definition = %#v", registered)
 	}

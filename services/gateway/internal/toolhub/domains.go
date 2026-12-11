@@ -15,6 +15,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mail"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/schedule"
@@ -31,6 +32,7 @@ var domainRegistrars = []func(core.Registrar){
 	toolmedicine.Register,
 	documents.Register,
 	schedule.Register,
+	mail.Register,
 }
 
 // domainTools are the tools the domain packages declared, in registration
@@ -98,6 +100,15 @@ func withDomainRegistrations(registry map[string]toolRegistration) map[string]to
 	}
 	return registry
 }
+
+// WithEmailSender, WithEmailReader and WithEmailLister wire the mail
+// backends; MailSender, MailReader and MailLister serve them (mail.Host).
+func (h *ToolHub) WithEmailSender(sender mail.Sender) *ToolHub { h.emailSender = sender; return h }
+func (h *ToolHub) WithEmailReader(reader mail.Reader) *ToolHub { h.emailReader = reader; return h }
+func (h *ToolHub) WithEmailLister(lister mail.Lister) *ToolHub { h.emailLister = lister; return h }
+func (h *ToolHub) MailSender() mail.Sender                     { return h.emailSender }
+func (h *ToolHub) MailReader() mail.Reader                     { return h.emailReader }
+func (h *ToolHub) MailLister() mail.Lister                     { return h.emailLister }
 
 // Repository is the hub's store (core.Host).
 func (h *ToolHub) Repository() Repository {

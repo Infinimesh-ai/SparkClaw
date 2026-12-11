@@ -28,4 +28,7 @@ func init() {
 			return []workflowprofile.GroundedTarget{{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"}}
 		}},
 	)
+	toolPersistenceRedactors = append(toolPersistenceRedactors, toolPersistenceRedactor{
+		Applies: browserworkflow.PersistenceRedactionApplies, Redact: browserworkflow.RedactToolPersistence, RedactError: browserworkflow.RedactToolErrorText,
+	})
 }

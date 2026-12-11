@@ -1275,7 +1275,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		Capability:     plan.Capability,
 	}
 	var redactErr error
-	call.Arguments, _, redactErr = r.redactBrowserToolPersistence(ctx, runID, call.Tool, call.Arguments, nil)
+	call.Arguments, _, redactErr = r.redactToolPersistence(ctx, runID, call.Tool, call.Arguments, nil)
 	if redactErr != nil {
 		return app.ToolCall{}, nil, "", fmt.Errorf("load browser persistence context: %w", redactErr)
 	}
@@ -1446,11 +1446,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		call.Error = err.Error()
 		call.ErrorCode = string(app.ToolErrorCodeFrom(err))
 		call.Result = result.Output
-		if strings.HasPrefix(call.Tool, "browser.") {
-			call.Error = redactBrowserPersistenceText(app.BrowserTargetDescriptor{
-				QueryProvenance: app.BrowserQueryProviderVolatile,
-			}, call.Error)
-		}
+		call.Error = redactToolErrorPersistence(call.Tool, call.Error)
 		if call.Result != nil {
 			call.ObservationRef = store.ArchiveToolObservation(persistCtx, r.store, r.artifacts, call, archiveOutput(result, call.Result))
 		}
@@ -1461,7 +1457,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		return call, nil, call.ObservationSummary, nil
 	}
 	call.Status = app.ToolCallStatusCompleted
-	call.Arguments, call.Result, redactErr = r.redactBrowserToolPersistence(ctx, runID, call.Tool, call.Arguments, result.Output)
+	call.Arguments, call.Result, redactErr = r.redactToolPersistence(ctx, runID, call.Tool, call.Arguments, result.Output)
 	if redactErr != nil {
 		return app.ToolCall{}, nil, "", fmt.Errorf("load browser result persistence context: %w", redactErr)
 	}

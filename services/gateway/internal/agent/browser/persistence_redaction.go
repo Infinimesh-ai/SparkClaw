@@ -1,28 +1,36 @@
-package agent
+package browser
 
 import (
-	"context"
 	"encoding/json"
 	"regexp"
 	"strings"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 var browserPersistenceURLPattern = regexp.MustCompile(`https?://[^\s<>"'\]\)]+`)
 
-func (r Runtime) redactBrowserToolPersistence(ctx context.Context, runID, tool string, arguments map[string]any, output any) (map[string]any, any, error) {
-	if !strings.HasPrefix(strings.TrimSpace(tool), "browser.") {
-		return arguments, output, nil
-	}
+// PersistenceRedactionApplies reports a browser tool, whose arguments and
+// output are redacted before they are persisted.
+func PersistenceRedactionApplies(tool string) bool {
+	return strings.HasPrefix(strings.TrimSpace(tool), "browser.")
+}
+
+// RedactToolPersistence keeps only the persistable form of the URLs in a
+// browser tool call's arguments and output, against the run's frozen
+// browser target; state is nil when the run is not found.
+func RedactToolPersistence(state *app.WorkflowState, arguments map[string]any, output any) (map[string]any, any) {
 	target := app.BrowserTargetDescriptor{QueryProvenance: app.BrowserQueryProviderVolatile}
-	if run, ok, err := r.store.GetRun(ctx, runID); err != nil {
-		return nil, nil, err
-	} else if ok && run.Workflow != nil && run.Workflow.Browser != nil {
-		target = run.Workflow.Browser.Target
+	if state != nil && state.Browser != nil {
+		target = state.Browser.Target
 	}
-	return browserPersistenceMap(target, arguments), browserPersistenceValue(target, "", output), nil
+	return browserPersistenceMap(target, arguments), browserPersistenceValue(target, "", output)
+}
+
+// RedactToolErrorText keeps only the persistable form of the URLs in the
+// error text of a failed browser tool call.
+func RedactToolErrorText(text string) string {
+	return redactBrowserPersistenceText(app.BrowserTargetDescriptor{QueryProvenance: app.BrowserQueryProviderVolatile}, text)
 }
 
 func browserPersistenceMap(target app.BrowserTargetDescriptor, value map[string]any) map[string]any {
@@ -66,7 +74,7 @@ func redactBrowserPersistenceJSON(target app.BrowserTargetDescriptor, key string
 		return out
 	case string:
 		if browserPersistenceURLField(key) {
-			return browserworkflow.BrowserSafePersistenceURL(target, typed)
+			return BrowserSafePersistenceURL(target, typed)
 		}
 		return redactBrowserPersistenceText(target, typed)
 	default:
@@ -87,6 +95,6 @@ func browserPersistenceURLField(key string) bool {
 
 func redactBrowserPersistenceText(target app.BrowserTargetDescriptor, text string) string {
 	return browserPersistenceURLPattern.ReplaceAllStringFunc(text, func(raw string) string {
-		return browserworkflow.BrowserSafePersistenceURL(target, raw)
+		return BrowserSafePersistenceURL(target, raw)
 	})
 }

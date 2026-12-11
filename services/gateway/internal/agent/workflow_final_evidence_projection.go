@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -36,12 +35,12 @@ func buildWorkflowFinalEvidenceProjection(
 	documentEvidence := false
 	remainingDocumentCalls := 0
 	remainingDocumentBytes := 0
-	if documentworkflow.IsScopedDocumentRead(run.Workflow) {
+	if scopedRead.Applies(run.Workflow) {
 		for _, call := range calls {
-			if output, ok := anyMap(call.Result); ok && toolCallCompleted(call) && documentworkflow.DocumentContentCapability(call.Capability) && firstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]) != "" {
+			if output, ok := anyMap(call.Result); ok && toolCallCompleted(call) && scopedRead.ContentCapability(call.Capability) && firstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]) != "" {
 				remainingDocumentCalls++
 				if run.Workflow.Plan.ProfileRevision >= 7 {
-					full, _ := documentworkflow.DocumentFinalEvidence(run.Workflow, output, firstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]), int(^uint(0)>>1))
+					full, _ := scopedRead.FinalEvidence(run.Workflow, output, firstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]), int(^uint(0)>>1))
 					remainingDocumentBytes += len(full)
 				}
 			}
@@ -49,7 +48,7 @@ func buildWorkflowFinalEvidenceProjection(
 	}
 	retrieved := workflowDocumentRetrieval(calls) != ""
 	for _, call := range calls {
-		if !toolCallCompleted(call) || !documentworkflow.DocumentContentCapability(call.Capability) {
+		if !toolCallCompleted(call) || !scopedRead.ContentCapability(call.Capability) {
 			continue
 		}
 		result, ok := anyMap(call.Result)
@@ -78,8 +77,8 @@ func buildWorkflowFinalEvidenceProjection(
 			format = firstNonEmptyString(document["format"], format)
 		}
 		sourceComplete := fileReadComplete(result)
-		if documentworkflow.IsScopedDocumentRead(run.Workflow) {
-			sourceComplete = run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] == "complete"
+		if scopedRead.Applies(run.Workflow) {
+			sourceComplete = scopedRead.ScopeFact(run.Workflow, "scope_status") == "complete"
 		}
 		callBudget := remaining
 		if remainingDocumentCalls > 0 {
@@ -87,7 +86,7 @@ func buildWorkflowFinalEvidenceProjection(
 			remainingDocumentCalls--
 		}
 		if remainingDocumentBytes > 0 {
-			full, _ := documentworkflow.DocumentFinalEvidence(run.Workflow, result, text, int(^uint(0)>>1))
+			full, _ := scopedRead.FinalEvidence(run.Workflow, result, text, int(^uint(0)>>1))
 			cost := len(full)
 			if remainingDocumentBytes <= remaining {
 				callBudget = cost
@@ -96,10 +95,10 @@ func buildWorkflowFinalEvidenceProjection(
 			}
 			remainingDocumentBytes -= cost
 		}
-		projected := documentworkflow.SampledDocumentEvidence(text, callBudget)
+		projected := scopedRead.SampledEvidence(text, callBudget)
 		modelTruncated := projected != text
-		if documentworkflow.IsScopedDocumentRead(run.Workflow) {
-			projected, modelTruncated = documentworkflow.DocumentFinalEvidence(run.Workflow, result, text, callBudget)
+		if scopedRead.Applies(run.Workflow) {
+			projected, modelTruncated = scopedRead.FinalEvidence(run.Workflow, result, text, callBudget)
 		}
 		remaining -= len([]byte(projected))
 		limitationRequired := !sourceComplete || modelTruncated
@@ -121,7 +120,7 @@ func buildWorkflowFinalEvidenceProjection(
 		header += " source_truncated=" + strconv.FormatBool(boolLikeValue(result["truncated"]))
 		header += " model_evidence_truncated=" + strconv.FormatBool(modelTruncated)
 		if modelTruncated {
-			if documentworkflow.IsScopedDocumentRead(run.Workflow) {
+			if scopedRead.Applies(run.Workflow) {
 				header += " model_evidence_projection=bounded_with_omissions"
 			} else {
 				header += " model_evidence_sampling=evenly_spaced_windows"
@@ -130,7 +129,7 @@ func buildWorkflowFinalEvidenceProjection(
 		header += " claim_coverage=" + map[bool]string{true: workflowCoveragePartial, false: workflowCoverageComplete}[limitationRequired]
 		header += " limitation_required=" + strconv.FormatBool(limitationRequired)
 		if coverage := projectDocumentReadCoverage(call, result); coverage.Applies {
-			if documentworkflow.IsScopedDocumentRead(run.Workflow) {
+			if scopedRead.Applies(run.Workflow) {
 				header += " per_call_coverage={" + coverage.Manifest() + "}"
 			} else {
 				header += " " + coverage.Manifest()
@@ -139,7 +138,7 @@ func buildWorkflowFinalEvidenceProjection(
 		projection.Evidence = append(projection.Evidence, header+"\ncontent:\n"+projected)
 	}
 	if len(projection.Evidence) > 0 {
-		applyDocumentScopeToFinalProjection(run, &projection)
+		scopedRead.ApplyScope(run, &projection)
 		return projection
 	}
 
@@ -179,7 +178,7 @@ func buildWorkflowFinalEvidenceProjection(
 		}
 		projection.Coverage.Source = workflowCoverageComplete
 	}
-	applyDocumentScopeToFinalProjection(run, &projection)
+	scopedRead.ApplyScope(run, &projection)
 	return projection
 }
 

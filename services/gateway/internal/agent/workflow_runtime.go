@@ -8,7 +8,6 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -347,10 +346,7 @@ func (r Runtime) bindWorkflowToolArguments(ctx context.Context, runID string, pl
 		return args, nil
 	}
 	if plan.WorkflowID == app.WorkflowDocumentRead {
-		if documentworkflow.IsScopedDocumentRead(run.Workflow) && run.Workflow.Plan.ProfileRevision >= 7 && plan.Capability == app.ToolCapabilityDocumentSummarize {
-			args["task_goal"] = documentworkflow.DocumentReadSummaryGoal(run)
-		}
-		return bindScopedDocumentReadArguments(run.Workflow, plan, args)
+		return scopedRead.BindArguments(run, plan.Capability, args)
 	}
 	state, ok := run.Workflow.Nodes[plan.WorkflowNodeID]
 	if !ok || state.ScopeRevision != plan.ScopeRevision {
@@ -840,8 +836,8 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 	latest.Observations = allObservations
 	if latest.Halted {
 		latest.Completed = false
-		if latest.FailureCode == "" && documentworkflow.IsScopedDocumentRead(run.Workflow) && run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] == "partial" {
-			latest.FinalAnswer = documentworkflow.DocumentScopedReadMessage(run.Workflow, content)
+		if latest.FailureCode == "" && scopedRead.Applies(run.Workflow) && scopedRead.ScopeFact(run.Workflow, "scope_status") == "partial" {
+			latest.FinalAnswer = scopedRead.PartialMessage(run.Workflow, content)
 		}
 		return withPublicFailureProjection(latest)
 	}
@@ -855,7 +851,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		case storedRun.Workflow.Status == app.WorkflowStatusRunning && latest.BrowserLoginBlock == nil && len(latest.Approvals) == 0:
 			latest.Completed = false
 			latest.SetBlockedAnswer(ownerIncomplete(textlang.IsChinese(content), blockedReasonFallback))
-			if message := documentworkflow.DocumentScopedReadMessage(storedRun.Workflow, content); message != "" {
+			if message := scopedRead.PartialMessage(storedRun.Workflow, content); message != "" {
 				// The partial-coverage notice is not an incomplete-task answer;
 				// the run stays failed as before.
 				latest.FinalAnswer, latest.BlockedAnswer = message, false
@@ -863,7 +859,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		case storedRun.Workflow.Status == app.WorkflowStatusBlocked && strings.TrimSpace(latest.FinalAnswer) == "":
 			latest.Completed = false
 			latest.SetBlockedAnswer(ownerBlockedWorkflowMessage(storedRun.Workflow, content, allCalls))
-			if documentworkflow.DocumentCanPresentPartialEvidence(storedRun, allCalls) {
+			if scopedRead.CanPresentPartialEvidence(storedRun, allCalls) {
 				chat, answer, err := r.synthesizeWorkflowFinalAnswer(ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations), documentWorkflowModelLane, nil)
 				if err == nil && strings.TrimSpace(answer) != "" {
 					latest.Chat = chat
@@ -1056,7 +1052,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 		"When schedule evidence includes schedule_client_display, display its due_time and timezone instead of the stored schedule timezone.",
 		finalAnswerLanguageInstruction(originalGoal),
 	}, "\n")
-	if documentworkflow.IsScopedDocumentRead(run.Workflow) {
+	if scopedRead.Applies(run.Workflow) {
 		if run.Workflow.Plan.ProfileRevision >= 8 {
 			system += "\nSource-cited publications and assertions remain claims in the document, not independently verified external facts. Attribute them to the document instead of certifying them as objective truth. Preserve the source evidence status in headings and prose; unverified assertions are not verified facts. Source locations are native headings in original source order; block and parent_block are authoritative. Cite exact original heading titles and native paragraph/page locators. source_location_relations are computed from native parent/order and override generated summary prose. Their BEFORE/AFTER statements describe the named subject, never a different nearby heading. Location metadata alone does not mean a section body was read. A summary-unit index is NOT a chapter number. Do not derive chapter membership or before/after claims from grouped summary titles or generated summary prose; verify them against source_locations. Repeated titles require their parent heading and distinct block. Omit an unsupported location instead of guessing. Slide visual_evidence is a separate fallible image interpretation with runtime-bound page and source hash: use successful observations for chart values, arrow directions and geometry. visual_coverage.processed_pages means the images were processed, not all objects were precisely parsed. Raw missing_source_nodes/coverage.missing count native object-parsing gaps; do not call these visually unread objects when their slide image was processed. Name missing visual pages and ambiguous observations separately; never claim full diagram comprehension from text extraction or visual processing alone."
 		}
@@ -1074,7 +1070,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 			system += "\nThe document evidence is retrieved passages of a document too large to read whole: answer from those passages, cite their page numbers or section headings, and say the answer is based on the retrieved sections."
 		}
 	}
-	if documentworkflow.IsMultiDocumentRead(run.Workflow) {
+	if scopedRead.MultiSource(run.Workflow) {
 		system += "\nThe evidence covers several files read one after another. Answer for every file the request covers, name each file, and say which files could not be read."
 	}
 	if workflowIterationEvidence(run.Workflow) != "" {
@@ -1087,7 +1083,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 	if evidenceErr != nil {
 		return modelrouter.ChatResult{}, "", evidenceErr
 	}
-	inputs, taskSelection, selectionErr := r.selectDocumentTaskEvidence(ctx, run, originalGoal, inputs, r.workflowFinalEvidenceLimit(lane))
+	inputs, applyTaskSelection, selectionErr := scopedRead.SelectTaskEvidence(ctx, r, run, originalGoal, inputs, r.workflowFinalEvidenceLimit(lane))
 	if selectionErr != nil {
 		return modelrouter.ChatResult{}, "", selectionErr
 	}
@@ -1095,7 +1091,9 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 	_, user, _, fitErr := r.fitEvidencePrompt(ctx, modelcapacity.OperationWorkflowFinalAnswer, laneForFinalStream(lane), r.workflowFinalEvidenceLimit(lane),
 		func(budget int) (string, string, error) {
 			finalEvidence = buildWorkflowFinalEvidenceProjection(run, inputs.Calls, observations, inputs.ArchivedBytesByCall, budget)
-			applyDocumentTaskSelection(&finalEvidence, taskSelection)
+			if applyTaskSelection != nil {
+				applyTaskSelection(&finalEvidence)
+			}
 			userLines := []string{
 				"WORKFLOW_FINAL_ANSWER_REQUEST",
 				"Original user goal:",
@@ -1115,7 +1113,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 			if gather := workflowGatherEvidence(run.Workflow); gather != "" {
 				userLines = append(userLines, "", gather)
 			}
-			if documentworkflow.IsScopedDocumentRead(run.Workflow) && run.Workflow.Plan.ProfileRevision >= 7 && run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] == "whole_summary" {
+			if scopedRead.Applies(run.Workflow) && run.Workflow.Plan.ProfileRevision >= 7 && scopedRead.ScopeFact(run.Workflow, "task_mode") == "whole_summary" {
 				userLines = append(userLines, "", "Return to the original user task after reading the evidence:", originalGoal, "Prioritize the explicitly named sections and lists over optional broad detail. Preserve every supplied item of a specifically requested list, including its final item; do not substitute a different similarly named checklist or reconstruct new items. Keep qualifications and original section/paragraph locators. Treat source coverage separately from semantic correctness.")
 			}
 			userLines = append(userLines, "", "Produce the final answer now.")
@@ -1205,7 +1203,7 @@ func (r Runtime) workflowFinalEvidenceInputs(ctx context.Context, run app.AgentR
 	for index := range materialized {
 		call := materialized[index]
 		archivedBytesByCall[call.ID] = artifactBytesByURI[call.ObservationRef]
-		if !toolCallCompleted(call) || !documentworkflow.DocumentContentCapability(call.Capability) || strings.TrimSpace(call.ObservationRef) == "" {
+		if !toolCallCompleted(call) || !scopedRead.ContentCapability(call.Capability) || strings.TrimSpace(call.ObservationRef) == "" {
 			continue
 		}
 		output, artifactBytes, err := r.readArchivedToolObservation(ctx, run, call)

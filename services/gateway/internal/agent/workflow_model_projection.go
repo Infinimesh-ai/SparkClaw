@@ -31,7 +31,7 @@ func workflowModelToolProjection(run app.AgentRun, selectedEntries []app.ToolDir
 	copy(projected, definitions)
 	for index := range projected {
 		bound := runtimeBoundModelArguments(run, node, state, selectedEntries, projected[index])
-		documentBound, documentRequired := scopedDocumentReadModelArguments(run, projected[index])
+		documentBound, documentRequired := scopedRead.BoundModelArguments(run, projected[index])
 		for name := range documentBound {
 			bound[name] = true
 		}

@@ -1,13 +1,14 @@
-package agent
+package documents
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 )
@@ -17,19 +18,21 @@ import (
 // aliases; it cannot generate source text, locators, values or coverage. Every
 // input alias must have exactly one boolean relevance decision. This is task
 // execution, not an evaluator or an extra reviewer of the final answer.
-func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRun, goal string, inputs workflowFinalEvidenceInputs, budget int) (workflowFinalEvidenceInputs, *documentworkflow.DocumentTaskEvidenceSelection, error) {
-	if !documentworkflow.IsScopedDocumentRead(run.Workflow) || run.Workflow.Plan.ProfileRevision < 7 || run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] != "complete" {
+// SelectDocumentTaskEvidence selects the task-relevant original nodes of
+// a completed scoped read whose final evidence cannot carry the whole scope.
+func SelectDocumentTaskEvidence(ctx context.Context, host workflowprofile.FinalEvidenceHost, run app.AgentRun, goal string, inputs workflowprofile.FinalEvidenceInputs, budget int) (workflowprofile.FinalEvidenceInputs, *DocumentTaskEvidenceSelection, error) {
+	if !IsScopedDocumentRead(run.Workflow) || run.Workflow.Plan.ProfileRevision < 7 || run.Workflow.Route.Facts[DocumentReadFactPrefix+"scope_status"] != "complete" {
 		return inputs, nil, nil
 	}
-	mode := run.Workflow.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"]
+	mode := run.Workflow.Route.Facts[DocumentReadFactPrefix+"task_mode"]
 	if mode != "targeted" && mode != "exhaustive" && mode != "comparison" {
 		return inputs, nil, nil
 	}
-	projection := buildWorkflowFinalEvidenceProjection(run, inputs.Calls, nil, inputs.ArchivedBytesByCall, budget)
-	if !containsString(projection.Coverage.Omissions, "finalizer_content_truncated") {
+	projection := host.BuildFinalEvidenceProjection(run, inputs.Calls, inputs.ArchivedBytesByCall, budget)
+	if !slices.Contains(projection.Coverage.Omissions, "finalizer_content_truncated") {
 		return inputs, nil, nil
 	}
-	candidates := []documentworkflow.DocumentTaskCandidate{}
+	candidates := []DocumentTaskCandidate{}
 	lookup := map[string]map[string]any{}
 	for i, call := range inputs.Calls {
 		output, ok := anyMap(call.Result)
@@ -52,7 +55,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 			if strings.TrimSpace(stringValue(node["text"])) == "" && len(anySlice(node["values"])) == 0 {
 				continue
 			}
-			candidates = append(candidates, documentworkflow.DocumentTaskCandidate{Call: i, Node: node})
+			candidates = append(candidates, DocumentTaskCandidate{Call: i, Node: node})
 		}
 	}
 	if len(candidates) == 0 {
@@ -60,15 +63,15 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 	}
 	// Bound work before making a model call; don't spend half a task's budget
 	// and then silently sample the rest of the source.
-	render := documentworkflow.DocumentTaskBatchPayload
-	if documentworkflow.DocumentUsesModelView(run.Workflow) {
-		render = documentworkflow.DocumentTaskBatchViewPayload
+	render := DocumentTaskBatchPayload
+	if DocumentUsesModelView(run.Workflow) {
+		render = DocumentTaskBatchViewPayload
 	}
-	batches, err := documentworkflow.DocumentTaskBatchesWith(candidates, lookup, min(budget, r.tools.Config().StageEvidenceBytes(r.tools.Config().Model.Fast)), render)
-	if err != nil || len(batches) > documentworkflow.DocumentTaskEvidenceMaxBatches {
+	batches, err := DocumentTaskBatchesWith(candidates, lookup, min(budget, host.Tools().Config().StageEvidenceBytes(host.Tools().Config().Model.Fast)), render)
+	if err != nil || len(batches) > DocumentTaskEvidenceMaxBatches {
 		return inputs, nil, nil
 	}
-	selection := &documentworkflow.DocumentTaskEvidenceSelection{Batches: len(batches)}
+	selection := &DocumentTaskEvidenceSelection{Batches: len(batches)}
 	chosen := map[int][]map[string]any{}
 	for _, batch := range batches {
 		if err := ctx.Err(); err != nil {
@@ -82,27 +85,27 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 		user := "Original user request:\n" + goal + "\n\nSource batch (one part of the declared scope; absence here does not prove whole-source absence):\n" + payload
 		sourceIDs := []string{}
 		for _, candidate := range batch {
-			sourceIDs = appendUniqueString(sourceIDs, firstNonEmptyString(inputs.Calls[candidate.Call].ObservationRef, inputs.Calls[candidate.Call].ID))
+			sourceIDs = workflowprofile.AppendUniqueString(sourceIDs, firstNonEmptyString(inputs.Calls[candidate.Call].ObservationRef, inputs.Calls[candidate.Call].ID))
 		}
-		r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{Payload: payload, SourceEventIDs: sourceIDs, Consumer: workflowEvidenceProjectionConsumer{WorkflowID: app.WorkflowDocumentRead, NodeID: documentworkflow.DocumentReadNodeID, Stage: "task_evidence_selection", SemanticVariable: "relevant_source_fragments", ConsumerSchemaVersion: "document_task_selection_v1"}, Coverage: workflowEvidenceProjectionCoverage{Source: workflowCoverageBounded, Claim: workflowCoverageComplete, CompleteForConsumer: true}, SelectedItemCount: len(batch), ModelOperation: "document_task_selection"})
+		host.RecordEvidenceProjection(ctx, run, workflowprofile.EvidenceProjectionInput{Payload: payload, SourceEventIDs: sourceIDs, Consumer: workflowprofile.EvidenceProjectionConsumer{WorkflowID: app.WorkflowDocumentRead, NodeID: DocumentReadNodeID, Stage: "task_evidence_selection", SemanticVariable: "relevant_source_fragments", ConsumerSchemaVersion: "document_task_selection_v1"}, Coverage: workflowprofile.EvidenceProjectionCoverage{Source: workflowprofile.CoverageBounded, Claim: workflowprofile.CoverageComplete, CompleteForConsumer: true}, SelectedItemCount: len(batch), ModelOperation: "document_task_selection"})
 		started := time.Now().UTC()
-		chat, chatErr := r.models.ChatWithProfileOptions(ctx, modelcapacity.OperationWorkflowStep, documentWorkflowModelLane, system, user, documentworkflow.DocumentTaskSelectionOptions(len(batch)))
-		call, saveErr := r.store.SaveModelCall(ctx, modelCallFromChat(run.SessionID, run.ID, "document_task_selection", chat, chatErr, started, time.Now().UTC()))
+		chat, chatErr := host.ChatWithProfileOptions(ctx, modelcapacity.OperationWorkflowStep, workflowprofile.DocumentModelLane, system, user, DocumentTaskSelectionOptions(len(batch)))
+		call, saveErr := host.Store().SaveModelCall(ctx, workflowprofile.ModelCallFromChat(run.SessionID, run.ID, "document_task_selection", chat, chatErr, started, time.Now().UTC()))
 		if saveErr != nil {
 			return inputs, nil, saveErr
 		}
 		if chatErr != nil {
 			return inputs, nil, chatErr
 		}
-		selected, parseErr := documentworkflow.ParseDocumentTaskSelection(chat.Content, len(batch))
+		selected, parseErr := ParseDocumentTaskSelection(chat.Content, len(batch))
 		if parseErr != nil {
-			r.addAudit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: "document.task_selection_invalid", Summary: "Bounded source selection was invalid; retain explicit final evidence limitations", Fields: map[string]any{"model_call_id": call.ID, "error": parseErr.Error()}})
+			host.Audit(ctx, app.AuditEvent{SessionID: run.SessionID, RunID: run.ID, Actor: "runtime", Type: "document.task_selection_invalid", Summary: "Bounded source selection was invalid; retain explicit final evidence limitations", Fields: map[string]any{"model_call_id": call.ID, "error": parseErr.Error()}})
 			return inputs, nil, nil
 		}
 		selection.ModelCalls = append(selection.ModelCalls, call.ID)
 		selection.Processed += len(batch)
 		for _, id := range sourceIDs {
-			selection.SourceEvents = appendUniqueString(selection.SourceEvents, id)
+			selection.SourceEvents = workflowprofile.AppendUniqueString(selection.SourceEvents, id)
 		}
 		for _, position := range selected {
 			candidate := batch[position]
@@ -113,7 +116,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 	if selection.Selected == 0 {
 		return inputs, nil, nil
 	}
-	projected := workflowFinalEvidenceInputs{Calls: append([]app.ToolCall(nil), inputs.Calls...), ArchivedBytesByCall: inputs.ArchivedBytesByCall}
+	projected := workflowprofile.FinalEvidenceInputs{Calls: append([]app.ToolCall(nil), inputs.Calls...), ArchivedBytesByCall: inputs.ArchivedBytesByCall}
 	for i, call := range projected.Calls {
 		if call.Capability != app.ToolCapabilityDocumentReadRange || !toolCallCompleted(call) {
 			continue
@@ -132,7 +135,7 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 			nodes = append(nodes, node)
 			fmt.Fprintf(&content, "[%s]\n%s\n", stringValue(node["id"]), stringValue(node["text"]))
 		}
-		deps, err := documentworkflow.DocumentTaskDependencies(chosen[i], lookup)
+		deps, err := DocumentTaskDependencies(chosen[i], lookup)
 		if err != nil {
 			return inputs, nil, err
 		}
@@ -142,16 +145,18 @@ func (r Runtime) selectDocumentTaskEvidence(ctx context.Context, run app.AgentRu
 	return projected, selection, nil
 }
 
-func applyDocumentTaskSelection(projection *workflowFinalEvidenceProjection, selection *documentworkflow.DocumentTaskEvidenceSelection) {
+// ApplyDocumentTaskSelection records a task-evidence selection in the final
+// evidence it was applied to.
+func ApplyDocumentTaskSelection(projection *workflowprofile.FinalEvidenceProjection, selection *DocumentTaskEvidenceSelection) {
 	if selection == nil {
 		return
 	}
 	// Selection is a model-generated relevance decision, not proof that every
 	// raw source fragment reached this final model or that no match was missed.
-	if projection.Coverage.Claim == workflowCoverageComplete {
-		projection.Coverage.Claim = workflowCoverageBounded
+	if projection.Coverage.Claim == workflowprofile.CoverageComplete {
+		projection.Coverage.Claim = workflowprofile.CoverageBounded
 	}
-	projection.Coverage.Omissions = appendUniqueString(projection.Coverage.Omissions, "raw_source_filtered_by_task_relevance")
+	projection.Coverage.Omissions = workflowprofile.AppendUniqueString(projection.Coverage.Omissions, "raw_source_filtered_by_task_relevance")
 	for i, evidence := range projection.Evidence {
 		if !strings.HasPrefix(evidence, "task_scope_manifest: ") {
 			continue
@@ -171,9 +176,22 @@ func applyDocumentTaskSelection(projection *workflowFinalEvidenceProjection, sel
 	raw, _ := json.Marshal(selection)
 	projection.Evidence = append([]string{"task_evidence_selection: " + string(raw) + "\nEvery nonempty text or typed-value fragment was classified in bounded task-model batches; final evidence contains selected original text and dependencies, not the full raw source. Relevance decisions are model-generated and semantic correctness is not independently verified. Do not add names, counts or ranges absent from the selected evidence."}, projection.Evidence...)
 	for _, id := range selection.SourceEvents {
-		projection.SourceEventIDs = appendUniqueString(projection.SourceEventIDs, id)
+		projection.SourceEventIDs = workflowprofile.AppendUniqueString(projection.SourceEventIDs, id)
 	}
 	for _, id := range selection.ModelCalls {
-		projection.DerivedAssertionIDs = appendUniqueString(projection.DerivedAssertionIDs, id)
+		projection.DerivedAssertionIDs = workflowprofile.AppendUniqueString(projection.DerivedAssertionIDs, id)
 	}
+}
+
+// SelectTaskEvidence is SelectDocumentTaskEvidence for the finalization
+// extension point: it returns the selected inputs and how to record the
+// selection in the final evidence, nil when nothing was selected.
+func SelectTaskEvidence(ctx context.Context, host workflowprofile.FinalEvidenceHost, run app.AgentRun, goal string, inputs workflowprofile.FinalEvidenceInputs, budget int) (workflowprofile.FinalEvidenceInputs, func(*workflowprofile.FinalEvidenceProjection), error) {
+	selected, selection, err := SelectDocumentTaskEvidence(ctx, host, run, goal, inputs, budget)
+	if err != nil || selection == nil {
+		return selected, nil, err
+	}
+	return selected, func(projection *workflowprofile.FinalEvidenceProjection) {
+		ApplyDocumentTaskSelection(projection, selection)
+	}, nil
 }

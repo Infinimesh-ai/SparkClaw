@@ -108,7 +108,7 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 		nodes = append(nodes, map[string]any{"id": fmt.Sprintf("source-%d", i), "text": body, "locator": map[string]any{"block": fmt.Sprintf("document.p[%d]", i+1)}, "dependencies": []string{"header"}})
 	}
 	inputs := workflowFinalEvidenceInputs{Calls: []app.ToolCall{{ID: "read", Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"nodes": nodes, "dependencies": []any{header}, "content": text, "read_complete": true}}}, ArchivedBytesByCall: map[string]int{"read": len(text)}}
-	projected, selection, err := runtime.selectDocumentTaskEvidence(t.Context(), run, "List all MATCH items and cite their paragraphs.", inputs, 2400)
+	projected, selection, err := documentworkflow.SelectDocumentTaskEvidence(t.Context(), runtime, run, "List all MATCH items and cite their paragraphs.", inputs, 2400)
 	if err != nil || selection == nil {
 		t.Fatalf("selection failed: %+v %v", selection, err)
 	}
@@ -124,7 +124,7 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 		t.Fatal("selection mutated the archived source")
 	}
 	final := buildWorkflowFinalEvidenceProjection(run, projected.Calls, nil, nil, 2400)
-	applyDocumentTaskSelection(&final, selection)
+	documentworkflow.ApplyDocumentTaskSelection(&final, selection)
 	if final.Coverage.Claim != workflowCoverageBounded || !strings.Contains(final.ModelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.ModelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.ModelPayload(), "Amounts: USD") || !strings.Contains(final.ModelPayload(), "source-14") {
 		t.Fatalf("final lost original source/selection lineage: %s", final.ModelPayload())
 	}

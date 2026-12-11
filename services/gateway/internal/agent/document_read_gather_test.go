@@ -59,7 +59,7 @@ func TestScopedDocumentReadGathersSecondRoundAfterJudgment(t *testing.T) {
 		t.Fatal("a new round must start without the previous round's frozen task mode")
 	}
 	projection := workflowFinalEvidenceProjection{Coverage: workflowEvidenceProjectionCoverage{Claim: workflowCoverageComplete}}
-	applyDocumentScopeToFinalProjection(result.Run, &projection)
+	documentworkflow.ApplyScopeToFinalProjection(result.Run, &projection)
 	if projection.Coverage.Claim != workflowCoverageComplete || len(projection.Evidence) == 0 || !strings.Contains(projection.Evidence[0], `"rounds":[`) {
 		t.Fatalf("completed rounds should finalize as complete scope: %#v", projection)
 	}
@@ -173,7 +173,7 @@ func TestDocumentReadRoundArchiveResetsTheFrozenScope(t *testing.T) {
 	if facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "" || facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] != "" || facts[documentworkflow.DocumentReadFactPrefix+"source_sha256"] != "sha" || !strings.Contains(facts[documentworkflow.DocumentReadFactPrefix+"rounds"], `"node_ids":["n1"]`) {
 		t.Fatalf("the round should be archived and its scope reset, keeping the source pin: %v", facts)
 	}
-	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "exhaustive", "scope_extent": "whole_document"})
+	args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "exhaustive", "scope_extent": "whole_document"})
 	if err != nil || args["task_mode"] != "exhaustive" || args["all"] != true {
 		t.Fatalf("the next round declares its own scope: %v %v", args, err)
 	}

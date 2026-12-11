@@ -241,3 +241,24 @@ func PendingApprovalAnswer(goal string) string {
 	}
 	return "This action runs only after you confirm it."
 }
+
+// MatchesAnyRequirement reports whether a capability descriptor satisfies
+// one of the requirements, qualifiers included.
+func MatchesAnyRequirement(capability app.CapabilityDescriptor, requirements []app.CapabilityRequirement) bool {
+	for _, requirement := range requirements {
+		if capability.Name != requirement.Name {
+			continue
+		}
+		matched := true
+		for key, value := range requirement.Qualifiers {
+			if capability.Qualifiers[key] != value {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}

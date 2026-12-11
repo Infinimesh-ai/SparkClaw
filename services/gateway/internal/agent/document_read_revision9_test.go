@@ -17,11 +17,11 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 			state := scopedReadState()
 			state.Plan.ProfileRevision = revision
 			state.ActiveNodeIDs = []app.WorkflowNodeID{documentworkflow.DocumentReadNodeID}
-			bound, required := scopedDocumentReadModelArguments(app.AgentRun{Workflow: state}, definition)
+			bound, required := documentworkflow.ScopedReadModelArguments(app.AgentRun{Workflow: state}, definition)
 			if !bound["structure_version"] || bound["node_id"] != (revision < 9) || bound["depth"] != (revision < 9) || len(required) != 0 {
 				t.Fatalf("incorrect model navigation arguments: bound=%v required=%v", bound, required)
 			}
-			args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentOutline}, map[string]any{"structure_version": 99, "node_id": "section", "depth": 2})
+			args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentOutline, map[string]any{"structure_version": 99, "node_id": "section", "depth": 2})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -46,7 +46,7 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 	if !profile.DirectStage(state) {
 		t.Fatal("root discovery unexpectedly requires a model decision")
 	}
-	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentOutline}, profile.DirectStageArguments(state))
+	args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentOutline, profile.DirectStageArguments(state))
 	if err != nil || args["structure_version"] != 2 || args["node_id"] != nil || args["cursor"] != nil {
 		t.Fatalf("direct discovery did not request the tree root: %v %v", args, err)
 	}
@@ -62,7 +62,7 @@ func TestDocumentReadR9ExpansionDoesNotFreezeContentAndRecordsNavigation(t *test
 			"outline":  []any{map[string]any{"id": "leaf", "preview": map[string]any{"text": "Visible preview only", "is_preview": true}}},
 			"coverage": map[string]any{"scope": "structure_discovery", "status": "complete", "required": 1, "covered": 1, "missing": 0, "denominator_known": true, "task_coverage": "not_assessed"},
 		}
-		args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentOutline}, map[string]any{"node_id": id})
+		args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentOutline, map[string]any{"node_id": id})
 		if err != nil {
 			t.Fatal("expansion required a premature content mode", err)
 		}
@@ -110,7 +110,7 @@ func TestDocumentReadR9OutlineCursorCannotCrossContainers(t *testing.T) {
 			if requested != "" {
 				args["node_id"] = requested
 			}
-			args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentOutline}, args)
+			args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentOutline, args)
 			if err != nil || args["source_sha256"] != "source" || args["structure_generation"] != "tree-generation" {
 				t.Fatalf("source pin changed: %v %v", args, err)
 			}

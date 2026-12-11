@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -247,24 +248,7 @@ func (e *toolExposureEngine) activeNode(ctx context.Context, runID string, workf
 	return app.AgentRun{}, app.WorkflowNode{}, app.WorkflowNodeState{}, errExposureWorkflowMismatch
 }
 
-func matchesAnyRequirement(capability app.CapabilityDescriptor, requirements []app.CapabilityRequirement) bool {
-	for _, requirement := range requirements {
-		if capability.Name != requirement.Name {
-			continue
-		}
-		matched := true
-		for key, value := range requirement.Qualifiers {
-			if capability.Qualifiers[key] != value {
-				matched = false
-				break
-			}
-		}
-		if matched {
-			return true
-		}
-	}
-	return false
-}
+var matchesAnyRequirement = workflowprofile.MatchesAnyRequirement
 
 func hasDeniedEffect(effects []app.ToolEffect, denied map[app.ToolEffect]bool) bool {
 	for _, effect := range effects {

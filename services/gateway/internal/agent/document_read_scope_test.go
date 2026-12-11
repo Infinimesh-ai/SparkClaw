@@ -147,7 +147,7 @@ func TestScopedDocumentReadBindsContinuationFromStoredState(t *testing.T) {
 	for key, value := range map[string]string{"source_sha256": "source", "structure_generation": "generation", "next_cursor": "trusted-cursor", "task_mode": "exhaustive"} {
 		state.Route.Facts[documentworkflow.DocumentReadFactPrefix+key] = value
 	}
-	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"source_sha256": "other", "structure_generation": "other", "cursor": "forged", "node_ids": []string{"different"}})
+	args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"source_sha256": "other", "structure_generation": "other", "cursor": "forged", "node_ids": []string{"different"}})
 	if err != nil || args["cursor"] != "trusted-cursor" || args["source_sha256"] != "source" || args["structure_generation"] != "generation" || len(documentworkflow.DocumentReadSelector(args)) != 0 {
 		t.Fatalf("model replaced frozen continuation: %#v %v", args, err)
 	}
@@ -158,7 +158,7 @@ func TestScopedDocumentHeadingExpansionIsRuntimeOwnedAndRevisionBound(t *testing
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
 		state.ActiveNodeIDs = []app.WorkflowNodeID{documentworkflow.DocumentReadNodeID}
-		args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []string{"heading"}, "include_descendants": false})
+		args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []string{"heading"}, "include_descendants": false})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,12 +178,12 @@ func TestScopedDocumentHeadingExpansionIsRuntimeOwnedAndRevisionBound(t *testing
 func TestWholeDocumentExtentCannotShrinkToOutlinePage(t *testing.T) {
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
-	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "exhaustive", "scope_extent": "whole_document", "node_ids": []string{"first_outline_page_only"}, "section": "invented"})
+	args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "exhaustive", "scope_extent": "whole_document", "node_ids": []string{"first_outline_page_only"}, "section": "invented"})
 	if err != nil || args["all"] != true || args["node_ids"] != nil || args["section"] != nil {
 		t.Fatalf("whole-source intent narrowed: %+v %v", args, err)
 	}
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_extent"] = "whole_document"
-	if _, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "exhaustive", "scope_extent": "selected_range", "node_ids": []string{"one"}}); err == nil {
+	if _, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "exhaustive", "scope_extent": "selected_range", "node_ids": []string{"one"}}); err == nil {
 		t.Fatal("frozen scope extent narrowed")
 	}
 }
@@ -256,7 +256,7 @@ func TestScopedDocumentReadBudgetExhaustionPersistsRemainingWork(t *testing.T) {
 
 func TestScopedDocumentReadDoesNotTreatSearchTopKAsExhaustive(t *testing.T) {
 	state := scopedReadState()
-	_, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "exhaustive", "chunk_ids": []string{"c00001"}})
+	_, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "exhaustive", "chunk_ids": []string{"c00001"}})
 	if err == nil {
 		t.Fatal("top-k search chunks were accepted as an exhaustive task scope")
 	}
@@ -345,17 +345,17 @@ func TestInitialDocumentSelectionRepairIsBoundedAndCannotChangeFrozenScope(t *te
 func TestNewDocumentPlansUseCanonicalInsteadOfLegacySectionSelectors(t *testing.T) {
 	state := scopedReadState()
 	state.Plan.ProfileRevision = 7
-	args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []string{"canonical-node"}, "section": "a title is not a legacy section ID"})
+	args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "targeted", "scope_extent": "selected_range", "node_ids": []string{"canonical-node"}, "section": "a title is not a legacy section ID"})
 	if err != nil || len(documentworkflow.DocumentReadSelector(args)) != 1 || args["section"] != nil || args["include_descendants"] != true {
 		t.Fatalf("legacy selector conflicts with canonical selection: %#v %v", args, err)
 	}
 	definition := app.ToolDefinition{Capabilities: []app.CapabilityDescriptor{{Name: app.ToolCapabilityDocumentReadRange}}}
-	bound, _ := scopedDocumentReadModelArguments(app.AgentRun{Workflow: state}, definition)
+	bound, _ := documentworkflow.ScopedReadModelArguments(app.AgentRun{Workflow: state}, definition)
 	if !bound["section"] {
 		t.Fatal("new model schema exposed the legacy section selector")
 	}
 	state.Plan.ProfileRevision = 6
-	bound, _ = scopedDocumentReadModelArguments(app.AgentRun{Workflow: state}, definition)
+	bound, _ = documentworkflow.ScopedReadModelArguments(app.AgentRun{Workflow: state}, definition)
 	if bound["section"] {
 		t.Fatal("legacy schema changed")
 	}
@@ -369,7 +369,7 @@ func TestTaskSummaryBindsPersistedUserGoalAndKeepsLegacyContract(t *testing.T) {
 	for _, revision := range []int{6, 7} {
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
-		args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentSummarize}, map[string]any{})
+		args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentSummarize, map[string]any{})
 		if err != nil || args["contract_version"] != revision-4 {
 			t.Fatalf("revision %d summary contract: %+v %v", revision, args, err)
 		}

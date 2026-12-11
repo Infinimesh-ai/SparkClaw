@@ -20,6 +20,21 @@ var documentEvidence = documentEvidenceExtension{
 	SlideOperationContext: documentworkflow.PPTXSlideOperationContext,
 }
 
+var scopedRead = scopedReadExtension{
+	Applies:                   documentworkflow.IsScopedDocumentRead,
+	MultiSource:               documentworkflow.IsMultiDocumentRead,
+	ScopeFact:                 documentworkflow.ScopeFact,
+	ContentCapability:         documentworkflow.DocumentContentCapability,
+	FinalEvidence:             documentworkflow.DocumentFinalEvidence,
+	SampledEvidence:           documentworkflow.SampledDocumentEvidence,
+	PartialMessage:            documentworkflow.DocumentScopedReadMessage,
+	CanPresentPartialEvidence: documentworkflow.DocumentCanPresentPartialEvidence,
+	BindArguments:             documentworkflow.BindReadArguments,
+	BoundModelArguments:       documentworkflow.ScopedReadModelArguments,
+	ApplyScope:                documentworkflow.ApplyScopeToFinalProjection,
+	SelectTaskEvidence:        documentworkflow.SelectTaskEvidence,
+}
+
 var documentContext = documentContextExtension{
 	RecordMessage:      documentworkflow.RecordMessageDocuments,
 	RecordToolActivity: documentworkflow.RecordDocumentToolActivity,
@@ -29,6 +44,9 @@ var documentContext = documentContextExtension{
 }
 
 func init() {
+	blockedWorkflowMessages[documentworkflow.LargeDocumentEditUnsupported] = ownerFailureMessage{class: failureUnsupported,
+		zh: "这个文档太大，暂不支持直接修改，原文件保持不变。可以先就其中的内容提问或查找相关段落。",
+		en: "This document is too large to edit directly for now; the original file is unchanged. You can still ask about or search its content."}
 	terminalApprovedActionTools = append(terminalApprovedActionTools, documentworkflow.IsTerminalApprovedActionTool)
 	outputCopyMutationTools = append(outputCopyMutationTools, documentworkflow.IsDocumentMutationTool)
 	approvalComposers[toolspec.ComposerPPTXDeckSlides] = documentworkflow.PPTXDeckApprovalSummary

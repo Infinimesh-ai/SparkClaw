@@ -26,7 +26,7 @@ func TestDocumentReadR8BindsVisualsAndSummaryVersionWithoutChangingR7(t *testing
 	for _, revision := range []int{6, 7, 8} {
 		state := scopedReadState()
 		state.Plan.ProfileRevision = revision
-		args, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentSummarize}, map[string]any{"include_visuals": true, "include_source_locations": true, "contract_version": 99})
+		args, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentSummarize, map[string]any{"include_visuals": true, "include_source_locations": true, "contract_version": 99})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestDocumentReadR8SearchDoesNotFreezeContentMode(t *testing.T) {
 		if assessment.Status != app.AssessmentNeedsMoreEvidence {
 			t.Fatal("search stopped content selection", assessment)
 		}
-		_, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentSummarize}, map[string]any{})
+		_, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentSummarize, map[string]any{})
 		if (err == nil) != (revision == 8) {
 			t.Fatal("incorrect frozen mode boundary", revision, err)
 		}
@@ -68,7 +68,7 @@ func TestDocumentReadR8SearchDoesNotFreezeContentMode(t *testing.T) {
 			if state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] != "whole_summary" {
 				t.Fatal("actual read did not freeze mode")
 			}
-			if _, err := bindScopedDocumentReadArguments(state, toolPlan{Capability: app.ToolCapabilityDocumentReadRange}, map[string]any{"task_mode": "targeted"}); err == nil {
+			if _, err := documentworkflow.BindScopedReadArguments(state, app.ToolCapabilityDocumentReadRange, map[string]any{"task_mode": "targeted"}); err == nil {
 				t.Fatal("frozen content scope changed")
 			}
 		}

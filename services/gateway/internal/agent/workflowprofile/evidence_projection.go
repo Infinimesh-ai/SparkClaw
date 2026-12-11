@@ -1,9 +1,12 @@
 package workflowprofile
 
 import (
+	"context"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
 // The evidence projections a model consumer sees: what part of the
@@ -82,4 +85,18 @@ func (projection FinalEvidenceProjection) ModelPayload() string {
 type FinalEvidenceInputs struct {
 	Calls               []app.ToolCall
 	ArchivedBytesByCall map[string]int
+}
+
+// FinalEvidenceHost is the part of the agent Runtime a domain's
+// final-evidence selection uses. The agent Runtime implements it.
+type FinalEvidenceHost interface {
+	Store() StageStore
+	Tools() StageTools
+	Audit(ctx context.Context, event app.AuditEvent)
+	ChatWithProfileOptions(ctx context.Context, operation modelcapacity.Operation, profileName, system, user string, options modelrouter.ChatOptions) (modelrouter.ChatResult, error)
+	// RecordEvidenceProjection records one evidence projection.
+	RecordEvidenceProjection(ctx context.Context, run app.AgentRun, input EvidenceProjectionInput)
+	// BuildFinalEvidenceProjection projects the completed calls into the
+	// final evidence within budget bytes.
+	BuildFinalEvidenceProjection(run app.AgentRun, calls []app.ToolCall, archivedBytesByCall map[string]int, budget int) FinalEvidenceProjection
 }

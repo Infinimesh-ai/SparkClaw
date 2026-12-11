@@ -137,6 +137,8 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		}
 		ctx = next
 	}
+	// The integration run stays bound for the whole resume, through every
+	// step below.
 	ctx, endRun := r.bindIntegrationRun(ctx, run.ID)
 	defer endRun()
 	if run.Workflow != nil && run.Workflow.Browser != nil &&
@@ -166,118 +168,101 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		}
 		handoff = profile
 	}
-	recoveringVisibleValidation := false
+	return r.resumeLoginBlockByStatus(ctx, handoff, run, block, goal, userReply, emit)
+}
+
+// resumeLoginBlockByStatus continues a handoff from its persisted status:
+// an interrupted transition is claimed and recovered, a waiting one reads
+// the owner's reply.
+func (r Runtime) resumeLoginBlockByStatus(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string, emit StreamHandler) (Result, bool, error) {
 	switch block.Status {
-	case app.BrowserHandoffStatusReopeningVisible:
-		var claimed bool
-		var claimErr error
-		block, claimed, claimErr = r.claimBrowserHandoffTransition(ctx, block)
-		if claimErr != nil {
-			return r.browserHandoffConflictResult(ctx, run, claimErr)
-		}
-		if !claimed {
-			result, resultErr := r.resultForExistingRun(ctx, run)
-			return result, true, resultErr
-		}
-		return r.reopenBrowserLoginBlock(
-			ctx, handoff, sessionID, run, block, block.LastUserReply, nil, nil,
-			firstNonEmptyString(block.LastError, "browser_login_recover_reopening_visible"),
-		)
-	case app.BrowserHandoffStatusValidatingVisible:
-		var claimed bool
-		var claimErr error
-		block, claimed, claimErr = r.claimBrowserHandoffTransition(ctx, block)
-		if claimErr != nil {
-			return r.browserHandoffConflictResult(ctx, run, claimErr)
-		}
-		if !claimed {
-			result, resultErr := r.resultForExistingRun(ctx, run)
-			return result, true, resultErr
-		}
-		recoveringVisibleValidation = true
-		userReply = firstNonEmptyString(block.LastUserReply, userReply)
-	case app.BrowserHandoffStatusTransferring,
-		app.BrowserHandoffStatusValidatingHidden,
-		app.BrowserHandoffStatusResumingWorkflow:
-		var claimed bool
-		var claimErr error
-		block, claimed, claimErr = r.claimBrowserHandoffTransition(ctx, block)
-		if claimErr != nil {
-			return r.browserHandoffConflictResult(ctx, run, claimErr)
-		}
-		if !claimed {
-			result, resultErr := r.resultForExistingRun(ctx, run)
-			return result, true, resultErr
-		}
-		interruptedCallID, err := r.browserHandoffInterruptedCallID(ctx, handoff, run, block)
-		if err != nil {
-			return Result{}, true, err
-		}
-		result, recoverErr := r.finishMatchedBrowserHandoffResume(ctx, handoff, run, goal, block, interruptedCallID, emit)
-		return result, true, recoverErr
 	case app.BrowserHandoffStatusWaitingOwner:
+		return r.resumeLoginBlockReply(ctx, handoff, run, block, goal, userReply, emit)
+	case app.BrowserHandoffStatusReopeningVisible, app.BrowserHandoffStatusValidatingVisible,
+		app.BrowserHandoffStatusTransferring, app.BrowserHandoffStatusValidatingHidden,
+		app.BrowserHandoffStatusResumingWorkflow:
 	default:
 		result, resultErr := r.resultForExistingRun(ctx, run)
 		return result, true, resultErr
 	}
-	_, replyStatus, intent := handoff.LoginReply(block, userReply, firstURL(userReply))
-	if !recoveringVisibleValidation && replyStatus == app.BrowserHandoffStatusWaitingOwner {
-		block.LastUserReply = userReply
+	block, claimed, claimErr := r.claimBrowserHandoffTransition(ctx, block)
+	if claimErr != nil {
+		return r.browserHandoffConflictResult(ctx, run, claimErr)
+	}
+	if !claimed {
+		result, resultErr := r.resultForExistingRun(ctx, run)
+		return result, true, resultErr
+	}
+	switch block.Status {
+	case app.BrowserHandoffStatusReopeningVisible:
+		return r.reopenBrowserLoginBlock(
+			ctx, handoff, run.SessionID, run, block, block.LastUserReply, nil, nil,
+			firstNonEmptyString(block.LastError, "browser_login_recover_reopening_visible"),
+		)
+	case app.BrowserHandoffStatusValidatingVisible:
+		return r.resumeVisibleLogin(ctx, handoff, run, block, goal, firstNonEmptyString(block.LastUserReply, userReply), emit)
+	}
+	interruptedCallID, err := r.browserHandoffInterruptedCallID(ctx, handoff, run, block)
+	if err != nil {
+		return Result{}, true, err
+	}
+	result, recoverErr := r.finishMatchedBrowserHandoffResume(ctx, handoff, run, goal, block, interruptedCallID, emit)
+	return result, true, recoverErr
+}
+
+// resumeLoginBlockReply applies the owner's reply to a waiting handoff.
+func (r Runtime) resumeLoginBlockReply(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string, emit StreamHandler) (Result, bool, error) {
+	_, replyStatus, _ := handoff.LoginReply(block, userReply, firstURL(userReply))
+	block.LastUserReply = userReply
+	var err error
+	switch replyStatus {
+	case app.BrowserHandoffStatusWaitingOwner:
 		block.LastError = "browser_login_explicit_confirmation_required"
-		var err error
-		block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version)
-		if err != nil {
+		if block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
 			return r.browserHandoffConflictResult(ctx, run, err)
 		}
 		summary := handoff.LoginMessage("confirm", block, "", "")
 		result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, nil, nil)
 		return result, true, resultErr
-	}
-	if !recoveringVisibleValidation && replyStatus == app.BrowserHandoffStatusCanceled {
+	case app.BrowserHandoffStatusCanceled:
 		now := time.Now().UTC()
 		block.Status = app.BrowserHandoffStatusCanceled
-		block.LastUserReply = userReply
 		block.LastError = "browser_login_canceled_by_owner"
 		block.ResolvedAt = &now
-		var err error
-		block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version)
-		if err != nil {
+		if block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
 			return r.browserHandoffConflictResult(ctx, run, err)
 		}
 		result, resultErr := r.finishBrowserLoginCanceledRun(ctx, handoff, run, block)
 		return result, true, resultErr
-	}
-	if !recoveringVisibleValidation && replyStatus == app.BrowserHandoffStatusReopeningVisible {
+	case app.BrowserHandoffStatusReopeningVisible:
 		block.Status = app.BrowserHandoffStatusReopeningVisible
-		block.LastUserReply = userReply
 		block.LastError = "user_reported_wrong_page"
 		beginBrowserHandoffTransition(&block, r.instanceID)
-		var err error
-		block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version)
-		if err != nil {
+		if block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
 			return r.browserHandoffConflictResult(ctx, run, err)
 		}
-		return r.reopenBrowserLoginBlock(ctx, handoff, sessionID, run, block, userReply, nil, nil, "user_reported_wrong_page")
+		return r.reopenBrowserLoginBlock(ctx, handoff, run.SessionID, run, block, userReply, nil, nil, "user_reported_wrong_page")
 	}
+	block.Status = app.BrowserHandoffStatusValidatingVisible
+	block.LastError = ""
+	beginBrowserHandoffTransition(&block, r.instanceID)
+	if block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
+		return r.browserHandoffConflictResult(ctx, run, err)
+	}
+	return r.resumeVisibleLogin(ctx, handoff, run, block, goal, userReply, emit)
+}
 
-	if !recoveringVisibleValidation {
-		block.Status = app.BrowserHandoffStatusValidatingVisible
-		block.LastUserReply = userReply
-		block.LastError = ""
-		beginBrowserHandoffTransition(&block, r.instanceID)
-		block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version)
-		if err != nil {
-			return r.browserHandoffConflictResult(ctx, run, err)
-		}
-	}
+// resumeVisibleLogin checks the page the owner signed in on: its tab, the
+// Workflow's frozen target, then its visible snapshot.
+func (r Runtime) resumeVisibleLogin(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string, emit StreamHandler) (Result, bool, error) {
+	sessionID := run.SessionID
+	_, _, intent := handoff.LoginReply(block, userReply, firstURL(userReply))
 	r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.resume_requested", intent, block, map[string]any{"reply_intent": intent})
-
 	run.State = "executing"
 	run.CompletedAt = nil
-	if saved, err := r.saveRun(ctx, run); err != nil {
+	run, err := r.saveRun(ctx, run)
+	if err != nil {
 		return Result{}, true, fmt.Errorf("persist browser handoff resume: %w", err)
-	} else {
-		run = saved
 	}
 	interruptedWorkflowCallID := ""
 	if run.Workflow != nil {
@@ -303,10 +288,10 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	}
 	targetURL, targetPageID, noTabs, targetSelected := handoff.LoginPage(tabCall, block.LastVisiblePageID, block.LoginHandoffPageID)
 	r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.current_tabs_checked", string(tabCall.Status), block, map[string]any{
-			"tool_call_id": tabCall.ID,
-			"status":       tabCall.Status,
-			"no_tabs":      noTabs,
-		})
+		"tool_call_id": tabCall.ID,
+		"status":       tabCall.Status,
+		"no_tabs":      noTabs,
+	})
 
 	if noTabs {
 		block.LastError = "browser_login_block_missing_tab"
@@ -340,21 +325,21 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 				return Result{}, true, err
 			}
 			r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.post_login_target_rejected", targetURL, block, map[string]any{
-					"reason":          block.LastError,
-					"expected_target": expectedTarget,
-					"post_login_url":  targetURL,
-					"page_id":         targetPageID,
-				})
+				"reason":          block.LastError,
+				"expected_target": expectedTarget,
+				"post_login_url":  targetURL,
+				"page_id":         targetPageID,
+			})
 
 			summary := handoff.LoginMessage("rejected", block, expectedTarget, targetURL)
 			result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, resumeCalls, resumeApprovals)
 			return result, true, resultErr
 		}
 		r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.post_login_target_validated", safeTargetURL, block, map[string]any{
-				"expected_target": expectedTarget,
-				"post_login_url":  safeTargetURL,
-				"page_id":         targetPageID,
-			})
+			"expected_target": expectedTarget,
+			"post_login_url":  safeTargetURL,
+			"page_id":         targetPageID,
+		})
 
 	}
 
@@ -373,11 +358,17 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		return Result{}, true, err
 	}
 	r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.post_login_target_selected", targetURL, block, map[string]any{
-			"page_id":              targetPageID,
-			"previous_site_origin": previousOrigin,
-			"post_login_url":       safeTargetURL,
-		})
+		"page_id":              targetPageID,
+		"previous_site_origin": previousOrigin,
+		"post_login_url":       safeTargetURL,
+	})
+	return r.validateVisibleLoginSnapshot(ctx, handoff, run, block, goal, targetPageID, interruptedWorkflowCallID, resumeCalls, resumeApprovals, emit)
+}
 
+// validateVisibleLoginSnapshot reads the signed-in page and, when it shows
+// the owner signed in, hands the session back to the run.
+func (r Runtime) validateVisibleLoginSnapshot(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, targetPageID, interruptedWorkflowCallID string, resumeCalls []app.ToolCall, resumeApprovals []app.Approval, emit StreamHandler) (Result, bool, error) {
+	sessionID := run.SessionID
 	snapshotTool, snapshotArgs, _ := handoff.LoginPagePlan(block, targetPageID, "browser_login_block_validate_visible", goal, false)
 	snapshotCall, snapshotApproval, _, err := r.runToolPlan(ctx, sessionID, run.ID, toolPlan{Name: snapshotTool, Args: snapshotArgs})
 	if err != nil {
@@ -598,9 +589,9 @@ func (r Runtime) finishMatchedBrowserHandoffResume(ctx context.Context, handoff 
 			}
 			run = saved
 			r.auditLoginBlock(ctx, run.SessionID, run.ID, "browser_login_block.pre_login_refs_discarded", "Reset managed browser workflow to hidden target reacquisition using a new session generation", block, map[string]any{
-					"interrupted_tool_call_id": interruptedCallID,
-					"visible_generation":       block.SessionGeneration,
-				})
+				"interrupted_tool_call_id": interruptedCallID,
+				"visible_generation":       block.SessionGeneration,
+			})
 
 		}
 		block.Status = app.BrowserHandoffStatusValidatingHidden

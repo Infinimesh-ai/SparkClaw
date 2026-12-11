@@ -19,14 +19,6 @@ func TestOnlyCompositionFilesImportBrowserAndOtherDomains(t *testing.T) {
 		module + "browser": true, module + "weather": true, module + "goals": true,
 		module + "mcd": true, module + "medicine": true,
 	}
-	// pending lists files still waiting to move into their domain, with
-	// the domain packages they may import until then. Remove an entry once
-	// its file has moved.
-	pending := map[string]map[string]bool{
-		// The browser login handoff resume orchestration still drives the
-		// Runtime's run lifecycle directly.
-		"browser_login_block.go": {module + "browser": true},
-	}
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +39,7 @@ func TestOnlyCompositionFilesImportBrowserAndOtherDomains(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: import %s: %v", name, spec.Path.Value, err)
 			}
-			if domains[path] && !strings.HasPrefix(name, "domains") && !pending[name][path] {
+			if domains[path] && !strings.HasPrefix(name, "domains") {
 				t.Errorf("%s imports %s; only the composition files domains*.go may import a domain package", name, path)
 			}
 		}

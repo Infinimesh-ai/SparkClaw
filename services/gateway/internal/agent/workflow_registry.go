@@ -5,13 +5,6 @@ import (
 	"fmt"
 	"sort"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
-	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
-	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
-	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
-
-	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
@@ -127,36 +120,6 @@ func newWorkflowProfileRegistry(profiles ...workflowProfile) workflowProfileRegi
 		}
 	}
 	return registry
-}
-
-func defaultWorkflowProfileRegistry() workflowProfileRegistry {
-	return newWorkflowProfileRegistry(
-		mcdworkflow.OrderProfile{},
-		goalworkflow.Profile{},
-		aiChatProfile{provider: "chatgpt"},
-		aiChatProfile{provider: "claude"},
-		aiChatProfile{provider: "gemini"},
-		aiChatProfile{provider: "grok"},
-		medicineworkflow.BoxQueryProfile{},
-		medicineworkflow.BoxEditProfile{},
-		medicineworkflow.DrugInfoProfile{},
-		conversationAnswerProfile{},
-		browserInternetSearchProfile{},
-		weatherworkflow.Profile{},
-		browserworkflow.BrowserAutomationProfile{},
-		browserworkflow.BrowserPageReadProfile{},
-		browserworkflow.BrowserInteractionProfile{},
-		browserEmailProfile{},
-		documentworkflow.ReadProfile{},
-		documentEditProfile{},
-		localMindReadProfile{},
-		localMindWriteProfile{},
-		localMindQueryProfile{},
-		localMindCancelProfile{},
-		scheduleManageProfile{},
-		codingAgentManageProfile{},
-		emailQueryProfile{},
-	)
 }
 
 func workflowProfileDirectoryLimit(profile workflowProfile) int {

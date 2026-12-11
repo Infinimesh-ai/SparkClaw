@@ -62,9 +62,10 @@ type Runtime struct {
 	goals           GoalBackend
 }
 
-type EmailAdmission interface {
-	Admit(context.Context, string, string) (app.EmailAdmissionBinding, error)
-}
+type EmailAdmission = workflowprofile.EmailAdmission
+
+// ScheduleAction is the typed scheduled-task action HandleScheduleActionWithIngress takes.
+type ScheduleAction = workflowprofile.ScheduleAction
 
 type Result struct {
 	ClientAction   *app.ClientAction     `json:"client_action,omitempty"`

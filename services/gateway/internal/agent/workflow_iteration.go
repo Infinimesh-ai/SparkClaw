@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -22,7 +23,7 @@ const (
 	maxWorkflowRepeatItems    = 32
 	maxWorkflowRepeatRetries  = 2
 	workflowIterationRefKind  = "iteration_item"
-	workflowPageCursorRefKind = "page_cursor"
+	workflowPageCursorRefKind = workflowprofile.PageCursorRefKind
 )
 
 // freezeWorkflowNodeIteration fixes the item list when a repeat node becomes

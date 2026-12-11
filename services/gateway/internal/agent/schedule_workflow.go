@@ -9,16 +9,6 @@ import (
 
 type scheduleManageProfile struct{}
 
-type ScheduleAction struct {
-	Operation         app.RouteOperation
-	ScheduleID        string
-	ExpectedUpdatedAt string
-	Text              *string
-	DueTime           *string
-	Timezone          *string
-	Recurrence        *string
-}
-
 func (r Runtime) scheduleActionRoute(action ScheduleAction, canonical string) (app.RouteDecision, error) {
 	switch action.Operation {
 	case app.RouteOperationCreate:

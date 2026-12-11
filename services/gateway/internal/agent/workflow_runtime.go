@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
@@ -972,7 +971,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	if strings.TrimSpace(observation) != "" {
 		result.Observations = append(result.Observations, workflowObservation{Text: observation})
 	}
-	if browserworkflow.IsManagedBrowserWorkflow(stageContext.WorkflowID) {
+	if r.workflowPausesForLoginHandoff(stageContext.WorkflowID) {
 		goal := run.Workflow.Route.Slots.Query
 		if strings.TrimSpace(goal) == "" {
 			goal = run.Workflow.Route.Slots.TargetRef
@@ -1246,4 +1245,15 @@ func (r Runtime) auditWorkflowOutcome(ctx context.Context, run app.AgentRun, out
 		Fields:    fields,
 	})
 
+}
+
+// workflowPausesForLoginHandoff reports a Workflow whose tool calls may
+// pause its run for a browser login handoff (workflowprofile.LoginHandoffProfile).
+func (r Runtime) workflowPausesForLoginHandoff(id app.WorkflowID) bool {
+	profile, err := r.profiles.Get(id)
+	if err != nil {
+		return false
+	}
+	_, ok := profile.(workflowprofile.LoginHandoffProfile)
+	return ok
 }

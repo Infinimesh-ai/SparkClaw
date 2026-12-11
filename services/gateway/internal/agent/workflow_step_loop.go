@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
@@ -523,7 +522,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		} else if !toolCallAdvancedRun(call, observation) {
 			noProgressActions++
 		}
-		if browserworkflow.IsManagedBrowserWorkflow(stageContext.WorkflowID) {
+		if r.workflowPausesForLoginHandoff(stageContext.WorkflowID) {
 			block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, sessionID, run.ID, content, plan, call)
 			if err != nil {
 				result.Fail(workflowFailureStateInvalid, err)

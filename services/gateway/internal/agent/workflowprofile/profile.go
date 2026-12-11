@@ -196,3 +196,10 @@ type ToolSchemaProfile interface {
 type RouteFactsProfile interface {
 	RouteFacts(content string) map[string]string
 }
+
+// LoginHandoffProfile is a Profile whose tool calls may pause its run for
+// the owner to sign in (a browser login handoff), resumed by the owner's
+// reply.
+type LoginHandoffProfile interface {
+	LoginHandoffWorkflow()
+}

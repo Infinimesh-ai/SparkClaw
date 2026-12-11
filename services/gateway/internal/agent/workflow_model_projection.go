@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -152,7 +152,7 @@ func runtimeBoundWorkflowArgument(run app.AgentRun, node app.WorkflowNode, state
 	}
 	if browserFormActionWorkflow(run.Workflow) &&
 		(binding.Capability == app.ToolCapabilityBrowserFormType || binding.Capability == app.ToolCapabilityBrowserFormSelect) {
-		if snapshot, ok := browserworkflow.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
+		if snapshot, ok := workflowprofile.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
 			var value string
 			switch binding.Argument {
 			case "page_id":
@@ -168,7 +168,7 @@ func runtimeBoundWorkflowArgument(run app.AgentRun, node app.WorkflowNode, state
 		}
 	}
 	if binding.ResourceKind == "browser_snapshot" && browserWorkflowProfile(run.Workflow.Plan.ProfileID) {
-		if snapshot, ok := browserworkflow.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
+		if snapshot, ok := workflowprofile.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
 			value := snapshot.Ref
 			if binding.SourceKey != "" {
 				value = snapshot.Attributes[binding.SourceKey]
@@ -196,11 +196,11 @@ func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, r
 		return definitions
 	}
 	state, ok := run.Workflow.Nodes[nodeID]
-	if !ok || !strings.HasPrefix(state.Stage, browserworkflow.BrowserStageAssessGoalPrefix) {
+	if !ok || !strings.HasPrefix(state.Stage, workflowprofile.BrowserStageAssessGoalPrefix) {
 		return definitions
 	}
 	allowed := []any{}
-	for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
+	for _, ref := range workflowprofile.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
 		if ref.Kind != "browser_element" {
 			continue
 		}

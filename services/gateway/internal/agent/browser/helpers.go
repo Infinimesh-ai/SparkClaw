@@ -25,6 +25,25 @@ const (
 	workflowFinalizationModel    = workflowprofile.FinalizationModel
 	workflowEvidenceStructured   = workflowprofile.EvidenceStructured
 	maxWorkflowStageCap          = workflowprofile.MaxStageCap
+	// BrowserStageAssessGoalPrefix matches every assess_goal_* stage.
+	BrowserStageAssessGoalPrefix = workflowprofile.BrowserStageAssessGoalPrefix
+	// WebsiteURLSourceFact records whether a website URL came from the
+	// owner or the model.
+	WebsiteURLSourceFact = workflowprofile.WebsiteURLSourceFact
+)
+
+// The browser URL canonicalization and the browser state readers live in
+// workflowprofile, shared with the stage loop.
+var (
+	NormalizeBrowserURL         = workflowprofile.NormalizeBrowserURL
+	NormalizeBrowserEvidenceURL = workflowprofile.NormalizeBrowserEvidenceURL
+	BrowserSafeResultURL        = workflowprofile.BrowserSafeResultURL
+	BrowserSafeHandoffURL       = workflowprofile.BrowserSafeHandoffURL
+	BrowserSafePersistenceURL   = workflowprofile.BrowserSafePersistenceURL
+	BrowserLoginResumeURLUsable = workflowprofile.BrowserLoginResumeURLUsable
+	BrowserActiveStage          = workflowprofile.BrowserActiveStage
+	CurrentBrowserSnapshotRefs  = workflowprofile.CurrentBrowserSnapshotRefs
+	CurrentBrowserSnapshot      = workflowprofile.CurrentBrowserSnapshot
 )
 
 var (

@@ -1,4 +1,4 @@
-package browser
+package workflowprofile
 
 import (
 	"net/url"

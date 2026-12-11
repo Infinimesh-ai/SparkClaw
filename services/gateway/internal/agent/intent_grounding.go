@@ -62,7 +62,7 @@ func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, c
 		urls = extractBrowserBareURLs(content)
 	}
 	for _, rawURL := range urls {
-		url := browserworkflow.NormalizeBrowserURL(rawURL)
+		url := workflowprofile.NormalizeBrowserURL(rawURL)
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: "url", Ref: url, Facts: map[string]string{"url": url}})
 	}
 	projection.Targets = append(projection.Targets, domainIntentTargets(content)...)

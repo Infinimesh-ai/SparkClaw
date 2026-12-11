@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
@@ -83,7 +82,7 @@ func adaptBrowserPublicTargetOutcome(call app.ToolCall, nodeID app.WorkflowNodeI
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalPublicTargetUnavailable}
 		return outcome
 	}
-	finalURL := browserworkflow.NormalizeBrowserURL(firstNonEmptyString(output["normalized_final_url"]))
+	finalURL := workflowprofile.NormalizeBrowserURL(firstNonEmptyString(output["normalized_final_url"]))
 	evidenceID := firstNonEmptyString(output["evidence_id"])
 	if finalURL == "" || evidenceID == "" {
 		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalPublicTargetUnavailable}
@@ -462,7 +461,7 @@ func adaptBrowserTabsOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.T
 			continue
 		}
 		pageID := firstNonEmptyString(page["page_id"])
-		pageURL := browserworkflow.NormalizeBrowserURL(firstNonEmptyString(page["url"], page["final_url"]))
+		pageURL := workflowprofile.NormalizeBrowserURL(firstNonEmptyString(page["url"], page["final_url"]))
 		if pageID == "" || pageURL == "" {
 			continue
 		}
@@ -509,7 +508,7 @@ func adaptBrowserFocusOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.
 				outcome.Refs = []app.ResourceRef{{
 					Kind: "browser_page", Ref: pageID, Provenance: call.ID,
 					Attributes: browserOutcomeIdentityAttributes(payload, map[string]string{
-						"url": browserworkflow.NormalizeBrowserURL(firstNonEmptyString(payload["url"], payload["current_url"])),
+						"url": workflowprofile.NormalizeBrowserURL(firstNonEmptyString(payload["url"], payload["current_url"])),
 					}),
 				}}
 			}
@@ -553,7 +552,7 @@ func adaptBrowserNavigateOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 			outcome.Refs = []app.ResourceRef{{
 				Kind: "browser_page", Ref: pageID, Provenance: call.ID,
 				Attributes: browserOutcomeIdentityAttributes(payload, map[string]string{
-					"url": browserworkflow.NormalizeBrowserURL(firstNonEmptyString(payload["url"])),
+					"url": workflowprofile.NormalizeBrowserURL(firstNonEmptyString(payload["url"])),
 				}),
 			}}
 		}
@@ -582,7 +581,7 @@ func adaptBrowserWaitOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.T
 					Ref:        pageID,
 					Provenance: call.ID,
 					Attributes: browserOutcomeIdentityAttributes(payload, map[string]string{
-						"url":          browserworkflow.NormalizeBrowserEvidenceURL(firstNonEmptyString(payload["url"])),
+						"url":          workflowprofile.NormalizeBrowserEvidenceURL(firstNonEmptyString(payload["url"])),
 						"state_digest": firstNonEmptyString(payload["state_digest"]),
 					}),
 				}}
@@ -620,7 +619,7 @@ func adaptBrowserSnapshotOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 	}
 	common = browserOutcomeIdentityAttributes(snapshot, common)
 	pageAttributes := browserOutcomeIdentityAttributes(snapshot, map[string]string{
-		"url": browserworkflow.NormalizeBrowserEvidenceURL(firstNonEmptyString(snapshot["url"])),
+		"url": workflowprofile.NormalizeBrowserEvidenceURL(firstNonEmptyString(snapshot["url"])),
 	})
 	outcome.Refs = append(outcome.Refs,
 		app.ResourceRef{Kind: "browser_page", Ref: pageID, Provenance: call.ID, Attributes: pageAttributes},
@@ -793,7 +792,7 @@ func browserPageRefs(value any, provenance string) []app.ResourceRef {
 				Ref:        pageID,
 				Provenance: provenance,
 				Attributes: browserOutcomeIdentityAttributes(page, map[string]string{
-					"url": browserworkflow.NormalizeBrowserURL(firstNonEmptyString(page["url"])),
+					"url": workflowprofile.NormalizeBrowserURL(firstNonEmptyString(page["url"])),
 				}),
 			})
 		}

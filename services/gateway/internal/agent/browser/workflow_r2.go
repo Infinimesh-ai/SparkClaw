@@ -38,8 +38,6 @@ const (
 	BrowserStageAssessGoalAfterAction = "assess_goal_after_action"
 	BrowserStageVisualInspect         = "visual_inspect_hidden"
 	BrowserStageAssessGoalVisible     = "assess_goal_visible"
-	// BrowserStageAssessGoalPrefix matches every assess_goal_* stage.
-	BrowserStageAssessGoalPrefix = "assess_goal"
 )
 
 type BrowserAutomationProfile struct{}
@@ -431,13 +429,6 @@ func browserRevision2StageContext(state *app.WorkflowState, interaction bool) wo
 		stageContext.EstimatedRisk = app.RiskDraft
 	}
 	return stageContext
-}
-
-func BrowserActiveStage(state *app.WorkflowState) string {
-	if state == nil || len(state.ActiveNodeIDs) != 1 {
-		return ""
-	}
-	return state.Nodes[state.ActiveNodeIDs[0]].Stage
 }
 
 func assessBrowserRevision2(state *app.WorkflowState, outcome app.ToolOutcome, interaction bool) app.NodeAssessment {
@@ -1066,40 +1057,6 @@ func BrowserTransitionRefs(existing, after []app.ResourceRef) []app.ResourceRef 
 		}
 	}
 	return refs
-}
-
-func CurrentBrowserSnapshotRefs(refs []app.ResourceRef) []app.ResourceRef {
-	currentSnapshot := ""
-	for index := len(refs) - 1; index >= 0; index-- {
-		if refs[index].Kind == "browser_snapshot" {
-			currentSnapshot = refs[index].Ref
-			break
-		}
-	}
-	out := []app.ResourceRef{}
-	for _, ref := range refs {
-		switch ref.Kind {
-		case "browser_page", "browser_snapshot":
-			if ref.Kind == "browser_snapshot" && ref.Ref != currentSnapshot {
-				continue
-			}
-			out = append(out, ref)
-		case "browser_element":
-			if ref.Attributes["snapshot_id"] == currentSnapshot {
-				out = append(out, ref)
-			}
-		}
-	}
-	return out
-}
-
-func CurrentBrowserSnapshot(refs []app.ResourceRef) (app.ResourceRef, bool) {
-	for _, ref := range CurrentBrowserSnapshotRefs(refs) {
-		if ref.Kind == "browser_snapshot" {
-			return ref, true
-		}
-	}
-	return app.ResourceRef{}, false
 }
 
 func browserGoalEvidenceRefs(refs []app.ResourceRef) []string {

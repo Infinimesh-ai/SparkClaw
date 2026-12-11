@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/executionevidence"
@@ -118,7 +117,7 @@ func (r Runtime) recordWorkflowEvidenceProjection(ctx context.Context, run app.A
 func workflowEvidenceConsumerForStage(run app.AgentRun, stage workflowStageContext) workflowEvidenceProjectionConsumer {
 	semanticVariable := workflowStageSemanticVariable(stage)
 	consumerSchema := "workflow_stage_semantic_output_v1"
-	if strings.HasPrefix(stage.Reason, "workflow_stage: ") && strings.HasPrefix(browserworkflow.BrowserActiveStage(run.Workflow), browserworkflow.BrowserStageAssessGoalPrefix) {
+	if strings.HasPrefix(stage.Reason, "workflow_stage: ") && strings.HasPrefix(workflowprofile.BrowserActiveStage(run.Workflow), workflowprofile.BrowserStageAssessGoalPrefix) {
 		consumerSchema = "browser_goal_verdict_v1"
 	}
 	workflowID := stage.WorkflowID

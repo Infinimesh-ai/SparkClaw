@@ -208,7 +208,7 @@ func materializedBrowserElementRef(state app.WorkflowNodeState, requested string
 		return "", false
 	}
 	match := ""
-	for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
+	for _, ref := range workflowprofile.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
 		if ref.Kind != "browser_element" ||
 			requested != strings.TrimSpace(ref.Ref) && requested != strings.TrimSpace(ref.Attributes["short_ref"]) {
 			continue
@@ -225,7 +225,7 @@ func materializedBrowserGoalEvidenceRef(state app.WorkflowNodeState, requested s
 	if current, ok := materializedBrowserElementRef(state, requested); ok {
 		return current, true
 	}
-	if snapshot, ok := browserworkflow.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
+	if snapshot, ok := workflowprofile.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
 		prefix := strings.TrimSpace(snapshot.Provenance) + ":"
 		if prefix != ":" && strings.HasPrefix(requested, prefix) {
 			if current, found := materializedBrowserElementRef(state, strings.TrimPrefix(requested, prefix)); found {
@@ -248,7 +248,7 @@ func materializedBrowserGoalEvidenceRef(state app.WorkflowNodeState, requested s
 		return "", false
 	}
 	match := ""
-	for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
+	for _, ref := range workflowprofile.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
 		if ref.Kind != "browser_element" || strings.TrimSpace(ref.Attributes["fingerprint"]) != fingerprint {
 			continue
 		}
@@ -318,7 +318,7 @@ func workflowArgumentAllowed(binding app.ArgumentBinding, node app.WorkflowNode,
 	for _, candidate := range workflowBoundArgumentValues(binding, node, intent, route, state) {
 		candidate = strings.TrimSpace(candidate)
 		if binding.ResourceKind == "url" {
-			if browserworkflow.NormalizeBrowserURL(requested) == browserworkflow.NormalizeBrowserURL(candidate) {
+			if workflowprofile.NormalizeBrowserURL(requested) == workflowprofile.NormalizeBrowserURL(candidate) {
 				return true
 			}
 			continue

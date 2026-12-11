@@ -842,7 +842,6 @@ export type ModelCall = {
   model: string;
   operation: string;
   mock: boolean;
-  fallback?: boolean;
   status: string;
   prompt_tokens: number;
   response_tokens: number;

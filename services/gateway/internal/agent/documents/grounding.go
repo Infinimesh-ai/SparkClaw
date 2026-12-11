@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -44,4 +45,16 @@ func IsDocumentMutationTool(tool string) bool {
 
 func IsTerminalApprovedActionTool(tool string) bool {
 	return IsDocumentMutationTool(tool)
+}
+
+// PendingMutationApprovalSummary answers a run whose latest document
+// mutation waits for the owner's approval.
+func PendingMutationApprovalSummary(goal string, calls []app.ToolCall) (string, bool) {
+	for i := len(calls) - 1; i >= 0; i-- {
+		call := calls[i]
+		if call.Status == app.ToolCallStatusApprovalPending && IsDocumentMutationTool(call.Tool) {
+			return workflowprofile.PendingApprovalAnswer(goal), true
+		}
+	}
+	return "", false
 }

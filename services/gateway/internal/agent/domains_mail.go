@@ -14,7 +14,10 @@ func init() {
 	manualArgumentAdmissions = append(manualArgumentAdmissions, manualArgumentAdmission{
 		Applies: mailworkflow.ManualSentReadApplies, Admit: mailworkflow.AdmitManualSentRead,
 	})
-	receiptGroundedSummaries = append(receiptGroundedSummaries, mailworkflow.ReadReceiptSummary)
+	groundedSummarySources = append(groundedSummarySources, groundedSummarySource{
+		Phase: groundedSummaryReceipt, Strategy: strategyGroundedResult,
+		Summarize: func(_ string, calls []app.ToolCall) (string, bool) { return mailworkflow.ReadReceiptSummary(calls) },
+	})
 	registerOutcomeRefinement(app.OutcomeAdapterBrowserEmailRead, mailworkflow.AdaptReadOutcome)
 	registerOutcomeRefinement(app.OutcomeAdapterEmailList, mailworkflow.AdaptListOutcome)
 	typedActionRoute = scheduleworkflow.ActionRoute

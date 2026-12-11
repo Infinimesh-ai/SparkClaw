@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -81,10 +81,8 @@ func groundedSummary(goal, fallback string, calls []app.ToolCall) string {
 }
 
 func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (string, string) {
-	for _, summarize := range receiptGroundedSummaries {
-		if grounded, ok := summarize(calls); ok {
-			return grounded, strategyGroundedResult
-		}
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryReceipt, goal, calls); ok {
+		return grounded, strategy
 	}
 	if grounded, ok := groundedLocalMindTaskSummary(calls); ok {
 		return grounded, strategyLocalMindTask
@@ -92,8 +90,8 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && !looksIncompleteAnswer(cleaned) {
 		return cleaned, strategyGroundedResult
 	}
-	if grounded, ok := documentworkflow.GroundedDocumentMutationSummary(calls); ok {
-		return grounded, strategyDocumentMutation
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryCompletedAction, goal, calls); ok {
+		return grounded, strategy
 	}
 	if grounded, ok := weatherworkflow.FailureSummary(calls); ok {
 		return grounded, strategyWeatherFailure
@@ -106,8 +104,8 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedFailureSummary(goal, calls); ok {
 		return grounded, strategyExplicitFailure
 	}
-	if grounded, ok := groundedDocumentPendingApprovalSummary(goal, calls); ok {
-		return grounded, strategyGroundedResult
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryPendingAction, goal, calls); ok {
+		return grounded, strategy
 	}
 	if grounded, ok := weatherworkflow.CardSummary(calls); ok {
 		return grounded, strategyWeatherCard
@@ -287,11 +285,4 @@ func shouldPreferModelFinal(goal, answer string) bool {
 	return len([]rune(answer)) >= 12 && !looksIncompleteAnswer(answer)
 }
 
-// pendingApprovalAnswer stays in the conversation after the owner decides,
-// so it states the rule rather than a waiting state that later goes stale.
-func pendingApprovalAnswer(goal string) string {
-	if textlang.IsChinese(goal) {
-		return "这项操作需要你确认后才会执行。"
-	}
-	return "This action runs only after you confirm it."
-}
+var pendingApprovalAnswer = workflowprofile.PendingApprovalAnswer

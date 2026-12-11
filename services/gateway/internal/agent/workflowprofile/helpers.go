@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 // The model lanes Workflow stages run on.
@@ -230,4 +231,13 @@ func ClonePlanArgs(args map[string]any) map[string]any {
 		out[key] = value
 	}
 	return out
+}
+
+// PendingApprovalAnswer stays in the conversation after the owner decides,
+// so it states the rule rather than a waiting state that later goes stale.
+func PendingApprovalAnswer(goal string) string {
+	if textlang.IsChinese(goal) {
+		return "这项操作需要你确认后才会执行。"
+	}
+	return "This action runs only after you confirm it."
 }

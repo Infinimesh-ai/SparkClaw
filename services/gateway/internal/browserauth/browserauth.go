@@ -167,6 +167,7 @@ var (
 	snapshotAccountControlPattern      = regexp.MustCompile(`(?i)(?:个人中心|我的账户|账户设置|账号设置|用户菜单|个人资料|my[[:space:]-]*account|account[[:space:]-]*settings|profile|user[[:space:]-]*menu|avatar)`)
 	snapshotCredentialControlPattern   = regexp.MustCompile(`(?i)(?:账号|帐号|用户名|邮箱|手机号|username|email|phone|password|passcode)`)
 	snapshotVerificationControlPattern = regexp.MustCompile(`(?i)(?:验证码|短信验证|verification[[:space:]-]*code|one[[:space:]-]*time[[:space:]-]*code|captcha|\botp\b)`)
+	snapshotAccountHeadingPattern      = regexp.MustCompile(`^账号[：:]\s*[^[:space:]：:][^\r\n]{0,79}$`)
 	snapshotIdentityPattern            = regexp.MustCompile(`(?i)[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+`)
 	snapshotLoginPromptPattern         = regexp.MustCompile(`(?i)(?:请(?:先)?登录|登录后(?:查看|访问|继续)|未登录|重新登录|账号登录|密码登录|扫码登录|please[[:space:]]+sign[[:space:]]+in|sign[[:space:]]+in[[:space:]]+to[[:space:]]+continue|login[[:space:]]+required|log[[:space:]]+in[[:space:]]+to[[:space:]]+(?:view|continue)|enter[[:space:]]+(?:your[[:space:]]+)?password)`)
 	snapshotDocumentationPattern       = regexp.MustCompile(`(?i)(?:documentation|developer[[:space:]]+guide|api[[:space:]]+reference|文档|开发指南|接口说明)`)
@@ -207,6 +208,13 @@ func ClassifySnapshot(page Snapshot) Assessment {
 	signOutControl := false
 	accountControl := false
 	identityControl := false
+	// The Chaoxing workspace shows the signed-in identity in an account
+	// heading. Limit this signal to its protected dashboard and the existing
+	// application-shell check; never record the displayed account name.
+	dashboardURL, parseErr := url.Parse(page.URL)
+	chaoxingDashboard := parseErr == nil && dashboardURL.Scheme == "https" &&
+		dashboardURL.Host == "i.chaoxing.com" && dashboardURL.User == nil &&
+		dashboardURL.EscapedPath() == "/base" && strings.TrimSpace(title) == "个人空间"
 	for _, control := range page.Controls {
 		name := strings.TrimSpace(control.Name)
 		if name == "" {
@@ -225,6 +233,9 @@ func ClassifySnapshot(page Snapshot) Assessment {
 		}
 		if snapshotAccountControlPattern.MatchString(name) {
 			accountControl = true
+		}
+		if chaoxingDashboard && role == "heading" && snapshotAccountHeadingPattern.MatchString(name) {
+			identityControl = true
 		}
 		if len(name) <= 200 && snapshotIdentityPattern.MatchString(name) {
 			identityControl = true

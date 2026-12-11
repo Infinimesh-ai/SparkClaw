@@ -88,3 +88,29 @@ func TestClassifyRedirect(t *testing.T) {
 		}
 	}
 }
+
+func TestChaoxingDashboardRequiresAccountHeadingAndApplicationShell(t *testing.T) {
+	dashboard := Snapshot{
+		Title: "个人空间", URL: "https://i.chaoxing.com/base",
+		Text:     "Your workspace contains courses, incoming messages, course notes and the cloud drive for your account.",
+		Controls: []SnapshotControl{{Name: "账号：测试用户", Role: "heading"}},
+	}
+	for _, name := range []string{"Courses", "Notes", "Inbox", "Cloud Drive", "消息", "课表"} {
+		dashboard.Controls = append(dashboard.Controls, SnapshotControl{Name: name, Role: "menuitem", Interactive: true})
+	}
+	if got := ClassifySnapshot(dashboard); got.State != Authenticated {
+		t.Fatal(got)
+	}
+	for _, change := range []func(*Snapshot){
+		func(s *Snapshot) { s.URL = "https://example.org/base" },
+		func(s *Snapshot) { s.Title = "公共课程" },
+		func(s *Snapshot) { s.Controls = s.Controls[1:] },
+		func(s *Snapshot) { s.Controls = s.Controls[:1] },
+	} {
+		page := dashboard
+		change(&page)
+		if got := ClassifySnapshot(page); got.State == Authenticated {
+			t.Fatal(got)
+		}
+	}
+}

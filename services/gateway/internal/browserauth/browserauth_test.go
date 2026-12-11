@@ -61,3 +61,30 @@ func TestClassifySnapshot(t *testing.T) {
 		t.Fatalf("provider confidence must stand: %#v", kept)
 	}
 }
+
+func TestClassifyRedirect(t *testing.T) {
+	cases := []struct {
+		name, requested, landed, title string
+		want                           State
+	}{
+		{"sign-in redirect", "https://github.com/settings/profile", "https://github.com/login", "Sign in to GitHub · GitHub", Challenged},
+		{"sign-in redirect on another host", "https://mail.example.cn/inbox", "https://passport.example.cn/sso/login?service=mail", "用户登录", Challenged},
+		{"same page", "https://github.com/login", "https://github.com/login", "Sign in to GitHub · GitHub", Unknown},
+		{"only the query changed", "https://example.org/a?x=1", "https://example.org/a/", "Sign in", Unknown},
+		{"asked for a sign-in page", "https://example.org/login", "https://example.org/session/login", "Sign in", Unknown},
+		{"redirect to an ordinary page", "https://example.org/old", "https://example.org/new", "Sign in to continue", Unknown},
+		{"sign-in route without a sign-in title", "https://example.org/a", "https://example.org/auth/callback", "Dashboard", Unknown},
+		{"documentation about sign-in", "https://example.org/a", "https://example.org/docs/login", "Login API reference", Unknown},
+		{"no requested address", "", "https://github.com/login", "Sign in to GitHub · GitHub", Unknown},
+		{"not a web address", "https://example.org/a", "about:blank", "Sign in", Unknown},
+	}
+	for _, tc := range cases {
+		got := ClassifyRedirect(tc.requested, tc.landed, tc.title)
+		if got.State != tc.want {
+			t.Errorf("%s: ClassifyRedirect state = %q, want %q", tc.name, got.State, tc.want)
+		}
+		if tc.want == Challenged && got.Confidence != "structured_redirect" {
+			t.Errorf("%s: confidence = %q", tc.name, got.Confidence)
+		}
+	}
+}

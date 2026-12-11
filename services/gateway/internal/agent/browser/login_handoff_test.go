@@ -99,3 +99,60 @@ func TestAuthenticatedSnapshotUsesStructuredPageEvidence(t *testing.T) {
 		t.Fatalf("authenticated application shell was not recognized from structured snapshot evidence: %#v", assessment)
 	}
 }
+
+// The result shape is the one the embedded Controller returned when
+// github.com/settings/profile redirected a signed-out session to /login.
+func TestOpenRedirectedToSignInAsksForALoginHandoff(t *testing.T) {
+	opened := func(requested, landed, title string, extra map[string]any) app.ToolCall {
+		page := map[string]any{"url": landed, "title": title, "page_id": "page_1", "selected": true, "presentation": "hidden"}
+		result := map[string]any{
+			"tool": "browser.open", "provider": "playwright-extension", "untrusted": true,
+			"text":   "1 browser tab(s)\n- page_id=page_1 selected=true url=" + landed + " title=\"" + title + "\"",
+			"pages":  []any{page},
+			"output": map[string]any{"pages": []any{page}, "owner_id": "owner", "profile_id": "client_embedded", "session_generation": 1},
+		}
+		for key, value := range extra {
+			result[key] = value
+		}
+		return app.ToolCall{
+			ID: "tc_open", Tool: "browser.open", Status: app.ToolCallStatusCompleted,
+			Arguments: map[string]any{"url": requested, "owner_id": "owner", "browser_profile_id": "client_embedded"},
+			Result:    result,
+		}
+	}
+
+	call := opened("https://github.com/settings/profile", "https://github.com/login", "Sign in to GitHub · GitHub", nil)
+	assessment, block, handoff, err := loginHandoff{}.LoginChallenge(call, map[string]any{"url": "https://github.com/settings/profile"}, nil)
+	if err != nil || !handoff {
+		t.Fatalf("a redirect to the sign-in page must ask for a handoff: handoff=%v err=%v fields=%#v", handoff, err, assessment.Fields)
+	}
+	if assessment.Fields["state"] != "challenged" || assessment.Fields["confidence"] != "structured_redirect" {
+		t.Fatalf("assessment = %#v", assessment.Fields)
+	}
+	if block.LoginHandoffURL != "https://github.com/settings/profile" || block.SiteOrigin != "https://github.com" {
+		t.Fatalf("the handoff must reopen the page the owner asked for: %#v", block)
+	}
+
+	// The provider not knowing does not hide the redirect.
+	call = opened("https://github.com/settings/profile", "https://github.com/login", "Sign in to GitHub · GitHub",
+		map[string]any{"browser_page_auth_state": "unknown", "browser_page_auth_confidence": "insufficient"})
+	if _, _, handoff, _ := (loginHandoff{}).LoginChallenge(call, nil, nil); !handoff {
+		t.Fatal("a provider that cannot tell must not hide a sign-in redirect")
+	}
+	// A provider that saw a signed-in page wins.
+	call = opened("https://github.com/settings/profile", "https://github.com/login", "Sign in to GitHub · GitHub",
+		map[string]any{"browser_page_auth_state": "authenticated"})
+	if _, _, handoff, _ := (loginHandoff{}).LoginChallenge(call, nil, nil); handoff {
+		t.Fatal("provider evidence of a signed-in page must outrank the redirect")
+	}
+
+	for name, call := range map[string]app.ToolCall{
+		"the page asked for":            opened("https://github.com/login", "https://github.com/login", "Sign in to GitHub · GitHub", nil),
+		"an ordinary redirect":          opened("https://example.org/old", "https://example.org/new", "Example Domain", nil),
+		"page text that mentions login": opened("https://example.org/a", "https://example.org/a", "How to sign in", nil),
+	} {
+		if _, _, handoff, _ := (loginHandoff{}).LoginChallenge(call, nil, nil); handoff {
+			t.Errorf("%s must not ask for a handoff", name)
+		}
+	}
+}

@@ -2770,6 +2770,7 @@ type loginBlockBrowserAdapter struct {
 	closeCalls        int
 	openAuthChallenge bool
 	openAuthGateText  string
+	openSignInPage    string
 	selectedTabURL    string
 	lastOpenArgs      map[string]any
 	lastSnapshotArgs  map[string]any
@@ -2794,7 +2795,8 @@ func (a *loginBlockBrowserAdapter) Close() error { return nil }
 func (a *loginBlockBrowserAdapter) ReadPage(ctx context.Context, url string, args map[string]any) (browserautomation.PageReadResult, error) {
 	a.readCalls++
 	a.lastReadURL = url
-	if a.readCalls == 1 {
+	// The first read meets the sign-in wall, unless the open already did.
+	if a.readCalls == 1 && !a.visibleValidated {
 		return browserautomation.PageReadResult{
 			URL:                   url,
 			FinalURL:              url,
@@ -2979,10 +2981,16 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 			}, nil
 		}
 		target := workflowprofile.FirstNonEmptyString(args["url"], a.selectedTabURL)
+		title := "Authenticated destination"
+		// A signed-out site answers with its sign-in page and says nothing
+		// else about authentication.
+		if a.openSignInPage != "" && !a.visibleValidated {
+			target, title = a.openSignInPage, "Sign in to Example · Example"
+		}
 		a.selectedTabURL = target
 		generation, presentation := a.identity(args)
 		page := map[string]any{
-			"page_id": "page_2", "url": target, "title": "Authenticated destination", "selected": true,
+			"page_id": "page_2", "url": target, "title": title, "selected": true,
 			"session_generation": generation, "presentation": presentation,
 			"provider_session_ref": "login-block-" + presentation,
 			"owner_id":             app.DefaultOwnerID, "profile_id": "default",

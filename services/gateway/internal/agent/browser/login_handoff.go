@@ -572,24 +572,14 @@ func browserLoginReopenedMessage(block app.BrowserLoginBlock, target string) str
 }
 
 type browserTabTarget struct {
-	URL    string
-	PageID string
+	URL, PageID, Title string
 }
 
 func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (browserTabTarget, bool) {
 	if (call.Tool != toolspec.BrowserListTabs && call.Tool != toolspec.BrowserOpen) || !toolCallCompleted(call) {
 		return browserTabTarget{}, false
 	}
-	result, ok := anyMap(call.Result)
-	if !ok {
-		return browserTabTarget{}, false
-	}
-	pages := anySlice(result["pages"])
-	if len(pages) == 0 {
-		if output, ok := anyMap(result["output"]); ok {
-			pages = anySlice(output["pages"])
-		}
-	}
+	pages := browserOutcomePages(call.Result)
 	candidates := []browserTabTarget{}
 	selectedTarget := browserTabTarget{}
 	preferred := map[string]bool{}
@@ -611,7 +601,7 @@ func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (br
 		if pageID == "" || pageID == "<nil>" {
 			continue
 		}
-		target := browserTabTarget{URL: url, PageID: pageID}
+		target := browserTabTarget{URL: url, PageID: pageID, Title: stringValue(item["title"])}
 		if preferred[pageID] {
 			return target, true
 		}
@@ -658,6 +648,12 @@ func assessBrowserAuthentication(call app.ToolCall, fields map[string]any) brows
 	}
 	if status == "profile_verified" || status == "authenticated" || status == "verified" || status == "signed_in" {
 		return browserauth.Assessment{State: browserauth.Authenticated, Confidence: "provider", Signals: []string{"structured_" + status}}
+	}
+	// An open that arrived at a sign-in page instead of the page asked for.
+	if page, ok := browserSelectedTabTarget(call); ok && call.Tool == toolspec.BrowserOpen {
+		if redirect := browserauth.ClassifyRedirect(stringValue(call.Arguments["url"]), page.URL, page.Title); redirect.State == browserauth.Challenged {
+			return redirect
+		}
 	}
 	if pageState == string(browserauth.Unknown) || status == "profile_inconclusive" {
 		return browserauth.Assessment{State: browserauth.Unknown, Confidence: firstNonEmptyString(pageConfidence, "insufficient"), Signals: append([]string(nil), pageSignals...)}

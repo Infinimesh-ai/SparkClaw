@@ -9,6 +9,7 @@
 package browserauth
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -110,6 +111,40 @@ func TitleChallenge(title string) bool {
 	title = strings.ToLower(strings.TrimSpace(title))
 	return title == "login required" || title == "sign in" ||
 		strings.Contains(title, "登录qq邮箱") || strings.Contains(title, "qq邮箱登录")
+}
+
+// Opened page (agent) --------------------------------------------------------
+
+// ClassifyRedirect classifies a page that was asked for at requested and
+// arrived at landed with title. It reports a challenge only when the site
+// sent the request elsewhere, to a sign-in route whose title is a sign-in
+// title; a page the caller asked for by its own sign-in address is not a
+// redirect.
+func ClassifyRedirect(requested, landed, title string) Assessment {
+	unknown := Assessment{State: Unknown, Confidence: "insufficient", Signals: []string{}}
+	from, fromOK := redirectLocation(requested)
+	to, toOK := redirectLocation(landed)
+	if !fromOK || !toOK || from == to {
+		return unknown
+	}
+	if snapshotRoutePattern.MatchString(from) || !snapshotRoutePattern.MatchString(to) {
+		return unknown
+	}
+	title = strings.TrimSpace(title)
+	if !snapshotTitlePattern.MatchString(title) || snapshotDocumentationPattern.MatchString(title) {
+		return unknown
+	}
+	return Assessment{State: Challenged, Confidence: "structured_redirect", Signals: []string{"auth_redirect_route", "auth_redirect_title"}}
+}
+
+// redirectLocation is the host and path of an http(s) address, the part a
+// sign-in redirect changes.
+func redirectLocation(raw string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", false
+	}
+	return strings.ToLower(parsed.Hostname()) + "/" + strings.ToLower(strings.Trim(parsed.Path, "/")), true
 }
 
 func containsAny(content string, needles ...string) bool {

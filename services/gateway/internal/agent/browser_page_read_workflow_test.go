@@ -109,3 +109,40 @@ func TestBrowserPageReadLoginResumeRestartsRevision1HealthOpenReadChain(t *testi
 		t.Fatalf("page-read handoff did not resolve after the fresh hidden chain: %#v", blocks)
 	}
 }
+
+// A signed-out site answers the open with its sign-in page at another
+// address and reports nothing else about authentication.
+func TestBrowserPageReadRedirectedToSignInPausesAndResumes(t *testing.T) {
+	adapter := &loginBlockBrowserAdapter{openSignInPage: "https://example.com/login"}
+	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
+		cfg.browser = true
+		cfg.browserAdapter = adapter
+		cfg.config.Tools.BrowserAutomation.Enabled = true
+		cfg.config.Security.BrowserReadAllowHosts = []string{"example.com"}
+	})
+	defer closeRuntime()
+
+	first, err := runtime.HandleMessage(context.Background(), session.ID, "Read https://example.com/protected")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Run.State != "browser_login_blocked" || first.Run.Workflow == nil ||
+		first.Run.Workflow.Plan.ProfileID != app.WorkflowBrowserPageRead || adapter.readCalls != 0 {
+		t.Fatalf("a page read redirected to the sign-in page did not pause before reading: result=%#v adapter=%#v", first, adapter)
+	}
+	block, ok := storetest.MustFindActiveBrowserLoginBlock(t, st, session.ID)
+	if !ok || block.LoginHandoffURL != "https://example.com/protected" || block.SiteOrigin != "https://example.com" {
+		t.Fatalf("the handoff must lead back to the page the owner asked for: %#v", block)
+	}
+
+	// The owner signs in: the site returns the visible tab to the page.
+	adapter.openSignInPage, adapter.selectedTabURL = "", "https://example.com/protected"
+	second, err := runtime.HandleMessage(context.Background(), session.ID, "登录完成")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Run.ID != first.Run.ID || second.Run.State != "completed" || second.Run.Workflow == nil ||
+		second.Run.Workflow.Status != app.WorkflowStatusSucceeded || adapter.readCalls != 1 {
+		t.Fatalf("the redirected page read did not resume after sign-in: result=%#v adapter=%#v", second, adapter)
+	}
+}

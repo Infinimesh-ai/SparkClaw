@@ -10,10 +10,8 @@ import (
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
-
-	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
@@ -67,18 +65,7 @@ func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, c
 		url := browserworkflow.NormalizeBrowserURL(rawURL)
 		projection.Targets = append(projection.Targets, groundedTarget{Kind: "url", Ref: url, Facts: map[string]string{"url": url}})
 	}
-	if destination, ok := browserworkflow.MatchRegisteredBrowserDestination(content); ok {
-		url := browserworkflow.NormalizeBrowserURL(destination.Destination.URL)
-		projection.Targets = append(projection.Targets, groundedTarget{Kind: "url", Ref: url, Facts: map[string]string{
-			"url": url, "browser_destination": destination.Destination.ID,
-		}})
-	}
-	if browserworkflow.ExplicitCurrentBrowserTab(strings.ToLower(content)) {
-		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"})
-	}
-	if location := weatherworkflow.LocationFromRequest(content); location != "" {
-		projection.Targets = append(projection.Targets, groundedTarget{Kind: string(app.TargetKindLocation), Ref: location, Facts: map[string]string{"location_source": weatherworkflow.LocationSourceRule}})
-	}
+	projection.Targets = append(projection.Targets, domainIntentTargets(content)...)
 	for _, document := range documents.References {
 		facts := map[string]string{
 			"target_provenance":  document.Provenance,
@@ -175,10 +162,10 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 				compatible = append(compatible, target)
 			}
 		}
-		if len(compatible) == 0 && slices.Contains(node.Route.TargetKinds, string(app.TargetKindLocation)) {
-			// The rules found no single place: read the sentence once with the
-			// model. No place asks the owner; several places ask which one.
-			targets, terminal, err := r.groundWeatherLocationTargets(ctx, grounding, content, base)
+		if len(compatible) == 0 {
+			// The rules found no single target: read the sentence once with
+			// the model. No target asks the owner; several ask which one.
+			targets, terminal, err := r.groundModelTargets(ctx, grounding, content, base, node.Route.TargetKinds)
 			if err != nil {
 				return app.RouteDecision{}, err
 			}

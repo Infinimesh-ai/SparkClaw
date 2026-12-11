@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 
-	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
@@ -81,7 +80,7 @@ func groundedSummary(goal, fallback string, calls []app.ToolCall) string {
 }
 
 func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (string, string) {
-	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryReceipt, goal, calls); ok {
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryReceipt, goal, fallback, calls); ok {
 		return grounded, strategy
 	}
 	if grounded, ok := groundedLocalMindTaskSummary(calls); ok {
@@ -90,11 +89,11 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && !looksIncompleteAnswer(cleaned) {
 		return cleaned, strategyGroundedResult
 	}
-	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryCompletedAction, goal, calls); ok {
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryCompletedAction, goal, fallback, calls); ok {
 		return grounded, strategy
 	}
-	if grounded, ok := weatherworkflow.FailureSummary(calls); ok {
-		return grounded, strategyWeatherFailure
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryToolFailure, goal, fallback, calls); ok {
+		return grounded, strategy
 	}
 	if owner := strings.TrimSpace(fallback); isOwnerIncompleteAnswer(owner) {
 		// Already explained with the workflow's own reason; a tool-level
@@ -104,11 +103,11 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedFailureSummary(goal, calls); ok {
 		return grounded, strategyExplicitFailure
 	}
-	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryPendingAction, goal, calls); ok {
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryPendingAction, goal, fallback, calls); ok {
 		return grounded, strategy
 	}
-	if grounded, ok := weatherworkflow.CardSummary(calls); ok {
-		return grounded, strategyWeatherCard
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryResultCard, goal, fallback, calls); ok {
+		return grounded, strategy
 	}
 	if grounded, ok := groundedBrowserAutomationSummary(goal, fallback, calls); ok {
 		return grounded, strategyGroundedResult

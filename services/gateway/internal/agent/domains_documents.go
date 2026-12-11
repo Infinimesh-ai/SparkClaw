@@ -58,13 +58,15 @@ func init() {
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{
 			Phase: groundedSummaryCompletedAction, Strategy: strategyDocumentMutation,
-			Summarize: func(_ string, calls []app.ToolCall) (string, bool) {
+			Summarize: func(_, _ string, calls []app.ToolCall) (string, bool) {
 				return documentworkflow.GroundedDocumentMutationSummary(calls)
 			},
 		},
 		groundedSummarySource{
 			Phase: groundedSummaryPendingAction, Strategy: strategyGroundedResult,
-			Summarize: documentworkflow.PendingMutationApprovalSummary,
+			Summarize: func(goal, _ string, calls []app.ToolCall) (string, bool) {
+				return documentworkflow.PendingMutationApprovalSummary(goal, calls)
+			},
 		},
 	)
 }

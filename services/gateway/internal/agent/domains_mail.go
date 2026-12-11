@@ -16,7 +16,7 @@ func init() {
 	})
 	groundedSummarySources = append(groundedSummarySources, groundedSummarySource{
 		Phase: groundedSummaryReceipt, Strategy: strategyGroundedResult,
-		Summarize: func(_ string, calls []app.ToolCall) (string, bool) { return mailworkflow.ReadReceiptSummary(calls) },
+		Summarize: func(_, _ string, calls []app.ToolCall) (string, bool) { return mailworkflow.ReadReceiptSummary(calls) },
 	})
 	registerOutcomeRefinement(app.OutcomeAdapterBrowserEmailRead, mailworkflow.AdaptReadOutcome)
 	registerOutcomeRefinement(app.OutcomeAdapterEmailList, mailworkflow.AdaptListOutcome)

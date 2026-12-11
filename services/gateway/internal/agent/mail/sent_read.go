@@ -1,4 +1,4 @@
-package agent
+package mail
 
 import (
 	"context"
@@ -10,11 +10,20 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
+// ManualSentReadApplies reports whether a manual tool call asks for a Sent
+// original read.
+func ManualSentReadApplies(tool string, args map[string]any) bool {
+	return tool == toolspec.EmailRead && args["sent_match"] != nil
+}
+
+// AdmitManualSentRead rebinds a manual Sent original read to a fresh
+// admission of the Runtime-selected account.
 // Only the existing policy-authorized manual tool path admits this optional
 // predicate. Caller-supplied admission fields never authorize a Sent read.
-func admitManualSentRead(ctx context.Context, host workflowprofile.AdmissionHost, sessionID, runID string, args map[string]any) (map[string]any, error) {
+func AdmitManualSentRead(ctx context.Context, host workflowprofile.AdmissionHost, sessionID, runID string, args map[string]any) (map[string]any, error) {
 	fail := func(code app.ToolErrorCode) (map[string]any, error) {
 		return nil, &app.CodedToolError{Code: code, Err: errors.New("Sent original reading requires fresh verified admission")}
 	}

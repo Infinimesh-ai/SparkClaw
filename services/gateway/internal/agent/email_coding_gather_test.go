@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -70,7 +72,7 @@ func runEmailQueryForTest(t *testing.T, runtime Runtime, st *store.MemoryStore, 
 	if err := runtime.capabilities.ValidateDecision(route); err != nil {
 		t.Fatal(err)
 	}
-	profile := emailQueryProfile{}
+	profile := mailworkflow.QueryProfile{}
 	intent, plan, err := profile.Resolve(route, "turn-email-gather")
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +111,7 @@ func TestEmailQueryTriesAnotherFilterAfterZeroMatches(t *testing.T) {
 			t.Fatalf("later pages must continue the second filter with its cursor: %q", requests)
 		}
 	}
-	state := run.Workflow.Nodes[emailQueryNodeID]
+	state := run.Workflow.Nodes[mailworkflow.QueryNodeID]
 	if run.Workflow.Status != app.WorkflowStatusSucceeded || state.Gather == nil || state.Gather.Rounds != 1 ||
 		state.Gather.Verdict == nil || state.Gather.Verdict.Reason != app.GatherReasonStructural || state.Gather.Calls[app.ToolCapabilityEmailList] != 2 {
 		t.Fatalf("a matching second listing ends the node structurally: workflow=%s gather=%#v", run.Workflow.Status, state.Gather)
@@ -133,7 +135,7 @@ func TestEmailQueryWithMatchesEndsWithoutJudgment(t *testing.T) {
 			t.Fatalf("a listing with matches must not be judged or refiltered: %q", lister.queries())
 		}
 	}
-	state := run.Workflow.Nodes[emailQueryNodeID]
+	state := run.Workflow.Nodes[mailworkflow.QueryNodeID]
 	if run.Workflow.Status != app.WorkflowStatusSucceeded || state.Gather == nil || state.Gather.Rounds != 0 ||
 		state.Gather.Verdict == nil || state.Gather.Verdict.Reason != app.GatherReasonStructural || len(state.Gather.Past) != 0 {
 		t.Fatalf("pages of one listing are gathered as a whole: workflow=%s gather=%#v", run.Workflow.Status, state.Gather)
@@ -155,7 +157,7 @@ func TestEmailQueryZeroMatchesTwiceEndsAtTheFilterCap(t *testing.T) {
 	if got := lister.queries(); strings.Join(got, ",") != "bob@example.com|,Bob|" {
 		t.Fatalf("at most two filters may run: %q", got)
 	}
-	state := run.Workflow.Nodes[emailQueryNodeID]
+	state := run.Workflow.Nodes[mailworkflow.QueryNodeID]
 	if run.Workflow.Status != app.WorkflowStatusSucceeded || state.Gather == nil || state.Gather.Verdict == nil ||
 		state.Gather.Verdict.Status != app.GatherPartial || state.Gather.Verdict.Reason != app.GatherReasonExhausted {
 		t.Fatalf("two empty listings end at the cap with the evidence kept: workflow=%s gather=%#v", run.Workflow.Status, state.Gather)
@@ -164,12 +166,12 @@ func TestEmailQueryZeroMatchesTwiceEndsAtTheFilterCap(t *testing.T) {
 
 func TestEmailQueryRevisionsDeclareTheirPlans(t *testing.T) {
 	route := app.RouteDecision{Status: app.RouteMatched, CapabilityPath: []app.CapabilityID{"email", app.CapabilityEmailQuery}, Slots: app.RouteSlots{Operation: app.RouteOperationSearch, Query: "count mail"}}
-	_, current, err := emailQueryProfile{}.Resolve(route, "turn-1")
+	_, current, err := mailworkflow.QueryProfile{}.Resolve(route, "turn-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	gather := current.Nodes[0].Gather
-	if current.ProfileRevision != 2 || gather == nil || gather.Round == nil || gather.Round.Stage != emailQueryStage || gather.MaxActions != emailQueryMaxFilters {
+	if current.ProfileRevision != 2 || gather == nil || gather.Round == nil || gather.Round.Stage != mailworkflow.QueryStage || gather.MaxActions != mailworkflow.QueryMaxFilters {
 		t.Fatalf("revision 2 gathers one listing per round: %#v", current.Nodes[0])
 	}
 	freezeWorkflowGatherCaps(&current, workflowCapacity{CompactionBytes: 114278, MaxObservationBytes: 228556, EnvelopeBytes: 57139})

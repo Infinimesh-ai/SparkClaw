@@ -1,9 +1,10 @@
-package agent
+package mail
 
 import (
 	"strconv"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -13,8 +14,8 @@ import (
 // one other filter, such as a name instead of an address.
 const (
 	emailQueryRunRefKind = "email_query_run"
-	// emailQueryMaxFilters is the first filter plus one other.
-	emailQueryMaxFilters = 2
+	// QueryMaxFilters is the first filter plus one other.
+	QueryMaxFilters = 2
 )
 
 const emailQueryGatherInstruction = "Call email.list with query set to the sender address or name, recipient, or subject keyword the request is about; leave query empty when the request covers all mail. Runtime reads the remaining pages and counts the matches. " +
@@ -26,9 +27,9 @@ func emailQueryGather(plan *app.WorkflowPlan) {
 		Judge:        app.GatherJudgeModel,
 		Capabilities: []string{app.ToolCapabilityEmailList},
 		Floor:        []app.GatherFloor{{RefKind: emailQueryRunRefKind, Min: 1, Capability: app.ToolCapabilityEmailList}},
-		MaxActions:   emailQueryMaxFilters,
+		MaxActions:   QueryMaxFilters,
 		OnExhausted:  app.GatherExhaustedPartial,
-		Round:        &app.GatherRound{Stage: emailQueryStage, Scope: node.InitialScope},
+		Round:        &app.GatherRound{Stage: QueryStage, Scope: node.InitialScope},
 	}
 	// One zero-match listing is a single page, so the second filter adds at
 	// most one page beyond revision 1's budget.
@@ -46,7 +47,7 @@ func assessEmailQueryListing(outcome app.ToolOutcome, assessment app.NodeAssessm
 		return assessment
 	}
 	for _, ref := range outcome.Refs {
-		if ref.Kind == workflowPageCursorRefKind {
+		if ref.Kind == workflowprofile.PageCursorRefKind {
 			return assessment
 		}
 	}
@@ -56,7 +57,7 @@ func assessEmailQueryListing(outcome app.ToolOutcome, assessment app.NodeAssessm
 
 // GatherRoundSufficient ends the node when the finished listing matched
 // mail: the count is the answer. A listing with no match goes to the judge.
-func (emailQueryProfile) GatherRoundSufficient(state *app.WorkflowState, outcome app.ToolOutcome) bool {
+func (QueryProfile) GatherRoundSufficient(state *app.WorkflowState, outcome app.ToolOutcome) bool {
 	if !emailQueryGathers(state) {
 		return true
 	}

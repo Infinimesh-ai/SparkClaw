@@ -11,6 +11,7 @@ import (
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
 	scheduleworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/schedule"
@@ -34,7 +35,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		browserworkflow.BrowserAutomationProfile{},
 		browserworkflow.BrowserPageReadProfile{},
 		browserworkflow.BrowserInteractionProfile{},
-		browserEmailProfile{},
+		mailworkflow.BrowserProfile{},
 		documentworkflow.ReadProfile{},
 		documentEditProfile{},
 		localMindReadProfile{},
@@ -43,6 +44,6 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		localMindCancelProfile{},
 		scheduleworkflow.ManageProfile{},
 		codingAgentManageProfile{},
-		emailQueryProfile{},
+		mailworkflow.QueryProfile{},
 	)
 }

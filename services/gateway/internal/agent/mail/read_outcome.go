@@ -1,4 +1,4 @@
-package agent
+package mail
 
 import (
 	"encoding/hex"
@@ -7,13 +7,14 @@ import (
 	"path"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func emailReadResult(call app.ToolCall) (app.EmailReadResult, bool) {
 	var result app.EmailReadResult
-	if call.Tool != toolspec.EmailRead || !toolCallCompleted(call) {
+	if call.Tool != toolspec.EmailRead || !workflowprofile.ToolCallCompleted(call) {
 		return result, false
 	}
 	raw, err := json.Marshal(call.Result)
@@ -40,7 +41,9 @@ func emailReadResult(call app.ToolCall) (app.EmailReadResult, bool) {
 	return result, true
 }
 
-func adaptBrowserEmailReadOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
+// AdaptReadOutcome refines the generic outcome of an email.read call with
+// its capture receipt.
+func AdaptReadOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
 	outcome.Retryable = false
 	result, ok := emailReadResult(call)
 	if !ok {
@@ -56,7 +59,9 @@ func adaptBrowserEmailReadOutcome(call app.ToolCall, outcome app.ToolOutcome) ap
 	return outcome
 }
 
-func groundedEmailReadSummary(calls []app.ToolCall) (string, bool) {
+// ReadReceiptSummary is the grounded answer of the latest valid email.read
+// receipt.
+func ReadReceiptSummary(calls []app.ToolCall) (string, bool) {
 	for index := len(calls) - 1; index >= 0; index-- {
 		result, ok := emailReadResult(calls[index])
 		if !ok {

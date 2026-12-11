@@ -1,4 +1,4 @@
-package agent
+package mail
 
 import (
 	"context"
@@ -16,10 +16,10 @@ var (
 	errEmailAdmissionUnavailable = errors.New("Browser email is not configured")
 )
 
-// emailAdmissionReason keeps the admission diagnostic after a stable reason
+// AdmissionReason keeps the admission diagnostic after a stable reason
 // code, so the owner message distinguishes an unsupported operation from a
 // mailbox that needs sign-in or one that is temporarily unreachable.
-func emailAdmissionReason(err error) string {
+func AdmissionReason(err error) string {
 	code := "email_admission_unavailable"
 	var coded interface{ ToolErrorCode() app.ToolErrorCode }
 	switch {
@@ -34,7 +34,10 @@ func emailAdmissionReason(err error) string {
 	return code + ": " + err.Error()
 }
 
-func admitEmailRoute(ctx context.Context, host workflowprofile.AdmissionHost, sessionID, runID, ownerID, request string, route app.RouteDecision) (app.RouteDecision, error) {
+// AdmitRoute validates the Runtime-selected browser email account before
+// the browser.email Workflow is created and freezes its binding into the
+// route facts.
+func AdmitRoute(ctx context.Context, host workflowprofile.AdmissionHost, sessionID, runID, ownerID, request string, route app.RouteDecision) (app.RouteDecision, error) {
 	if route.Slots.Operation != app.RouteOperationSend && route.Slots.Operation != app.RouteOperationRead {
 		return app.RouteDecision{}, errEmailOperationUnsupported
 	}

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -64,16 +66,16 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 		}
 	}
 	run, _ := testGetRun(st, dispatch.Run.ID)
-	node := run.Workflow.Nodes[emailQueryNodeID]
+	node := run.Workflow.Nodes[mailworkflow.QueryNodeID]
 	// The model step chooses only the filter; an invented cursor is dropped.
 	call, approval, _, err := runtime.runToolPlan(t.Context(), session.ID, run.ID, toolPlan{
 		Name: toolspec.EmailList, Args: map[string]any{"query": "alice@example.com", "cursor": "80"},
-		WorkflowID: app.WorkflowEmailQuery, WorkflowNodeID: emailQueryNodeID, ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityEmailList,
+		WorkflowID: app.WorkflowEmailQuery, WorkflowNodeID: mailworkflow.QueryNodeID, ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityEmailList,
 	})
 	if err != nil || approval != nil || call.Status != app.ToolCallStatusCompleted {
 		t.Fatalf("first page: %#v %v", call, err)
 	}
-	profile := emailQueryProfile{}
+	profile := mailworkflow.QueryProfile{}
 	apply := func(call app.ToolCall) {
 		t.Helper()
 		stored, _ := testGetRun(st, run.ID)
@@ -101,12 +103,12 @@ func TestEmailQueryPagesEveryCursorAndCountsInRuntime(t *testing.T) {
 		run, _ = testGetRun(st, run.ID)
 		args, ok := workflowIterationDirectArguments(run.Workflow)
 		if !ok {
-			t.Fatalf("page %d should run directly: %#v", page, run.Workflow.Nodes[emailQueryNodeID].Iteration)
+			t.Fatalf("page %d should run directly: %#v", page, run.Workflow.Nodes[mailworkflow.QueryNodeID].Iteration)
 		}
-		node = run.Workflow.Nodes[emailQueryNodeID]
+		node = run.Workflow.Nodes[mailworkflow.QueryNodeID]
 		next, _, _, err := runtime.runToolPlan(t.Context(), session.ID, run.ID, toolPlan{
 			Name: toolspec.EmailList, Args: args,
-			WorkflowID: app.WorkflowEmailQuery, WorkflowNodeID: emailQueryNodeID, ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityEmailList,
+			WorkflowID: app.WorkflowEmailQuery, WorkflowNodeID: mailworkflow.QueryNodeID, ScopeRevision: node.ScopeRevision, Capability: app.ToolCapabilityEmailList,
 		})
 		if err != nil || next.Status != app.ToolCallStatusCompleted {
 			t.Fatalf("page %d: %#v %v", page, next, err)

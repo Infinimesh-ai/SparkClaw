@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -41,7 +43,7 @@ func TestEmailAdmissionFreezesRuntimeOwnedRouteFactsBeforeWorkflowCreation(t *te
 	}}
 	runtime := Runtime{store: store.NewMemoryStore(), capabilities: capability.MustDefaultCatalog(), emailAdmission: admission}
 	route := emailSendRoute(runtime.capabilities.Revision())
-	admitted, err := admitEmailRoute(t.Context(), runtime, "session-email", "run-email", "owner-email", "send via Gmail", route)
+	admitted, err := mailworkflow.AdmitRoute(t.Context(), runtime, "session-email", "run-email", "owner-email", "send via Gmail", route)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +179,7 @@ func TestBrowserEmailOutcomeIsTerminalAndNonRetryable(t *testing.T) {
 	if outcome.Retryable || len(outcome.Signals) != 1 || outcome.Signals[0] != app.OutcomeSignalEmailSent || len(outcome.Refs) != 1 {
 		t.Fatalf("email outcome = %#v", outcome)
 	}
-	assessment := (browserEmailProfile{}).Assess(nil, outcome)
+	assessment := (mailworkflow.BrowserProfile{}).Assess(nil, outcome)
 	if assessment.Status != app.AssessmentComplete || assessment.ReasonCode != "email_sent" {
 		t.Fatalf("email assessment = %#v", assessment)
 	}

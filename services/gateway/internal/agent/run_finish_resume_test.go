@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -93,7 +95,7 @@ func TestResumedWorkflowCancelledByCredentialChangeIsCancelled(t *testing.T) {
 		CapabilityPath: []app.CapabilityID{"email", app.CapabilityEmailQuery},
 		Slots:          app.RouteSlots{Operation: app.RouteOperationSearch, Query: request},
 	}
-	profile := emailQueryProfile{}
+	profile := mailworkflow.QueryProfile{}
 	intent, plan, err := profile.Resolve(route, "turn-email-credential-change")
 	if err != nil {
 		t.Fatal(err)

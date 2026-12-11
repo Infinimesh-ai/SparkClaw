@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -114,7 +116,7 @@ func TestExecutionScopeEmailRetainsAuthoritativeAdmissionAndFrozenOwner(t *testi
 	route := emailSendRoute(runtime.capabilities.Revision())
 	route.Slots.Operation = app.RouteOperationRead
 	route.Slots.Query = "读取 Gmail 同步时间范围内的一封邮件"
-	route, err = admitEmailRoute(t.Context(), runtime, session.ID, "run-mail", session.OwnerID, route.Slots.Query, route)
+	route, err = mailworkflow.AdmitRoute(t.Context(), runtime, session.ID, "run-mail", session.OwnerID, route.Slots.Query, route)
 	if err != nil {
 		t.Fatal(err)
 	}

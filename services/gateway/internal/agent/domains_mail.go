@@ -2,23 +2,20 @@
 package agent
 
 import (
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
 	scheduleworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/schedule"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func init() {
 	routeAdmissions = append(routeAdmissions, routeAdmission{
-		Capability: app.CapabilityBrowserEmail, Admit: admitEmailRoute, BlockedReason: emailAdmissionReason,
+		Capability: app.CapabilityBrowserEmail, Admit: mailworkflow.AdmitRoute, BlockedReason: mailworkflow.AdmissionReason,
 	})
 	manualArgumentAdmissions = append(manualArgumentAdmissions, manualArgumentAdmission{
-		Applies: func(tool string, args map[string]any) bool {
-			return tool == toolspec.EmailRead && args["sent_match"] != nil
-		},
-		Admit: admitManualSentRead,
+		Applies: mailworkflow.ManualSentReadApplies, Admit: mailworkflow.AdmitManualSentRead,
 	})
-	receiptGroundedSummaries = append(receiptGroundedSummaries, groundedEmailReadSummary)
-	registerOutcomeRefinement(app.OutcomeAdapterBrowserEmailRead, adaptBrowserEmailReadOutcome)
-	registerOutcomeRefinement(app.OutcomeAdapterEmailList, adaptEmailListOutcome)
+	receiptGroundedSummaries = append(receiptGroundedSummaries, mailworkflow.ReadReceiptSummary)
+	registerOutcomeRefinement(app.OutcomeAdapterBrowserEmailRead, mailworkflow.AdaptReadOutcome)
+	registerOutcomeRefinement(app.OutcomeAdapterEmailList, mailworkflow.AdaptListOutcome)
 	typedActionRoute = scheduleworkflow.ActionRoute
 }

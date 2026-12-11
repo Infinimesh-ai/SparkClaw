@@ -9,10 +9,6 @@ import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 // The declaration changes no Profile rule and so no Profile revision: a
 // persisted plan without it resumes with its old behavior.
 
-func (browserEmailProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
-	return map[app.WorkflowNodeID][]string{"email_read": {app.ToolCapabilityBrowserEmailRead}}
-}
-
 // LocalMind status polls are Volatile and never deduplicated; they are
 // still recorded in the ledger.
 func (localMindReadProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {

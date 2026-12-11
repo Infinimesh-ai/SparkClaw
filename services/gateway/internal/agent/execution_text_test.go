@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -32,7 +34,7 @@ func TestTextOnlyExecutionScopeRejectsLiveBrowserEmailAdmission(t *testing.T) {
 	session := storetest.MustCreateSessionWithScope(t, local, "text scope", "text-owner", root, "webchat", false)
 	route := emailSendRoute(runtime.capabilities.Revision())
 	route.Slots.Operation = app.RouteOperationRead
-	if _, err := admitEmailRoute(t.Context(), runtime, session.ID, "text-run", session.OwnerID, "read a Gmail message", route); err == nil || len(admission.owners) != 0 {
+	if _, err := mailworkflow.AdmitRoute(t.Context(), runtime, session.ID, "text-run", session.OwnerID, "read a Gmail message", route); err == nil || len(admission.owners) != 0 {
 		t.Fatalf("text-only profile reached live browser email admission: %v owners=%v", err, admission.owners)
 	}
 }

@@ -173,7 +173,7 @@ func TestApprovedEmailRejectsAnyPersistedArgumentChangeBeforeExecution(t *testin
 }
 
 func TestBrowserEmailOutcomeIsTerminalAndNonRetryable(t *testing.T) {
-	outcome := adaptBrowserEmailSendOutcome(app.ToolCall{
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailSend](app.ToolCall{
 		ID: "tc_email", Tool: "email.send", Status: app.ToolCallStatusCompleted,
 		Result: map[string]any{"provider": app.EmailProviderGmail, "status": "sent", "recipient_digest": "sha256:digest", "browser_credential_generation": 7, "script_revision": 3},
 	}, "email_send")

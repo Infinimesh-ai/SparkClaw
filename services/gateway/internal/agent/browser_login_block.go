@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -16,19 +15,13 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-const (
-	browserLoginReplyCompleted    = "completed"
-	browserLoginReplyWrongPage    = "wrong_page"
-	browserLoginReplyCancel       = "cancel"
-	browserLoginReplyAmbiguous    = "ambiguous"
-	browserHandoffTransitionLease = 2 * time.Minute
-)
+const browserHandoffTransitionLease = 2 * time.Minute
 
 func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessionID, runID, goal string, plan toolPlan, call app.ToolCall) (app.BrowserLoginBlock, bool, error) {
-	if !browserToolMayCreateLoginBlock(call.Tool) || !toolCallCompleted(call) {
+	if !browserworkflow.BrowserToolMayCreateLoginBlock(call.Tool) || !toolCallCompleted(call) {
 		return app.BrowserLoginBlock{}, false, nil
 	}
-	output := browserLoginToolFields(call)
+	output := browserworkflow.BrowserLoginToolFields(call)
 	r.addAudit(ctx, app.AuditEvent{
 		SessionID: sessionID,
 		RunID:     runID,
@@ -44,7 +37,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessio
 		},
 	})
 
-	if !browserOutputNeedsLoginBlock(output) {
+	if !browserworkflow.BrowserOutputNeedsLoginBlock(output) {
 		return app.BrowserLoginBlock{}, false, nil
 	}
 	resumeArgs := workflowprofile.ClonePlanArgs(plan.Args)
@@ -70,7 +63,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessio
 		output["login_handoff_url"] = targetURL
 	}
 	if firstNonEmptyString(output["auth_site_origin"]) == "" {
-		output["auth_site_origin"] = browserLoginURLOrigin(targetURL)
+		output["auth_site_origin"] = browserworkflow.BrowserLoginURLOrigin(targetURL)
 	}
 	existing, hasExisting, err := r.store.FindActiveBrowserLoginBlock(ctx, sessionID)
 	if err != nil {
@@ -87,7 +80,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessio
 	block.SchemaVersion = app.BrowserHandoffSchemaVersion
 	block.Status = app.BrowserLoginBlockStatusWaiting
 	block.OriginalGoal = goal
-	block.ResumeTool = browserLoginResumeTool(plan.Name)
+	block.ResumeTool = toolspec.BrowserRead
 	block.ResumeArgs = resumeArgs
 	block.LastToolCallID = call.ID
 	block.LoginHandoffURL = firstNonEmptyString(output["login_handoff_url"], output["final_url"], output["url"], resumeArgs["url"])
@@ -153,184 +146,12 @@ func (r Runtime) recentBrowserURLForLoginBlock(ctx context.Context, sessionID, r
 		if call.ID == currentCallID || !toolCallCompleted(call) || !strings.HasPrefix(call.Tool, "browser.") {
 			continue
 		}
-		fields := browserLoginToolFields(call)
+		fields := browserworkflow.BrowserLoginToolFields(call)
 		if target := firstNonEmptyString(call.Arguments["url"], fields["login_handoff_url"], fields["final_url"], fields["url"], fields["current_url"]); target != "" {
 			return target, nil
 		}
 	}
 	return "", nil
-}
-
-func browserToolMayCreateLoginBlock(tool string) bool {
-	return tool == toolspec.BrowserRead || strings.HasPrefix(tool, "browser.")
-}
-
-func browserLoginResumeTool(tool string) string {
-	if tool == toolspec.BrowserRead {
-		return tool
-	}
-	return toolspec.BrowserRead
-}
-
-func browserLoginToolFields(call app.ToolCall) map[string]any {
-	fields := map[string]any{}
-	mergeBrowserLoginFields(fields, call.Arguments, false)
-	if output, ok := anyMap(call.Result); ok {
-		mergeBrowserLoginFields(fields, output, true)
-		if nested, ok := anyMap(output["output"]); ok {
-			mergeBrowserLoginFields(fields, nested, true)
-			if snapshot, ok := anyMap(nested["snapshot"]); ok {
-				mergeBrowserLoginFields(fields, snapshot, true)
-			}
-		}
-		if nestedArgs, ok := anyMap(output["arguments"]); ok {
-			mergeBrowserLoginFields(fields, nestedArgs, false)
-		}
-	}
-	if structured := toolResultStructuredFieldsFromSummary(call.ObservationSummary); len(structured) > 0 {
-		mergeBrowserLoginFields(fields, structured, false)
-	}
-	normalizeBrowserLoginFieldsFromObservation(call, fields)
-	return fields
-}
-
-func normalizeBrowserLoginFieldsFromObservation(call app.ToolCall, fields map[string]any) {
-	if !browserToolCanInferLoginBlock(call.Tool) {
-		return
-	}
-	assessment := assessBrowserAuthentication(call, fields)
-	addBrowserAuthAssessmentFields(fields, assessment)
-	if assessment.State != browserauth.Challenged {
-		return
-	}
-	fields["auth_challenge_detected"] = true
-	fields["login_handoff_required"] = true
-	fields["browser_auth_status"] = "handoff_waiting"
-	if firstNonEmptyString(fields["auth_challenge_kind"]) == "" {
-		fields["auth_challenge_kind"] = "login_or_verification"
-	}
-	if firstNonEmptyString(fields["login_surface"]) == "" {
-		fields["login_surface"] = browserLoginSurfaceFromFields(fields)
-	}
-	targetURL := firstNonEmptyString(fields["login_handoff_url"], fields["final_url"], fields["url"], fields["current_url"], call.Arguments["url"])
-	if targetURL == "" {
-		return
-	}
-	if firstNonEmptyString(fields["url"]) == "" {
-		fields["url"] = targetURL
-	}
-	if firstNonEmptyString(fields["final_url"]) == "" {
-		fields["final_url"] = targetURL
-	}
-	if firstNonEmptyString(fields["login_handoff_url"]) == "" {
-		fields["login_handoff_url"] = targetURL
-	}
-	if firstNonEmptyString(fields["auth_site_origin"]) == "" {
-		fields["auth_site_origin"] = browserLoginURLOrigin(targetURL)
-	}
-}
-
-func browserToolCanInferLoginBlock(tool string) bool {
-	switch tool {
-	case toolspec.BrowserRead, toolspec.BrowserOpen, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserType, toolspec.BrowserSelect, "browser.press":
-		return true
-	default:
-		return false
-	}
-}
-
-func browserLoginObservationText(call app.ToolCall, fields map[string]any) string {
-	parts := []string{}
-	appendText := func(value any) {
-		text := strings.TrimSpace(stringValue(value))
-		if text == "" || text == "<nil>" {
-			return
-		}
-		parts = append(parts, text)
-	}
-	for _, key := range []string{"title", "text", "excerpt", "summary", "browser_snapshot_text", "snapshot_text", "current_title", "current_url"} {
-		if value, ok := fields[key]; ok {
-			appendText(value)
-		}
-	}
-	if result, ok := anyMap(call.Result); ok {
-		appendBrowserLoginObservationText(&parts, result, 0)
-	}
-	if message := toolResultMessageFromSummary(call.ObservationSummary); message != nil {
-		appendText(message.Summary)
-		for _, evidence := range message.Evidence {
-			appendText(evidence.Text)
-		}
-	}
-	return strings.Join(parts, "\n")
-}
-
-func appendBrowserLoginObservationText(parts *[]string, values map[string]any, depth int) {
-	if depth > 3 || values == nil {
-		return
-	}
-	for _, key := range []string{"title", "text", "excerpt", "summary", "message", "description", "current_title"} {
-		text := strings.TrimSpace(stringValue(values[key]))
-		if text != "" && text != "<nil>" {
-			*parts = append(*parts, text)
-		}
-	}
-	if content := browserAutomationContentText(values); content != "" {
-		*parts = append(*parts, content)
-	}
-	for _, key := range []string{"output", "result", "value", "data", "snapshot", "hidden_page_state"} {
-		if nested, ok := anyMap(values[key]); ok {
-			appendBrowserLoginObservationText(parts, nested, depth+1)
-		}
-	}
-	if content, ok := values["content"].([]any); ok {
-		for _, item := range content {
-			if nested, ok := anyMap(item); ok {
-				appendBrowserLoginObservationText(parts, nested, depth+1)
-			}
-		}
-	}
-}
-
-func browserLoginSurfaceFromFields(fields map[string]any) string {
-	mode := strings.ToLower(strings.TrimSpace(firstNonEmptyString(fields["browser_mode"])))
-	presentation := strings.ToLower(strings.TrimSpace(firstNonEmptyString(fields["presentation"])))
-	if mode == "collaborative" || presentation == "visible" || boolValue(fields["surface_visible"]) {
-		return "collaborative_visible"
-	}
-	return "visible_handoff"
-}
-
-func browserLoginURLOrigin(raw string) string {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return ""
-	}
-	return strings.ToLower(parsed.Scheme + "://" + parsed.Host)
-}
-
-func mergeBrowserLoginFields(dst, src map[string]any, overwrite bool) {
-	if src == nil {
-		return
-	}
-	for key, value := range src {
-		if _, ok := dst[key]; ok && !overwrite {
-			continue
-		}
-		if strings.TrimSpace(stringValue(value)) == "" || stringValue(value) == "<nil>" {
-			continue
-		}
-		dst[key] = value
-	}
-}
-
-func browserOutputNeedsLoginBlock(output map[string]any) bool {
-	status := strings.ToLower(strings.TrimSpace(stringValue(output["browser_auth_status"])))
-	if status == "handoff_waiting" || status == "handoff_required" {
-		return true
-	}
-	return boolValue(output["login_handoff_opened"]) ||
-		(boolValue(output["auth_challenge_detected"]) && boolValue(output["login_handoff_required"]))
 }
 
 func browserLoginBlockedMessage(block app.BrowserLoginBlock) string {
@@ -401,7 +222,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		if !browserworkflow.IsManagedBrowserWorkflow(run.Workflow.Plan.ProfileID) {
 			return r.finishUnexpectedBrowserLoginHandoff(ctx, run, block, goal, userReply)
 		}
-		if !browserHandoffProfileRevisionSupported(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision) {
+		if !browserworkflow.BrowserHandoffProfileRevisionSupported(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision) {
 			return r.finishRetiredBrowserLoginHandoff(ctx, run, block, goal, userReply)
 		}
 	}
@@ -459,8 +280,8 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		result, resultErr := r.resultForExistingRun(ctx, run)
 		return result, true, resultErr
 	}
-	intent := browserLoginReplyIntent(userReply)
-	if !recoveringVisibleValidation && intent == browserLoginReplyAmbiguous {
+	intent := browserworkflow.BrowserLoginReplyIntent(userReply, firstURL(userReply))
+	if !recoveringVisibleValidation && intent == browserworkflow.BrowserLoginReplyAmbiguous {
 		block.LastUserReply = userReply
 		block.LastError = "browser_login_explicit_confirmation_required"
 		var err error
@@ -468,11 +289,11 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		if err != nil {
 			return r.browserHandoffConflictResult(ctx, run, err)
 		}
-		summary := browserLoginExplicitConfirmationMessage(block)
+		summary := browserworkflow.BrowserLoginExplicitConfirmationMessage(block)
 		result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, nil, nil)
 		return result, true, resultErr
 	}
-	if !recoveringVisibleValidation && intent == browserLoginReplyCancel {
+	if !recoveringVisibleValidation && intent == browserworkflow.BrowserLoginReplyCancel {
 		now := time.Now().UTC()
 		block.Status = app.BrowserHandoffStatusCanceled
 		block.LastUserReply = userReply
@@ -486,7 +307,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		result, resultErr := r.finishBrowserLoginCanceledRun(ctx, run, block)
 		return result, true, resultErr
 	}
-	if !recoveringVisibleValidation && intent == browserLoginReplyWrongPage {
+	if !recoveringVisibleValidation && intent == browserworkflow.BrowserLoginReplyWrongPage {
 		block.Status = app.BrowserHandoffStatusReopeningVisible
 		block.LastUserReply = userReply
 		block.LastError = "user_reported_wrong_page"
@@ -537,7 +358,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	resumeApprovals := []app.Approval{}
 	tabPlan := toolPlan{
 		Name: toolspec.BrowserListTabs,
-		Args: visibleBrowserResumeArgs(block, "browser_login_block_resume"),
+		Args: browserworkflow.VisibleBrowserResumeArgs(block, "browser_login_block_resume"),
 	}
 	// Tab discovery and the authenticated read are Runtime login preflight.
 	// They must not consume or replace the persisted Workflow stage scope.
@@ -558,15 +379,15 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		Fields: browserLoginBlockRuntimeFields(block, map[string]any{
 			"tool_call_id": tabCall.ID,
 			"status":       tabCall.Status,
-			"no_tabs":      browserListTabsReturnedNoPages(tabCall),
+			"no_tabs":      browserworkflow.BrowserListTabsReturnedNoPages(tabCall),
 		}),
 	})
 
-	if browserListTabsReturnedNoPages(tabCall) {
+	if browserworkflow.BrowserListTabsReturnedNoPages(tabCall) {
 		block.LastError = "browser_login_block_missing_tab"
 		return r.reopenBrowserLoginBlock(ctx, sessionID, run, block, userReply, resumeCalls, resumeApprovals, "browser_login_block_missing_tab")
 	}
-	target, targetSelected := browserSelectedTabTarget(tabCall, block.LastVisiblePageID, block.LoginHandoffPageID)
+	target, targetSelected := browserworkflow.BrowserSelectedTabTarget(tabCall, block.LastVisiblePageID, block.LoginHandoffPageID)
 	if !targetSelected {
 		block.Status = app.BrowserHandoffStatusWaitingOwner
 		block.LastError = "browser_login_post_login_target_unavailable"
@@ -583,7 +404,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 			Fields:    browserLoginBlockRuntimeFields(block, map[string]any{"reason": block.LastError}),
 		})
 
-		summary := browserLoginTargetMismatchMessage("", "")
+		summary := browserworkflow.BrowserLoginTargetMismatchMessage("", "")
 		result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, resumeCalls, resumeApprovals)
 		return result, true, resultErr
 	}
@@ -637,7 +458,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 				}),
 			})
 
-			summary := browserLoginTargetMismatchMessage(expectedTarget, target.URL)
+			summary := browserworkflow.BrowserLoginTargetMismatchMessage(expectedTarget, target.URL)
 			result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, resumeCalls, resumeApprovals)
 			return result, true, resultErr
 		}
@@ -661,7 +482,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	if block.LoginHandoffPageID == "" {
 		block.LoginHandoffPageID = target.PageID
 	}
-	block.SiteOrigin = browserLoginURLOrigin(target.URL)
+	block.SiteOrigin = browserworkflow.BrowserLoginURLOrigin(target.URL)
 	safeTargetURL := browserworkflow.BrowserSafeHandoffURL(block.Target, target.URL)
 	block.LoginHandoffURL = safeTargetURL
 	resumeArgs := workflowprofile.ClonePlanArgs(block.ResumeArgs)
@@ -684,7 +505,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		}),
 	})
 
-	snapshotArgs := visibleBrowserResumeArgs(block, "browser_login_block_validate_visible")
+	snapshotArgs := browserworkflow.VisibleBrowserResumeArgs(block, "browser_login_block_validate_visible")
 	snapshotArgs["page_id"] = target.PageID
 	if strings.TrimSpace(goal) != "" {
 		snapshotArgs["interaction_goal"] = goal
@@ -700,7 +521,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	if snapshotApproval != nil {
 		resumeApprovals = append(resumeApprovals, *snapshotApproval)
 	}
-	visibleAssessment := assessBrowserAuthentication(snapshotCall, browserLoginToolFields(snapshotCall))
+	visibleAssessment := browserworkflow.AssessBrowserAuthentication(snapshotCall, browserworkflow.BrowserLoginToolFields(snapshotCall))
 	r.addAudit(ctx, app.AuditEvent{
 		SessionID: sessionID,
 		RunID:     run.ID,
@@ -716,9 +537,9 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 		}),
 	})
 
-	visibleEvidence, evidenceReason := browserHandoffVisibleEvidence(run.Workflow, block, snapshotCall)
+	visibleEvidence, evidenceReason := browserworkflow.BrowserHandoffVisibleEvidence(run.Workflow, block, snapshotCall, workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](snapshotCall, block.WorkflowNodeID))
 	if visibleAssessment.State != browserauth.Authenticated || evidenceReason != "" {
-		block = updateBrowserLoginBlockFromResumeCall(block, snapshotCall)
+		block = browserworkflow.UpdateBrowserLoginBlockFromResumeCall(block, snapshotCall)
 		block.Status = app.BrowserHandoffStatusWaitingOwner
 		if block.LastError == "" {
 			switch {
@@ -743,7 +564,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 			Fields:    browserLoginBlockRuntimeFields(block, map[string]any{"tool_call_id": snapshotCall.ID}),
 		})
 
-		summary := browserLoginStillWaitingMessage(block)
+		summary := browserworkflow.BrowserLoginStillWaitingMessage(block)
 		result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, resumeCalls, resumeApprovals)
 		return result, true, resultErr
 	}
@@ -847,11 +668,11 @@ func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, sessionID string, 
 		if approval != nil {
 			approvals = append(approvals, *approval)
 		}
-		if opened, ok := browserSelectedTabTarget(openCall); ok {
+		if opened, ok := browserworkflow.BrowserSelectedTabTarget(openCall); ok {
 			block.LoginHandoffURL = opened.URL
 			block.LoginHandoffPageID = opened.PageID
 			block.LastVisiblePageID = opened.PageID
-			block.SiteOrigin = browserLoginURLOrigin(opened.URL)
+			block.SiteOrigin = browserworkflow.BrowserLoginURLOrigin(opened.URL)
 		}
 	}
 	block.Status = app.BrowserHandoffStatusWaitingOwner
@@ -871,7 +692,7 @@ func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, sessionID string, 
 		Fields:    browserLoginBlockRuntimeFields(block, map[string]any{"reason": reason}),
 	})
 
-	summary := browserLoginReopenedMessage(block, target)
+	summary := browserworkflow.BrowserLoginReopenedMessage(block, target)
 	result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, calls, approvals)
 	return result, true, resultErr
 }
@@ -934,51 +755,8 @@ func (r Runtime) finishBrowserLoginCanceledRun(ctx context.Context, run app.Agen
 	}, nil
 }
 
-func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall) (*app.BrowserResultEvidence, string) {
-	if !toolCallCompleted(call) {
-		return nil, "browser_login_visible_snapshot_failed"
-	}
-	outcome := adaptBrowserSnapshotOutcome(call, block.WorkflowNodeID)
-	page, snapshot, ok := browserworkflow.BrowserSnapshotRefs(outcome.Refs)
-	if !ok {
-		return nil, "browser_login_visible_snapshot_missing"
-	}
-	target := block.Target
-	if state != nil && state.Browser != nil {
-		target = state.Browser.Target
-		if _, reason := browserworkflow.BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible); reason != "" {
-			return nil, "browser_login_visible_" + strings.TrimPrefix(reason, "browser_")
-		}
-	}
-	generation := browserworkflow.BrowserRefGeneration(snapshot)
-	if generation == 0 {
-		return nil, "browser_login_visible_generation_missing"
-	}
-	if snapshot.Attributes["presentation"] != "" && snapshot.Attributes["presentation"] != string(app.BrowserPresentationVisible) {
-		return nil, "browser_login_visible_presentation_mismatch"
-	}
-	liveURL := page.Attributes["url"]
-	safeURL := browserworkflow.BrowserSafeHandoffURL(target, liveURL)
-	target.CanonicalURL = safeURL
-	target.RedactedURL = safeURL
-	return &app.BrowserResultEvidence{
-		ID:            "browser_handoff_visible_" + call.ID,
-		SchemaVersion: app.BrowserHandoffSchemaVersion,
-		Target:        target,
-		VisibleSession: app.BrowserSessionRef{
-			OwnerID: page.Attributes["owner_id"], ProfileID: page.Attributes["profile_id"],
-			Presentation: app.BrowserPresentationVisible, Generation: generation,
-			ProviderSessionRef: snapshot.Attributes["provider_session_ref"],
-		},
-		VisiblePageID: page.Ref, VisibleSnapshotID: snapshot.Ref,
-		VisibleSnapshotDigest: snapshot.Attributes["digest"],
-		SourceToolCallIDs:     []string{call.ID},
-		VerifiedAt:            time.Now().UTC(),
-	}, ""
-}
-
 func (r Runtime) finishMatchedBrowserHandoffResume(ctx context.Context, run app.AgentRun, goal string, block app.BrowserLoginBlock, interruptedCallID string, emit StreamHandler) (Result, error) {
-	if run.Workflow == nil || !browserHandoffProfileRevisionSupported(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision) {
+	if run.Workflow == nil || !browserworkflow.BrowserHandoffProfileRevisionSupported(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision) {
 		return Result{}, errors.New("browser handoff revision does not match the persisted workflow")
 	}
 	if block.WorkflowID != run.Workflow.Plan.ProfileID ||
@@ -1090,28 +868,8 @@ func browserHandoffResetPersisted(run app.AgentRun, nodeID app.WorkflowNodeID) b
 		return false
 	}
 	node, ok := run.Workflow.Nodes[nodeID]
-	return ok && node.Stage == browserHandoffResetStage(run.Workflow.Plan.ProfileID) && len(node.OutcomeRefs) == 0 &&
+	return ok && node.Stage == browserworkflow.BrowserHandoffResetStage(run.Workflow.Plan.ProfileID) && len(node.OutcomeRefs) == 0 &&
 		run.Workflow.Browser != nil && run.Workflow.Browser.Result == nil
-}
-
-func browserHandoffProfileRevisionSupported(id app.WorkflowID, revision int) bool {
-	switch id {
-	case app.WorkflowBrowserAutomation:
-		return revision == app.BrowserWorkflowRevision3
-	case app.WorkflowBrowserInteraction:
-		return revision == browserworkflow.BrowserInteractionRevision4
-	case app.WorkflowBrowserPageRead:
-		return revision == browserworkflow.BrowserPageReadRevision1
-	default:
-		return false
-	}
-}
-
-func browserHandoffResetStage(id app.WorkflowID) string {
-	if id == app.WorkflowBrowserPageRead {
-		return browserworkflow.BrowserPageReadStageHealth
-	}
-	return browserworkflow.BrowserStageScanTabs
 }
 
 func browserWorkflowRunSucceeded(run app.AgentRun) bool {
@@ -1266,7 +1024,7 @@ func (r Runtime) browserHandoffInterruptedCallID(ctx context.Context, run app.Ag
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
 		if call.WorkflowID == block.WorkflowID && call.WorkflowNodeID == block.WorkflowNodeID &&
-			browserOutputNeedsLoginBlock(browserLoginToolFields(call)) {
+			browserworkflow.BrowserOutputNeedsLoginBlock(browserworkflow.BrowserLoginToolFields(call)) {
 			return call.ID, nil
 		}
 	}
@@ -1288,7 +1046,7 @@ func resetBrowserWorkflowAfterHandoff(run *app.AgentRun, nodeID app.WorkflowNode
 	if !ok || node.Status != app.WorkflowNodeActive || node.Attempts >= nodePlan.MaxAttempts {
 		return errors.New("browser handoff workflow node is not resumable")
 	}
-	node.Stage = browserHandoffResetStage(run.Workflow.Plan.ProfileID)
+	node.Stage = browserworkflow.BrowserHandoffResetStage(run.Workflow.Plan.ProfileID)
 	node.CurrentScope = nodePlan.InitialScope
 	node.ScopeRevision++
 	node.LastDirectory = nil
@@ -1307,130 +1065,6 @@ func resetBrowserWorkflowAfterHandoff(run *app.AgentRun, nodeID app.WorkflowNode
 		run.Workflow.Browser.Result = nil
 	}
 	return nil
-}
-
-// resetBrowserRevision2AfterHandoff preserves the package-local contract used
-// by revision-2 recovery tests while delegating to the profile-aware reset.
-func resetBrowserRevision2AfterHandoff(run *app.AgentRun, nodeID app.WorkflowNodeID) error {
-	return resetBrowserWorkflowAfterHandoff(run, nodeID)
-}
-
-func browserLoginReplyIntent(reply string) string {
-	lower := strings.ToLower(strings.TrimSpace(reply))
-	if containsAny(lower, "cancel", "stop", "abort", "取消", "停止", "不继续", "不用了", "终止") {
-		return browserLoginReplyCancel
-	}
-	if firstURL(reply) != "" || containsAny(lower, "wrong page", "not this page", "incorrect page", "页面错", "页面不对", "不是这个页面", "不是这个", "打开错", "找错", "链接错") {
-		return browserLoginReplyWrongPage
-	}
-	if containsAny(lower, "logged in", "login completed", "login successful", "signed in", "done", "finished", "登录完成", "登录成功", "已经登录成功", "已登录", "登陆完成", "登陆成功", "已经登陆成功", "已登陆", "登好了", "登录好了", "登陆好了", "好了", "完成了") {
-		return browserLoginReplyCompleted
-	}
-	return browserLoginReplyAmbiguous
-}
-
-func visibleBrowserResumeArgs(block app.BrowserLoginBlock, reason string) map[string]any {
-	args := map[string]any{
-		"browser_mode":    "collaborative",
-		"presentation":    "visible",
-		"surface_visible": true,
-		"reason":          reason,
-	}
-	if block.OwnerID != "" {
-		args["owner_id"] = block.OwnerID
-	}
-	if block.BrowserProfileID != "" {
-		args["browser_profile_id"] = block.BrowserProfileID
-	}
-	return args
-}
-
-func updateBrowserLoginBlockFromResumeCall(block app.BrowserLoginBlock, call app.ToolCall) app.BrowserLoginBlock {
-	block.LastToolCallID = call.ID
-	if call.Error != "" {
-		block.LastError = call.Error
-		return block
-	}
-	output, ok := anyMap(call.Result)
-	if !ok {
-		return block
-	}
-	if value := firstNonEmptyString(output["login_handoff_url"], output["final_url"], output["url"]); value != "" {
-		block.LoginHandoffURL = value
-	}
-	if value := firstNonEmptyString(output["browser_auth_status"]); value != "" {
-		block.BrowserAuthStatus = value
-	}
-	block.LastError = firstNonEmptyString(output["login_handoff_error"], output["browser_session_error"])
-	return block
-}
-
-func browserListTabsReturnedNoPages(call app.ToolCall) bool {
-	if call.Status != app.ToolCallStatusCompleted {
-		return false
-	}
-	output, ok := anyMap(call.Result)
-	if !ok {
-		return false
-	}
-	pages, ok := output["pages"]
-	if !ok {
-		return false
-	}
-	return len(anySlice(pages)) == 0
-}
-
-func browserLoginStillWaitingMessage(block app.BrowserLoginBlock) string {
-	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"], block.SiteOrigin)
-	lines := []string{"我还没有验证到登录后的页面，原任务仍然暂停在浏览器登录步骤。"}
-	if target != "" {
-		lines = append(lines, "当前等待的页面："+target)
-	}
-	if block.LastError != "" {
-		lines = append(lines, "原因："+block.LastError)
-	}
-	lines = append(lines, "请在可见浏览器里确认已经登录完成；如果页面不对，直接把正确链接发给我。")
-	return strings.Join(lines, "\n")
-}
-
-func browserLoginExplicitConfirmationMessage(block app.BrowserLoginBlock) string {
-	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"], block.SiteOrigin)
-	lines := []string{
-		"原浏览器任务仍在等待登录确认，本次回复没有触发任何浏览器检查或后续操作。",
-	}
-	if target != "" {
-		lines = append(lines, "等待确认的页面："+target)
-	}
-	lines = append(lines, "完成登录并确认当前页面符合原任务后，请明确回复“登录完成”；要终止原任务，请回复“取消”。")
-	return strings.Join(lines, "\n")
-}
-
-func browserLoginTargetMismatchMessage(expectedTarget, currentURL string) string {
-	lines := []string{"我已检查登录后的浏览器页面，但当前页面不符合原任务要求，因此没有切回隐藏模式，也没有继续执行后续操作。"}
-	if expectedTarget != "" {
-		lines = append(lines, "原任务目标："+expectedTarget)
-	}
-	if currentURL != "" {
-		lines = append(lines, "当前页面："+currentURL)
-	} else {
-		lines = append(lines, "当前没有唯一可确认的登录后任务页面。")
-	}
-	lines = append(lines, "请在可见浏览器中切换到原任务需要的页面，然后回复“登录完成”；如果原目标本身不对，请直接发送正确链接。")
-	return strings.Join(lines, "\n")
-}
-
-func browserLoginReopenedMessage(block app.BrowserLoginBlock, target string) string {
-	if target == "" {
-		return strings.Join([]string{
-			"原任务仍然暂停在浏览器登录步骤，但我没有可用的登录交接页面可以重新打开。",
-			"请把正确的登录页面链接发给我，或在可见浏览器中打开正确页面后回复“登录完成”。",
-		}, "\n")
-	}
-	return strings.Join([]string{
-		"原任务仍然暂停在浏览器登录步骤，我已经重新打开登录交接页面：",
-		target,
-		"请在可见浏览器里完成登录。完成后回复“登录完成”；如果这仍然不是正确页面，请发正确链接。",
-	}, "\n")
 }
 
 func browserLoginBlockRuntimeFields(block app.BrowserLoginBlock, extra map[string]any) map[string]any {
@@ -1452,63 +1086,4 @@ func browserLoginBlockRuntimeFields(block app.BrowserLoginBlock, extra map[strin
 		fields[key] = value
 	}
 	return fields
-}
-
-type browserTabTarget struct {
-	URL    string
-	PageID string
-}
-
-func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (browserTabTarget, bool) {
-	if (call.Tool != toolspec.BrowserListTabs && call.Tool != toolspec.BrowserOpen) || !toolCallCompleted(call) {
-		return browserTabTarget{}, false
-	}
-	result, ok := anyMap(call.Result)
-	if !ok {
-		return browserTabTarget{}, false
-	}
-	pages := anySlice(result["pages"])
-	if len(pages) == 0 {
-		if output, ok := anyMap(result["output"]); ok {
-			pages = anySlice(output["pages"])
-		}
-	}
-	candidates := []browserTabTarget{}
-	selectedTarget := browserTabTarget{}
-	preferred := map[string]bool{}
-	for _, pageID := range preferredPageIDs {
-		if pageID = strings.TrimSpace(pageID); pageID != "" {
-			preferred[pageID] = true
-		}
-	}
-	for _, raw := range pages {
-		item, ok := anyMap(raw)
-		if !ok {
-			continue
-		}
-		url := strings.TrimSpace(stringValue(item["url"]))
-		if !browserworkflow.BrowserLoginResumeURLUsable(url) {
-			continue
-		}
-		pageID := strings.TrimSpace(stringValue(item["page_id"]))
-		if pageID == "" || pageID == "<nil>" {
-			continue
-		}
-		target := browserTabTarget{URL: url, PageID: pageID}
-		if preferred[pageID] {
-			return target, true
-		}
-		selected := boolValue(item["selected"])
-		if selected {
-			selectedTarget = target
-		}
-		candidates = append(candidates, target)
-	}
-	if selectedTarget.URL != "" {
-		return selectedTarget, true
-	}
-	if len(candidates) == 1 {
-		return candidates[0], true
-	}
-	return browserTabTarget{}, false
 }

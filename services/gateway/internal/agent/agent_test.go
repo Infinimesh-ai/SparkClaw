@@ -640,73 +640,6 @@ func TestBrowserAuthGateInferenceRequiresStrongOrCompoundEvidence(t *testing.T) 
 	}
 }
 
-func TestBrowserAuthAssessmentUsesEvidencePriority(t *testing.T) {
-	profileVerified := app.ToolCall{
-		Tool:   "browser.read",
-		Status: app.ToolCallStatusCompleted,
-		Result: map[string]any{
-			"browser_auth_status":     "profile_verified",
-			"auth_challenge_detected": false,
-			"rendered":                true,
-			"text":                    "软件正版化（激活需登录SSLVPN）",
-		},
-	}
-	assessment := assessBrowserAuthentication(profileVerified, browserLoginToolFields(profileVerified))
-	if assessment.State != browserauth.Authenticated || assessment.Confidence != "provider" {
-		t.Fatalf("structured profile verification must outrank weak page text: %#v", assessment)
-	}
-
-	structuredApp := app.ToolCall{
-		Tool:   "browser.read",
-		Status: app.ToolCallStatusCompleted,
-		Result: map[string]any{
-			"browser_page_auth_state":      "authenticated",
-			"browser_page_auth_confidence": "application_continuity",
-			"browser_page_auth_signals":    []string{"usable_application_shell"},
-			"auth_challenge_detected":      false,
-			"text":                         "Password login styles and account settings",
-		},
-	}
-	assessment = assessBrowserAuthentication(structuredApp, browserLoginToolFields(structuredApp))
-	if assessment.State != browserauth.Authenticated || assessment.Confidence != "application_continuity" {
-		t.Fatalf("structured application continuity must outrank unrelated login text: %#v", assessment)
-	}
-
-	structuredUnknown := app.ToolCall{
-		Tool:   "browser.read",
-		Status: app.ToolCallStatusCompleted,
-		Result: map[string]any{
-			"browser_page_auth_state":      "unknown",
-			"browser_page_auth_confidence": "insufficient",
-			"browser_page_auth_signals":    []string{"application_shell_too_weak"},
-			"auth_challenge_detected":      false,
-			"rendered":                     true,
-		},
-	}
-	assessment = assessBrowserAuthentication(structuredUnknown, browserLoginToolFields(structuredUnknown))
-	if assessment.State != browserauth.Unknown || assessment.Confidence != "insufficient" {
-		t.Fatalf("structured unknown must not be upgraded by a negative Boolean: %#v", assessment)
-	}
-
-	conflicting := app.ToolCall{
-		Tool:   "browser.snapshot",
-		Status: app.ToolCallStatusCompleted,
-		Result: map[string]any{
-			"text": "退出登录。请登录后查看此页面。",
-		},
-	}
-	assessment = assessBrowserAuthentication(conflicting, browserLoginToolFields(conflicting))
-	if assessment.State != browserauth.Unknown || assessment.Confidence != "conflicting" {
-		t.Fatalf("conflicting visible evidence must remain unknown: %#v", assessment)
-	}
-
-	insufficient := app.ToolCall{Tool: "browser.snapshot", Status: app.ToolCallStatusCompleted, Result: map[string]any{"text": "欢迎访问"}}
-	assessment = assessBrowserAuthentication(insufficient, browserLoginToolFields(insufficient))
-	if assessment.State != browserauth.Unknown || assessment.Confidence != "insufficient" {
-		t.Fatalf("insufficient evidence must not be treated as authenticated: %#v", assessment)
-	}
-}
-
 func TestRuntimeBrowserLoginWrongPageKeepsBlockWaiting(t *testing.T) {
 	root := t.TempDir()
 	cfg := agentTestConfig()
@@ -747,7 +680,7 @@ func TestBrowserSelectedTabTargetReadsNormalizedAgentBrowserPage(t *testing.T) {
 			},
 		},
 	}
-	target, ok := browserSelectedTabTarget(call)
+	target, ok := browserworkflow.BrowserSelectedTabTarget(call)
 	if !ok || target.URL != "https://webvpn.example.edu/home" || target.PageID != "page_2" {
 		t.Fatalf("selected normalized Playwright page was not read: %#v ok=%v", target, ok)
 	}
@@ -764,7 +697,7 @@ func TestBrowserSelectedTabTargetPrefersLoginBlockPageOverAnotherSelectedTask(t 
 			},
 		},
 	}
-	target, ok := browserSelectedTabTarget(call, "page_2")
+	target, ok := browserworkflow.BrowserSelectedTabTarget(call, "page_2")
 	if !ok || target.URL != "https://webvpn.example.edu/home" || target.PageID != "page_2" {
 		t.Fatalf("login block page should win over another task's selected tab: %#v ok=%v", target, ok)
 	}

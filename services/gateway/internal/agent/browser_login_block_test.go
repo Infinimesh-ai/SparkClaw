@@ -176,14 +176,6 @@ func TestBrowserLoginResumeRejectsUnrelatedVisiblePageBeforeHiddenRead(t *testin
 	}
 }
 
-func TestBrowserLoginReplyIntentAcceptsLoginPunctuationVariants(t *testing.T) {
-	for _, reply := range []string{"登陆成功‘", "登陆完成。", "登录成功！"} {
-		if got := browserLoginReplyIntent(reply); got != browserLoginReplyCompleted {
-			t.Fatalf("reply %q classified as %q", reply, got)
-		}
-	}
-}
-
 func TestBrowserLoginAmbiguousReplyDoesNotCallBrowser(t *testing.T) {
 	runtime, st, sessionID, adapter := newBrowserLoginStateMachineTest(t, "ambiguous browser login reply")
 	first := startBrowserLoginStateMachineTest(t, runtime, sessionID)
@@ -341,7 +333,7 @@ func TestBrowserLoginRestartRecoversHiddenValidation(t *testing.T) {
 	adapter.visibleValidated = true
 	block, _ := storetest.MustFindActiveBrowserLoginBlock(t, st, sessionID)
 	run, _ := testGetRun(st, first.Run.ID)
-	if err := resetBrowserRevision2AfterHandoff(&run, block.WorkflowNodeID); err != nil {
+	if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID); err != nil {
 		t.Fatal(err)
 	}
 	run.State = "executing"

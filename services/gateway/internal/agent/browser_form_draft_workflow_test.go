@@ -10,7 +10,7 @@ import (
 )
 
 func TestAdaptBrowserFormOutcomePreservesFrozenDraftLineage(t *testing.T) {
-	outcome := adaptBrowserFormOutcome(app.ToolCall{
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserForm](app.ToolCall{
 		ID: "tc_type", Tool: "browser.type", Status: app.ToolCallStatusCompletedAfterApproval,
 		Arguments: map[string]any{
 			"uid": "snapshot_1:e1:name", "page_id": "page_1", "snapshot_id": "snapshot_1",

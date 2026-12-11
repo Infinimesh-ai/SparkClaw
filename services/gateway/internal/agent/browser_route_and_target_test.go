@@ -154,7 +154,7 @@ func TestBrowserSnapshotOutcomeRecordsWhatEachControlAccepts(t *testing.T) {
 			map[string]any{"ref": "snapshot_1:e1:b", "short_ref": "e1", "role": "searchbox", "accessible_name": "Search Wikipedia"},
 		},
 	}}}
-	outcome := adaptBrowserSnapshotOutcome(call, "browser_result")
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](call, "browser_result")
 	accepts := map[string]string{}
 	for _, ref := range outcome.Refs {
 		if ref.Kind == "browser_element" {
@@ -217,7 +217,7 @@ func TestBrowserInteractionR4CorrectsRefusedActionWithinBound(t *testing.T) {
 			ID: fmt.Sprintf("tc_type_%d", attempt), Tool: "browser.type", Status: app.ToolCallStatusBlocked,
 			ErrorCode: string(app.ToolErrorBrowserActionTargetMismatch), Arguments: map[string]any{"uid": element.Ref, "snapshot_id": "snapshot_1"},
 		}
-		outcome := adaptBrowserFormOutcome(call, "browser_result")
+		outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserForm](call, "browser_result")
 		assessment := (browserworkflow.BrowserInteractionProfile{}).Assess(run.Workflow, outcome)
 		if attempt > browserworkflow.BrowserActionTargetCorrectionLimit {
 			if assessment.Status != app.AssessmentBlocked || assessment.ReasonCode != "interaction_target_mismatch" {

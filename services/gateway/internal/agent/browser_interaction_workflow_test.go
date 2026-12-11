@@ -35,7 +35,7 @@ func TestAdaptBrowserHealthOutcomeAcceptsStableAndAgentBrowserResults(t *testing
 		{name: "explicit failure wins", payload: map[string]any{"ok": false, "status": "ok"}, want: app.OutcomeSignalBrowserUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			outcome := adaptBrowserHealthOutcome(app.ToolCall{
+			outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserHealth](app.ToolCall{
 				ID: "tc_health", Tool: "browser.status", Status: app.ToolCallStatusCompleted,
 				Result: map[string]any{"output": test.payload},
 			}, "browser_interaction")
@@ -47,7 +47,7 @@ func TestAdaptBrowserHealthOutcomeAcceptsStableAndAgentBrowserResults(t *testing
 }
 
 func TestAdaptBrowserFocusOutcomeCarriesFocusedPageWithoutPagesArray(t *testing.T) {
-	outcome := adaptBrowserFocusOutcome(app.ToolCall{
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserFocus](app.ToolCall{
 		ID: "tc_focus", Tool: "browser.focus", Status: app.ToolCallStatusCompleted,
 		Arguments: map[string]any{"page_id": "page_7"},
 		Result: map[string]any{"output": map[string]any{
@@ -334,7 +334,7 @@ func TestBrowserInteractionMaterializesSnapshotAndExpandsFrozenElementShortRef(t
 			"controls": []any{map[string]any{"ref": "snapshot_1:e7:fingerprint", "short_ref": "e7", "role": "link", "accessible_name": "草稿箱", "fingerprint": "fingerprint"}},
 		},
 	}}}
-	outcome := adaptBrowserSnapshotOutcome(snapshotCall, "browser_result")
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](snapshotCall, "browser_result")
 	node := stored.Workflow.Nodes["browser_result"]
 	node.Stage = browserworkflow.BrowserStageChooseAndAct
 	node.ScopeRevision = 5
@@ -367,7 +367,7 @@ func TestBrowserInteractionMaterializesSnapshotAndExpandsFrozenElementShortRef(t
 			"controls": []any{map[string]any{"ref": "snapshot_2:e7:fingerprint", "short_ref": "e7", "role": "link", "accessible_name": "草稿箱", "fingerprint": "fingerprint"}},
 		},
 	}}}
-	visibleOutcome := adaptBrowserSnapshotOutcome(visibleSnapshotCall, "browser_result")
+	visibleOutcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](visibleSnapshotCall, "browser_result")
 	node.Stage = browserworkflow.BrowserStageAssessGoalVisible
 	node.ScopeRevision = 6
 	node.OutcomeRefs = append(node.OutcomeRefs, visibleOutcome.Refs...)
@@ -499,7 +499,7 @@ func TestAuthenticatedSnapshotUsesStructuredPageEvidence(t *testing.T) {
 			"text": "Workspace content containing unrelated sign-in and sign-out documentation",
 		}},
 	}
-	assessment := assessBrowserAuthentication(call, browserLoginToolFields(call))
+	assessment := browserworkflow.AssessBrowserAuthentication(call, browserworkflow.BrowserLoginToolFields(call))
 	if assessment.State != browserauth.Authenticated || assessment.Confidence != "application_continuity" {
 		t.Fatalf("authenticated application shell was not recognized from structured snapshot evidence: %#v", assessment)
 	}
@@ -532,7 +532,7 @@ func TestBrowserInteractionHandoffResetDiscardsPreLoginRefsAndPreservesClickBudg
 	state.PlanDigest = workflowPlanDigest(state.Plan)
 	run := app.AgentRun{Workflow: state}
 
-	if err := resetBrowserRevision2AfterHandoff(&run, "browser_result"); err != nil {
+	if err := resetBrowserWorkflowAfterHandoff(&run, "browser_result"); err != nil {
 		t.Fatal(err)
 	}
 	node := run.Workflow.Nodes["browser_result"]
@@ -567,7 +567,7 @@ func TestBrowserInteractionHandoffResetRejectsForeignActiveNode(t *testing.T) {
 		},
 	}
 	run := app.AgentRun{Workflow: state}
-	if err := resetBrowserRevision2AfterHandoff(&run, "other_node"); err == nil {
+	if err := resetBrowserWorkflowAfterHandoff(&run, "other_node"); err == nil {
 		t.Fatal("foreign handoff node unexpectedly reset the persisted workflow")
 	}
 }
@@ -643,26 +643,6 @@ func TestBrowserVisibleSettleArgumentsUseVerifiedHiddenResultURL(t *testing.T) {
 	if args["expected_url"] != "https://workspace.example.com/home" ||
 		args["target_kind"] != string(app.BrowserTargetRegisteredDestination) {
 		t.Fatalf("visible settle args = %#v", args)
-	}
-}
-
-func TestBrowserSessionGenerationSurvivesJSONNumberCoercion(t *testing.T) {
-	const generation = uint64(1785323495538)
-	attributes := browserOutcomeIdentityAttributes(map[string]any{
-		"session_generation": float64(generation),
-	}, nil)
-	if attributes["session_generation"] != "1785323495538" {
-		t.Fatalf("session generation attribute = %q", attributes["session_generation"])
-	}
-	if got := browserworkflow.BrowserRefGeneration(app.ResourceRef{Attributes: attributes}); got != generation {
-		t.Fatalf("parsed session generation = %d, want %d", got, generation)
-	}
-
-	unsafe := browserOutcomeIdentityAttributes(map[string]any{
-		"session_generation": float64(1 << 54),
-	}, nil)
-	if unsafe["session_generation"] != "" {
-		t.Fatalf("unsafe JSON generation was accepted: %#v", unsafe)
 	}
 }
 
@@ -835,7 +815,7 @@ func TestAdaptBrowserClickOutcomeClassifiesFailuresByTypedCodeWithProseFallback(
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			outcome := adaptBrowserClickOutcome(test.call, "browser_result")
+			outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserClick](test.call, "browser_result")
 			if len(outcome.Signals) != 1 || outcome.Signals[0] != test.want {
 				t.Fatalf("click failure was misclassified: %#v", outcome.Signals)
 			}

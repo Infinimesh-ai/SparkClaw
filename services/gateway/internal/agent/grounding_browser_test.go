@@ -7,6 +7,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -20,9 +21,9 @@ func (adapter *embeddedGroundingBrowserAdapter) Call(ctx context.Context, tool s
 	if err != nil {
 		return result, err
 	}
-	output := browserOutcomePayload(result.Output)
+	output := workflowprofile.BrowserOutcomePayload(result.Output)
 	output["surface_visible"] = false
-	if snapshot, ok := browserSnapshotPayload(output); ok {
+	if snapshot, ok := workflowprofile.BrowserSnapshotPayload(output); ok {
 		snapshot["profile_id"] = "client_embedded"
 	}
 	for _, value := range result.Pages {
@@ -102,7 +103,7 @@ func TestBrowserOpenGroundingUsesPersistedWorkflowResultWithoutGoalAssessment(t 
 
 func TestBrowserResultGroundingUsesActualProviderVisibility(t *testing.T) {
 	run, calls := browserOpenGroundingFixture()
-	browserOutcomePayload(calls[2].Result)["surface_visible"] = true
+	workflowprofile.BrowserOutcomePayload(calls[2].Result)["surface_visible"] = true
 	answer, ok := browserworkflow.WorkflowResultAnswer("打开苹果官网", run, calls)
 	if !ok || !strings.Contains(answer, "可见浏览器") {
 		t.Fatalf("actual visible result not reported: %q, %v", answer, ok)
@@ -129,11 +130,11 @@ func TestBrowserOpenGroundingRejectsIncompleteOrStaleEvidence(t *testing.T) {
 			run.Workflow.Browser.Result.VisibleSession.OwnerID = "other"
 		}},
 		{"wrong route", func(_ *app.AgentRun, calls *[]app.ToolCall) {
-			snapshot, _ := browserSnapshotPayload((*calls)[2].Result)
+			snapshot, _ := workflowprofile.BrowserSnapshotPayload((*calls)[2].Result)
 			snapshot["url"] = "https://example.com/"
 		}},
 		{"missing URL", func(_ *app.AgentRun, calls *[]app.ToolCall) {
-			snapshot, _ := browserSnapshotPayload((*calls)[2].Result)
+			snapshot, _ := workflowprofile.BrowserSnapshotPayload((*calls)[2].Result)
 			delete(snapshot, "url")
 		}},
 		{"later navigation", func(_ *app.AgentRun, calls *[]app.ToolCall) {

@@ -11,6 +11,10 @@ import (
 )
 
 func init() {
+	for id, refine := range browserworkflow.OutcomeRefinements {
+		registerOutcomeRefinement(id, refine)
+	}
+	browserAutomationContentText = browserworkflow.ContentText
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{Phase: groundedSummaryVerifiedAction, Strategy: strategyGroundedResult, Summarize: browserworkflow.GroundedAutomationSummary},
 		// A browser read answers with the model's own final when it is

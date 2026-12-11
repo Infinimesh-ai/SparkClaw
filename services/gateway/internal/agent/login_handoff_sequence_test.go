@@ -396,7 +396,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 			s.adapter.visibleValidated = true
 			block, _ := storetest.MustFindActiveBrowserLoginBlock(t, s.st.MemoryStore, s.session)
 			run, _ := testGetRun(s.st.MemoryStore, s.first.Run.ID)
-			if err := resetBrowserRevision2AfterHandoff(&run, block.WorkflowNodeID); err != nil {
+			if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID); err != nil {
 				t.Fatal(err)
 			}
 			run.State = "executing"

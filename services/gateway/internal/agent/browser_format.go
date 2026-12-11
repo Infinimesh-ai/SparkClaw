@@ -7,6 +7,10 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
+// browserAutomationContentText is agent/browser's ContentText, which the
+// composition file passes in.
+var browserAutomationContentText func(result map[string]any) string
+
 func browserAutomationObservationDetail(output any) string {
 	if result, ok := output.(browserautomation.Result); ok {
 		return browserAutomationResultObservationDetail(result)
@@ -83,27 +87,6 @@ func browserAutomationResultObservationDetail(result browserautomation.Result) s
 		return ""
 	}
 	return strings.Join(fields, " ")
-}
-
-func browserAutomationContentText(result map[string]any) string {
-	if text := strings.TrimSpace(stringValue(result["text"])); text != "" && text != "<nil>" {
-		return text
-	}
-	content, ok := result["content"].([]any)
-	if !ok {
-		return ""
-	}
-	parts := []string{}
-	for _, item := range content {
-		obj, ok := anyMap(item)
-		if !ok {
-			continue
-		}
-		if text := strings.TrimSpace(stringValue(obj["text"])); text != "" && text != "<nil>" {
-			parts = append(parts, text)
-		}
-	}
-	return strings.Join(parts, "\n")
 }
 
 func summarizeBrowserPageListText(text string) string {

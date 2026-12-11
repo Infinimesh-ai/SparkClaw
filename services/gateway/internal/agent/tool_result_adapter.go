@@ -204,7 +204,7 @@ func modelVisibleToolSummary(call app.ToolCall, output any, fallback string) str
 	case strings.HasPrefix(call.Tool, "browser."):
 		parts := []string{call.Tool + " completed"}
 		if call.Tool == toolspec.BrowserSnapshot && outputMap != nil {
-			if snapshot, ok := browserSnapshotPayload(outputMap); ok {
+			if snapshot, ok := workflowprofile.BrowserSnapshotPayload(outputMap); ok {
 				for _, key := range []string{"controls_total", "controls_returned", "truncated"} {
 					if value, exists := snapshot[key]; exists && usefulStructuredValue(value) {
 						parts = append(parts, key+"="+strings.TrimSpace(stringValue(value)))
@@ -794,7 +794,7 @@ func browserAutomationEvidence(tool string, output map[string]any, evidenceLimit
 	}
 	switch tool {
 	case toolspec.BrowserSnapshot:
-		if snapshot, ok := browserSnapshotPayload(output); ok {
+		if snapshot, ok := workflowprofile.BrowserSnapshotPayload(output); ok {
 			projection := browserInteractionSnapshotProjection(snapshot)
 			if raw, err := json.Marshal(projection); err == nil {
 				value := string(raw)
@@ -832,7 +832,7 @@ func slicePersistedToolEvidenceForRequest(tool string, output any, mode workflow
 		if outputMap, ok := outputAsMap(output); ok {
 			switch {
 			case tool == toolspec.BrowserSnapshot:
-				if snapshot, ok := browserSnapshotPayload(outputMap); ok {
+				if snapshot, ok := workflowprofile.BrowserSnapshotPayload(outputMap); ok {
 					return sliceBrowserSnapshotEvidence(snapshot, maxBytes)
 				}
 			case tool == toolspec.FilesRead || tool == toolspec.PDFExtractText || tool == toolspec.ImagesInspect:
@@ -1550,23 +1550,3 @@ func summaryBudget(maxBytes int) int {
 }
 
 var browserInteractionSnapshotProjection = workflowprofile.BrowserInteractionSnapshotProjection
-
-func toolResultMessageFromSummary(summary string) *toolResultMessage {
-	summary = strings.TrimSpace(summary)
-	if summary == "" || !strings.HasPrefix(summary, "{") {
-		return nil
-	}
-	var message toolResultMessage
-	if err := json.Unmarshal([]byte(summary), &message); err != nil {
-		return nil
-	}
-	return &message
-}
-
-func toolResultStructuredFieldsFromSummary(summary string) map[string]any {
-	message := toolResultMessageFromSummary(summary)
-	if message == nil {
-		return nil
-	}
-	return message.Structured
-}

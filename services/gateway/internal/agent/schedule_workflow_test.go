@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	scheduleworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/schedule"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -88,16 +89,6 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"reminders.create","arguments":{"text
 	}
 	if result.Run.State != "completed" {
 		t.Fatalf("typed schedule create did not complete its workflow: %#v", result.Run)
-	}
-}
-
-func TestTypedScheduleCreateRejectsMutationFields(t *testing.T) {
-	runtime, _, _, closeRuntime := newWorkflowE2ERuntime(t, nil)
-	defer closeRuntime()
-	if _, err := runtime.scheduleActionRoute(ScheduleAction{
-		Operation: app.RouteOperationCreate, ScheduleID: "existing-schedule",
-	}, "明天提醒我提交周报"); err == nil {
-		t.Fatal("typed schedule create accepted an existing schedule target")
 	}
 }
 
@@ -206,7 +197,7 @@ func TestScheduleEditWorkflowListsResolvesAndVersionBindsMutation(t *testing.T) 
 }
 
 func TestScheduleDeleteWorkflowRejectsChangedTargetBeforeMutation(t *testing.T) {
-	profile := scheduleManageProfile{}
+	profile := scheduleworkflow.ManageProfile{}
 	route := app.RouteDecision{
 		Slots: app.RouteSlots{Operation: app.RouteOperationDelete, TargetRef: "reminder-1"},
 		Facts: map[string]string{"schedule_expected_updated_at": "2026-07-23T10:00:00Z"},

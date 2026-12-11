@@ -2,6 +2,7 @@
 package agent
 
 import (
+	scheduleworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/schedule"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -19,5 +20,5 @@ func init() {
 	receiptGroundedSummaries = append(receiptGroundedSummaries, groundedEmailReadSummary)
 	registerOutcomeRefinement(app.OutcomeAdapterBrowserEmailRead, adaptBrowserEmailReadOutcome)
 	registerOutcomeRefinement(app.OutcomeAdapterEmailList, adaptEmailListOutcome)
-	typedActionRoute = scheduleActionRoute
+	typedActionRoute = scheduleworkflow.ActionRoute
 }

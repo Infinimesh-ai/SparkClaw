@@ -1,4 +1,7 @@
-package agent
+// Package schedule is the scheduled-task Workflow domain: the
+// schedule.manage Profile, the target resolution its edit and delete stages
+// use, and the route of a typed scheduled-task action.
+package schedule
 
 import (
 	"errors"
@@ -6,11 +9,15 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
 
-type scheduleManageProfile struct{}
+// ManageProfile is the schedule.manage Workflow.
+type ManageProfile struct{}
 
-func scheduleActionRoute(catalog workflowprofile.RouteCatalog, action workflowprofile.ScheduleAction, query string) (app.RouteDecision, error) {
+// ActionRoute is the route of a typed scheduled-task action; query is the
+// action's message content cleaned for routing.
+func ActionRoute(catalog workflowprofile.RouteCatalog, action workflowprofile.ScheduleAction, query string) (app.RouteDecision, error) {
 	switch action.Operation {
 	case app.RouteOperationCreate:
 		if strings.TrimSpace(action.ScheduleID) != "" || strings.TrimSpace(action.ExpectedUpdatedAt) != "" ||
@@ -51,13 +58,13 @@ func scheduleActionRoute(catalog workflowprofile.RouteCatalog, action workflowpr
 	return decision, nil
 }
 
-func (scheduleManageProfile) ID() app.WorkflowID           { return app.WorkflowScheduleManage }
-func (scheduleManageProfile) Revision() int                { return 3 }
-func (scheduleManageProfile) Capability() app.CapabilityID { return app.CapabilityScheduleManage }
-func (scheduleManageProfile) RoutingSemantics() workflowRoutingSemantics {
-	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{
+func (ManageProfile) ID() app.WorkflowID           { return app.WorkflowScheduleManage }
+func (ManageProfile) Revision() int                { return 3 }
+func (ManageProfile) Capability() app.CapabilityID { return app.CapabilityScheduleManage }
+func (ManageProfile) RoutingSemantics() semanticrouting.WorkflowSemantics {
+	return semanticrouting.WorkflowSemantics{Variants: []semanticrouting.IntentVariant{
 		{
-			Key: "create", ClarifyLabel: workflowClarifyLabel{ZH: "创建一个定时任务", EN: "Create a scheduled task"}, Route: workflowRouteTemplate{Operation: app.RouteOperationCreate},
+			Key: "create", ClarifyLabel: semanticrouting.ClarifyLabel{ZH: "创建一个定时任务", EN: "Create a scheduled task"}, Route: semanticrouting.RouteTemplate{Operation: app.RouteOperationCreate},
 			EmbedTexts: []string{
 				"一分钟后提醒我吃饭", "一分钟后告知我吃饭", "下午三点叫我开会", "Remind me to call Alice tomorrow",
 				"半小时后查一下上海天气", "每天早上八点提醒我喝水", "到时候跟我说该出发了", "明天下午三点我参加项目复盘", "后天早上八点我要去机场", "周六下午我约了朋友打球",
@@ -68,32 +75,32 @@ func (scheduleManageProfile) RoutingSemantics() workflowRoutingSemantics {
 			},
 		},
 		{
-			Key: "read", ClarifyLabel: workflowClarifyLabel{ZH: "查看已有日程", EN: "View existing schedules"}, Route: workflowRouteTemplate{Operation: app.RouteOperationRead},
+			Key: "read", ClarifyLabel: semanticrouting.ClarifyLabel{ZH: "查看已有日程", EN: "View existing schedules"}, Route: semanticrouting.RouteTemplate{Operation: app.RouteOperationRead},
 			EmbedTexts:      []string{"显示明天的日程", "打开本机日程", "查看我的定时任务", "列出明天的提醒", "我现在有哪些计划任务", "Show my scheduled reminders"},
 			TreeDescription: "List or inspect existing scheduled tasks and reminders without changing them.",
 			HardNegatives:   []string{"为什么提醒没有触发", "查看聊天记录", "告诉我明天有什么会议", "删除喝水提醒"},
 		},
 		{
-			Key: "edit", ClarifyLabel: workflowClarifyLabel{ZH: "修改已有定时任务", EN: "Modify an existing scheduled task"}, Route: workflowRouteTemplate{Operation: app.RouteOperationEdit},
+			Key: "edit", ClarifyLabel: semanticrouting.ClarifyLabel{ZH: "修改已有定时任务", EN: "Modify an existing scheduled task"}, Route: semanticrouting.RouteTemplate{Operation: app.RouteOperationEdit},
 			EmbedTexts:      []string{"把喝水提醒改到下午三点", "修改明天的定时任务", "将那个提醒推迟半小时", "开会提醒改成每周一次", "把叫我出发的提醒提前到七点", "Reschedule my call reminder"},
 			TreeDescription: "Change the time, recurrence, or content of one existing scheduled task, resolving it from the task list.",
 			HardNegatives:   []string{"修改文档里的提醒内容", "创建一个新提醒", "为什么提醒时间不对", "取消喝水提醒"},
 		},
 		{
-			Key: "delete", ClarifyLabel: workflowClarifyLabel{ZH: "取消已有定时任务", EN: "Cancel an existing scheduled task"}, Route: workflowRouteTemplate{Operation: app.RouteOperationDelete},
+			Key: "delete", ClarifyLabel: semanticrouting.ClarifyLabel{ZH: "取消已有定时任务", EN: "Cancel an existing scheduled task"}, Route: semanticrouting.RouteTemplate{Operation: app.RouteOperationDelete},
 			EmbedTexts:      []string{"删除喝水提醒", "取消明天的定时任务", "不要再执行那个每周提醒", "开会的提醒不用了", "把晚上那个提醒撤掉", "Cancel my scheduled reminder"},
 			TreeDescription: "Cancel or delete one existing scheduled task, resolving it from the task list.",
 			HardNegatives:   []string{"删除这句话里的提醒两个字", "删除文档", "提醒为什么被取消了", "取消 LocalMind 任务"},
 		},
 	}}
 }
-func (scheduleManageProfile) Finalization() workflowFinalizationMode {
-	return workflowFinalizationModel
+func (ManageProfile) Finalization() workflowprofile.FinalizationMode {
+	return workflowprofile.FinalizationModel
 }
 
-func (p scheduleManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
+func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	operation := route.Slots.Operation
-	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainSchedule, app.IntentOperation(operation), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
+	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainSchedule, app.IntentOperation(operation), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
 	nodeID := app.WorkflowNodeID("schedule_manage")
 	initialScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{
 		Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(operation)},
@@ -142,18 +149,18 @@ func (p scheduleManageProfile) Resolve(route app.RouteDecision, sourceTurnID str
 	}, nil
 }
 
-func (scheduleManageProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
-	return workflowPreparation{}, nil
+func (ManageProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
+	return workflowprofile.Preparation{}, nil
 }
 
-func (scheduleManageProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := baseNodeAssessment(outcome)
+func (ManageProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
+	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	node := state.Nodes[outcome.NodeID]
 	switch node.Stage {
 	case string(app.RouteOperationCreate):
-		return terminalGenericAssessment(outcome, "schedule_created", "schedule_create_failed")
+		return workflowprofile.TerminalGenericAssessment(outcome, "schedule_created", "schedule_create_failed")
 	case string(app.RouteOperationRead):
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalSchedulesListed) {
+		if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalSchedulesListed) {
 			assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "schedules_listed"
 		} else {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "schedule_list_failed"
@@ -168,7 +175,7 @@ func (scheduleManageProfile) Assess(state *app.WorkflowState, outcome app.ToolOu
 		assessment.Signals = []app.OutcomeSignal{app.OutcomeSignalScheduleTargetResolved}
 		assessment.SelectedRefs = []app.ResourceRef{*selected}
 	case "mutate_schedule":
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalScheduleChanged) {
+		if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalScheduleChanged) {
 			assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "schedule_changed"
 		} else {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "schedule_change_failed"
@@ -179,12 +186,18 @@ func (scheduleManageProfile) Assess(state *app.WorkflowState, outcome app.ToolOu
 	return assessment
 }
 
-func (scheduleManageProfile) StageContext(state *app.WorkflowState) workflowStageContext {
+func (ManageProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
 	operation := string(state.Route.Slots.Operation)
-	return workflowStageContextForState(state, operation, "schedule", "local", "", "Dispatched by the schedule.manage workflow contract.")
+	return workflowprofile.StageContextForState(state, operation, "schedule", "local", "", "Dispatched by the schedule.manage workflow contract.")
 }
 
-func (scheduleManageProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
+// StructuralGatherNodes declares the node a typed result proves complete
+// (agent workflow_structural_gathers.go).
+func (ManageProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
+	return map[app.WorkflowNodeID][]string{"schedule_manage": {app.ToolCapabilityScheduleManage}}
+}
+
+func (ManageProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
 	if assessment.ReasonCode != "schedule_target_resolved" || len(assessment.SelectedRefs) != 1 {
 		return ""
 	}

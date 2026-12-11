@@ -13,6 +13,7 @@ import (
 	goalworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/goals"
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	medicineworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/medicine"
+	scheduleworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/schedule"
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 )
 
@@ -40,7 +41,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		localMindWriteProfile{},
 		localMindQueryProfile{},
 		localMindCancelProfile{},
-		scheduleManageProfile{},
+		scheduleworkflow.ManageProfile{},
 		codingAgentManageProfile{},
 		emailQueryProfile{},
 	)

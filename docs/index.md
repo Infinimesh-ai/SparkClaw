@@ -59,6 +59,7 @@ material lives in three folders:
 | [Engineering baseline](engineering-baseline.md) | Non-negotiable implementation rules |
 | [Refactoring playbook](refactor-playbook.md) | Periodic architecture review procedure |
 | [Architecture refactoring plan](architecture-refactor-plan.md) | Whole-project plan from the 2026-12-09 review: errors, redundancy, link-only transport, Postgres-only store, and phases |
+| [Refactoring follow-up plan](refactor-followup-plan.md) | What is left after the refactoring plan and the order to do it in: verification, deployment, and moving `browser_login_block.go` |
 | [Deferred capabilities](deferred-email-calendar-knowledge.md) | Retired generic email prototypes, deferred email expansion, calendar, and workspace knowledge, plus reintroduction gates |
 | [Financial market data design](finance-market-data-design.md) | Proposal, not implemented: browser-session market data collection, normalization and indicators |
 

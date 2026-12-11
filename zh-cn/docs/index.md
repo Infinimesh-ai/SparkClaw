@@ -58,6 +58,7 @@
 | [工程基线](engineering-baseline.md) | 不可违反的实现规则 |
 | [重构手册](refactor-playbook.md) | 周期性架构检查流程 |
 | [整体架构重构方案](architecture-refactor-plan.md) | 来自 2026-12-09 审查的全项目方案：错误、冗余、传输只走 link 层、存储只留 Postgres、实施阶段 |
+| [重构后续工作计划](refactor-followup-plan.md) | 重构方案之后剩下的工作和执行顺序：验证、部署，以及迁移 `browser_login_block.go` |
 | [暂缓能力](deferred-email-calendar-knowledge.md) | 已退役的通用邮箱原型、暂缓的邮箱扩展、日历和 workspace knowledge，以及重新引入门槛 |
 | [金融行情数据设计](finance-market-data-design.md) | 方案，未实现：复用浏览器登录态采集行情、统一格式和计算指标 |
 

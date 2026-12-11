@@ -236,3 +236,32 @@ test("viewing an older human tab cannot change the active task's retained result
   assert.equal(result.interaction.state, "agent");
   assert.equal(human.interaction.state, "human");
 });
+
+test("a released login page can return to its original HTTPS entry when the site supplies HTTP", async () => {
+  const { registry, connect } = fixture();
+  connect("login");
+  const entry = "https://example.test/workspace";
+  const page = registry.createTaskPage("login", entry);
+  const wc = page.webContents;
+  wc.emit("did-start-navigation", { url: entry, isMainFrame: true });
+  await wc.loadURL("https://accounts.example.test/login");
+  const navigate = (url, main = true, name = "will-navigate") => {
+    let prevented = false;
+    wc.emit(name, { url, isMainFrame: main, preventDefault() { prevented = true; } });
+    return prevented;
+  };
+  assert.equal(navigate("http://example.test/workspace"), true);
+  assert.equal(wc.getURL(), "https://accounts.example.test/login");
+  const groups = registry.beginTaskEnd(binding(), "browser_login_pending");
+  await registry.closeConnection("login", "browser_login_pending");
+  await registry.completeTaskEnd(groups);
+  for (const other of ["http://other.test/workspace", "http://example.test/other", "http://example.test/workspace?code=unused",
+    "http://user@example.test/workspace", "file:///workspace"]) assert.equal(navigate(other), true);
+  assert.equal(navigate("http://example.test/workspace", false), true);
+  assert.equal(wc.getURL(), "https://accounts.example.test/login");
+  assert.equal(navigate("http://example.test/workspace", true, "will-redirect"), true);
+  assert.equal(wc.getURL(), entry);
+  const loads = wc.loads;
+  assert.equal(navigate("http://example.test/workspace"), true);
+  assert.equal(wc.loads, loads, "only one secure return");
+});

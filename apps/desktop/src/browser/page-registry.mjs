@@ -69,6 +69,8 @@ export class PageRegistry {
       record.hostBinding = Object.freeze({ ...saved.binding });
       record.interaction = this.interactions.group(record.hostBinding);
       record.interaction.state = "human";
+      record.loginReturnURL = secureLoginEntry(saved.login_return_url);
+      if (record.loginReturnURL) record.interaction.reason = "browser_login_pending";
       record.interaction.pages.add(record);
       record.executionClean = true;
     }
@@ -517,16 +519,26 @@ export class PageRegistry {
     for (const eventName of ["did-start-navigation", "did-frame-navigate", "did-navigate-in-page"]) {
       webContents.on(eventName, () => { record.documentRevision++; });
     }
-    webContents.on("will-navigate", (event, url) => {
-      if (!record.hostConversationID) return;
-      try { const target = new URL(url); if (target.protocol !== "https:" || target.username || target.password) event.preventDefault(); }
-      catch { event.preventDefault(); }
+    webContents.on("did-start-navigation", (event) => {
+      if (!record.hostConversationID || canInteract(record) || !event.isMainFrame || event.isSameDocument) return;
+      record.loginReturnURL = secureLoginEntry(event.url);
     });
-    webContents.on("will-redirect", (event, url) => {
+    const secureNavigation = (event) => {
       if (!record.hostConversationID) return;
-      try { const target = new URL(url); if (target.protocol !== "https:" || target.username || target.password) event.preventDefault(); }
-      catch { event.preventDefault(); }
-    });
+      const target = URL.parse(event.url);
+      if (target?.protocol === "https:" && !target.username && !target.password) return;
+      event.preventDefault();
+      if (!event.isMainFrame || !canInteract(record) || record.interaction?.reason !== "browser_login_pending" ||
+          target?.protocol !== "http:" || !record.loginReturnURL) return;
+      // Some sign-in services return to the original HTTPS resource using
+      // an HTTP URL. Start a fresh GET to that exact secure entry once.
+      target.protocol = "https:";
+      if (target.href !== record.loginReturnURL) return;
+      record.loginReturnURL = undefined;
+      void webContents.loadURL(target.href).catch(() => {});
+    };
+    webContents.on("will-navigate", secureNavigation);
+    webContents.on("will-redirect", secureNavigation);
     webContents.on("will-attach-webview", (event) => event.preventDefault());
     webContents.on("devtools-opened", () => webContents.closeDevTools());
     webContents.on("context-menu", (event) => {
@@ -620,6 +632,11 @@ export function publicTab(record) {
     title: record.webContents.getTitle?.() || "",
     ...(Number.isInteger(record.openerTabID) ? { openerTabId: record.openerTabID } : {}),
   };
+}
+
+function secureLoginEntry(value) {
+  const entry = URL.parse(value);
+  return entry?.protocol === "https:" && !entry.username && !entry.password && !entry.search && !entry.hash ? entry.href : undefined;
 }
 
 function safeURL(webContents) {

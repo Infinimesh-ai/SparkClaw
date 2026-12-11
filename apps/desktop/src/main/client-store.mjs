@@ -703,7 +703,7 @@ export class ClientStore {
     if (url.protocol !== "https:" || url.username || url.password) throw new Error("Browser view URL is invalid");
     // Presentation history is separate from the verified task evidence. No
     // lease, generation, CDP target, form state or authority survives restart.
-    const value = { schema_version: 1, interaction_state: "human", url: url.href,
+    const value = { schema_version: 1, interaction_state: "human", url: url.href, login_return_url: page.login_return_url,
       title: boundedText(page.title || "", 4096, "Browser view title"),
       binding: { owner_id: scope.owner_id, client_id: scope.client_id,
         installation_id: this.installationID, local_conversation_id: task.conversation_id, local_task_id: task.id } };

@@ -473,7 +473,8 @@ async function start() {
     if (!binding) return;
     try { localStore.markBrowserTaskEnded(localIdentity(), binding); } catch { /* Journals still fence uncertain writes. */ }
     if (registry.conversationPages.get(record.hostConversationID) !== record) return;
-    try { localStore.saveBrowserView(localIdentity(), binding, { url: record.webContents.getURL(), title: record.webContents.getTitle() }); }
+    try { localStore.saveBrowserView(localIdentity(), binding, { url: record.webContents.getURL(), title: record.webContents.getTitle(),
+      login_return_url: record.interaction?.reason === "browser_login_pending" ? record.loginReturnURL : undefined }); }
     catch { /* Bookmark persistence cannot change native page ownership. */ }
   };
   registry.onHumanPageClosed = record => {

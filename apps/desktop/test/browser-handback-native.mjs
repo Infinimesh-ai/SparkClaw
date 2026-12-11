@@ -79,7 +79,7 @@ export async function qualifyHandback({ registry, browserSession, window, shield
       await fs.mkdir(evidenceRoot, { recursive: true });
       await fs.writeFile(path.join(evidenceRoot, "executing.png"), (await window.webContents.capturePage()).toPNG());
     }
-    await forwarder.endTask(binding, "completed");
+    await forwarder.endTask(binding, "browser_login_pending");
     await until(() => page.interaction.state === "human" && !shieldView.getVisible(), "completed task did not hand back");
     await until(() => evaluate("!document.querySelector('.desktopTaskNotice')"), "notice did not update");
     assert.equal(page.webContents.id, nativeID); assert.equal(page.role, "task");
@@ -91,6 +91,12 @@ export async function qualifyHandback({ registry, browserSession, window, shield
     page.webContents.sendInputEvent({ type: "keyUp", keyCode: "H" });
     await until(async () => await page.webContents.executeJavaScript("document.querySelector('input').value") === "H", "human keyboard input did not arrive");
     assert.equal((await send("execute", { lease, operation: "page.read", arguments: {} }, false)).outcome, "not_dispatched");
+    // A site-supplied HTTP return after login must reach the same resource
+    // over HTTPS without sending the form or issuing a plaintext request.
+    const secureReturn = new Promise(resolve => page.webContents.once("did-finish-load", resolve));
+    await page.webContents.executeJavaScript("location.assign('http://fixture.test/handback'); void 0");
+    await secureReturn;
+    assert.equal(page.webContents.getURL(), "https://fixture.test/handback");
     // User navigation goes through the existing address bar and same native tab.
     await evaluate(`(() => { const input=document.querySelector('.desktopAddressBar input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://fixture.test/handback-next'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
     await evaluate("document.querySelector('.desktopAddressBar').requestSubmit()");

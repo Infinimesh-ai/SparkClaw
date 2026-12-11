@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { filterLocalSchedules } from "./schedule-presentation.mjs";
 import { localContentType } from "./client-store.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 const CHANNEL = "sparkclaw-client-store:invoke";
 
 export class ClientStoreCapability {
@@ -137,7 +138,7 @@ export class ClientStoreCapability {
         keys(request, ["expected_scope"]);
         verifyDraftScope();
         const view = this.store.clientActions.beginView(scope);
-        void this.execution?.flushPresentationReceipts(scope).catch(() => {});
+        void this.execution?.flushPresentationReceipts(scope).catch(ignoreError("client-store-capability:execution.flushPresentationReceipts"));
         return view;
       }
       case "claimSchedulePresentation": {
@@ -152,7 +153,7 @@ export class ClientStoreCapability {
           return { action, schedules: filterLocalSchedules(this.schedules.list(scope), filter) };
         } catch (error) {
           this.store.clientActions.finish(scope, request.request_id, "failed");
-          void this.execution?.flushPresentationReceipts(scope).catch(() => {});
+          void this.execution?.flushPresentationReceipts(scope).catch(ignoreError("client-store-capability:execution.flushPresentationReceipts"));
           throw error;
         }
       }
@@ -161,7 +162,7 @@ export class ClientStoreCapability {
         verifyDraftScope();
         this.store.clientActions.verifyView(scope, request.view_id);
         this.store.clientActions.finish(scope, request.request_id, request.status);
-        void this.execution?.flushPresentationReceipts(scope).catch(() => {});
+        void this.execution?.flushPresentationReceipts(scope).catch(ignoreError("client-store-capability:execution.flushPresentationReceipts"));
         return { recorded: true };
       case "createScheduleRequest":
         keys(request, ["content", "timezone"]);

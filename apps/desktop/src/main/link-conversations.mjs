@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { localContentType } from "./client-store.mjs";
 import { LinkError, linkNotSent } from "./link-transport.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 
 const PAGE = 30;
 const CHUNK = 256 * 1024;
@@ -81,7 +82,7 @@ export class LinkConversations {
       if (path === previous) return;
       this.subscribed.clear();
       this.epoch++;
-      if (path && previous && !this.closed) void this.reconcilePending().catch(() => {});
+      if (path && previous && !this.closed) void this.reconcilePending().catch(ignoreError("link-conversations:reconcilePending"));
     };
     auth.link.on("event", this.onEvent);
     auth.link.on("state", this.onState);
@@ -104,7 +105,7 @@ export class LinkConversations {
     this.closed = false;
     this.epoch++;
     if (this.store.linkCutover(scope)) this.onChange();
-    void this.sync().then(() => this.reconcilePending({ wake: true })).catch(() => {});
+    void this.sync().then(() => this.reconcilePending({ wake: true })).catch(ignoreError("link-conversations:reconcilePending"));
     return this;
   }
 
@@ -113,7 +114,7 @@ export class LinkConversations {
   flushPresentationReceipts() { return Promise.resolve(); }
 
   #serialized(key, operation) {
-    const pending = (this.operations.get(key) || Promise.resolve()).catch(() => {}).then(operation);
+    const pending = (this.operations.get(key) || Promise.resolve()).catch(ignoreError("link-conversations:previousOperation")).then(operation);
     this.operations.set(key, pending);
     return pending.finally(() => { if (this.operations.get(key) === pending) this.operations.delete(key); });
   }
@@ -205,7 +206,7 @@ export class LinkConversations {
     this.watching = [conversationID, ...this.watching.filter(id => id !== conversationID)].slice(0, WATCHED);
     const row = this.store.linkConversation(scope, conversationID);
     if (!row || !this.#link().online) return;
-    if (this.refreshed.get(conversationID) !== this.epoch || (row.last_seq || 0) > (row.cached_seq || 0)) void this.refreshMessages(scope, conversationID).catch(() => {});
+    if (this.refreshed.get(conversationID) !== this.epoch || (row.last_seq || 0) > (row.cached_seq || 0)) void this.refreshMessages(scope, conversationID).catch(ignoreError("link-conversations:refreshMessages"));
   }
 
   async loadOlder(scope, conversationID) {
@@ -361,7 +362,7 @@ export class LinkConversations {
       const { first, task } = this.store.markSubmitted(scope, requestID, scheduleClaim);
       if (!first) { await this.#reconcile(scope, task); return this.#view(scope, requestID); }
       // Subscribe first, so the preview starts with the first delta.
-      await this.#subscribe(scope, row.remote_id).catch(() => {});
+      await this.#subscribe(scope, row.remote_id).catch(ignoreError("link-conversations:subscribe"));
       const seq = this.live.get(row.remote_id)?.seq;
       this.live.set(row.remote_id, { runID: "", preview: "", progress: "", requestID, ...(Number.isSafeInteger(seq) ? { seq } : {}) });
       let result;
@@ -452,11 +453,11 @@ export class LinkConversations {
       this.store.acceptLinkSend(scope, task.request_id, { runID: result.run_id, message: result.message });
       task = this.store.linkTask(scope, task.request_id);
     }
-    await this.#subscribe(scope, row.remote_id).catch(() => {});
+    await this.#subscribe(scope, row.remote_id).catch(ignoreError("link-conversations:subscribe"));
     const status = await this.#request("run.status", { session_id: row.remote_id, run_id: task.run_id });
     if (status.run_id === task.run_id && status.state) { this.#applyStatus(scope, task.request_id, status); return; }
     // The backend no longer tracks this run: its stored reply decides.
-    await this.refreshMessages(scope, task.conversation_id).catch(() => {});
+    await this.refreshMessages(scope, task.conversation_id).catch(ignoreError("link-conversations:refreshMessages"));
     const done = this.store.linkReplied(scope, task.request_id);
     this.store.setLinkRunState(scope, task.request_id, done ? "completed" : "failed", done ? {} : { error: "The run ended without a reply. Send the message again if it is still needed." });
     this.#terminal(scope, task.request_id);
@@ -471,7 +472,7 @@ export class LinkConversations {
     const live = this.live.get(remoteID) || { runID: "", preview: "", progress: "" };
     // Events after this snapshot continue from its seq. Events that
     // overtook the reply are newer than the snapshot: read the run back.
-    if (Number.isSafeInteger(status?.seq) && (live.seq || 0) > status.seq) { this.live.set(remoteID, live); void this.#resync(this.getIdentity(), remoteID).catch(() => {}); return; }
+    if (Number.isSafeInteger(status?.seq) && (live.seq || 0) > status.seq) { this.live.set(remoteID, live); void this.#resync(this.getIdentity(), remoteID).catch(ignoreError("link-conversations:getIdentity")); return; }
     if (Number.isSafeInteger(status?.seq)) live.seq = status.seq;
     if (status?.run_id && ["running", "approval_pending"].includes(status.state)) {
       if (live.runID !== status.run_id) Object.assign(live, { runID: status.run_id, preview: status.preview || "", progress: status.progress || "" });
@@ -505,8 +506,8 @@ export class LinkConversations {
   #event(frame) {
     const scope = this.getIdentity();
     if (!scope) return;
-    if (frame.topic === "sync") { void this.sync().catch(() => {}); return; }
-    if (frame.topic === "approval") { void this.#refreshApprovals(scope).catch(() => {}); return; }
+    if (frame.topic === "sync") { void this.sync().catch(ignoreError("link-conversations:sync")); return; }
+    if (frame.topic === "approval") { void this.#refreshApprovals(scope).catch(ignoreError("link-conversations:refreshApprovals")); return; }
     if (frame.topic !== "run") return;
     const event = frame.data || {};
     if (typeof event.session_id !== "string") return;
@@ -519,7 +520,7 @@ export class LinkConversations {
       if (Number.isSafeInteger(live.seq) && event.seq <= live.seq) return;
       const gap = Number.isSafeInteger(live.seq) && event.seq > live.seq + 1;
       live.seq = event.seq;
-      if (gap) { void this.#resync(scope, event.session_id).catch(() => {}); return; }
+      if (gap) { void this.#resync(scope, event.session_id).catch(ignoreError("link-conversations:resync")); return; }
     }
     if (event.run_id && live.runID && live.runID !== event.run_id) { live.runID = event.run_id; live.preview = ""; live.progress = ""; }
     if (event.run_id && !live.runID) live.runID = event.run_id;
@@ -553,7 +554,7 @@ export class LinkConversations {
       if (state === "completed" || state === "failed" || state === "cancelled") this.approvalCache.delete(requestID);
       this.#terminal(scope, requestID);
       const task = this.store.linkTask(scope, requestID);
-      void this.refreshMessages(scope, task.conversation_id).catch(() => {});
+      void this.refreshMessages(scope, task.conversation_id).catch(ignoreError("link-conversations:refreshMessages"));
     }
     this.onChange();
   }
@@ -604,7 +605,7 @@ export class LinkConversations {
       const task = this.store.linkTask(scope, requestID);
       if (task.status === "approval_pending" && !(this.approvalCache.get(requestID) || []).length) this.store.setLinkRunState(scope, requestID, "running");
       this.onChange();
-      void this.reconcile(scope, requestID).catch(() => {});
+      void this.reconcile(scope, requestID).catch(ignoreError("link-conversations:reconcile"));
       return { resolved: true };
     });
   }

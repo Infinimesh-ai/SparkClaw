@@ -63,6 +63,7 @@ import { bindWorkbenchActivation } from "./workbench-activation.mjs";
 import { bindWindowChrome } from "./window-chrome.mjs";
 import { bindDesktopShutdown } from "./shutdown.mjs";
 import { resolveDesktopUserData } from "./user-data-directory.mjs";
+import { configureDiagnostics, ignoreError } from "./diagnostics.mjs";
 
 // Packagers must never silently turn isolation off when user namespaces are
 // unavailable. Reject their fallback before any profile, window, or IPC opens.
@@ -136,6 +137,11 @@ function publishBackendState(status) {
 }
 
 async function start() {
+  try {
+    configureDiagnostics(path.join(app.getPath("userData"), "logs"));
+  } catch {
+    // Without a log directory ignored errors stay unrecorded; startup goes on.
+  }
   if (ownsProfile && !qualification) await prepareDefaultLatencyTrace(app.getPath("userData"));
   const internalProtocolHandler = (request) => {
     const url = new URL(request.url);
@@ -168,15 +174,15 @@ async function start() {
       localFilesService?.refreshIdentity();
       if (status.state === "connected" && !suspended) {
         executionClient?.start();
-        void recordingClient?.start().catch(() => {});
+        void recordingClient?.start().catch(ignoreError("main:recordingClient.start"));
         domainEvents?.start();
         scheduleClient?.start();
         if (!operationTransport(status.backend) || status.capabilities?.surfaces?.medicine_box_read?.enabled) medicineClient?.start();
         else medicineClient?.close();
         if (!operationTransport(status.backend) || status.capabilities?.mail === true) mailClient?.start();
         else mailClient?.close();
-        if (operationTransport(status.backend)) void prepareBrowserHostScope().catch(() => {});
-        else void browserHost?.suspend().catch(() => {});
+        if (operationTransport(status.backend)) void prepareBrowserHostScope().catch(ignoreError("main:prepareBrowserHostScope"));
+        else void browserHost?.suspend().catch(ignoreError("main:browserHost.suspend"));
       } else {
         const temporaryStreamLoss = operationTransport(status.backend) && !desktopAuth.authorizationRevoked &&
           ["reconnecting", "service_unavailable"].includes(status.state);
@@ -187,7 +193,7 @@ async function start() {
         recordingClient?.close();
         scheduleClient?.close();
         mailClient?.close(); medicineClient?.close();
-        void browserHost?.suspend({ preserve: temporaryStreamLoss }).catch(() => {});
+        void browserHost?.suspend({ preserve: temporaryStreamLoss }).catch(ignoreError("main:browserHost.suspend"));
       }
       publishBackendState(status);
     },
@@ -207,7 +213,7 @@ async function start() {
       mailClient?.close(); medicineClient?.close();
       await browserHost?.stop();
       for (const [id] of registry?.connections || []) registry.closeConnection(id, "authentication_locked");
-      await adapter?.close().catch(() => {});
+      await adapter?.close().catch(ignoreError("main:adapter.close"));
       adapter = undefined;
     },
   };
@@ -269,13 +275,13 @@ async function start() {
     await mcdSession.whenIdle();
     return mcdSession.disconnect();
   });
-  const mcdMaintenance=setInterval(()=>{if(!suspended)void mcdSession.maintain().catch(()=>{});},60000);mcdMaintenance.unref?.();
+  const mcdMaintenance=setInterval(()=>{if(!suspended)void mcdSession.maintain().catch(ignoreError("main:mcdSession.maintain"));},60000);mcdMaintenance.unref?.();
   trustedHandler("sparkclaw-local-backend:status", () => desktopAuth.status);
   trustedHandler("sparkclaw-local-backend:retry", () => desktopAuth.retry());
   trustedHandler("sparkclaw-local-backend:enroll", (credential) => desktopAuth.enroll(credential));
   trustedHandler("sparkclaw-local-backend:check-new-authorization", () => desktopAuth.checkNewAuthorization());
-  trustedHandler("sparkclaw-local-backend:delete-authorization", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(()=>{}); return desktopAuth.deleteAuthorization(); });
-  trustedHandler("sparkclaw-local-backend:logout", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(()=>{}); await mcdSession.maintain().catch(()=>{}); return desktopAuth.logout(); });
+  trustedHandler("sparkclaw-local-backend:delete-authorization", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(ignoreError("main:mcdSession.disableLocal")); return desktopAuth.deleteAuthorization(); });
+  trustedHandler("sparkclaw-local-backend:logout", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(ignoreError("main:mcdSession.disableLocal")); await mcdSession.maintain().catch(ignoreError("main:mcdSession.maintain")); return desktopAuth.logout(); });
   speechClient = new LinkSpeechClient(desktopAuth);
   trustedHandler("sparkclaw-speech:stream", (request) => speechClient.dispatch(request));
   recordingClient = new LinkRecordingClient(desktopAuth);
@@ -283,7 +289,7 @@ async function start() {
   trustedHandler("sparkclaw-speech:cancel-recording", (request) => recordingClient.cancel(request));
   trustedHandler("sparkclaw-speech:pending-recordings", (request) => recordingClient.pending(request));
   trustedHandler("sparkclaw-speech:ack-recording", (request) => recordingClient.acknowledge(request));
-  void recordingClient.start().catch(() => {});
+  void recordingClient.start().catch(ignoreError("main:recordingClient.start"));
   trustedHandler("sparkclaw-desktop:login-startup", async (enabled) => {
     if (!app.isPackaged) return { supported: false, enabled: false };
     if (typeof enabled !== "undefined" && typeof enabled !== "boolean") throw new TypeError("Invalid login startup value");
@@ -357,7 +363,7 @@ async function start() {
     // Business invalidations (mail, medicine, settings, notifications) are
     // pushed link domain events; conversation runs follow run events.
     domainEvents = new LinkDomainEvents({ auth: desktopAuth,
-      onEvents: (event) => { localChanged(); if (event.categories.includes("medicine")) void medicineClient?.sync().catch(() => {}); if(window&&!window.isDestroyed())window.webContents.send("sparkclaw-backend-events",event); } });
+      onEvents: (event) => { localChanged(); if (event.categories.includes("medicine")) void medicineClient?.sync().catch(ignoreError("main:medicineClient.sync")); if(window&&!window.isDestroyed())window.webContents.send("sparkclaw-backend-events",event); } });
     if (desktopAuth.status.state === "connected") domainEvents.start();
     scheduleClient = new ScheduleClient({ auth: desktopAuth, store: localStore, execution: executionClient, getIdentity: localIdentity, onChange: localChanged }).start();
     {
@@ -415,7 +421,7 @@ async function start() {
     executionClient?.close();
     scheduleClient?.close();
     mailClient?.close(); medicineClient?.close();
-    void browserHost?.suspend().catch(() => {});
+    void browserHost?.suspend().catch(ignoreError("main:browserHost.suspend"));
   });
   powerMonitor.on("resume", () => {
     suspended = false;
@@ -510,7 +516,7 @@ async function start() {
         desktopCapability?.changed();
       },
     });
-    await prepareBrowserHostScope().catch(() => {});
+    await prepareBrowserHostScope().catch(ignoreError("main:prepareBrowserHostScope"));
   }
   ownerBrowserServices = await new OwnerBrowserServices({
     browserSession,
@@ -674,9 +680,9 @@ async function shutdown() {
   await localFilesCapability?.close();
   await localPreviewBroker?.close();
   localStore?.close();
-  await adapter?.close().catch(() => {});
-  await registry?.flushBrowserState().catch(() => {});
-  await scriptHost?.close().catch(() => {});
+  await adapter?.close().catch(ignoreError("main:adapter.close"));
+  await registry?.flushBrowserState().catch(ignoreError("main:registry.flushBrowserState"));
+  await scriptHost?.close().catch(ignoreError("main:scriptHost.close"));
   desktopCapability?.close();
   ownerBrowserServices?.close();
 }
@@ -902,7 +908,7 @@ function localIdentity() {
 }
 
 function prepareBrowserHostScope() {
-  browserHostPreparation = browserHostPreparation.catch(() => {}).then(async () => {
+  browserHostPreparation = browserHostPreparation.catch(ignoreError("main:prepareBrowserHostScope")).then(async () => {
     if (quitting || !browserHost || !localStore || desktopAuth.status.state !== "connected" || !operationTransport(desktopAuth.descriptor)) return;
     const connection = desktopAuth.connection;
     const scope = browserHost.scope;

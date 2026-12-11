@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { LinkSpeechJournal } from './link-speech-journal.mjs';
 import { operationTransport } from "./backend-transport.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u;
 const terminal = event => ['final', 'error', 'cancelled'].includes(event?.event);
@@ -48,7 +49,7 @@ export class LinkSpeechClient {
       let result;
       if (intent.attempted) {
         // The original call's receipt answers; it is never sent again.
-        const receipt = await this.auth.replayDomain('speech.session.' + action, body, { operationID: intent.id }).catch(() => undefined);
+        const receipt = await this.auth.replayDomain('speech.session.' + action, body, { operationID: intent.id }).catch(ignoreError("link-speech-client:auth.replayDomain"));
         if (receipt?.operation_id !== intent.id || receipt.state !== 'completed' || !receipt.response) throw new Error('Speech operation outcome is unknown');
         result = receipt.response;
       } else {

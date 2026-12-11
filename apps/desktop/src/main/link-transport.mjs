@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ignoreError } from "./diagnostics.mjs";
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 // One NDJSON line carries at most one link frame (600 KiB) plus its envelope.
@@ -164,7 +165,7 @@ export class LinkTransport extends EventEmitter {
     // between fail at once as backend_unavailable.
     if (!this.closed && this.opened) {
       clearTimeout(this.restartTimer);
-      this.restartTimer = setTimeout(() => { void this.open().catch(() => {}); }, this.restartDelayMS);
+      this.restartTimer = setTimeout(() => { void this.open().catch(ignoreError("link-transport:open")); }, this.restartDelayMS);
       this.restartTimer.unref?.();
     }
   }
@@ -207,12 +208,12 @@ export class LinkTransport extends EventEmitter {
   // the addresses itself, so a missed call only delays the check.
   networkChanged() {
     if (!this.child || !this.opened || this.closed) return;
-    void this.call("network_changed").catch(() => {});
+    void this.call("network_changed").catch(ignoreError("link-transport:call"));
   }
 
   async closeLink() {
     this.opened = false;
-    if (this.child) await this.call("close").catch(() => {});
+    if (this.child) await this.call("close").catch(ignoreError("link-transport:call"));
   }
 
   async leave() {

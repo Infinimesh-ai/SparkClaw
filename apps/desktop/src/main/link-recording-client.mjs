@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { LinkRecordingJournal } from './link-recording-journal.mjs';
 import { operationTransport } from "./backend-transport.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 const identity=request=>request&&UUID.test(request.session_id)&&request.request_id?.startsWith('voice-')&&UUID.test(request.request_id.slice(6));
 const fingerprint=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -41,7 +42,7 @@ export class LinkRecordingClient {
   const journal=this.#storage(),generation=this.auth.generation;
   for(const row of journal.entries()){
    this.#current(journal,generation);
-   if(row.phase==='attempted'&&!this.active.has(row.key))await this.#lookup(journal,row.key,generation).catch(()=>{});
+   if(row.phase==='attempted'&&!this.active.has(row.key))await this.#lookup(journal,row.key,generation).catch(ignoreError("link-recording-client:lookup"));
   }
  }
  async pending(request){

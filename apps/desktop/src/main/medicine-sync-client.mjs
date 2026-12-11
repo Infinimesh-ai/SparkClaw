@@ -1,3 +1,5 @@
+import { ignoreError } from "./diagnostics.mjs";
+
 const scopeOf = (c) => ({ deployment_id: c.deploymentID, owner_id: c.ownerID });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const fields = (item) =>
@@ -45,11 +47,11 @@ export class MedicineSyncClient {
     if (this.active) return this;
     this.active = true;
     this.timer = setInterval(
-      () => void this.sync().catch(() => {}),
+      () => void this.sync().catch(ignoreError("medicine-sync-client:sync")),
       this.intervalMS,
     );
     this.timer.unref?.();
-    void this.sync().catch(() => {});
+    void this.sync().catch(ignoreError("medicine-sync-client:sync"));
     return this;
   }
   close() {
@@ -118,7 +120,7 @@ export class MedicineSyncClient {
           chunks.push(value);
         }
       } finally {
-        await reader.cancel().catch(() => {});
+        await reader.cancel().catch(ignoreError("medicine-sync-client:reader.cancel"));
       }
       this.#check(c, g);
       return JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -368,7 +370,7 @@ export class MedicineSyncClient {
       this.#check(c, g);
       return await action(c, g, scope);
     } catch (error) {
-      if (error.status === 409) await this.sync().catch(() => {});
+      if (error.status === 409) await this.sync().catch(ignoreError("medicine-sync-client:sync"));
       throw error;
     } finally {
       this.writing = false;

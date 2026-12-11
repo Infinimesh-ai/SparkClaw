@@ -1,3 +1,5 @@
+import { ignoreError } from "./diagnostics.mjs";
+
 const AUTH_GENERATION = Symbol("schedule_auth_generation");
 const CANCELABLE = new Set(["submission_pending", "accepted", "running", "cancel_pending"]);
 
@@ -14,9 +16,9 @@ export class ScheduleClient {
   start() {
     if (this.closed) { this.closed = false; this.epoch++; this.online = undefined; }
     this.#availability();
-    if (!this.timer) this.timer = setInterval(() => void this.reconcilePending().catch(() => {}), this.intervalMS);
+    if (!this.timer) this.timer = setInterval(() => void this.reconcilePending().catch(ignoreError("schedule-client:reconcilePending")), this.intervalMS);
     this.timer.unref?.();
-    void this.reconcilePending().catch(() => {});
+    void this.reconcilePending().catch(ignoreError("schedule-client:reconcilePending"));
     return this;
   }
 
@@ -151,7 +153,7 @@ export class ScheduleClient {
     this.#sameIdentity(scope);
     this.store.scheduledRequest(scope, requestID);
     const key = JSON.stringify([scope, requestID]);
-    const pending = (this.operations.get(key) || Promise.resolve()).catch(() => {}).then(() => { this.#sameIdentity(scope); return operation(); });
+    const pending = (this.operations.get(key) || Promise.resolve()).catch(ignoreError("schedule-client:Promise.resolve")).then(() => { this.#sameIdentity(scope); return operation(); });
     this.operations.set(key, pending);
     return pending.finally(() => { if (this.operations.get(key) === pending) this.operations.delete(key); });
   }

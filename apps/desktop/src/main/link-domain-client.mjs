@@ -5,6 +5,7 @@ import { PRESENTATION_ROUTES, REASON_STATUS, TYPED_METHODS, linkDomainOperations
 import { LinkMutationJournal } from "./link-mutation-journal.mjs";
 import { LocalMailAttachmentError, localAttachmentErrorResponse, prepareMailAttachments } from "./link-mail-attachments.mjs";
 import { LINK_REVERSE_OPERATIONS, LinkError, linkNotSent } from "./link-transport.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 
 export const DOMAIN_PROFILE = "sparkclaw.workbench.transport.v2";
 // A link frame carries 600 KiB. Bodies above this travel as a domain object.
@@ -235,7 +236,7 @@ export class LinkDomainClient {
       }
       // A backend without the readiness read: the link answered, and speech
       // readiness comes from the speech domain.
-      const speech = await this.#domainCall({ operation: "speech.status", typed: true, args: {} }, init).then(reply => reply.result).catch(() => undefined);
+      const speech = await this.#domainCall({ operation: "speech.status", typed: true, args: {} }, init).then(reply => reply.result).catch(ignoreError("link-domain-client:speech.status"));
       return jsonResponse(200, { ok: true, ...(speech ? { speech } : {}) });
     } catch (error) { return resultResponse(failureResult(error)); }
   }
@@ -329,7 +330,7 @@ export class LinkDomainClient {
         const response = await this.#request(request, { ...init, [ORIGINAL_DEADLINE]: record.not_after,
           [BEFORE_SEND]: () => { current(); journal.markAttempted(resource, record.operation_id); } });
         current();
-        const body = await response.clone().json().catch(() => undefined);
+        const body = await response.clone().json().catch(ignoreError("link-domain-client:response.json"));
         const unresolved = [body?.code, body?.error_code, response.headers.get("x-sparkclaw-error-code")].some(code => ["operation_outcome_unknown", "operation_receipt_unavailable"].includes(code));
         const notSent = body?.code === "operation_not_sent";
         // Unclassified server failures cannot prove whether an effect committed.
@@ -370,9 +371,9 @@ export class LinkDomainClient {
         if (generation !== this.generation || journal !== this.mutations || this.state !== "transport_ready") break;
         if (this.presentationPending.has(record.resource_key)) continue;
         if (!this.capabilities.operations.includes(record.operation)) continue;
-        await this.#reconcileMutation(journal, record.resource_key, record).catch(() => {});
+        await this.#reconcileMutation(journal, record.resource_key, record).catch(ignoreError("link-domain-client:reconcileMutation"));
       }
-    })().catch(() => {}).finally(() => { if (this.recoveryScan === scan) this.recoveryScan = undefined; });
+    })().catch(ignoreError("link-domain-client:recoveryScan")).finally(() => { if (this.recoveryScan === scan) this.recoveryScan = undefined; });
   }
 
   async #presentationResponse(resource, response) {

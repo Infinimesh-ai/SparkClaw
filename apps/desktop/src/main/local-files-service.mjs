@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { LocalFilesPages } from './local-files-pages.mjs';
 import { LocalFilesPolicy, fail, locator, sourceVersion, fileIdentity, mountIdentity, kindOf, publicError, within } from './local-files-policy.mjs';
+import { ignoreError } from "./diagnostics.mjs";
 
 export const LOCAL_FILES_LIMITS = Object.freeze({ pageSize: 128, scannedPerBatch: 1024, entries: 32768, listings: 24, refs: 4096, watches: 64, reads: 8, readBytes: 1024 * 1024, imageBytes: 4 * 1024 * 1024, snapshotBytes: 32 * 1024 * 1024, tempBytes: 32 * 1024 * 1024, stateBytes: 64 * 1024, requestMs: 30000 });
 const token = () => crypto.randomUUID();
@@ -307,7 +308,7 @@ export class LocalFilesService {
     } catch { return { watching: false, reason: 'watch_unavailable' }; }
   }
   #unwatch(ref) { this.watches.get(ref)?.close(); this.watches.delete(ref); this.dirty.delete(ref); }
-  async #dropListing(ref) { const listing = this.listings.get(ref); if (!listing) return; this.listings.delete(ref); await listing.dir?.close().catch(() => {}); this.pages?.remove(listing.id); }
+  async #dropListing(ref) { const listing = this.listings.get(ref); if (!listing) return; this.listings.delete(ref); await listing.dir?.close().catch(ignoreError("local-files-service:listing.dir.close")); this.pages?.remove(listing.id); }
   async #release(ref) { if (typeof ref !== 'string') fail('invalid_request'); this.#unwatch(ref); await this.#dropListing(ref); }
 
   async #loadState(generation) {
@@ -333,7 +334,7 @@ export class LocalFilesService {
     catch (error) { this.cleanupFailed = true; throw error; }
     await fs.rm(state, { force: true }); this.cleanupFailed = false; this.#auth(generation); this.generation = token(); this.broker?.refreshIdentity?.(); this.onChange({ kind: 'revoked', generation: this.generation }); return { completed: true, generation: this.generation };
   }
-  async close() { this.closed = true; this.refreshIdentity(); clearTimeout(this.notifyTimer); await this.cleanup; await this.pendingSetup?.catch(() => {}); }
+  async close() { this.closed = true; this.refreshIdentity(); clearTimeout(this.notifyTimer); await this.cleanup; await this.pendingSetup?.catch(ignoreError("local-files-service:pendingSetup")); }
 }
 
 async function cleanAbandonedRuns(root) {
@@ -352,7 +353,7 @@ async function cleanAbandonedRuns(root) {
         try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') await fs.rm(candidate, { recursive: true, force: true }); }
       } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
-  } finally { await directory.close().catch(() => {}); }
+  } finally { await directory.close().catch(ignoreError("local-files-service:directory.close")); }
 }
 
 function validateState(state, maxBytes) {

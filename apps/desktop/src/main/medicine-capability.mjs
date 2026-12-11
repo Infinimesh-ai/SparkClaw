@@ -1,3 +1,5 @@
+import { ignoreError } from "./diagnostics.mjs";
+
 const CHANNEL = "sparkclaw-medicine-box:invoke";
 const FIELDS = { list: [], save: ["medicine"], remove: ["medicine_id"] };
 const MEDICINE_FIELDS = ["id", "name", "category", "quantity", "unit", "expires_on", "no_expiry", "location", "usage", "notes"];
@@ -21,7 +23,7 @@ export class MedicineBoxCapability {
     if (!identity) throw new Error("Medicine box is locked");
     const scope = { deployment_id: identity.deployment_id, owner_id: identity.owner_id };
     switch (request.operation) {
-      case "list": { void this.client?.refresh().catch(() => {}); return this.store.list(scope); }
+      case "list": { void this.client?.refresh().catch(ignoreError("medicine-capability:client.refresh")); return this.store.list(scope); }
       case "save": {
         const medicine = request.medicine;
         if (!medicine || typeof medicine !== "object" || Array.isArray(medicine) || Object.keys(medicine).sort().join(",") !== [...MEDICINE_FIELDS, ...(Object.hasOwn(medicine, "version") ? ["version"] : [])].sort().join(",")) throw new Error("Invalid medicine fields");

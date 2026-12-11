@@ -7,6 +7,7 @@ import { LinkDomainClient, LinkRequestNotSentError, DOMAIN_PROFILE } from "./lin
 import { LinkError, LinkTransport, LINK_REVERSE_OPERATIONS } from "./link-transport.mjs";
 import { CONTROLLER_OPERATIONS, wireBytes } from "../browser/controller-wire.mjs";
 import { MCD_HOST_OPERATIONS } from "./mcd/host.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 
 // Reverse replies stay within one link frame.
 const REVERSE_RESPONSE_BYTES = 480 * 1024;
@@ -76,7 +77,7 @@ export class LinkAuth {
     // The window opens with the cached conversations; the link connects
     // in the background (design 3.12: cached conversations stay readable).
     this.#set("service_unavailable");
-    void this.#open().catch(() => {});
+    void this.#open().catch(ignoreError("link-auth:open"));
     return this.status;
   }
 
@@ -147,7 +148,7 @@ export class LinkAuth {
   #scheduleOpen() {
     if (this.openTimer || this.suspended || this.authorizationRevoked) return;
     this.openAttempt = (this.openAttempt || 0) + 1;
-    this.openTimer = setTimeout(() => { this.openTimer = undefined; void this.#open().catch(() => {}); }, Math.min(30000, 1000 * 2 ** Math.min(this.openAttempt, 5)));
+    this.openTimer = setTimeout(() => { this.openTimer = undefined; void this.#open().catch(ignoreError("link-auth:open")); }, Math.min(30000, 1000 * 2 ** Math.min(this.openAttempt, 5)));
     this.openTimer.unref?.();
   }
 
@@ -319,13 +320,13 @@ export class LinkAuth {
     await this.#lock();
     ++this.generation;
     this.transport?.close(); this.transport = undefined;
-    await this.link.leave().catch(() => this.link.forget().catch(() => {}));
+    await this.link.leave().catch(() => this.link.forget().catch(ignoreError("link-auth:link.forget")));
     this.descriptor = undefined; this.connection = undefined; this.summary = undefined; this.authorizationRevoked = false;
     fs.rmSync(this.#identityFile(), { force: true });
     return this.#set("incomplete_setup");
   }
 
-  async #lock() { await Promise.resolve(this.onLock()).catch(() => {}); }
+  async #lock() { await Promise.resolve(this.onLock()).catch(ignoreError("link-auth:onLock")); }
 
   // The computer's network changed or it woke up: the link picks its path
   // again (LAN first, otherwise the ISCP Relay).

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { ignoreError } from "./diagnostics.mjs";
 
 const scope = (connection) => ({deployment_id:connection.deploymentID,owner_id:connection.ownerID,client_id:connection.clientID});
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u;
@@ -54,7 +55,7 @@ export class MailSyncClient {
       const reader=response.body?.getReader();if(!reader)throw new Error('Attachment response is empty');
       const chunks=[];const hash=crypto.createHash('sha256');let size=0;
       try{for(;;){const {done,value}=await reader.read();this.#assertActive(generation,signal);if(done)break;size+=value.byteLength;if(size>part.size||size>64*1024*1024)throw new Error('Mail attachment size differs from its manifest');hash.update(value);chunks.push(value);}}
-      finally{await reader.cancel().catch(()=>{});}
+      finally{await reader.cancel().catch(ignoreError("mail-sync-client:reader.cancel"));}
       if(size!==part.size||`sha256:${hash.digest('hex')}`!==part.sha256)throw new Error('Mail attachment integrity differs from its manifest');
       this.#assertActive(generation,signal);
       if(this.getConnection()!==connection)throw new Error('Mail login changed');
@@ -74,7 +75,7 @@ export class MailSyncClient {
       if(!response.ok)throw new Error('Mail service is unavailable; the last complete cache is retained');
       if(this.getConnection()!==connection) throw new Error('Mail login changed while synchronizing');
       const reader=response.body?.getReader();if(!reader)throw new Error('Mail response is empty');const chunks=[];let size=0;
-      try {for(;;){const {done,value}=await reader.read();this.#assertActive(generation,signal);if(done)break;size+=value.byteLength;if(size>1024*1024)throw new Error('Mail response exceeds capacity');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
+      try {for(;;){const {done,value}=await reader.read();this.#assertActive(generation,signal);if(done)break;size+=value.byteLength;if(size>1024*1024)throw new Error('Mail response exceeds capacity');chunks.push(value);}}finally{await reader.cancel().catch(ignoreError("mail-sync-client:reader.cancel"));}
       this.#assertActive(generation,signal);
       if(this.getConnection()!==connection) throw new Error('Mail login changed while synchronizing');
       return JSON.parse(Buffer.concat(chunks).toString('utf8'));

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setProfileLatencyTraceDirectory } from "./latency-trace.mjs";
+import { ignoreError } from "./diagnostics.mjs";
 
 const environment = "SPARKCLAW_PRIVATE_LATENCY_TRACE_DIR";
 const traceName = /^(?:go-\d+-\d{8}T\d{6}\.\d{9}-\d+\.ndjson(?:\.[12]\.ndjson)?|desktop-\d+-\d+-[a-f0-9-]{36}\.jsonl(?:\.[12]\.jsonl)?)$/u;
@@ -37,7 +38,7 @@ export async function prepareDefaultLatencyTrace(userData) {
     const now = Date.now();
     let bytes = 0;
     for (const file of files.sort((a, b) => b.modified - a.modified)) {
-      if (now - file.modified > retentionMS || bytes + file.size > retainedBytes) await fs.unlink(file.filename).catch(() => {});
+      if (now - file.modified > retentionMS || bytes + file.size > retainedBytes) await fs.unlink(file.filename).catch(ignoreError("latency-trace-directory:fs.unlink"));
       else bytes += file.size;
     }
   } catch { /* A trace retention failure must not delay or prevent startup. */ }

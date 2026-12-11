@@ -55,9 +55,11 @@ type linkRuntime struct {
 	clientsMu  sync.Mutex
 	clients    map[string]bool
 	// reverseSessions holds each device's declared reverse session
-	// (link_reverse.go), keyed by device ID.
-	reverseMu       sync.Mutex
-	reverseSessions map[string]string
+	// (link_reverse.go), keyed by device ID. reverseSessionsPath is where
+	// they are saved; empty keeps them in memory only.
+	reverseMu           sync.Mutex
+	reverseSessions     map[string]string
+	reverseSessionsPath string
 }
 
 // LinkService exposes the link service (tests and wiring).
@@ -106,6 +108,7 @@ func (s *Server) StartLink(opts LinkOptions) error {
 		return err
 	}
 	rt.pushSender = s.linkAPNSSender()
+	rt.loadReverseSessions(filepath.Join(opts.StateDir, linkReverseSessionsFile))
 	s.link = rt
 	s.registerLinkHandlers(rt.service)
 	// Desktops with a built-in browser serve the controller and McDonald's
@@ -223,6 +226,7 @@ func (s *Server) revokeLinkDevice(deviceID string) {
 	if rt.push != nil {
 		rt.push.forgetDevice(deviceID)
 	}
+	rt.forgetReverseSession(deviceID)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if existing, found, err := s.store.GetClient(ctx, clientID); err == nil && found && existing.RevokedAt == nil {

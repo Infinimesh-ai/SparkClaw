@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"maps"
+	"os"
 	"regexp"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
@@ -23,10 +26,19 @@ import (
 // device accepts identifiers of at most 160 characters.
 var linkReverseSessionPattern = regexp.MustCompile(`^link:[A-Za-z0-9_.:-]{1,150}$`)
 
+// linkReverseSessionsFile keeps the declared reverse sessions in the link
+// state directory.
+const linkReverseSessionsFile = "reverse-sessions.json"
+
 // setReverseSession records the session a device declared at
 // device.describe. The device checks every browser binding against its own
 // session, so the Gateway must bind with the same value; it changes each
 // time the device starts a new session.
+//
+// The declaration is written to the state directory. A device behind the
+// Relay stays connected while the Gateway restarts and does not describe
+// itself again, so a Gateway that forgot the declaration would bind browser
+// commands to a session the device refuses.
 func (rt *linkRuntime) setReverseSession(deviceID, session string) error {
 	if !linkReverseSessionPattern.MatchString(session) {
 		return link.Errorf(contract.CodeInvalidRequest, "reverse_session is invalid")
@@ -36,8 +48,62 @@ func (rt *linkRuntime) setReverseSession(deviceID, session string) error {
 	if rt.reverseSessions == nil {
 		rt.reverseSessions = map[string]string{}
 	}
+	if rt.reverseSessions[deviceID] == session {
+		return nil
+	}
 	rt.reverseSessions[deviceID] = session
+	rt.saveReverseSessionsLocked()
 	return nil
+}
+
+// forgetReverseSession drops the declaration of a device that left.
+func (rt *linkRuntime) forgetReverseSession(deviceID string) {
+	rt.reverseMu.Lock()
+	defer rt.reverseMu.Unlock()
+	if _, ok := rt.reverseSessions[deviceID]; !ok {
+		return
+	}
+	delete(rt.reverseSessions, deviceID)
+	rt.saveReverseSessionsLocked()
+}
+
+// loadReverseSessions restores the declarations a previous process saved.
+// A missing or unreadable file leaves none: each device then keeps the
+// device-derived name until it describes itself.
+func (rt *linkRuntime) loadReverseSessions(path string) {
+	rt.reverseMu.Lock()
+	defer rt.reverseMu.Unlock()
+	rt.reverseSessionsPath = path
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("link reverse sessions are unreadable", "error", err)
+		}
+		return
+	}
+	var saved map[string]string
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		slog.Warn("link reverse sessions are invalid", "error", err)
+		return
+	}
+	rt.reverseSessions = map[string]string{}
+	for deviceID, session := range saved {
+		if deviceID != "" && linkReverseSessionPattern.MatchString(session) {
+			rt.reverseSessions[deviceID] = session
+		}
+	}
+}
+
+// saveReverseSessionsLocked writes the declarations; reverseMu is held. A
+// failed write keeps the declaration in memory, where it still serves this
+// process.
+func (rt *linkRuntime) saveReverseSessionsLocked() {
+	if rt.reverseSessionsPath == "" {
+		return
+	}
+	if err := link.WriteJSONAtomic(rt.reverseSessionsPath, maps.Clone(rt.reverseSessions)); err != nil {
+		slog.Warn("link reverse sessions were not saved", "error", err)
+	}
 }
 
 // reverseSession is the device's declared session. A device that declared

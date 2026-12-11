@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,5 +78,52 @@ func TestReverseRoutesFindTheInstallationSession(t *testing.T) {
 	remove()
 	if _, err := routes.ReverseSession(identity); !errors.Is(err, browserhost.ErrUnavailable) {
 		t.Fatal("removed transport still routes", err)
+	}
+}
+
+// A Gateway restart must not lose a declaration: a device behind the Relay
+// stays connected across it and does not describe itself again.
+func TestReverseSessionSurvivesAGatewayRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), linkReverseSessionsFile)
+	const declared = "link:5b0a1c8e-3f2d-4c55-9a7e-0d6f7d1e2b3c"
+	first := &linkRuntime{}
+	first.loadReverseSessions(path)
+	if err := first.setReverseSession("desktop-a", declared); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.setReverseSession("desktop-b", "link:other"); err != nil {
+		t.Fatal(err)
+	}
+	first.forgetReverseSession("desktop-b")
+
+	restarted := &linkRuntime{}
+	restarted.loadReverseSessions(path)
+	if got := restarted.reverseSession("desktop-a"); got != declared {
+		t.Fatalf("declared session after restart = %q", got)
+	}
+	if got := restarted.reverseSession("desktop-b"); got != "link:desktop-b" {
+		t.Fatalf("forgotten device after restart = %q", got)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("saved file mode: %v %v", info, err)
+	}
+
+	// A damaged file leaves every device on its device-derived name.
+	if err := os.WriteFile(path, []byte(`{"desktop-a": 7`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	damaged := &linkRuntime{}
+	damaged.loadReverseSessions(path)
+	if got := damaged.reverseSession("desktop-a"); got != "link:desktop-a" {
+		t.Fatalf("session from a damaged file = %q", got)
+	}
+	// An entry that does not match the session pattern is not restored.
+	if err := os.WriteFile(path, []byte(`{"desktop-a": "bad session"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	invalid := &linkRuntime{}
+	invalid.loadReverseSessions(path)
+	if got := invalid.reverseSession("desktop-a"); got != "link:desktop-a" {
+		t.Fatalf("session from an invalid entry = %q", got)
 	}
 }

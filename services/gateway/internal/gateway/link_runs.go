@@ -476,6 +476,7 @@ func (s *Server) linkStoredRunStatus(ctx context.Context, sessionID string) (con
 		status.State = contract.RunRunning
 	case "approval_pending", "browser_login_blocked":
 		status.State = contract.RunApprovalPending
+		status.BrowserLoginPending = latest.State == "browser_login_blocked"
 	case "completed":
 		status.State = contract.RunCompleted
 	case "failed":
@@ -506,6 +507,7 @@ func (s *Server) linkRunStatusFromResult(ctx context.Context, sessionID, runID s
 		status.State = contract.RunCompleted
 	case "approval_pending", "browser_login_blocked":
 		status.State = contract.RunApprovalPending
+		status.BrowserLoginPending = state == "browser_login_blocked"
 	case "failed":
 		status.State = contract.RunFailed
 	case "cancelled":

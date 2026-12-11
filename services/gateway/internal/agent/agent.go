@@ -57,6 +57,8 @@ type Runtime struct {
 	emailAdmission  workflowprofile.EmailAdmission
 	clarification   *clarificationScope
 	goals           GoalBackend
+
+	deviceBrowserBound bool
 }
 
 type Result struct {

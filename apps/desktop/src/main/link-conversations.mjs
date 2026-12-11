@@ -550,6 +550,16 @@ export class LinkConversations {
     if (!state) return;
     const error = status.error?.message;
     this.store.setLinkRunState(scope, requestID, state, { finalMessage: status.final_message, error });
+    if (state === "approval_pending" && status.browser_login_pending === true) {
+      // The confirmation is a new message with its own browser binding.
+      // End this admission's browser control while its Workflow waits.
+      const task = this.store.linkTask(scope, requestID);
+      const row = this.store.linkConversation(scope, task.conversation_id);
+      const binding = browserTaskBinding(scope, this.store.installationID, row, task);
+      if (binding && row.remote_id === status.session_id && task.run_id === status.run_id) {
+        this.onTaskTerminal(binding, "browser_login_pending");
+      }
+    }
     if (!["running", "approval_pending"].includes(state)) {
       if (state === "completed" || state === "failed" || state === "cancelled") this.approvalCache.delete(requestID);
       this.#terminal(scope, requestID);

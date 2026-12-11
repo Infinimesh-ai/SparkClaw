@@ -249,6 +249,35 @@ func TestBrowserLoginVisibleAuthenticationRejectReturnsToWaiting(t *testing.T) {
 	}
 }
 
+func TestDeviceLoginConfirmationReopensFrozenTargetOnNewBinding(t *testing.T) {
+	runtime, st, sessionID, browser := newBrowserLoginStateMachineTest(t, "device login handoff")
+	first := startBrowserLoginStateMachineTest(t, runtime, sessionID)
+	block, _ := storetest.MustFindActiveBrowserLoginBlock(t, st, sessionID)
+	block.BrowserProfileID = "client_embedded"
+	block.LoginHandoffURL = "https://example.com/sign-in"
+	if _, err := st.UpdateBrowserLoginBlock(t.Context(), block, block.Version); err != nil {
+		t.Fatal(err)
+	}
+	browser.openAuthChallenge = false
+	result, err := runtime.WithBrowser(browser).HandleMessage(t.Context(), sessionID, "登录完成")
+	if err != nil || result.Run.ID != first.Run.ID || result.Run.State != "completed" {
+		t.Fatalf("resume got run %s state %s error %v", result.Run.ID, result.Run.State, err)
+	}
+	calls, err := st.ListToolCalls(t.Context(), sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range calls {
+		if call.Arguments["reason"] == "browser_login_block_resume" {
+			if call.Tool != "browser.open" || call.Arguments["url"] != "https://example.com/protected" {
+				t.Fatalf("unexpected device resume call %s %v", call.Tool, call.Arguments)
+			}
+			return
+		}
+	}
+	t.Fatal("missing device resume call")
+}
+
 func TestBrowserLoginDuplicateReplyDoesNotReenterOwnedTransition(t *testing.T) {
 	runtime, st, sessionID, adapter := newBrowserLoginStateMachineTest(t, "duplicate browser login reply")
 	first := startBrowserLoginStateMachineTest(t, runtime, sessionID)

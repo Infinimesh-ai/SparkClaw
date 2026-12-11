@@ -274,7 +274,21 @@ func (r Runtime) resumeVisibleLogin(ctx context.Context, handoff workflowprofile
 
 	resumeCalls := []app.ToolCall{}
 	resumeApprovals := []app.Approval{}
-	tabTool, tabArgs, _ := handoff.LoginPagePlan(block, "", "browser_login_block_resume", "", false)
+	// Device browser leases belong to the message that opened them. On an
+	// explicit confirmation, navigate the new lease to the frozen target in
+	// the same browser profile. Personal tabs stay outside the controller.
+	reacquire := r.deviceBrowserBound && block.BrowserProfileID == "client_embedded" &&
+		run.Workflow != nil && run.Workflow.Browser != nil && run.Workflow.Route.Slots.TargetKind != string(app.TargetKindBrowserCurrentTab)
+	pagePlanBlock := block
+	if reacquire {
+		target := run.Workflow.Browser.Target.CanonicalURL
+		_, _, matches, err := handoff.LoginTarget(run.Workflow, block, target, "")
+		reacquire = target != "" && err == nil && matches
+		if reacquire {
+			pagePlanBlock.LoginHandoffURL = target
+		}
+	}
+	tabTool, tabArgs, _ := handoff.LoginPagePlan(pagePlanBlock, "", "browser_login_block_resume", "", reacquire)
 	tabPlan := toolPlan{Name: tabTool, Args: tabArgs}
 	// Tab discovery and the authenticated read are Runtime login preflight.
 	// They must not consume or replace the persisted Workflow stage scope.

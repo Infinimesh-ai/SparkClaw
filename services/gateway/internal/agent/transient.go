@@ -70,6 +70,7 @@ func (r Runtime) WithBrowser(adapter browserautomation.Adapter) Runtime {
 	if r.tools == nil || adapter == nil {
 		return r
 	}
+	r.deviceBrowserBound = true
 	r.tools = r.tools.WithBrowser(adapter)
 	r.exposure = newToolExposureEngine(r.store, r.tools, r.policy)
 	return r

@@ -246,6 +246,8 @@ type RunStatus struct {
 	// FinalMessage is set once the run completed.
 	FinalMessage *Message `json:"final_message,omitempty"`
 	Error        *Error   `json:"error,omitempty"`
+	// BrowserLoginPending asks the originating desktop to hand its browser pages back to the owner.
+	BrowserLoginPending bool `json:"browser_login_pending,omitempty"`
 	// PendingApprovals lists approvals blocking this run.
 	PendingApprovals []Approval `json:"pending_approvals,omitempty"`
 	UpdatedAt        string     `json:"updated_at,omitempty"`

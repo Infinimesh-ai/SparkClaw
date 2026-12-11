@@ -146,6 +146,22 @@ test("a run's browser work is bound to the backend conversation and run, which m
   f.store.close();
 });
 
+test("a login pause releases only the originating run's browser while its workflow waits", async () => {
+  const f = await fixture();
+  const created = await f.conversations.create(scope, "Browser login", true);
+  const task = f.store.enqueue(scope, created.id, "Open protected page");
+  await f.conversations.submit(scope, task.request_id);
+  const remote = f.store.linkConversation(scope, created.id).remote_id;
+  const runID = f.store.linkTask(scope, task.request_id).run_id;
+  const status = { session_id: remote, run_id: runID, state: "approval_pending" };
+  f.run(remote, runID, "final", { status });
+  assert.deepEqual(f.terminal, []);
+  f.run(remote, runID, "final", { status: { ...status, browser_login_pending: true } });
+  assert.deepEqual(f.terminal, ["browser_login_pending"]);
+  assert.equal(f.store.linkTask(scope, task.request_id).status, "approval_pending");
+  f.store.close();
+});
+
 test("the local schedule display is declared with the message and its client action is kept", async () => {
   const f = await fixture();
   const created = await f.conversations.create(scope, "New conversation", true);

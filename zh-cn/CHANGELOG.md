@@ -10,6 +10,15 @@
 
 ### Added
 
+- 架构重构（2026-12-09/10，[方案](docs/architecture-refactor-plan.md)）：
+  LocalMind 及其他 MCP 客户端经链路层访问 SparkClaw。控制台新增 `service`
+  设备类，链路契约新增 `mcp.dispatch` 操作（仅 `service` 可调用；`domain.call`
+  的方法现在声明允许调用的设备类），`link-helper mcp` / `mcp-join` /
+  `mcp-redeem` 提供本地 stdio MCP 端点。Telegram 与微信共用一个渠道中立的
+  dispatcher；一个保留任务清理各台账表；MCP manager 校验 profile 的工具契约。
+  桌面主进程把有意忽略的错误记到 `<userData>/logs/desktop-diagnostics.log`
+  （有上限，不含请求内容）。
+
 - ISCP 邮件草稿支持审阅并发送 SparkX 桌面工作台数据中已归属的本机文件，
   文件名／大小／哈希绑定草稿版本，经加密文件传输上传冻结字节，另需 `files.read` 权限，
   结果未知时持久防重发。配套本地 App-CLI `.12` 可从已记录补丁重复构建。
@@ -64,6 +73,20 @@
 
 ### Removed
 
+- 架构重构（2026-12-09/10）：所有设备传输都走链路层，因此删除旧 ISCP Bridge
+  栈（`/api/bridge/v1/*`）、局域网直连 `POST /mcp`、本地 ISCP 配对
+  （`/api/iscp-pairing/*`、`settings.mcp.pairing.*`）和配对引导
+  `/api/pairing/*`；设备只经控制台配对。删除 `/api/clients` 和 WebChat 设置里
+  的客户端列表。没有客户端使用的 HTTP 路由已删除，现在返回 404：
+  `/api/v1/executions*`、`/api/v1/installations`、`/chat`、
+  `/api/tools/{name}/invoke`、`/api/profiles*`、`/api/message-history` 和
+  `/api/deliveries*`。删除文件状态后端：`state.backend` 默认 `postgres`，配置为
+  `file` 时启动失败。另删除：27 个旧工作流修订、evaluator 服务、
+  `tools/browser-surface-host`、`packages/tool-schema`、
+  `packages/policy-engine`、无人读取的配置和旧微信聊天表。升级时运行迁移
+  0028（删除 `weixin_chat_sessions`/`weixin_chat_messages`）、0030（删除
+  `iscp_onboardings`）和 0031（删除 `pairing_codes`）；schema 从 27 升到 31。
+
 - Embedding 模型通道（`sparkclaw-embedding`，端口 8003）退役。切换 Qwen4 后意图路由
   只用一次 Fast 直接决策，已经没有任何地方调用 Embedding。删除了该通道及其操作、
   `SPARKCLAW_EMBEDDING_*` 配置、Compose 服务、常驻服务状态行和 WebChat 设置里的
@@ -71,6 +94,19 @@
   `/api/config` 读取 `model.embedding`。
 
 ### Changed
+
+- 架构重构（2026-12-09/10）中运维和客户端可见的行为变化：所有入口（HTTP、
+  链路、Telegram、微信）的审批都经同一个决定服务，检查一致；没有关联会话的
+  聊天不能决定审批。运行是否受阻由类型化标志决定，不再看“无法完成”之类的
+  回答文本。审批后恢复的运行如果再次被取消或停在登录，保留该状态。运维开关
+  和麦当劳授权读取工具注册表，因此“工作区文件”开关现在也覆盖 `pdf.*`、
+  `text.*`、`document.*`、`images.*` 和动态 MCP 工具。HTTP 会话删除和重命名
+  与链路层一致（有运行中的消息时不能删除；拒绝空标题）。HTTP 设置路由返回
+  设置服务的校验码。台账保留期：消息接收和投递记录 30 天，渠道收件更新
+  7 天，药箱操作回执和评测运行 90 天（迁移 0029 为回执加 `created_at`）。
+  LocalMind 契约之外的工具改为禁用，不再拒绝整个 profile。`GET /readyz`
+  不再创建目录：启动时创建，缺失时就绪检查返回 503。Bearer 认证每分钟最多
+  写一次客户端的最后在线时间。
 
 - 依赖在当前主版本内同步上游：Go 1.27.4（Go 1.25 已退出上游支持），并更新
   `golang.org/x/*` 与 pgx 5.13；Node.js 26.13.1；Playwright Library/Core 1.65.1、

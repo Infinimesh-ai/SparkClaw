@@ -10,6 +10,18 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Added
 
+- Architecture refactor (2026-12-09/10, [plan](docs/architecture-refactor-plan.md)):
+  LocalMind and other MCP clients reach SparkClaw over the link layer. The
+  console has a `service` device class, the link contract has the
+  `mcp.dispatch` operation (allowed for `service` only, and `domain.call`
+  methods now declare the device classes allowed to call them), and
+  `link-helper mcp` / `mcp-join` / `mcp-redeem` serve a local stdio MCP
+  endpoint. Telegram and WeChat share one channel-neutral dispatcher; one
+  retention task prunes the ledger tables; the MCP manager validates profile
+  tool contracts. The desktop main process records the errors it deliberately
+  ignores in `<userData>/logs/desktop-diagnostics.log` (bounded, no request
+  content).
+
 - ISCP mail drafts can review and send only owned local files from SparkX's
   desktop workbench data, with version-bound names/sizes/hashes, encrypted file
   transfer and immutable upload
@@ -87,6 +99,23 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Removed
 
+- Architecture refactor (2026-12-09/10): every device transport goes through
+  the link layer, so the old ISCP Bridge stack (`/api/bridge/v1/*`), the
+  LAN-direct `POST /mcp`, local ISCP pairing (`/api/iscp-pairing/*`,
+  `settings.mcp.pairing.*`) and the pairing bootstrap `/api/pairing/*` are
+  deleted; devices pair through the console only. `/api/clients` and the
+  client list in WebChat Settings are deleted. HTTP routes no client used are
+  deleted and now return 404: `/api/v1/executions*`, `/api/v1/installations`,
+  `/chat`, `/api/tools/{name}/invoke`, `/api/profiles*`,
+  `/api/message-history` and `/api/deliveries*`. The file state backend is
+  removed: `state.backend` defaults to `postgres`, and a configuration naming
+  `file` fails at startup. Also removed: the 27 old workflow revisions, the
+  evaluator service, `tools/browser-surface-host`, `packages/tool-schema`,
+  `packages/policy-engine`, configuration nobody read, and the old WeChat chat
+  tables. Migrations 0028 (drop `weixin_chat_sessions`/`weixin_chat_messages`),
+  0030 (drop `iscp_onboardings`) and 0031 (drop `pairing_codes`) run on
+  upgrade; the schema goes from 27 to 31.
+
 - The Embedding model lane (`sparkclaw-embedding`, port 8003) is retired.
   Intent routing has used one direct Fast decision since the Qwen4 switch, so
   nothing calls Embedding any more. The lane, its operations, the
@@ -96,6 +125,25 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
   `model.embedding` from `/api/config`.
 
 ### Changed
+
+- Architecture refactor (2026-12-09/10), behavior visible to operators and
+  clients: approvals from every entry point (HTTP, link, Telegram, WeChat)
+  go through one decision service with the same checks; a chat that has no
+  linked conversation decides no approvals. A run is recorded as blocked from
+  a typed flag, no longer from answer text such as "无法完成". A run resumed
+  after approval that is cancelled or blocked on login again keeps that
+  state. Operator switches and McDonald's grants read the tool registry, so
+  the workspace-files switch now also covers `pdf.*`, `text.*`, `document.*`,
+  `images.*` and dynamic MCP tools. HTTP conversation delete and rename match
+  the link layer (a running message blocks delete; empty titles are
+  refused). The HTTP settings routes return the settings service's validation
+  codes. Ledger retention windows: message receive and delivery records 30
+  days, channel inbox updates 7 days, medicine operation receipts and
+  evaluation runs 90 days (migration 0029 adds the receipt `created_at`).
+  LocalMind tools outside its contract are disabled instead of rejecting the
+  profile. `GET /readyz` no longer creates directories: startup creates them
+  and readiness reports 503 when one is missing. Bearer authentication writes
+  a client's last-seen time at most once a minute.
 
 - Dependencies follow upstream within their current major versions: Go 1.27.4
   (Go 1.25 left upstream support) with refreshed `golang.org/x/*` and pgx 5.13;

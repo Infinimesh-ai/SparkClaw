@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -18,34 +19,17 @@ func isDocumentContextTool(tool string) bool {
 }
 
 const (
-	DocumentProvenanceExplicitCurrent = "explicit_current"
-	DocumentProvenanceCurrentResource = "current_resource"
-	DocumentProvenanceDocumentRecord  = "document_record"
-	DocumentProvenanceRecentTool      = "recent_tool"
-	DocumentProvenanceRecentMessage   = "recent_message"
+	DocumentProvenanceExplicitCurrent = workflowprofile.DocumentProvenanceExplicitCurrent
+	DocumentProvenanceCurrentResource = workflowprofile.DocumentProvenanceCurrentResource
+	DocumentProvenanceDocumentRecord  = workflowprofile.DocumentProvenanceDocumentRecord
+	DocumentProvenanceRecentTool      = workflowprofile.DocumentProvenanceRecentTool
+	DocumentProvenanceRecentMessage   = workflowprofile.DocumentProvenanceRecentMessage
 )
 
-type DocumentContextReference struct {
-	HandleID         string
-	SHA256           string
-	Size             int
-	DocumentID       string
-	ParentDocumentID string
-	Ref              string
-	Name             string
-	ContentType      string
-	Format           string
-	Source           string
-	SourceID         string
-	Activity         string
-	Provenance       string
-	ObservedAt       time.Time
-}
-
-type DocumentContextResolution struct {
-	References  []DocumentContextReference
-	Unavailable bool
-}
+type (
+	DocumentContextReference  = workflowprofile.DocumentContextReference
+	DocumentContextResolution = workflowprofile.DocumentContextResolution
+)
 
 func RecentDocumentRecordReferences(records []app.DocumentRecord, workspaceRoot string) []DocumentContextReference {
 	if len(records) == 0 {

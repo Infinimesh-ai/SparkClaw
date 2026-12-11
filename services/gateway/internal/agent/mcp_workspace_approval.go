@@ -9,7 +9,7 @@ import (
 	"path"
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
@@ -342,8 +342,8 @@ func (r Runtime) completeMCPDocumentPreflight(ctx context.Context, run *app.Agen
 	if edit && !registeredAgentDocumentFormatPolicies().allowsRouteOperation(preflight.Format, run.Workflow.Route.Slots.Operation) {
 		return errors.New("approved document format does not support the requested operation")
 	}
-	reference := documentworkflow.DocumentContextReference{
-		Ref: preflight.InputRef, Format: preflight.Format, Provenance: documentworkflow.DocumentProvenanceExplicitCurrent,
+	reference := workflowprofile.DocumentContextReference{
+		Ref: preflight.InputRef, Format: preflight.Format, Provenance: workflowprofile.DocumentProvenanceExplicitCurrent,
 	}
 	record, err := r.confirmDocumentRecord(ctx, run.SessionID, run.ID, reference, preflight)
 	if err != nil {

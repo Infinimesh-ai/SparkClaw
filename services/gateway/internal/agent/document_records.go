@@ -58,7 +58,7 @@ func (r Runtime) recordMessageDocuments(ctx context.Context, session app.Session
 	return nil
 }
 
-func (r Runtime) confirmDocumentRecord(ctx context.Context, sessionID, runID string, reference documentworkflow.DocumentContextReference, preflight documentPreflight) (app.DocumentRecord, error) {
+func (r Runtime) confirmDocumentRecord(ctx context.Context, sessionID, runID string, reference workflowprofile.DocumentContextReference, preflight documentPreflight) (app.DocumentRecord, error) {
 	ownerID, err := r.ownerIDForSession(ctx, sessionID)
 	if err != nil {
 		return app.DocumentRecord{}, err

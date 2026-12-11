@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
@@ -91,7 +90,7 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	if hasRun && run.MessageContext != nil {
 		clientTimezone = run.MessageContext.ClientTimezone
 	}
-	var documents documentworkflow.DocumentContextResolution
+	var documents workflowprofile.DocumentContextResolution
 	if hasRun && run.MessageContext != nil && isExternalMCPInvocation(run.MessageContext.MCP) {
 		documents = resolveExternalMCPDocumentContext(groundingContent, resources)
 	} else {
@@ -102,7 +101,7 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	}
 	missingCurrent, _ := ctx.Value(sourceMessageFilesUnavailableKey{}).(bool)
 	if missingCurrent {
-		documents = documentworkflow.DocumentContextResolution{Unavailable: true}
+		documents = workflowprofile.DocumentContextResolution{Unavailable: true}
 	}
 	promptContext := newTreeRoutingPromptContext(resources, history.Selected, documents)
 	externalMCP := hasRun && run.MessageContext != nil && isExternalMCPInvocation(run.MessageContext.MCP)
@@ -157,7 +156,7 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 		}
 	}
 	if missingCurrent {
-		documents = documentworkflow.DocumentContextResolution{Unavailable: true}
+		documents = workflowprofile.DocumentContextResolution{Unavailable: true}
 	}
 	if selected == nil && !split.Deferred && len(resources) == 0 && len(locators) == 0 && !missingCurrent {
 		if !delivery.ExplicitExternal {

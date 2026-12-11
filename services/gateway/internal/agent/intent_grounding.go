@@ -9,7 +9,6 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 
@@ -24,7 +23,7 @@ type groundedTarget struct {
 	Kind     string
 	Ref      string
 	Facts    map[string]string
-	Document documentworkflow.DocumentContextReference
+	Document workflowprofile.DocumentContextReference
 }
 
 type intentGroundingProjection struct {
@@ -38,7 +37,7 @@ type intentGroundingProjection struct {
 	HasUnavailableDocuments bool
 }
 
-func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, content string, documents documentworkflow.DocumentContextResolution, recentToolCalls []app.ToolCall) (intentGroundingProjection, error) {
+func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, content string, documents workflowprofile.DocumentContextResolution, recentToolCalls []app.ToolCall) (intentGroundingProjection, error) {
 	projection := intentGroundingProjection{SessionID: sessionID, RunID: runID, HasUnavailableDocuments: documents.Unavailable}
 	if r.store != nil {
 		session, ok, err := r.store.GetSession(ctx, sessionID)

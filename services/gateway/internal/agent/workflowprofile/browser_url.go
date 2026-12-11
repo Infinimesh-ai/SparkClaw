@@ -132,14 +132,6 @@ func BrowserSafePersistenceURL(target app.BrowserTargetDescriptor, raw string) s
 	return canonicalBrowserURL(browserURLSafePersistence, target, raw)
 }
 
-func BrowserLoginResumeURLUsable(raw string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || parsed.Hostname() == "" {
-		return false
-	}
-	return parsed.Scheme == "http" || parsed.Scheme == "https"
-}
-
 // WebsiteURLSourceFact records whether a website URL came from the owner or
 // the model.
 const WebsiteURLSourceFact = "website_url_source"

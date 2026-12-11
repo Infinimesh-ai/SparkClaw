@@ -687,7 +687,7 @@ func BrowserRevision2ValidatedSnapshot(state *app.WorkflowState, outcome app.Too
 		return nil, "browser_snapshot_identity_missing"
 	}
 	liveURL := page.Attributes["url"]
-	if !BrowserLoginResumeURLUsable(liveURL) ||
+	if !browserLoginResumeURLUsable(liveURL) ||
 		!browserActionSnapshotRouteAllowed(state, outcome.NodeID) && !BrowserPresentationURLMatchesRoute(state, liveURL) {
 		return nil, "browser_route_diverged"
 	}
@@ -894,7 +894,7 @@ func BrowserPresentationRefs(state *app.WorkflowState, refs []app.ResourceRef) [
 }
 
 func BrowserPresentationURLMatchesRoute(state *app.WorkflowState, candidateURL string) bool {
-	if state == nil || !BrowserLoginResumeURLUsable(candidateURL) {
+	if state == nil || !browserLoginResumeURLUsable(candidateURL) {
 		return false
 	}
 	interaction := state.Plan.ProfileID == app.WorkflowBrowserInteraction

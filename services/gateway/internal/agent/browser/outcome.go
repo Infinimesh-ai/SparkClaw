@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -513,4 +514,58 @@ func browserOutcomeIdentityAttributes(payload map[string]any, attributes map[str
 	}
 	delete(attributes, "browser_profile_id")
 	return attributes
+}
+
+// browserSessionGenerationString is a browser session generation as an
+// exact positive integer string, or "".
+func browserSessionGenerationString(value any) string {
+	const maxExactJSONInteger = uint64(1<<53 - 1)
+	var candidate string
+	switch typed := value.(type) {
+	case string:
+		candidate = strings.TrimSpace(typed)
+	case json.Number:
+		candidate = typed.String()
+	case uint64:
+		if typed <= maxExactJSONInteger {
+			return strconv.FormatUint(typed, 10)
+		}
+		return ""
+	case uint:
+		if uint64(typed) <= maxExactJSONInteger {
+			return strconv.FormatUint(uint64(typed), 10)
+		}
+		return ""
+	case int:
+		if typed > 0 && uint64(typed) <= maxExactJSONInteger {
+			return strconv.FormatUint(uint64(typed), 10)
+		}
+		return ""
+	case int64:
+		if typed > 0 && uint64(typed) <= maxExactJSONInteger {
+			return strconv.FormatUint(uint64(typed), 10)
+		}
+		return ""
+	case float64:
+		if typed > 0 && typed <= float64(maxExactJSONInteger) && typed == float64(uint64(typed)) {
+			return strconv.FormatUint(uint64(typed), 10)
+		}
+		return ""
+	case float32:
+		const maxExactFloat32Integer = uint64(1<<24 - 1)
+		if typed > 0 && typed <= float32(maxExactFloat32Integer) && typed == float32(uint64(typed)) {
+			return strconv.FormatUint(uint64(typed), 10)
+		}
+		return ""
+	default:
+		return ""
+	}
+	if parsed, err := strconv.ParseUint(candidate, 10, 64); err == nil && parsed <= maxExactJSONInteger {
+		return strconv.FormatUint(parsed, 10)
+	}
+	parsed, err := strconv.ParseFloat(candidate, 64)
+	if err != nil || parsed <= 0 || parsed > float64(maxExactJSONInteger) || parsed != float64(uint64(parsed)) {
+		return ""
+	}
+	return strconv.FormatUint(uint64(parsed), 10)
 }

@@ -85,7 +85,7 @@ func WorkflowResultAnswer(goal string, run app.AgentRun, calls []app.ToolCall) (
 		cleanOptionalString(snapshot["owner_id"]) != evidence.VisibleSession.OwnerID ||
 		cleanOptionalString(snapshot["profile_id"]) != evidence.VisibleSession.ProfileID ||
 		cleanOptionalString(snapshot["provider_session_ref"]) != evidence.VisibleSession.ProviderSessionRef ||
-		!BrowserLoginResumeURLUsable(cleanOptionalString(snapshot["url"])) ||
+		!browserLoginResumeURLUsable(cleanOptionalString(snapshot["url"])) ||
 		BrowserSafeResultURL(evidence.Target, cleanOptionalString(snapshot["url"])) != evidence.Target.CanonicalURL {
 		return "", false
 	}
@@ -347,14 +347,13 @@ func GroundedReadSummary(goal, fallback string, calls []app.ToolCall) (summary s
 }
 
 var (
-	toolCallCompleted              = workflowprofile.ToolCallCompleted
-	cleanOptionalString            = workflowprofile.CleanOptionalString
-	boolLikeValue                  = workflowprofile.BoolLikeValue
-	firstPresent                   = workflowprofile.FirstPresent
-	uniqueNonEmpty                 = workflowprofile.UniqueNonEmpty
-	cleanUserFinalAnswer           = workflowprofile.CleanUserFinalAnswer
-	shouldPreferModelFinal         = workflowprofile.ShouldPreferModelFinal
-	browserSessionGenerationString = workflowprofile.BrowserSessionGenerationString
+	toolCallCompleted      = workflowprofile.ToolCallCompleted
+	cleanOptionalString    = workflowprofile.CleanOptionalString
+	boolLikeValue          = workflowprofile.BoolLikeValue
+	firstPresent           = workflowprofile.FirstPresent
+	uniqueNonEmpty         = workflowprofile.UniqueNonEmpty
+	cleanUserFinalAnswer   = workflowprofile.CleanUserFinalAnswer
+	shouldPreferModelFinal = workflowprofile.ShouldPreferModelFinal
 )
 
 const blockedAnswerTaskIncomplete = workflowprofile.BlockedAnswerTaskIncomplete

@@ -40,7 +40,6 @@ var (
 	BrowserSafeResultURL        = workflowprofile.BrowserSafeResultURL
 	BrowserSafeHandoffURL       = workflowprofile.BrowserSafeHandoffURL
 	BrowserSafePersistenceURL   = workflowprofile.BrowserSafePersistenceURL
-	BrowserLoginResumeURLUsable = workflowprofile.BrowserLoginResumeURLUsable
 	BrowserActiveStage          = workflowprofile.BrowserActiveStage
 	CurrentBrowserSnapshotRefs  = workflowprofile.CurrentBrowserSnapshotRefs
 	CurrentBrowserSnapshot      = workflowprofile.CurrentBrowserSnapshot

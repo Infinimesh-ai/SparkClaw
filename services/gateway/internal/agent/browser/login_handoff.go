@@ -151,7 +151,7 @@ func (loginHandoff) LoginTarget(state *app.WorkflowState, block app.BrowserLogin
 		return "当前任务标签页", safeURL, expectedPageID == "" || pageID == expectedPageID, nil
 	case "url":
 		expected := NormalizeBrowserURL(state.Route.Slots.TargetRef)
-		if !BrowserLoginResumeURLUsable(expected) {
+		if !browserLoginResumeURLUsable(expected) {
 			return expected, safeURL, false, errors.New("browser resume lost the frozen workflow target")
 		}
 		return expected, safeURL, BrowserTargetMatchesURL(expected, state.Route.Facts["browser_destination"], url), nil
@@ -160,7 +160,7 @@ func (loginHandoff) LoginTarget(state *app.WorkflowState, block app.BrowserLogin
 		if state.Browser != nil {
 			expected = NormalizeBrowserURL(state.Browser.Target.CanonicalURL)
 		}
-		if !BrowserLoginResumeURLUsable(expected) {
+		if !browserLoginResumeURLUsable(expected) {
 			return expected, safeURL, false, errors.New("browser resume lost the identified public target")
 		}
 		return expected, safeURL, BrowserPresentationURLMatchesRoute(state, url), nil
@@ -604,7 +604,7 @@ func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (br
 			continue
 		}
 		url := strings.TrimSpace(stringValue(item["url"]))
-		if !BrowserLoginResumeURLUsable(url) {
+		if !browserLoginResumeURLUsable(url) {
 			continue
 		}
 		pageID := strings.TrimSpace(stringValue(item["page_id"]))
@@ -732,4 +732,12 @@ func browserLoginBlockedMessage(block app.BrowserLoginBlock) string {
 	}
 	lines = append(lines, "请在可见浏览器里完成登录。完成后回复“登录完成”；如果页面不对，告诉我页面错了或直接发正确链接。")
 	return strings.Join(lines, "\n")
+}
+
+func browserLoginResumeURLUsable(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Hostname() == "" {
+		return false
+	}
+	return parsed.Scheme == "http" || parsed.Scheme == "https"
 }

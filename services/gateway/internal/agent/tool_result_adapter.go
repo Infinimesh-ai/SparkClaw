@@ -34,15 +34,7 @@ type toolResultMessage struct {
 	Safety     string             `json:"safety"`
 }
 
-type toolEvidence struct {
-	Kind            string `json:"kind"`
-	Text            string `json:"text"`
-	Truncated       bool   `json:"truncated,omitempty"`
-	Excerpt         bool   `json:"excerpt,omitempty"`
-	Omitted         bool   `json:"omitted,omitempty"`
-	SourceTruncated bool   `json:"source_truncated,omitempty"`
-	ReadComplete    bool   `json:"read_complete,omitempty"`
-}
+type toolEvidence = workflowprofile.ToolEvidence
 
 type toolResultAdapterInput struct {
 	Call           app.ToolCall

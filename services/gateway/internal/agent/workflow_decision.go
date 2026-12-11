@@ -2,8 +2,6 @@ package agent
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -25,17 +24,14 @@ type workflowDecisionSelectionOutput struct {
 
 const workflowDecisionCandidateProjectionSchema = "workflow_operation_candidates_v1"
 
-type workflowDecisionCandidate struct {
-	CandidateID             string `json:"candidate_id"`
-	TargetKind              string `json:"target_kind"`
-	ChangeKind              string `json:"change_kind"`
-	Placement               string `json:"placement"`
-	OwnerContentRequirement string `json:"owner_content_requirement"`
-	PreservationBehavior    string `json:"preservation_behavior"`
-	Summary                 string `json:"summary"`
-	WhenToUse               string `json:"when_to_use"`
-	WhenNotToUse            string `json:"when_not_to_use,omitempty"`
-}
+// The model-facing projection of one directory entry; workflowprofile
+// derives it so a domain's decision evidence lists candidates the same way.
+type workflowDecisionCandidate = workflowprofile.DecisionCandidate
+
+var (
+	normalizedWorkflowDecisionCandidate = workflowprofile.NormalizedDecisionCandidate
+	workflowDecisionCandidateID         = workflowprofile.DecisionCandidateID
+)
 
 type workflowDecisionCandidateProjection struct {
 	SchemaVersion string                      `json:"schema_version"`
@@ -400,51 +396,6 @@ func buildWorkflowDecisionCandidateProjection(entries []app.ToolDirectoryEntry) 
 		return "", nil, err
 	}
 	return string(raw), bindings, nil
-}
-
-func normalizedWorkflowDecisionCandidate(entry app.ToolDirectoryEntry) workflowDecisionCandidate {
-	operation := strings.ToLower(strings.TrimSpace(entry.Capability.Qualifiers[app.CapabilityQualifierOperation]))
-	parts := strings.Split(operation, "_")
-	changeKind := "transform"
-	targetKind := "document"
-	if len(parts) > 0 && parts[0] != "" {
-		changeKind = parts[0]
-	}
-	if len(parts) > 1 && parts[len(parts)-1] != "" {
-		targetKind = parts[len(parts)-1]
-	}
-	placement := "existing_target"
-	switch changeKind {
-	case "insert":
-		placement = "relative_to_anchor"
-	case "append":
-		placement = "end_boundary"
-	case "add":
-		placement = "new_structural_unit"
-	case "delete", "duplicate", "rotate", "split":
-		placement = "evidence_bound_target"
-	}
-	ownerContent := "required"
-	if changeKind == "delete" || changeKind == "duplicate" || changeKind == "rotate" || changeKind == "split" {
-		ownerContent = "not_required"
-	}
-	preservation := "preserve_unmentioned_content"
-	if changeKind == "delete" {
-		preservation = "remove_only_selected_target"
-	} else if changeKind == "insert" || changeKind == "append" || changeKind == "add" || changeKind == "duplicate" {
-		preservation = "preserve_existing_content"
-	}
-	return workflowDecisionCandidate{
-		CandidateID: workflowDecisionCandidateID(entry.ID), TargetKind: targetKind,
-		ChangeKind: changeKind, Placement: placement, OwnerContentRequirement: ownerContent,
-		PreservationBehavior: preservation, Summary: entry.Summary,
-		WhenToUse: entry.WhenToUse, WhenNotToUse: entry.WhenNotToUse,
-	}
-}
-
-func workflowDecisionCandidateID(entryID app.ToolDirectoryEntryID) string {
-	digest := sha256.Sum256([]byte(entryID))
-	return "candidate_" + hex.EncodeToString(digest[:6])
 }
 
 func (r Runtime) workflowDecisionSourceLineage(ctx context.Context, run app.AgentRun, node app.WorkflowNode) ([]string, int, error) {

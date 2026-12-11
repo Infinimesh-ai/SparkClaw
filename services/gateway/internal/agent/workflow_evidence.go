@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -310,9 +311,7 @@ func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode
 	return slicePersistedToolEvidenceForRequest(tool, output, mode, maxBytes, ownerRequest), nil
 }
 
-func formatProvisionedEvidenceSection(ref, tool string, mode workflowEvidenceSliceMode, text string) string {
-	return fmt.Sprintf("source=%s tool=%s mode=%s bytes=%d\n%s", ref, tool, mode, len([]byte(text)), text)
-}
+var formatProvisionedEvidenceSection = workflowprofile.FormatProvisionedEvidenceSection
 
 func (r Runtime) resolveWorkflowEvidenceCall(ctx context.Context, run app.AgentRun, requirement workflowEvidenceRequirement) (app.ToolCall, string, error) {
 	if run.Workflow == nil {

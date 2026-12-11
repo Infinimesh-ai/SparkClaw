@@ -11,6 +11,10 @@ export default function PdfPreview({ channel }: { channel: DocumentChannel }) {
   const [file, setFile] = useState<{ range: InstanceType<typeof pdfjs.PDFDataRangeTransport> }>();
   const [pdf, setPDF] = useState<PDFDocumentProxy>();
   const [error, setError] = useState('');
+  // PDF.js keeps a hidden text-measurement canvas (300x150 backing store) in
+  // the body. Release it when the preview closes; a text layer cancelled by
+  // the same unmount leaves its pending set one task later.
+  useEffect(() => () => { pdfjs.TextLayer.cleanup(); setTimeout(() => pdfjs.TextLayer.cleanup(), 0); }, []);
   useEffect(() => {
     let active = true; let transport: InstanceType<typeof pdfjs.PDFDataRangeTransport> | undefined;
     void (async () => {

@@ -1,17 +1,16 @@
 package agent
 
-import "strings"
+import "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
-// These fragments open every runtime-built incomplete-task answer. Run state
-// does not read them: builders set workflowExecutionResult.BlockedAnswer. They
-// remain the vocabulary of looksIncompleteAnswer, which only screens model
-// text (finalizer output, grounded fallback eligibility).
+// The fragments that open every runtime-built incomplete-task answer
+// (workflowprofile). Run state does not read them: builders set
+// workflowExecutionResult.BlockedAnswer.
 const (
-	blockedAnswerTaskIncomplete   = "任务没有完成"
-	blockedAnswerCannotComplete   = "无法完成"
-	blockedAnswerCouldNotContinue = "I could not continue"
-	blockedAnswerWaitingApproval  = "waiting for approval"
-	blockedAnswerPendingApproval  = "pending approval"
+	blockedAnswerTaskIncomplete   = workflowprofile.BlockedAnswerTaskIncomplete
+	blockedAnswerCannotComplete   = workflowprofile.BlockedAnswerCannotComplete
+	blockedAnswerCouldNotContinue = workflowprofile.BlockedAnswerCouldNotContinue
+	blockedAnswerWaitingApproval  = workflowprofile.BlockedAnswerWaitingApproval
+	blockedAnswerPendingApproval  = workflowprofile.BlockedAnswerPendingApproval
 )
 
 // retiredLegacyRunMessage closes persisted runs that predate the workflow
@@ -19,14 +18,4 @@ const (
 const retiredLegacyRunMessage = blockedAnswerCannotComplete +
 	"继续这次旧的运行:它由已下线的通用执行循环创建。请重新发送你的请求,让它通过当前的 workflow 运行时执行。"
 
-// looksIncompleteAnswer screens model-written text for an answer that only
-// says the task could not be finished. It never decides run state.
-func looksIncompleteAnswer(answer string) bool {
-	answer = strings.TrimSpace(answer)
-	lower := strings.ToLower(answer)
-	return strings.HasPrefix(answer, blockedAnswerCouldNotContinue) ||
-		strings.HasPrefix(answer, blockedAnswerTaskIncomplete) ||
-		strings.HasPrefix(answer, blockedAnswerCannotComplete) ||
-		strings.Contains(lower, blockedAnswerWaitingApproval) ||
-		strings.Contains(lower, blockedAnswerPendingApproval)
-}
+var looksIncompleteAnswer = workflowprofile.LooksIncompleteAnswer

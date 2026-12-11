@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
@@ -258,11 +257,15 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 			base.Slots.Location, base.Slots.Format = target.Ref, "image"
 		}
 	}
-	if browserworkflow.IsManagedBrowserWorkflow(candidate.Workflow.ID) && asksForBrowserScreenshot(content) {
-		if base.Facts == nil {
-			base.Facts = map[string]string{}
+	if profile, err := r.profiles.Get(candidate.Workflow.ID); err == nil {
+		if grounding, ok := profile.(workflowprofile.RouteFactsProfile); ok {
+			for key, value := range grounding.RouteFacts(content) {
+				if base.Facts == nil {
+					base.Facts = map[string]string{}
+				}
+				base.Facts[key] = value
+			}
 		}
-		base.Facts["browser_visual_reason"] = "owner_requested"
 	}
 	if isLocalMindCapability(candidate.Capability) {
 		r.groundLocalMindRouteIdentity(candidate.Capability, &base)

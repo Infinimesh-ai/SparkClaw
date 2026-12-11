@@ -1821,3 +1821,14 @@ func (r Runtime) profileApprovalSummary(ctx context.Context, runID string, compo
 	}
 	return composing.ComposeApprovalSummary(composer, run.Workflow, args)
 }
+
+// isBrowserAutomationPlan reports a browser automation tool, which runs
+// under the browser automation adapter timeout.
+func isBrowserAutomationPlan(name string) bool {
+	switch name {
+	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserValidateTransition, toolspec.BrowserAssessGoal, toolspec.BrowserType, toolspec.BrowserSelect:
+		return true
+	default:
+		return false
+	}
+}

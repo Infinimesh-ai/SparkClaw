@@ -33,10 +33,15 @@ const (
 
 func (r Runtime) applyGroundedSummary(ctx context.Context, sessionID, runID, goal, fallback string, calls []app.ToolCall) string {
 	summary, strategy := groundedSummaryWithStrategy(goal, fallback, calls)
-	if fallbackPolicyEligible(fallback) && r.store != nil && latestBrowserResultSnapshot(calls) >= 0 {
-		if run, ok, err := r.store.GetRun(ctx, runID); err == nil && ok && run.SessionID == sessionID {
-			if result, verified := browserWorkflowResultAnswer(goal, run, calls); verified {
-				summary, strategy = result, strategyGroundedResult
+	if fallbackPolicyEligible(fallback) && r.store != nil {
+		for _, source := range verifiedRunResultSummaries {
+			if !source.Applies(calls) {
+				continue
+			}
+			if run, ok, err := r.store.GetRun(ctx, runID); err == nil && ok && run.SessionID == sessionID {
+				if result, verified := source.Summarize(goal, run, calls); verified {
+					summary, strategy = result, strategyGroundedResult
+				}
 			}
 		}
 	}
@@ -109,8 +114,8 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryResultCard, goal, fallback, calls); ok {
 		return grounded, strategy
 	}
-	if grounded, ok := groundedBrowserAutomationSummary(goal, fallback, calls); ok {
-		return grounded, strategyGroundedResult
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryVerifiedAction, goal, fallback, calls); ok {
+		return grounded, strategy
 	}
 	if grounded, ok := groundedCodeDiagnosticsSummary(goal, fallback, calls); ok {
 		return grounded, strategyCodeDiagnostics
@@ -121,7 +126,7 @@ func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (s
 	if grounded, ok := groundedFileSearchSummary(goal, fallback, calls); ok {
 		return grounded, strategyFileSearch
 	}
-	if grounded, strategy, ok := groundedBrowserReadSummary(goal, fallback, calls); ok {
+	if grounded, strategy, ok := groundedSummaryFrom(groundedSummaryRead, goal, fallback, calls); ok {
 		return grounded, strategy
 	}
 	if grounded, ok := groundedImageInspectSummary(goal, fallback, calls); ok {
@@ -265,23 +270,9 @@ func isActionOrModificationGoal(goal string) bool {
 	)
 }
 
-func cleanUserFinalAnswer(answer string) string {
-	answer = strings.TrimSpace(answer)
-	if answer == "" {
-		return ""
-	}
-	if strings.HasPrefix(answer, "Answer from ") ||
-		strings.Contains(answer, "\nObserved:") ||
-		strings.Contains(answer, "\nModel note:") ||
-		strings.Contains(answer, "I reviewed the observed evidence") ||
-		strings.Contains(answer, "prepared the bounded answer") {
-		return ""
-	}
-	return answer
-}
-
-func shouldPreferModelFinal(goal, answer string) bool {
-	return len([]rune(answer)) >= 12 && !looksIncompleteAnswer(answer)
-}
-
 var pendingApprovalAnswer = workflowprofile.PendingApprovalAnswer
+
+var (
+	cleanUserFinalAnswer   = workflowprofile.CleanUserFinalAnswer
+	shouldPreferModelFinal = workflowprofile.ShouldPreferModelFinal
+)

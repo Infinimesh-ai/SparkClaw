@@ -11,6 +11,24 @@ import (
 )
 
 func init() {
+	groundedSummarySources = append(groundedSummarySources,
+		groundedSummarySource{Phase: groundedSummaryVerifiedAction, Strategy: strategyGroundedResult, Summarize: browserworkflow.GroundedAutomationSummary},
+		// A browser read answers with the model's own final when it is
+		// usable, and otherwise with the read's failure reply; each is
+		// recorded under its own strategy.
+		groundedSummarySource{Phase: groundedSummaryRead, Strategy: strategyGroundedResult, Summarize: func(goal, fallback string, calls []app.ToolCall) (string, bool) {
+			summary, modelFinal, ok := browserworkflow.GroundedReadSummary(goal, fallback, calls)
+			return summary, ok && modelFinal
+		}},
+		groundedSummarySource{Phase: groundedSummaryRead, Strategy: strategyBrowserReadNoFinal, Summarize: func(goal, fallback string, calls []app.ToolCall) (string, bool) {
+			summary, modelFinal, ok := browserworkflow.GroundedReadSummary(goal, fallback, calls)
+			return summary, ok && !modelFinal
+		}},
+	)
+	verifiedRunResultSummaries = append(verifiedRunResultSummaries, verifiedRunResultSummary{
+		Applies:   func(calls []app.ToolCall) bool { return browserworkflow.LatestResultSnapshot(calls) >= 0 },
+		Summarize: browserworkflow.WorkflowResultAnswer,
+	})
 	intentTargetSources = append(intentTargetSources,
 		intentTargetSource{Phase: intentTargetPhaseDestination, Targets: func(content string) []workflowprofile.GroundedTarget {
 			destination, ok := browserworkflow.MatchRegisteredBrowserDestination(content)

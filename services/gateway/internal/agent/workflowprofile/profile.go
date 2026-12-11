@@ -190,3 +190,9 @@ type ToolPlanProfile interface {
 type ToolSchemaProfile interface {
 	MaterializeToolSchemas(definitions []app.ToolDefinition, state *app.WorkflowState, nodeID app.WorkflowNodeID) []app.ToolDefinition
 }
+
+// RouteFactsProfile is a Profile that grounds route facts in the owner's
+// text when intent routing resolves a route to its Workflow.
+type RouteFactsProfile interface {
+	RouteFacts(content string) map[string]string
+}

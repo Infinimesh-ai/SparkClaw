@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -102,7 +103,7 @@ func TestBrowserOpenGroundingUsesPersistedWorkflowResultWithoutGoalAssessment(t 
 func TestBrowserResultGroundingUsesActualProviderVisibility(t *testing.T) {
 	run, calls := browserOpenGroundingFixture()
 	browserOutcomePayload(calls[2].Result)["surface_visible"] = true
-	answer, ok := browserWorkflowResultAnswer("打开苹果官网", run, calls)
+	answer, ok := browserworkflow.WorkflowResultAnswer("打开苹果官网", run, calls)
 	if !ok || !strings.Contains(answer, "可见浏览器") {
 		t.Fatalf("actual visible result not reported: %q, %v", answer, ok)
 	}
@@ -152,10 +153,10 @@ func TestBrowserOpenGroundingRejectsIncompleteOrStaleEvidence(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			run, calls := browserOpenGroundingFixture()
 			test.edit(&run, &calls)
-			if answer, ok := browserWorkflowResultAnswer("打开苹果官网", run, calls); ok {
+			if answer, ok := browserworkflow.WorkflowResultAnswer("打开苹果官网", run, calls); ok {
 				t.Fatalf("unverified result was presented as success: %q", answer)
 			}
-			if answer, ok := browserTabsAnswerFromCalls(calls); ok {
+			if answer, ok := browserworkflow.TabsAnswerFromCalls(calls); ok {
 				t.Fatalf("stale initial tab list was presented as current: %q", answer)
 			}
 		})
@@ -165,15 +166,15 @@ func TestBrowserOpenGroundingRejectsIncompleteOrStaleEvidence(t *testing.T) {
 func TestBrowserTabsGroundingRequiresLatestObservation(t *testing.T) {
 	for _, pages := range [][]any{{}, {map[string]any{"page_id": "page", "url": "https://example.com/"}}} {
 		list := app.ToolCall{Tool: "browser.list_tabs", Status: app.ToolCallStatusCompleted, Result: map[string]any{"pages": pages}}
-		if _, ok := browserTabsAnswerFromCalls([]app.ToolCall{list}); !ok {
+		if _, ok := browserworkflow.TabsAnswerFromCalls([]app.ToolCall{list}); !ok {
 			t.Fatal("a current tab listing should remain available")
 		}
 		for _, tool := range []string{"browser.open", "browser.navigate", "browser.click", "browser.snapshot", "browser.close"} {
 			later := app.ToolCall{Tool: tool, Status: app.ToolCallStatusCompleted}
-			if answer, ok := browserTabsAnswerFromCalls([]app.ToolCall{list, later}); ok {
+			if answer, ok := browserworkflow.TabsAnswerFromCalls([]app.ToolCall{list, later}); ok {
 				t.Fatalf("%s left an obsolete tab list current: %q", tool, answer)
 			}
-			if _, ok := browserTabsAnswerFromCalls([]app.ToolCall{later, list}); !ok {
+			if _, ok := browserworkflow.TabsAnswerFromCalls([]app.ToolCall{later, list}); !ok {
 				t.Fatalf("a refreshed list after %s was rejected", tool)
 			}
 		}
@@ -184,7 +185,7 @@ func TestBrowserGoalGroundingRejectsLaterFailureOrAction(t *testing.T) {
 	_, calls := browserOpenGroundingFixture()
 	calls = append(calls, app.ToolCall{Tool: "browser.assess_goal", Status: app.ToolCallStatusCompleted,
 		Result: map[string]any{"status": "succeeded", "goal_satisfied": true, "snapshot_id": "snapshot"}})
-	if _, ok := browserVerifiedResultAnswerFromCalls("打开苹果官网", calls); !ok {
+	if _, ok := browserworkflow.VerifiedResultAnswerFromCalls("打开苹果官网", calls); !ok {
 		t.Fatal("verified latest assessment was rejected")
 	}
 	for _, call := range []app.ToolCall{
@@ -192,7 +193,7 @@ func TestBrowserGoalGroundingRejectsLaterFailureOrAction(t *testing.T) {
 		{Tool: "browser.navigate", Status: app.ToolCallStatusCompleted},
 		{Tool: "browser.close", Status: app.ToolCallStatusCompleted},
 	} {
-		if answer, ok := browserVerifiedResultAnswerFromCalls("打开苹果官网", append(calls, call)); ok {
+		if answer, ok := browserworkflow.VerifiedResultAnswerFromCalls("打开苹果官网", append(calls, call)); ok {
 			t.Fatalf("%s did not invalidate the prior success: %q", call.Tool, answer)
 		}
 	}

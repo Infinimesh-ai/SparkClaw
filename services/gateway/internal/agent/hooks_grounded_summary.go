@@ -24,6 +24,13 @@ const (
 	// groundedSummaryResultCard sources render a domain result as a card;
 	// they follow groundedSummaryPendingAction.
 	groundedSummaryResultCard
+	// groundedSummaryVerifiedAction sources write the verified result of a
+	// domain's actions; they follow groundedSummaryResultCard and precede
+	// the code diagnostics result.
+	groundedSummaryVerifiedAction
+	// groundedSummaryRead sources answer from content a domain read; they
+	// follow the file search result and precede image inspection.
+	groundedSummaryRead
 )
 
 // A groundedSummarySource writes the grounded answer of a run from its
@@ -38,6 +45,18 @@ type groundedSummarySource struct {
 }
 
 var groundedSummarySources []groundedSummarySource
+
+// verifiedRunResultSummary answers from the result a run's Workflow
+// verified, read from the run's record. applyGroundedSummary asks it after
+// the chain when the final answer is missing or unusable and Applies holds
+// for the calls; the run is read only then. The composition files
+// (domains*.go) register them; a later verified answer wins.
+type verifiedRunResultSummary struct {
+	Applies   func(calls []app.ToolCall) bool
+	Summarize func(goal string, run app.AgentRun, calls []app.ToolCall) (string, bool)
+}
+
+var verifiedRunResultSummaries []verifiedRunResultSummary
 
 // groundedSummaryFrom is the answer of the first source of phase that
 // answers, with its strategy.

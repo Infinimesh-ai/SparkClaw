@@ -261,7 +261,7 @@ func TestBrowserInteractionR4CapFinalizesWithLastValidatedState(t *testing.T) {
 		state.Browser.Result == nil || !state.Browser.Result.ActionLimitReached {
 		t.Fatalf("progress at the cap must present the last validated state as partial: assessment=%#v result=%#v", assessment, state.Browser.Result)
 	}
-	answer := browserInteractionR4Answer("点击下一步", "", state)
+	answer := browserworkflow.InteractionR4Answer("点击下一步", "", state)
 	if !strings.Contains(answer, "1 步操作上限") || !strings.Contains(answer, "点击「下一步」") {
 		t.Fatalf("partial answer must name the limit and the executed actions: %q", answer)
 	}

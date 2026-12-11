@@ -848,7 +848,7 @@ func TestUnsafeBrowserClickGroundingUsesTypedErrorCode(t *testing.T) {
 		Tool: "browser.click", Status: app.ToolCallStatusFailed,
 		ErrorCode: string(app.ToolErrorUnsafeClickTarget), Error: "交互被拒绝",
 	}}
-	answer, ok := groundedBrowserAutomationSummary("点击当前页面的下一步", "fallback", calls)
+	answer, ok := browserworkflow.GroundedAutomationSummary("点击当前页面的下一步", "fallback", calls)
 	if !ok || answer != "页面交互已阻止：目标点击可能产生不允许的后果。" {
 		t.Fatalf("typed unsafe click code was not grounded: %q ok=%v", answer, ok)
 	}
@@ -859,7 +859,7 @@ func TestUnsafeBrowserClickGroundingOverridesEarlierTabEvidence(t *testing.T) {
 		{Tool: "browser.list_tabs", Status: app.ToolCallStatusCompleted, Result: map[string]any{"pages": []any{map[string]any{"page_id": "page_1", "selected": true}}}},
 		{Tool: "browser.click", Status: app.ToolCallStatusFailed, Error: `unsafe click target "Delete account" is outside browser.interaction revision 2`},
 	}
-	answer, ok := groundedBrowserAutomationSummary("点击当前页面的下一步", "fallback", calls)
+	answer, ok := browserworkflow.GroundedAutomationSummary("点击当前页面的下一步", "fallback", calls)
 	if !ok || answer != "页面交互已阻止：目标点击可能产生不允许的后果。" {
 		t.Fatalf("unsafe click failure was hidden by earlier browser evidence: %q ok=%v", answer, ok)
 	}
@@ -889,7 +889,7 @@ func TestVerifiedVisibleBrowserResultGroundingOverridesEarlierBlankTab(t *testin
 		},
 	}
 
-	answer, ok := groundedBrowserAutomationSummary("打开qq邮箱的草稿箱", "", calls)
+	answer, ok := browserworkflow.GroundedAutomationSummary("打开qq邮箱的草稿箱", "", calls)
 	if !ok || !strings.Contains(answer, "浏览器操作已完成") ||
 		!strings.Contains(answer, "https://wx.mail.qq.com/home/index#/list/4") ||
 		strings.Contains(answer, "about:blank") {

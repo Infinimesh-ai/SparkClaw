@@ -1,26 +1,26 @@
 // Grounded summary builders for the browser-automation, browser-tabs,
 // browser-screenshot, and browser-read strategies.
-package agent
+package browser
 
 import (
 	"fmt"
 	"slices"
 	"strings"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-func groundedBrowserAutomationSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
+func GroundedAutomationSummary(goal, fallback string, calls []app.ToolCall) (string, bool) {
 	if failure, ok := browserInteractionFailureAnswerFromCalls(calls); ok {
 		return failure, true
 	}
-	if result, ok := browserVerifiedResultAnswerFromCalls(goal, calls); ok {
+	if result, ok := VerifiedResultAnswerFromCalls(goal, calls); ok {
 		return result, true
 	}
-	if tabs, ok := browserTabsAnswerFromCalls(calls); ok {
+	if tabs, ok := TabsAnswerFromCalls(calls); ok {
 		return tabs, true
 	}
 	if screenshot, ok := browserScreenshotAnswerFromCalls(goal, fallback, calls); ok {
@@ -29,8 +29,8 @@ func groundedBrowserAutomationSummary(goal, fallback string, calls []app.ToolCal
 	return "", false
 }
 
-func browserVerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
-	snapshotIndex := latestBrowserResultSnapshot(calls)
+func VerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
+	snapshotIndex := LatestResultSnapshot(calls)
 	if snapshotIndex < 0 {
 		return "", false
 	}
@@ -60,14 +60,14 @@ func browserVerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (st
 // Opening a destination finishes at the validated result snapshot; unlike an
 // interaction, it does not call assess_goal. Use the workflow's accepted result,
 // not an arbitrary successful snapshot or its requested presentation lane.
-func browserWorkflowResultAnswer(goal string, run app.AgentRun, calls []app.ToolCall) (string, bool) {
+func WorkflowResultAnswer(goal string, run app.AgentRun, calls []app.ToolCall) (string, bool) {
 	state := run.Workflow
 	if state == nil || state.Status != app.WorkflowStatusSucceeded || state.Browser == nil || state.Browser.Result == nil ||
 		(state.Plan.ProfileID != app.WorkflowBrowserAutomation && state.Plan.ProfileID != app.WorkflowBrowserInteraction) {
 		return "", false
 	}
 	evidence := state.Browser.Result
-	index := latestBrowserResultSnapshot(calls)
+	index := LatestResultSnapshot(calls)
 	if index < 0 || evidence.VerifiedAt.IsZero() || evidence.VisibleSnapshotID == "" || evidence.VisibleSnapshotDigest == "" ||
 		evidence.VisiblePageID == "" || evidence.VisibleSession.Generation == 0 || evidence.Target.CanonicalURL == "" {
 		return "", false
@@ -85,24 +85,24 @@ func browserWorkflowResultAnswer(goal string, run app.AgentRun, calls []app.Tool
 		cleanOptionalString(snapshot["owner_id"]) != evidence.VisibleSession.OwnerID ||
 		cleanOptionalString(snapshot["profile_id"]) != evidence.VisibleSession.ProfileID ||
 		cleanOptionalString(snapshot["provider_session_ref"]) != evidence.VisibleSession.ProviderSessionRef ||
-		!browserworkflow.BrowserLoginResumeURLUsable(cleanOptionalString(snapshot["url"])) ||
-		browserworkflow.BrowserSafeResultURL(evidence.Target, cleanOptionalString(snapshot["url"])) != evidence.Target.CanonicalURL {
+		!BrowserLoginResumeURLUsable(cleanOptionalString(snapshot["url"])) ||
+		BrowserSafeResultURL(evidence.Target, cleanOptionalString(snapshot["url"])) != evidence.Target.CanonicalURL {
 		return "", false
 	}
 	answer := browserResultAnswer(goal, evidence.Target.CanonicalURL, snapshot, call.Result)
-	if browserworkflow.IsBrowserInteractionR4(state) {
-		answer = browserInteractionR4Answer(goal, answer, state)
+	if IsBrowserInteractionR4(state) {
+		answer = InteractionR4Answer(goal, answer, state)
 	}
 	return answer, true
 }
 
-// browserInteractionR4Answer lists the performed actions in order, with
+// InteractionR4Answer lists the performed actions in order, with
 // filled values hidden, and says plainly when the action cap stopped the run
 // before the goal was verified.
-func browserInteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
+func InteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
 	cjk := textlang.DetectHan(goal) == textlang.UnifiedHan
 	if state.Browser.Result != nil && state.Browser.Result.ActionLimitReached {
-		limit := browserworkflow.BrowserInteractionR4ActionCap(state)
+		limit := BrowserInteractionR4ActionCap(state)
 		completed, prefix := "浏览器操作已完成，", fmt.Sprintf("已达到本次 %d 步操作上限，目标尚未确认完成。", limit)
 		if !cjk {
 			completed, prefix = "Browser automation completed. ", fmt.Sprintf("Reached the limit of %d actions before the goal was verified. ", limit)
@@ -153,7 +153,7 @@ func browserInteractionR4Answer(goal, answer string, state *app.WorkflowState) s
 
 // Later actions or failures invalidate an earlier result. The final goal
 // assessment and passive health observations can follow its snapshot.
-func latestBrowserResultSnapshot(calls []app.ToolCall) int {
+func LatestResultSnapshot(calls []app.ToolCall) int {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
 		if !strings.HasPrefix(call.Tool, "browser.") {
@@ -216,7 +216,7 @@ func browserInteractionFailureAnswerFromCalls(calls []app.ToolCall) (string, boo
 	return "", false
 }
 
-func browserTabsAnswerFromCalls(calls []app.ToolCall) (string, bool) {
+func TabsAnswerFromCalls(calls []app.ToolCall) (string, bool) {
 	for i := len(calls) - 1; i >= 0; i-- {
 		call := calls[i]
 		if strings.HasPrefix(call.Tool, "browser.") && call.Tool != toolspec.BrowserListTabs && call.Tool != toolspec.BrowserStatus {
@@ -318,7 +318,7 @@ func browserScreenshotAnswerFromCalls(goal, fallback string, calls []app.ToolCal
 		}
 		return strings.Join(lines, "\n"), true
 	}
-	if asksForBrowserScreenshot(goal) {
+	if AsksForScreenshot(goal) {
 		for i := len(calls) - 1; i >= 0; i-- {
 			call := calls[i]
 			if strings.HasPrefix(call.Tool, "browser.") && call.Status == app.ToolCallStatusFailed && call.Error != "" {
@@ -329,28 +329,37 @@ func browserScreenshotAnswerFromCalls(goal, fallback string, calls []app.ToolCal
 	return "", false
 }
 
-func asksForBrowserScreenshot(goal string) bool {
+func AsksForScreenshot(goal string) bool {
 	return containsAny(strings.ToLower(goal), "截图", "截屏", "screenshot", "screen shot", "capture screen")
 }
 
-func isBrowserAutomationPlan(name string) bool {
-	switch name {
-	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserValidateTransition, toolspec.BrowserAssessGoal, toolspec.BrowserType, toolspec.BrowserSelect:
-		return true
-	default:
-		return false
-	}
-}
-
-func groundedBrowserReadSummary(goal, fallback string, calls []app.ToolCall) (string, string, bool) {
+// GroundedReadSummary answers a run that completed a browser.read: the
+// model final answer when it is worth keeping (modelFinal), else the read
+// content itself.
+func GroundedReadSummary(goal, fallback string, calls []app.ToolCall) (summary string, modelFinal bool, ok bool) {
 	if !hasCompletedBrowserRead(calls) {
-		return "", "", false
+		return "", false, false
 	}
 	if cleaned := cleanUserFinalAnswer(fallback); cleaned != "" && shouldPreferModelFinal(goal, cleaned) {
-		return cleaned, strategyGroundedResult, true
+		return cleaned, true, true
 	}
-	return browserReadFallbackFailure(calls), strategyBrowserReadNoFinal, true
+	return ReadFallbackFailure(calls), false, true
 }
+
+var (
+	toolCallCompleted              = workflowprofile.ToolCallCompleted
+	cleanOptionalString            = workflowprofile.CleanOptionalString
+	boolLikeValue                  = workflowprofile.BoolLikeValue
+	firstPresent                   = workflowprofile.FirstPresent
+	uniqueNonEmpty                 = workflowprofile.UniqueNonEmpty
+	cleanUserFinalAnswer           = workflowprofile.CleanUserFinalAnswer
+	shouldPreferModelFinal         = workflowprofile.ShouldPreferModelFinal
+	browserOutcomePayload          = workflowprofile.BrowserOutcomePayload
+	browserSnapshotPayload         = workflowprofile.BrowserSnapshotPayload
+	browserSessionGenerationString = workflowprofile.BrowserSessionGenerationString
+)
+
+const blockedAnswerTaskIncomplete = workflowprofile.BlockedAnswerTaskIncomplete
 
 func hasCompletedBrowserRead(calls []app.ToolCall) bool {
 	for _, call := range calls {
@@ -361,7 +370,7 @@ func hasCompletedBrowserRead(calls []app.ToolCall) bool {
 	return false
 }
 
-func browserReadFallbackFailure(calls []app.ToolCall) string {
+func ReadFallbackFailure(calls []app.ToolCall) string {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
 		if call.Tool != toolspec.BrowserRead || !toolCallCompleted(call) {
@@ -410,4 +419,27 @@ func browserReadUnavailableFallback(calls []app.ToolCall) string {
 		lines = append(lines, "已读取来源："+strings.Join(uniqueNonEmpty(sources), ", "))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// screenshotRouteFacts records an owner-requested screenshot on the route.
+func screenshotRouteFacts(content string) map[string]string {
+	if !AsksForScreenshot(content) {
+		return nil
+	}
+	return map[string]string{"browser_visual_reason": "owner_requested"}
+}
+
+// RouteFacts implements workflowprofile.RouteFactsProfile.
+func (BrowserAutomationProfile) RouteFacts(content string) map[string]string {
+	return screenshotRouteFacts(content)
+}
+
+// RouteFacts implements workflowprofile.RouteFactsProfile.
+func (BrowserPageReadProfile) RouteFacts(content string) map[string]string {
+	return screenshotRouteFacts(content)
+}
+
+// RouteFacts implements workflowprofile.RouteFactsProfile.
+func (BrowserInteractionProfile) RouteFacts(content string) map[string]string {
+	return screenshotRouteFacts(content)
 }

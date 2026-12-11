@@ -400,9 +400,9 @@ coverage 不完整时明确说明限制并 fail closed，不会夸大结论，�
 - 操作选择契约：[`workflow_decision.go`](../../../services/gateway/internal/agent/workflow_decision.go)；
 - Runtime/模型参数边界：[`workflow_model_projection.go`](../../../services/gateway/internal/agent/workflow_model_projection.go)；
 - XLSX 与 PPTX 源投影：[`tool_result_xlsx.go`](../../../services/gateway/internal/agent/documents/xlsx_result.go) 和 [`tool_result_pptx.go`](../../../services/gateway/internal/agent/documents/pptx_result.go)；
-- 类型化格式策略与绑定：[`workflow_document_format_policy.go`](../../../services/gateway/internal/agent/workflow_document_format_policy.go)；
+- 类型化格式策略与绑定：[`workflow_document_format_policy.go`](../../../services/gateway/internal/agent/documents/format_policy.go)；
 - 有界语义修复：[`workflow_semantic_repair.go`](../../../services/gateway/internal/agent/workflow_semantic_repair.go)；
-- 浏览器状态机与 transition projection：[`browser_workflow_r2.go`](../../../services/gateway/internal/agent/browser/workflow_r2.go) 和 [`workflow_browser_evidence_projection.go`](../../../services/gateway/internal/agent/workflow_browser_evidence_projection.go)；
+- 浏览器状态机与 transition projection：[`browser_workflow_r2.go`](../../../services/gateway/internal/agent/browser/workflow_r2.go) 和 [`workflow_browser_evidence_projection.go`](../../../services/gateway/internal/agent/browser/evidence_projection.go)；
 - 最终化投影：[`workflow_final_evidence_projection.go`](../../../services/gateway/internal/agent/workflow_final_evidence_projection.go)。
 
 当前实现没有为任何真实请求增加字面关键词；全部行为都通过 consumer、format、operation、

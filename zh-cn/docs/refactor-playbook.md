@@ -83,9 +83,9 @@
 
 ## 项目速查（省去重复摸索）
 
-- 包依赖方向：`app` 是纯类型叶子包（不 import 任何 internal 包）；`gateway` 是 HTTP 层；`agent` 是编排核心；`toolhub` 是工具中枢。不允许出现 `toolhub → agent`、`app → 任何包` 的边。
-- 工具注册：[registry.go](../../services/gateway/internal/toolhub/registry.go)，schema 在 `defaultDefinitions()`，两者由 `registry_test.go` 强制一致。
-- store 三实现：`memory.go`（真身）/ `file.go`（写穿透装饰器）/ `postgres.go`。加接口方法三处都要动，快照结构在 `file.go` 的 `Snapshot`。
+- 包依赖方向：`app` 是纯类型叶子包（不 import 任何 internal 包；由 `app/leaf_test.go` 守护）；`gateway` 是 HTTP 层；`agent` 是编排核心；`toolhub` 是工具中枢。不允许出现 `toolhub → agent`、`app → 任何包` 的边。领域代码放在子包（`agent/<领域>`、`toolhub/<领域>`），子包不 import 父包：`toolhub/core` 不 import 任何领域包（由 `core/imports_test.go` 守护），每个工具领域在 `core.Host` 之上声明自己的 `Host`；`agent` 顶层只有组合文件 `domains*.go` import 领域子包（列明的唯一例外是 `browser_login_block.go`）。
+- 工具注册：工具名、风险、审批和结果适配器来自 [toolspec](../../services/gateway/internal/toolspec/names.go)；`toolhub`/`toolspec` 之外引用工具名一律用 `toolspec` 常量，不写字面量（`literals_test.go`）。静态工具在 [registry.go](../../services/gateway/internal/toolhub/registry.go) 注册，schema 在 `defaultDefinitions()`；领域工具在 `toolhub/<领域>/register.go` 注册，由 [domains.go](../../services/gateway/internal/toolhub/domains.go) 接入。
+- store 实现：每个仓库有 `<领域>_contract.go`、`<领域>_memory.go` 和 `<领域>_postgres.go`，加接口方法两种实现都要动。文件后端已删除（默认 Postgres；Memory 用于测试、评测和临时执行 store）。改 `operation_table.txt` 后运行 `go generate ./internal/store`。
 - 文档工具脚本：`internal/toolhub/documents/scripts/*.py|.js` 加 `pptx_slide/` Python package，经 `//go:embed` 引入；单脚本子进程走 `runSubprocessAdapter`（自带超时），package 经 `runPythonPackageAdapter` 运行。
 - 微信协议/加密：统一在 [weixinproto](../../services/gateway/internal/weixinproto/proto.go)。
 - 手动工具调用编排：`agent.Runtime.InvokeToolManually`（manual.go），HTTP handler 只做解码/映射。

@@ -51,7 +51,7 @@
 
 根因分为三项：
 
-- **R1 文件引用只属于当前轮。** [`executeWorkbenchWorkflow`](../../../services/gateway/internal/gateway/execution_workflow.go) 每次执行都新建 MemoryStore 会话：历史消息只按 `role/content` 导入，工作区只写入本轮 `input_files`。网关的[近期文档解析](../../../services/gateway/internal/agent/recent_document_resolver.go)需要文档记录、工具调用或带附件的历史消息，这三者在该链路上都是空的。桌面端 ClientStore 在 `message_files` 和 `delivery_files` 中记录了文件与消息的关联，但组包时没有带上。现有补救 `requestsPreviousFileEdit` 要求同时出现「编辑/修改」、「刚才/之前」和完整文件名，第 2 轮一条都不满足。
+- **R1 文件引用只属于当前轮。** [`executeWorkbenchWorkflow`](../../../services/gateway/internal/gateway/execution_workflow.go) 每次执行都新建 MemoryStore 会话：历史消息只按 `role/content` 导入，工作区只写入本轮 `input_files`。网关的[近期文档解析](../../../services/gateway/internal/agent/documents/recent_document_resolver.go)需要文档记录、工具调用或带附件的历史消息，这三者在该链路上都是空的。桌面端 ClientStore 在 `message_files` 和 `delivery_files` 中记录了文件与消息的关联，但组包时没有带上。现有补救 `requestsPreviousFileEdit` 要求同时出现「编辑/修改」、「刚才/之前」和完整文件名，第 2 轮一条都不满足。
 - **R2 交付方式没有从请求中拆出。** `projectDeliveryDirective`（现已删除，见 4.6） 只在明确外发（渠道和收件人齐全）时剥离交付文本。「发给我」命中发送动词，但不是外发，所以整句「完善一下发给我」原样进入两个打分通道，并和 `conversation.publish` 的正例「发送这个文件」争分。
 - **R3 低置信度直接终止。** `VerdictLow` 映射为 `RouteUnmatched`，由 [`completeTerminalRoute`](../../../services/gateway/internal/agent/workflow_dispatcher.go) 把英文固定文案和原因码作为最终回复返回；融合得出的候选和已定位的文件都被丢弃，用户只能重新表述。
 

@@ -2,7 +2,7 @@
 
 > 语言：简体中文 | [English](../../docs/architecture-refactor-plan.md)
 
-日期：2026-12-09。状态：方案，未实施。代码调查基于 `5ab98e09`。
+日期：2026-12-09。状态：代码已实施到 `1de1d318`（work2 运行 `0deb31a0`），遗留项见[第 11 节](#11-执行状态与遗留项)。代码调查基于 `5ab98e09`；按第 8 节清除历史后，该提交对应 `2211855c`。
 
 本文记录 2026-12-09 的全项目审查结论和重构方案。执行流程遵循[重构手册](refactor-playbook.md)，判定标准是[工程基线](engineering-baseline.md)。
 
@@ -313,3 +313,43 @@ LocalMind 调用 SparkClaw 的 MCP 接入（6.1.1 为细节）：
 - 前端改动运行 `tsc -b` 和 `npm run build`；纯搬迁用产物体积对比作为行为不变的证据。
 - 阶段 2 需要真机验证：电脑、手机、手表各自的局域网和 Relay 路径，以及 LocalMind 的 MCP 调用。
 - 涉及界面的改动，验证要覆盖原有交互，不只是新功能。
+
+## 11. 执行状态与遗留项
+
+2026-12-10 按 `1de1d318` 检查。`go build ./...`、`go vet ./...` 以及 gateway 和 `services/link` 的全量测试通过；在 Node 26 下，WebChat 测试（608 个）和构建、桌面测试（389 通过、2 跳过）、workbench 契约和受管脚本检查、本地预览构建通过。work2 仍运行已部署的 `0deb31a0`；其后的提交均未推送或部署。本轮改动见[重构报告](reports/architecture-refactor-report-20261210.md)。
+
+### 11.1 结构
+
+| ID | 项 | 状态 |
+|---|---|---|
+| L1 | `agent` 的依赖方向 | 除一个文件外已完成。领域子包经 `workflowprofile` 接口和核心扩展点（`hooks_*.go`）接入核心；只有组合文件 `domains*.go` import 它们，由 `domain_imports_*_test.go` 守护。遗留：`browser_login_block.go`（1562 行）仍 import `agent/browser`，守护测试把它列为唯一例外。 |
+| L2 | `agent` 顶层的领域代码 | 除该文件外已完成。文档、浏览器、天气和目标文件已移入各自子包；邮件和日程新建了 `agent/mail` 和 `agent/schedule`。遗留：`browser_login_block.go`，以及本轮范围外的 profile（AI 对话、LocalMind、编码代理、会话回答、联网搜索）仍在顶层。 |
+| L3 | `toolhub/core` import 领域包 | 已完成。领域相关的 host 方法移到各领域包自己的 `Host` 接口；由 `core/imports_test.go` 守护。 |
+| L4 | 工具名字面量 | 已完成。分类结果：`toolhub`/`toolspec` 之外的生产代码没有工具名字面量；剩下同名的字符串是 `app` 中类型化的能力、工作流和结果适配器 ID，以及一个 store 操作 ID。由 `toolspec/literals_test.go` 守护。 |
+| L5 | 日程工具在 `toolhub` 顶层 | 已完成：`toolhub/schedule`。 |
+
+迁移 `browser_login_block.go` 需依次：为它驱动的运行生命周期定义 Host 接口（约 25 个 Runtime 方法，如 `finishRun`、`resumeMatchedWorkflow`、`resultForExistingRun`），让 `Result` 和流处理器可经 `workflowprofile` 访问，并先移出浏览器结果适配器 `adaptBrowserSnapshotOutcome` 和 `assessBrowserAuthentication`。
+
+### 11.2 验证
+
+| ID | 遗留项 | 完成标准 |
+|---|---|---|
+| L6 | 2.3 未验证。LocalMind 经链路层的 MCP 访问没有在 work2 上跑过，而旧入口已在 2.5 删除，这条路径既无证据也无回退。 | 在 work2 上分别经 Relay 和 LAN：`tools/list`、一次普通调用、一次需要审批的调用、撤销后被拒绝。需要 LocalMind 所在机器先经控制台加入。 |
+| L7 | 第二阶段的真机验证不完整。已记录：Mac 和手机经 Relay 收发消息。未记录：手表，以及任何客户端的 LAN 路径。 | 桌面、手机、手表在每条路径上各有一次有记录的收发。 |
+| L8 | 2026-12-09 的手工清单是对重构前的 Gateway 跑的，之后没有重跑。 | 对包含本轮改动的已部署版本重跑清单，或逐项注销。 |
+
+L9（桌面和 WebChat 测试）已完成，见本节第一段。
+
+### 11.3 第 4.2 节的小项
+
+全部完成：OCR 结果改为类型化错误（`documentocr.Classify`）；`GET /readyz` 只检查运行目录，目录由启动时创建；Bearer 认证每分钟最多写一次 `TouchClient`；`app` 重新成为纯类型叶子包（`app/leaf_test.go`）；一个测试把 27 个 WebChat 契约类型与 Gateway 的 JSON 字段对账（发现并删除了 `ModelCall.fallback`）；桌面主进程把 76 处被忽略的 promise 拒绝记入有上限的诊断日志，剩下的 12 个空 `try`/`catch` 都是预期失败。前端类型仍是手写的，生成它们是可能的后续步骤。
+
+### 11.4 文档与后续
+
+- 已完成：[重构报告](reports/architecture-refactor-report-20261210.md)、`CHANGELOG.md`、[重构手册](refactor-playbook.md)的速查。
+- 需要决定：被动通知收件箱没有写入方。它唯一的写入方是 LocalMind 经旧 Bridge 推送的文档和评论提及。恢复它需要为 `service` 类新增链路操作（6.1.1 只允许 `ping`、`device.describe` 和 `mcp.dispatch`）并改 LocalMind；另一种做法是下线收件箱及其 WebChat 入口。
+- 第 8 节第 7 步未做：请 GitHub 删除不可达对象和缓存视图。
+
+### 11.5 过程
+
+第 7 节要求每个阶段单独交付。代码是一次写完的（调查基线之后约 150 个提交），一次部署，schema 从 27 升到 31；回滚依赖部署时的冷备份。提交确实保持了一个主题一个提交，行为修复和机械移动没有混在一起。

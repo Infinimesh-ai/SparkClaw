@@ -2,7 +2,7 @@
 
 > Language: English | [简体中文](../zh-cn/docs/architecture-refactor-plan.md)
 
-Date: 2026-12-09. Status: plan, not implemented. The code survey is based on `5ab98e09`.
+Date: 2026-12-09. Status: implemented in code through `1de1d318` (work2 runs `0deb31a0`), with the open items listed in [section 11](#11-execution-status-and-open-items). The code survey is based on `5ab98e09`; after the history purge of section 8 that commit is `2211855c`.
 
 This document records the findings of the whole-project review of 2026-12-09 and the refactoring plan that follows from them. Execution follows the [refactoring playbook](refactor-playbook.md); the standard is the [engineering baseline](engineering-baseline.md).
 
@@ -313,3 +313,43 @@ Consequences:
 - Frontend changes run `tsc -b` and `npm run build`; for pure moves, a bundle-size comparison is the evidence of unchanged behavior.
 - Phase 2 needs real devices: the LAN and Relay paths of the desktop, phone and watch, and LocalMind's MCP calls.
 - For changes that touch the interface, verification covers the original interactions, not only the new function.
+
+## 11. Execution status and open items
+
+Checked on 2026-12-10 against `1de1d318`. `go build ./...`, `go vet ./...` and the full test suites of the gateway and `services/link` pass; the WebChat suite (608 tests) and build, the desktop suite (389 pass, 2 skipped), the workbench-contract and managed-script checks and the local preview build pass on Node 26. work2 still runs the deployed `0deb31a0`; nothing after it is pushed or deployed. The [refactoring report](reports/architecture-refactor-report-20261210.md) lists what changed in this pass.
+
+### 11.1 Structure
+
+| ID | Item | Status |
+|---|---|---|
+| L1 | Dependency direction in `agent` | Done except one file. Domain subpackages join the core through `workflowprofile` interfaces and core extension points (`hooks_*.go`); only the composition files `domains*.go` import them, enforced by the `domain_imports_*_test.go` guards. Open: `browser_login_block.go` (1562 lines) still imports `agent/browser`; the guard lists it as its one exception. |
+| L2 | Domain code at the top level of `agent` | Done except that file. Documents, browser, weather and goal files moved into their subpackages; mail and schedule have new subpackages `agent/mail` and `agent/schedule`. Open: `browser_login_block.go`, and the profiles that were not in scope (AI chat, LocalMind, coding agent, conversation answer, internet search), which stay at the top level. |
+| L3 | `toolhub/core` imports domain packages | Done. Domain host methods moved to a `Host` interface in each domain package; `core/imports_test.go` guards it. |
+| L4 | Tool-name literals | Done. Classified: production code outside `toolhub`/`toolspec` has no tool-name literal; the remaining equal strings are typed capability, workflow and outcome-adapter IDs in `app` and a store operation ID. `toolspec/literals_test.go` guards it. |
+| L5 | Schedule tools at the top level of `toolhub` | Done: `toolhub/schedule`. |
+
+Moving `browser_login_block.go` needs, in order: a Host interface for the run lifecycle it drives (about 25 Runtime methods such as `finishRun`, `resumeMatchedWorkflow`, `resultForExistingRun`), `Result` and the stream handler reachable through `workflowprofile`, and the browser outcome adapters `adaptBrowserSnapshotOutcome` and `assessBrowserAuthentication` moved first.
+
+### 11.2 Verification
+
+| ID | Open item | Done when |
+|---|---|---|
+| L6 | Item 2.3 is not verified. LocalMind's MCP access over the link layer has not run on work2, and the old entries were deleted in 2.5, so this path has neither evidence nor a fallback. | On work2, over both Relay and LAN: `tools/list`, one ordinary call, one call that needs approval, and refusal after revocation. Needs the LocalMind machine joined through the console. |
+| L7 | Real-device verification of phase 2 is incomplete. Recorded: the Mac and the phone exchange messages over Relay. Not recorded: the watch, and the LAN path of any client. | Each of desktop, phone and watch has one recorded exchange on each path. |
+| L8 | The manual checklist of 2026-12-09 ran against the Gateway before the refactoring and was not repeated afterwards. | The checklist is repeated against a deployed build that contains this pass, or its items are retired one by one. |
+
+L9 (desktop and WebChat suites) is done; see the first paragraph.
+
+### 11.3 Small items of section 4.2
+
+All done: OCR outcomes are typed errors (`documentocr.Classify`); `GET /readyz` only checks the runtime directories, which startup creates; bearer authentication writes `TouchClient` at most once a minute; `app` is a pure-types leaf again (`app/leaf_test.go`); a test reconciles 27 WebChat contract types with the Gateway's JSON fields (it found and removed `ModelCall.fallback`); the desktop main process records its 76 ignored promise rejections in a bounded diagnostics log, and the 12 empty `try`/`catch` blocks left are expected failures. The frontend types are still written by hand; generating them remains a possible later step.
+
+### 11.4 Documentation and follow-ups
+
+- Done: the [refactoring report](reports/architecture-refactor-report-20261210.md), `CHANGELOG.md`, and the quick reference of the [refactoring playbook](refactor-playbook.md).
+- Decision needed: the passive notification inbox has no writer. Its only writer was LocalMind's document and comment mention push over the old Bridge. Restoring it means a new link operation for the `service` class (6.1.1 allows only `ping`, `device.describe` and `mcp.dispatch`) and a LocalMind change; the alternative is to retire the inbox and its WebChat entry.
+- Step 7 of section 8 is open: ask GitHub to remove unreachable objects and cached views.
+
+### 11.5 Process
+
+Section 7 asks for each phase to be delivered on its own. The code was written in one pass (about 150 commits after the survey base) and deployed once, taking the schema from 27 to 31; rollback depends on the cold dump taken at deployment. Commits did keep one topic each and kept behavior fixes apart from mechanical moves.

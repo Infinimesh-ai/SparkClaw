@@ -124,6 +124,23 @@ type DocumentOperationPolicy struct {
 	BindArguments          func(context.Context, DocumentPolicyHost, app.AgentRun, map[string]any) (map[string]any, error)
 	ValidateEvidence       func(context.Context, DocumentPolicyHost, app.AgentRun, string, map[string]any) error
 	RevalidateApproved     func(context.Context, DocumentPolicyHost, app.ToolCall) error
+	// CheckSemanticOutput returns the deterministic error codes of a
+	// model-generated action; none admits it.
+	CheckSemanticOutput func(app.AgentRun, map[string]any) []string
+	// NormalizeSemanticOutput drops the non-mutating items of a
+	// model-generated action and reports its invalid items.
+	NormalizeSemanticOutput func(map[string]any) DocumentSemanticNormalization
+}
+
+// DocumentSemanticNormalization is a model-generated action after semantic
+// normalization. Codes and ItemIndexes report invalid items; no codes
+// admits the action. InputItems and EffectiveItems count its mutation items
+// before and after normalization.
+type DocumentSemanticNormalization struct {
+	Args                       map[string]any
+	Codes                      []string
+	ItemIndexes                []int
+	InputItems, EffectiveItems int
 }
 
 // DocumentFormatPolicy is the policy of one document format. Every function

@@ -186,6 +186,7 @@ func pptxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 			RevalidateApproved: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, call app.ToolCall) error {
 				return revalidateApprovedPPTXMutation(ctx, host, call, operation)
 			},
+			NormalizeSemanticOutput: pptxSemanticNormalizer(operation),
 		}
 	}
 	return workflowprofile.DocumentFormatPolicy{
@@ -253,6 +254,7 @@ func pdfAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 			ValidateEvidence: func(_ context.Context, _ workflowprofile.DocumentPolicyHost, run app.AgentRun, _ string, args map[string]any) error {
 				return validatePDFTransformEvidence(run, operation, args)
 			},
+			CheckSemanticOutput: pdfSemanticCheck(operation),
 		}
 	}
 	return workflowprofile.DocumentFormatPolicy{

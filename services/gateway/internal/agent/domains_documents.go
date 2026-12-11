@@ -29,6 +29,7 @@ func init() {
 	unlistedToolApprovalSummaries = append(unlistedToolApprovalSummaries, documentworkflow.UnlistedToolApprovalSummary)
 	toolOutputPathSources = append(toolOutputPathSources, documentworkflow.DocumentOutputPaths)
 	registerOutcomeRefinement(app.OutcomeAdapterDocumentRetrieval, documentworkflow.AdaptRetrievalOutcome)
+	semanticRepairInstructions = append(semanticRepairInstructions, documentworkflow.SemanticRepairInstruction)
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{
 			Phase: groundedSummaryCompletedAction, Strategy: strategyDocumentMutation,

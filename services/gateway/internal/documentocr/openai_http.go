@@ -143,7 +143,7 @@ func (a *OpenAIHTTP) Parse(ctx context.Context, input Request) (result Result, r
 		}
 		var timeout interface{ Timeout() bool }
 		if errors.As(err, &timeout) && timeout.Timeout() {
-			return Result{}, errors.New("document OCR inference timed out")
+			return Result{}, ErrTimeout
 		}
 		return Result{}, errors.New("document OCR service is unavailable")
 	}
@@ -191,7 +191,7 @@ func (a *OpenAIHTTP) acquire(ctx context.Context) error {
 	case a.admitted <- struct{}{}:
 		return nil
 	default:
-		return errors.New("document OCR service is busy")
+		return ErrBusy
 	}
 }
 
@@ -217,9 +217,9 @@ func readBounded(reader io.Reader, limit int64) ([]byte, error) {
 
 func contextError(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("document OCR inference timed out")
+		return ErrTimeout
 	}
-	return errors.New("document OCR inference was cancelled")
+	return ErrCancelled
 }
 
 func cleanOvisOCR2Output(value string) string {

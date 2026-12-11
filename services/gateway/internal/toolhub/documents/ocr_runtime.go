@@ -302,17 +302,7 @@ func documentOCRLogicalKey(content []byte, provider, model, contractVersion, pre
 
 func documentOCRResultStatus(result documentocr.Result, err error) string {
 	if err != nil {
-		message := strings.ToLower(err.Error())
-		switch {
-		case strings.Contains(message, "busy"):
-			return "busy"
-		case strings.Contains(message, "timed out"), strings.Contains(message, "deadline"):
-			return "timeout"
-		case strings.Contains(message, "cancel"):
-			return "cancelled"
-		default:
-			return "failed"
-		}
+		return string(documentocr.Classify(err))
 	}
 	if documentocr.IsTrivialMarkdown(result.Markdown) {
 		return "no_text"

@@ -165,7 +165,7 @@ func TestDocumentOCRCacheValidationAndVersionInvalidation(t *testing.T) {
 	t.Run("transient failures are not cached", func(t *testing.T) {
 		state := store.NewMemoryStore()
 		session := storetest.MustCreateSessionWithScope(t, state, "owner", "owner-a", "", "webchat", false)
-		adapter := &runtimeOCRAdapter{err: errors.New("document OCR inference timed out")}
+		adapter := &runtimeOCRAdapter{err: documentocr.ErrTimeout}
 		hub := newDocumentOCRRuntimeTestHub(state, adapter)
 		metadata := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
 		for range 2 {
@@ -185,7 +185,7 @@ func TestDocumentOCRCacheValidationAndVersionInvalidation(t *testing.T) {
 	t.Run("busy responses are explicit and uncached", func(t *testing.T) {
 		state := store.NewMemoryStore()
 		session := storetest.MustCreateSessionWithScope(t, state, "owner", "owner-a", "", "webchat", false)
-		adapter := &runtimeOCRAdapter{err: errors.New("document OCR service is busy")}
+		adapter := &runtimeOCRAdapter{err: documentocr.ErrBusy}
 		hub := newDocumentOCRRuntimeTestHub(state, adapter)
 		metadata := OCRCallMetadata{SessionID: session.ID, RunID: "run", PreprocessingVersion: "pdf_page_render_v1"}
 		for range 2 {

@@ -49,6 +49,7 @@ var (
 
 var (
 	anyMap                       = workflowprofile.AnyMap
+	anySlice                     = workflowprofile.AnySlice
 	stringValue                  = workflowprofile.StringValue
 	intLikeValue                 = workflowprofile.IntLikeValue
 	firstNonEmptyString          = workflowprofile.FirstNonEmptyString

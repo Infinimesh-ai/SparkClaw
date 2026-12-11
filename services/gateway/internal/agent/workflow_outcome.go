@@ -156,18 +156,6 @@ func browserActionTargetMismatchOutcome(outcome app.ToolOutcome, call app.ToolCa
 	return outcome
 }
 
-// browserControlOptionCount counts the option list a snapshot control
-// shows; older projections nest it under "evidence".
-func browserControlOptionCount(control map[string]any) int {
-	options := control["options"]
-	if options == nil {
-		if evidence, ok := anyMap(control["evidence"]); ok {
-			options = evidence["options"]
-		}
-	}
-	return len(anySlice(options))
-}
-
 func browserDraftOutcomePayload(value any) map[string]any {
 	outer, ok := anyMap(value)
 	if !ok {
@@ -748,28 +736,6 @@ func adaptBrowserGoalOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.T
 	return outcome
 }
 
-func browserOutcomePayload(value any) map[string]any {
-	outer, ok := anyMap(value)
-	if !ok {
-		return map[string]any{}
-	}
-	if nested, ok := anyMap(outer["output"]); ok {
-		return nested
-	}
-	return outer
-}
-
-func browserSnapshotPayload(value any) (map[string]any, bool) {
-	payload := browserOutcomePayload(value)
-	if snapshot, ok := anyMap(payload["snapshot"]); ok {
-		return snapshot, true
-	}
-	if value := strings.TrimSpace(stringValue(payload["snapshot_id"])); value != "" && value != "<nil>" {
-		return payload, true
-	}
-	return nil, false
-}
-
 func browserOutcomePages(value any) []any {
 	outer, _ := anyMap(value)
 	if pages := anySlice(outer["pages"]); len(pages) > 0 {
@@ -1157,3 +1123,9 @@ func removeWorkflowNodeID(values []app.WorkflowNodeID, remove app.WorkflowNodeID
 	}
 	return out
 }
+
+var (
+	browserOutcomePayload     = workflowprofile.BrowserOutcomePayload
+	browserSnapshotPayload    = workflowprofile.BrowserSnapshotPayload
+	browserControlOptionCount = workflowprofile.BrowserControlOptionCount
+)

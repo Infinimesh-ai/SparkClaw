@@ -1,40 +1,43 @@
-package agent
+package browser
 
 import (
 	"encoding/json"
 	"strings"
 
-	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 const (
-	browserEffectVerificationProjectionSchema = "browser_effect_verification_v1"
-	browserPresentationProjectionSchema       = "browser_presentation_verification_v1"
+	BrowserEffectVerificationProjectionSchema = "browser_effect_verification_v1"
+	BrowserPresentationProjectionSchema       = "browser_presentation_verification_v1"
 )
 
-func browserWorkflowEvidenceProjection(run app.AgentRun, output any, maxBytes int) (string, bool) {
-	if run.Workflow == nil || maxBytes <= 0 || len(run.Workflow.ActiveNodeIDs) != 1 {
+// StructuredEvidenceProjection projects a browser.snapshot output as the
+// structured evidence of a goal assessment after an action or of the
+// visible presentation. handled is false for every other stage.
+func StructuredEvidenceProjection(workflow *app.WorkflowState, output any, maxBytes int) (string, bool) {
+	if workflow == nil || maxBytes <= 0 || len(workflow.ActiveNodeIDs) != 1 {
 		return "", false
 	}
-	nodeID := run.Workflow.ActiveNodeIDs[0]
-	state, ok := run.Workflow.Nodes[nodeID]
-	if !ok || state.Stage != browserworkflow.BrowserStageAssessGoalAfterAction && state.Stage != browserworkflow.BrowserStageAssessGoalVisible {
+	nodeID := workflow.ActiveNodeIDs[0]
+	state, ok := workflow.Nodes[nodeID]
+	if !ok || state.Stage != BrowserStageAssessGoalAfterAction && state.Stage != BrowserStageAssessGoalVisible {
 		return "", false
 	}
-	outputMap, ok := outputAsMap(output)
+	outputMap, ok := workflowprofile.OutputAsMap(output)
 	if !ok {
 		return "", false
 	}
-	snapshot, ok := browserSnapshotPayload(outputMap)
+	snapshot, ok := workflowprofile.BrowserSnapshotPayload(outputMap)
 	if !ok {
 		return "", false
 	}
-	base := browserInteractionSnapshotProjection(snapshot)
+	base := workflowprofile.BrowserInteractionSnapshotProjection(snapshot)
 	controls := anySlice(base["controls"])
 	projection := map[string]any{
-		"schema_version": browserEffectVerificationProjectionSchema,
-		"goal":           strings.TrimSpace(run.Workflow.Route.Slots.Query),
+		"schema_version": BrowserEffectVerificationProjectionSchema,
+		"goal":           strings.TrimSpace(workflow.Route.Slots.Query),
 		"after_state": map[string]any{
 			"title": snapshot["title"], "controls": []any{},
 			"controls_total": snapshot["controls_total"], "controls_returned": snapshot["controls_returned"],
@@ -45,12 +48,12 @@ func browserWorkflowEvidenceProjection(run app.AgentRun, output any, maxBytes in
 		},
 		"untrusted": true,
 	}
-	if state.Stage == browserworkflow.BrowserStageAssessGoalAfterAction {
+	if state.Stage == BrowserStageAssessGoalAfterAction {
 		projection["action"] = browserProjectedAction(state.OutcomeRefs)
 		projection["transition"] = browserProjectedTransition(state.OutcomeRefs)
 	} else {
-		projection["schema_version"] = browserPresentationProjectionSchema
-		projection["presentation"] = browserProjectedPresentation(run.Workflow, state.OutcomeRefs)
+		projection["schema_version"] = BrowserPresentationProjectionSchema
+		projection["presentation"] = browserProjectedPresentation(workflow, state.OutcomeRefs)
 		projection["coverage"].(map[string]any)["presentation"] = "bounded"
 	}
 	return packBrowserWorkflowProjection(projection, controls, maxBytes), true
@@ -123,7 +126,7 @@ func browserProjectedPresentation(state *app.WorkflowState, refs []app.ResourceR
 	if state == nil || state.Browser == nil || state.Browser.Result == nil {
 		return presentation
 	}
-	_, snapshot, ok := browserworkflow.BrowserSnapshotRefs(browserworkflow.CurrentBrowserSnapshotRefs(refs))
+	_, snapshot, ok := BrowserSnapshotRefs(CurrentBrowserSnapshotRefs(refs))
 	if !ok {
 		return presentation
 	}
@@ -187,17 +190,14 @@ func browserSemanticControlKey(role, name, container string) string {
 	}, "\x00"))
 }
 
-func workflowProjectionCoverageForStage(run app.AgentRun, stage workflowStageContext, coverage workflowEvidenceProjectionCoverage) workflowEvidenceProjectionCoverage {
-	if run.Workflow == nil {
-		return coverage
+// AdjustProjectionCoverage records the transition and presentation
+// coverage of the goal assessment stages of the node.
+func AdjustProjectionCoverage(workflow *app.WorkflowState, nodeID app.WorkflowNodeID, coverage *workflowprofile.EvidenceProjectionCoverage) {
+	switch workflow.Nodes[nodeID].Stage {
+	case BrowserStageAssessGoalAfterAction:
+		coverage.Transition = workflowprofile.CoverageComplete
+	case BrowserStageAssessGoalVisible:
+		coverage.Transition = workflowprofile.CoverageComplete
+		coverage.Presentation = workflowprofile.CoverageBounded
 	}
-	activeStage := browserOrWorkflowStage(run.Workflow, stage.WorkflowNodeID)
-	switch activeStage {
-	case browserworkflow.BrowserStageAssessGoalAfterAction:
-		coverage.Transition = workflowCoverageComplete
-	case browserworkflow.BrowserStageAssessGoalVisible:
-		coverage.Transition = workflowCoverageComplete
-		coverage.Presentation = workflowCoverageBounded
-	}
-	return coverage
 }

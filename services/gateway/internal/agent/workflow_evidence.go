@@ -295,12 +295,9 @@ func workflowLaneForRun(run app.AgentRun) string {
 }
 
 func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode workflowEvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
-	if tool == toolspec.BrowserSnapshot && mode == workflowEvidenceStructured {
-		if projection, handled := browserWorkflowEvidenceProjection(run, output, maxBytes); handled {
-			if strings.TrimSpace(projection) == "" {
-				return "", errors.New("required browser transition evidence exceeds the stage evidence budget")
-			}
-			return projection, nil
+	if mode == workflowEvidenceStructured {
+		if projection, handled, err := domainStructuredEvidence(run, tool, output, maxBytes); handled {
+			return projection, err
 		}
 	}
 	if run.Workflow != nil {

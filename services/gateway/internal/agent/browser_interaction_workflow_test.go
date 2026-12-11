@@ -440,7 +440,7 @@ func TestBrowserAfterActionProjectionCarriesValidatedTransitionAndActionSemantic
 			"ref": "snapshot_after:e9:current-fingerprint", "short_ref": "e9", "role": "link", "accessible_name": "Drafts",
 		}},
 	}}}
-	projectionText, handled := browserWorkflowEvidenceProjection(run, output, 8000)
+	projectionText, handled := browserworkflow.StructuredEvidenceProjection(run.Workflow, output, 8000)
 	if !handled {
 		t.Fatal("browser after-action evidence was not projected")
 	}
@@ -451,7 +451,7 @@ func TestBrowserAfterActionProjectionCarriesValidatedTransitionAndActionSemantic
 	action, _ := anyMap(projection["action"])
 	transition, _ := anyMap(projection["transition"])
 	coverage, _ := anyMap(projection["coverage"])
-	if projection["schema_version"] != browserEffectVerificationProjectionSchema || action["candidate_id"] != "e7" ||
+	if projection["schema_version"] != browserworkflow.BrowserEffectVerificationProjectionSchema || action["candidate_id"] != "e7" ||
 		action["semantic_label"] != "Drafts" || action["role"] != "link" ||
 		transition["settled"] != true || transition["rendered_content_changed"] != true ||
 		transition["route_consistent"] != true || transition["same_session"] != true ||

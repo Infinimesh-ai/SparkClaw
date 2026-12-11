@@ -7,6 +7,7 @@ import (
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func init() {
@@ -28,6 +29,11 @@ func init() {
 			return []workflowprofile.GroundedTarget{{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"}}
 		}},
 	)
+	structuredEvidenceProjections = append(structuredEvidenceProjections, structuredEvidenceProjection{
+		Tool: toolspec.BrowserSnapshot, Project: browserworkflow.StructuredEvidenceProjection,
+		OverBudget: "required browser transition evidence exceeds the stage evidence budget",
+	})
+	evidenceCoverageSources = append(evidenceCoverageSources, browserworkflow.AdjustProjectionCoverage)
 	toolPersistenceRedactors = append(toolPersistenceRedactors, toolPersistenceRedactor{
 		Applies: browserworkflow.PersistenceRedactionApplies, Redact: browserworkflow.RedactToolPersistence, RedactError: browserworkflow.RedactToolErrorText,
 	})

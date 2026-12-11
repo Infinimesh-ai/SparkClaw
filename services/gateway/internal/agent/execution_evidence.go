@@ -9,7 +9,6 @@ import (
 	"runtime/debug"
 	"time"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/executionevidence"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -113,7 +112,7 @@ func (r Runtime) recordEvidenceDocumentOutputs(ctx context.Context, call app.Too
 		_ = executionevidence.MarkGap(ctx, "output_scope_unavailable", "cannot resolve output workspace")
 		return
 	}
-	for _, path := range documentworkflow.DocumentOutputPaths(call, root) {
+	for _, path := range toolOutputPaths(call, root) {
 		toolhub.CaptureDocumentOutputEvidence(ctx, root, filepath.Join(root, filepath.FromSlash(path)))
 	}
 }

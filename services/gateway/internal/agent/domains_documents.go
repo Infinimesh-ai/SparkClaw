@@ -5,6 +5,7 @@ import (
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // documentFormatPolicyRegistry registers the format policies of the
@@ -22,6 +23,11 @@ var documentContext = documentContextExtension{
 }
 
 func init() {
+	terminalApprovedActionTools = append(terminalApprovedActionTools, documentworkflow.IsTerminalApprovedActionTool)
+	outputCopyMutationTools = append(outputCopyMutationTools, documentworkflow.IsDocumentMutationTool)
+	approvalComposers[toolspec.ComposerPPTXDeckSlides] = documentworkflow.PPTXDeckApprovalSummary
+	unlistedToolApprovalSummaries = append(unlistedToolApprovalSummaries, documentworkflow.UnlistedToolApprovalSummary)
+	toolOutputPathSources = append(toolOutputPathSources, documentworkflow.DocumentOutputPaths)
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{
 			Phase: groundedSummaryCompletedAction, Strategy: strategyDocumentMutation,

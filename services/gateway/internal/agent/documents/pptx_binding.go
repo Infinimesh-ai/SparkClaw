@@ -308,6 +308,15 @@ func PPTXDeckApprovalSummary(args map[string]any) string {
 	return "修改演示文稿第 " + strings.Join(indexes, "、") + " 页：" + strings.TrimSpace(stringValue(args["path"]))
 }
 
+// UnlistedToolApprovalSummary words an approval for a pptx tool that has no
+// toolspec entry.
+func UnlistedToolApprovalSummary(name string, args map[string]any) (string, bool) {
+	if !strings.HasPrefix(name, "pptx.") {
+		return "", false
+	}
+	return PPTXFallbackApprovalSummary(args), true
+}
+
 // PPTXFallbackApprovalSummary words an approval for a pptx tool that has no
 // toolspec entry.
 func PPTXFallbackApprovalSummary(args map[string]any) string {

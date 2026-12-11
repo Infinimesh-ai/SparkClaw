@@ -11,7 +11,6 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -865,7 +864,7 @@ func (r Runtime) completeRunAfterTerminalApprovedAction(ctx context.Context, ses
 		return Result{}, false, nil
 	}
 	last := seedCalls[len(seedCalls)-1]
-	if !toolCallCompleted(last) || !documentworkflow.IsTerminalApprovedActionTool(last.Tool) {
+	if !toolCallCompleted(last) || !isTerminalApprovedActionTool(last.Tool) {
 		return Result{}, false, nil
 	}
 	storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)
@@ -1747,16 +1746,19 @@ func quoteObservationField(value string, limit int) string {
 func approvalSummary(name string, args map[string]any) string {
 	spec, ok := toolspec.Lookup(name)
 	if !ok {
-		if strings.HasPrefix(name, "pptx.") {
-			return documentworkflow.PPTXFallbackApprovalSummary(args)
+		for _, summarize := range unlistedToolApprovalSummaries {
+			if summary, ok := summarize(name, args); ok {
+				return summary
+			}
 		}
 		return "Approve " + name
 	}
 	switch spec.Approval.Composer {
 	case toolspec.ComposerEmailSend:
 		return emailSendApprovalSummary(args)
-	case toolspec.ComposerPPTXDeckSlides:
-		return documentworkflow.PPTXDeckApprovalSummary(args)
+	}
+	if compose, ok := approvalComposers[spec.Approval.Composer]; ok {
+		return compose(args)
 	}
 	if spec.Approval.Summary == "" {
 		return "Approve " + name

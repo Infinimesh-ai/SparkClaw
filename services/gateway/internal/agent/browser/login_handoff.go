@@ -2,6 +2,7 @@ package browser
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"time"
@@ -12,19 +13,227 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-// The managed browser Workflows pause for a browser login handoff
-// (workflowprofile.LoginHandoffProfile).
+// loginHandoff supplies what a browser sign-in looks like to the core's
+// login handoff: the managed browser Profiles embed it.
+type loginHandoff struct{}
 
-func (BrowserAutomationProfile) LoginHandoffWorkflow()  {}
-func (BrowserPageReadProfile) LoginHandoffWorkflow()    {}
-func (BrowserInteractionProfile) LoginHandoffWorkflow() {}
+func (loginHandoff) LoginChallenge(call app.ToolCall, planArgs map[string]any, earlier func() ([]app.ToolCall, error)) (app.AuditEvent, app.BrowserLoginBlock, bool, error) {
+	if !browserToolMayCreateLoginBlock(call.Tool) {
+		return app.AuditEvent{}, app.BrowserLoginBlock{}, false, nil
+	}
+	output := browserLoginToolFields(call)
+	assessment := app.AuditEvent{
+		Type:    "browser_auth.assessed",
+		Summary: firstNonEmptyString(output["auth_evidence_state"], "unknown"),
+		Fields: map[string]any{
+			"tool_call_id": call.ID,
+			"tool":         call.Tool,
+			"state":        output["auth_evidence_state"],
+			"confidence":   output["auth_evidence_confidence"],
+			"signals":      output["auth_evidence_signals"],
+		},
+	}
+	if !browserOutputNeedsLoginBlock(output) {
+		return assessment, app.BrowserLoginBlock{}, false, nil
+	}
+	resumeArgs := workflowprofile.ClonePlanArgs(planArgs)
+	targetURL := firstNonEmptyString(resumeArgs["url"], output["url"], output["final_url"], output["login_handoff_url"])
+	if targetURL == "" && earlier != nil {
+		calls, err := earlier()
+		if err != nil {
+			return assessment, app.BrowserLoginBlock{}, true, err
+		}
+		targetURL = recentBrowserURL(calls, call.ID)
+	}
+	if targetURL == "" {
+		return assessment, app.BrowserLoginBlock{}, true, nil
+	}
+	resumeArgs["url"] = targetURL
+	for _, key := range []string{"url", "final_url", "login_handoff_url"} {
+		if firstNonEmptyString(output[key]) == "" {
+			output[key] = targetURL
+		}
+	}
+	if firstNonEmptyString(output["auth_site_origin"]) == "" {
+		output["auth_site_origin"] = browserLoginURLOrigin(targetURL)
+	}
+	return assessment, app.BrowserLoginBlock{
+		ResumeTool:        toolspec.BrowserSnapshot,
+		ResumeArgs:        resumeArgs,
+		LoginHandoffURL:   firstNonEmptyString(output["login_handoff_url"], output["final_url"], output["url"], resumeArgs["url"]),
+		OwnerID:           firstNonEmptyString(output["owner_id"], resumeArgs["owner_id"]),
+		BrowserProfileID:  firstNonEmptyString(output["browser_profile_id"], resumeArgs["browser_profile_id"]),
+		SiteOrigin:        firstNonEmptyString(output["auth_site_origin"]),
+		SiteRealm:         firstNonEmptyString(output["auth_site_realm"], resumeArgs["site_realm"]),
+		AccountHint:       firstNonEmptyString(output["account_hint"], resumeArgs["account_hint"]),
+		BrowserAuthStatus: firstNonEmptyString(output["browser_auth_status"]),
+		LastError:         firstNonEmptyString(output["login_handoff_error"], output["browser_session_error"]),
+		SessionGeneration: uint64(intLikeValue(output["session_generation"])),
+	}, true, nil
+}
+
+// recentBrowserURL is the page of the latest completed browser call before
+// currentCallID.
+func recentBrowserURL(calls []app.ToolCall, currentCallID string) string {
+	for i := len(calls) - 1; i >= 0; i-- {
+		call := calls[i]
+		if call.ID == currentCallID || !toolCallCompleted(call) || !strings.HasPrefix(call.Tool, "browser.") {
+			continue
+		}
+		fields := browserLoginToolFields(call)
+		if target := firstNonEmptyString(call.Arguments["url"], fields["login_handoff_url"], fields["final_url"], fields["url"], fields["current_url"]); target != "" {
+			return target
+		}
+	}
+	return ""
+}
+
+func (loginHandoff) LoginReply(block app.BrowserLoginBlock, reply, replyURL string) (app.BrowserLoginBlock, string, string) {
+	if replyURL != "" {
+		args := workflowprofile.ClonePlanArgs(block.ResumeArgs)
+		args["url"] = replyURL
+		block.ResumeArgs = args
+		block.LoginHandoffURL = replyURL
+	}
+	intent := browserLoginReplyIntent(reply, replyURL)
+	switch intent {
+	case browserLoginReplyCancel:
+		return block, app.BrowserHandoffStatusCanceled, intent
+	case browserLoginReplyWrongPage:
+		return block, app.BrowserHandoffStatusReopeningVisible, intent
+	case browserLoginReplyCompleted:
+		return block, app.BrowserHandoffStatusValidatingVisible, intent
+	default:
+		return block, app.BrowserHandoffStatusWaitingOwner, intent
+	}
+}
+
+func (loginHandoff) LoginPagePlan(block app.BrowserLoginBlock, pageID, reason, goal string, open bool) (string, map[string]any, string) {
+	if open {
+		target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"])
+		if target == "" {
+			return "", nil, ""
+		}
+		return toolspec.BrowserOpen, map[string]any{
+			"url":                target,
+			"browser_mode":       "collaborative",
+			"presentation":       "visible",
+			"surface_visible":    true,
+			"reason":             reason,
+			"owner_id":           block.OwnerID,
+			"browser_profile_id": block.BrowserProfileID,
+		}, target
+	}
+	args := visibleBrowserResumeArgs(block, reason)
+	if pageID == "" {
+		return toolspec.BrowserListTabs, args, ""
+	}
+	args["page_id"] = pageID
+	if strings.TrimSpace(goal) != "" {
+		args["interaction_goal"] = goal
+	}
+	return toolspec.BrowserSnapshot, args, ""
+}
+
+func (loginHandoff) LoginPage(call app.ToolCall, preferredPageIDs ...string) (string, string, bool, bool) {
+	target, found := browserSelectedTabTarget(call, preferredPageIDs...)
+	return target.URL, target.PageID, browserListTabsReturnedNoPages(call), found
+}
+
+func (loginHandoff) LoginTarget(state *app.WorkflowState, block app.BrowserLoginBlock, url, pageID string) (string, string, bool, error) {
+	safeURL := BrowserSafeHandoffURL(block.Target, url)
+	if state == nil {
+		return "", safeURL, true, nil
+	}
+	switch state.Route.Slots.TargetKind {
+	case string(app.TargetKindBrowserCurrentTab):
+		expectedPageID := firstNonEmptyString(block.LastVisiblePageID, block.LoginHandoffPageID)
+		return "当前任务标签页", safeURL, expectedPageID == "" || pageID == expectedPageID, nil
+	case "url":
+		expected := NormalizeBrowserURL(state.Route.Slots.TargetRef)
+		if !BrowserLoginResumeURLUsable(expected) {
+			return expected, safeURL, false, errors.New("browser resume lost the frozen workflow target")
+		}
+		return expected, safeURL, BrowserTargetMatchesURL(expected, state.Route.Facts["browser_destination"], url), nil
+	case string(app.TargetKindPublicNamedTarget):
+		expected := ""
+		if state.Browser != nil {
+			expected = NormalizeBrowserURL(state.Browser.Target.CanonicalURL)
+		}
+		if !BrowserLoginResumeURLUsable(expected) {
+			return expected, safeURL, false, errors.New("browser resume lost the identified public target")
+		}
+		return expected, safeURL, BrowserPresentationURLMatchesRoute(state, url), nil
+	default:
+		return "", safeURL, false, errors.New("browser resume has an unsupported frozen workflow target")
+	}
+}
+
+func (loginHandoff) LoginVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall, outcome app.ToolOutcome) (app.AuditEvent, *app.BrowserResultEvidence, app.BrowserLoginBlock) {
+	assessment := assessBrowserAuthentication(call, browserLoginToolFields(call))
+	event := app.AuditEvent{
+		Type:    "browser_auth.visible_confirmation",
+		Summary: string(assessment.State),
+		Fields: map[string]any{
+			"phase":        "visible_snapshot",
+			"tool_call_id": call.ID,
+			"state":        string(assessment.State),
+			"confidence":   assessment.Confidence,
+			"signals":      assessment.Signals,
+		},
+	}
+	evidence, reason := browserHandoffVisibleEvidence(state, block, call, outcome)
+	if assessment.State == browserauth.Authenticated && reason == "" {
+		return event, evidence, block
+	}
+	block = updateBrowserLoginBlockFromResumeCall(block, call)
+	block.Status = app.BrowserHandoffStatusWaitingOwner
+	if block.LastError == "" {
+		switch {
+		case reason != "":
+			block.LastError = reason
+		case assessment.State == browserauth.Unknown:
+			block.LastError = "browser_login_auth_evidence_inconclusive"
+		default:
+			block.LastError = "browser_login_block_still_unauthenticated"
+		}
+	}
+	return event, nil, block
+}
+
+func (loginHandoff) LoginMessage(kind string, block app.BrowserLoginBlock, target, current string) string {
+	switch kind {
+	case "paused":
+		return browserLoginBlockedMessage(block)
+	case "confirm":
+		return browserLoginExplicitConfirmationMessage(block)
+	case "canceled":
+		return "已取消浏览器登录交接，原任务没有继续执行。可见浏览器页面保持打开。"
+	case "reopened":
+		return browserLoginReopenedMessage(block, target)
+	case "rejected":
+		return browserLoginTargetMismatchMessage(target, current)
+	default:
+		return browserLoginStillWaitingMessage(block)
+	}
+}
+
+// LoginHandoffReset restarts the interrupted node at its tab scan.
+func (loginHandoff) LoginHandoffReset() (string, map[app.TransitionID]bool) {
+	return BrowserStageScanTabs, BrowserHandoffPreservedTransitions
+}
+
+// LoginHandoffReset restarts a page read at its health check.
+func (BrowserPageReadProfile) LoginHandoffReset() (string, map[app.TransitionID]bool) {
+	return BrowserPageReadStageHealth, BrowserHandoffPreservedTransitions
+}
 
 // The owner's reply to a waiting browser login handoff.
 const (
-	BrowserLoginReplyCompleted = "completed"
-	BrowserLoginReplyWrongPage = "wrong_page"
-	BrowserLoginReplyCancel    = "cancel"
-	BrowserLoginReplyAmbiguous = "ambiguous"
+	browserLoginReplyCompleted = "completed"
+	browserLoginReplyWrongPage = "wrong_page"
+	browserLoginReplyCancel    = "cancel"
+	browserLoginReplyAmbiguous = "ambiguous"
 )
 
 // loginToolResultMessage is the part of a tool call's observation summary
@@ -37,11 +246,11 @@ type loginToolResultMessage struct {
 	} `json:"evidence,omitempty"`
 }
 
-func BrowserToolMayCreateLoginBlock(tool string) bool {
+func browserToolMayCreateLoginBlock(tool string) bool {
 	return tool == toolspec.BrowserRead || strings.HasPrefix(tool, "browser.")
 }
 
-func BrowserLoginToolFields(call app.ToolCall) map[string]any {
+func browserLoginToolFields(call app.ToolCall) map[string]any {
 	fields := map[string]any{}
 	mergeBrowserLoginFields(fields, call.Arguments, false)
 	if output, ok := anyMap(call.Result); ok {
@@ -67,7 +276,7 @@ func normalizeBrowserLoginFieldsFromObservation(call app.ToolCall, fields map[st
 	if !browserToolCanInferLoginBlock(call.Tool) {
 		return
 	}
-	assessment := AssessBrowserAuthentication(call, fields)
+	assessment := assessBrowserAuthentication(call, fields)
 	addBrowserAuthAssessmentFields(fields, assessment)
 	if assessment.State != browserauth.Challenged {
 		return
@@ -95,7 +304,7 @@ func normalizeBrowserLoginFieldsFromObservation(call app.ToolCall, fields map[st
 		fields["login_handoff_url"] = targetURL
 	}
 	if firstNonEmptyString(fields["auth_site_origin"]) == "" {
-		fields["auth_site_origin"] = BrowserLoginURLOrigin(targetURL)
+		fields["auth_site_origin"] = browserLoginURLOrigin(targetURL)
 	}
 }
 
@@ -170,7 +379,7 @@ func browserLoginSurfaceFromFields(fields map[string]any) string {
 	return "visible_handoff"
 }
 
-func BrowserLoginURLOrigin(raw string) string {
+func browserLoginURLOrigin(raw string) string {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return ""
@@ -193,7 +402,7 @@ func mergeBrowserLoginFields(dst, src map[string]any, overwrite bool) {
 	}
 }
 
-func BrowserOutputNeedsLoginBlock(output map[string]any) bool {
+func browserOutputNeedsLoginBlock(output map[string]any) bool {
 	status := strings.ToLower(strings.TrimSpace(stringValue(output["browser_auth_status"])))
 	if status == "handoff_waiting" || status == "handoff_required" {
 		return true
@@ -202,7 +411,7 @@ func BrowserOutputNeedsLoginBlock(output map[string]any) bool {
 		(workflowprofile.BoolValue(output["auth_challenge_detected"]) && workflowprofile.BoolValue(output["login_handoff_required"]))
 }
 
-func BrowserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall, outcome app.ToolOutcome) (*app.BrowserResultEvidence, string) {
+func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall, outcome app.ToolOutcome) (*app.BrowserResultEvidence, string) {
 	if !toolCallCompleted(call) {
 		return nil, "browser_login_visible_snapshot_failed"
 	}
@@ -244,41 +453,21 @@ func BrowserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLo
 	}, ""
 }
 
-func BrowserHandoffProfileRevisionSupported(id app.WorkflowID, revision int) bool {
-	switch id {
-	case app.WorkflowBrowserAutomation:
-		return revision == app.BrowserWorkflowRevision3
-	case app.WorkflowBrowserInteraction:
-		return revision == BrowserInteractionRevision4
-	case app.WorkflowBrowserPageRead:
-		return revision == BrowserPageReadRevision1
-	default:
-		return false
-	}
-}
-
-func BrowserHandoffResetStage(id app.WorkflowID) string {
-	if id == app.WorkflowBrowserPageRead {
-		return BrowserPageReadStageHealth
-	}
-	return BrowserStageScanTabs
-}
-
-func BrowserLoginReplyIntent(reply, replyURL string) string {
+func browserLoginReplyIntent(reply, replyURL string) string {
 	lower := strings.ToLower(strings.TrimSpace(reply))
 	if containsAny(lower, "cancel", "stop", "abort", "取消", "停止", "不继续", "不用了", "终止") {
-		return BrowserLoginReplyCancel
+		return browserLoginReplyCancel
 	}
 	if replyURL != "" || containsAny(lower, "wrong page", "not this page", "incorrect page", "页面错", "页面不对", "不是这个页面", "不是这个", "打开错", "找错", "链接错") {
-		return BrowserLoginReplyWrongPage
+		return browserLoginReplyWrongPage
 	}
 	if containsAny(lower, "logged in", "login completed", "login successful", "signed in", "done", "finished", "登录完成", "登录成功", "已经登录成功", "已登录", "登陆完成", "登陆成功", "已经登陆成功", "已登陆", "登好了", "登录好了", "登陆好了", "好了", "完成了") {
-		return BrowserLoginReplyCompleted
+		return browserLoginReplyCompleted
 	}
-	return BrowserLoginReplyAmbiguous
+	return browserLoginReplyAmbiguous
 }
 
-func VisibleBrowserResumeArgs(block app.BrowserLoginBlock, reason string) map[string]any {
+func visibleBrowserResumeArgs(block app.BrowserLoginBlock, reason string) map[string]any {
 	args := map[string]any{
 		"browser_mode":    "collaborative",
 		"presentation":    "visible",
@@ -294,7 +483,7 @@ func VisibleBrowserResumeArgs(block app.BrowserLoginBlock, reason string) map[st
 	return args
 }
 
-func UpdateBrowserLoginBlockFromResumeCall(block app.BrowserLoginBlock, call app.ToolCall) app.BrowserLoginBlock {
+func updateBrowserLoginBlockFromResumeCall(block app.BrowserLoginBlock, call app.ToolCall) app.BrowserLoginBlock {
 	block.LastToolCallID = call.ID
 	if call.Error != "" {
 		block.LastError = call.Error
@@ -314,7 +503,7 @@ func UpdateBrowserLoginBlockFromResumeCall(block app.BrowserLoginBlock, call app
 	return block
 }
 
-func BrowserListTabsReturnedNoPages(call app.ToolCall) bool {
+func browserListTabsReturnedNoPages(call app.ToolCall) bool {
 	if call.Status != app.ToolCallStatusCompleted {
 		return false
 	}
@@ -329,7 +518,7 @@ func BrowserListTabsReturnedNoPages(call app.ToolCall) bool {
 	return len(anySlice(pages)) == 0
 }
 
-func BrowserLoginStillWaitingMessage(block app.BrowserLoginBlock) string {
+func browserLoginStillWaitingMessage(block app.BrowserLoginBlock) string {
 	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"], block.SiteOrigin)
 	lines := []string{"我还没有验证到登录后的页面，原任务仍然暂停在浏览器登录步骤。"}
 	if target != "" {
@@ -342,7 +531,7 @@ func BrowserLoginStillWaitingMessage(block app.BrowserLoginBlock) string {
 	return strings.Join(lines, "\n")
 }
 
-func BrowserLoginExplicitConfirmationMessage(block app.BrowserLoginBlock) string {
+func browserLoginExplicitConfirmationMessage(block app.BrowserLoginBlock) string {
 	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"], block.SiteOrigin)
 	lines := []string{
 		"原浏览器任务仍在等待登录确认，本次回复没有触发任何浏览器检查或后续操作。",
@@ -354,7 +543,7 @@ func BrowserLoginExplicitConfirmationMessage(block app.BrowserLoginBlock) string
 	return strings.Join(lines, "\n")
 }
 
-func BrowserLoginTargetMismatchMessage(expectedTarget, currentURL string) string {
+func browserLoginTargetMismatchMessage(expectedTarget, currentURL string) string {
 	lines := []string{"我已检查登录后的浏览器页面，但当前页面不符合原任务要求，因此没有切回隐藏模式，也没有继续执行后续操作。"}
 	if expectedTarget != "" {
 		lines = append(lines, "原任务目标："+expectedTarget)
@@ -368,7 +557,7 @@ func BrowserLoginTargetMismatchMessage(expectedTarget, currentURL string) string
 	return strings.Join(lines, "\n")
 }
 
-func BrowserLoginReopenedMessage(block app.BrowserLoginBlock, target string) string {
+func browserLoginReopenedMessage(block app.BrowserLoginBlock, target string) string {
 	if target == "" {
 		return strings.Join([]string{
 			"原任务仍然暂停在浏览器登录步骤，但我没有可用的登录交接页面可以重新打开。",
@@ -382,18 +571,18 @@ func BrowserLoginReopenedMessage(block app.BrowserLoginBlock, target string) str
 	}, "\n")
 }
 
-type BrowserTabTarget struct {
+type browserTabTarget struct {
 	URL    string
 	PageID string
 }
 
-func BrowserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (BrowserTabTarget, bool) {
+func browserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (browserTabTarget, bool) {
 	if (call.Tool != toolspec.BrowserListTabs && call.Tool != toolspec.BrowserOpen) || !toolCallCompleted(call) {
-		return BrowserTabTarget{}, false
+		return browserTabTarget{}, false
 	}
 	result, ok := anyMap(call.Result)
 	if !ok {
-		return BrowserTabTarget{}, false
+		return browserTabTarget{}, false
 	}
 	pages := anySlice(result["pages"])
 	if len(pages) == 0 {
@@ -401,8 +590,8 @@ func BrowserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (Br
 			pages = anySlice(output["pages"])
 		}
 	}
-	candidates := []BrowserTabTarget{}
-	selectedTarget := BrowserTabTarget{}
+	candidates := []browserTabTarget{}
+	selectedTarget := browserTabTarget{}
 	preferred := map[string]bool{}
 	for _, pageID := range preferredPageIDs {
 		if pageID = strings.TrimSpace(pageID); pageID != "" {
@@ -422,7 +611,7 @@ func BrowserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (Br
 		if pageID == "" || pageID == "<nil>" {
 			continue
 		}
-		target := BrowserTabTarget{URL: url, PageID: pageID}
+		target := browserTabTarget{URL: url, PageID: pageID}
 		if preferred[pageID] {
 			return target, true
 		}
@@ -438,7 +627,7 @@ func BrowserSelectedTabTarget(call app.ToolCall, preferredPageIDs ...string) (Br
 	if len(candidates) == 1 {
 		return candidates[0], true
 	}
-	return BrowserTabTarget{}, false
+	return browserTabTarget{}, false
 }
 
 func toolResultMessageFromSummary(summary string) *loginToolResultMessage {
@@ -453,91 +642,47 @@ func toolResultMessageFromSummary(summary string) *loginToolResultMessage {
 	return &message
 }
 
-func AssessBrowserAuthentication(call app.ToolCall, fields map[string]any) browserauth.Assessment {
+func assessBrowserAuthentication(call app.ToolCall, fields map[string]any) browserauth.Assessment {
 	status := strings.ToLower(strings.TrimSpace(stringValue(fields["browser_auth_status"])))
 	pageState := strings.ToLower(strings.TrimSpace(stringValue(fields["browser_page_auth_state"])))
 	pageConfidence := strings.TrimSpace(stringValue(fields["browser_page_auth_confidence"]))
 	pageSignals := workflowprofile.StringSliceValue(fields["browser_page_auth_signals"])
 	if pageState == string(browserauth.Challenged) {
-		return browserauth.Assessment{
-			State:      browserauth.Challenged,
-			Confidence: firstNonEmptyString(pageConfidence, "provider"),
-			Signals:    append([]string(nil), pageSignals...),
-		}
+		return browserauth.Assessment{State: browserauth.Challenged, Confidence: firstNonEmptyString(pageConfidence, "provider"), Signals: append([]string(nil), pageSignals...)}
 	}
 	if pageState == string(browserauth.Authenticated) {
-		return browserauth.Assessment{
-			State:      browserauth.Authenticated,
-			Confidence: firstNonEmptyString(pageConfidence, "provider"),
-			Signals:    append([]string(nil), pageSignals...),
-		}
+		return browserauth.Assessment{State: browserauth.Authenticated, Confidence: firstNonEmptyString(pageConfidence, "provider"), Signals: append([]string(nil), pageSignals...)}
 	}
 	if status == "handoff_waiting" || status == "handoff_required" || workflowprofile.BoolValue(fields["auth_challenge_detected"]) || workflowprofile.BoolValue(fields["login_handoff_required"]) {
-		return browserauth.Assessment{
-			State:      browserauth.Challenged,
-			Confidence: "provider",
-			Signals:    []string{"structured_auth_challenge"},
-		}
+		return browserauth.Assessment{State: browserauth.Challenged, Confidence: "provider", Signals: []string{"structured_auth_challenge"}}
 	}
 	if status == "profile_verified" || status == "authenticated" || status == "verified" || status == "signed_in" {
-		return browserauth.Assessment{
-			State:      browserauth.Authenticated,
-			Confidence: "provider",
-			Signals:    []string{"structured_" + status},
-		}
+		return browserauth.Assessment{State: browserauth.Authenticated, Confidence: "provider", Signals: []string{"structured_" + status}}
 	}
 	if pageState == string(browserauth.Unknown) || status == "profile_inconclusive" {
-		return browserauth.Assessment{
-			State:      browserauth.Unknown,
-			Confidence: firstNonEmptyString(pageConfidence, "insufficient"),
-			Signals:    append([]string(nil), pageSignals...),
-		}
+		return browserauth.Assessment{State: browserauth.Unknown, Confidence: firstNonEmptyString(pageConfidence, "insufficient"), Signals: append([]string(nil), pageSignals...)}
 	}
 	if browserauth.TitleChallenge(firstNonEmptyString(fields["title"], fields["current_title"])) {
-		return browserauth.Assessment{
-			State:      browserauth.Challenged,
-			Confidence: "structured_title",
-			Signals:    []string{"structured_auth_title"},
-		}
+		return browserauth.Assessment{State: browserauth.Challenged, Confidence: "structured_title", Signals: []string{"structured_auth_title"}}
 	}
 
 	text := browserLoginObservationText(call, fields)
 	challenge := browserauth.ObservationChallenge(text)
 	authenticated := browserauth.ObservationSignedIn(text)
 	if challenge && authenticated {
-		return browserauth.Assessment{
-			State:      browserauth.Unknown,
-			Confidence: "conflicting",
-			Signals:    []string{"visible_auth_challenge", "visible_authenticated_control"},
-		}
+		return browserauth.Assessment{State: browserauth.Unknown, Confidence: "conflicting", Signals: []string{"visible_auth_challenge", "visible_authenticated_control"}}
 	}
 	if challenge {
 		if call.Tool == toolspec.BrowserOpen || call.Tool == toolspec.BrowserNavigate {
-			return browserauth.Assessment{
-				State:      browserauth.Unknown,
-				Confidence: "untrusted_page_text",
-				Signals:    []string{"untrusted_auth_text"},
-			}
+			return browserauth.Assessment{State: browserauth.Unknown, Confidence: "untrusted_page_text", Signals: []string{"untrusted_auth_text"}}
 		}
-		return browserauth.Assessment{
-			State:      browserauth.Challenged,
-			Confidence: "visible_ui",
-			Signals:    []string{"visible_auth_challenge"},
-		}
+		return browserauth.Assessment{State: browserauth.Challenged, Confidence: "visible_ui", Signals: []string{"visible_auth_challenge"}}
 	}
 	if authenticated {
-		return browserauth.Assessment{
-			State:      browserauth.Authenticated,
-			Confidence: "visible_ui",
-			Signals:    []string{"visible_authenticated_control"},
-		}
+		return browserauth.Assessment{State: browserauth.Authenticated, Confidence: "visible_ui", Signals: []string{"visible_authenticated_control"}}
 	}
 	if value, ok := fields["auth_challenge_detected"]; ok && !workflowprofile.BoolValue(value) && (workflowprofile.BoolValue(fields["rendered"]) || status != "") {
-		return browserauth.Assessment{
-			State:      browserauth.Authenticated,
-			Confidence: "provider_negative",
-			Signals:    []string{"structured_no_auth_challenge"},
-		}
+		return browserauth.Assessment{State: browserauth.Authenticated, Confidence: "provider_negative", Signals: []string{"structured_no_auth_challenge"}}
 	}
 	return browserauth.Assessment{State: browserauth.Unknown, Confidence: "insufficient"}
 }
@@ -571,4 +716,20 @@ func ContentText(result map[string]any) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+func browserLoginBlockedMessage(block app.BrowserLoginBlock) string {
+	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"])
+	if target == "" {
+		target = block.SiteOrigin
+	}
+	lines := []string{
+		"任务已暂停在浏览器登录步骤，原任务还没有完成。",
+		"我已经打开了需要登录的页面：" + target,
+	}
+	if block.LastError == "browser_login_profile_continuity_lost" {
+		lines = append(lines, "登录状态没有从可见浏览器连续传递到新的隐藏会话，因此我没有继续原任务。")
+	}
+	lines = append(lines, "请在可见浏览器里完成登录。完成后回复“登录完成”；如果页面不对，告诉我页面错了或直接发正确链接。")
+	return strings.Join(lines, "\n")
 }

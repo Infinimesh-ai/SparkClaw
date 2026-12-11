@@ -522,15 +522,15 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		} else if !toolCallAdvancedRun(call, observation) {
 			noProgressActions++
 		}
-		if r.workflowPausesForLoginHandoff(stageContext.WorkflowID) {
-			block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, sessionID, run.ID, content, plan, call)
+		if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID); ok {
+			block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, handoff, sessionID, run.ID, content, plan, call)
 			if err != nil {
 				result.Fail(workflowFailureStateInvalid, err)
 				return result
 			}
 			if ok {
 				result.BrowserLoginBlock = &block
-				result.FinalAnswer = browserLoginBlockedMessage(block)
+				result.FinalAnswer = handoff.LoginMessage("paused", block, "", "")
 				result.Completed = false
 				return result
 			}

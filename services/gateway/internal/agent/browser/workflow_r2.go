@@ -40,7 +40,7 @@ const (
 	BrowserStageAssessGoalVisible     = "assess_goal_visible"
 )
 
-type BrowserAutomationProfile struct{}
+type BrowserAutomationProfile struct{ loginHandoff }
 
 func (BrowserAutomationProfile) ID() app.WorkflowID           { return app.WorkflowBrowserAutomation }
 func (BrowserAutomationProfile) Revision() int                { return browserWorkflowRevision3 }
@@ -1003,15 +1003,6 @@ func recordBrowserPublicTarget(state *app.WorkflowState, refs []app.ResourceRef)
 	state.Browser.Target.QueryProvenance = app.BrowserQueryProviderVolatile
 	state.Browser.Target.RedactedURL = targetURL
 	return true
-}
-
-func IsManagedBrowserWorkflow(id app.WorkflowID) bool {
-	switch id {
-	case app.WorkflowBrowserAutomation, app.WorkflowBrowserPageRead, app.WorkflowBrowserInteraction:
-		return true
-	default:
-		return false
-	}
 }
 
 func sameBrowserOrigin(left, right string) bool {

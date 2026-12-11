@@ -281,7 +281,7 @@ func refineNavigateOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolO
 }
 
 func browserToolOutcomeRequiresAuthBlock(call app.ToolCall) bool {
-	assessment := AssessBrowserAuthentication(call, BrowserLoginToolFields(call))
+	assessment := assessBrowserAuthentication(call, browserLoginToolFields(call))
 	if assessment.State == browserauth.Challenged {
 		return true
 	}

@@ -2,12 +2,12 @@
   "core.workflowprofile_aliases": 123,
   "domain_named_files.agent": 8,
   "domain_named_files.toolhub": 9,
-  "files.over_1000_lines": 15,
+  "files.over_1000_lines": 14,
   "interface.largest_methods": 16,
   "interface.over_8_methods": 12,
-  "lines.agent": 48566,
-  "lines.agent/.": 26642,
-  "lines.agent/browser": 4351,
+  "lines.agent": 48559,
+  "lines.agent/.": 26452,
+  "lines.agent/browser": 4503,
   "lines.agent/documents": 6825,
   "lines.agent/goals": 2571,
   "lines.agent/mail": 638,
@@ -15,7 +15,7 @@
   "lines.agent/medicine": 1362,
   "lines.agent/schedule": 252,
   "lines.agent/weather": 462,
-  "lines.agent/workflowprofile": 2404,
+  "lines.agent/workflowprofile": 2435,
   "lines.toolhub": 21526,
   "lines.toolhub/.": 4085,
   "lines.toolhub/browser": 2849,
@@ -27,5 +27,5 @@
   "lines.toolhub/schedule": 680,
   "lines.toolhub/weather": 1513,
   "shared_layer.domain_imports": 1,
-  "workflowprofile.single_domain_symbols": 96
+  "workflowprofile.single_domain_symbols": 95
 }

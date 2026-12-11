@@ -553,7 +553,7 @@ func TestRuntimeCreatesBrowserLoginBlockFromSnapshotAuthGateUsingPreviousURL(t *
 	}
 	testSaveToolCall(st, snapshot)
 
-	block, ok, err := runtime.recordBrowserLoginBlockFromToolCall(t.Context(), session.ID, run.ID, "访问https://s.zstu.edu.cn，查询我的个人课表", toolPlan{
+	block, ok, err := runtime.recordBrowserLoginBlockFromToolCall(t.Context(), browserworkflow.BrowserAutomationProfile{}, session.ID, run.ID, "访问https://s.zstu.edu.cn，查询我的个人课表", toolPlan{
 		Name: "browser.snapshot",
 		Args: snapshot.Arguments,
 	}, snapshot)
@@ -612,7 +612,7 @@ func TestAuthenticatedBrowserSnapshotDoesNotCreateLoginBlockFromResourceLabel(t 
 		CompletedAt: &done,
 	}
 
-	if block, ok, err := runtime.recordBrowserLoginBlockFromToolCall(t.Context(), session.ID, run.ID, "查看账户数据", toolPlan{
+	if block, ok, err := runtime.recordBrowserLoginBlockFromToolCall(t.Context(), browserworkflow.BrowserAutomationProfile{}, session.ID, run.ID, "查看账户数据", toolPlan{
 		Name: "browser.snapshot",
 		Args: snapshot.Arguments,
 	}, snapshot); err != nil {
@@ -680,7 +680,8 @@ func TestBrowserSelectedTabTargetReadsNormalizedAgentBrowserPage(t *testing.T) {
 			},
 		},
 	}
-	target, ok := browserworkflow.BrowserSelectedTabTarget(call)
+	url, pageID, _, ok := browserworkflow.BrowserAutomationProfile{}.LoginPage(call)
+	target := struct{ URL, PageID string }{url, pageID}
 	if !ok || target.URL != "https://webvpn.example.edu/home" || target.PageID != "page_2" {
 		t.Fatalf("selected normalized Playwright page was not read: %#v ok=%v", target, ok)
 	}
@@ -697,7 +698,8 @@ func TestBrowserSelectedTabTargetPrefersLoginBlockPageOverAnotherSelectedTask(t 
 			},
 		},
 	}
-	target, ok := browserworkflow.BrowserSelectedTabTarget(call, "page_2")
+	url, pageID, _, ok := browserworkflow.BrowserAutomationProfile{}.LoginPage(call, "page_2")
+	target := struct{ URL, PageID string }{url, pageID}
 	if !ok || target.URL != "https://webvpn.example.edu/home" || target.PageID != "page_2" {
 		t.Fatalf("login block page should win over another task's selected tab: %#v ok=%v", target, ok)
 	}

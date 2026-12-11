@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
@@ -368,7 +369,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 			}
 			return s.record(t, result, nil)
 		},
-		"restart_validating_visible":func(t *testing.T) loginHandoffSequence {
+		"restart_validating_visible": func(t *testing.T) loginHandoffSequence {
 			s := newLoginHandoffScenario(t, "login handoff restart visible")
 			s.adapter.selectedTabURL = "https://example.com/protected"
 			s.setActiveBlock(t, func(block *app.BrowserLoginBlock) {
@@ -396,7 +397,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 			s.adapter.visibleValidated = true
 			block, _ := storetest.MustFindActiveBrowserLoginBlock(t, s.st.MemoryStore, s.session)
 			run, _ := testGetRun(s.st.MemoryStore, s.first.Run.ID)
-			if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID); err != nil {
+			if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID, browserworkflow.BrowserAutomationProfile{}); err != nil {
 				t.Fatal(err)
 			}
 			run.State = "executing"

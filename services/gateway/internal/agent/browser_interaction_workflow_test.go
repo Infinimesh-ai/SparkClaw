@@ -10,7 +10,6 @@ import (
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -478,30 +477,12 @@ func TestStructuredLoginSnapshotCreatesVisibleLoginHandoff(t *testing.T) {
 			"title": "Sign in", "url": "https://auth.example.com/login", "snapshot_id": "snapshot_1", "page_id": "page_1",
 		}}},
 	}
-	block, ok, err := runtime.recordBrowserLoginBlockFromToolCall(t.Context(), session.ID, run.ID, "打开受保护页面", toolPlan{Name: "browser.snapshot", Args: call.Arguments}, call)
+	block, ok, err := runtime.recordBrowserLoginBlockFromToolCall(t.Context(), browserworkflow.BrowserAutomationProfile{}, session.ID, run.ID, "打开受保护页面", toolPlan{Name: "browser.snapshot", Args: call.Arguments}, call)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !ok || block.Status != app.BrowserLoginBlockStatusWaiting || block.BrowserAuthStatus != "handoff_waiting" {
 		t.Fatalf("structured login page did not create a visible login handoff: %#v ok=%v", block, ok)
-	}
-}
-
-func TestAuthenticatedSnapshotUsesStructuredPageEvidence(t *testing.T) {
-	call := app.ToolCall{
-		Tool: "browser.snapshot", Status: app.ToolCallStatusCompleted,
-		Result: map[string]any{"output": map[string]any{
-			"snapshot": map[string]any{
-				"browser_page_auth_state":      "authenticated",
-				"browser_page_auth_confidence": "application_continuity",
-				"browser_page_auth_signals":    []string{"visible_identity_control", "usable_application_shell"},
-			},
-			"text": "Workspace content containing unrelated sign-in and sign-out documentation",
-		}},
-	}
-	assessment := browserworkflow.AssessBrowserAuthentication(call, browserworkflow.BrowserLoginToolFields(call))
-	if assessment.State != browserauth.Authenticated || assessment.Confidence != "application_continuity" {
-		t.Fatalf("authenticated application shell was not recognized from structured snapshot evidence: %#v", assessment)
 	}
 }
 
@@ -532,7 +513,7 @@ func TestBrowserInteractionHandoffResetDiscardsPreLoginRefsAndPreservesClickBudg
 	state.PlanDigest = workflowPlanDigest(state.Plan)
 	run := app.AgentRun{Workflow: state}
 
-	if err := resetBrowserWorkflowAfterHandoff(&run, "browser_result"); err != nil {
+	if err := resetBrowserWorkflowAfterHandoff(&run, "browser_result", browserworkflow.BrowserAutomationProfile{}); err != nil {
 		t.Fatal(err)
 	}
 	node := run.Workflow.Nodes["browser_result"]
@@ -567,7 +548,7 @@ func TestBrowserInteractionHandoffResetRejectsForeignActiveNode(t *testing.T) {
 		},
 	}
 	run := app.AgentRun{Workflow: state}
-	if err := resetBrowserWorkflowAfterHandoff(&run, "other_node"); err == nil {
+	if err := resetBrowserWorkflowAfterHandoff(&run, "other_node", browserworkflow.BrowserAutomationProfile{}); err == nil {
 		t.Fatal("foreign handoff node unexpectedly reset the persisted workflow")
 	}
 }

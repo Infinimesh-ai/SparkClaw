@@ -333,7 +333,7 @@ func TestBrowserLoginRestartRecoversHiddenValidation(t *testing.T) {
 	adapter.visibleValidated = true
 	block, _ := storetest.MustFindActiveBrowserLoginBlock(t, st, sessionID)
 	run, _ := testGetRun(st, first.Run.ID)
-	if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID); err != nil {
+	if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID, browserworkflow.BrowserAutomationProfile{}); err != nil {
 		t.Fatal(err)
 	}
 	run.State = "executing"

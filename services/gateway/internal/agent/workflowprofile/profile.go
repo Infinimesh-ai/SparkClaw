@@ -199,7 +199,38 @@ type RouteFactsProfile interface {
 
 // LoginHandoffProfile is a Profile whose tool calls may pause its run for
 // the owner to sign in (a browser login handoff), resumed by the owner's
-// reply.
+// reply. The core keeps the pause and resume lifecycle; the Profile decides
+// what a sign-in looks like.
 type LoginHandoffProfile interface {
-	LoginHandoffWorkflow()
+	// LoginChallenge assesses a completed tool call: the assessment audit
+	// event (none when the tool cannot show a sign-in), whether the call asks
+	// for a handoff, and the block fields it observed. earlier lists the
+	// run's earlier calls and is read only when the call names no page; a
+	// handoff with no known page has an empty LoginHandoffURL.
+	LoginChallenge(call app.ToolCall, planArgs map[string]any, earlier func() ([]app.ToolCall, error)) (assessment app.AuditEvent, observed app.BrowserLoginBlock, handoff bool, err error)
+	// LoginReply reads the owner's reply: the block with the page the reply
+	// names (replyURL), the handoff status it asks for (validating_visible,
+	// reopening_visible, canceled, or waiting_owner when unclear) and its
+	// intent for the audit trail.
+	LoginReply(block app.BrowserLoginBlock, reply, replyURL string) (replied app.BrowserLoginBlock, status, intent string)
+	// LoginPagePlan is the visible-page tool call of a resume step: open the
+	// block's sign-in page (target; no tool when it has none), or list the
+	// tabs, or a snapshot of pageID.
+	LoginPagePlan(block app.BrowserLoginBlock, pageID, reason, goal string, open bool) (tool string, args map[string]any, target string)
+	// LoginPage reads the page a tab list or open call selected, preferring
+	// preferredPageIDs, and whether the call found no page at all.
+	LoginPage(call app.ToolCall, preferredPageIDs ...string) (url, pageID string, noPages, found bool)
+	// LoginTarget checks the signed-in page against the Workflow's frozen
+	// target (state nil: no Workflow) and returns the URL safe to persist.
+	LoginTarget(state *app.WorkflowState, block app.BrowserLoginBlock, url, pageID string) (expected, safeURL string, matches bool, err error)
+	// LoginVisibleEvidence validates the visible snapshot: its assessment
+	// audit event, and either the evidence or the block waiting again.
+	LoginVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall, outcome app.ToolOutcome) (assessment app.AuditEvent, evidence *app.BrowserResultEvidence, waiting app.BrowserLoginBlock)
+	// LoginMessage is the owner message of a pause: kind is paused, confirm,
+	// canceled, reopened (target), rejected (target is the expected page,
+	// current the signed-in one) or waiting.
+	LoginMessage(kind string, block app.BrowserLoginBlock, target, current string) string
+	// LoginHandoffReset is the stage the interrupted node restarts at and the
+	// transitions whose activations survive the restart.
+	LoginHandoffReset() (stage string, preserved map[app.TransitionID]bool)
 }

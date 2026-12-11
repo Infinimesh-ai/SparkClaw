@@ -25,7 +25,7 @@ const BrowserActionTargetCorrectionLimit = 2
 
 const BrowserActionTargetCorrectedTransition = "action_target_corrected"
 
-type BrowserInteractionProfile struct{}
+type BrowserInteractionProfile struct{ loginHandoff }
 
 func (BrowserInteractionProfile) ID() app.WorkflowID { return app.WorkflowBrowserInteraction }
 func (BrowserInteractionProfile) Revision() int      { return BrowserInteractionRevision4 }

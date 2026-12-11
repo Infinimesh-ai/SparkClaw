@@ -971,19 +971,19 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	if strings.TrimSpace(observation) != "" {
 		result.Observations = append(result.Observations, workflowObservation{Text: observation})
 	}
-	if r.workflowPausesForLoginHandoff(stageContext.WorkflowID) {
+	if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID); ok {
 		goal := run.Workflow.Route.Slots.Query
 		if strings.TrimSpace(goal) == "" {
 			goal = run.Workflow.Route.Slots.TargetRef
 		}
-		block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, sessionID, run.ID, goal, plan, call)
+		block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, handoff, sessionID, run.ID, goal, plan, call)
 		if err != nil {
 			result.Fail(workflowFailureStateInvalid, err)
 			return result
 		}
 		if ok {
 			result.BrowserLoginBlock = &block
-			result.FinalAnswer = browserLoginBlockedMessage(block)
+			result.FinalAnswer = handoff.LoginMessage("paused", block, "", "")
 			result.Completed = false
 			return result
 		}
@@ -1245,15 +1245,4 @@ func (r Runtime) auditWorkflowOutcome(ctx context.Context, run app.AgentRun, out
 		Fields:    fields,
 	})
 
-}
-
-// workflowPausesForLoginHandoff reports a Workflow whose tool calls may
-// pause its run for a browser login handoff (workflowprofile.LoginHandoffProfile).
-func (r Runtime) workflowPausesForLoginHandoff(id app.WorkflowID) bool {
-	profile, err := r.profiles.Get(id)
-	if err != nil {
-		return false
-	}
-	_, ok := profile.(workflowprofile.LoginHandoffProfile)
-	return ok
 }

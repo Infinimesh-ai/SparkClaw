@@ -12,7 +12,7 @@ const (
 	browserPageReadStageRead     = "page_read_content"
 )
 
-type BrowserPageReadProfile struct{}
+type BrowserPageReadProfile struct{ loginHandoff }
 
 func (BrowserPageReadProfile) ID() app.WorkflowID           { return app.WorkflowBrowserPageRead }
 func (BrowserPageReadProfile) Revision() int                { return BrowserPageReadRevision1 }

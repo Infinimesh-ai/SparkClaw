@@ -145,7 +145,7 @@ func lookupWeather(host core.Host, ctx context.Context, args map[string]any, _, 
 	if location == "" {
 		return core.Result{}, errors.New("weather location is required")
 	}
-	response, err := host.LookupWeather(ctx, runID, infinimeshinfo.WeatherRequest{
+	response, err := host.(Host).LookupWeather(ctx, runID, infinimeshinfo.WeatherRequest{
 		Location: infinimeshinfo.WeatherRequestLocation{Name: location},
 		Granularity: []infinimeshinfo.WeatherGranularity{
 			infinimeshinfo.WeatherGranularityCurrent,

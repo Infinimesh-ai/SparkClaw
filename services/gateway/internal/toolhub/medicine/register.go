@@ -6,11 +6,21 @@ import (
 	"context"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	medicinesvc "github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
+// Host is the hub a medicine tool runs against: core.Host plus the medicine
+// box service, which core does not know.
+type Host interface {
+	core.Host
+	// MedicineService is the backend-owned medicine box service; nil when no
+	// medicine repository is wired.
+	MedicineService() *medicinesvc.Service
+}
+
 // hub is the Host a medicine tool runs against.
-type hub struct{ core.Host }
+type hub struct{ Host }
 
 // Register declares the medicine tools with the hub.
 func Register(registrar core.Registrar) {
@@ -32,7 +42,7 @@ func Register(registrar core.Registrar) {
 // into a core.Executor.
 func hubRun(fn func(hub, context.Context, map[string]any, string, string) (core.Result, error)) core.Executor {
 	return func(host core.Host, ctx context.Context, _ string, args map[string]any, sessionID, runID string) (core.Result, error) {
-		return fn(hub{host}, ctx, args, sessionID, runID)
+		return fn(hub{host.(Host)}, ctx, args, sessionID, runID)
 	}
 }
 

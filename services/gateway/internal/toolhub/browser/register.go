@@ -5,13 +5,24 @@ import (
 	"slices"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
+// Host is the hub a browser tool runs against: core.Host plus the managed
+// browser adapter, which core does not know.
+type Host interface {
+	core.Host
+	// BrowserAutomation is the managed browser adapter; nil when none is wired.
+	BrowserAutomation() browserautomation.Adapter
+}
+
 // hub is the Host a browser tool runs against.
-type hub struct{ core.Host }
+type hub struct{ Host }
+
+func hubOf(host core.Host) hub { return hub{host.(Host)} }
 
 // Register declares the browser tools with the hub.
 func Register(registrar core.Registrar) {
@@ -20,7 +31,7 @@ func Register(registrar core.Registrar) {
 		"browser.identify_public_target": browserPublicTargetRegistration(),
 		"browser.visual_inspect":         browserVisualRegistration(),
 		"browser.status": core.WorkflowRegistration(core.Registration{Enabled: browserAutomationEnabled, Run: func(host core.Host, ctx context.Context, _ string, args map[string]any, sessionID, _ string) (core.Result, error) {
-			return hub{host}.browserAutomationHealth(ctx, args, sessionID)
+			return hubOf(host).browserAutomationHealth(ctx, args, sessionID)
 		}}, app.ToolCapabilityBrowserHealth, nil, "Check browser automation availability.", "Use before interaction when provider health is unknown.", "Do not use for public search.", app.ToolEffectExternalRead),
 		"browser.list_tabs":  browserAutomationRegistration(app.ToolCapabilityBrowserListTabs, "List tabs in the managed browser session.", app.ToolEffectExternalRead),
 		"browser.open":       browserAutomationRegistration(app.ToolCapabilityBrowserOpen, "Open a URL in a managed browser tab.", app.ToolEffectExternalRead),
@@ -67,7 +78,7 @@ func Register(registrar core.Registrar) {
 // and run into a core.Executor.
 func hubRun(fn func(hub, context.Context, map[string]any, string, string) (core.Result, error)) core.Executor {
 	return func(host core.Host, ctx context.Context, _ string, args map[string]any, sessionID, runID string) (core.Result, error) {
-		return fn(hub{host}, ctx, args, sessionID, runID)
+		return fn(hubOf(host), ctx, args, sessionID, runID)
 	}
 }
 
@@ -81,7 +92,7 @@ func infoEnabled(cfg config.Config) bool {
 
 func browserAutomationPassthrough() core.Executor {
 	return func(host core.Host, ctx context.Context, name string, args map[string]any, sessionID, _ string) (core.Result, error) {
-		return hub{host}.browserAutomationTool(ctx, name, args, sessionID)
+		return hubOf(host).browserAutomationTool(ctx, name, args, sessionID)
 	}
 }
 

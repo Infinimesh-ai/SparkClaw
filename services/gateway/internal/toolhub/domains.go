@@ -100,7 +100,7 @@ func (h *ToolHub) Repository() Repository {
 	return h.store
 }
 
-// LookupWeather runs one dedicated Info weather request (core.Host).
+// LookupWeather runs one dedicated Info weather request (weather.Host).
 func (h *ToolHub) LookupWeather(ctx context.Context, runID string, request infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error) {
 	call, err := h.beginInfoCall(ctx, runID, false)
 	if err != nil {
@@ -114,7 +114,7 @@ func (h *ToolHub) LookupWeather(ctx context.Context, runID string, request infin
 	return response, nil
 }
 
-// BrowserAutomation is the managed browser adapter (core.Host).
+// BrowserAutomation is the managed browser adapter (browser.Host).
 func (h *ToolHub) BrowserAutomation() browserautomation.Adapter {
 	return h.browser
 }
@@ -134,12 +134,22 @@ func (h *ToolHub) InspectImage(ctx context.Context, args map[string]any, session
 	return h.imageInspect(ctx, args, sessionID, runID)
 }
 
-// MCDSelection is the run's McDonald's ordering resource (core.Host).
+// The hub is the Host of every domain, including the domain-specific holders.
+var (
+	_ core.Host         = (*ToolHub)(nil)
+	_ browser.Host      = (*ToolHub)(nil)
+	_ weather.Host      = (*ToolHub)(nil)
+	_ documents.Host    = (*ToolHub)(nil)
+	_ mcd.Host          = (*ToolHub)(nil)
+	_ toolmedicine.Host = (*ToolHub)(nil)
+)
+
+// MCDSelection is the run's McDonald's ordering resource (mcd.Host).
 func (h *ToolHub) MCDSelection() *mcddining.Selection {
 	return h.mcdSelection()
 }
 
-// MedicineService is the backend-owned medicine box service (core.Host).
+// MedicineService is the backend-owned medicine box service (toolmedicine.Host).
 func (h *ToolHub) MedicineService() *medicine.Service {
 	return h.medicine
 }

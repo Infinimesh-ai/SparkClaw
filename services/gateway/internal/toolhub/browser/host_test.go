@@ -11,7 +11,7 @@ import (
 // testHost serves the Host methods the browser unit tests reach; the embedded
 // nil Host panics if any other method is called.
 type testHost struct {
-	core.Host
+	Host
 	cfg     config.Config
 	browser browserautomation.Adapter
 }

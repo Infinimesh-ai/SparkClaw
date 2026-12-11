@@ -5,11 +5,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -41,12 +37,6 @@ type Host interface {
 	Config() config.Config
 	// Repository is the hub's store; nil when the hub has none.
 	Repository() Repository
-	// LookupWeather runs one dedicated Info weather request under the hub's
-	// Info credential generation and maps provider failures to coded tool
-	// errors.
-	LookupWeather(ctx context.Context, runID string, request infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error)
-	// BrowserAutomation is the managed browser adapter; nil when none is wired.
-	BrowserAutomation() browserautomation.Adapter
 	// ArtifactStore is the artifact object store; nil when none is wired.
 	ArtifactStore() artifact.Store
 	// RecordAudit records one audit event; a store failure is logged, not returned.
@@ -55,12 +45,6 @@ type Host interface {
 	RunNodeAdapter(ctx context.Context, script string, request map[string]any) (map[string]any, error)
 	// InspectImage runs images.inspect on one workspace image.
 	InspectImage(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error)
-	// MCDSelection is the McDonald's ordering resource of the run's execution
-	// scope or hub; nil when none is bound.
-	MCDSelection() *mcddining.Selection
-	// MedicineService is the backend-owned medicine box service; nil when no
-	// medicine repository is wired.
-	MedicineService() *medicine.Service
 	// OwnerIDForSession is the owner of a session.
 	OwnerIDForSession(ctx context.Context, sessionID string) (string, error)
 	// RecordedFastChat calls the Fast lane for a tool-owned model operation

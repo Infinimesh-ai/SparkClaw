@@ -3,9 +3,22 @@
 package weather
 
 import (
+	"context"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
+
+// Host is the hub a weather tool runs against: core.Host plus the dedicated
+// Info weather lookup, which core does not know.
+type Host interface {
+	core.Host
+	// LookupWeather runs one dedicated Info weather request under the hub's
+	// Info credential generation and maps provider failures to coded tool
+	// errors.
+	LookupWeather(ctx context.Context, runID string, request infinimeshinfo.WeatherRequest) (infinimeshinfo.WeatherResponse, error)
+}
 
 // Register declares the weather tools with the hub.
 func Register(registrar core.Registrar) {

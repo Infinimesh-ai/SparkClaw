@@ -5,13 +5,12 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
 // chatHost serves the Fast-lane chat the source decision needs; the embedded
 // nil Host panics if any other method is called.
 type chatHost struct {
-	core.Host
+	Host
 	models modelrouter.Router
 }
 

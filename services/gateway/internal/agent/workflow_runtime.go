@@ -951,7 +951,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	}
 	plan := toolPlan{
 		Name:           visibleTools[0].Name,
-		Args:           clonePlanArgs(args),
+		Args:           workflowprofile.ClonePlanArgs(args),
 		WorkflowID:     stageContext.WorkflowID,
 		WorkflowNodeID: stageContext.WorkflowNodeID,
 		ScopeRevision:  stageContext.ScopeRevision,

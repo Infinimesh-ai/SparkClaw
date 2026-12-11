@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -196,7 +197,7 @@ func TestLocalMindReadDelegationPollsToCompletionWithoutApproval(t *testing.T) {
 	var delegateArgs map[string]any
 	registerLocalMindAgentTool(t, hub, "localmind.task.delegate_read", app.ToolCapabilityLocalMindDelegateRead, app.RiskRead, false, func(_ context.Context, args map[string]any, _, _ string) (toolhub.Result, error) {
 		delegateExecutions++
-		delegateArgs = clonePlanArgs(args)
+		delegateArgs = workflowprofile.ClonePlanArgs(args)
 		return toolhub.Result{Output: localMindTaskOutput("task-read-1", "queued", false, "v1", "")}, nil
 	})
 	registerLocalMindAgentTool(t, hub, "localmind.task.get", app.ToolCapabilityLocalMindTaskStatus, app.RiskRead, false, func(_ context.Context, args map[string]any, _, _ string) (toolhub.Result, error) {

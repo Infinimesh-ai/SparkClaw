@@ -944,3 +944,20 @@ func workflowResourceRefs(state *app.WorkflowState) []app.ResourceRef {
 	}
 	return refs
 }
+
+func (r Runtime) blockPersistedWorkflowResume(ctx context.Context, run app.AgentRun, goal string, err error) (Result, error) {
+	result, blockErr := r.blockWorkflowSetup(ctx, run, goal, err)
+	if blockErr != nil {
+		return Result{}, blockErr
+	}
+	if run.Workflow != nil {
+		route := run.Workflow.Route
+		result.RouteDecision = &route
+		workflowResult, resultErr := r.workflowResultForRun(ctx, result.Run, route, run.Workflow.ReturnRoute, result.Message.Content, workflowFailureSetup)
+		if resultErr != nil {
+			return Result{}, resultErr
+		}
+		result.WorkflowResult = workflowResult
+	}
+	return result, nil
+}

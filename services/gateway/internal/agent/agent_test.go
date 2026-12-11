@@ -16,6 +16,7 @@ import (
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
@@ -2955,7 +2956,7 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 		}, nil
 	case "browser.snapshot":
 		a.snapshotCalls++
-		a.lastSnapshotArgs = clonePlanArgs(args)
+		a.lastSnapshotArgs = workflowprofile.ClonePlanArgs(args)
 		generation, presentation := a.identity(args)
 		authState := "authenticated"
 		authConfidence := "profile_continuity"
@@ -2998,7 +2999,7 @@ func (a *loginBlockBrowserAdapter) Call(ctx context.Context, tool string, args m
 		}, nil
 	case "browser.open":
 		a.openCalls++
-		a.lastOpenArgs = clonePlanArgs(args)
+		a.lastOpenArgs = workflowprofile.ClonePlanArgs(args)
 		if strings.TrimSpace(a.openAuthGateText) != "" {
 			target := stringValue(args["url"])
 			return browserautomation.Result{

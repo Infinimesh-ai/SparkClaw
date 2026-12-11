@@ -1550,3 +1550,23 @@ func summaryBudget(maxBytes int) int {
 }
 
 var browserInteractionSnapshotProjection = workflowprofile.BrowserInteractionSnapshotProjection
+
+func toolResultMessageFromSummary(summary string) *toolResultMessage {
+	summary = strings.TrimSpace(summary)
+	if summary == "" || !strings.HasPrefix(summary, "{") {
+		return nil
+	}
+	var message toolResultMessage
+	if err := json.Unmarshal([]byte(summary), &message); err != nil {
+		return nil
+	}
+	return &message
+}
+
+func toolResultStructuredFieldsFromSummary(summary string) map[string]any {
+	message := toolResultMessageFromSummary(summary)
+	if message == nil {
+		return nil
+	}
+	return message.Structured
+}

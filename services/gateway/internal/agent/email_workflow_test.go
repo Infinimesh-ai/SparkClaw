@@ -7,6 +7,7 @@ import (
 	"time"
 
 	mailworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mail"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
@@ -143,7 +144,7 @@ func TestApprovedEmailRejectsAnyPersistedArgumentChangeBeforeExecution(t *testin
 		"setting_version": "4", "browser_credential_generation": "7", "probe_revision": "2", "send_script_revision": "3",
 		"validated_at": "2026-09-03T08:30:00Z", "invocation_id": "email:approval:1",
 	}
-	approvalArgs := clonePlanArgs(callArgs)
+	approvalArgs := workflowprofile.ClonePlanArgs(callArgs)
 	approvalArgs["body"] = "modified body"
 	call := app.ToolCall{
 		ID: "tc_email_approval", SessionID: session.ID, RunID: run.ID, Tool: "email.send", Risk: app.RiskDangerous,

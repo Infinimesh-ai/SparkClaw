@@ -170,3 +170,11 @@ func trimForEpisode(value string, limit int) string {
 	}
 	return string(runes[:limit]) + "..."
 }
+
+func firstURL(content string) string {
+	urls := extractURLs(content)
+	if len(urls) == 0 {
+		return ""
+	}
+	return urls[0]
+}

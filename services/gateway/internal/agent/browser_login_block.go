@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -48,7 +47,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, sessio
 	if !browserOutputNeedsLoginBlock(output) {
 		return app.BrowserLoginBlock{}, false, nil
 	}
-	resumeArgs := clonePlanArgs(plan.Args)
+	resumeArgs := workflowprofile.ClonePlanArgs(plan.Args)
 	targetURL := firstNonEmptyString(resumeArgs["url"], output["url"], output["final_url"], output["login_handoff_url"])
 	if targetURL == "" {
 		var err error
@@ -293,18 +292,6 @@ func appendBrowserLoginObservationText(parts *[]string, values map[string]any, d
 	}
 }
 
-func toolResultMessageFromSummary(summary string) *toolResultMessage {
-	summary = strings.TrimSpace(summary)
-	if summary == "" || !strings.HasPrefix(summary, "{") {
-		return nil
-	}
-	var message toolResultMessage
-	if err := json.Unmarshal([]byte(summary), &message); err != nil {
-		return nil
-	}
-	return &message
-}
-
 func browserLoginSurfaceFromFields(fields map[string]any) string {
 	mode := strings.ToLower(strings.TrimSpace(firstNonEmptyString(fields["browser_mode"])))
 	presentation := strings.ToLower(strings.TrimSpace(firstNonEmptyString(fields["presentation"])))
@@ -320,14 +307,6 @@ func browserLoginURLOrigin(raw string) string {
 		return ""
 	}
 	return strings.ToLower(parsed.Scheme + "://" + parsed.Host)
-}
-
-func toolResultStructuredFieldsFromSummary(summary string) map[string]any {
-	message := toolResultMessageFromSummary(summary)
-	if message == nil {
-		return nil
-	}
-	return message.Structured
 }
 
 func mergeBrowserLoginFields(dst, src map[string]any, overwrite bool) {
@@ -685,7 +664,7 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	block.SiteOrigin = browserLoginURLOrigin(target.URL)
 	safeTargetURL := browserworkflow.BrowserSafeHandoffURL(block.Target, target.URL)
 	block.LoginHandoffURL = safeTargetURL
-	resumeArgs := clonePlanArgs(block.ResumeArgs)
+	resumeArgs := workflowprofile.ClonePlanArgs(block.ResumeArgs)
 	resumeArgs["url"] = safeTargetURL
 	block.ResumeArgs = resumeArgs
 	block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version)
@@ -842,7 +821,7 @@ func (r Runtime) finishUnexpectedBrowserLoginHandoff(ctx context.Context, run ap
 func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, sessionID string, run app.AgentRun, block app.BrowserLoginBlock, userReply string, calls []app.ToolCall, approvals []app.Approval, reason string) (Result, bool, error) {
 	target := firstNonEmptyString(firstURL(userReply), block.LoginHandoffURL, block.ResumeArgs["url"])
 	if target != "" && firstURL(userReply) != "" {
-		args := clonePlanArgs(block.ResumeArgs)
+		args := workflowprofile.ClonePlanArgs(block.ResumeArgs)
 		args["url"] = target
 		block.ResumeArgs = args
 		block.LoginHandoffURL = target
@@ -1336,23 +1315,6 @@ func resetBrowserRevision2AfterHandoff(run *app.AgentRun, nodeID app.WorkflowNod
 	return resetBrowserWorkflowAfterHandoff(run, nodeID)
 }
 
-func (r Runtime) blockPersistedWorkflowResume(ctx context.Context, run app.AgentRun, goal string, err error) (Result, error) {
-	result, blockErr := r.blockWorkflowSetup(ctx, run, goal, err)
-	if blockErr != nil {
-		return Result{}, blockErr
-	}
-	if run.Workflow != nil {
-		route := run.Workflow.Route
-		result.RouteDecision = &route
-		workflowResult, resultErr := r.workflowResultForRun(ctx, result.Run, route, run.Workflow.ReturnRoute, result.Message.Content, workflowFailureSetup)
-		if resultErr != nil {
-			return Result{}, resultErr
-		}
-		result.WorkflowResult = workflowResult
-	}
-	return result, nil
-}
-
 func browserLoginReplyIntent(reply string) string {
 	lower := strings.ToLower(strings.TrimSpace(reply))
 	if containsAny(lower, "cancel", "stop", "abort", "取消", "停止", "不继续", "不用了", "终止") {
@@ -1469,16 +1431,6 @@ func browserLoginReopenedMessage(block app.BrowserLoginBlock, target string) str
 		target,
 		"请在可见浏览器里完成登录。完成后回复“登录完成”；如果这仍然不是正确页面，请发正确链接。",
 	}, "\n")
-}
-
-var clonePlanArgs = workflowprofile.ClonePlanArgs
-
-func firstURL(content string) string {
-	urls := extractURLs(content)
-	if len(urls) == 0 {
-		return ""
-	}
-	return urls[0]
 }
 
 func browserLoginBlockRuntimeFields(block app.BrowserLoginBlock, extra map[string]any) map[string]any {

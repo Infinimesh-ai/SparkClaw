@@ -178,6 +178,11 @@ Each item is a review first. The numbers are signals from the 2026-12-10 check, 
 | P5 | Nine domain-named files at the top level of `toolhub`: `mcd_purchase.go`, `managed_browser.go` (511 lines), `medicine_repository.go`, `reminders.go`, `documents_api.go` and four `email_*.go`. Find out why each was left, then move it or record the reason | G5 for `toolhub` is down or explained |
 | P6 | Files over 1000 lines inside domain packages (`goals/execution.go` 1702, `weather/card.go` 1169, `documents/xlsx_patch.go` 1081, `browser/workflow_r2.go` 1074): split by responsibility when the file is next changed | G4 goes down over time; no deadline |
 
+Progress on 2026-12-11:
+
+- P5, mail: the four `email_*.go` files became the `toolhub/mail` domain (`b77bcb28`). The hub keeps only the three backends behind `mail.Backends` (3 methods). Domain-named files at the top level of `toolhub` went from 8 to 4; the top level from 4071 to 3708 lines; the `toolhub` tree from 21512 to 21492. Still open in P5: `documents_api.go`, `managed_browser.go`, `mcd_purchase.go`, `reminders.go`.
+- P6: the four files were split inside their packages by responsibility (`26fa340e`); no code line changed. Files over 1000 lines went from 14 to 10. The package and import headers of the new files raised the line ratchets by 66 in `agent` and 54 in `toolhub`, approved by the owner.
+
 Profiles outside the plan's scope (AI chat, LocalMind, coding agent, conversation answer, internet search) stay at the top level of `agent`.
 
 ## 7. Reporting

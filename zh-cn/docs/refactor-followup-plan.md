@@ -178,6 +178,11 @@ G1 到 G6 排在 F6 之前。它们只增加测试，不改生产代码。
 | P5 | `toolhub` 顶层 9 个以领域命名的文件：`mcd_purchase.go`、`managed_browser.go`（511 行）、`medicine_repository.go`、`reminders.go`、`documents_api.go` 和四个 `email_*.go`。逐个查清为什么留下，然后搬走或记录理由 | `toolhub` 的 G5 数字下降，或有说明 |
 | P6 | 领域包里超过 1000 行的文件（`goals/execution.go` 1702、`weather/card.go` 1169、`documents/xlsx_patch.go` 1081、`browser/workflow_r2.go` 1074）：下次改到它们时按职责拆分 | G4 逐步下降；不设期限 |
 
+2026-12-11 进展：
+
+- P5 邮件部分：四个 `email_*.go` 已改为 `toolhub/mail` 领域（`b77bcb28`）。hub 只保留三个后端，通过 `mail.Backends`（3 个方法）提供。`toolhub` 顶层以领域命名的文件从 8 个降到 4 个；顶层从 4071 行降到 3708 行；`toolhub` 整棵树从 21512 行降到 21492 行。P5 剩余：`documents_api.go`、`managed_browser.go`、`mcd_purchase.go`、`reminders.go`。
+- P6：四个文件已在各自包内按职责拆分（`26fa340e`），代码行没有改动。超过 1000 行的文件从 14 个降到 10 个。新文件的 package 和 import 头使行数 ratchet 在 `agent` 增加 66 行、在 `toolhub` 增加 54 行，已经负责人批准。
+
 方案范围之外的 Profile（AI 对话、LocalMind、编码代理、对话回答、联网搜索）留在 `agent` 顶层。
 
 ## 7. 汇报

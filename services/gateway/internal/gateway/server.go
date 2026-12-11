@@ -592,6 +592,41 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, payload)
 }
 
+// runtimeDirectories are the local directories the Gateway writes to: the
+// trace directory, the default workspace root and, for the filesystem
+// artifact backend, the artifact directory.
+func runtimeDirectories(cfg config.Config) []string {
+	dirs := []string{cfg.Storage.TraceDir, cfg.Workspaces.DefaultRoot}
+	if backend := artifactBackend(cfg); backend == "filesystem" || backend == "local" || backend == "" {
+		dirs = append(dirs, cfg.Storage.ArtifactDir)
+	}
+	return dirs
+}
+
+// PrepareRuntimeDirectories creates the runtime directories. Startup calls it
+// once; readiness only checks that they are still there.
+func PrepareRuntimeDirectories(cfg config.Config) error {
+	for _, dir := range runtimeDirectories(cfg) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkRuntimeDirectories(cfg config.Config) error {
+	for _, dir := range runtimeDirectories(cfg) {
+		info, err := os.Stat(dir)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", dir)
+		}
+	}
+	return nil
+}
+
 // readinessView reports readiness (host WebChat and the link layer).
 func (s *Server) readinessView(ctx context.Context) (int, map[string]any) {
 	var storeStatus *store.RuntimeStatus
@@ -610,16 +645,8 @@ func (s *Server) readinessView(ctx context.Context) (int, map[string]any) {
 			}
 		}
 	}
-	if err := os.MkdirAll(s.cfg.Storage.TraceDir, 0o755); err != nil {
+	if err := checkRuntimeDirectories(s.cfg); err != nil {
 		return http.StatusServiceUnavailable, map[string]any{"error": err.Error()}
-	}
-	if err := os.MkdirAll(s.cfg.Workspaces.DefaultRoot, 0o755); err != nil {
-		return http.StatusServiceUnavailable, map[string]any{"error": err.Error()}
-	}
-	if artifactBackend(s.cfg) == "filesystem" || artifactBackend(s.cfg) == "local" || artifactBackend(s.cfg) == "" {
-		if err := os.MkdirAll(s.cfg.Storage.ArtifactDir, 0o755); err != nil {
-			return http.StatusServiceUnavailable, map[string]any{"error": err.Error()}
-		}
 	}
 	speechStatus := s.speech.Status(ctx)
 	residentServices, err := s.residentServiceStatuses(ctx, speechStatus)

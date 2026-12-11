@@ -46,6 +46,9 @@ func TestReadyzProjectsFiveResidentServicesAndLatestCallStatus(t *testing.T) {
 	transcriber := &fakeSpeechTranscriber{status: speech.Status{
 		Enabled: true, Ready: true, State: speech.StateReady, Backend: "runtime-state", Model: "runtime-asr",
 	}}
+	if err := PrepareRuntimeDirectories(cfg); err != nil {
+		t.Fatal(err)
+	}
 	server := New(cfg, st, tools, runtime, WithSpeechTranscriber(transcriber))
 	ts := httptest.NewServer(server.Handler())
 	defer ts.Close()

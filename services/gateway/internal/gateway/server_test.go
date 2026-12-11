@@ -726,6 +726,9 @@ func TestGatewayRateLimitRejectsExcessRequests(t *testing.T) {
 	cfg.Gateway.RateLimit.Enabled = true
 	cfg.Gateway.RateLimit.RequestsPerMinute = 60
 	cfg.Gateway.RateLimit.Burst = 1
+	if err := PrepareRuntimeDirectories(cfg); err != nil {
+		t.Fatal(err)
+	}
 
 	st := store.NewMemoryStore()
 	tools := toolhub.New(cfg, st)
@@ -3319,4 +3322,32 @@ func testConfig(root string) config.Config {
 	cfg.Storage.TraceDir = filepath.Join(root, ".sparkclaw", "traces")
 	cfg.Storage.ArtifactDir = filepath.Join(root, ".sparkclaw", "artifacts")
 	return cfg
+}
+
+func TestReadyzChecksRuntimeDirectoriesWithoutCreatingThem(t *testing.T) {
+	root := t.TempDir()
+	cfg := testConfig(root)
+	st := store.NewMemoryStore()
+	tools := toolhub.New(cfg, st)
+	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
+	server := New(cfg, st, tools, runtime)
+	_ = os.RemoveAll(cfg.Storage.TraceDir)
+
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz without trace dir = %d, want 503", response.Code)
+	}
+	if _, err := os.Stat(cfg.Storage.TraceDir); !os.IsNotExist(err) {
+		t.Fatalf("readyz created the trace directory: %v", err)
+	}
+
+	if err := PrepareRuntimeDirectories(cfg); err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("readyz after preparation = %d body=%s", response.Code, response.Body.String())
+	}
 }

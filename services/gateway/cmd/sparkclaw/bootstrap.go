@@ -58,6 +58,9 @@ func newGatewayServices(
 	storeRuntime *store.Runtime,
 	models modelrouter.Router,
 ) (*gatewayServices, error) {
+	if err := gateway.PrepareRuntimeDirectories(cfg); err != nil {
+		return nil, fmt.Errorf("prepare runtime directories: %w", err)
+	}
 	integrationRuns := integrationrun.New()
 	tools.WithIntegrationRuns(integrationRuns)
 	runtime = runtime.WithIntegrationRuns(integrationRuns)

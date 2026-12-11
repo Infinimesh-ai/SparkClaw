@@ -88,6 +88,9 @@ func run(root, deviceState, deviceName string) error {
 	cfg.State.Path = filepath.Join(root, "workbench-state.json")
 	cfg.Storage.TraceDir = filepath.Join(root, "traces")
 	cfg.Storage.ArtifactDir = filepath.Join(root, "artifacts")
+	if err := gateway.PrepareRuntimeDirectories(cfg); err != nil {
+		return err
+	}
 	repository := store.NewMemoryStore()
 	tools := toolhub.New(cfg, repository)
 	defer tools.Close()

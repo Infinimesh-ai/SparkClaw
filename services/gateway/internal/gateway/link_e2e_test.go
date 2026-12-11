@@ -55,6 +55,9 @@ func writeLinkDirectory(t *testing.T, dir string, devices ...consoleapi.DeviceRe
 func newLinkTestBackend(t *testing.T) *linkTestBackend {
 	t.Helper()
 	s, _ := credentialServer(t)
+	if err := PrepareRuntimeDirectories(s.cfg); err != nil {
+		t.Fatal(err)
+	}
 	return startLinkTestBackend(t, s)
 }
 

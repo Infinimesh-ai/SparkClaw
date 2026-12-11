@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -90,6 +91,15 @@ func StageContextForState(state *app.WorkflowState, taskType, evidenceNeed, data
 
 func ToolCallCompleted(call app.ToolCall) bool {
 	return call.Status.Completed()
+}
+
+// CompletedToolCallTime is when a tool call completed, or when it started if
+// it has no completion time.
+func CompletedToolCallTime(call app.ToolCall) time.Time {
+	if call.CompletedAt != nil {
+		return *call.CompletedAt
+	}
+	return call.StartedAt
 }
 
 // ContainsAny reports whether content contains any needle, ignoring case.

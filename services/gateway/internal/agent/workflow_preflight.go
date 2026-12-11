@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
@@ -53,7 +52,7 @@ func preflightExternalMCPDocumentPath(requestedPath string, edit bool) (document
 	if strings.HasPrefix(cleaned, "/") || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return documentPreflight{}, documentPreflightFailure("document_path_outside_workspace", "document path must be workspace-relative")
 	}
-	format := documentworkflow.DocumentFormatFromMetadata(path.Base(cleaned), "")
+	format := document.InferFormatFromMetadata(path.Base(cleaned), "")
 	if format == "" {
 		return documentPreflight{}, documentPreflightFailure("document_format_unrecognized", "document format cannot be determined from the requested path")
 	}

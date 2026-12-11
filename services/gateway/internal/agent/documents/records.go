@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
@@ -103,13 +102,6 @@ func ToolResultDocumentPath(result any) string {
 		strings.TrimSpace(stringValue(output["rel_path"])),
 		strings.TrimSpace(stringValue(output["path"])),
 	)
-}
-
-func CompletedToolCallTime(call app.ToolCall) time.Time {
-	if call.CompletedAt != nil {
-		return *call.CompletedAt
-	}
-	return call.StartedAt
 }
 
 func NormalizeGovernedDocumentPath(value string) string {

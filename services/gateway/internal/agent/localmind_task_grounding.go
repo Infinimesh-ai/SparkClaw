@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -96,7 +96,7 @@ func localMindKnownTargets(calls []app.ToolCall) (map[string]groundedTarget, gro
 		}}
 		known[taskID] = target
 		if isLocalMindDelegateToolCall(call) {
-			observedAt := documentworkflow.CompletedToolCallTime(call)
+			observedAt := workflowprofile.CompletedToolCallTime(call)
 			if latestDelegate.Ref == "" || observedAt.After(latestDelegateAt) {
 				latestDelegate, latestDelegateAt = target, observedAt
 			}

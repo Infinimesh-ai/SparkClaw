@@ -7,7 +7,9 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
@@ -35,7 +37,7 @@ func (r Runtime) recordMessageDocuments(ctx context.Context, session app.Session
 		}
 		record.Name = firstNonEmptyString(strings.TrimSpace(attachment.Name), filepath.Base(filepath.FromSlash(path)))
 		record.ContentType = strings.TrimSpace(attachment.ContentType)
-		record.Format = firstNonEmptyString(record.Format, documentworkflow.DocumentFormatFromMetadata(record.Name, record.ContentType))
+		record.Format = firstNonEmptyString(record.Format, document.InferFormatFromMetadata(record.Name, record.ContentType))
 		record.SizeBytes = int64(attachment.Bytes)
 		record.SHA256 = strings.TrimSpace(attachment.SHA256)
 		record.Status = app.DocumentStatusAvailable
@@ -134,7 +136,7 @@ func (r Runtime) recordDocumentToolActivity(ctx context.Context, call app.ToolCa
 	record.SourceToolCallID = call.ID
 	record.LastActivity = app.DocumentActivityRead
 	record.LastActivityID = call.ID
-	record.LastActivityAt = documentworkflow.CompletedToolCallTime(call)
+	record.LastActivityAt = workflowprofile.CompletedToolCallTime(call)
 	record.Status = app.DocumentStatusAvailable
 	record = documentworkflow.EnrichDocumentRecordFromWorkspace(record, workspaceRoot)
 	_, err = r.store.SaveDocumentRecord(ctx, record)
@@ -169,7 +171,7 @@ func (r Runtime) recordDocumentEditOutputs(ctx context.Context, call app.ToolCal
 		record.SourceToolCallID = call.ID
 		record.LastActivity = app.DocumentActivityEdited
 		record.LastActivityID = call.ID
-		record.LastActivityAt = documentworkflow.CompletedToolCallTime(call)
+		record.LastActivityAt = workflowprofile.CompletedToolCallTime(call)
 		record.Status = app.DocumentStatusAvailable
 		record = documentworkflow.EnrichDocumentRecordFromWorkspace(record, workspaceRoot)
 		if _, err := r.store.SaveDocumentRecord(ctx, record); err != nil {

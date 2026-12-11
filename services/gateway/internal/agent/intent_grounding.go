@@ -11,6 +11,7 @@ import (
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 
 	weatherworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/weather"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -294,7 +295,7 @@ func (r Runtime) jingSiDocumentPreflightAuthorized(run app.AgentRun, ref string)
 	if r.tools == nil {
 		return false
 	}
-	format := documentworkflow.DocumentFormatFromMetadata(ref, "")
+	format := document.InferFormatFromMetadata(ref, "")
 	if format == "" {
 		return false
 	}

@@ -286,10 +286,10 @@ func adaptLocalMindTaskOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app
 		"state_version": stateVersion,
 		"status":        status,
 		"terminal":      strconv.FormatBool(terminal),
-		"observed_at":   documentworkflow.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano),
+		"observed_at":   workflowprofile.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano),
 	}
 	if call.Tool == "localmind.task.delegate" || call.Tool == "localmind.task.delegate_read" {
-		attributes["accepted_at"] = documentworkflow.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano)
+		attributes["accepted_at"] = workflowprofile.CompletedToolCallTime(call).UTC().Format(time.RFC3339Nano)
 	}
 	if _, exists := call.Arguments["wait_ms"]; exists {
 		attributes["wait_ms"] = strings.TrimSpace(stringValue(call.Arguments["wait_ms"]))

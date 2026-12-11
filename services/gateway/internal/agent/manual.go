@@ -97,8 +97,8 @@ func (r Runtime) InvokeToolManually(ctx context.Context, name string, args map[s
 		}
 		return ManualInvocation{Call: call}, ManualInvocationDenied{Reason: decision.Reason}
 	}
-	if name == toolspec.EmailRead && args["sent_match"] != nil {
-		bound, admissionErr := r.admitManualSentRead(ctx, sessionID, runID, args)
+	if admission, ok := manualArgumentAdmissionFor(name, args); ok {
+		bound, admissionErr := admission.Admit(ctx, r, sessionID, runID, args)
 		if admissionErr != nil {
 			done := time.Now().UTC()
 			call.Status, call.Error, call.CompletedAt = app.ToolCallStatusFailed, admissionErr.Error(), &done

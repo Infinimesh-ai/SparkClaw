@@ -81,8 +81,10 @@ func groundedSummary(goal, fallback string, calls []app.ToolCall) string {
 }
 
 func groundedSummaryWithStrategy(goal, fallback string, calls []app.ToolCall) (string, string) {
-	if grounded, ok := groundedEmailReadSummary(calls); ok {
-		return grounded, strategyGroundedResult
+	for _, summarize := range receiptGroundedSummaries {
+		if grounded, ok := summarize(calls); ok {
+			return grounded, strategyGroundedResult
+		}
 	}
 	if grounded, ok := groundedLocalMindTaskSummary(calls); ok {
 		return grounded, strategyLocalMindTask

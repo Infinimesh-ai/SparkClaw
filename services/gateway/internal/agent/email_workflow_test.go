@@ -41,7 +41,7 @@ func TestEmailAdmissionFreezesRuntimeOwnedRouteFactsBeforeWorkflowCreation(t *te
 	}}
 	runtime := Runtime{store: store.NewMemoryStore(), capabilities: capability.MustDefaultCatalog(), emailAdmission: admission}
 	route := emailSendRoute(runtime.capabilities.Revision())
-	admitted, err := runtime.admitEmailRoute(t.Context(), "session-email", "run-email", "owner-email", "send via Gmail", route)
+	admitted, err := admitEmailRoute(t.Context(), runtime, "session-email", "run-email", "owner-email", "send via Gmail", route)
 	if err != nil {
 		t.Fatal(err)
 	}

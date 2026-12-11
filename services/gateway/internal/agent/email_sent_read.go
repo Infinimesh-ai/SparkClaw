@@ -8,12 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 // Only the existing policy-authorized manual tool path admits this optional
 // predicate. Caller-supplied admission fields never authorize a Sent read.
-func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID string, args map[string]any) (map[string]any, error) {
+func admitManualSentRead(ctx context.Context, host workflowprofile.AdmissionHost, sessionID, runID string, args map[string]any) (map[string]any, error) {
 	fail := func(code app.ToolErrorCode) (map[string]any, error) {
 		return nil, &app.CodedToolError{Code: code, Err: errors.New("Sent original reading requires fresh verified admission")}
 	}
@@ -26,10 +27,11 @@ func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID strin
 		return fail(app.ToolErrorEmailInvalidInput)
 	}
 	provider, _ := args["provider"].(string)
-	if !app.EmailProviderCapabilitiesOf(provider).SentOriginalRead || r.emailAdmission == nil || r.store == nil {
+	admission, sessions := host.EmailAdmission(), host.Sessions()
+	if !app.EmailProviderCapabilitiesOf(provider).SentOriginalRead || admission == nil || sessions == nil {
 		return fail(app.ToolErrorEmailProviderUnavailable)
 	}
-	session, found, err := r.store.GetSession(ctx, sessionID)
+	session, found, err := sessions.GetSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +40,7 @@ func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID strin
 	}
 	// A constant provider request cannot be influenced by subject/recipient.
 	displayName := app.EmailProviderDisplayName(provider)
-	binding, err := r.emailAdmission.Admit(ctx, session.OwnerID, "read "+displayName)
+	binding, err := admission.Admit(ctx, session.OwnerID, "read "+displayName)
 	if err != nil {
 		return nil, err
 	}
@@ -58,6 +60,6 @@ func (r Runtime) admitManualSentRead(ctx context.Context, sessionID, runID strin
 		"probe_revision": strconv.Itoa(binding.ProbeRevision), "read_script_revision": strconv.Itoa(binding.ReadScriptRevision),
 		"validated_at": binding.ValidatedAt.UTC().Format(time.RFC3339Nano), "invocation_id": app.NewID("email_read"), "sent_match": predicate,
 	}
-	r.addAudit(ctx, app.AuditEvent{SessionID: sessionID, RunID: runID, Actor: "email_admission", Type: "email.admission.completed", Summary: "Validated the Runtime-selected " + displayName + " account for one bounded Sent original read", Fields: map[string]any{"provider": binding.Provider, "account": binding.Account, "setting_version": binding.SettingVersion, "browser_credential_generation": binding.BrowserCredentialGeneration, "script_revision": binding.ReadScriptRevision, "operation": "read"}})
+	host.Audit(ctx, app.AuditEvent{SessionID: sessionID, RunID: runID, Actor: "email_admission", Type: "email.admission.completed", Summary: "Validated the Runtime-selected " + displayName + " account for one bounded Sent original read", Fields: map[string]any{"provider": binding.Provider, "account": binding.Account, "setting_version": binding.SettingVersion, "browser_credential_generation": binding.BrowserCredentialGeneration, "script_revision": binding.ReadScriptRevision, "operation": "read"}})
 	return bound, nil
 }

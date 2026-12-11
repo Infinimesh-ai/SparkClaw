@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -33,18 +34,15 @@ func emailAdmissionReason(err error) string {
 	return code + ": " + err.Error()
 }
 
-func routeTargetsCapability(route app.RouteDecision, capability app.CapabilityID) bool {
-	return len(route.CapabilityPath) > 0 && route.CapabilityPath[len(route.CapabilityPath)-1] == capability
-}
-
-func (r Runtime) admitEmailRoute(ctx context.Context, sessionID, runID, ownerID, request string, route app.RouteDecision) (app.RouteDecision, error) {
+func admitEmailRoute(ctx context.Context, host workflowprofile.AdmissionHost, sessionID, runID, ownerID, request string, route app.RouteDecision) (app.RouteDecision, error) {
 	if route.Slots.Operation != app.RouteOperationSend && route.Slots.Operation != app.RouteOperationRead {
 		return app.RouteDecision{}, errEmailOperationUnsupported
 	}
-	if r.emailAdmission == nil {
+	admission := host.EmailAdmission()
+	if admission == nil {
 		return app.RouteDecision{}, errEmailAdmissionUnavailable
 	}
-	binding, err := r.emailAdmission.Admit(ctx, strings.TrimSpace(ownerID), request)
+	binding, err := admission.Admit(ctx, strings.TrimSpace(ownerID), request)
 	if err != nil {
 		return app.RouteDecision{}, err
 	}
@@ -77,10 +75,10 @@ func (r Runtime) admitEmailRoute(ctx context.Context, sessionID, runID, ownerID,
 	facts[app.EmailRouteFactValidatedAt] = binding.ValidatedAt.UTC().Format(time.RFC3339Nano)
 	facts[app.EmailRouteFactInvocationID] = app.NewID("email_" + string(route.Slots.Operation))
 	route.Facts = facts
-	if err := r.capabilities.ValidateDecision(route); err != nil {
+	if err := host.RouteCatalog().ValidateDecision(route); err != nil {
 		return app.RouteDecision{}, err
 	}
-	r.addAudit(ctx, app.AuditEvent{
+	host.Audit(ctx, app.AuditEvent{
 		SessionID: sessionID, RunID: runID, Actor: "email_admission", Type: "email.admission.completed", Summary: "Validated the Runtime-selected browser email account before Workflow creation",
 		Fields: map[string]any{
 			"provider": binding.Provider, "account": binding.Account, "account_hint": accountHint,

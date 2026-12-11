@@ -459,11 +459,11 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		return r.completeTerminalRoute(ctx, run, agentContent, envelope.ReturnRoute, route)
 	}
 	run.MessageContext.Route = route
-	if route.Status == app.RouteMatched && routeTargetsCapability(route, app.CapabilityBrowserEmail) {
-		admitted, admissionErr := r.admitEmailRoute(ctx, run.SessionID, run.ID, envelope.OwnerID, agentContent, route)
+	if admission, ok := routeAdmissionFor(route); ok && route.Status == app.RouteMatched {
+		admitted, admissionErr := admission.Admit(ctx, r, run.SessionID, run.ID, envelope.OwnerID, agentContent, route)
 		if admissionErr != nil {
 			route.Status = app.RouteBlocked
-			route.Reason = emailAdmissionReason(admissionErr)
+			route.Reason = admission.BlockedReason(admissionErr)
 		} else {
 			route = admitted
 		}

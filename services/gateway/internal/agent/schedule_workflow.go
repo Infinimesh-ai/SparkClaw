@@ -4,12 +4,13 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 type scheduleManageProfile struct{}
 
-func (r Runtime) scheduleActionRoute(action ScheduleAction, canonical string) (app.RouteDecision, error) {
+func scheduleActionRoute(catalog workflowprofile.RouteCatalog, action workflowprofile.ScheduleAction, query string) (app.RouteDecision, error) {
 	switch action.Operation {
 	case app.RouteOperationCreate:
 		if strings.TrimSpace(action.ScheduleID) != "" || strings.TrimSpace(action.ExpectedUpdatedAt) != "" ||
@@ -23,7 +24,7 @@ func (r Runtime) scheduleActionRoute(action ScheduleAction, canonical string) (a
 	default:
 		return app.RouteDecision{}, errors.New("schedule action operation must be create, edit, or delete")
 	}
-	path, err := r.capabilities.PathTo(app.CapabilityScheduleManage)
+	path, err := catalog.PathTo(app.CapabilityScheduleManage)
 	if err != nil {
 		return app.RouteDecision{}, err
 	}
@@ -40,11 +41,11 @@ func (r Runtime) scheduleActionRoute(action ScheduleAction, canonical string) (a
 		}
 	}
 	decision := app.RouteDecision{
-		SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched, CatalogRevision: r.capabilities.Revision(),
-		CapabilityPath: path, Slots: app.RouteSlots{Operation: action.Operation, Query: semanticRoutingContent(canonical), TargetRef: strings.TrimSpace(action.ScheduleID)},
+		SchemaVersion: app.RouteDecisionSchemaVersion, Status: app.RouteMatched, CatalogRevision: catalog.Revision(),
+		CapabilityPath: path, Slots: app.RouteSlots{Operation: action.Operation, Query: query, TargetRef: strings.TrimSpace(action.ScheduleID)},
 		Facts: facts, Confidence: 1, Reason: "The owner submitted a typed scheduled-task action through WebChat.",
 	}
-	if err := r.capabilities.ValidateDecision(decision); err != nil {
+	if err := catalog.ValidateDecision(decision); err != nil {
 		return app.RouteDecision{}, err
 	}
 	return decision, nil

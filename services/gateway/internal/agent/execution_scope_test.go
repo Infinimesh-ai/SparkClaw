@@ -114,7 +114,7 @@ func TestExecutionScopeEmailRetainsAuthoritativeAdmissionAndFrozenOwner(t *testi
 	route := emailSendRoute(runtime.capabilities.Revision())
 	route.Slots.Operation = app.RouteOperationRead
 	route.Slots.Query = "读取 Gmail 同步时间范围内的一封邮件"
-	route, err = runtime.admitEmailRoute(t.Context(), session.ID, "run-mail", session.OwnerID, route.Slots.Query, route)
+	route, err = admitEmailRoute(t.Context(), runtime, session.ID, "run-mail", session.OwnerID, route.Slots.Query, route)
 	if err != nil {
 		t.Fatal(err)
 	}

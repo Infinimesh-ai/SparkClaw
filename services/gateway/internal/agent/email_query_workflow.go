@@ -106,8 +106,7 @@ func (emailQueryProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessme
 
 // adaptEmailListOutcome records the page's match count and, when there is a
 // next page, its cursor together with the query that produced it.
-func adaptEmailListOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
-	outcome := adaptGenericWorkflowOutcome(call, nodeID)
+func adaptEmailListOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
 	if !toolCallCompleted(call) {
 		return outcome
 	}

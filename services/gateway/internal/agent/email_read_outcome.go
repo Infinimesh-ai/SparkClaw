@@ -40,8 +40,7 @@ func emailReadResult(call app.ToolCall) (app.EmailReadResult, bool) {
 	return result, true
 }
 
-func adaptBrowserEmailReadOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) app.ToolOutcome {
-	outcome := adaptGenericWorkflowOutcome(call, nodeID)
+func adaptBrowserEmailReadOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
 	outcome.Retryable = false
 	result, ok := emailReadResult(call)
 	if !ok {

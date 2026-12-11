@@ -63,7 +63,7 @@ func TestBrowserEmailReadRouteRunsOnlyReaderWithFrozenAccount(t *testing.T) {
 	if len(reader.requests) != 1 || reader.requests[0].Provider != app.EmailProviderGmail || reader.requests[0].Account != app.EmailAccountDefault || reader.requests[0].ScriptRevision != 1 {
 		t.Fatalf("reader binding: %#v", reader.requests)
 	}
-	outcome := adaptBrowserEmailReadOutcome(call, "email_read")
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read")
 	if assessment := (browserEmailProfile{}).Assess(run.Workflow, outcome); assessment.Status != app.AssessmentComplete {
 		t.Fatalf("read not complete: %#v", assessment)
 	}
@@ -90,11 +90,11 @@ func TestEmailReadAdmissionRequiresReadRevision(t *testing.T) {
 	runtime.emailAdmission = admission
 	route := emailSendRoute(runtime.capabilities.Revision())
 	route.Slots.Operation = app.RouteOperationRead
-	if _, err := runtime.admitEmailRoute(t.Context(), "session", "run", "owner", "read Gmail", route); err == nil {
+	if _, err := admitEmailRoute(t.Context(), runtime, "session", "run", "owner", "read Gmail", route); err == nil {
 		t.Fatal("missing read revision was admitted")
 	}
 	admission.binding.ReadScriptRevision = 2
-	admitted, err := runtime.admitEmailRoute(t.Context(), "session", "run", "owner", "read Gmail", route)
+	admitted, err := admitEmailRoute(t.Context(), runtime, "session", "run", "owner", "read Gmail", route)
 	if err != nil || admitted.Facts[app.EmailRouteFactReadScriptRevision] != "2" || !strings.HasPrefix(admitted.Facts[app.EmailRouteFactInvocationID], "email_read_") {
 		t.Fatalf("read admission=%#v err=%v", admitted, err)
 	}
@@ -102,7 +102,7 @@ func TestEmailReadAdmissionRequiresReadRevision(t *testing.T) {
 
 func TestEmailReadEmptyInboxIsSuccessfulAndMalformedOutputIsNot(t *testing.T) {
 	call := app.ToolCall{ID: "read-empty", Tool: toolspec.EmailRead, Status: app.ToolCallStatusCompleted, Result: app.EmailReadResult{Provider: app.EmailProviderGmail, Status: "empty", BrowserCredentialGeneration: 7, ScriptRevision: 1}}
-	outcome := adaptBrowserEmailReadOutcome(call, "email_read")
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read")
 	if outcome.Retryable || !containsOutcomeSignal(outcome.Signals, app.OutcomeSignalEmailRead) {
 		t.Fatalf("empty inbox not successful: %#v", outcome)
 	}
@@ -110,14 +110,14 @@ func TestEmailReadEmptyInboxIsSuccessfulAndMalformedOutputIsNot(t *testing.T) {
 		t.Fatalf("empty inbox summary=%q ok=%v", summary, ok)
 	}
 	call.Result = map[string]any{"provider": app.EmailProviderGmail, "status": "read"}
-	if containsOutcomeSignal(adaptBrowserEmailReadOutcome(call, "email_read").Signals, app.OutcomeSignalEmailRead) {
+	if containsOutcomeSignal(workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read").Signals, app.OutcomeSignalEmailRead) {
 		t.Fatal("malformed output completed the read")
 	}
 }
 
 func TestEmailReadPartialCaptureReportsPartialWithoutCompletion(t *testing.T) {
 	call := app.ToolCall{ID: "read-partial", Tool: toolspec.EmailRead, Status: app.ToolCallStatusCompleted, Result: app.EmailReadResult{Provider: app.EmailProviderGmail, Status: "partial", Capture: emailCaptureReceiptFixture(), BrowserCredentialGeneration: 7, ScriptRevision: 1}}
-	outcome := adaptBrowserEmailReadOutcome(call, "email_read")
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserEmailRead](call, "email_read")
 	if outcome.Retryable || containsOutcomeSignal(outcome.Signals, app.OutcomeSignalEmailRead) || (browserEmailProfile{}).Assess(nil, outcome).Status == app.AssessmentComplete {
 		t.Fatalf("partial capture completed: %#v", outcome)
 	}

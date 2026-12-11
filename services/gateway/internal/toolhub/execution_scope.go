@@ -48,7 +48,6 @@ type executionResource string
 
 const (
 	resourceWorkbenchMemory    executionResource = "workbench memory repository"
-	resourceWorkbenchSchedules executionResource = "workbench schedule repository"
 	resourceSandboxWorkspace   executionResource = "sandbox workspace binding"
 	resourceAcquisitionBrowser executionResource = "authorized acquisition browser"
 	resourceExternalLedger     executionResource = "external connector retention ledger"

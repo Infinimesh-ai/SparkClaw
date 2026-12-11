@@ -16,6 +16,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/mcd"
 	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/schedule"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/weather"
 )
 
@@ -28,6 +29,7 @@ var domainRegistrars = []func(core.Registrar){
 	mcd.Register,
 	toolmedicine.Register,
 	documents.Register,
+	schedule.Register,
 }
 
 // domainTools are the tools the domain packages declared, in registration
@@ -83,6 +85,7 @@ func withDomainRegistrations(registry map[string]toolRegistration) map[string]to
 			available = func(h *ToolHub) bool { return hostAvailable(h) }
 		}
 		registry[name] = toolRegistration{
+			resource:  executionResource(tool.Registration.Resource),
 			available: available,
 			enabled:   tool.Registration.Enabled,
 			run: func(h *ToolHub, ctx context.Context, name string, args map[string]any, sessionID, runID string) (Result, error) {
@@ -140,6 +143,7 @@ var (
 	_ browser.Host      = (*ToolHub)(nil)
 	_ weather.Host      = (*ToolHub)(nil)
 	_ documents.Host    = (*ToolHub)(nil)
+	_ schedule.Host     = (*ToolHub)(nil)
 	_ mcd.Host          = (*ToolHub)(nil)
 	_ toolmedicine.Host = (*ToolHub)(nil)
 )

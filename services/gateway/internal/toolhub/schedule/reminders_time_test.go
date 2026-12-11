@@ -1,4 +1,4 @@
-package toolhub
+package schedule
 
 import (
 	"testing"

@@ -67,10 +67,6 @@ func argsSessionRunContext(fn func(*ToolHub, context.Context, map[string]any, st
 	}
 }
 
-func remindersEnabled(cfg config.Config) bool {
-	return cfg.Tools.Reminders.Enabled
-}
-
 func browserAutomationEnabled(cfg config.Config) bool {
 	return cfg.Tools.BrowserAutomation.Enabled
 }
@@ -111,22 +107,6 @@ func legacyDocumentMutationRegistration(run toolExecutor, summary string) toolRe
 func documentDeletionRegistration(run toolExecutor, summary string) toolRegistration {
 	registration := legacyDocumentMutationRegistration(run, summary)
 	registration.directory.OutputKinds = nil
-	return registration
-}
-
-func scheduleListRegistration() toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionContext((*ToolHub).remindersList)},
-		app.ToolCapabilityScheduleManage, map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationRead)},
-		"List scheduled tasks visible to the current session owner.",
-		"Use for schedule.manage reads and as the required discovery stage before edit or delete.",
-		"Do not mutate schedule state.", app.ToolEffectLocalRead,
-	)
-	registration.capabilities = []app.CapabilityDescriptor{
-		{Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationRead)}},
-		{Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationEdit), "stage": "discover"}},
-		{Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationDelete), "stage": "discover"}},
-	}
 	return registration
 }
 
@@ -171,16 +151,6 @@ var toolRegistry = func() map[string]toolRegistration {
 			"Discover public web sources when the target URL is unknown.",
 			"Use for public search, freshness checks, and source discovery.",
 			"Do not use when a specific URL is already known or for source-page verification.", app.ToolEffectExternalRead),
-		"reminders.create": workflowRegistration(toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionRunContext((*ToolHub).remindersCreate)}, app.ToolCapabilityScheduleManage,
-			map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationCreate)},
-			"Create a scheduled task in the existing Schedule Registry.", "Use only for schedule.manage create operations.", "Do not use to list, update, or cancel schedules.", app.ToolEffectLocalWrite),
-		"reminders.list": scheduleListRegistration(),
-		"reminders.update": workflowRegistration(toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionContext((*ToolHub).remindersUpdate)}, app.ToolCapabilityScheduleManage,
-			map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationEdit), "stage": "mutate"},
-			"Update an existing scheduled task through the Schedule Registry.", "Use only for schedule.manage edit operations.", "Do not create or cancel schedules.", app.ToolEffectLocalWrite),
-		"reminders.cancel": workflowRegistration(toolRegistration{resource: resourceWorkbenchSchedules, enabled: remindersEnabled, run: argsSessionContext((*ToolHub).remindersCancel)}, app.ToolCapabilityScheduleManage,
-			map[string]string{app.CapabilityQualifierOperation: string(app.RouteOperationDelete), "stage": "mutate"},
-			"Cancel an existing scheduled task.", "Use only for schedule.manage delete operations.", "Do not permanently remove schedule history.", app.ToolEffectLocalWrite),
 		"shell.exec_sandboxed": {resource: resourceSandboxWorkspace, run: ctxArgs((*ToolHub).shellExecSandboxed)},
 		"notify.ask_approval":  workflowRegistration(toolRegistration{run: ctxArgsSessionRun((*ToolHub).notifyAskApproval)}, app.ToolCapabilityWorkflowInput, nil, "Collect exact owner input.", "Use only for a typed Workflow input form.", "Never infer missing values.", app.ToolEffectLocalCompute),
 	}

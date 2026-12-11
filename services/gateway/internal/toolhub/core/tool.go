@@ -61,6 +61,9 @@ type Executor func(host Host, ctx context.Context, name string, args map[string]
 // risk, approval, grant, operator controls and outcome adapter come from the
 // tool's toolspec.Spec.
 type Registration struct {
+	// Resource names the execution-scope resource the tool needs. An
+	// execution scope refuses a tool with a resource; empty means none.
+	Resource string
 	// Enabled gates the tool on config; nil means always available.
 	Enabled func(cfg config.Config) bool
 	// Available reports whether the Host holds the backend the tool needs;

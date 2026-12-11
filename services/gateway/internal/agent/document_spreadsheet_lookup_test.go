@@ -159,7 +159,7 @@ await w.xlsx.writeFile(process.argv[1]);})().catch(e=>{console.error(e);process.
 	if err != nil {
 		t.Fatal(err)
 	}
-	projection := buildWorkflowFinalEvidenceProjection(result.Run, calls, nil, nil).modelPayload()
+	projection := buildWorkflowFinalEvidenceProjection(result.Run, calls, nil, nil).ModelPayload()
 	for _, want := range []string{name, person, "项目获得总分值", "cell[D42]"} {
 		if !strings.Contains(projection, want) {
 			t.Errorf("acquired final evidence is missing %q", want)

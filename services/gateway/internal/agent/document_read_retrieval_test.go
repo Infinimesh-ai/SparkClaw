@@ -85,7 +85,7 @@ func TestDocumentReadRetrievesPassagesOfALargeDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(projection.modelPayload(), "慢开始门限") {
+	if !strings.Contains(projection.ModelPayload(), "慢开始门限") {
 		t.Fatal("finalization evidence does not contain the retrieved passage")
 	}
 }
@@ -139,7 +139,7 @@ func TestDocumentReadSummarizesAWholeLargeDocumentBySection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(projection.modelPayload(), "## 第5章 应用层") {
+	if !strings.Contains(projection.ModelPayload(), "## 第5章 应用层") {
 		t.Fatal("finalization evidence does not contain the section summaries")
 	}
 }

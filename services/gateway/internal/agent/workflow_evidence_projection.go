@@ -9,6 +9,7 @@ import (
 	"time"
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/executionevidence"
 )
@@ -16,31 +17,18 @@ import (
 const workflowEvidenceProjectionRecordSchema = "workflow_evidence_projection_record_v1"
 
 const (
-	workflowCoverageComplete    = "complete"
-	workflowCoverageBounded     = "bounded"
-	workflowCoveragePartial     = "partial"
-	workflowCoverageNotRequired = "not_required"
-	workflowCoverageUnknown     = "unknown"
+	workflowCoverageComplete    = workflowprofile.CoverageComplete
+	workflowCoverageBounded     = workflowprofile.CoverageBounded
+	workflowCoveragePartial     = workflowprofile.CoveragePartial
+	workflowCoverageNotRequired = workflowprofile.CoverageNotRequired
+	workflowCoverageUnknown     = workflowprofile.CoverageUnknown
 )
 
-type workflowEvidenceProjectionConsumer struct {
-	WorkflowID            app.WorkflowID     `json:"workflow_id,omitempty"`
-	NodeID                app.WorkflowNodeID `json:"node_id,omitempty"`
-	Stage                 string             `json:"stage"`
-	SemanticVariable      string             `json:"semantic_variable"`
-	ConsumerSchemaVersion string             `json:"consumer_schema_version"`
-}
-
-type workflowEvidenceProjectionCoverage struct {
-	Source              string   `json:"source_coverage"`
-	Target              string   `json:"target_coverage"`
-	Claim               string   `json:"claim_coverage"`
-	Candidate           string   `json:"candidate_coverage"`
-	Transition          string   `json:"transition_coverage"`
-	Presentation        string   `json:"presentation_coverage"`
-	CompleteForConsumer bool     `json:"complete_for_consumer"`
-	Omissions           []string `json:"omissions,omitempty"`
-}
+type (
+	workflowEvidenceProjectionConsumer = workflowprofile.EvidenceProjectionConsumer
+	workflowEvidenceProjectionCoverage = workflowprofile.EvidenceProjectionCoverage
+	workflowEvidenceProjectionInput    = workflowprofile.EvidenceProjectionInput
+)
 
 type workflowEvidenceProjectionRecord struct {
 	ProjectionID              string                             `json:"projection_id"`
@@ -59,23 +47,6 @@ type workflowEvidenceProjectionRecord struct {
 	ValidationErrorCodes      []string                           `json:"validation_error_codes,omitempty"`
 	Reused                    bool                               `json:"reused,omitempty"`
 	CreatedAt                 time.Time                          `json:"created_at"`
-}
-
-type workflowEvidenceProjectionInput struct {
-	Payload                   string
-	SourceEventIDs            []string
-	DerivedAssertionIDs       []string
-	Consumer                  workflowEvidenceProjectionConsumer
-	Coverage                  workflowEvidenceProjectionCoverage
-	ArchivedBytes             int
-	RuntimeBindingManifestRef string
-	CandidateCount            int
-	SelectedItemCount         int
-	RepairAttempt             int
-	ValidationErrorCodes      []string
-	Reused                    bool
-	ModelOperation            string
-	Step                      int
 }
 
 func (r Runtime) recordWorkflowEvidenceProjection(ctx context.Context, run app.AgentRun, input workflowEvidenceProjectionInput) workflowEvidenceProjectionRecord {

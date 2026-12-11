@@ -78,7 +78,7 @@ func TestWorkflowFinalEvidenceCarriesDocumentsUpToTheModelBudget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			payload := projection.modelPayload()
+			payload := projection.ModelPayload()
 			if got := strings.Contains(payload, "model_evidence_truncated=true"); got != test.truncated {
 				t.Fatalf("model_evidence_truncated=%t, want %t (content %d bytes, budget %d)", got, test.truncated, len(test.content), limit)
 			}

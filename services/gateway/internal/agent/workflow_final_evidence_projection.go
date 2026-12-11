@@ -6,25 +6,11 @@ import (
 	"time"
 
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-type workflowFinalEvidenceProjection struct {
-	Evidence                  []string
-	SourceEventIDs            []string
-	DerivedAssertionIDs       []string
-	ArchivedBytes             int
-	Coverage                  workflowEvidenceProjectionCoverage
-	RuntimeBindingManifestRef string
-}
-
-func (projection workflowFinalEvidenceProjection) modelPayload() string {
-	lines := make([]string, 0, len(projection.Evidence))
-	for _, evidence := range projection.Evidence {
-		lines = append(lines, "- "+evidence)
-	}
-	return strings.Join(lines, "\n")
-}
+type workflowFinalEvidenceProjection = workflowprofile.FinalEvidenceProjection
 
 func buildWorkflowFinalEvidenceProjection(
 	run app.AgentRun,

@@ -198,7 +198,7 @@ func TestScopedFinalProjectionPreservesLateRangeAndExposureLimitation(t *testing
 		{ID: "last", Tool: "document.read_range", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusCompleted, Result: map[string]any{"content": "LATE_EXCEPTION_ONLY", "read_complete": true}},
 	}
 	projection := buildWorkflowFinalEvidenceProjection(app.AgentRun{ID: "run", Workflow: state}, calls, nil, nil, 1000)
-	payload := projection.modelPayload()
+	payload := projection.ModelPayload()
 	if !strings.Contains(payload, "LATE_EXCEPTION_ONLY") || !strings.Contains(payload, `"model_exposure_complete":false`) || projection.Coverage.Claim != workflowCoveragePartial {
 		t.Fatalf("finalizer lost the late range or claimed complete exposure: %s", payload)
 	}
@@ -303,11 +303,11 @@ func TestScopedFinalProjectionRetainsPlainTextRequiredUnitContext(t *testing.T) 
 		"dependencies": []any{map[string]any{"id": "heading", "text": "Fee amount (EUR)"}}}
 	calls := []app.ToolCall{{ID: "read", Tool: "document.read_range", Capability: app.ToolCapabilityDocumentReadRange, Status: app.ToolCallStatusCompleted, Result: output}}
 	full := buildWorkflowFinalEvidenceProjection(app.AgentRun{ID: "run", Workflow: state}, calls, nil, nil, 4096)
-	if !strings.Contains(full.modelPayload(), "Fee amount (EUR)") || full.Coverage.Claim != workflowCoverageComplete || !full.Coverage.CompleteForConsumer {
-		t.Fatalf("plain-text value lost its required unit context: %s", full.modelPayload())
+	if !strings.Contains(full.ModelPayload(), "Fee amount (EUR)") || full.Coverage.Claim != workflowCoverageComplete || !full.Coverage.CompleteForConsumer {
+		t.Fatalf("plain-text value lost its required unit context: %s", full.ModelPayload())
 	}
 	partial := buildWorkflowFinalEvidenceProjection(app.AgentRun{ID: "run", Workflow: state}, calls, nil, nil, 100)
-	payload := partial.modelPayload()
+	payload := partial.ModelPayload()
 	if partial.Coverage.Claim != workflowCoveragePartial || partial.Coverage.CompleteForConsumer || !strings.Contains(payload, `"model_exposure_complete":false`) || strings.Contains(payload, "evenly_spaced_windows") || strings.Contains(payload, `"text":"12"`) {
 		t.Fatalf("omitted context advertised complete or sampled exposure: coverage=%#v payload=%s", partial.Coverage, payload)
 	}

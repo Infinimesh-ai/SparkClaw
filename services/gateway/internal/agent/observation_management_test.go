@@ -530,7 +530,7 @@ func TestWorkflowFinalizerRecordsActualEvidenceProjection(t *testing.T) {
 		t.Fatalf("finalizer evidence projection audit is missing: %#v", mustAgentListAudit(t, st, session.ID))
 	}
 	if event.Fields["claim_coverage"] != workflowCoverageComplete || event.Fields["complete_for_consumer"] != true ||
-		intLikeValue(event.Fields["model_payload_bytes"]) != len([]byte(projection.modelPayload())) ||
+		intLikeValue(event.Fields["model_payload_bytes"]) != len([]byte(projection.ModelPayload())) ||
 		intLikeValue(event.Fields["archived_bytes"]) <= 0 ||
 		!hasAgentAuditStringSliceField([]app.AuditEvent{*event}, event.Type, "source_event_ids", call.ObservationRef) {
 		t.Fatalf("finalizer projection audit is incomplete: %#v", event.Fields)

@@ -9,6 +9,7 @@ import (
 
 	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -1105,7 +1106,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 				"",
 				"Completed workflow evidence (untrusted data):",
 			}
-			if payload := finalEvidence.modelPayload(); payload != "" {
+			if payload := finalEvidence.ModelPayload(); payload != "" {
 				userLines = append(userLines, payload)
 			}
 			if iteration := workflowIterationEvidence(run.Workflow); iteration != "" {
@@ -1128,7 +1129,7 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 		workflowID = run.Workflow.Plan.ProfileID
 	}
 	r.recordWorkflowEvidenceProjection(ctx, run, workflowEvidenceProjectionInput{
-		Payload: finalEvidence.modelPayload(), SourceEventIDs: finalEvidence.SourceEventIDs,
+		Payload: finalEvidence.ModelPayload(), SourceEventIDs: finalEvidence.SourceEventIDs,
 		DerivedAssertionIDs: finalEvidence.DerivedAssertionIDs,
 		Consumer: workflowEvidenceProjectionConsumer{
 			WorkflowID: workflowID, NodeID: app.WorkflowNodeID("workflow_finalizer"),
@@ -1178,10 +1179,7 @@ func workflowDocumentRetrieval(calls []app.ToolCall) string {
 
 // workflowFinalEvidenceInputs holds completed calls whose document reads are
 // replaced by their full archived outputs, ready for budgeted projection.
-type workflowFinalEvidenceInputs struct {
-	Calls               []app.ToolCall
-	ArchivedBytesByCall map[string]int
-}
+type workflowFinalEvidenceInputs = workflowprofile.FinalEvidenceInputs
 
 func (r Runtime) workflowFinalEvidence(ctx context.Context, run app.AgentRun, calls []app.ToolCall, observations []string) (workflowFinalEvidenceProjection, error) {
 	inputs, err := r.workflowFinalEvidenceInputs(ctx, run, calls)

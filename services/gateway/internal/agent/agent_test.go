@@ -364,7 +364,7 @@ func TestWorkflowFinalEvidenceProjectsScheduleTimeInClientTimezone(t *testing.T)
 			"reminder_id": "reminder-1", "due_time": "2026-08-19T16:00:00Z", "timezone": "Asia/Shanghai",
 		}}},
 	}}, []string{`{"due_time":"2026-08-19T16:00:00Z","timezone":"Asia/Shanghai"}`}, nil)
-	payload := projection.modelPayload()
+	payload := projection.ModelPayload()
 	if !strings.Contains(payload, `due_time="2026-08-19T12:00:00-04:00"`) ||
 		!strings.Contains(payload, `timezone="America/New_York"`) || projection.SourceEventIDs[0] != "tc_schedule" {
 		t.Fatalf("schedule evidence did not project the client-local time: %s", payload)
@@ -2477,7 +2477,7 @@ func TestRuntimeKeepsCompleteDocumentRecoverableUnderUniformObservationCap(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(projection.modelPayload(), "小文档开始") || !strings.Contains(projection.modelPayload(), "小文档结束") {
+	if !strings.Contains(projection.ModelPayload(), "小文档开始") || !strings.Contains(projection.ModelPayload(), "小文档结束") {
 		t.Fatal("recovered final evidence omitted a source boundary")
 	}
 }

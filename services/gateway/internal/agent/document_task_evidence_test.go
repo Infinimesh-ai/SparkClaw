@@ -125,8 +125,8 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 	}
 	final := buildWorkflowFinalEvidenceProjection(run, projected.Calls, nil, nil, 2400)
 	applyDocumentTaskSelection(&final, selection)
-	if final.Coverage.Claim != workflowCoverageBounded || !strings.Contains(final.modelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.modelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.modelPayload(), "Amounts: USD") || !strings.Contains(final.modelPayload(), "source-14") {
-		t.Fatalf("final lost original source/selection lineage: %s", final.modelPayload())
+	if final.Coverage.Claim != workflowCoverageBounded || !strings.Contains(final.ModelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.ModelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.ModelPayload(), "Amounts: USD") || !strings.Contains(final.ModelPayload(), "source-14") {
+		t.Fatalf("final lost original source/selection lineage: %s", final.ModelPayload())
 	}
 }
 
@@ -140,7 +140,7 @@ func TestUnevenRangeBatchesUseTheirActualFinalEvidenceCosts(t *testing.T) {
 		calls = append(calls, app.ToolCall{ID: fmt.Sprint(len(calls)), Status: app.ToolCallStatusCompleted, Capability: app.ToolCapabilityDocumentReadRange, Result: map[string]any{"content": text, "dependencies": []any{map[string]any{"id": "header", "text": "USD"}}, "nodes": []any{map[string]any{"id": "value", "text": text}}, "read_complete": true}})
 	}
 	projection := buildWorkflowFinalEvidenceProjection(app.AgentRun{Workflow: state}, calls, nil, nil, 2800)
-	if projection.Coverage.Claim != workflowCoverageComplete || !strings.Contains(projection.modelPayload(), "large exact source") || !strings.Contains(projection.modelPayload(), "small final exception") {
-		t.Fatalf("equal-share budget dropped a source that fits: %s", projection.modelPayload())
+	if projection.Coverage.Claim != workflowCoverageComplete || !strings.Contains(projection.ModelPayload(), "large exact source") || !strings.Contains(projection.ModelPayload(), "small final exception") {
+		t.Fatalf("equal-share budget dropped a source that fits: %s", projection.ModelPayload())
 	}
 }

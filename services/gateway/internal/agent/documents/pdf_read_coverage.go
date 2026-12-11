@@ -1,9 +1,8 @@
-package agent
+package documents
 
 import (
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
@@ -22,7 +21,7 @@ func projectPDFReadCoverage(call app.ToolCall, output map[string]any) workflowpr
 	} else if value, ok := stats["read_complete"]; ok {
 		readComplete = boolLikeValue(value)
 	} else {
-		readComplete = fileReadComplete(output)
+		readComplete = workflowprofile.FileReadComplete(output)
 	}
 	status := strings.ToLower(strings.TrimSpace(firstNonEmptyString(output["coverage_status"], stats["coverage_status"])))
 	if status == "" {
@@ -33,7 +32,7 @@ func projectPDFReadCoverage(call app.ToolCall, output map[string]any) workflowpr
 			status = "unavailable"
 		}
 	}
-	missing := documentworkflow.PDFIntegerList(firstNonNil(output["missing_page_indexes"], stats["missing_page_indexes"]))
+	missing := PDFIntegerList(firstNonNil(output["missing_page_indexes"], stats["missing_page_indexes"]))
 	counts := map[string]int{}
 	if values, ok := anyMap(firstNonNil(output["page_status_counts"], stats["page_status_counts"])); ok {
 		for key, value := range values {

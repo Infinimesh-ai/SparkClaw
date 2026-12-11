@@ -8,6 +8,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
@@ -15,11 +17,11 @@ func TestDOCXDecisionEvidencePrioritizesLateExplicitTargets(t *testing.T) {
 	output := syntheticDOCXDecisionOutput(180)
 	entries := syntheticDOCXDecisionEntries()
 
-	english := projectDOCXDecisionEvidence(output, app.RouteDecision{
+	english := documentworkflow.ProjectDOCXDecisionEvidence(output, app.RouteDecision{
 		Slots: app.RouteSlots{Query: `Replace paragraph 179 in report.docx`, TargetRef: "report.docx"},
 		Facts: map[string]string{"document_format": app.DocumentFormatDOCX},
 	}, entries, 2400)
-	chinese := projectDOCXDecisionEvidence(output, app.RouteDecision{
+	chinese := documentworkflow.ProjectDOCXDecisionEvidence(output, app.RouteDecision{
 		Slots: app.RouteSlots{Query: `替换 report.docx 第179段`, TargetRef: "report.docx"},
 		Facts: map[string]string{"document_format": app.DocumentFormatDOCX},
 	}, entries, 2400)
@@ -41,7 +43,7 @@ func TestDOCXDecisionEvidenceQuotedAnchorsAndReorderingStayStable(t *testing.T) 
 	target["text"] = "心得与体会 target paragraph"
 
 	project := func(request string) string {
-		return projectDOCXDecisionEvidence(output, app.RouteDecision{
+		return documentworkflow.ProjectDOCXDecisionEvidence(output, app.RouteDecision{
 			Slots: app.RouteSlots{Query: request, TargetRef: "report.docx"},
 			Facts: map[string]string{"document_format": app.DocumentFormatDOCX},
 		}, syntheticDOCXDecisionEntries(), 2200)
@@ -76,7 +78,7 @@ func TestDOCXDecisionEvidenceUsesHeadTailAndStoryFallback(t *testing.T) {
 			}},
 		},
 	}
-	evidence := projectDOCXDecisionEvidence(output, app.RouteDecision{
+	evidence := documentworkflow.ProjectDOCXDecisionEvidence(output, app.RouteDecision{
 		Slots: app.RouteSlots{Query: "Improve report.docx", TargetRef: "report.docx"},
 		Facts: map[string]string{"document_format": app.DocumentFormatDOCX},
 	}, syntheticDOCXDecisionEntries(), 4200)
@@ -102,7 +104,7 @@ func TestDOCXDecisionEvidenceBudgetsKeepWholeUTF8Records(t *testing.T) {
 		Facts: map[string]string{"document_format": app.DocumentFormatDOCX},
 	}
 	for _, limit := range []int{8000, 4000, 2000} {
-		evidence := projectDOCXDecisionEvidence(output, route, syntheticDOCXDecisionEntries(), limit)
+		evidence := documentworkflow.ProjectDOCXDecisionEvidence(output, route, syntheticDOCXDecisionEntries(), limit)
 		if evidence == "" || len([]byte(evidence)) > limit || !utf8.ValidString(evidence) {
 			t.Fatalf("invalid evidence at limit %d: bytes=%d valid=%t", limit, len([]byte(evidence)), utf8.ValidString(evidence))
 		}

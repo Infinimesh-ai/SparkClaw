@@ -395,18 +395,6 @@ func (r Runtime) bindWorkflowToolArguments(ctx context.Context, runID string, pl
 	return args, nil
 }
 
-func sameDocumentReadPath(expectedPath string, call app.ToolCall, result map[string]any) bool {
-	if expectedPath == "" || expectedPath == "<nil>" {
-		return true
-	}
-	for _, candidate := range []any{result["rel_path"], result["path"], call.Arguments["path"]} {
-		if strings.TrimSpace(stringValue(candidate)) == expectedPath {
-			return true
-		}
-	}
-	return false
-}
-
 func workflowBoundArgumentValues(binding app.ArgumentBinding, node app.WorkflowNode, intent app.IntentEnvelope, route app.RouteDecision, state app.WorkflowNodeState) []string {
 	if values, repeated := workflowIterationBinding(binding, node, state); repeated {
 		return values

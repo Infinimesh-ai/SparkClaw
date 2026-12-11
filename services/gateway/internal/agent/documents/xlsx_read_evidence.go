@@ -1,11 +1,11 @@
-package agent
+package documents
 
 import (
 	"encoding/json"
 	"sort"
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 )
 
 func xlsxSheetEvidenceProjection(output map[string]any, ownerRequest string, maxBytes int) string {
@@ -13,7 +13,7 @@ func xlsxSheetEvidenceProjection(output map[string]any, ownerRequest string, max
 	if !ok || !strings.EqualFold(strings.TrimSpace(stringValue(document["format"])), "xlsx") || maxBytes <= 0 {
 		return ""
 	}
-	sourceComplete := fileReadComplete(output)
+	sourceComplete := workflowprofile.FileReadComplete(output)
 	rawSheets := anySlice(document["sheets"])
 	projectedSheets := make([]map[string]any, 0, len(rawSheets))
 	totalRows, totalCells := 0, 0
@@ -28,7 +28,7 @@ func xlsxSheetEvidenceProjection(output map[string]any, ownerRequest string, max
 		}
 		projectedSheets = append(projectedSheets, map[string]any{
 			"name": stringValue(sheet["name"]), "index": index,
-			"state": firstNonNil(sheet["state"], documentworkflow.XLSXSheetState(sheet)), "rows": []any{},
+			"state": firstNonNil(sheet["state"], XLSXSheetState(sheet)), "rows": []any{},
 		})
 		for _, rawRow := range anySlice(sheet["rows"]) {
 			row, ok := anyMap(rawRow)
@@ -40,25 +40,25 @@ func xlsxSheetEvidenceProjection(output map[string]any, ownerRequest string, max
 		}
 	}
 	projection := map[string]any{
-		"schema_version":     documentworkflow.XLSXSheetEvidenceSchemaVersion,
+		"schema_version":     XLSXSheetEvidenceSchemaVersion,
 		"source_complete":    sourceComplete,
 		"selection_complete": true,
-		"sheets":             documentworkflow.XLSXSheetMapsAsAny(projectedSheets),
+		"sheets":             XLSXSheetMapsAsAny(projectedSheets),
 		"omitted":            map[string]any{"sheets": 0, "rows": totalRows, "cells": totalCells, "reason": ""},
 	}
 	baseRaw, _ := json.Marshal(projection)
 	if len(baseRaw) > maxBytes {
-		return documentworkflow.XLSXMinimalEvidenceProjection(sourceComplete, len(projectedSheets), totalRows, totalCells, maxBytes)
+		return XLSXMinimalEvidenceProjection(sourceComplete, len(projectedSheets), totalRows, totalCells, maxBytes)
 	}
 
-	candidates := documentworkflow.XLSXEvidenceCandidates(rawSheets, ownerRequest)
+	candidates := XLSXEvidenceCandidates(rawSheets, ownerRequest)
 	includedRows, includedCells := 0, 0
 	for _, candidate := range candidates {
 		rows := projectedSheets[candidate.Sheet]["rows"].([]any)
-		projectedRow := documentworkflow.XLSXProjectEvidenceRow(candidate.Row)
+		projectedRow := XLSXProjectEvidenceRow(candidate.Row)
 		projectedSheets[candidate.Sheet]["rows"] = append(rows, projectedRow)
 		rowCells := len(anySlice(projectedRow["cells"]))
-		documentworkflow.XLSXUpdateProjectionOmissions(projection, totalRows, totalCells, includedRows+1, includedCells+rowCells)
+		XLSXUpdateProjectionOmissions(projection, totalRows, totalCells, includedRows+1, includedCells+rowCells)
 		raw, _ := json.Marshal(projection)
 		if len(raw) <= maxBytes {
 			includedRows++
@@ -66,7 +66,7 @@ func xlsxSheetEvidenceProjection(output map[string]any, ownerRequest string, max
 			continue
 		}
 		projectedSheets[candidate.Sheet]["rows"] = rows
-		documentworkflow.XLSXUpdateProjectionOmissions(projection, totalRows, totalCells, includedRows, includedCells)
+		XLSXUpdateProjectionOmissions(projection, totalRows, totalCells, includedRows, includedCells)
 		if candidate.Mandatory {
 			projection["selection_complete"] = false
 		}
@@ -88,20 +88,20 @@ func xlsxSheetEvidenceProjection(output map[string]any, ownerRequest string, max
 		raw, _ = json.Marshal(projection)
 	}
 	if len(raw) > maxBytes {
-		return documentworkflow.XLSXMinimalEvidenceProjection(sourceComplete, len(projectedSheets), totalRows, totalCells, maxBytes)
+		return XLSXMinimalEvidenceProjection(sourceComplete, len(projectedSheets), totalRows, totalCells, maxBytes)
 	}
 	return string(raw)
 }
 
-func xlsxDocumentReadEvidence(output map[string]any, ownerRequest string, maxBytes int) []toolEvidence {
+func xlsxDocumentReadEvidence(output map[string]any, ownerRequest string, maxBytes int) []workflowprofile.ToolEvidence {
 	text := xlsxSheetEvidenceProjection(output, ownerRequest, maxBytes)
 	if text == "" {
 		return nil
 	}
-	fields := documentworkflow.XLSXEvidenceAuditFields(text)
+	fields := XLSXEvidenceAuditFields(text)
 	omitted := intLikeValue(fields["omitted_rows"]) > 0 || intLikeValue(fields["omitted_cells"]) > 0
-	return []toolEvidence{{
+	return []workflowprofile.ToolEvidence{{
 		Kind: "document.xlsx_sheets", Text: text, Excerpt: omitted, Omitted: omitted,
-		SourceTruncated: !fileReadComplete(output), ReadComplete: fileReadComplete(output),
+		SourceTruncated: !workflowprofile.FileReadComplete(output), ReadComplete: workflowprofile.FileReadComplete(output),
 	}}
 }

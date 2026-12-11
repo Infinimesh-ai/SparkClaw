@@ -1,45 +1,27 @@
-package agent
+package documents
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-type (
-	agentDocumentOperationPolicy      = workflowprofile.DocumentOperationPolicy
-	agentDocumentFormatPolicy         = workflowprofile.DocumentFormatPolicy
-	agentDocumentFormatPolicyRegistry = workflowprofile.DocumentFormatPolicyRegistry
-)
-
-var (
-	agentDocumentPoliciesOnce sync.Once
-	agentDocumentPolicies     agentDocumentFormatPolicyRegistry
-)
-
-func registeredAgentDocumentFormatPolicies() agentDocumentFormatPolicyRegistry {
-	agentDocumentPoliciesOnce.Do(func() {
-		agentDocumentPolicies = workflowprofile.NewRegisteredDocumentFormatPolicyRegistry(documentworkflow.CommonDocumentDecisionRules(), agentDocumentFormatPolicies()...)
-	})
-	return agentDocumentPolicies
-}
-
-func agentDocumentFormatPolicies() []agentDocumentFormatPolicy {
-	implementations := map[string]agentDocumentFormatPolicy{
+// FormatPolicies are the policies of the canonical document formats, in
+// catalog order, followed by the image routing policy.
+func FormatPolicies() []workflowprofile.DocumentFormatPolicy {
+	implementations := map[string]workflowprofile.DocumentFormatPolicy{
 		app.DocumentFormatText: textAgentDocumentPolicy(),
 		app.DocumentFormatDOCX: docxAgentDocumentPolicy(),
 		app.DocumentFormatXLSX: xlsxAgentDocumentPolicy(),
 		app.DocumentFormatPPTX: pptxAgentDocumentPolicy(),
 		app.DocumentFormatPDF:  pdfAgentDocumentPolicy(),
 	}
-	policies := make([]agentDocumentFormatPolicy, 0, len(implementations)+1)
+	policies := make([]workflowprofile.DocumentFormatPolicy, 0, len(implementations)+1)
 	for _, spec := range app.DocumentFormatOperationSpecs() {
 		policy, ok := implementations[spec.Format]
 		if !ok {
@@ -54,15 +36,15 @@ func agentDocumentFormatPolicies() []agentDocumentFormatPolicy {
 	return append(policies, imageAgentDocumentPolicy())
 }
 
-func textAgentDocumentPolicy() agentDocumentFormatPolicy {
-	return agentDocumentFormatPolicy{
+func textAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
+	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatText, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
-		Operations: map[string]agentDocumentOperationPolicy{app.DocumentOperationReplaceText: {}},
+		Operations: map[string]workflowprofile.DocumentOperationPolicy{app.DocumentOperationReplaceText: {}},
 	}
 }
 
-func docxAgentDocumentPolicy() agentDocumentFormatPolicy {
-	operations := map[string]agentDocumentOperationPolicy{}
+func docxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
+	operations := map[string]workflowprofile.DocumentOperationPolicy{}
 	for _, operation := range []string{
 		app.DocumentOperationReplaceText,
 		app.DocumentOperationReplaceParagraph,
@@ -88,7 +70,7 @@ func docxAgentDocumentPolicy() agentDocumentFormatPolicy {
 		if operation == app.DocumentOperationReplaceParagraph || operation == app.DocumentOperationDeleteParagraph || operation == app.DocumentOperationSetTextStyle {
 			modelRequired = append(modelRequired, "paragraph_index")
 		}
-		operations[operation] = agentDocumentOperationPolicy{
+		operations[operation] = workflowprofile.DocumentOperationPolicy{
 			RuntimeBoundArguments:  runtimeBound,
 			ModelRequiredArguments: modelRequired,
 			BindArguments: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (map[string]any, error) {
@@ -102,19 +84,19 @@ func docxAgentDocumentPolicy() agentDocumentFormatPolicy {
 			},
 		}
 	}
-	return agentDocumentFormatPolicy{
+	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatDOCX, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
 		DecisionEvidence: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, node app.WorkflowNode, entries []app.ToolDirectoryEntry, evidenceBudget int) (string, error) {
 			return workflowDOCXDecisionEvidence(ctx, host, run, node, entries, evidenceBudget)
 		},
 		DecisionRules:      []workflowprofile.OrderedDocumentDecisionRule{{Order: 50, Text: "For DOCX, the listed editors currently mutate body paragraph text or style only. Return a typed no_match for table-cell, header, footer, footnote, endnote, text-box, comment, field, drawing, tracked-change, or other unsupported targets unless one eligible candidate explicitly advertises that target."}},
-		MaterializeSchemas: documentworkflow.MaterializeDOCXMutationSchemas,
+		MaterializeSchemas: MaterializeDOCXMutationSchemas,
 		Operations:         operations,
 	}
 }
 
-func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
-	operations := map[string]agentDocumentOperationPolicy{}
+func xlsxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
+	operations := map[string]workflowprofile.DocumentOperationPolicy{}
 	for _, operation := range []string{
 		app.DocumentOperationReplaceText,
 		app.DocumentOperationUpdateCell,
@@ -125,10 +107,10 @@ func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
 	} {
 		operation := operation
 		runtimeBound := []string{app.DocumentSourceSHA256Argument, "source_evidence", "evidence_targets"}
-		if targetHash := documentworkflow.XLSXTargetHashArgument(operation); targetHash != "" {
+		if targetHash := XLSXTargetHashArgument(operation); targetHash != "" {
 			runtimeBound = append(runtimeBound, targetHash)
 		}
-		operations[operation] = agentDocumentOperationPolicy{
+		operations[operation] = workflowprofile.DocumentOperationPolicy{
 			RuntimeBoundArguments: runtimeBound,
 			BindArguments: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (map[string]any, error) {
 				return bindXLSXEditEvidence(ctx, host, run, operation, args)
@@ -138,15 +120,15 @@ func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
 			},
 		}
 	}
-	return agentDocumentFormatPolicy{
+	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatXLSX, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
 		ValidateEvidenceSlice: func(text string) error {
-			if complete, handled := documentworkflow.XLSXEvidenceSelectionState(text); handled && !complete {
+			if complete, handled := XLSXEvidenceSelectionState(text); handled && !complete {
 				return errors.New("required XLSX target evidence exceeds the stage evidence budget")
 			}
 			return nil
 		},
-		ProjectEvidenceAudit: documentworkflow.XLSXEvidenceAuditFields,
+		ProjectEvidenceAudit: XLSXEvidenceAuditFields,
 		SliceStructuredEvidence: func(output map[string]any, maxBytes int, ownerRequest string) string {
 			return xlsxSheetEvidenceProjection(output, ownerRequest, maxBytes)
 		},
@@ -161,8 +143,8 @@ func xlsxAgentDocumentPolicy() agentDocumentFormatPolicy {
 	}
 }
 
-func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
-	operations := map[string]agentDocumentOperationPolicy{}
+func pptxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
+	operations := map[string]workflowprofile.DocumentOperationPolicy{}
 	for _, operation := range []string{
 		app.DocumentOperationReplaceText,
 		app.DocumentOperationAddSlide,
@@ -172,10 +154,10 @@ func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
 		app.DocumentOperationDeleteSlide,
 	} {
 		operation := operation
-		operations[operation] = agentDocumentOperationPolicy{
+		operations[operation] = workflowprofile.DocumentOperationPolicy{
 			RuntimeBoundArguments: []string{app.DocumentSourceSHA256Argument},
 			BindArguments: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (map[string]any, error) {
-				return bindPPTXEditArguments(ctx, host, run, operation, args)
+				return BindPPTXEditArguments(ctx, host, run, operation, args)
 			},
 			ValidateEvidence: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, _ string, args map[string]any) error {
 				return validatePPTXEditEvidence(ctx, host, run, operation, args)
@@ -185,32 +167,32 @@ func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
 			},
 		}
 	}
-	return agentDocumentFormatPolicy{
+	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatPPTX, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
 		GroundRoute: func(content string, operation app.RouteOperation, facts map[string]string) workflowprofile.DocumentRouteGrounding {
 			if operation != app.RouteOperationEdit {
 				return workflowprofile.DocumentRouteGrounding{}
 			}
-			grounded := documentworkflow.GroundPPTXEditScope(content)
+			grounded := GroundPPTXEditScope(content)
 			switch grounded.Scope {
-			case documentworkflow.PPTXScopeUnsupported:
+			case PPTXScopeUnsupported:
 				return workflowprofile.DocumentRouteGrounding{Status: app.RouteBlocked, Reason: grounded.Reason}
-			case documentworkflow.PPTXScopeUnspecified:
+			case PPTXScopeUnspecified:
 				return workflowprofile.DocumentRouteGrounding{Status: app.RouteClarify, Reason: grounded.Reason}
 			default:
-				facts[documentworkflow.PPTXScopeFact] = grounded.Scope
-				if encoded := documentworkflow.EncodePPTXSlideIndexes(grounded.SlideIndexes); encoded != "" {
-					facts[documentworkflow.PPTXSlideIndexesFact] = encoded
+				facts[PPTXScopeFact] = grounded.Scope
+				if encoded := EncodePPTXSlideIndexes(grounded.SlideIndexes); encoded != "" {
+					facts[PPTXSlideIndexesFact] = encoded
 				}
 				return workflowprofile.DocumentRouteGrounding{}
 			}
 		},
-		ScopeDirectory: documentworkflow.ScopePPTXDirectoryEntries,
-		SliceWorkflowEvidence: func(run app.AgentRun, tool string, output any, mode workflowEvidenceSliceMode, maxBytes int, ownerRequest string) (string, bool, error) {
+		ScopeDirectory: ScopePPTXDirectoryEntries,
+		SliceWorkflowEvidence: func(run app.AgentRun, tool string, output any, mode workflowprofile.EvidenceSliceMode, maxBytes int, ownerRequest string) (string, bool, error) {
 			if mode != workflowEvidenceStructured || tool != toolspec.FilesRead || run.Workflow == nil {
 				return "", false, nil
 			}
-			outputMap, ok := outputAsMap(output)
+			outputMap, ok := workflowprofile.OutputAsMap(output)
 			if !ok {
 				return "", false, nil
 			}
@@ -218,27 +200,27 @@ func pptxAgentDocumentPolicy() agentDocumentFormatPolicy {
 			if !hasDocument || !strings.EqualFold(strings.TrimSpace(stringValue(document["format"])), app.DocumentFormatPPTX) {
 				return "", false, nil
 			}
-			operation := documentworkflow.PPTXSelectedOperation(run)
+			operation := PPTXSelectedOperation(run)
 			if operation == "" {
-				operation = documentworkflow.PPTXDefaultOperationForScope(strings.TrimSpace(run.Workflow.Route.Facts[documentworkflow.PPTXScopeFact]))
+				operation = PPTXDefaultOperationForScope(strings.TrimSpace(run.Workflow.Route.Facts[PPTXScopeFact]))
 			}
-			text, err := documentworkflow.PPTXTargetStructuredEvidenceForOperation(
+			text, err := PPTXTargetStructuredEvidenceForOperation(
 				outputMap,
-				strings.TrimSpace(run.Workflow.Route.Facts[documentworkflow.PPTXScopeFact]),
+				strings.TrimSpace(run.Workflow.Route.Facts[PPTXScopeFact]),
 				operation,
-				documentworkflow.DecodePPTXSlideIndexes(run.Workflow.Route.Facts[documentworkflow.PPTXSlideIndexesFact]),
+				DecodePPTXSlideIndexes(run.Workflow.Route.Facts[PPTXSlideIndexesFact]),
 				maxBytes,
 			)
 			return text, true, err
 		},
-		MaterializeSchemas: documentworkflow.MaterializePPTXMutationSchemas,
+		MaterializeSchemas: MaterializePPTXMutationSchemas,
 		DecisionRules:      []workflowprofile.OrderedDocumentDecisionRule{{Order: 110, Text: "For PPTX, obey the frozen scope: single_slide selects update_slide, whole_deck selects update_deck, exact_text selects replace_text, and structural selects only add_slide, duplicate_slide, or delete_slide."}},
 		Operations:         operations,
 	}
 }
 
-func pdfAgentDocumentPolicy() agentDocumentFormatPolicy {
-	operations := map[string]agentDocumentOperationPolicy{}
+func pdfAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
+	operations := map[string]workflowprofile.DocumentOperationPolicy{}
 	for _, operation := range []string{
 		app.DocumentOperationExtractPages,
 		app.DocumentOperationDeletePages,
@@ -246,89 +228,33 @@ func pdfAgentDocumentPolicy() agentDocumentFormatPolicy {
 		app.DocumentOperationSplit,
 	} {
 		operation := operation
-		operations[operation] = agentDocumentOperationPolicy{
+		operations[operation] = workflowprofile.DocumentOperationPolicy{
 			ValidateEvidence: func(_ context.Context, _ workflowprofile.DocumentPolicyHost, run app.AgentRun, _ string, args map[string]any) error {
 				return validatePDFTransformEvidence(run, operation, args)
 			},
 		}
 	}
-	return agentDocumentFormatPolicy{
+	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatPDF, RouteOperations: []app.RouteOperation{app.RouteOperationTransform},
-		MaterializeSchemas:  documentworkflow.MaterializePDFTransformSchemas,
+		MaterializeSchemas:  MaterializePDFTransformSchemas,
 		ProjectReadCoverage: projectPDFReadCoverage,
 		Operations:          operations,
 	}
 }
 
-func imageAgentDocumentPolicy() agentDocumentFormatPolicy {
-	return agentDocumentFormatPolicy{Format: app.DocumentFormatImage, RouteOperations: []app.RouteOperation{app.RouteOperationEdit}}
+func imageAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
+	return workflowprofile.DocumentFormatPolicy{Format: app.DocumentFormatImage, RouteOperations: []app.RouteOperation{app.RouteOperationEdit}}
 }
 
-func agentDocumentOperationForPlan(run app.AgentRun, definition app.ToolDefinition, plan toolPlan) (agentDocumentOperationPolicy, string, string, bool) {
-	if plan.WorkflowID != app.WorkflowDocumentEdit || run.Workflow == nil {
-		return agentDocumentOperationPolicy{}, "", "", false
-	}
-	routeFormat := workflowprofile.CanonicalDocumentKey(firstNonEmptyString(run.Workflow.Route.Slots.Format, run.Workflow.Route.Facts["document_format"]))
-	for _, capability := range definition.Capabilities {
-		format := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierFormat])
-		operation := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierOperation])
-		if capability.Name != plan.Capability || capability.Name != app.ToolCapabilityDocumentEdit || format == "" || operation == "" || format != routeFormat {
-			continue
-		}
-		policy, ok := registeredAgentDocumentFormatPolicies().Operation(format, operation)
-		return policy, format, operation, ok
-	}
-	return agentDocumentOperationPolicy{}, "", "", false
-}
+// pdf.transform takes page numbers whose meaning depends on the operation: a
+// model asked to "delete page 2" of a three-page PDF has answered with the
+// pages that remain ([1, 3]), and an approved run then removed the wrong
+// pages. When the request names its pages once and plainly, the call must list
+// exactly those pages.
 
-func scopeDocumentDirectoryEntries(route app.RouteDecision, entries []app.ToolDirectoryEntry) []app.ToolDirectoryEntry {
-	policy, ok := registeredAgentDocumentFormatPolicies().PolicyForRoute(route)
-	if !ok || policy.ScopeDirectory == nil {
-		return entries
-	}
-	return policy.ScopeDirectory(route, entries)
-}
-
-func materializeDocumentOperationSchemas(definitions []app.ToolDefinition, view app.DirectoryView, entryIDs []app.ToolDirectoryEntryID) []app.ToolDefinition {
-	if len(entryIDs) != 1 {
-		return definitions
-	}
-	for _, entry := range view.Entries {
-		if entry.ID != entryIDs[0] {
-			continue
-		}
-		policy, ok := registeredAgentDocumentFormatPolicies().Format(entry.Capability.Qualifiers[app.CapabilityQualifierFormat])
-		if !ok || policy.MaterializeSchemas == nil {
-			return definitions
-		}
-		return policy.MaterializeSchemas(definitions, view, entryIDs)
-	}
-	return definitions
-}
-
-func projectDocumentReadCoverage(call app.ToolCall, output map[string]any) workflowprofile.DocumentReadCoverage {
-	policy, ok := registeredAgentDocumentFormatPolicies().PolicyForResult(call, output)
-	if !ok || policy.ProjectReadCoverage == nil {
-		return workflowprofile.DocumentReadCoverage{}
-	}
-	return policy.ProjectReadCoverage(call, output)
-}
-
-func (r Runtime) revalidateApprovedDocumentOperation(ctx context.Context, call app.ToolCall, definition app.ToolDefinition) error {
-	run, ok, err := r.store.GetRun(ctx, call.RunID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errors.New("approved DOCX mutation run is unavailable")
-	}
-	plan := toolPlan{
-		Name: call.Tool, Args: call.Arguments, WorkflowID: call.WorkflowID, WorkflowNodeID: call.WorkflowNodeID,
-		ScopeRevision: call.ScopeRevision, Capability: call.Capability,
-	}
-	policy, _, _, registered := agentDocumentOperationForPlan(run, definition, plan)
-	if !registered || policy.RevalidateApproved == nil {
+func validatePDFTransformEvidence(run app.AgentRun, operation string, args map[string]any) error {
+	if run.Workflow == nil {
 		return nil
 	}
-	return policy.RevalidateApproved(ctx, r, call)
+	return ValidatePDFTransformRequestPages(run.Workflow.Route.Slots.Query, operation, args)
 }

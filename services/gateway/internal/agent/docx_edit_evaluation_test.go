@@ -205,7 +205,7 @@ func TestRealFastDOCXSectionImprovementSelection(t *testing.T) {
 		paragraph["text"] = "本次实验以航空订票系统为对象，完成了 Selenium 自动化测试实践。"
 	}
 	dispatch.Run.Workflow.Route.Slots.Query = "完善心得与体会"
-	evidence := projectDOCXDecisionEvidence(output, dispatch.Run.Workflow.Route, view.Entries, 8000)
+	evidence := documentworkflow.ProjectDOCXDecisionEvidence(output, dispatch.Run.Workflow.Route, view.Entries, 8000)
 	system, user := workflowDecisionSelectionPromptWithLimit(
 		dispatch.Run, dispatch.Profile, node, candidateProjection, evidence, 8000,
 	)

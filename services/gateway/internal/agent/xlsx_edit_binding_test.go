@@ -111,7 +111,7 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 	}
 	storedRun, _ = testGetRun(st, storedRun.ID)
 
-	evidence, ok, err := currentXLSXEditEvidence(t.Context(), runtime, storedRun, "update_row", map[string]any{
+	evidence, ok, err := documentworkflow.CurrentXLSXEditEvidence(t.Context(), runtime, storedRun, "update_row", map[string]any{
 		"path": inputRef, "sheet": "data", "row": 2,
 	})
 	if err != nil {

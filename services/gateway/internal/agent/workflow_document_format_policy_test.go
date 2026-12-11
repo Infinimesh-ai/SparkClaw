@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -61,7 +63,7 @@ func TestRegisteredAgentDocumentPoliciesRejectCatalogMismatch(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			policies := agentDocumentFormatPolicies()
+			policies := documentworkflow.FormatPolicies()
 			test.mutate(policies)
 			defer func() {
 				recovered := recover()

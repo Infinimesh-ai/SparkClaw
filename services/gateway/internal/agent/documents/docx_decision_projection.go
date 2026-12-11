@@ -1,11 +1,10 @@
-package agent
+package documents
 
 import (
 	"context"
 	"errors"
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -26,7 +25,7 @@ func workflowDOCXDecisionEvidence(ctx context.Context, host workflowprofile.Docu
 		if err != nil {
 			return "", err
 		}
-		outputMap, ok := outputAsMap(output)
+		outputMap, ok := workflowprofile.OutputAsMap(output)
 		if !ok {
 			return "", errors.New("DOCX decision evidence is not a structured tool result")
 		}
@@ -34,14 +33,14 @@ func workflowDOCXDecisionEvidence(ctx context.Context, host workflowprofile.Docu
 		projectionLimit := remaining
 		var section string
 		for projectionLimit > 0 {
-			projection := projectDOCXDecisionEvidence(outputMap, run.Workflow.Route, entries, projectionLimit)
+			projection := ProjectDOCXDecisionEvidence(outputMap, run.Workflow.Route, entries, projectionLimit)
 			if strings.TrimSpace(projection) == "" {
 				projection = host.SliceStructuredDocumentEvidence(outputMap, projectionLimit)
 			}
 			if strings.TrimSpace(projection) == "" {
 				break
 			}
-			section = formatProvisionedEvidenceSection(ref, call.Tool, workflowEvidenceStructured, projection)
+			section = workflowprofile.FormatProvisionedEvidenceSection(ref, call.Tool, workflowEvidenceStructured, projection)
 			if len([]byte(section)) <= remaining {
 				break
 			}
@@ -74,7 +73,7 @@ func workflowDOCXDecisionEvidence(ctx context.Context, host workflowprofile.Docu
 	return strings.Join(sections, "\n\n"), nil
 }
 
-func projectDOCXDecisionEvidence(output map[string]any, route app.RouteDecision, entries []app.ToolDirectoryEntry, maxBytes int) string {
+func ProjectDOCXDecisionEvidence(output map[string]any, route app.RouteDecision, entries []app.ToolDirectoryEntry, maxBytes int) string {
 	if maxBytes <= 0 {
 		return ""
 	}
@@ -83,16 +82,16 @@ func projectDOCXDecisionEvidence(output map[string]any, route app.RouteDecision,
 		return ""
 	}
 
-	blocks := documentworkflow.CollectDOCXDecisionBlocks(document)
-	anchorIndexes, prioritizingAnchors := documentworkflow.MatchDOCXDecisionAnchors(blocks, route)
-	records := []documentworkflow.DOCXDecisionEvidenceRecord{documentworkflow.DOCXDecisionMetadataRecord(output, document)}
+	blocks := CollectDOCXDecisionBlocks(document)
+	anchorIndexes, prioritizingAnchors := MatchDOCXDecisionAnchors(blocks, route)
+	records := []DOCXDecisionEvidenceRecord{DOCXDecisionMetadataRecord(output, document)}
 	seenBlocks := map[int]bool{}
 	appendBlock := func(index int) {
 		if index < 0 || index >= len(blocks) || seenBlocks[index] {
 			return
 		}
 		seenBlocks[index] = true
-		records = append(records, documentworkflow.MarshalDOCXDecisionRecord(blocks[index].Projection, blocks[index].BodyIndex))
+		records = append(records, MarshalDOCXDecisionRecord(blocks[index].Projection, blocks[index].BodyIndex))
 	}
 
 	for _, index := range anchorIndexes {
@@ -108,35 +107,35 @@ func projectDOCXDecisionEvidence(output map[string]any, route app.RouteDecision,
 		}
 	}
 
-	for _, index := range documentworkflow.DOCXDecisionStorySamples(blocks) {
+	for _, index := range DOCXDecisionStorySamples(blocks) {
 		appendBlock(index)
 	}
 	for _, entry := range entries {
 		records = append(records, docxDecisionOperationRecord(entry))
 	}
 	if len(anchorIndexes) == 0 {
-		for _, index := range documentworkflow.DOCXDecisionHeadTailSamples(blocks) {
+		for _, index := range DOCXDecisionHeadTailSamples(blocks) {
 			appendBlock(index)
 		}
 	}
 	for index := range blocks {
 		appendBlock(index)
 	}
-	return documentworkflow.PackDOCXDecisionRecords(records, prioritizingAnchors, maxBytes)
+	return PackDOCXDecisionRecords(records, prioritizingAnchors, maxBytes)
 }
 
-func docxDecisionOperationRecord(entry app.ToolDirectoryEntry) documentworkflow.DOCXDecisionEvidenceRecord {
-	candidate := normalizedWorkflowDecisionCandidate(entry)
+func docxDecisionOperationRecord(entry app.ToolDirectoryEntry) DOCXDecisionEvidenceRecord {
+	candidate := workflowprofile.NormalizedDecisionCandidate(entry)
 	projection := map[string]any{
 		"record_type": "eligible_operation", "candidate_id": candidate.CandidateID,
 		"target_kind": candidate.TargetKind, "change_kind": candidate.ChangeKind,
 		"placement": candidate.Placement, "owner_content_requirement": candidate.OwnerContentRequirement,
 		"preservation_behavior": candidate.PreservationBehavior,
-		"summary":               documentworkflow.BoundedDOCXDecisionText(entry.Summary, 600),
-		"when_to_use":           documentworkflow.BoundedDOCXDecisionText(entry.WhenToUse, 600),
+		"summary":               BoundedDOCXDecisionText(entry.Summary, 600),
+		"when_to_use":           BoundedDOCXDecisionText(entry.WhenToUse, 600),
 	}
-	if text := documentworkflow.BoundedDOCXDecisionText(entry.WhenNotToUse, 400); text != "" {
+	if text := BoundedDOCXDecisionText(entry.WhenNotToUse, 400); text != "" {
 		projection["when_not_to_use"] = text
 	}
-	return documentworkflow.MarshalDOCXDecisionRecord(projection, 0)
+	return MarshalDOCXDecisionRecord(projection, 0)
 }

@@ -322,13 +322,11 @@ Checked on 2026-12-10 against `1de1d318`. `go build ./...`, `go vet ./...` and t
 
 | ID | Item | Status |
 |---|---|---|
-| L1 | Dependency direction in `agent` | Done except one file. Domain subpackages join the core through `workflowprofile` interfaces and core extension points (`hooks_*.go`); only the composition files `domains*.go` import them, enforced by the `domain_imports_*_test.go` guards. Open: `browser_login_block.go` (1562 lines) still imports `agent/browser`; the guard lists it as its one exception. |
-| L2 | Domain code at the top level of `agent` | Done except that file. Documents, browser, weather and goal files moved into their subpackages; mail and schedule have new subpackages `agent/mail` and `agent/schedule`. Open: `browser_login_block.go`, and the profiles that were not in scope (AI chat, LocalMind, coding agent, conversation answer, internet search), which stay at the top level. |
+| L1 | Dependency direction in `agent` | Done. Domain subpackages join the core through `workflowprofile` interfaces and core extension points (`hooks_*.go`); only the composition files `domains*.go` import them, enforced by the `domain_imports_*_test.go` guards, which have no exception since the follow-up pass (11.6). |
+| L2 | Domain code at the top level of `agent` | Done. Documents, browser, weather and goal files moved into their subpackages; mail and schedule have new subpackages `agent/mail` and `agent/schedule`; the browser login handoff became the generic `login_handoff.go` (11.6). The profiles that were not in scope (AI chat, LocalMind, coding agent, conversation answer, internet search) stay at the top level. |
 | L3 | `toolhub/core` imports domain packages | Done. Domain host methods moved to a `Host` interface in each domain package; `core/imports_test.go` guards it. |
 | L4 | Tool-name literals | Done. Classified: production code outside `toolhub`/`toolspec` has no tool-name literal; the remaining equal strings are typed capability, workflow and outcome-adapter IDs in `app` and a store operation ID. `toolspec/literals_test.go` guards it. |
 | L5 | Schedule tools at the top level of `toolhub` | Done: `toolhub/schedule`. |
-
-Moving `browser_login_block.go` needs, in order: a Host interface for the run lifecycle it drives (about 25 Runtime methods such as `finishRun`, `resumeMatchedWorkflow`, `resultForExistingRun`), `Result` and the stream handler reachable through `workflowprofile`, and the browser outcome adapters `adaptBrowserSnapshotOutcome` and `assessBrowserAuthentication` moved first.
 
 ### 11.2 Verification
 
@@ -353,3 +351,19 @@ All done: OCR outcomes are typed errors (`documentocr.Classify`); `GET /readyz` 
 ### 11.5 Process
 
 Section 7 asks for each phase to be delivered on its own. The code was written in one pass (about 150 commits after the survey base) and deployed once, taking the schema from 27 to 31; rollback depends on the cold dump taken at deployment. Commits did keep one topic each and kept behavior fixes apart from mechanical moves.
+
+### 11.6 Follow-up pass (2026-12-10)
+
+The code items of the [refactoring follow-up plan](refactor-followup-plan.md) (F1, G1 to G6, F6, F9) are on local `main`, `43ac6452` to `ef8fb238`, not pushed or deployed; `go build ./...`, `go vet ./...` and the full gateway and `services/link` suites pass. The [refactoring report](reports/architecture-refactor-report-20261210.md) has the commits, the review of each pile and the full tables. In short:
+
+| Measure | Before (`347a8670`) | After (`ef8fb238`) |
+|---|---|---|
+| Non-test lines: `agent` tree / top level / `agent/browser` / `workflowprofile` | 48,575 / 27,733 / 3,269 / 2,404 | 48,320 / 26,218 / 4,651 / 2,282 |
+| Non-test lines: `toolhub` tree / top level | 21,526 / 4,085 | 21,512 / 4,071 |
+| G2 single-domain symbols of `workflowprofile` | 97 | 89 (74 called by the core, 15 with a recorded reason) |
+| G3 core aliases of `workflowprofile` | 128 | 0 |
+| G4 largest interface / interfaces over 8 methods / files over 1000 lines | 16 / 12 / 16 | 16 / 12 / 14 |
+| G5 domain-named files: `agent` / `toolhub` | 9 / 9 | 7 / 8 |
+| G6 domain imports of the shared layer | 1 | 0 |
+
+`browser_login_block.go` became `login_handoff.go`: the core keeps the pause and resume lifecycle and asks `workflowprofile.LoginHandoffProfile` (8 methods) for every sign-in decision, which `agent/browser` supplies. A golden test records the handoff's audit sequence; it did not change. The ratchets in `internal/ratchet` fail when a number rises.

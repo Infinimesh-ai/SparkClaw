@@ -322,13 +322,11 @@ LocalMind 调用 SparkClaw 的 MCP 接入（6.1.1 为细节）：
 
 | ID | 项 | 状态 |
 |---|---|---|
-| L1 | `agent` 的依赖方向 | 除一个文件外已完成。领域子包经 `workflowprofile` 接口和核心扩展点（`hooks_*.go`）接入核心；只有组合文件 `domains*.go` import 它们，由 `domain_imports_*_test.go` 守护。遗留：`browser_login_block.go`（1562 行）仍 import `agent/browser`，守护测试把它列为唯一例外。 |
-| L2 | `agent` 顶层的领域代码 | 除该文件外已完成。文档、浏览器、天气和目标文件已移入各自子包；邮件和日程新建了 `agent/mail` 和 `agent/schedule`。遗留：`browser_login_block.go`，以及本轮范围外的 profile（AI 对话、LocalMind、编码代理、会话回答、联网搜索）仍在顶层。 |
+| L1 | `agent` 的依赖方向 | 已完成。领域子包经 `workflowprofile` 接口和核心扩展点（`hooks_*.go`）接入核心；只有组合文件 `domains*.go` import 它们，由 `domain_imports_*_test.go` 守护，后续轮次（11.6）之后守护测试不再有例外。 |
+| L2 | `agent` 顶层的领域代码 | 已完成。文档、浏览器、天气和目标文件已移入各自子包；邮件和日程新建了 `agent/mail` 和 `agent/schedule`；浏览器登录交接变为通用的 `login_handoff.go`（11.6）。本轮范围外的 profile（AI 对话、LocalMind、编码代理、会话回答、联网搜索）仍在顶层。 |
 | L3 | `toolhub/core` import 领域包 | 已完成。领域相关的 host 方法移到各领域包自己的 `Host` 接口；由 `core/imports_test.go` 守护。 |
 | L4 | 工具名字面量 | 已完成。分类结果：`toolhub`/`toolspec` 之外的生产代码没有工具名字面量；剩下同名的字符串是 `app` 中类型化的能力、工作流和结果适配器 ID，以及一个 store 操作 ID。由 `toolspec/literals_test.go` 守护。 |
 | L5 | 日程工具在 `toolhub` 顶层 | 已完成：`toolhub/schedule`。 |
-
-迁移 `browser_login_block.go` 需依次：为它驱动的运行生命周期定义 Host 接口（约 25 个 Runtime 方法，如 `finishRun`、`resumeMatchedWorkflow`、`resultForExistingRun`），让 `Result` 和流处理器可经 `workflowprofile` 访问，并先移出浏览器结果适配器 `adaptBrowserSnapshotOutcome` 和 `assessBrowserAuthentication`。
 
 ### 11.2 验证
 
@@ -353,3 +351,19 @@ L9（桌面和 WebChat 测试）已完成，见本节第一段。
 ### 11.5 过程
 
 第 7 节要求每个阶段单独交付。代码是一次写完的（调查基线之后约 150 个提交），一次部署，schema 从 27 升到 31；回滚依赖部署时的冷备份。提交确实保持了一个主题一个提交，行为修复和机械移动没有混在一起。
+
+### 11.6 后续轮次（2026-12-10）
+
+[重构后续计划](refactor-followup-plan.md)的代码项（F1、G1 至 G6、F6、F9）位于本地 `main` 的 `43ac6452` 至 `ef8fb238`，未推送、未部署；`go build ./...`、`go vet ./...` 以及 gateway 和 `services/link` 全量测试通过。提交列表、各堆积的审查结果和完整表格见[重构报告](reports/architecture-refactor-report-20261210.md)。摘要：
+
+| 度量 | 之前（`347a8670`） | 之后（`ef8fb238`） |
+|---|---|---|
+| 非测试行数：`agent` 整树 / 顶层 / `agent/browser` / `workflowprofile` | 48,575 / 27,733 / 3,269 / 2,404 | 48,320 / 26,218 / 4,651 / 2,282 |
+| 非测试行数：`toolhub` 整树 / 顶层 | 21,526 / 4,085 | 21,512 / 4,071 |
+| G2 `workflowprofile` 的单领域符号 | 97 | 89（74 个由核心调用，15 个记录了理由） |
+| G3 核心中的 `workflowprofile` 别名 | 128 | 0 |
+| G4 最大接口 / 超过 8 个方法的接口 / 超过 1000 行的文件 | 16 / 12 / 16 | 16 / 12 / 14 |
+| G5 以领域命名的文件：`agent` / `toolhub` | 9 / 9 | 7 / 8 |
+| G6 共享层对领域包的 import | 1 | 0 |
+
+`browser_login_block.go` 变为 `login_handoff.go`：核心保留暂停与恢复的生命周期，每个登录决定都问 `workflowprofile.LoginHandoffProfile`（8 个方法），由 `agent/browser` 提供。黄金测试记录了交接的审计序列，它没有变化。`internal/ratchet` 中的棘轮在数字上升时失败。

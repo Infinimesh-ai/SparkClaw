@@ -59,6 +59,7 @@
 - **一个 commit 一个主题**，信息说清动机（为什么原样是问题），结尾加 `Co-Authored-By` 署名。
 - 测试断言需要改动时，先搞清楚**为什么**变了：预期中的行为改进（如后端能力对齐导致返回类型变化）可以改断言，但要在 commit 里说明；意外变化就是回归，回去修代码。
 - 遇到"修复它会改变行为"的项（缺陷类），归入功能修复而非重构，单独提交并在汇报中标注。
+- **搬移不等于解耦**：遵守[后续计划](refactor-followup-plan.md)第 5.2 节的规则 M1 至 M7（以及基线第 12 节）。搬移前写明哪个依赖会消失；没有依赖消失就不搬。一轮重构以度量数字下降为完成标准，而不是文件换了目录；每个棘轮在挣得它的提交中下调，上调需要负责人同意并在提交信息中写明。
 
 ## 第 4 步：验证
 
@@ -83,7 +84,7 @@
 
 ## 项目速查（省去重复摸索）
 
-- 包依赖方向：`app` 是纯类型叶子包（不 import 任何 internal 包；由 `app/leaf_test.go` 守护）；`gateway` 是 HTTP 层；`agent` 是编排核心；`toolhub` 是工具中枢。不允许出现 `toolhub → agent`、`app → 任何包` 的边。领域代码放在子包（`agent/<领域>`、`toolhub/<领域>`），子包不 import 父包：`toolhub/core` 不 import 任何领域包（由 `core/imports_test.go` 守护），每个工具领域在 `core.Host` 之上声明自己的 `Host`；`agent` 顶层只有组合文件 `domains*.go` import 领域子包（列明的唯一例外是 `browser_login_block.go`）。
+- 包依赖方向：`app` 是纯类型叶子包（不 import 任何 internal 包；由 `app/leaf_test.go` 守护）；`gateway` 是 HTTP 层；`agent` 是编排核心；`toolhub` 是工具中枢。不允许出现 `toolhub → agent`、`app → 任何包` 的边。领域代码放在子包（`agent/<领域>`、`toolhub/<领域>`），子包不 import 父包：`toolhub/core` 不 import 任何领域包（由 `core/imports_test.go` 守护），每个工具领域在 `core.Host` 之上声明自己的 `Host`；`agent` 顶层只有组合文件 `domains*.go` import 领域子包（没有例外）。`internal/ratchet` 中的棘轮（G1 至 G6）在行数、共享层单领域符号、核心别名、宽接口、大文件、以领域命名的文件或共享层对领域包的 import 增加时失败。
 - 工具注册：工具名、风险、审批和结果适配器来自 [toolspec](../../services/gateway/internal/toolspec/names.go)；`toolhub`/`toolspec` 之外引用工具名一律用 `toolspec` 常量，不写字面量（`literals_test.go`）。静态工具在 [registry.go](../../services/gateway/internal/toolhub/registry.go) 注册，schema 在 `defaultDefinitions()`；领域工具在 `toolhub/<领域>/register.go` 注册，由 [domains.go](../../services/gateway/internal/toolhub/domains.go) 接入。
 - store 实现：每个仓库有 `<领域>_contract.go`、`<领域>_memory.go` 和 `<领域>_postgres.go`，加接口方法两种实现都要动。文件后端已删除（默认 Postgres；Memory 用于测试、评测和临时执行 store）。改 `operation_table.txt` 后运行 `go generate ./internal/store`。
 - 文档工具脚本：`internal/toolhub/documents/scripts/*.py|.js` 加 `pptx_slide/` Python package，经 `//go:embed` 引入；单脚本子进程走 `runSubprocessAdapter`（自带超时），package 经 `runPythonPackageAdapter` 运行。

@@ -81,3 +81,17 @@ verification, deployment and live acceptance separately. Preserve original UI an
 uncertain-write protection; missing logs or successful transport cannot establish
 business success. An existing-capability module must not add application-name branches
 to shared authorization, scheduling or Host logic.
+
+## 12. Moving is not decoupling
+
+A dependency that changes address is still there. Rules for moving code between the core, the shared layer (`agent/workflowprofile`, `toolhub/core`) and the domain packages; the [refactoring follow-up plan](refactor-followup-plan.md) section 5 gives the background:
+
+- **M1** Code goes to its only user. A symbol enters a shared layer only when two domains use it today, or when the core calls it and a domain implements it.
+- **M2** A move states what became simpler: an import removed, an interface narrowed, lines deleted. A move that only changes the path is not done.
+- **M3** The total does not grow; glue counts.
+- **M4** No alias stays behind; callers change to the new name in the commit that moves the code.
+- **M5** A wide Host interface means the moved code still drives its old owner: the owner keeps the mechanism and asks the domain for decisions. An interface over 8 methods needs a written reason.
+- **M6** A file over 800 lines is not moved whole; split it by responsibility first.
+- **M7** A core file or type named after a domain is either generic and renamed, or domain code and moved.
+
+Done means the measured numbers went down. The ratchet tests in `services/gateway/internal/ratchet` record them; a rise needs the owner's approval and a line in the commit message.

@@ -14,6 +14,12 @@ func documentFormatPolicyRegistry() workflowprofile.DocumentFormatPolicyRegistry
 	return documentworkflow.FormatPolicyRegistry()
 }
 
+var documentEvidence = documentEvidenceExtension{
+	Paragraphs:            documentworkflow.DocumentParagraphEvidence,
+	Pages:                 documentworkflow.DocumentPageEvidence,
+	SlideOperationContext: documentworkflow.PPTXSlideOperationContext,
+}
+
 var documentContext = documentContextExtension{
 	RecordMessage:      documentworkflow.RecordMessageDocuments,
 	RecordToolActivity: documentworkflow.RecordDocumentToolActivity,
@@ -30,6 +36,7 @@ func init() {
 	toolOutputPathSources = append(toolOutputPathSources, documentworkflow.DocumentOutputPaths)
 	registerOutcomeRefinement(app.OutcomeAdapterDocumentRetrieval, documentworkflow.AdaptRetrievalOutcome)
 	semanticRepairInstructions = append(semanticRepairInstructions, documentworkflow.SemanticRepairInstruction)
+	toolResultPersistenceProjections = append(toolResultPersistenceProjections, documentworkflow.ProjectLocalizationPersistence)
 	groundedSummarySources = append(groundedSummarySources,
 		groundedSummarySource{
 			Phase: groundedSummaryCompletedAction, Strategy: strategyDocumentMutation,

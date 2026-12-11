@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	toolbrowser "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/browser"
@@ -985,9 +984,9 @@ func sliceDocumentStructuredEvidenceForRequest(output map[string]any, maxBytes i
 	if document, ok := anyMap(output["document"]); ok {
 		for _, text := range []string{
 			documentOperationContextEvidence(document),
-			documentworkflow.DocumentParagraphEvidence(document),
+			documentEvidence.Paragraphs(document),
 			documentTableEvidence(document),
-			documentworkflow.DocumentPageEvidence(document),
+			documentEvidence.Pages(document),
 		} {
 			lines = append(lines, strings.Split(strings.TrimSpace(text), "\n")...)
 		}
@@ -1099,7 +1098,7 @@ func documentReadEvidence(call app.ToolCall, output map[string]any, evidenceLimi
 			Omitted: len([]rune(text)) > defaultToolResultEvidenceLimit*3,
 		})
 	}
-	if text := documentworkflow.DocumentParagraphEvidence(document); text != "" {
+	if text := documentEvidence.Paragraphs(document); text != "" {
 		evidence = append(evidence, toolEvidence{
 			Kind:    "document.paragraphs",
 			Text:    trimForEpisode(text, defaultToolResultEvidenceLimit*4),
@@ -1115,7 +1114,7 @@ func documentReadEvidence(call app.ToolCall, output map[string]any, evidenceLimi
 			Omitted: len([]rune(text)) > defaultToolResultEvidenceLimit/2,
 		})
 	}
-	if text := documentworkflow.DocumentPageEvidence(document); text != "" {
+	if text := documentEvidence.Pages(document); text != "" {
 		evidence = append(evidence, toolEvidence{
 			Kind:    "document.pages",
 			Text:    trimForEpisode(text, defaultToolResultEvidenceLimit),
@@ -1201,7 +1200,7 @@ func documentOperationContextEvidence(document map[string]any) string {
 	// the richer slide/shape coordinates retained by the structured blocks.
 	enrichment, _ := anyMap(document["enrichment"])
 	layout, _ := anyMap(enrichment["layout"])
-	if context := documentworkflow.PPTXSlideOperationContext(documentAnySliceFromAny(document["blocks"]), documentAnySliceFromAny(layout["shapes"])); context != "" {
+	if context := documentEvidence.SlideOperationContext(documentAnySliceFromAny(document["blocks"]), documentAnySliceFromAny(layout["shapes"])); context != "" {
 		return context
 	}
 	blocks := documentAnySliceFromAny(document["evidence_blocks"])

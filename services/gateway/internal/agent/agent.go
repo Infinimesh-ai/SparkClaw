@@ -1467,7 +1467,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 	if redactErr != nil {
 		return app.ToolCall{}, nil, "", fmt.Errorf("load browser result persistence context: %w", redactErr)
 	}
-	call.Result, err = r.projectPPTXLocalizationPersistence(ctx, runID, call, call.Result)
+	call.Result, err = r.projectToolResultPersistence(ctx, runID, call, call.Result)
 	if err != nil {
 		return app.ToolCall{}, nil, "", fmt.Errorf("load PPTX persistence context: %w", err)
 	}

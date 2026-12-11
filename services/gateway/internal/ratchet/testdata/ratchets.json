@@ -1,6 +1,6 @@
 {
   "domain_named_files.agent": 7,
-  "domain_named_files.toolhub": 9,
+  "domain_named_files.toolhub": 8,
   "files.over_1000_lines": 14,
   "interface.largest_methods": 16,
   "interface.over_8_methods": 12,
@@ -15,8 +15,8 @@
   "lines.agent/schedule": 252,
   "lines.agent/weather": 462,
   "lines.agent/workflowprofile": 2282,
-  "lines.toolhub": 21526,
-  "lines.toolhub/.": 4085,
+  "lines.toolhub": 21512,
+  "lines.toolhub/.": 4071,
   "lines.toolhub/browser": 2849,
   "lines.toolhub/core": 311,
   "lines.toolhub/documents": 9711,

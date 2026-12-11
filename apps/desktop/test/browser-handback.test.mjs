@@ -255,11 +255,11 @@ test("a released login page can return to its original HTTPS entry when the site
   const groups = registry.beginTaskEnd(binding(), "browser_login_pending");
   await registry.closeConnection("login", "browser_login_pending");
   await registry.completeTaskEnd(groups);
-  for (const other of ["http://other.test/workspace", "http://example.test/other", "http://example.test/workspace?code=unused",
+  for (const other of ["http://other.test/workspace", "http://example.test/other",
     "http://user@example.test/workspace", "file:///workspace"]) assert.equal(navigate(other), true);
   assert.equal(navigate("http://example.test/workspace", false), true);
   assert.equal(wc.getURL(), "https://accounts.example.test/login");
-  assert.equal(navigate("http://example.test/workspace", true, "will-redirect"), true);
+  assert.equal(navigate("http://example.test/workspace?code=unused#fragment", true, "will-redirect"), true);
   assert.equal(wc.getURL(), entry);
   const loads = wc.loads;
   assert.equal(navigate("http://example.test/workspace"), true);

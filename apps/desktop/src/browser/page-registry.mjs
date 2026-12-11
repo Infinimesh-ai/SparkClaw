@@ -532,10 +532,15 @@ export class PageRegistry {
           target?.protocol !== "http:" || !record.loginReturnURL) return;
       // Some sign-in services return to the original HTTPS resource using
       // an HTTP URL. Start a fresh GET to that exact secure entry once.
+      const entry = record.loginReturnURL;
       target.protocol = "https:";
-      if (target.href !== record.loginReturnURL) return;
+      // Use only the saved entry. Drop return parameters (Chaoxing appends
+      // "?null" to a queryless entry) and never replay a form body.
+      target.search = "";
+      target.hash = "";
+      if (target.href !== entry) return;
       record.loginReturnURL = undefined;
-      void webContents.loadURL(target.href).catch(() => {});
+      void webContents.loadURL(entry).catch(() => {});
     };
     webContents.on("will-navigate", secureNavigation);
     webContents.on("will-redirect", secureNavigation);

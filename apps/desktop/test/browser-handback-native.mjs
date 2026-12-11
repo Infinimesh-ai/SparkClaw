@@ -94,7 +94,7 @@ export async function qualifyHandback({ registry, browserSession, window, shield
     // A site-supplied HTTP return after login must reach the same resource
     // over HTTPS without sending the form or issuing a plaintext request.
     const secureReturn = new Promise(resolve => page.webContents.once("did-finish-load", resolve));
-    await page.webContents.executeJavaScript("location.assign('http://fixture.test/handback'); void 0");
+    await page.webContents.executeJavaScript("location.assign('http://fixture.test/handback?null'); void 0");
     await secureReturn;
     assert.equal(page.webContents.getURL(), "https://fixture.test/handback");
     // User navigation goes through the existing address bar and same native tab.

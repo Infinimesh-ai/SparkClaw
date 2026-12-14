@@ -163,6 +163,12 @@ export function parsePersonalRequest(value, { allowLoopbackHTTP = false } = {}) 
   return { runtimeSecret: value.runtime_secret, url: url.toString() };
 }
 
+// webPageURL reports a task-page address the embedded browser may load,
+// keep and hand back: an http or https page without credentials in it.
+export function webPageURL(url) {
+  return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
+}
+
 export function secureEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
   const leftBuffer = Buffer.from(left);

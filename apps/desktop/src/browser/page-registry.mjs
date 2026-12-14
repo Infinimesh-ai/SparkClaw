@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { ELECTRON_CONNECT_URL } from "./protocol.mjs";
+import { ELECTRON_CONNECT_URL, webPageURL } from "./protocol.mjs";
 import { PageInteractions, canInteract, drainPageWork } from "./page-interaction.mjs";
 import { loadPersonalPage } from "./personal-page-load.mjs";
 
@@ -58,7 +58,7 @@ export class PageRegistry {
     if (existing && !existing.destroyed) return existing.pageRef;
     const url = new URL(saved.url);
     const humanBookmark = saved.schema_version === 1 && saved.interaction_state === "human" && saved.binding?.local_conversation_id === conversationID;
-    if (url.protocol !== "https:" || url.username || url.password || !humanBookmark && !/^[a-f0-9]{64}$/u.test(saved.document_version)) throw new Error("Saved browser page is invalid");
+    if (!webPageURL(url) || !humanBookmark && !/^[a-f0-9]{64}$/u.test(saved.document_version)) throw new Error("Saved browser page is invalid");
     // Restore a fresh document, never Controller authority. Legacy verified
     // bookmarks stay read-only; proved human bookmarks retain user capabilities.
     const record = this.#createRecord({ role: "task", url: url.href, restored: true });
@@ -527,19 +527,23 @@ export class PageRegistry {
     const secureNavigation = (event) => {
       if (!record.hostConversationID) return;
       const target = URL.parse(event.url);
-      if (target?.protocol === "https:" && !target.username && !target.password) return;
-      event.preventDefault();
-      if (!event.isMainFrame || !canInteract(record) || record.interaction?.reason !== "browser_login_pending" ||
-          target?.protocol !== "http:" || !record.loginReturnURL) return;
+      if (!target || !webPageURL(target)) {
+        event.preventDefault();
+        return;
+      }
+      if (target.protocol !== "http:" || !event.isMainFrame || !canInteract(record) ||
+          record.interaction?.reason !== "browser_login_pending" || !record.loginReturnURL) return;
       // Some sign-in services return to the original HTTPS resource using
       // an HTTP URL. Start a fresh GET to that exact secure entry once.
       const entry = record.loginReturnURL;
-      target.protocol = "https:";
+      const secure = new URL(target);
+      secure.protocol = "https:";
       // Use only the saved entry. Drop return parameters (Chaoxing appends
       // "?null" to a queryless entry) and never replay a form body.
-      target.search = "";
-      target.hash = "";
-      if (target.href !== entry) return;
+      secure.search = "";
+      secure.hash = "";
+      if (secure.href !== entry) return;
+      event.preventDefault();
       record.loginReturnURL = undefined;
       void webContents.loadURL(entry).catch(() => {});
     };
@@ -588,7 +592,7 @@ export class PageRegistry {
       if (record.destroyed || !canInteract(record) && (record.interaction && record.interaction.state !== "agent" || !record.connectionID)) return { action: "deny" };
       try {
         const target = record.hostConversationID ? new URL(details.url) : null;
-        if (target && (target.protocol !== "https:" || target.username || target.password)) return { action: "deny" };
+        if (target && !webPageURL(target)) return { action: "deny" };
       } catch { return { action: "deny" }; }
       const revision = record.interaction?.revision;
       queueMicrotask(() => {

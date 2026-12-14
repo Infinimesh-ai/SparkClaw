@@ -6,6 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { availableOwnedFile, captureFileBoundary, readOwnedFile } from "./local-file-boundary.mjs";
 import { WORKBENCH_LIMITS } from "../shared/workbench-limits.mjs";
+import { webPageURL } from "../browser/protocol.mjs";
 import { calendarMissed, nextCalendarTime, parseScheduleRequest, recurrenceSpec, zonedTime } from "./local-schedule-time.mjs";
 import { initialQuestionTitle, migrateConversationTitles } from "./client-conversation-titles.mjs";
 
@@ -676,7 +677,7 @@ export class ClientStore {
     if (binding.installation_id !== this.installationID || binding.owner_id !== scope.owner_id || binding.client_id !== scope.client_id ||
         task.conversation_id !== binding.local_conversation_id || this.hasCancellation(scope, task.id)) throw new Error("Browser page task binding is invalid");
     const url = new URL(boundedText(page.url, 4096, "Browser page URL"));
-    if (url.protocol !== "https:" || url.username || url.password || !/^[a-f0-9]{64}$/u.test(page.document_version)) throw new Error("Verified browser page is invalid");
+    if (!webPageURL(url) || !/^[a-f0-9]{64}$/u.test(page.document_version)) throw new Error("Verified browser page is invalid");
     const value = { schema_version: 1, local_task_id: task.id, url: url.href,
       title: boundedText(page.title || "", 4096, "Browser page title"), document_version: page.document_version };
     this.db.prepare("INSERT INTO metadata(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
@@ -700,7 +701,7 @@ export class ClientStore {
   saveBrowserView(scope, binding, page) {
     const task = this.#browserViewTask(scope, binding);
     const url = new URL(boundedText(page.url, 4096, "Browser view URL"));
-    if (url.protocol !== "https:" || url.username || url.password) throw new Error("Browser view URL is invalid");
+    if (!webPageURL(url)) throw new Error("Browser view URL is invalid");
     // Presentation history is separate from the verified task evidence. No
     // lease, generation, CDP target, form state or authority survives restart.
     const value = { schema_version: 1, interaction_state: "human", url: url.href, login_return_url: page.login_return_url,

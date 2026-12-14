@@ -250,19 +250,21 @@ test("a released login page can return to its original HTTPS entry when the site
     wc.emit(name, { url, isMainFrame: main, preventDefault() { prevented = true; } });
     return prevented;
   };
-  assert.equal(navigate("http://example.test/workspace"), true);
+  // An ordinary HTTP page is a page like any other; only the login return
+  // to the saved HTTPS entry is upgraded.
+  assert.equal(navigate("http://example.test/workspace"), false);
   assert.equal(wc.getURL(), "https://accounts.example.test/login");
   const groups = registry.beginTaskEnd(binding(), "browser_login_pending");
   await registry.closeConnection("login", "browser_login_pending");
   await registry.completeTaskEnd(groups);
-  for (const other of ["http://other.test/workspace", "http://example.test/other",
-    "http://user@example.test/workspace", "file:///workspace"]) assert.equal(navigate(other), true);
-  assert.equal(navigate("http://example.test/workspace", false), true);
+  for (const other of ["http://other.test/workspace", "http://example.test/other"]) assert.equal(navigate(other), false);
+  for (const unsafe of ["http://user@example.test/workspace", "file:///workspace", "javascript:alert(1)"]) assert.equal(navigate(unsafe), true);
+  assert.equal(navigate("http://example.test/workspace", false), false);
   assert.equal(wc.getURL(), "https://accounts.example.test/login");
   assert.equal(navigate("http://example.test/workspace?code=unused#fragment", true, "will-redirect"), true);
   assert.equal(wc.getURL(), entry);
   const loads = wc.loads;
-  assert.equal(navigate("http://example.test/workspace"), true);
+  assert.equal(navigate("http://example.test/workspace"), false);
   assert.equal(wc.loads, loads, "only one secure return");
 });
 

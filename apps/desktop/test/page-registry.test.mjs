@@ -36,6 +36,24 @@ test("a saved conversation restores lazily as a new read-only page without Contr
   assert.notEqual(next, ref);
 });
 
+test("a saved plain-HTTP page restores like an HTTPS one; other schemes and credentials do not", () => {
+  const presentation = { add() {}, hidePresented() {}, showTask() {}, isPresented() { return false; }, remove() {} };
+  const registry = new PageRegistry({ runtimeGeneration: "runtime", presentation, createView: () => {
+    const wc = new EventEmitter();
+    Object.assign(wc, { getURL: () => "about:blank", getTitle: () => "", isLoading: () => false, isCrashed: () => false,
+      setWindowOpenHandler() {}, isDestroyed: () => false, close() {}, loadURL: async () => {} });
+    return { webContents: wc };
+  } });
+  registry.selectConversation("A");
+  const version = "a".repeat(64);
+  for (const url of ["file:///private/result", "http://user:secret@intranet.example.test/"]) {
+    assert.throws(() => registry.restoreConversation("A", { url, title: "x", document_version: version }), /invalid/);
+  }
+  const ref = registry.restoreConversation("A", { url: "http://intranet.example.test/result", title: "Plain HTTP", document_version: version });
+  assert.equal(registry.desktopSnapshot()[0].url, "http://intranet.example.test/result");
+  assert.ok(registry.getByRef(ref));
+});
+
 test("a Controller page belongs to the local conversation its backend binding maps to", async () => {
   const presentation = { presented: null, add() {}, hidePresented() { this.presented = null; },
     showTask(record) { this.presented = record; }, isPresented(record) { return this.presented === record; },

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { webPageURL } from "./protocol.mjs";
 
 const SCOPE = ["owner_id", "client_id", "installation_id", "local_conversation_id", "local_task_id"];
 export const sameBrowserTask = (a, b) => Boolean(a && b && SCOPE.every(key => a[key] === b[key]));
@@ -46,7 +47,7 @@ export class PageInteractions {
         if (page.destroyed) continue;
         try {
           const url = new URL(page.webContents.getURL());
-          if (url.protocol !== "https:" || url.username || url.password) throw new Error();
+          if (!webPageURL(url)) throw new Error();
         } catch { this.registry.destroy(page.tabID, "unsafe_handback_url"); continue; }
         this.registry.onHumanPage?.(page);
         if (this.registry.presentation.isPresented(page)) this.registry.presentation.showTask(page, true);

@@ -391,10 +391,13 @@ test("human browser history survives restart separately from task evidence and a
   const conversation = store.create(scope, "result"), task = store.enqueue(scope, conversation.id, "Browse");
   const binding = { owner_id: scope.owner_id, client_id: scope.client_id, installation_id: store.installationID,
     local_conversation_id: conversation.id, local_task_id: task.id, lease_id: "must-not-persist", connection_epoch: "old-authority" };
+  store.saveBrowserPage(scope, binding, { url: "http://intranet.example.test/evidence", title: "Plain HTTP", document_version: "a".repeat(64) });
+  assert.throws(() => store.saveBrowserPage(scope, binding, { url: "file:///private/evidence", title: "File", document_version: "a".repeat(64) }), /invalid/);
   store.saveBrowserPage(scope, binding, { url: "https://example.test/evidence", title: "Evidence", document_version: "a".repeat(64) });
   const evidence = store.db.prepare("SELECT value FROM metadata WHERE key=?").get(`browser_page:${task.id}`).value;
   store.markBrowserTaskEnded(scope, binding);
   assert.equal(store.browserTaskEnded(scope, task.id), true);
+  store.saveBrowserView(scope, binding, { url: "http://intranet.example.test/human", title: "Plain HTTP" });
   store.saveBrowserView(scope, binding, { url: "https://example.test/human", title: "User browsing" });
   assert.equal(store.db.prepare("SELECT value FROM metadata WHERE key=?").get(`browser_page:${task.id}`).value, evidence);
   assert.throws(() => store.saveBrowserView(scope, binding, { url: "file:///private/data" }), /invalid/);

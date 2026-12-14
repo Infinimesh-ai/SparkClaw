@@ -417,7 +417,7 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 			// binding: the paused run's binding stays fenced.
 			if current, found, lookupErr := s.store.GetApproval(ctx, p.ApprovalID); lookupErr == nil && found && agent.BrowserHandoffApproval(current) {
 				if adapter, adapterErr := s.linkBrowserAdapter(req.Principal, current.SessionID, current.ID); adapterErr == nil {
-					resolveCtx = context.WithValue(ctx, approvalBrowserKey{}, adapter)
+					resolveCtx = agent.WithDeviceBrowser(ctx, adapter)
 				}
 			}
 		}

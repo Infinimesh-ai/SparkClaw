@@ -362,8 +362,8 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 		}
 		ctx, finish := s.detachedExecutionContext()
 		defer finish()
-		if adapter := requestCtx.Value(approvalBrowserKey{}); adapter != nil {
-			ctx = context.WithValue(ctx, approvalBrowserKey{}, adapter)
+		if adapter, ok := agent.DeviceBrowser(requestCtx); ok {
+			ctx = agent.WithDeviceBrowser(ctx, adapter)
 		}
 		workbenchContinuation, err = s.beginWorkbenchContinuation(ctx, workbenchBindingFor(principal, session, ""), current.RunID, true)
 		if err != nil {

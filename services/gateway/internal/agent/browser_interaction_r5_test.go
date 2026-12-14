@@ -267,3 +267,59 @@ func TestBrowserInteractionLoopStageConstrainsRefsAtDecodingOnly(t *testing.T) {
 		t.Fatalf("the prompt must not print the decoding enum: %s", context.Reason)
 	}
 }
+
+// A handoff decided on a desktop resumes in that desktop's browser, which the
+// decision carries on its context, whatever browser the runtime that
+// receives the decision drives by default (production wires the approval
+// service with the resident runtime, whose default browser is elsewhere).
+func TestBrowserHandoffApprovalResumesInTheDeviceBrowserTheDecisionCarries(t *testing.T) {
+	sent := false
+	device := &fakeFormBrowserAdapter{}
+	device.controls = func(a *fakeFormBrowserAdapter, snapshotID string) []any {
+		if sent {
+			return []any{map[string]any{
+				"ref": snapshotID + ":e2:eeeeeeeeeeeeeeee", "short_ref": "e2", "role": "link", "accessible_name": "返回收件箱",
+				"visible": true, "enabled": true, "container": "已发送", "in_viewport": true, "ordinal": 1,
+				"fingerprint": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+			}}
+		}
+		return []any{map[string]any{
+			"ref": snapshotID + ":e1:dddddddddddddddd", "short_ref": "e1", "role": "button", "accessible_name": "发送",
+			"visible": true, "enabled": true, "container": "写信", "in_viewport": true, "ordinal": 1,
+			"fingerprint": "dddddddddddddddddddddddddddddddd",
+		}}
+	}
+	runtime, st, session, closeRuntime := newBrowserLoopRuntime(t, device, true)
+	defer closeRuntime()
+	result, err := runtime.HandleMessage(context.Background(), session.ID, "点击当前页面的发送按钮")
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvals := browserHandoffApprovalsFor(t, st, result.Run.ID)
+	if len(approvals) != 1 {
+		t.Fatalf("an irreversible click must become one handoff approval: %#v", approvals)
+	}
+
+	sent = true
+	resolved, err := st.ResolveApproval(t.Context(), approvals[0].ID, app.ApprovalStatusApproved, "owner did it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := &fakeFormBrowserAdapter{controls: device.controls}
+	resident := runtime.WithBrowser(elsewhere)
+	if _, err := resident.ExecuteApprovedToolCall(t.Context(), resolved); err != nil {
+		t.Fatal(err)
+	}
+	before := device.snapshots
+	resumed, ok, err := resident.ResumeRunAfterApproval(WithDeviceBrowser(t.Context(), device), session.ID, result.Run.ID)
+	if err != nil || !ok {
+		t.Fatalf("handoff approval did not resume the run: ok=%t err=%v", ok, err)
+	}
+	if elsewhere.snapshots != 0 || device.snapshots == before {
+		t.Fatalf("the resume read the wrong browser: device=%d->%d elsewhere=%d", before, device.snapshots, elsewhere.snapshots)
+	}
+	if resumed.Run.State != "completed" {
+		t.Fatalf("the run did not continue on the device's page: %q calls=%s", resumed.Run.State,
+			workflowCallDebug(toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)))
+	}
+}

@@ -22,7 +22,7 @@ const browserLoginBlockSelectSQL = `
 		last_tool_call_id, login_handoff_url, login_handoff_page_id, last_visible_page_id,
 		owner_id, browser_profile_id, site_origin,
 		site_realm, account_hint, browser_auth_status, target, visible_evidence, last_user_reply, last_error,
-		transition_owner_id, transition_lease_until, created_at, updated_at, resolved_at, approval_id
+		transition_owner_id, transition_lease_until, created_at, updated_at, resolved_at, approval_id, reason, detail
 	FROM browser_login_blocks`
 
 func (s *PostgresStore) SaveBrowserAuthRecord(ctx context.Context, record app.BrowserAuthRecord) (app.BrowserAuthRecord, error) {
@@ -233,9 +233,9 @@ func (s *PostgresStore) SaveBrowserLoginBlock(ctx context.Context, block app.Bro
 			last_tool_call_id, login_handoff_url, login_handoff_page_id, last_visible_page_id,
 			owner_id, browser_profile_id, site_origin,
 			site_realm, account_hint, browser_auth_status, target, visible_evidence, last_user_reply, last_error,
-			transition_owner_id, transition_lease_until, created_at, updated_at, resolved_at, approval_id
+			transition_owner_id, transition_lease_until, created_at, updated_at, resolved_at, approval_id, reason, detail
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)
 		ON CONFLICT (id) DO UPDATE SET
 			session_id = EXCLUDED.session_id,
 			run_id = EXCLUDED.run_id,
@@ -267,13 +267,15 @@ func (s *PostgresStore) SaveBrowserLoginBlock(ctx context.Context, block app.Bro
 			transition_lease_until = EXCLUDED.transition_lease_until,
 			updated_at = EXCLUDED.updated_at,
 			resolved_at = EXCLUDED.resolved_at,
-			approval_id = EXCLUDED.approval_id
+			approval_id = EXCLUDED.approval_id,
+			reason = EXCLUDED.reason,
+			detail = EXCLUDED.detail
 	`, block.ID, block.SessionID, block.RunID, block.SchemaVersion, block.Version, block.WorkflowID, block.WorkflowRevision,
 		block.WorkflowNodeID, block.SessionGeneration, block.Status, block.OriginalGoal, block.ResumeTool, mustJSON(block.ResumeArgs),
 		block.LastToolCallID, block.LoginHandoffURL, block.LoginHandoffPageID, block.LastVisiblePageID,
 		block.OwnerID, block.BrowserProfileID, block.SiteOrigin,
 		block.SiteRealm, block.AccountHint, block.BrowserAuthStatus, mustJSON(block.Target), mustJSON(block.VisibleEvidence), block.LastUserReply, block.LastError,
-		block.TransitionOwnerID, block.TransitionLeaseUntil, block.CreatedAt, block.UpdatedAt, block.ResolvedAt, block.ApprovalID); err != nil {
+		block.TransitionOwnerID, block.TransitionLeaseUntil, block.CreatedAt, block.UpdatedAt, block.ResolvedAt, block.ApprovalID, block.Reason, block.Detail); err != nil {
 		return app.BrowserLoginBlock{}, finishBrowserStatePostgresStatement(ctx, OperationBrowserLoginBlockSave, session, transaction, release, err)
 	}
 	if err := appendBrowserStateLifecycle(transaction, ctx, "browser_login_block."+block.Status, block.SessionID, block.RunID, "runtime", block.SiteOrigin, browserLoginBlockAuditFields(block, nil), block); err != nil {
@@ -318,7 +320,8 @@ func (s *PostgresStore) UpdateBrowserLoginBlock(ctx context.Context, block app.B
 			browser_auth_status = $23, target = $24, visible_evidence = $25,
 			last_user_reply = $26, last_error = $27, transition_owner_id = $28,
 			transition_lease_until = $29, created_at = $30,
-			updated_at = $31, resolved_at = $32, approval_id = $34
+			updated_at = $31, resolved_at = $32, approval_id = $34,
+			reason = $35, detail = $36
 		WHERE id = $1 AND version = $33
 	`, block.ID, block.SessionID, block.RunID, block.SchemaVersion, block.Version,
 		block.WorkflowID, block.WorkflowRevision, block.WorkflowNodeID, block.SessionGeneration,
@@ -328,7 +331,7 @@ func (s *PostgresStore) UpdateBrowserLoginBlock(ctx context.Context, block app.B
 		block.BrowserAuthStatus, mustJSON(block.Target), mustJSON(block.VisibleEvidence),
 		block.LastUserReply, block.LastError, block.TransitionOwnerID, block.TransitionLeaseUntil,
 		block.CreatedAt, block.UpdatedAt, block.ResolvedAt,
-		expectedVersion, block.ApprovalID)
+		expectedVersion, block.ApprovalID, block.Reason, block.Detail)
 	if err != nil {
 		return app.BrowserLoginBlock{}, finishBrowserStatePostgresStatement(ctx, OperationBrowserLoginBlockUpdate, session, transaction, release, err)
 	}

@@ -749,7 +749,7 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 	}
 	if ok && run.SessionID == sessionID && run.State == "browser_login_blocked" {
 		// The approval box of a browser handoff decided.
-		return r.resumeBrowserHandoffApproval(ctx, run)
+		return r.withDeviceBrowser(ctx).resumeBrowserHandoffApproval(ctx, run)
 	}
 	if !ok || run.SessionID != sessionID || run.State != "approval_pending" {
 		return Result{}, false, nil

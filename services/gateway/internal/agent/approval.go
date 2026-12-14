@@ -256,7 +256,7 @@ func (r Runtime) CompleteRunIfApprovalsResolved(ctx context.Context, runID strin
 	}
 	if ok && run.State == "browser_login_blocked" {
 		// Rejecting a browser handoff's approval box cancels the run.
-		_, _, err := r.resumeBrowserHandoffApproval(ctx, run)
+		_, _, err := r.withDeviceBrowser(ctx).resumeBrowserHandoffApproval(ctx, run)
 		return err
 	}
 	if !ok || run.State != "approval_pending" {

@@ -222,7 +222,7 @@ func (r fakeBrowserStatePostgresRow) Scan(destinations ...any) error {
 		*(destinations[16].(**time.Time)) = cloneTimePointer(r.auth.RevokedAt)
 		return nil
 	case "block":
-		if len(destinations) != 33 {
+		if len(destinations) != 35 {
 			return errors.New("unexpected browser login block row shape")
 		}
 		*(destinations[0].(*string)) = r.block.ID
@@ -258,6 +258,8 @@ func (r fakeBrowserStatePostgresRow) Scan(destinations ...any) error {
 		*(destinations[30].(*time.Time)) = r.block.UpdatedAt
 		*(destinations[31].(**time.Time)) = cloneTimePointer(r.block.ResolvedAt)
 		*(destinations[32].(*string)) = r.block.ApprovalID
+		*(destinations[33].(*string)) = r.block.Reason
+		*(destinations[34].(*string)) = r.block.Detail
 		return nil
 	default:
 		return errors.New("unexpected browser state row kind")

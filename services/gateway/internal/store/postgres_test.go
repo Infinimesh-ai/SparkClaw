@@ -587,6 +587,10 @@ func TestPostgresStoreBrowserHandoffCASRoundTrip(t *testing.T) {
 	// The approval box a handoff waits on must survive the store: deciding
 	// it is how the paused run continues or is canceled.
 	update.ApprovalID = "ap_postgres_handoff"
+	// So must why it asks: a reloaded handoff without its reason reads as a
+	// sign-in.
+	update.Reason = app.BrowserHandoffReasonIrreversibleAction
+	update.Detail = "立即支付"
 	updated, err := st.UpdateBrowserLoginBlock(t.Context(), update, got.Version)
 	if err != nil {
 		t.Fatal(err)
@@ -598,7 +602,8 @@ func TestPostgresStoreBrowserHandoffCASRoundTrip(t *testing.T) {
 	}
 	current, ok := mustGetBrowserLoginBlock(t, st, block.ID)
 	if !ok || current.Version != updated.Version || current.Status != app.BrowserHandoffStatusTransferring ||
-		current.LastError == "stale" || current.ApprovalID != "ap_postgres_handoff" {
+		current.LastError == "stale" || current.ApprovalID != "ap_postgres_handoff" ||
+		current.HandoffReason() != app.BrowserHandoffReasonIrreversibleAction || current.Detail != "立即支付" {
 		t.Fatalf("PostgreSQL CAS result mismatch: %#v ok=%v", current, ok)
 	}
 }

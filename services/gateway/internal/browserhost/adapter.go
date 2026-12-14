@@ -211,6 +211,9 @@ type ScopedAdapter struct {
 	scope   Scope
 	binding *Binding
 	closed  bool
+	// returned marks a task that continues pages a device handed back: they
+	// exist before the task acquires, so listing them acquires.
+	returned bool
 }
 
 // EmbeddedProfileID names the one browser profile of a client-embedded host.
@@ -221,6 +224,18 @@ func (b *Broker) ForScope(scope Scope) browserautomation.Adapter {
 	host := b.controller
 	b.mu.Unlock()
 	return &ScopedAdapter{host: host, scope: scope}
+}
+
+// ForReturnedPages is ForScope for a task that continues the pages a device
+// handed back, such as a browser handoff decided on that device. A fresh
+// task has no pages until it acquires, so ForScope lists none without
+// starting the Controller; this task's pages are already there, and listing
+// them acquires the lease.
+func (b *Broker) ForReturnedPages(scope Scope) browserautomation.Adapter {
+	b.mu.Lock()
+	host := b.controller
+	b.mu.Unlock()
+	return &ScopedAdapter{host: host, scope: scope, returned: true}
 }
 
 func (a *ScopedAdapter) acquire(ctx context.Context) (Binding, error) {
@@ -261,7 +276,7 @@ func (a *ScopedAdapter) Call(ctx context.Context, tool string, args map[string]a
 	if a.closed || a.host == nil || !a.scope.valid() {
 		return browserautomation.Result{}, ErrFence
 	}
-	if tool == toolspec.BrowserListTabs && a.binding == nil {
+	if tool == toolspec.BrowserListTabs && a.binding == nil && !a.returned {
 		return browserautomation.Result{Tool: tool, Output: map[string]any{"pages": []any{}}, Pages: []any{}, Untrusted: true, Provider: "playwright-extension"}, nil
 	}
 	binding, err := a.acquire(ctx)

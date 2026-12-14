@@ -193,3 +193,13 @@ func (s *Server) linkBrowserAdapter(p link.Principal, sessionID, runID string) (
 	}
 	return broker.ForScope(browserhost.Scope{Identity: browserhost.Identity{OwnerID: p.OwnerID, ClientID: p.ClientID, InstallationID: linkInstallationID(p.DeviceID)}, ConversationID: sessionID, TaskID: runID}), nil
 }
+
+// linkReturnedBrowserAdapter drives the pages the desktop handed back with a
+// decided browser handoff, under the approval's own task binding.
+func (s *Server) linkReturnedBrowserAdapter(p link.Principal, sessionID, approvalID string) (browserautomation.Adapter, error) {
+	broker, err := s.browserHostBroker()
+	if err != nil {
+		return nil, err
+	}
+	return broker.ForReturnedPages(browserhost.Scope{Identity: browserhost.Identity{OwnerID: p.OwnerID, ClientID: p.ClientID, InstallationID: linkInstallationID(p.DeviceID)}, ConversationID: sessionID, TaskID: approvalID}), nil
+}

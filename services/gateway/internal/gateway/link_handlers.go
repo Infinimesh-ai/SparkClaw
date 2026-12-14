@@ -416,7 +416,7 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 			// desktop's built-in browser, under the approval's own task
 			// binding: the paused run's binding stays fenced.
 			if current, found, lookupErr := s.store.GetApproval(ctx, p.ApprovalID); lookupErr == nil && found && agent.BrowserHandoffApproval(current) {
-				if adapter, adapterErr := s.linkBrowserAdapter(req.Principal, current.SessionID, current.ID); adapterErr == nil {
+				if adapter, adapterErr := s.linkReturnedBrowserAdapter(req.Principal, current.SessionID, current.ID); adapterErr == nil {
 					resolveCtx = agent.WithDeviceBrowser(ctx, adapter)
 				}
 			}

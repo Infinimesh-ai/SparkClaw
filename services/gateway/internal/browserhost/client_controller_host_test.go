@@ -260,3 +260,17 @@ func TestClientControllerHostRebindsWhenTheDeviceStartsANewSession(t *testing.T)
 		t.Fatal(next, err)
 	}
 }
+
+// The task that continues pages a device handed back lists them: they exist
+// before it acquires. A fresh task still lists none without acquiring.
+func TestReturnedPagesTaskListsTheHandedBackPages(t *testing.T) {
+	b, desktop, _ := controllerHostFixture(t)
+	returned := b.ForReturnedPages(controllerScope)
+	result, err := returned.Call(t.Context(), "browser.list_tabs", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(desktop.operations) == 0 || desktop.operations[len(desktop.operations)-1] != "tabs.list" || len(result.Pages) != 1 {
+		t.Fatalf("returned pages were not listed: operations=%v pages=%#v", desktop.operations, result.Pages)
+	}
+}

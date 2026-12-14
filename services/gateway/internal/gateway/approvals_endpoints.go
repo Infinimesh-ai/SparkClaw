@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
@@ -44,6 +45,9 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) approvalPresentation(ctx context.Context, approval app.Approval) (*app.ApprovalPresentation, error) {
+	if presentation := browserHandoffApprovalPresentation(approval); presentation != nil {
+		return presentation, nil
+	}
 	if approval.Tool != toolspec.WorkspaceDataAccess || approval.PolicyContext == nil ||
 		approval.PolicyContext.PrincipalClass != app.PolicyPrincipalExternalMCPAI ||
 		approval.PolicyContext.ResourceClass != app.PolicyResourceSparkClawWorkspaceData {
@@ -358,6 +362,9 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 		}
 		ctx, finish := s.detachedExecutionContext()
 		defer finish()
+		if adapter := requestCtx.Value(approvalBrowserKey{}); adapter != nil {
+			ctx = context.WithValue(ctx, approvalBrowserKey{}, adapter)
+		}
 		workbenchContinuation, err = s.beginWorkbenchContinuation(ctx, workbenchBindingFor(principal, session, ""), current.RunID, true)
 		if err != nil {
 			return nil, approvalFail(http.StatusServiceUnavailable, err, func(w http.ResponseWriter) { writeWorkbenchAdmissionError(w, err) })
@@ -665,4 +672,13 @@ func writeApprovalStoreError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusServiceUnavailable, errors.New("approval service is unavailable"))
 	}
+}
+
+// browserHandoffApprovalPresentation marks the approval box of a browser
+// handoff, whose buttons the clients label 已完成 and 取消.
+func browserHandoffApprovalPresentation(approval app.Approval) *app.ApprovalPresentation {
+	if !agent.BrowserHandoffApproval(approval) {
+		return nil
+	}
+	return &app.ApprovalPresentation{Kind: app.ApprovalPresentationBrowserHandoff, SessionID: approval.SessionID}
 }

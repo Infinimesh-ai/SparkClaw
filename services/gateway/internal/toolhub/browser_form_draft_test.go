@@ -109,6 +109,43 @@ func TestBrowserFormDraftRejectsForbiddenControlsAndPageSuppliedValues(t *testin
 	}
 }
 
+func TestBrowserLoopFormActionHandsGuardedFillsToOwner(t *testing.T) {
+	loopRun := func(st *store.MemoryStore) {
+		run, _ := testGetRun(st, "run")
+		run.Workflow.Plan.ProfileRevision = app.BrowserWorkflowRevision5
+		testSaveRun(st, run)
+	}
+	for _, test := range []struct {
+		name, label, value, reason string
+	}{
+		{name: "sensitive field", label: "银行卡号", value: "Alice Example", reason: app.BrowserHandoffReasonSensitiveField},
+		{name: "value not in request", label: "Display name", value: "page suggested value", reason: app.BrowserHandoffReasonOwnerDecision},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			st, hub, adapter, ref := newBrowserFormDraftHub(t, "textbox", test.label, "Alice Example")
+			loopRun(st)
+			result, err := hub.Execute(t.Context(), "browser.type", browserFormDraftArgs(ref, "text", test.value), "session", "run")
+			if err != nil || adapter.calls != 0 {
+				t.Fatalf("a guarded fill must become an owner request without touching the page: err=%v adapter=%#v", err, adapter)
+			}
+			envelope, _ := result.Output.(map[string]any)
+			output, _ := envelope["output"].(map[string]any)
+			if envelope["tool"] != "browser.type" || output["status"] != toolbrowser.BrowserNeedsOwnerStatus || output["reason"] != test.reason ||
+				output["control"] != test.label || strings.Contains(browserAutomationStringValue(output["message"]), test.value) {
+				t.Fatalf("owner request = %#v", result.Output)
+			}
+		})
+	}
+
+	st, hub, adapter, ref := newBrowserFormDraftHub(t, "searchbox", "Search", "Alice Example")
+	loopRun(st)
+	args := browserFormDraftArgs(ref, "text", "Alice Example")
+	args["submit"] = true
+	if _, err := hub.Execute(t.Context(), "browser.type", args, "session", "run"); err != nil || adapter.calls != 1 || adapter.lastArgs["submit"] != true {
+		t.Fatalf("the step loop may press Enter after typing an exact value: err=%v adapter=%#v", err, adapter)
+	}
+}
+
 func newBrowserFormDraftHub(t *testing.T, role, label, ownerValue string) (*store.MemoryStore, *ToolHub, *recordingBrowserDraftAdapter, string) {
 	t.Helper()
 	cfg := config.Default()

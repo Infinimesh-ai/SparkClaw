@@ -265,3 +265,27 @@ test("a released login page can return to its original HTTPS entry when the site
   assert.equal(navigate("http://example.test/workspace"), true);
   assert.equal(wc.loads, loads, "only one secure return");
 });
+
+test("a page the owner held for a handoff step returns to the agent locked, under the approval's binding", async () => {
+  const { registry, connect, shield } = fixture();
+  connect("first");
+  const page = registry.createTaskPage("first", "https://example.test/compose");
+  const groups = registry.beginTaskEnd(binding(), "browser_login_pending");
+  await registry.closeConnection("first", "task_ended");
+  await registry.completeTaskEnd(groups);
+  assert.equal(page.interaction.state, "human");
+  assert.equal(blocked(page, "before-input-event"), false, "the owner does the step");
+
+  assert.equal(registry.reclaimTask(binding("task-other"), "ap_1").length, 0, "another task's binding cannot take the page");
+  assert.equal(registry.reclaimTask(binding(), "ap_1").length, 1);
+  assert.equal(page.interaction.state, "agent");
+  assert.equal(page.interaction.binding.local_task_id, "ap_1");
+  assert.equal(blocked(page, "before-input-event"), true, "input is locked again");
+  assert.equal(shield.visible, true);
+
+  connect("stale", binding());
+  assert.notEqual(registry.createTaskPage("stale", "https://example.test/other"), page, "the paused binding never drives the page again");
+  connect("resumed", binding("ap_1"));
+  assert.equal(registry.createTaskPage("resumed"), page, "the resumed run adopts the returned page");
+  assert.equal(page.webContents.getURL(), "https://example.test/compose");
+});

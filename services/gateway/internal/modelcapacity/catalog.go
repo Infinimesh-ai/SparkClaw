@@ -54,6 +54,9 @@ const (
 	OperationMCDOrderIntent         Operation = "mcd.order_intent"
 	OperationMCDOrderRank           Operation = "mcd.order_rank"
 	OperationMedicineInfoSource     Operation = "medicine.info_source"
+	// OperationBrowserVisualLocate finds one target the page snapshot does
+	// not list on a screenshot of the page and answers its point.
+	OperationBrowserVisualLocate Operation = "browser.visual_point"
 )
 
 type OperationSpec struct {
@@ -86,6 +89,7 @@ var operationSpecs = []OperationSpec{
 	{Operation: OperationMCDOrderRank, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMedicineInfoSource, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMedicineParse, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
+	{Operation: OperationBrowserVisualLocate, OutputClass: OutputVisionStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 }
 
 func Spec(operation Operation) (OperationSpec, error) {

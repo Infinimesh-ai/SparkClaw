@@ -456,7 +456,15 @@ export const en = {
         offline: "Approval is unavailable. Continue when the connection recovers.",
         uncertain: "Decision receipt is uncertain. No further action is currently available.",
         unverified: "Wait for the current operation to be verified before deciding.",
-        overlayLabel: "Complete approval before continuing"
+        overlayLabel: "Complete approval before continuing",
+        handoff: {
+          title: "Your action in the browser is needed",
+          question: "Is this step done?",
+          yes: "Done",
+          allow: "I will read the page again and continue",
+          no: "Cancel",
+          reject: "Do not continue the task"
+        }
       }
     },
     memory: {

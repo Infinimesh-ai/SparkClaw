@@ -87,6 +87,14 @@ type StageContext struct {
 	// Gather is set while the active node runs a model-judged gathering
 	// loop: its final carries a verdict instead of an answer.
 	Gather *GatherStage `json:"-"`
+	// DecodingEnums narrows tool arguments at decoding time only: tool name
+	// to argument name to its allowed values. The prompt keeps each tool's
+	// plain schema, and ToolHub still validates the executed arguments.
+	DecodingEnums map[string]map[string][]string `json:"-"`
+	// ActionsOnly drops the final variant from the step grammar: a stage
+	// that must end in one of its tools never decodes a final it would
+	// reject.
+	ActionsOnly bool `json:"-"`
 }
 
 type EvidenceSliceMode string
@@ -195,6 +203,14 @@ type ToolSchemaProfile interface {
 // text when intent routing resolves a route to its Workflow.
 type RouteFactsProfile interface {
 	RouteFacts(content string) map[string]string
+}
+
+// ApprovalHandoffProfile is a LoginHandoffProfile that asks the owner
+// through the approval box: the box's decision (approve: the owner did the
+// step; reject: cancel) is the typed resume signal instead of a chat reply.
+// HandoffApproval words the box for one waiting handoff.
+type ApprovalHandoffProfile interface {
+	HandoffApproval(block app.BrowserLoginBlock) (summary, reason string)
 }
 
 // LoginHandoffProfile is a Profile whose tool calls may pause its run for

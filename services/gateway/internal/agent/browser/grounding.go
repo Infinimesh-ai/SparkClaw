@@ -128,12 +128,16 @@ func InteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
 		switch {
 		case cjk && action.Operation == "click":
 			line = fmt.Sprintf("%d. 点击「%s」", index+1, name)
+		case cjk && action.Operation == "click_point":
+			line = fmt.Sprintf("%d. 按画面位置点击「%s」", index+1, name)
 		case cjk && action.Operation == "select":
 			line = fmt.Sprintf("%d. 在「%s」中选择（内容已隐藏）", index+1, name)
 		case cjk:
 			line = fmt.Sprintf("%d. 在「%s」中填写（内容已隐藏）", index+1, name)
 		case action.Operation == "click":
 			line = fmt.Sprintf("%d. Clicked %q", index+1, name)
+		case action.Operation == "click_point":
+			line = fmt.Sprintf("%d. Clicked %q by its position on the screen", index+1, name)
 		case action.Operation == "select":
 			line = fmt.Sprintf("%d. Selected a value in %q (value hidden)", index+1, name)
 		default:

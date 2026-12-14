@@ -99,7 +99,7 @@ func (a *AcquisitionAdapter) Call(ctx context.Context, tool string, args map[str
 	if err != nil {
 		return browserautomation.Result{}, err
 	}
-	operation := map[string]string{toolspec.BrowserOpen: "navigate", toolspec.BrowserNavigate: "navigate", toolspec.BrowserSnapshot: "snapshot", toolspec.BrowserScreenshot: "screenshot", toolspec.BrowserClick: "click", toolspec.BrowserType: "fill", toolspec.BrowserSelect: "select"}[tool]
+	operation := map[string]string{toolspec.BrowserOpen: "navigate", toolspec.BrowserNavigate: "navigate", toolspec.BrowserSnapshot: "snapshot", toolspec.BrowserScreenshot: "screenshot", toolspec.BrowserClick: "click", toolspec.BrowserClickPoint: "click_point", toolspec.BrowserType: "fill", toolspec.BrowserSelect: "select"}[tool]
 	if operation == "" {
 		// Existing focus/list/wait/close retain the Controller's validated protocol
 		// and scope after the common acquisition lease gate.
@@ -114,6 +114,8 @@ func (a *AcquisitionAdapter) Call(ctx context.Context, tool string, args map[str
 	switch operation {
 	case "navigate":
 		input["url"] = args["url"]
+	case "click_point":
+		input["snapshot_id"] = args["snapshot_id"]
 	case "click", "fill", "select":
 		input["ref"] = args["uid"]
 		if input["ref"] == nil {

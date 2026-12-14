@@ -53,6 +53,7 @@ function localApproval(approval, decided) {
     actionable: status === "pending",
     ...(detail.input_form ? { input_form: detail.input_form } : {}),
     ...(detail.input_values ? { input_values: detail.input_values } : {}),
+    ...(typeof detail.presentation?.kind === "string" ? { presentation_kind: detail.presentation.kind } : {}),
   };
 }
 
@@ -62,8 +63,11 @@ function localApproval(approval, decided) {
 // page by page, a task is sent with message.send, its live preview comes
 // from run events, and approvals resolve on the backend.
 export class LinkConversations {
-  constructor({ auth, store, getIdentity, onChange = () => {}, onCancelTask = () => {}, onTaskTerminal = () => {}, now = Date.now }) {
-    Object.assign(this, { auth, store, getIdentity, onChange, onCancelTask, onTaskTerminal, now });
+  constructor({ auth, store, getIdentity, onChange = () => {}, onCancelTask = () => {}, onTaskTerminal = () => {}, onHandoffReturned = () => 0, now = Date.now }) {
+    Object.assign(this, { auth, store, getIdentity, onChange, onCancelTask, onTaskTerminal, onHandoffReturned, now });
+    // Browser handoff approvals whose pages this desktop returned to a run:
+    // the run continues under the approval's binding until it pauses or ends.
+    this.handoffTasks = new Map();
     this.live = new Map();          // remote session id -> { runID, preview, progress }
     this.approvalCache = new Map(); // request id -> LocalApproval[]
     this.decisions = new Map();     // request id:approval id -> { state, decision }
@@ -558,6 +562,9 @@ export class LinkConversations {
       const binding = browserTaskBinding(scope, this.store.installationID, row, task);
       if (binding && row.remote_id === status.session_id && task.run_id === status.run_id) {
         this.onTaskTerminal(binding, "browser_login_pending");
+        // A run that resumed on returned pages and needs the owner again
+        // hands those pages back too.
+        this.#endHandoffTasks(requestID, "browser_login_pending", { keep: true });
       }
     }
     if (!["running", "approval_pending"].includes(state)) {
@@ -569,7 +576,48 @@ export class LinkConversations {
     this.onChange();
   }
 
+  #returnHandoffPages(scope, requestID, approvalID) {
+    const task = this.store.linkTask(scope, requestID);
+    const row = this.store.linkConversation(scope, task.conversation_id);
+    const runBinding = browserTaskBinding(scope, this.store.installationID, row, task);
+    if (!runBinding) return null;
+    // The pages carry the binding of the last return, or the run's own.
+    const held = this.handoffTasks.get(requestID);
+    const from = held?.binding || runBinding;
+    this.onHandoffReturned(from, approvalID);
+    const binding = { ...from, local_task_id: approvalID };
+    // pending: the decision is still on its way; a status read before the
+    // backend resumes must not take the returned pages away again.
+    this.handoffTasks.set(requestID, { binding, active: true, pending: true });
+    return binding;
+  }
+
+  // handoffTask maps a browser binding that names a returned handoff (its
+  // approval id) to the local task it continues, and whether the run may
+  // still drive the pages.
+  handoffTask(scope, binding) {
+    for (const [requestID, held] of this.handoffTasks) {
+      if (!["owner_id", "client_id", "installation_id", "local_conversation_id", "local_task_id"].every(key => held.binding[key] === binding?.[key])) continue;
+      let task;
+      try { task = this.store.linkTask(scope, requestID); } catch { return null; }
+      return { binding: { ...binding, local_conversation_id: task.conversation_id, local_task_id: task.id }, active: held.active };
+    }
+    return null;
+  }
+
+  // The run that continued on returned pages paused or ended: the pages go
+  // back to the owner. A pause keeps the binding for the next return.
+  #endHandoffTasks(requestID, reason, { keep = false } = {}) {
+    const held = this.handoffTasks.get(requestID);
+    if (held?.pending && reason === "browser_login_pending") return;
+    if (held?.active) this.onTaskTerminal(held.binding, reason);
+    // The binding stays known after the run ends so the pages it handed
+    // back are still kept under their local conversation.
+    if (held) this.handoffTasks.set(requestID, { binding: held.binding, active: false, ended: !keep });
+  }
+
   #terminal(scope, requestID) {
+    this.#endHandoffTasks(requestID, "task_ended");
     let task;
     try { task = this.store.linkTask(scope, requestID); } catch { return; }
     const row = this.store.linkConversation(scope, task.conversation_id);
@@ -601,15 +649,20 @@ export class LinkConversations {
       if (prior && prior.decision !== decision) throw new Error("Approval decision cannot be changed");
       this.decisions.set(key, { state: "decision_pending", decision });
       this.onChange();
+      // 已完成 on a browser handoff returns the pages the owner held to the
+      // run, under the approval's own binding, before the backend resumes.
+      const handoff = approval.presentation_kind === "browser_handoff" && decision === "approve" ? this.#returnHandoffPages(scope, requestID, approvalID) : null;
       try {
         await this.#request("approval.resolve", { approval_id: approvalID, decision, ...(inputs ? { inputs } : {}),
           idempotency_key: stableUUID(`sparkx-approval\u0000${requestID}\u0000${approvalID}\u0000${decision}`) }, { timeoutMS: 120000 });
       } catch (error) {
+        if (handoff && linkNotSent(error)) this.#endHandoffTasks(requestID, "browser_handoff_not_sent", { keep: true });
         if (linkNotSent(error)) this.decisions.delete(key);
         else this.decisions.set(key, { state: "decision_unknown", decision });
         this.onChange();
         throw userError(error, "The approval decision could not be recorded.");
       }
+      if (handoff && this.handoffTasks.get(requestID)?.binding.local_task_id === approvalID) this.handoffTasks.get(requestID).pending = false;
       this.decisions.set(key, { state: decision === "approve" ? "approved" : "rejected", decision });
       this.approvalCache.set(requestID, (this.approvalCache.get(requestID) || []).filter(a => a.approval_id !== approvalID));
       const task = this.store.linkTask(scope, requestID);

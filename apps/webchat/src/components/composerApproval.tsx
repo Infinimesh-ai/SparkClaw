@@ -10,8 +10,11 @@ export type ApprovalChoice = "approve" | "reject";
 // content identity. Choosing an answer never submits a message or grants a task.
 // lockOnAttempt keeps a failed answer fixed for digest-bound approvals, where
 // only the original decision may be retried.
-export function ComposerApproval({ text, summary, details, unavailable, approveUnavailable, expiresAt, decision, lockOnAttempt = false, inputForm, inputValues, onDecide }: {
+// kind "browser_handoff" asks the owner to do a browser step themselves:
+// the same box, with its choices read as 已完成 (the owner did it) and 取消.
+export function ComposerApproval({ text, summary, details, unavailable, approveUnavailable, expiresAt, decision, lockOnAttempt = false, inputForm, inputValues, kind, onDecide }: {
   text: Copy;
+  kind?: string;
   summary: string;
   details: ReactNode;
   unavailable?: string;
@@ -24,6 +27,8 @@ export function ComposerApproval({ text, summary, details, unavailable, approveU
   onDecide: (choice: ApprovalChoice, inputs?: ApprovalInputValues) => Promise<void>;
 }) {
   const copy = text.approval.composer;
+  const handoff = kind === "browser_handoff";
+  const labels = handoff ? copy.handoff : { title: copy.title, question: copy.question, yes: copy.yes, allow: copy.allow, no: copy.no, reject: copy.reject };
   const [values, setValues] = useState<ApprovalInputValues>(inputValues ?? {});
   const supported = !inputForm || supportedApprovalForm(inputForm);
   const valid = !inputForm || approvalFormValid(inputForm, values);
@@ -62,19 +67,19 @@ export function ComposerApproval({ text, summary, details, unavailable, approveU
 
   const status = expired ? copy.expired : unavailable || (received ? copy.received : "");
   return <section className="composerApproval" aria-labelledby={`${id}-title`}>
-    <header><ShieldCheck size={16} /><strong id={`${id}-title`}>{copy.title}</strong></header>
+    <header><ShieldCheck size={16} /><strong id={`${id}-title`}>{labels.title}</strong></header>
     <p className="composerApprovalQuestion">{summary}</p>
     <details className="composerApprovalDetails"><summary>{copy.viewDetails}</summary>{details}</details>
     {inputForm && supported && <ApprovalFields form={inputForm} values={values} onChange={setValues} disabled={disabled || Boolean(lockedChoice)} text={text} />}
     <fieldset disabled={disabled}>
-      <legend>{copy.question}</legend>
+      <legend>{labels.question}</legend>
       {(["approve", "reject"] as const).map((value, index) => <label key={value} className={`composerApprovalOption${selected === value ? " selected" : ""}`}>
         <input type="radio" name={`${id}-choice`} value={value} checked={selected === value}
           disabled={Boolean((lockedChoice && lockedChoice !== value) || (value === "approve" && approveBlocked))}
           aria-describedby={value === "approve" && approveBlocked ? `${id}-approve-unavailable` : undefined} onChange={() => setChoice(value)} />
         <span className="composerApprovalNumber" aria-hidden="true">{index + 1}</span>
-        <span><strong>{value === "approve" ? copy.yes : copy.no}</strong>
-          <small>{value === "approve" ? copy.allow : copy.reject}</small></span>
+        <span><strong>{value === "approve" ? labels.yes : labels.no}</strong>
+          <small>{value === "approve" ? labels.allow : labels.reject}</small></span>
         {selected === value && <Check size={16} aria-hidden="true" />}
       </label>)}
     </fieldset>

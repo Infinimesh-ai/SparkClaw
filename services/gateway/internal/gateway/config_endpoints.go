@@ -145,6 +145,7 @@ func publicModelProfile(profile config.ModelProfile) map[string]any {
 		"thinking":                string(profile.Thinking),
 		"vision_grid_px":          profile.VisionGridPixels,
 		"vision_max_pixels":       profile.VisionMaxPixels,
+		"vision_point_space":      profile.VisionPoints,
 	}
 }
 

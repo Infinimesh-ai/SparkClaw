@@ -64,6 +64,30 @@ func Register(registrar core.Registrar) {
 			app.ToolCapabilityBrowserFormSelect, nil,
 			"Select one ordinary form option.", "Use only in browser.interaction with a current bound snapshot and an exact owner value.",
 			"Do not select payment, credential, or consequential controls.", app.ToolEffectExternalInteract),
+		"browser.finish": core.WorkflowRegistration(
+			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.finishBrowserInteraction)},
+			app.ToolCapabilityBrowserInteractionFinish, nil,
+			"End a browser.interaction step loop on the latest snapshot.",
+			"Use when the latest snapshot shows the owner request is done or holds the answer.",
+			"Do not use while a further page action is still needed.", app.ToolEffectLocalCompute),
+		"browser.request_user": core.WorkflowRegistration(
+			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.requestBrowserOwner)},
+			app.ToolCapabilityBrowserRequestUser, nil,
+			"Hand the next browser step to the owner.",
+			"Use when the next step is a sign-in, a captcha, a password, code or payment field, an action that cannot be undone, or a choice the request does not settle.",
+			"Do not use for an ordinary field or link the request already settles.", app.ToolEffectLocalCompute),
+		"browser.visual_locate": core.WorkflowRegistration(
+			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.locateBrowserVisual)},
+			app.ToolCapabilityBrowserVisualLocate, nil,
+			"Find a target the latest snapshot does not list on a screenshot of the page.",
+			"Use in the browser.interaction step loop when the control the next step needs is not in the snapshot, such as a button drawn on a canvas.",
+			"Do not use for a control the snapshot lists or to read the page.", app.ToolEffectExternalRead),
+		"browser.click_point": core.WorkflowRegistration(
+			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.clickBrowserPoint)},
+			app.ToolCapabilityBrowserClickPoint, nil,
+			"Click the page point browser.visual_locate found where no snapshot control is.",
+			"Use only as the Runtime-owned step after a located point on the latest snapshot.",
+			"Do not use without a located point on the latest snapshot.", app.ToolEffectExternalInteract),
 	}
 	for _, definition := range definitions() {
 		registration, ok := registrations[definition.Name]
@@ -301,7 +325,7 @@ func definitions() []app.ToolDefinition {
 		browserAutomationDefinition("browser.focus", "Focus/select a browser page/tab by stable page identifier.", []string{"page_id"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.close", "Close a managed Chromium tab opened by the active Workflow, using its stable page identifier.", []string{"page_id"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.navigate", "Navigate the current or selected tab to a URL while preserving browser context.", []string{"url"}, []string{"page_id"}, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
-		browserAutomationDefinition("browser.snapshot", "Take a structured page snapshot for reading and stable element refs.", nil, []string{"page_id", "interaction_goal", "url", "browser_page_ref", "verbose", "filePath"}, []string{"tool", "raw_tool", "output", "text", "untrusted", "provider"}),
+		browserAutomationDefinition("browser.snapshot", "Take a structured page snapshot for reading and stable element refs.", nil, []string{"page_id", "interaction_goal", "url", "browser_page_ref", "verbose", "filePath", "all_controls", "boxes"}, []string{"tool", "raw_tool", "output", "text", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.screenshot", "Take a browser screenshot for visual confirmation.", nil, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.wait", "Wait for visible text or observable page state before continuing.", nil, []string{"page_id", "text"}, []string{"tool", "raw_tool", "output", "text", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.click", "Click a clear element ref from the latest browser snapshot.", []string{"uid"}, []string{"page_id", "snapshot_id", "expected_effect"}, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
@@ -356,7 +380,68 @@ func definitions() []app.ToolDefinition {
 			Idempotent: true,
 			TimeoutMS:  5000, Sandbox: "forbidden", Audit: "always",
 		},
-		browserAutomationDefinition("browser.type", "Fill one ordinary field with an exact owner-supplied value using a ref from the latest bound snapshot.", []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "text"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
+		browserAutomationDefinition("browser.type", "Fill one ordinary field with an exact owner-supplied value using a ref from the latest bound snapshot; submit=true presses Enter afterwards.", []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "text"}, []string{"submit"}, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
+		{
+			Name:        "browser.finish",
+			Description: "End the browser step loop: the latest snapshot shows the owner request is done, or holds the answer to it.",
+			InputSchema: core.Schema("object", []string{"snapshot_id"}, map[string]any{
+				"snapshot_id": core.StringSchema(),
+			}),
+			OutputSchema: core.ObjectSchema([]string{"schema_version", "status", "snapshot_id"}, map[string]any{
+				"schema_version":     core.IntegerSchema(),
+				"status":             core.StringSchema(),
+				"snapshot_id":        core.StringSchema(),
+				"page_id":            core.StringSchema(),
+				"url":                core.StringSchema(),
+				"session_generation": core.IntegerSchema(),
+			}),
+			Idempotent: true,
+			TimeoutMS:  5000, Sandbox: "forbidden", Audit: "always",
+		},
+		{
+			Name:        "browser.request_user",
+			Description: "Stop and ask the owner to do or decide the next step on the page: a sign-in, a captcha, a password, verification code or payment field, an action that cannot be undone (send, delete, pay, purchase, publish, authorize), or a choice the request does not settle.",
+			InputSchema: core.Schema("object", []string{"snapshot_id", "reason", "message"}, map[string]any{
+				"snapshot_id": core.StringSchema(),
+				"reason":      map[string]any{"type": "string", "enum": browserRequestUserReasons()},
+				"message":     core.StringSchema(),
+			}),
+			OutputSchema: core.ObjectSchema([]string{"schema_version", "status", "reason", "snapshot_id"}, map[string]any{
+				"schema_version":     core.IntegerSchema(),
+				"status":             core.StringSchema(),
+				"reason":             core.StringSchema(),
+				"message":            core.StringSchema(),
+				"control":            core.StringSchema(),
+				"snapshot_id":        core.StringSchema(),
+				"page_id":            core.StringSchema(),
+				"url":                core.StringSchema(),
+				"session_generation": core.IntegerSchema(),
+			}),
+			Idempotent: true,
+			TimeoutMS:  5000, Sandbox: "forbidden", Audit: "always",
+		},
+		{
+			Name:        "browser.visual_locate",
+			Description: "Look for the control the next step needs on a screenshot of the page when the latest snapshot does not list it, for example a button drawn on a canvas or a custom control without an accessible name. Runtime clicks the target it finds and takes a fresh snapshot.",
+			InputSchema: core.Schema("object", []string{"snapshot_id", "target"}, map[string]any{
+				"snapshot_id": core.StringSchema(),
+				"target":      map[string]any{"type": "string", "description": "The text on the target, or what it looks like and means when it shows no text."},
+			}),
+			OutputSchema: core.ObjectSchema([]string{"schema_version", "status", "snapshot_id"}, map[string]any{
+				"schema_version": core.IntegerSchema(), "status": core.StringSchema(), "target": core.StringSchema(),
+				"label": core.StringSchema(), "snapshot_id": core.StringSchema(), "page_id": core.StringSchema(),
+				"url": core.StringSchema(), "session_generation": core.IntegerSchema(), "page_generation": core.IntegerSchema(),
+				"point_space": core.StringSchema(), "x": map[string]any{"type": "number"}, "y": map[string]any{"type": "number"}, "viewport": core.ObjectValueSchema(),
+				"hit_ref": core.StringSchema(), "hit_short_ref": core.StringSchema(), "hit_role": core.StringSchema(), "hit_name": core.StringSchema(),
+				"screenshots": core.IntegerSchema(), "full_page": core.BooleanSchema(), "screenshot_digest": core.StringSchema(),
+				"model_calls": core.IntegerSchema(), "prompt_tokens": core.IntegerSchema(),
+				"reason": core.StringSchema(), "message": core.StringSchema(), "control": core.StringSchema(),
+				"owner_id": core.StringSchema(), "browser_profile_id": core.StringSchema(),
+			}),
+			Idempotent: true,
+			TimeoutMS:  125000, Sandbox: "forbidden", Audit: "always",
+		},
+		browserAutomationDefinition("browser.click_point", "Click the page point the latest browser.visual_locate found on the latest bound snapshot, where no snapshot control is.", []string{"page_id", "snapshot_id", "session_generation", "page_generation"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.select", "Select one ordinary option with an exact owner-supplied value using a ref from the latest bound snapshot.", []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "value"}, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 	}
 }
@@ -399,7 +484,7 @@ func browserAutomationInputProperties(required []string, extra []string) map[str
 			out[field] = map[string]any{"type": []any{"string", "number"}}
 		case "uid", "url", "text", "value", "mode", "target_kind", "reason", "browser_mode", "presentation", "browser_page_ref", "filePath", "snapshot_id", "expected_effect", "interaction_goal":
 			out[field] = core.StringSchema()
-		case "focused", "current_focus", "rich_text", "surface_visible", "disable_hidden_browser", "visible_browser", "verbose":
+		case "focused", "current_focus", "rich_text", "surface_visible", "disable_hidden_browser", "visible_browser", "verbose", "submit", "all_controls":
 			out[field] = core.BooleanSchema()
 		case "session_generation", "page_generation":
 			out[field] = map[string]any{"type": []any{"string", "number"}}

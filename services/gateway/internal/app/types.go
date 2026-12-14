@@ -494,6 +494,33 @@ const (
 	BrowserLoginBlockStatusFailed   = BrowserHandoffStatusFailed
 )
 
+// What a browser handoff asks the owner to do.
+const (
+	BrowserHandoffReasonLogin              = "login"
+	BrowserHandoffReasonCaptcha            = "captcha"
+	BrowserHandoffReasonSensitiveField     = "sensitive_field"
+	BrowserHandoffReasonIrreversibleAction = "irreversible_action"
+	BrowserHandoffReasonOwnerDecision      = "owner_decision"
+)
+
+// BrowserHandoffReasons lists the reasons in a stable order.
+func BrowserHandoffReasons() []string {
+	return []string{BrowserHandoffReasonLogin, BrowserHandoffReasonCaptcha, BrowserHandoffReasonSensitiveField,
+		BrowserHandoffReasonIrreversibleAction, BrowserHandoffReasonOwnerDecision}
+}
+
+// BrowserHandoffReason is the block's reason, login when it has none.
+func (b BrowserLoginBlock) HandoffReason() string {
+	if strings.TrimSpace(b.Reason) == "" {
+		return BrowserHandoffReasonLogin
+	}
+	return b.Reason
+}
+
+// ApprovalPresentationBrowserHandoff marks the approval box of a browser
+// handoff: approve means the owner finished the step, reject cancels.
+const ApprovalPresentationBrowserHandoff = "browser_handoff"
+
 // browserHandoffActiveStatuses is the single source of truth for the handoff
 // statuses that count as "still in progress". Store backends must derive
 // their active-block predicates (the memory allowlist and the postgres SQL
@@ -540,38 +567,46 @@ type BrowserAuthRecord struct {
 }
 
 type BrowserLoginBlock struct {
-	SchemaVersion        int                     `json:"schema_version"`
-	Version              int64                   `json:"version"`
-	TransitionOwnerID    string                  `json:"transition_owner_id,omitempty"`
-	TransitionLeaseUntil *time.Time              `json:"transition_lease_until,omitempty"`
-	ID                   string                  `json:"id"`
-	SessionID            string                  `json:"session_id"`
-	RunID                string                  `json:"run_id"`
-	WorkflowID           WorkflowID              `json:"workflow_id,omitempty"`
-	WorkflowRevision     int                     `json:"workflow_revision,omitempty"`
-	WorkflowNodeID       WorkflowNodeID          `json:"workflow_node_id,omitempty"`
-	SessionGeneration    uint64                  `json:"session_generation,omitempty"`
-	Status               string                  `json:"status"`
-	OriginalGoal         string                  `json:"original_goal"`
-	ResumeTool           string                  `json:"resume_tool"`
-	ResumeArgs           map[string]any          `json:"resume_args"`
-	LastToolCallID       string                  `json:"last_tool_call_id,omitempty"`
-	LoginHandoffURL      string                  `json:"login_handoff_url,omitempty"`
-	LoginHandoffPageID   string                  `json:"login_handoff_page_id,omitempty"`
-	LastVisiblePageID    string                  `json:"last_visible_page_id,omitempty"`
-	OwnerID              string                  `json:"owner_id"`
-	BrowserProfileID     string                  `json:"browser_profile_id"`
-	SiteOrigin           string                  `json:"site_origin"`
-	SiteRealm            string                  `json:"site_realm,omitempty"`
-	AccountHint          string                  `json:"account_hint,omitempty"`
-	BrowserAuthStatus    string                  `json:"browser_auth_status,omitempty"`
-	Target               BrowserTargetDescriptor `json:"target,omitempty"`
-	VisibleEvidence      *BrowserResultEvidence  `json:"visible_evidence,omitempty"`
-	LastUserReply        string                  `json:"last_user_reply,omitempty"`
-	LastError            string                  `json:"last_error,omitempty"`
-	CreatedAt            time.Time               `json:"created_at"`
-	UpdatedAt            time.Time               `json:"updated_at"`
-	ResolvedAt           *time.Time              `json:"resolved_at,omitempty"`
+	SchemaVersion        int            `json:"schema_version"`
+	Version              int64          `json:"version"`
+	TransitionOwnerID    string         `json:"transition_owner_id,omitempty"`
+	TransitionLeaseUntil *time.Time     `json:"transition_lease_until,omitempty"`
+	ID                   string         `json:"id"`
+	SessionID            string         `json:"session_id"`
+	RunID                string         `json:"run_id"`
+	WorkflowID           WorkflowID     `json:"workflow_id,omitempty"`
+	WorkflowRevision     int            `json:"workflow_revision,omitempty"`
+	WorkflowNodeID       WorkflowNodeID `json:"workflow_node_id,omitempty"`
+	SessionGeneration    uint64         `json:"session_generation,omitempty"`
+	Status               string         `json:"status"`
+	OriginalGoal         string         `json:"original_goal"`
+	ResumeTool           string         `json:"resume_tool"`
+	ResumeArgs           map[string]any `json:"resume_args"`
+	LastToolCallID       string         `json:"last_tool_call_id,omitempty"`
+	LoginHandoffURL      string         `json:"login_handoff_url,omitempty"`
+	LoginHandoffPageID   string         `json:"login_handoff_page_id,omitempty"`
+	LastVisiblePageID    string         `json:"last_visible_page_id,omitempty"`
+	OwnerID              string         `json:"owner_id"`
+	BrowserProfileID     string         `json:"browser_profile_id"`
+	SiteOrigin           string         `json:"site_origin"`
+	SiteRealm            string         `json:"site_realm,omitempty"`
+	AccountHint          string         `json:"account_hint,omitempty"`
+	BrowserAuthStatus    string         `json:"browser_auth_status,omitempty"`
+	// Reason says what the owner is asked to do; empty means a sign-in
+	// (BrowserHandoffReasonLogin), as before reasons existed. Detail names
+	// the control or the question, never a filled value.
+	Reason string `json:"reason,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// ApprovalID is the approval box that asks the owner; its decision is
+	// the typed resume signal. Blocks without one resume from a chat reply.
+	ApprovalID      string                  `json:"approval_id,omitempty"`
+	Target          BrowserTargetDescriptor `json:"target,omitempty"`
+	VisibleEvidence *BrowserResultEvidence  `json:"visible_evidence,omitempty"`
+	LastUserReply   string                  `json:"last_user_reply,omitempty"`
+	LastError       string                  `json:"last_error,omitempty"`
+	CreatedAt       time.Time               `json:"created_at"`
+	UpdatedAt       time.Time               `json:"updated_at"`
+	ResolvedAt      *time.Time              `json:"resolved_at,omitempty"`
 }
 
 type Memory struct {

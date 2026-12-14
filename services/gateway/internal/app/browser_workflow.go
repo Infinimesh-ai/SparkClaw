@@ -9,7 +9,11 @@ const (
 	BrowserWorkflowRevision2          = 2
 	BrowserWorkflowRevision3          = 3
 	BrowserWorkflowRevision4          = 4
-	BrowserFormDraftMaxActions        = 5
+	// BrowserWorkflowRevision5 is the browser.interaction step loop: one
+	// model step per page action on the latest complete snapshot, with the
+	// owner asked through the approval box whenever a step needs a person.
+	BrowserWorkflowRevision5   = 5
+	BrowserFormDraftMaxActions = 5
 	// BrowserInteractionActionCeiling is the hard ceiling of the merged
 	// browser interaction action cap; the effective cap is derived from the
 	// model context capacity when the plan is frozen.
@@ -155,6 +159,9 @@ type BrowserActionRecord struct {
 	// kept: a path or query may carry the value the owner typed. Once the
 	// action is validated, this origin counts as the run's current route.
 	RouteOrigin string `json:"route_origin,omitempty"`
+	// Effect is what the fresh snapshot after the action showed in the
+	// step loop: changed or unchanged rendered content.
+	Effect string `json:"effect,omitempty"`
 }
 
 // BrowserActionRejection is the last action Runtime refused before dispatch
@@ -200,4 +207,30 @@ type BrowserWorkflowState struct {
 	// LastRejection explains the most recent corrected action to the next
 	// action step; it is cleared when an action is dispatched.
 	LastRejection *BrowserActionRejection `json:"last_rejection,omitempty"`
+	// OwnerSteps are the steps the owner did in the browser after a handoff
+	// (never a login), so later steps do not repeat them.
+	OwnerSteps []BrowserOwnerStep `json:"owner_steps,omitempty"`
+	// VisualLocates are the screenshot lookups of targets a snapshot did
+	// not list: at most one per snapshot, and a missed target is told to
+	// the next step.
+	VisualLocates []BrowserVisualLocate `json:"visual_locates,omitempty"`
+}
+
+// BrowserVisualLocate is one screenshot lookup: the snapshot it was bound
+// to, the target the step described, what the screenshot showed there and
+// whether a snapshot control covers the point.
+type BrowserVisualLocate struct {
+	ToolCallID string `json:"tool_call_id"`
+	SnapshotID string `json:"snapshot_id"`
+	Target     string `json:"target"`
+	Status     string `json:"status"`
+	Label      string `json:"label,omitempty"`
+	HitRef     string `json:"hit_ref,omitempty"`
+}
+
+// BrowserOwnerStep is one step a handoff gave the owner: its reason and the
+// control or question it named.
+type BrowserOwnerStep struct {
+	Reason string `json:"reason"`
+	Detail string `json:"detail,omitempty"`
 }

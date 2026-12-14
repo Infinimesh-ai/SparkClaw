@@ -21,6 +21,9 @@ func (loginHandoff) LoginChallenge(call app.ToolCall, planArgs map[string]any, e
 	if !browserToolMayCreateLoginBlock(call.Tool) {
 		return app.AuditEvent{}, app.BrowserLoginBlock{}, false, nil
 	}
+	if payload := browserNeedsOwnerPayload(call); payload != nil {
+		return browserOwnerRequestHandoff(call, payload)
+	}
 	output := browserLoginToolFields(call)
 	assessment := app.AuditEvent{
 		Type:    "browser_auth.assessed",
@@ -154,7 +157,11 @@ func (loginHandoff) LoginTarget(state *app.WorkflowState, block app.BrowserLogin
 		if !browserLoginResumeURLUsable(expected) {
 			return expected, safeURL, false, errors.New("browser resume lost the frozen workflow target")
 		}
-		return expected, safeURL, BrowserTargetMatchesURL(expected, state.Route.Facts["browser_destination"], url), nil
+		matches := BrowserTargetMatchesURL(expected, state.Route.Facts["browser_destination"], url) ||
+			// A step other than a sign-in is done on the page the run had
+			// reached, which may lie past the frozen start page.
+			block.HandoffReason() != app.BrowserHandoffReasonLogin && BrowserPresentationURLMatchesRoute(state, url)
+		return expected, safeURL, matches, nil
 	case string(app.TargetKindPublicNamedTarget):
 		expected := ""
 		if state.Browser != nil {
@@ -186,6 +193,11 @@ func (loginHandoff) LoginVisibleEvidence(state *app.WorkflowState, block app.Bro
 	if assessment.State == browserauth.Authenticated && reason == "" {
 		return event, evidence, block
 	}
+	if block.HandoffReason() != app.BrowserHandoffReasonLogin && reason == "" {
+		// The owner did a step other than a sign-in: the page state they
+		// left decides what happens next, read on a fresh hidden snapshot.
+		return event, evidence, block
+	}
 	block = updateBrowserLoginBlockFromResumeCall(block, call)
 	block.Status = app.BrowserHandoffStatusWaitingOwner
 	if block.LastError == "" {
@@ -202,6 +214,9 @@ func (loginHandoff) LoginVisibleEvidence(state *app.WorkflowState, block app.Bro
 }
 
 func (loginHandoff) LoginMessage(kind string, block app.BrowserLoginBlock, target, current string) string {
+	if block.ApprovalID != "" {
+		return browserHandoffApprovalMessage(kind, block, target, current)
+	}
 	switch kind {
 	case "paused":
 		return browserLoginBlockedMessage(block)

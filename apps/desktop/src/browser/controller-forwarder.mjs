@@ -104,6 +104,15 @@ export class BrowserControllerForwarder {
     }
     this.onChange();
   }
+  // The owner finished a handoff step and returned the pages: the task
+  // continues under taskID, a binding of its own.
+  reclaimTask(binding, taskID) {
+    if (!this.scope || !["owner_id", "client_id", "installation_id"].every(key => binding?.[key] === this.scope[key]) ||
+        !ID.test(binding?.local_conversation_id) || !ID.test(binding?.local_task_id) || !ID.test(taskID)) return 0;
+    const groups = this.registry.reclaimTask(binding, taskID);
+    this.onChange();
+    return groups.length;
+  }
   async stop() { await this.suspend({ preserve: false }); this.scope = undefined; this.remoteFences.clear(); this.state = "ungranted"; }
   async suspend({ preserve = true } = {}) {
     this.generation++; this.authority.abort(); this.admission.close();

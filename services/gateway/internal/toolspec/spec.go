@@ -135,6 +135,10 @@ var specs = []Spec{
 	browserTool(BrowserClick, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserClick),
 	browserTool(BrowserType, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserForm),
 	browserTool(BrowserSelect, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserForm),
+	browserTool(BrowserFinish, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserLoopEnd),
+	browserTool(BrowserRequestUser, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserLoopEnd),
+	browserTool(BrowserVisualLocate, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserVisualLocate),
+	browserTool(BrowserClickPoint, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserClick),
 
 	{
 		Name: EmailSend, Risk: app.RiskDangerous, RequiresApproval: true, OperatorControls: controlAction,

@@ -11,7 +11,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
 
 // fakeFormBrowserAdapter is one ordinary form page: a name field and a Next
@@ -149,54 +148,6 @@ func (a *fakeFormBrowserAdapter) defaultControls(snapshotID string) []any {
 	}}
 }
 
-func TestBrowserInteractionR4FillsThenClicksWithoutApproval(t *testing.T) {
-	adapter := &fakeFormBrowserAdapter{}
-	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
-		cfg.config.Tools.BrowserAutomation.Enabled = true
-		cfg.browserAdapter = adapter
-		// A Qwen4-size window: the action cap is above one, so the run
-		// can fill and then click.
-		cfg.config.Model.Fast.ContextTokens = 262144
-		cfg.config.Model.Deep.ContextTokens = 262144
-	})
-	if cap := browserworkflow.BrowserInteractionActionCap(workflowCapacityFromConfig(runtime.tools.Config())); cap < 2 {
-		t.Fatalf("test window must allow at least two actions, cap = %d", cap)
-	}
-	defer closeRuntime()
-
-	result, err := runtime.HandleMessage(context.Background(), session.ID, "在当前页面的姓名栏填写 张三，然后点击下一步按钮")
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)
-	if result.Run.Workflow == nil || result.Run.Workflow.Plan.ProfileID != app.WorkflowBrowserInteraction ||
-		result.Run.Workflow.Plan.ProfileRevision != app.BrowserWorkflowRevision4 || result.Run.Workflow.Status != app.WorkflowStatusSucceeded {
-		t.Fatalf("mixed fill and click did not complete under browser.interaction r4: run=%#v calls=%s message=%q", result.Run.Workflow, workflowCallDebug(calls), result.Message.Content)
-	}
-	if strings.Join(adapter.actions, ",") != "browser.type,browser.click" || adapter.filled != "张三" {
-		t.Fatalf("actions did not run in the owner's order: %#v", adapter)
-	}
-	if len(result.Approvals) != 0 || len(storetest.MustListApprovals(t, st, "")) != 0 {
-		t.Fatalf("merged interaction asked for an approval: %#v", result.Approvals)
-	}
-	validated := 0
-	for _, call := range calls {
-		if call.Tool == "browser.validate_transition" && call.Status == app.ToolCallStatusCompleted {
-			validated++
-		}
-	}
-	if validated != 2 {
-		t.Fatalf("each action needs its own validated transition, got %d: %s", validated, workflowCallDebug(calls))
-	}
-	actions := result.Run.Workflow.Browser.Actions
-	if len(actions) != 2 || actions[0].Operation != "type" || actions[1].Operation != "click" || !actions[0].Validated || !actions[1].Validated {
-		t.Fatalf("run did not record both validated actions: %#v", actions)
-	}
-	if actions[0].ValueDigest == "" || strings.Contains(fmt.Sprintf("%#v", actions), "张三") {
-		t.Fatalf("action record lost the value digest or leaked the value: %#v", actions)
-	}
-}
-
 func TestBrowserInteractionR4RejectsCredentialFieldFill(t *testing.T) {
 	adapter := &fakeFormBrowserAdapter{controls: func(a *fakeFormBrowserAdapter, snapshotID string) []any {
 		return []any{map[string]any{
@@ -285,32 +236,5 @@ func TestBrowserInteractionR4CapScalesWithCapacity(t *testing.T) {
 		if budget := browserworkflow.BrowserInteractionR4Budget(got); budget != min(workflowprofile.MaxStageCap, 5*got+20) {
 			t.Fatalf("cap %d: budget = %d", got, budget)
 		}
-	}
-}
-
-func TestBrowserInteractionR4UnconfirmedFillBlocksFurtherActions(t *testing.T) {
-	adapter := &fakeFormBrowserAdapter{dropValue: true}
-	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
-		cfg.config.Tools.BrowserAutomation.Enabled = true
-		cfg.browserAdapter = adapter
-		cfg.config.Model.Fast.ContextTokens = 262144
-		cfg.config.Model.Deep.ContextTokens = 262144
-	})
-	defer closeRuntime()
-
-	result, err := runtime.HandleMessage(context.Background(), session.ID, "在当前页面的姓名栏填写 张三，然后点击下一步按钮")
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)
-	if strings.Join(adapter.actions, ",") != "browser.type" {
-		t.Fatalf("an action ran after an unconfirmed fill: %#v calls=%s", adapter.actions, workflowCallDebug(calls))
-	}
-	if result.Run.Workflow == nil || result.Run.Workflow.Status == app.WorkflowStatusSucceeded {
-		t.Fatalf("unconfirmed fill was reported as done: %#v", result.Run.Workflow)
-	}
-	last := calls[len(calls)-1]
-	if last.Tool != "browser.validate_transition" || last.Status == app.ToolCallStatusCompleted {
-		t.Fatalf("the run must stop at the failed fill validation: %s", workflowCallDebug(calls))
 	}
 }

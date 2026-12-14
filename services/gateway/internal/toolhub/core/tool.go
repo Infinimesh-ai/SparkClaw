@@ -50,6 +50,8 @@ type Host interface {
 	// RecordedFastChat calls the Fast lane for a tool-owned model operation
 	// and records the model call against the run.
 	RecordedFastChat(ctx context.Context, sessionID, runID string, op modelcapacity.Operation, system, user string, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error)
+	// RecordedFastImageChat is RecordedFastChat with one image.
+	RecordedFastImageChat(ctx context.Context, sessionID, runID string, op modelcapacity.Operation, system, user string, image modelrouter.ImageInput, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error)
 	// WebSearch runs web.search under the hub's Info credential generation.
 	WebSearch(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error)
 }

@@ -445,7 +445,7 @@ func recordBrowserInteractionAction(state *app.WorkflowState, node app.WorkflowN
 	for _, ref := range outcome.Refs {
 		switch ref.Kind {
 		case "browser_click":
-			record.Operation = "click"
+			record.Operation = firstNonEmptyString(ref.Attributes["operation"], "click")
 			record.ElementRef = ref.Ref
 			record.SnapshotID = ref.Attributes["snapshot_id"]
 			record.PageID = ref.Attributes["page_id"]
@@ -458,6 +458,15 @@ func recordBrowserInteractionAction(state *app.WorkflowState, node app.WorkflowN
 			record.AccessibleName = ref.Attributes["name"]
 			record.FormContext = ref.Attributes["container"]
 			record.ValueDigest = ref.Attributes["value_digest"]
+		}
+	}
+	if record.Operation == "click_point" {
+		// A position click is named by what the screenshot showed there.
+		for _, ref := range node.OutcomeRefs {
+			if ref.Kind == "browser_visual_point" {
+				record.Role = "visual point"
+				record.AccessibleName = firstNonEmptyString(ref.Attributes["label"], ref.Attributes["target"])
+			}
 		}
 	}
 	if record.Operation == "click" {

@@ -277,6 +277,9 @@ func (r Router) chatWithImageProfile(ctx context.Context, profile config.ModelPr
 			capture.Prepared(map[string]any{"system": system, "user": user, "options": options, "max_tokens": maxTokens, "image": map[string]any{"content_type": image.ContentType, "data_base64": base64.StdEncoding.EncodeToString(image.Content)}}, true)
 		}
 		content := "Mock image inspection: image content was received and can be described by the multimodal model."
+		if operation == modelcapacity.OperationBrowserVisualLocate {
+			content = mockBrowserVisualLocate(user)
+		}
 		promptTokens := estimateTokens(system) + estimateTokens(user) + len(image.Content)/768
 		responseTokens := estimateTokens(content)
 		return ChatResult{

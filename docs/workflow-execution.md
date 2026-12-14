@@ -439,10 +439,58 @@ hidden snapshot before `resuming_workflow`. Pre-login refs are discarded while
 the click budget remains unchanged; loss of profile continuity returns to
 `waiting_owner`.
 
+A Workflow whose handoff profile implements `ApprovalHandoffProfile`
+(`browser.interaction` r5) asks through the approval box instead of a chat
+reply. The waiting handoff carries a reason (`login`, `captcha`,
+`sensitive_field`, `irreversible_action`, `owner_decision`) and gets one
+pending `notify.ask_approval` approval with `input_context.kind =
+browser_handoff`; clients label its buttons 已完成 / 取消. Approving is the
+typed completion signal (it replaces reply keyword matching for these runs):
+the run enters `validating_visible` as above. Rejecting cancels the run and
+leaves the page open. Chat messages do not resolve such a handoff. A
+non-login handoff skips the authentication check and accepts the owner's page
+on the run's route; the owner's step is recorded on the run so later steps do
+not repeat it. On SparkX, approving returns the owner's page to the agent
+(`reclaimTask`) before the decision is sent.
+
 Every transition is compare-and-swap persisted with a transition owner and
 bounded lease. A second Runtime cannot duplicate an active transition, and a
 new Runtime can claim an expired transition after restart. The same contract is
 implemented by memory, file, and PostgreSQL stores.
+
+### Screenshot Fallback (r5)
+
+The accessibility snapshot stays the main path. When the Fast lane profile
+declares `vision_point_space` (`kind` `normalized` with a `scale`, or
+`image_pixels`), r5 loop snapshots carry control boxes (`boxes=true`, viewport
+CSS pixels, frame boxes offset by their frame) and the Controller lists the
+visible page areas the accessibility tree cannot describe (canvas, standalone
+SVG, embed/object, `role=application`). The trigger is structural: a snapshot
+with such an area, or with a widget (button, link, tab, image, ...) without an
+accessible name, leads to the `act_visual` step, which adds
+`browser.visual_locate{snapshot_id, target}` to `act`. Every other snapshot
+leads to the plain `act` step with its tools, prompt and cost unchanged; no
+step takes a screenshot unless the model calls the lookup. The tool takes a viewport screenshot in CSS scale with the page's
+viewport metrics (size, device pixel ratio, scroll), and a full-page screenshot
+when the target is not in view and the page is at most 6 viewports tall. One
+strict-schema Fast call (`browser.visual_point`, vision) answers
+`{visible, label, x, y}` in the profile's point space; Runtime converts the
+point to document CSS pixels. The target and the label pass the irreversible
+and sensitive guards before any click (a match is a `needs_owner` handoff),
+and the label, the text read at the point, must match the target (one
+contains the other once case, punctuation and control-kind words are dropped;
+a control without text is accepted).
+The point is hit-tested against the smallest clickable control box that holds
+it, skipping containers and controls larger than a quarter of the viewport. A
+hit runs `click_located_control` (`browser.click` on the ref with every ref
+check); a point on no control runs `click_located_point`: Controller
+`page.click_point` checks the snapshot, generations, URL and viewport, refuses
+frames, disabled elements and points outside the page, scrolls the point into
+view and dispatches synthetic pointer, mouse and click events. A target that is
+not found, or a point showing other text, leads to one `act_after_locate` step
+that names it and may only call `browser.finish` or `browser.request_user`, so
+nothing else is clicked in its place. Each snapshot allows one locate, and point clicks count against the
+action cap.
 
 ## Extension Points
 

@@ -13,6 +13,10 @@ type Capacity struct {
 	MaxObservationBytes int `json:"max_observation_bytes"`
 	// EnvelopeBytes is one observation envelope (E).
 	EnvelopeBytes int `json:"envelope_bytes"`
+	// VisualPointing reports a Fast lane model with a configured image point
+	// space: a browser step may then locate a control the snapshot does not
+	// list on a screenshot.
+	VisualPointing bool `json:"visual_pointing,omitempty"`
 }
 
 // FixedResultCap is the cap of a call whose result has a declared size: as

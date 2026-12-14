@@ -23,12 +23,15 @@ func (h hub) selectBrowserFormDraft(ctx context.Context, args map[string]any, se
 }
 
 func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args map[string]any, sessionID, runID string) (core.Result, error) {
-	if submit, present := args["submit"]; present && submit != false {
-		return core.Result{}, draftForbiddenError("browser form drafts cannot submit a form")
-	}
 	run, ok, err := h.Repository().GetRun(ctx, runID)
 	if err != nil {
 		return core.Result{}, draftForbiddenError("browser form workflow state is unavailable")
+	}
+	loop := ok && browserLoopRun(run)
+	if submit, present := args["submit"]; present && submit != false && (!loop || operation != "browser.type") {
+		// Submitting an ordinary form needs no approval; only the step
+		// loop's typing may press Enter.
+		return core.Result{}, draftForbiddenError("browser form drafts cannot submit a form")
 	}
 	if !ok || run.SessionID != sessionID || !browserFormActionRun(run) {
 		return core.Result{}, draftForbiddenError("browser form mutation is available only inside browser.interaction")
@@ -54,6 +57,10 @@ func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args
 	role := strings.ToLower(strings.TrimSpace(snapshot.Roles[elementRef]))
 	label := strings.TrimSpace(snapshot.Labels[elementRef])
 	container := strings.TrimSpace(snapshot.Containers[elementRef])
+	if loop && forbiddenBrowserDraftControl(role, label, container) {
+		// A password, code or payment field is the owner's to fill.
+		return browserLoopNeedsOwner(operation, calls, snapshot, app.BrowserHandoffReasonSensitiveField, label), nil
+	}
 	if !BrowserDraftControlAllowed(operation, role, label, container) {
 		if browserInteractionMergedRun(run) && label != "" && !forbiddenBrowserDraftControl(role, label, container) {
 			return core.Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
@@ -69,6 +76,10 @@ func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args
 	}
 	value := strings.TrimSpace(browserAutomationStringValue(args[valueKey]))
 	ownerRequest := strings.TrimSpace(run.Workflow.Route.Slots.Query)
+	if !BrowserDraftValueAllowed(ownerRequest, value) && loop {
+		// A value the request does not give is the owner's decision.
+		return browserLoopNeedsOwner(operation, calls, snapshot, app.BrowserHandoffReasonOwnerDecision, label), nil
+	}
 	if !BrowserDraftValueAllowed(ownerRequest, value) {
 		return core.Result{}, draftForbiddenError("browser form value is not an exact owner-supplied value from the frozen request")
 	}

@@ -27,7 +27,10 @@ export function LocalComposerApprovals({ tasks, text, enabled, onDecide }: {
       : undefined;
     return <ComposerApproval key={`${task.request_id}:${approval.approval_id}:${approval.digest}`} text={text} lockOnAttempt
       summary={approval.summary || approval.tool} expiresAt={approval.expires_at} decision={approval.decision} unavailable={unavailable}
-      details={<><strong>{approval.tool}</strong><pre>{JSON.stringify(stripSystemArgs(approval.arguments), null, 2)}</pre></>}
+      kind={approval.presentation_kind}
+      details={approval.presentation_kind === "browser_handoff" && typeof approval.arguments.reason === "string"
+        ? <p>{approval.arguments.reason}</p>
+        : <><strong>{approval.tool}</strong><pre>{JSON.stringify(stripSystemArgs(approval.arguments), null, 2)}</pre></>}
       inputForm={approval.input_form} inputValues={approval.input_values}
       onDecide={(decision, inputs) => inputs ? onDecide(task, approval, decision, inputs) : onDecide(task, approval, decision)} />;
   })}</div>;

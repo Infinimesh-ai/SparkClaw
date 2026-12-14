@@ -33,6 +33,9 @@ type browserSnapshotRecord struct {
 	// Values holds what each control shows: its text or value, and the
 	// names of its selected options.
 	Values map[string][]string
+	// Boxes holds each control's box in viewport CSS pixels when the
+	// snapshot was taken with boxes (x, y, width, height).
+	Boxes map[string][4]float64
 }
 
 func (h hub) clickBrowserInteraction(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
@@ -48,6 +51,11 @@ func (h hub) clickBrowserInteraction(ctx context.Context, args map[string]any, s
 			return core.Result{}, errors.New("browser interaction evidence is unavailable")
 		}
 		if snapshot, found := findBrowserSnapshotRecord(calls, runID, snapshotID); found {
+			if label := strings.TrimSpace(snapshot.Labels[elementRef]); unsafeBrowserInteractionLabel(label) && browserLoopRun(run) {
+				// The step loop hands a click that cannot be undone to the
+				// owner instead of failing the run.
+				return browserLoopNeedsOwner("browser.click", calls, snapshot, app.BrowserHandoffReasonIrreversibleAction, label), nil
+			}
 			if label := strings.TrimSpace(snapshot.Labels[elementRef]); unsafeBrowserInteractionLabel(label) {
 				return core.Result{}, &app.CodedToolError{
 					Code: app.ToolErrorUnsafeClickTarget,
@@ -252,6 +260,7 @@ func findBrowserSnapshotRecord(calls []app.ToolCall, runID, snapshotID string) (
 			ShortRefs:          map[string]string{},
 			OptionCounts:       map[string]int{},
 			Values:             map[string][]string{},
+			Boxes:              map[string][4]float64{},
 		}
 		for _, raw := range browserInteractionSlice(firstBrowserValue(snapshot["controls"], snapshot["refs"])) {
 			control, ok := browserInteractionMap(raw)
@@ -266,6 +275,9 @@ func findBrowserSnapshotRecord(calls []app.ToolCall, runID, snapshotID string) (
 				record.ShortRefs[ref] = strings.TrimSpace(firstBrowserString(control["short_ref"]))
 				record.OptionCounts[ref] = browserControlOptionCount(control)
 				record.Values[ref] = browserControlShownValues(control)
+				if box, ok := browserControlBox(control["box"]); ok {
+					record.Boxes[ref] = box
+				}
 			}
 		}
 		for _, ref := range browserInteractionStringSlice(snapshot["action_refs"]) {

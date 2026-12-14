@@ -200,11 +200,23 @@ const (
 	ToolCapabilityBrowserFormSelect         = "browser.form.select"
 	ToolCapabilityBrowserTransitionValidate = "browser.interaction.transition_validate"
 	ToolCapabilityBrowserGoalAssess         = "browser.interaction.goal_assess"
-	ToolCapabilityBrowserEmailSend          = "browser.email.send"
-	ToolCapabilityBrowserEmailRead          = "browser.email.read"
-	ToolCapabilityEmailList                 = "email.mail.list"
-	ToolCapabilityDocumentRead              = "document.read"
-	ToolCapabilityDocumentEdit              = "document.edit"
+	// ToolCapabilityBrowserInteractionFinish ends a browser.interaction step
+	// loop on the latest snapshot; ToolCapabilityBrowserRequestUser hands
+	// the next step to the owner.
+	ToolCapabilityBrowserInteractionFinish = "browser.interaction.finish"
+	ToolCapabilityBrowserRequestUser       = "browser.interaction.request_user"
+	// ToolCapabilityBrowserVisualLocate finds a control the snapshot does not
+	// list (a canvas-drawn button, a custom control without an accessible
+	// interface) on a screenshot; ToolCapabilityBrowserClickPoint clicks the
+	// located point when no snapshot control is there.
+	ToolCapabilityBrowserVisualLocate = "browser.page.visual_locate"
+	ToolCapabilityBrowserClickPoint   = "browser.element.click_point"
+
+	ToolCapabilityBrowserEmailSend = "browser.email.send"
+	ToolCapabilityBrowserEmailRead = "browser.email.read"
+	ToolCapabilityEmailList        = "email.mail.list"
+	ToolCapabilityDocumentRead     = "document.read"
+	ToolCapabilityDocumentEdit     = "document.edit"
 	// Retrieval capabilities query the index of a document too large to read
 	// in one piece; see docs/large-document-context-design.md.
 	ToolCapabilityDocumentOutline        = "document.outline"
@@ -256,6 +268,8 @@ const (
 	OutcomeAdapterBrowserForm         ToolOutcomeAdapter = "browser.form"
 	OutcomeAdapterBrowserTransition   ToolOutcomeAdapter = "browser.transition"
 	OutcomeAdapterBrowserGoal         ToolOutcomeAdapter = "browser.goal"
+	OutcomeAdapterBrowserLoopEnd      ToolOutcomeAdapter = "browser.loop_end"
+	OutcomeAdapterBrowserVisualLocate ToolOutcomeAdapter = "browser.visual_locate"
 	OutcomeAdapterBrowserEmailSend    ToolOutcomeAdapter = "browser.email.send"
 	OutcomeAdapterBrowserEmailRead    ToolOutcomeAdapter = "browser.email.read"
 	OutcomeAdapterEmailList           ToolOutcomeAdapter = "email.list"
@@ -315,19 +329,36 @@ const (
 	OutcomeSignalUnsafeClickTarget               OutcomeSignal = "unsafe_click_target"
 	OutcomeSignalDraftActionCompleted            OutcomeSignal = "draft_action_completed"
 	OutcomeSignalDraftActionForbidden            OutcomeSignal = "draft_action_forbidden"
-	OutcomeSignalVisualEvidenceAvailable         OutcomeSignal = "visual_evidence_available"
-	OutcomeSignalVisualEvidenceStale             OutcomeSignal = "visual_evidence_stale"
-	OutcomeSignalEditCompleted                   OutcomeSignal = "edit_completed"
-	OutcomeSignalArtifactAvailable               OutcomeSignal = "artifact_available"
-	OutcomeSignalSchedulesListed                 OutcomeSignal = "schedules_listed"
-	OutcomeSignalScheduleTargetResolved          OutcomeSignal = "schedule_target_resolved"
-	OutcomeSignalScheduleChanged                 OutcomeSignal = "schedule_changed"
-	OutcomeSignalLocalMindTaskPending            OutcomeSignal = "localmind_task_pending"
-	OutcomeSignalLocalMindTaskCompleted          OutcomeSignal = "localmind_task_completed"
-	OutcomeSignalLocalMindTaskFailed             OutcomeSignal = "localmind_task_failed"
-	OutcomeSignalLocalMindTaskCancelled          OutcomeSignal = "localmind_task_cancelled"
-	OutcomeSignalEmailSent                       OutcomeSignal = "email_sent"
-	OutcomeSignalEmailRead                       OutcomeSignal = "email_read"
+	// OutcomeSignalInteractionNeedsOwner marks a browser step that needs the
+	// owner: a sign-in, a sensitive field, an action that cannot be undone,
+	// or a choice the request does not settle.
+	OutcomeSignalInteractionNeedsOwner   OutcomeSignal = "interaction_needs_owner"
+	OutcomeSignalVisualEvidenceAvailable OutcomeSignal = "visual_evidence_available"
+	OutcomeSignalVisualEvidenceStale     OutcomeSignal = "visual_evidence_stale"
+	// OutcomeSignalVisualTargetLocated marks a screenshot point found for a
+	// target the snapshot does not list; OutcomeSignalVisualTargetMissing a
+	// target the screenshot does not show either.
+	OutcomeSignalVisualTargetLocated OutcomeSignal = "visual_target_located"
+	OutcomeSignalVisualTargetMissing OutcomeSignal = "visual_target_missing"
+	// OutcomeSignalVisualTargetOnControl marks a located point a snapshot
+	// control covers: the control is clicked by its ref.
+	OutcomeSignalVisualTargetOnControl OutcomeSignal = "visual_target_on_control"
+	// OutcomeSignalVisualSurfaceObserved marks a fresh snapshot that shows a
+	// page area or widget it cannot name (a canvas, an unnamed button): the
+	// next step may look for its target on a screenshot.
+	OutcomeSignalVisualSurfaceObserved OutcomeSignal = "visual_surface_observed"
+
+	OutcomeSignalEditCompleted          OutcomeSignal = "edit_completed"
+	OutcomeSignalArtifactAvailable      OutcomeSignal = "artifact_available"
+	OutcomeSignalSchedulesListed        OutcomeSignal = "schedules_listed"
+	OutcomeSignalScheduleTargetResolved OutcomeSignal = "schedule_target_resolved"
+	OutcomeSignalScheduleChanged        OutcomeSignal = "schedule_changed"
+	OutcomeSignalLocalMindTaskPending   OutcomeSignal = "localmind_task_pending"
+	OutcomeSignalLocalMindTaskCompleted OutcomeSignal = "localmind_task_completed"
+	OutcomeSignalLocalMindTaskFailed    OutcomeSignal = "localmind_task_failed"
+	OutcomeSignalLocalMindTaskCancelled OutcomeSignal = "localmind_task_cancelled"
+	OutcomeSignalEmailSent              OutcomeSignal = "email_sent"
+	OutcomeSignalEmailRead              OutcomeSignal = "email_read"
 
 	AssessmentComplete          AssessmentStatus = "complete"
 	AssessmentNeedsMoreEvidence AssessmentStatus = "needs_more_evidence"

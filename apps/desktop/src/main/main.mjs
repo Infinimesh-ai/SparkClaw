@@ -358,7 +358,8 @@ async function start() {
     // Conversations are the backend's; the local store is their cache.
     executionClient = new LinkConversations({ auth: desktopAuth, store: localStore, getIdentity: localIdentity, onChange: localChanged,
       onCancelTask: binding => browserHost?.cancelTask?.(binding),
-      onTaskTerminal: (binding, reason) => browserHost?.endTask(binding, reason) });
+      onTaskTerminal: (binding, reason) => browserHost?.endTask(binding, reason),
+      onHandoffReturned: (binding, taskID) => browserHost?.reclaimTask?.(binding, taskID) ?? 0 });
     if (desktopAuth.status.state === "connected") executionClient.start();
     // Business invalidations (mail, medicine, settings, notifications) are
     // pushed link domain events; conversation runs follow run events.
@@ -462,9 +463,18 @@ async function start() {
   });
   // Controller bindings name the backend conversation and run; pages are
   // shown and kept under the local conversation and task they map to.
+  // A binding that names a returned browser handoff (its approval id) maps
+  // to the local task the run continues.
+  const handoffTask = binding => {
+    const identity = localIdentity();
+    if (qualification || !identity || !binding) return null;
+    try { return executionClient?.handoffTask(identity, binding) || null; } catch { return null; }
+  };
   const localBrowserBinding = binding => {
     const identity = localIdentity();
     if (qualification || !identity || !binding) return null;
+    const handoff = handoffTask(binding);
+    if (handoff) return handoff.binding;
     try { return localStore.localBrowserBinding(identity, binding); } catch { return null; }
   };
   registry.localConversationID = binding => localBrowserBinding(binding)?.local_conversation_id || binding.local_conversation_id;
@@ -502,6 +512,10 @@ async function start() {
       isTaskCanceled: binding => {
         const identity = localIdentity();
         if (!identity) return true;
+        // The local task ended its own browser work at the pause; returned
+        // pages follow the handoff instead.
+        const handoff = handoffTask(binding);
+        if (handoff) return !handoff.active;
         const local = localBrowserBinding(binding);
         if (local) return localStore.browserTaskEnded(identity, local.local_task_id);
         // A backend run this desktop did not start carries no local stop

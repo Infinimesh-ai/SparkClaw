@@ -11,6 +11,7 @@ func workflowCapacityFromConfig(cfg config.Config) workflowprofile.Capacity {
 		CompactionBytes:     compaction,
 		MaxObservationBytes: maximum,
 		EnvelopeBytes:       cfg.ObservationSummaryBytes(),
+		VisualPointing:      cfg.Model.Fast.VisionPoints.Enabled(),
 	}
 }
 

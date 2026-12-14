@@ -55,6 +55,24 @@ export class PageInteractions {
     this.registry.changed();
   }
 
+  // A page the owner held for a handoff step returns to the agent under a
+  // new task binding (the decided approval), so the paused task's fenced
+  // binding never drives it again. Input is locked again before any command
+  // of the new binding can adopt the pages.
+  reclaim(binding, taskID) {
+    const groups = [...this.groups].filter(g => g.state === "human" && sameBrowserTask(g.binding, binding));
+    for (const group of groups) {
+      group.binding = Object.freeze({ ...group.binding, local_task_id: taskID });
+      group.state = "agent"; group.revision++; delete group.reason;
+      for (const page of group.pages) {
+        if (page.destroyed) continue;
+        if (this.registry.presentation.isPresented(page)) this.registry.presentation.showTask(page);
+      }
+    }
+    this.registry.changed();
+    return groups;
+  }
+
   remove(page) {
     const group = page.interaction;
     if (!group) return;

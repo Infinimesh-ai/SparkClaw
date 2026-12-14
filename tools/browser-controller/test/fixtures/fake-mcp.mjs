@@ -90,6 +90,18 @@ function callTool(name, args) {
         return { content: [{ type: "text", text: JSON.stringify({ isError: true, error: "Execution context was destroyed, most likely because of a navigation" }) }], isError: true };
       }
       if (args.target && args.function.includes("element.click")) navigatingReads = Number(process.env.FAKE_MCP_CLICK_NAVIGATING_READS || 0);
+      if (!args.target && args.function.includes("device_pixel_ratio: window.devicePixelRatio")) {
+        return jsonResult({ result: JSON.stringify({ width: 1280, height: 720, device_pixel_ratio: 2, scroll_x: 0, scroll_y: 40,
+          page_width: 1280, page_height: 2000, visual_scale: 1 }) });
+      }
+      if (!args.target && args.function.includes("canvas, svg, embed, object")) {
+        return jsonResult({ result: JSON.stringify([{ kind: "canvas", x: 0, y: 300, width: 300, height: 200 }, { kind: "bogus", x: 0, y: 0, width: 1, height: 1 }]) });
+      }
+      if (!args.target && args.function.includes("document.elementFromPoint")) {
+        const point = JSON.parse(/const input = (\{.*?\});/.exec(args.function)[1]);
+        return jsonResult({ result: JSON.stringify(point.x < 0 || point.y > 5000 ? { status: "refused", reason: "point_outside_page" } :
+          { status: "clicked", tag: "canvas", canvas: true, text: "", client_x: point.x - point.viewport.scroll_x, client_y: point.y - point.viewport.scroll_y, scrolled: false }) });
+      }
       const value = args.function === "() => \"sparkclaw-browser-bridge-handoff-v1\"" ?
         "sparkclaw-browser-bridge-handoff-v1" : args.target && args.function.includes("element.click") ? true : args.function.includes("outerHTML") ? {
         url: tab.url,

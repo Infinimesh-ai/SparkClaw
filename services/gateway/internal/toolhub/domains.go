@@ -202,6 +202,18 @@ func (h *ToolHub) OwnerIDForSession(ctx context.Context, sessionID string) (stri
 func (h *ToolHub) RecordedFastChat(ctx context.Context, session, run string, op modelcapacity.Operation, system, user string, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error) {
 	started := time.Now().UTC()
 	chat, err := h.models.ChatWithProfileOptions(ctx, op, "fast", system, user, opts)
+	return h.recordFastChat(ctx, session, run, op, chat, err, started)
+}
+
+// RecordedFastImageChat calls the Fast lane with one image for a tool-owned
+// model operation and records the call against the run (core.Host).
+func (h *ToolHub) RecordedFastImageChat(ctx context.Context, session, run string, op modelcapacity.Operation, system, user string, image modelrouter.ImageInput, opts modelrouter.ChatOptions) (modelrouter.ChatResult, error) {
+	started := time.Now().UTC()
+	chat, err := h.models.ChatWithImageOptions(ctx, op, "fast", system, user, image, opts)
+	return h.recordFastChat(ctx, session, run, op, chat, err, started)
+}
+
+func (h *ToolHub) recordFastChat(ctx context.Context, session, run string, op modelcapacity.Operation, chat modelrouter.ChatResult, err error, started time.Time) (modelrouter.ChatResult, error) {
 	completed := time.Now().UTC()
 	record := app.ModelCall{ID: app.NewID("mcall"), SessionID: session, RunID: run, Operation: string(op), Lane: chat.Lane, Profile: chat.Profile, Model: chat.Model, Mock: chat.Mock, Status: app.ModelCallStatusCompleted, PromptTokens: chat.PromptTokens, ResponseTokens: chat.ResponseTokens, TotalTokens: chat.TotalTokens, LatencyMS: completed.Sub(started).Milliseconds(), StartedAt: started, CompletedAt: &completed}
 	if chat.CaptureID != "" {

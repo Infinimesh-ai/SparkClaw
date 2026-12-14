@@ -35,6 +35,19 @@ func workflowStepChatOptionsFor(visible []app.ToolDefinition, finalAnswer bool) 
 	}}
 }
 
+// workflowStepActionsOnlyChatOptions is the step contract of a stage that
+// ends only through one of its tools: an action, never a final.
+func workflowStepActionsOnlyChatOptions(visible []app.ToolDefinition) modelrouter.ChatOptions {
+	schema := workflowStepSchemaFor(visible, true)
+	variants, _ := schema["anyOf"].([]any)
+	schema["anyOf"] = variants[:len(variants)-1]
+	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
+		Name:        workflowStepSchemaName,
+		Description: "One workflow step: an action on one visible tool.",
+		Schema:      schema,
+	}}
+}
+
 // workflowGatherStepChatOptions is the step contract of a gathering stage:
 // the final carries the sufficiency verdict. While the floor is unmet the
 // verdict may only be "unavailable", so the model cannot end the loop early
@@ -186,4 +199,41 @@ func closeDeclaredObjects(node any) any {
 	default:
 		return node
 	}
+}
+
+// workflowToolsWithDecodingEnums is the decoding copy of the visible tools:
+// each argument named in enums is narrowed to its allowed values. The
+// prompt was rendered from the plain tools; only the grammar sees the
+// enums, so a long list is not printed into the prompt.
+func workflowToolsWithDecodingEnums(visible []app.ToolDefinition, enums map[string]map[string][]string) []app.ToolDefinition {
+	if len(enums) == 0 {
+		return visible
+	}
+	out := make([]app.ToolDefinition, len(visible))
+	copy(out, visible)
+	for index, tool := range out {
+		arguments, ok := enums[tool.Name]
+		if !ok || len(arguments) == 0 {
+			continue
+		}
+		schema := workflowprofile.CloneAnyMap(tool.InputSchema)
+		properties, _ := workflowprofile.AnyMap(schema["properties"])
+		properties = workflowprofile.CloneAnyMap(properties)
+		for argument, values := range arguments {
+			property, declared := workflowprofile.AnyMap(properties[argument])
+			if !declared || len(values) == 0 {
+				continue
+			}
+			property = workflowprofile.CloneAnyMap(property)
+			allowed := make([]any, 0, len(values))
+			for _, value := range values {
+				allowed = append(allowed, value)
+			}
+			property["enum"] = allowed
+			properties[argument] = property
+		}
+		schema["properties"] = properties
+		out[index].InputSchema = schema
+	}
+	return out
 }

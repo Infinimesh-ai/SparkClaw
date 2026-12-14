@@ -884,7 +884,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -923,7 +923,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -966,7 +966,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -1927,7 +1927,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -1966,7 +1966,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -2009,7 +2009,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -4217,7 +4217,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -4256,7 +4256,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -4299,7 +4299,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -6047,7 +6047,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -6086,7 +6086,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -6129,7 +6129,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -7151,7 +7151,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -7190,7 +7190,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -7233,7 +7233,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -9519,7 +9519,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -9558,7 +9558,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -9601,7 +9601,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -11625,7 +11625,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -11664,7 +11664,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -11707,7 +11707,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -13689,7 +13689,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -13728,7 +13728,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -13771,7 +13771,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -16012,7 +16012,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -16051,7 +16051,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -16094,7 +16094,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -17143,7 +17143,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -17182,7 +17182,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -17225,7 +17225,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -18383,7 +18383,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -18422,7 +18422,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -18465,7 +18465,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],
@@ -20773,7 +20773,7 @@
             "browser",
             "browser.automation"
           ],
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "plan_digest": "<plan#1>",
           "workflow_id": "browser.automation",
           "workflow_revision": 3
@@ -20812,7 +20812,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-09.v41.5b555987d7de651e",
+          "graph_revision": "2026-12-13.v43.f7b0143741a5a191",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -20855,7 +20855,7 @@
         "actor": "message_plane",
         "summary": "Normalized inbound content into the channel-neutral message contract",
         "fields": {
-          "catalog_revision": "2026-12-09.v41",
+          "catalog_revision": "2026-12-13.v43",
           "content_kinds": [
             "text"
           ],

@@ -284,7 +284,7 @@ func mockBrowserInteractionStage(prompt string) string {
 	switch value {
 	case "health_check", "scan_tabs", "focus_existing", "navigate_blank", "open_new",
 		"snapshot_before_action", "choose_and_click", "choose_and_act", "snapshot_after_action",
-		"assess_goal_initial", "choose_and_draft", "assess_goal_after_action", "assess_goal_visible":
+		"assess_goal_initial", "choose_and_draft", "assess_goal_after_action", "assess_goal_visible", "act", "act_at_limit", "act_after_locate", "act_visual":
 		return value
 	default:
 		return ""
@@ -338,6 +338,11 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 			"page_id": pageID, "snapshot_id": snapshotID, "uid": elementRef,
 			"expected_effect": "Advance the frozen browser interaction goal.",
 		})
+	case "act", "act_after_locate", "act_visual":
+		return mockBrowserLoopStep(prompt, goal)
+	case "act_at_limit":
+		snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
+		return mockWorkflowStepAction(toolspec.BrowserFinish, map[string]any{"snapshot_id": snapshotID})
 	case "choose_and_click":
 		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
 		return mockWorkflowStepAction(toolspec.BrowserClick, map[string]any{
@@ -356,6 +361,117 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 		})
 	}
 	return `{"type":"final","answer":"The browser interaction workflow could not select its required next action."}`
+}
+
+// mockBrowserLoopStep is one step of the one-step-at-a-time loop: type the
+// owner's value once, then click the control the goal names (or the first
+// button) once, then finish on the latest snapshot.
+func mockBrowserLoopStep(prompt, goal string) string {
+	actions := ""
+	if index := strings.LastIndex(prompt, "Actions so far in this run: "); index >= 0 {
+		actions = prompt[index:]
+		if end := strings.IndexByte(actions, '\n'); end >= 0 {
+			actions = actions[:end]
+		}
+	}
+	finish := func() string {
+		snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
+		return mockWorkflowStepAction(toolspec.BrowserFinish, map[string]any{"snapshot_id": snapshotID})
+	}
+	if value := mockBrowserDraftValue(goal); value != "owner supplied value" && !strings.Contains(actions, "type on") && !strings.Contains(actions, "select on") {
+		elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
+		if strings.Contains(prompt, "Runtime refused the previous choice") {
+			elementRef = mockProjectedBrowserControlAccepting(prompt, "type", elementRef)
+		}
+		return mockWorkflowStepAction(toolspec.BrowserType, map[string]any{"uid": elementRef, "text": value})
+	}
+	if strings.Contains(actions, "click on") || strings.Contains(actions, "click_point on") {
+		return finish()
+	}
+	lower := strings.ToLower(goal)
+	if target := mockBrowserVisualTarget(goal); target != "" && strings.Contains(prompt, toolspec.BrowserVisualLocate) &&
+		!strings.Contains(prompt, "A screenshot of the page did not show") && !strings.Contains(actions, "Actions so far") {
+		// The goal names a target drawn on a canvas, which no snapshot
+		// control lists: look for it on a screenshot.
+		snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
+		return mockWorkflowStepAction(toolspec.BrowserVisualLocate, map[string]any{"snapshot_id": snapshotID, "target": target})
+	}
+	if strings.Contains(prompt, "A screenshot of the page did not show") {
+		snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
+		return mockWorkflowStepAction(toolspec.BrowserRequestUser, map[string]any{"snapshot_id": snapshotID, "reason": "owner_decision", "message": "页面上没有找到这个目标"})
+	}
+	wantsClick := strings.Contains(lower, "点击") || strings.Contains(lower, "click") || strings.Contains(lower, "点")
+	if !wantsClick && strings.Contains(actions, "type on") {
+		return finish()
+	}
+	elementRef := ""
+	for _, control := range mockProjectedBrowserControls(prompt) {
+		role, _ := control["role"].(string)
+		name, _ := control["name"].(string)
+		if name == "" {
+			name, _ = control["accessible_name"].(string)
+		}
+		if (role == "button" || role == "link" || role == "tab") && strings.TrimSpace(name) != "" && strings.Contains(lower, strings.ToLower(strings.TrimSpace(name))) {
+			elementRef, _ = control["ref"].(string)
+			break
+		}
+	}
+	ownerDid := strings.Contains(prompt, "The owner already did these steps")
+	if ownerDid && !strings.Contains(actions, "Actions so far") {
+		// The owner did the step the goal asked for.
+		return finish()
+	}
+	if elementRef == "" && (strings.Contains(lower, "点击") || strings.Contains(lower, "click")) && strings.Contains(actions, "Actions so far") {
+		// The control the goal names is gone after the run's steps.
+		return finish()
+	}
+	if elementRef == "" {
+		elementRef = mockProjectedBrowserControl(prompt, "button", "link", "tab")
+	}
+	if elementRef == "" || elementRef == "element_missing" {
+		return finish()
+	}
+	return mockWorkflowStepAction(toolspec.BrowserClick, map[string]any{"uid": elementRef})
+}
+
+// mockBrowserVisualTarget is the quoted target of a goal that says it is
+// drawn on a canvas.
+func mockBrowserVisualTarget(goal string) string {
+	if !strings.Contains(goal, "画布") && !strings.Contains(strings.ToLower(goal), "canvas") {
+		return ""
+	}
+	for _, quotes := range [][2]string{{"“", "”"}, {"「", "」"}, {"\"", "\""}} {
+		start := strings.Index(goal, quotes[0])
+		if start < 0 {
+			continue
+		}
+		rest := goal[start+len(quotes[0]):]
+		if end := strings.Index(rest, quotes[1]); end > 0 {
+			return rest[:end]
+		}
+	}
+	return ""
+}
+
+// mockBrowserVisualLocate answers a screenshot lookup at the image centre
+// with the target as its label; a target named "不存在" is not shown.
+func mockBrowserVisualLocate(user string) string {
+	target := ""
+	for _, line := range strings.Split(user, "\n") {
+		if strings.HasPrefix(line, "Target: ") {
+			target = strings.TrimPrefix(line, "Target: ")
+		}
+	}
+	if target == "" || strings.Contains(target, "不存在") {
+		return `{"visible":false,"label":"","x":0,"y":0}`
+	}
+	label := target
+	if strings.Contains(target, "错位") {
+		// The point shows a different control's text.
+		label = "帮助"
+	}
+	raw, _ := json.Marshal(map[string]any{"visible": true, "label": label, "x": 500, "y": 500})
+	return string(raw)
 }
 
 // mockGoalClickTargetStillShown reports a goal that asks to click a named

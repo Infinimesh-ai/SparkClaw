@@ -131,6 +131,21 @@ test("MCP client exposes only task pages and binds actions to fresh snapshot ref
   const screenshot = await client.execute("page.screenshot", { type: "png" });
   assert.equal(screenshot.screenshot.mime_type, "image/png");
   assert.equal(screenshot.screenshot.data_base64, "c2NyZWVuc2hvdA==");
+  assert.deepEqual(screenshot.viewport, { width: 1280, height: 720, device_pixel_ratio: 2, scroll_x: 0, scroll_y: 40,
+    page_width: 1280, page_height: 2000, visual_scale: 1 });
+  const pointArgs = { x: 300, y: 340, viewport: { width: 1280, height: 720, scroll_x: 0, scroll_y: 40 } };
+  const plain = await client.execute("page.snapshot", {});
+  assert.equal(plain.visual_surfaces, undefined);
+  const withBoxes = await client.execute("page.snapshot", { boxes: true });
+  assert.deepEqual(withBoxes.visual_surfaces, [{ kind: "canvas", x: 0, y: 300, width: 300, height: 200 }]);
+  const point = await client.execute("page.click_point", pointArgs);
+  assert.equal(point.point.canvas, true);
+  assert.equal(point.point.client_y, 300);
+  // A point click changes the page: the next one needs a fresh snapshot.
+  await assert.rejects(client.execute("page.click_point", pointArgs), (error) => error.code === "browser_page_stale");
+  await client.execute("page.snapshot", {});
+  await assert.rejects(client.execute("page.click_point", { ...pointArgs, y: 9000 }), (error) => error.code !== undefined);
+  await assert.rejects(client.execute("page.click_point", { x: 1, y: 1 }), (error) => error.code === "invalid_request");
   await client.execute("page.type", { text: "query", focused: true });
   await client.execute("tabs.handoff", { page_id: "page_1" });
 

@@ -52,6 +52,7 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, handof
 	block.SiteOrigin, block.SiteRealm, block.AccountHint = observed.SiteOrigin, observed.SiteRealm, observed.AccountHint
 	block.BrowserAuthStatus, block.LastError = observed.BrowserAuthStatus, observed.LastError
 	block.SessionGeneration = observed.SessionGeneration
+	block.Reason, block.Detail = observed.Reason, observed.Detail
 	block.LastToolCallID = call.ID
 	// A challenge while the hidden session revalidates the owner's sign-in
 	// means the sign-in did not carry over.
@@ -80,14 +81,22 @@ func (r Runtime) recordBrowserLoginBlockFromToolCall(ctx context.Context, handof
 		return app.BrowserLoginBlock{}, false, err
 	}
 	r.auditLoginBlock(ctx, sessionID, runID, "browser_login_block.created", block.SiteOrigin, block, map[string]any{"tool_call_id": call.ID})
+	if run, ok, err := r.store.GetRun(ctx, runID); err != nil {
+		return app.BrowserLoginBlock{}, false, err
+	} else if ok {
+		if block, err = r.ensureBrowserHandoffApproval(ctx, run, block); err != nil {
+			return app.BrowserLoginBlock{}, false, err
+		}
+	}
 
 	return block, true, nil
 }
 
 // loginHandoffProfile is the Profile of a Workflow that pauses for a login
-// handoff, with the revision it runs today.
-func (r Runtime) loginHandoffProfile(id app.WorkflowID) (workflowprofile.LoginHandoffProfile, int, bool) {
-	profile, err := r.profiles.Get(id)
+// handoff, with its revision: the given revision (the one the run started
+// with) while it is registered, the current one when none is given.
+func (r Runtime) loginHandoffProfile(id app.WorkflowID, revision ...int) (workflowprofile.LoginHandoffProfile, int, bool) {
+	profile, err := r.profiles.Get(id, revision...)
 	if err != nil {
 		return nil, 0, false
 	}
@@ -108,11 +117,22 @@ func (r Runtime) anyLoginHandoffProfile() workflowprofile.LoginHandoffProfile {
 }
 
 func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userReply string, emit StreamHandler) (Result, bool, error) {
+	return r.resumeBrowserLoginBlockWith(ctx, sessionID, userReply, "", emit)
+}
+
+// resumeBrowserLoginBlockWith continues the session's active handoff from
+// the owner's chat reply or, for a handoff that waits on the approval box,
+// from the box's typed decision. A chat message does not answer a handoff
+// that waits on the box; it is an ordinary message.
+func (r Runtime) resumeBrowserLoginBlockWith(ctx context.Context, sessionID, userReply, decision string, emit StreamHandler) (Result, bool, error) {
 	block, ok, err := r.store.FindActiveBrowserLoginBlock(ctx, sessionID)
 	if err != nil {
 		return Result{}, false, err
 	}
 	if !ok {
+		return Result{}, false, nil
+	}
+	if decision == "" && block.ApprovalID != "" && block.Status == app.BrowserHandoffStatusWaitingOwner {
 		return Result{}, false, nil
 	}
 	run, ok, err := r.store.GetRun(ctx, block.RunID)
@@ -159,25 +179,27 @@ func (r Runtime) resumeBrowserLoginBlock(ctx context.Context, sessionID, userRep
 	}
 	handoff := r.anyLoginHandoffProfile()
 	if run.Workflow != nil {
-		profile, revision, ok := r.loginHandoffProfile(run.Workflow.Plan.ProfileID)
+		profile, _, ok := r.loginHandoffProfile(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision)
 		if !ok {
+			if _, _, current := r.loginHandoffProfile(run.Workflow.Plan.ProfileID); current {
+				// The Workflow still runs, but no longer at the revision
+				// this run started with.
+				return r.finishRetiredBrowserLoginHandoff(ctx, run, block, goal, userReply)
+			}
 			return r.finishUnexpectedBrowserLoginHandoff(ctx, run, block, goal, userReply)
-		}
-		if run.Workflow.Plan.ProfileRevision != revision {
-			return r.finishRetiredBrowserLoginHandoff(ctx, run, block, goal, userReply)
 		}
 		handoff = profile
 	}
-	return r.resumeLoginBlockByStatus(ctx, handoff, run, block, goal, userReply, emit)
+	return r.resumeLoginBlockByStatus(ctx, handoff, run, block, goal, userReply, decision, emit)
 }
 
 // resumeLoginBlockByStatus continues a handoff from its persisted status:
 // an interrupted transition is claimed and recovered, a waiting one reads
 // the owner's reply.
-func (r Runtime) resumeLoginBlockByStatus(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string, emit StreamHandler) (Result, bool, error) {
+func (r Runtime) resumeLoginBlockByStatus(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply, decision string, emit StreamHandler) (Result, bool, error) {
 	switch block.Status {
 	case app.BrowserHandoffStatusWaitingOwner:
-		return r.resumeLoginBlockReply(ctx, handoff, run, block, goal, userReply, emit)
+		return r.resumeLoginBlockReply(ctx, handoff, run, block, goal, userReply, decision, emit)
 	case app.BrowserHandoffStatusReopeningVisible, app.BrowserHandoffStatusValidatingVisible,
 		app.BrowserHandoffStatusTransferring, app.BrowserHandoffStatusValidatingHidden,
 		app.BrowserHandoffStatusResumingWorkflow:
@@ -211,8 +233,19 @@ func (r Runtime) resumeLoginBlockByStatus(ctx context.Context, handoff workflowp
 }
 
 // resumeLoginBlockReply applies the owner's reply to a waiting handoff.
-func (r Runtime) resumeLoginBlockReply(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string, emit StreamHandler) (Result, bool, error) {
-	_, replyStatus, _ := handoff.LoginReply(block, userReply, firstURL(userReply))
+func (r Runtime) resumeLoginBlockReply(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply, decision string, emit StreamHandler) (Result, bool, error) {
+	var replyStatus string
+	switch decision {
+	case browserHandoffDecisionCompleted:
+		// The approval box's typed signal: the owner did the step.
+		replyStatus = app.BrowserHandoffStatusValidatingVisible
+		userReply = "approval:" + block.ApprovalID
+	case browserHandoffDecisionCanceled:
+		replyStatus = app.BrowserHandoffStatusCanceled
+		userReply = "approval:" + block.ApprovalID
+	default:
+		_, replyStatus, _ = handoff.LoginReply(block, userReply, firstURL(userReply))
+	}
 	block.LastUserReply = userReply
 	var err error
 	switch replyStatus {
@@ -277,7 +310,9 @@ func (r Runtime) resumeVisibleLogin(ctx context.Context, handoff workflowprofile
 	// Device browser leases belong to the message that opened them. On an
 	// explicit confirmation, navigate the new lease to the frozen target in
 	// the same browser profile. Personal tabs stay outside the controller.
-	reacquire := r.deviceBrowserBound && block.BrowserProfileID == "client_embedded" &&
+	// Only a sign-in carries over to a fresh page; any other step is read
+	// on the page the owner handed back.
+	reacquire := r.deviceBrowserBound && block.BrowserProfileID == "client_embedded" && block.HandoffReason() == app.BrowserHandoffReasonLogin &&
 		run.Workflow != nil && run.Workflow.Browser != nil && run.Workflow.Route.Slots.TargetKind != string(app.TargetKindBrowserCurrentTab)
 	pagePlanBlock := block
 	if reacquire {
@@ -507,6 +542,10 @@ func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, handoff workflowpr
 }
 
 func (r Runtime) finishBrowserLoginBlockedRun(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock, summary string, calls []app.ToolCall, approvals []app.Approval) (Result, error) {
+	// A handoff that waits on the approval box again gets a fresh box.
+	if _, err := r.ensureBrowserHandoffApproval(ctx, run, block); err != nil {
+		return Result{}, err
+	}
 	finished, err := r.finishRun(ctx, run, runFinish{
 		Label: "browser login blocked", State: "browser_login_blocked", Summary: summary, Now: time.Now().UTC(),
 		Goal: block.OriginalGoal, Result: r.browserLoginRunResult, Message: runMessageProjected,
@@ -568,7 +607,7 @@ func (r Runtime) finishMatchedBrowserHandoffResume(ctx context.Context, handoff 
 	if run.Workflow == nil {
 		return Result{}, errors.New("browser handoff revision does not match the persisted workflow")
 	}
-	if _, revision, ok := r.loginHandoffProfile(run.Workflow.Plan.ProfileID); !ok || revision != run.Workflow.Plan.ProfileRevision {
+	if _, revision, ok := r.loginHandoffProfile(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision); !ok || revision != run.Workflow.Plan.ProfileRevision {
 		return Result{}, errors.New("browser handoff revision does not match the persisted workflow")
 	}
 	if block.WorkflowID != run.Workflow.Plan.ProfileID ||
@@ -594,6 +633,9 @@ func (r Runtime) finishMatchedBrowserHandoffResume(ctx context.Context, handoff 
 		if !browserHandoffResetPersisted(run, block.WorkflowNodeID, handoff) {
 			if err := resetBrowserWorkflowAfterHandoff(&run, block.WorkflowNodeID, handoff); err != nil {
 				return Result{}, err
+			}
+			if reason := block.HandoffReason(); reason != app.BrowserHandoffReasonLogin && run.Workflow.Browser != nil {
+				run.Workflow.Browser.OwnerSteps = append(run.Workflow.Browser.OwnerSteps, app.BrowserOwnerStep{Reason: reason, Detail: block.Detail})
 			}
 			run.State = "executing"
 			run.CompletedAt = nil

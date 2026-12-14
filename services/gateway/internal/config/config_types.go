@@ -146,6 +146,27 @@ type ModelProfile struct {
 	Thinking         ThinkingMode `json:"-"`
 	VisionGridPixels int          `json:"-"`
 	VisionMaxPixels  int          `json:"-"`
+	// VisionPoints is the coordinate space the model answers image points
+	// in; the zero value means the model is not used for point grounding.
+	VisionPoints VisionPointSpace `json:"-"`
+}
+
+// VisionPointSpace is how a vision model states a point in an image. Kind
+// "normalized" means x and y run from 0 to Scale across the image width and
+// height; kind "image_pixels" means pixel positions in the image as sent.
+type VisionPointSpace struct {
+	Kind  string `json:"kind,omitempty"`
+	Scale int    `json:"scale,omitempty"`
+}
+
+const (
+	VisionPointsNormalized  = "normalized"
+	VisionPointsImagePixels = "image_pixels"
+)
+
+// Enabled reports a configured point space.
+func (s VisionPointSpace) Enabled() bool {
+	return s.Kind == VisionPointsImagePixels || s.Kind == VisionPointsNormalized && s.Scale > 0
 }
 
 // ThinkingMode is a physical model's chat-template thinking switch.

@@ -721,15 +721,15 @@ func TestBrowserInteractionRouteRunsVerifiedClickWithoutApproval(t *testing.T) {
 	assertWorkflowClosure(t, result, st, session.ID, app.CapabilityBrowserInteraction, app.WorkflowBrowserInteraction,
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.focus", "browser.wait", "browser.snapshot",
-			"browser.assess_goal", "browser.click", "browser.wait", "browser.snapshot",
-			"browser.validate_transition", "browser.assess_goal", "browser.open", "browser.wait",
+			"browser.click", "browser.wait", "browser.snapshot",
+			"browser.finish", "browser.open", "browser.wait",
 			"browser.snapshot",
 		},
 		[]string{
 			app.ToolCapabilityBrowserHealth, app.ToolCapabilityBrowserListTabs, app.ToolCapabilityBrowserFocus,
-			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot, app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
-			app.ToolCapabilityBrowserTransitionValidate, app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserInteractionFinish,
 			app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 		})
 	if len(result.Approvals) != 0 || len(storetest.MustListApprovals(t, st, "")) != 0 {
@@ -783,15 +783,15 @@ func TestBrowserInteractionRouteReassessesMateriallyDifferentVisibleResult(t *te
 	assertWorkflowClosure(t, result, st, session.ID, app.CapabilityBrowserInteraction, app.WorkflowBrowserInteraction,
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.focus", "browser.wait", "browser.snapshot",
-			"browser.assess_goal", "browser.click", "browser.wait", "browser.snapshot",
-			"browser.validate_transition", "browser.assess_goal", "browser.open", "browser.wait",
+			"browser.click", "browser.wait", "browser.snapshot",
+			"browser.finish", "browser.open", "browser.wait",
 			"browser.snapshot", "browser.assess_goal",
 		},
 		[]string{
 			app.ToolCapabilityBrowserHealth, app.ToolCapabilityBrowserListTabs, app.ToolCapabilityBrowserFocus,
-			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot, app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
-			app.ToolCapabilityBrowserTransitionValidate, app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserInteractionFinish,
 			app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserGoalAssess,
 		})
@@ -812,15 +812,15 @@ func TestBrowserInteractionRouteLeavesOpenedTabAvailable(t *testing.T) {
 	assertWorkflowClosure(t, result, st, session.ID, app.CapabilityBrowserInteraction, app.WorkflowBrowserInteraction,
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.open", "browser.wait", "browser.snapshot",
-			"browser.assess_goal", "browser.click", "browser.wait", "browser.snapshot",
-			"browser.validate_transition", "browser.assess_goal", "browser.open", "browser.wait",
+			"browser.click", "browser.wait", "browser.snapshot",
+			"browser.finish", "browser.open", "browser.wait",
 			"browser.snapshot",
 		},
 		[]string{
 			app.ToolCapabilityBrowserHealth, app.ToolCapabilityBrowserListTabs, app.ToolCapabilityBrowserOpen,
-			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot, app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
-			app.ToolCapabilityBrowserTransitionValidate, app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserInteractionFinish,
 			app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 		})
 	if adapter.closes != 0 || !adapter.opened {

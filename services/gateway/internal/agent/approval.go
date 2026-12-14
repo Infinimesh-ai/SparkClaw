@@ -254,6 +254,11 @@ func (r Runtime) CompleteRunIfApprovalsResolved(ctx context.Context, runID strin
 	if err != nil {
 		return fmt.Errorf("load approval run: %w", err)
 	}
+	if ok && run.State == "browser_login_blocked" {
+		// Rejecting a browser handoff's approval box cancels the run.
+		_, _, err := r.resumeBrowserHandoffApproval(ctx, run)
+		return err
+	}
 	if !ok || run.State != "approval_pending" {
 		return nil
 	}

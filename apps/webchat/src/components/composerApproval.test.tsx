@@ -194,3 +194,17 @@ it('retains the approval entry but disables unsupported completion form versions
  expect(host.querySelector<HTMLInputElement>('input[value="approve"]')!.disabled).toBe(true);
  expect(host.textContent).toContain('client that supports');await choose('reject');await submit();expect(decide).toHaveBeenCalledExactlyOnceWith('reject');
 });
+
+it("labels a browser handoff as a step the owner does, with 已完成 and 取消", async () => {
+  const decide = vi.fn().mockResolvedValue(undefined);
+  await act(async () => root.render(<ComposerApproval text={dictionaries.zh} kind="browser_handoff" summary="“发送”无法撤销，请在浏览器中自己操作"
+    details={<p>页面已在浏览器中打开。</p>} onDecide={decide} />));
+  const copy = dictionaries.zh.approval.composer.handoff;
+  expect(host.textContent).toContain(copy.title);
+  expect(host.textContent).toContain(copy.question);
+  expect(host.textContent).toContain(copy.yes);
+  expect(host.textContent).toContain(copy.no);
+  expect(host.textContent).not.toContain(dictionaries.zh.approval.composer.title);
+  await choose("approve"); await submit();
+  expect(decide).toHaveBeenCalledExactlyOnceWith("approve");
+});

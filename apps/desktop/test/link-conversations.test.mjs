@@ -393,3 +393,54 @@ test("only not_sent marks a message unsent; a lost reply is retried with its att
   assert.equal(f.store.linkTask(scope, second.request_id).status, "failed", "not_sent decides, not the message text");
   f.store.close();
 });
+
+test("approving a browser handoff returns the owner's pages before the decision and takes them back when the run pauses", async () => {
+  const f = await fixture();
+  const returned = [], ended = [];
+  f.conversations.onHandoffReturned = (binding, taskID) => { returned.push({ binding, taskID }); return 1; };
+  f.conversations.onTaskTerminal = (binding, reason) => ended.push({ binding, reason });
+  const created = await f.conversations.create(scope, "Handoff", false);
+  const task = f.store.enqueue(scope, created.id, "点击当前页面的发送按钮");
+  await f.conversations.submit(scope, task.request_id);
+  const remote = f.store.linkConversation(scope, created.id).remote_id;
+  const runID = f.store.linkTask(scope, task.request_id).run_id;
+  const approval = { id: "ap_handoff", session_id: remote, run_id: runID, title: "“发送”无法撤销，请在浏览器中自己操作", status: "pending",
+    tool_name: "notify.ask_approval", created_at: new Date().toISOString(),
+    detail: { arguments: { summary: "s", reason: "r", input_context: { kind: "browser_handoff" } }, presentation: { kind: "browser_handoff" } } };
+  const paused = { session_id: remote, run_id: runID, state: "approval_pending", browser_login_pending: true, pending_approvals: [approval] };
+  f.run(remote, runID, "final", { status: paused });
+  await until(() => f.store.linkTask(scope, task.request_id).status === "approval_pending");
+  assert.deepEqual(ended.map(e => e.reason), ["browser_login_pending"], "the pause hands the pages to the owner");
+  const [local] = f.conversations.approvals(scope, task.request_id);
+  assert.equal(local.presentation_kind, "browser_handoff");
+
+  // A decision that never reached the backend gives the pages back to the owner.
+  f.backend.handlers["approval.resolve"] = () => { throw new LinkError("backend_unavailable", "down", true, true); };
+  await assert.rejects(f.conversations.decideApproval(scope, task.request_id, "ap_handoff", local.digest, "approve"));
+  assert.equal(returned.length, 1);
+  assert.equal(returned[0].taskID, "ap_handoff");
+  assert.equal(returned[0].binding.local_task_id, runID, "the first return takes the paused run's pages");
+  assert.deepEqual(ended.at(-1), { reason: "browser_handoff_not_sent", binding: { ...returned[0].binding, local_task_id: "ap_handoff" } });
+
+  const order = [];
+  f.conversations.onHandoffReturned = (binding, taskID) => { order.push("returned"); returned.push({ binding, taskID }); return 1; };
+  f.backend.handlers["approval.resolve"] = () => { order.push("resolved"); return { approval: { ...approval, status: "approved" } }; };
+  f.backend.runStatus = () => ({ session_id: remote, run_id: runID, state: "running" });
+  assert.deepEqual(await f.conversations.decideApproval(scope, task.request_id, "ap_handoff", local.digest, "approve"), { resolved: true });
+  assert.deepEqual(order, ["returned", "resolved"], "the pages are back with the agent before the run resumes");
+  assert.equal(returned.at(-1).binding.local_task_id, "ap_handoff", "a later return takes the pages from the last return's binding");
+  const approvalBinding = { ...returned.at(-1).binding, local_task_id: "ap_handoff" };
+  assert.deepEqual(f.conversations.handoffTask(scope, approvalBinding),
+    { binding: { ...approvalBinding, local_conversation_id: created.id, local_task_id: task.id }, active: true },
+    "the resumed run's pages stay under the local conversation and task");
+  assert.equal(f.conversations.handoffTask(scope, { ...approvalBinding, local_task_id: "ap_other" }), null);
+
+  // The resumed run pauses for the owner again: the returned pages go back.
+  const before = ended.length;
+  f.run(remote, runID, "final", { status: { ...paused, pending_approvals: [{ ...approval, id: "ap_handoff_2" }] } });
+  await until(() => ended.length > before);
+  assert.equal(ended.at(-1).binding.local_task_id, "ap_handoff");
+  assert.equal(ended.at(-1).reason, "browser_login_pending");
+  assert.equal(f.conversations.handoffTask(scope, approvalBinding).active, false, "a paused run no longer drives the pages");
+  f.store.close();
+});

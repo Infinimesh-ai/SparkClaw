@@ -346,9 +346,32 @@ Runtime 随后列出 visible tab，选择并 settle handoff 页面，生成 fres
 选中页面，再生成 fresh hidden snapshot，之后进入 `resuming_workflow`。登录前 ref 会被
 丢弃，click budget 保持不变；profile 连续性丢失时回到 `waiting_owner`。
 
+交接 Profile 实现 `ApprovalHandoffProfile` 的 Workflow（`browser.interaction` r5）通过审批框而不是聊天回复询问 Owner。等待中的交接带有原因（`login`、`captcha`、`sensitive_field`、`irreversible_action`、`owner_decision`），并对应一个待处理的 `notify.ask_approval` 审批，`input_context.kind = browser_handoff`；客户端把按钮显示为“已完成 / 取消”。批准是类型化的完成信号（这类 Run 不再匹配回复关键词）：Run 按上文进入 `validating_visible`。拒绝取消 Run 并保持页面打开。聊天消息不会处理这类交接。非登录交接跳过认证检查，接受 Run 路由内的 Owner 页面；Owner 完成的步骤记录在 Run 上，后续步骤不会重复。在 SparkX 上，批准前先把 Owner 的页面交还给 Agent（`reclaimTask`），再发送决定。
+
 每次 transition 都通过 compare-and-swap 持久化，并带 transition owner 和有界 lease。
 第二个 Runtime 不能重复执行活动 transition；Gateway 重启后，新 Runtime 可以接管已过期
 transition。memory、file 和 PostgreSQL store 实现同一契约。
+
+### 截图兜底（r5）
+
+无障碍 Snapshot 仍是主路径。当 Fast lane Profile 声明 `vision_point_space`（`kind`
+为带 `scale` 的 `normalized`，或 `image_pixels`）时，r5 循环的 Snapshot 带 Control
+框（`boxes=true`，视口 CSS 像素，iframe 内的框加上 iframe 原点），Controller 同时列出
+无障碍树无法描述的可见页面区域（canvas、独立 SVG、embed/object、`role=application`）。
+触发条件是结构性的：Snapshot 含有这类区域，或含有没有无障碍名称的控件（按钮、链接、
+标签页、图片等）时，进入 `act_visual` 步，在 `act` 的基础上增加
+`browser.visual_locate{snapshot_id, target}`；其他 Snapshot 进入普通 `act` 步，工具、
+提示词和成本都不变。只有模型调用查找时才截图。工具按 CSS 比例截取视口并附带视口度量（尺寸、
+设备像素比、滚动位置）；目标不在视口内且页面不超过 6 个视口高时改截整页。一次严格
+Schema 的 Fast 调用（`browser.visual_point`，视觉）按 Profile 的坐标空间返回
+`{visible, label, x, y}`，Runtime 换算为文档 CSS 像素。目标描述和标签在任何点击前经过
+不可撤销与敏感检查（命中则交给 Owner，`needs_owner`），且该点读到的文字必须与目标一致（忽略大小写、标点和控件类别词后一方包含另一方；没有文字的控件不比较）。坐标点与包含它的最小可点击
+Control 框做命中测试，跳过容器和大于视口四分之一的 Control。命中则执行
+`click_located_control`（对该 Ref 调用 `browser.click`，保留全部 Ref 校验）；点不在
+任何 Control 上则执行 `click_located_point`：Controller `page.click_point` 校验
+Snapshot、generation、URL 和视口，拒绝 iframe、禁用元素和页面外的点，把点滚动到可见
+位置后派发合成的 pointer、mouse 和 click 事件。找不到目标或该点显示的是其他文字时，进入一个 `act_after_locate` 步，提示中点名该
+目标，只能调用 `browser.finish` 或 `browser.request_user`，不会点击其他控件代替。每个 Snapshot 只能定位一次，坐标点击计入动作上限。
 
 ## 扩展点
 

@@ -52,8 +52,11 @@ type physicalModelSpec struct {
 	VisionGridPixels int    `json:"vision_grid_px,omitempty"`
 	// VisionMaxPixels caps one image's width × height; a larger image is
 	// scaled down proportionally before it is sent. Zero sends images as is.
-	VisionMaxPixels int             `json:"vision_max_pixels,omitempty"`
-	Serving         json.RawMessage `json:"serving,omitempty"`
+	VisionMaxPixels int `json:"vision_max_pixels,omitempty"`
+	// VisionPointSpace is the coordinate space the model answers image
+	// points in; omitted when the model is not used for point grounding.
+	VisionPointSpace *VisionPointSpace `json:"vision_point_space,omitempty"`
+	Serving          json.RawMessage   `json:"serving,omitempty"`
 }
 
 type capacityLaneSpec struct {
@@ -168,6 +171,10 @@ func applySelectedModelCapacity(cfg *Config, configPath string) error {
 		current.Thinking = ThinkingMode(physical.Thinking)
 		current.VisionGridPixels = physical.VisionGridPixels
 		current.VisionMaxPixels = physical.VisionMaxPixels
+		current.VisionPoints = VisionPointSpace{}
+		if physical.VisionPointSpace != nil {
+			current.VisionPoints = *physical.VisionPointSpace
+		}
 		switch lane {
 		case modelcapacity.LaneFast:
 			cfg.Model.Fast = current
@@ -255,6 +262,10 @@ func validateCapacityProfile(profileID string, profile modelCapacityProfile) err
 		}
 		if physical.VisionMaxPixels < 0 || (physical.VisionMaxPixels > 0 && physical.VisionMaxPixels < minVisionMaxPixels) {
 			return fmt.Errorf("model capacity profile %q physical model %q vision_max_pixels must be 0 or at least %d", profileID, physicalID, minVisionMaxPixels)
+		}
+		if points := physical.VisionPointSpace; points != nil && !(points.Kind == VisionPointsNormalized && points.Scale > 0 ||
+			points.Kind == VisionPointsImagePixels && points.Scale == 0) {
+			return fmt.Errorf("model capacity profile %q physical model %q vision_point_space must be {\"kind\":\"normalized\",\"scale\":N>0} or {\"kind\":\"image_pixels\"}", profileID, physicalID)
 		}
 	}
 	// Chat lanes must state the model's request-side traits explicitly.

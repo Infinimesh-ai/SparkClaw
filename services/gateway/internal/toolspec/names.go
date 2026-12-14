@@ -61,6 +61,10 @@ const (
 	BrowserClick                = "browser.click"
 	BrowserType                 = "browser.type"
 	BrowserSelect               = "browser.select"
+	BrowserFinish               = "browser.finish"
+	BrowserRequestUser          = "browser.request_user"
+	BrowserVisualLocate         = "browser.visual_locate"
+	BrowserClickPoint           = "browser.click_point"
 
 	// Mail.
 	EmailSend = "email.send"

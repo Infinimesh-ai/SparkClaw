@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/link"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -342,6 +343,9 @@ func linkApproval(a app.Approval) contract.Approval {
 	if out.Title == "" {
 		out.Title = a.Tool
 	}
+	if a.Presentation == nil {
+		a.Presentation = browserHandoffApprovalPresentation(a)
+	}
 	if raw, err := json.Marshal(a); err == nil {
 		out.Detail = raw
 	}
@@ -406,7 +410,18 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 				return nil, link.Errorf(contract.CodeInvalidRequest, "inputs: %v", err)
 			}
 		}
-		outcome, err := s.resolveApprovalFor(ctx, linkRequestPrincipal(req), p.ApprovalID, status, input, nil)
+		resolveCtx := ctx
+		if req.Principal.Conditions.BrowserSurface {
+			// A browser handoff decided on a desktop continues in that
+			// desktop's built-in browser, under the approval's own task
+			// binding: the paused run's binding stays fenced.
+			if current, found, lookupErr := s.store.GetApproval(ctx, p.ApprovalID); lookupErr == nil && found && agent.BrowserHandoffApproval(current) {
+				if adapter, adapterErr := s.linkBrowserAdapter(req.Principal, current.SessionID, current.ID); adapterErr == nil {
+					resolveCtx = context.WithValue(ctx, approvalBrowserKey{}, adapter)
+				}
+			}
+		}
+		outcome, err := s.resolveApprovalFor(resolveCtx, linkRequestPrincipal(req), p.ApprovalID, status, input, nil)
 		if err != nil {
 			var happy *happyPlanApprovalPending
 			if asHappy(err, &happy) {

@@ -971,7 +971,7 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 	if strings.TrimSpace(observation) != "" {
 		result.Observations = append(result.Observations, workflowprofile.Observation{Text: observation})
 	}
-	if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID); ok {
+	if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID, run.Workflow.Plan.ProfileRevision); ok {
 		goal := run.Workflow.Route.Slots.Query
 		if strings.TrimSpace(goal) == "" {
 			goal = run.Workflow.Route.Slots.TargetRef

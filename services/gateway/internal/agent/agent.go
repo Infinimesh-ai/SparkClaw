@@ -747,6 +747,10 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 	if err != nil {
 		return Result{}, false, fmt.Errorf("load approval run: %w", err)
 	}
+	if ok && run.SessionID == sessionID && run.State == "browser_login_blocked" {
+		// The approval box of a browser handoff decided.
+		return r.resumeBrowserHandoffApproval(ctx, run)
+	}
 	if !ok || run.SessionID != sessionID || run.State != "approval_pending" {
 		return Result{}, false, nil
 	}
@@ -1819,7 +1823,7 @@ func (r Runtime) profileApprovalSummary(ctx context.Context, runID string, compo
 // under the browser automation adapter timeout.
 func isBrowserAutomationPlan(name string) bool {
 	switch name {
-	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserValidateTransition, toolspec.BrowserAssessGoal, toolspec.BrowserType, toolspec.BrowserSelect:
+	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserClickPoint, toolspec.BrowserValidateTransition, toolspec.BrowserAssessGoal, toolspec.BrowserType, toolspec.BrowserSelect:
 		return true
 	default:
 		return false

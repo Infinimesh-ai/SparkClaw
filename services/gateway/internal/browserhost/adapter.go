@@ -37,7 +37,7 @@ func NewBackendHost(adapter browserautomation.Adapter) *BackendHost {
 	return &BackendHost{Adapter: adapter, bindings: map[string]Binding{}, pageURLs: map[string]string{}, pageIDs: map[string]string{}}
 }
 func (*BackendHost) Capabilities() Capabilities {
-	return Capabilities{Role: BackendAcquisition, Operations: []string{"acquire", "navigate", "read", "snapshot", "click", "fill", "select", "screenshot", "wait", "release"}, LeaseSeconds: 30, HeartbeatSeconds: 10}
+	return Capabilities{Role: BackendAcquisition, Operations: []string{"acquire", "navigate", "read", "snapshot", "click", "click_point", "fill", "select", "screenshot", "wait", "release"}, LeaseSeconds: 30, HeartbeatSeconds: 10}
 }
 func (h *BackendHost) Acquire(ctx context.Context, scope Scope) (Binding, error) {
 	if !scope.valid() || h.Adapter == nil {
@@ -103,7 +103,7 @@ func (h *BackendHost) Dispatch(ctx context.Context, binding Binding, id, operati
 		delete(h.pageIDs, binding.LeaseID)
 		return json.Marshal(map[string]any{"released": true})
 	}
-	tool := map[string]string{"navigate": toolspec.BrowserOpen, "read": toolspec.BrowserRead, "snapshot": toolspec.BrowserSnapshot, "click": toolspec.BrowserClick, "fill": toolspec.BrowserType, "select": toolspec.BrowserSelect, "screenshot": toolspec.BrowserScreenshot, "wait": toolspec.BrowserWait}[operation]
+	tool := map[string]string{"navigate": toolspec.BrowserOpen, "read": toolspec.BrowserRead, "snapshot": toolspec.BrowserSnapshot, "click": toolspec.BrowserClick, "click_point": toolspec.BrowserClickPoint, "fill": toolspec.BrowserType, "select": toolspec.BrowserSelect, "screenshot": toolspec.BrowserScreenshot, "wait": toolspec.BrowserWait}[operation]
 	callArgs := map[string]any{"task_id": binding.Scope.TaskID, "owner_id": binding.Scope.OwnerID, "session_id": binding.Scope.TaskID}
 	for k, v := range args {
 		if k == "ref" {

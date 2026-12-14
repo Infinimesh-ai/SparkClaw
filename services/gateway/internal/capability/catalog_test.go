@@ -45,7 +45,7 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 			wantRevision = app.BrowserWorkflowRevision3
 		}
 		if leaf.ID == app.CapabilityBrowserInteraction {
-			wantRevision = app.BrowserWorkflowRevision4
+			wantRevision = app.BrowserWorkflowRevision5
 		}
 		if leaf.ID == app.CapabilityBrowserInternetSearch {
 			wantRevision = 3

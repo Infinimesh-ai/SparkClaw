@@ -314,6 +314,9 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 	case toolspec.BrowserClick:
 		output, err := a.clickLocked(ctx, args)
 		return "playwright_mcp.page.click", output, err
+	case toolspec.BrowserClickPoint:
+		output, err := a.clickPointLocked(ctx, args)
+		return "playwright_mcp.page.click_point", output, err
 	case toolspec.BrowserType:
 		output, raw, err := a.typeLocked(ctx, args)
 		return raw, output, err

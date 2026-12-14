@@ -260,7 +260,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		if stageContext.Gather != nil {
 			chat, err = r.chatWorkflowGatherStep(ctx, task, system, user, stepVisibleTools, *stageContext.Gather)
 		} else {
-			chat, err = r.chatWorkflowStep(ctx, task, system, user, stepVisibleTools, stageContext.FinalizedByModel)
+			chat, err = r.chatWorkflowStepFor(ctx, task, system, user, workflowToolsWithDecodingEnums(stepVisibleTools, stageContext.DecodingEnums), stageContext)
 		}
 		completed := time.Now().UTC()
 		result.Chat = chat
@@ -509,7 +509,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		} else if !toolCallAdvancedRun(call, observation) {
 			noProgressActions++
 		}
-		if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID); ok {
+		if handoff, _, ok := r.loginHandoffProfile(stageContext.WorkflowID, run.Workflow.Plan.ProfileRevision); ok {
 			block, ok, err := r.recordBrowserLoginBlockFromToolCall(ctx, handoff, sessionID, run.ID, content, plan, call)
 			if err != nil {
 				result.Fail(workflowprofile.FailureStateInvalid, err)
@@ -604,6 +604,15 @@ func requiredWorkflowToolCallObservation(visibleTools []app.ToolDefinition) stri
 // model-capability evaluation renders its requests through this function.
 func (r Runtime) chatWorkflowStep(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition, finalizedByModel bool) (modelrouter.ChatResult, error) {
 	return r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptionsFor(visibleTools, !finalizedByModel))
+}
+
+// chatWorkflowStepFor is chatWorkflowStep under the stage's decoding
+// constraints.
+func (r Runtime) chatWorkflowStepFor(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition, stage workflowprofile.StageContext) (modelrouter.ChatResult, error) {
+	if stage.ActionsOnly {
+		return r.models.ChatWithOptions(ctx, task, system, user, workflowStepActionsOnlyChatOptions(visibleTools))
+	}
+	return r.chatWorkflowStep(ctx, task, system, user, visibleTools, stage.FinalizedByModel)
 }
 
 // chatWorkflowGatherStep is the model request of one gathering step; its

@@ -93,8 +93,8 @@ func TestBrowserInteractionExposesOnlyActiveStageWhilePersistingFullBoundary(t *
 		t.Fatal("browser interaction workflow was not persisted")
 	}
 	node := stored.Workflow.Nodes["browser_result"]
-	if len(node.SelectedEntries) != 13 {
-		t.Fatalf("stage projection changed the fixed revision-4 business-plus-support boundary: %#v", node.SelectedEntries)
+	if len(node.SelectedEntries) != 14 {
+		t.Fatalf("stage projection changed the fixed revision-5 business-plus-support boundary: %#v", node.SelectedEntries)
 	}
 }
 
@@ -336,7 +336,7 @@ func TestBrowserInteractionMaterializesSnapshotAndExpandsFrozenElementShortRef(t
 	}}}
 	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](snapshotCall, "browser_result")
 	node := stored.Workflow.Nodes["browser_result"]
-	node.Stage = browserworkflow.BrowserStageChooseAndAct
+	node.Stage = browserworkflow.BrowserStageAct
 	node.ScopeRevision = 5
 	node.OutcomeRefs = outcome.Refs
 	stored.Workflow.Nodes["browser_result"] = node

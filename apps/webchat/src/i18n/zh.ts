@@ -458,7 +458,15 @@ export const zh = {
         offline: "审批暂时不可用，连接恢复后可继续。",
         uncertain: "决定接收结果不确定，当前不能继续操作。",
         unverified: "请等待当前操作核实后再决定。",
-        overlayLabel: "请先完成审批，再继续输入"
+        overlayLabel: "请先完成审批，再继续输入",
+        handoff: {
+          title: "需要你在浏览器中操作",
+          question: "这一步完成了吗？",
+          yes: "已完成",
+          allow: "我会重新读取页面再继续",
+          no: "取消",
+          reject: "不继续原任务"
+        }
       }
     },
     memory: {

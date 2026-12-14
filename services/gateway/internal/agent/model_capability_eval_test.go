@@ -33,11 +33,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	browserworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/browser"
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -201,6 +203,12 @@ type mcStepInput struct {
 	Observations []mcObservation `json:"observations"`
 	History      mcHistory       `json:"history,omitempty"`
 	Gather       *mcGatherStage  `json:"gather,omitempty"`
+	// BrowserSnapshot is the latest browser.snapshot call of a
+	// browser.interaction step-loop stage; the stage context, the
+	// provisioned snapshot and the decoding enums come from the profile.
+	BrowserSnapshot *app.ToolCall `json:"browser_snapshot,omitempty"`
+	// BrowserActions are the loop's earlier actions on the page.
+	BrowserActions []app.BrowserActionRecord `json:"browser_actions,omitempty"`
 }
 
 type mcFinalInput struct {
@@ -300,6 +308,9 @@ func newModelCapabilityHarness(t *testing.T) *mcHarness {
 	if cfg.Model.Deep.BaseURL != "" {
 		cfg.Model.Deep.BaseURL = h.server.URL
 	}
+	// The product runs the managed browser (client_embedded); its tools
+	// must be registered for browser.interaction scenarios.
+	cfg.Tools.BrowserAutomation.Enabled = true
 	h.cfg = cfg
 	catalog := capability.MustDefaultCatalog()
 	profiles := defaultWorkflowProfileRegistry()
@@ -357,6 +368,11 @@ type mcContext struct {
 	// answer is synthesized after the workflow.
 	finalizedByModel bool
 	gather           *workflowprofile.GatherStage
+	// actionsOnly mirrors a stage whose grammar has no final variant.
+	actionsOnly bool
+	// boundArguments are the arguments Runtime binds from the workflow's
+	// latest outcome refs, replacing whatever the model wrote.
+	boundArguments map[string]any
 }
 
 func (h *mcHarness) decisionEligible(t *testing.T, input mcDecisionInput) []semanticrouting.Candidate {
@@ -412,6 +428,50 @@ func (h *mcHarness) visibleTools(t *testing.T, names []string) []app.ToolDefinit
 		out = append(out, definition)
 	}
 	return out
+}
+
+// browserLoopStage builds the browser.interaction step-loop stage the
+// profile would run on the scenario's latest snapshot, and provisions that
+// snapshot as provisionWorkflowEvidenceWithin does.
+func (h *mcHarness) browserLoopStage(t *testing.T, run *app.AgentRun, input mcStepInput) (workflowprofile.StageContext, provisionedWorkflowEvidence) {
+	t.Helper()
+	profile := browserworkflow.BrowserInteractionLoopProfile{}
+	route := app.RouteDecision{Slots: app.RouteSlots{
+		Operation: app.RouteOperationInteract, Query: input.Goal,
+		TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
+	}}
+	_, plan, err := profile.ResolveWithCapacity(route, "turn", workflowCapacityFromConfig(h.runtime.tools.Config()))
+	if err != nil {
+		t.Fatalf("browser loop plan: %v", err)
+	}
+	call := *input.BrowserSnapshot
+	call.SessionID, call.RunID, call.Status = run.SessionID, run.ID, app.ToolCallStatusCompleted
+	outcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](call, "browser_result")
+	run.Workflow = &app.WorkflowState{
+		Plan: plan, Route: route,
+		Browser:       &app.BrowserWorkflowState{SchemaVersion: app.BrowserWorkflowStateSchemaVersion, Actions: input.BrowserActions},
+		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
+		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
+			"browser_result": {Status: app.WorkflowNodeActive, Stage: browserworkflow.BrowserStageAct, OutcomeRefs: outcome.Refs},
+		},
+	}
+	stage := profile.StageContext(run.Workflow)
+	stage.WorkflowID, stage.WorkflowNodeID, stage.ScopeRevision = app.WorkflowBrowserInteraction, "browser_result", 1
+	lane := stage.ModelLaneHint
+	if strings.TrimSpace(lane) == "" {
+		lane = workflowLaneForRun(*run)
+	}
+	limit := h.runtime.workflowStageEvidenceLimit(lane)
+	sections := []string{}
+	for _, requirement := range stage.EvidenceRequirements {
+		text, err := sliceWorkflowEvidenceForRun(*run, call.Tool, call.Result, requirement.Mode, limit, input.Goal)
+		if err != nil || strings.TrimSpace(text) == "" {
+			t.Fatalf("browser loop evidence: %v", err)
+		}
+		sections = append(sections, workflowprofile.FormatProvisionedEvidenceSection("artifact://eval/"+call.ID, call.Tool, requirement.Mode, text))
+	}
+	text := strings.Join(sections, "\n\n")
+	return stage, provisionedWorkflowEvidence{Text: text, CompactText: text, MinimalText: text, Bytes: len(text)}
 }
 
 func (h *mcHarness) stepObservations(input mcStepInput) []workflowprofile.Observation {
@@ -504,9 +564,14 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			stage.FinalizedByModel = true
 		}
 		run := mcRun(stage.WorkflowID, input.Goal)
+		provisioned := provisionedWorkflowEvidence{}
+		if input.BrowserSnapshot != nil {
+			stage, provisioned = h.browserLoopStage(t, &run, input)
+			visible = workflowToolsWithDecodingEnums(visible, stage.DecodingEnums)
+		}
 		task := workflowStepModelTask(run, stage)
 		system, user, _, err := h.runtime.admitWorkflowStepPromptWithProjection(ctx, "session_eval", "run_eval", input.Step, task,
-			input.Goal, h.stepObservations(input), stage, visible, provisionedWorkflowEvidence{}, input.History.snapshot(h.runtime), "Asia/Shanghai")
+			input.Goal, h.stepObservations(input), stage, visible, provisioned, input.History.snapshot(h.runtime), "Asia/Shanghai")
 		if err != nil {
 			t.Fatalf("workflow step admission: %v", err)
 		}
@@ -517,9 +582,21 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			return body, mcContext{visible: visible, finalizedByModel: true, gather: stage.Gather}
 		}
 		body := h.capture(t, `{"type":"final","answer":"ok"}`, func() {
-			_, _ = h.runtime.chatWorkflowStep(ctx, task, system, user, visible, stage.FinalizedByModel)
+			_, _ = h.runtime.chatWorkflowStepFor(ctx, task, system, user, visible, stage)
 		})
-		return body, mcContext{visible: visible, finalizedByModel: stage.FinalizedByModel}
+		context := mcContext{visible: visible, finalizedByModel: stage.FinalizedByModel, actionsOnly: stage.ActionsOnly}
+		if input.BrowserSnapshot != nil {
+			context.boundArguments = map[string]any{}
+			for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(run.Workflow.Nodes["browser_result"].OutcomeRefs) {
+				if ref.Kind == "browser_snapshot" {
+					sessionGeneration, _ := strconv.Atoi(ref.Attributes["session_generation"])
+					pageGeneration, _ := strconv.Atoi(ref.Attributes["page_generation"])
+					context.boundArguments["snapshot_id"], context.boundArguments["page_id"] = ref.Ref, ref.Attributes["page_id"]
+					context.boundArguments["session_generation"], context.boundArguments["page_generation"] = sessionGeneration, pageGeneration
+				}
+			}
+		}
+		return body, context
 	case scenario.FinalAnswer != nil:
 		input := *scenario.FinalAnswer
 		run := mcRun(app.WorkflowDocumentRead, input.Goal)
@@ -782,7 +859,18 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 		if err != nil {
 			return reject(err)
 		}
+		if output.Kind != "action" && context.actionsOnly {
+			return reject(errors.New("the stage grammar has no final variant"))
+		}
 		if output.Kind == "action" {
+			if definition, ok := h.tools.Definition(output.Action.Tool); ok && len(context.boundArguments) > 0 {
+				required := workflowprofile.ToolDefinitionRequiredArgs(definition.InputSchema)
+				for name, value := range context.boundArguments {
+					if _, written := output.Action.Arguments[name]; written || slices.Contains(required, name) {
+						output.Action.Arguments[name] = value
+					}
+				}
+			}
 			if err := h.tools.Validate(output.Action.Tool, output.Action.Arguments); err != nil {
 				return reject(fmt.Errorf("ToolHub rejected the action arguments: %w", err))
 			}

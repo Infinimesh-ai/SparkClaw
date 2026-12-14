@@ -11,6 +11,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // OutcomeRefinements are the outcome adapters of the browser tools: each
@@ -32,6 +33,8 @@ var OutcomeRefinements = map[app.ToolOutcomeAdapter]func(call app.ToolCall, outc
 	app.OutcomeAdapterBrowserClick:        refineClickOutcome,
 	app.OutcomeAdapterBrowserTransition:   refineTransitionOutcome,
 	app.OutcomeAdapterBrowserGoal:         refineGoalOutcome,
+	app.OutcomeAdapterBrowserLoopEnd:      refineLoopEndOutcome,
+	app.OutcomeAdapterBrowserVisualLocate: refineVisualLocateOutcome,
 }
 
 func refineEmailSendOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
@@ -100,6 +103,9 @@ func refineFormOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutco
 			outcome = browserActionTargetMismatchOutcome(outcome, call)
 		}
 		return outcome
+	}
+	if needsOwner, ok := browserNeedsOwnerOutcome(call, outcome); ok {
+		return needsOwner
 	}
 	operation := strings.TrimPrefix(call.Tool, "browser.")
 	elementRef := firstNonEmptyString(call.Arguments["uid"])
@@ -337,6 +343,9 @@ func refineSnapshotOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolO
 		"repeated":             strings.TrimSpace(stringValue(snapshot["repeated"])),
 	}
 	common = browserOutcomeIdentityAttributes(snapshot, common)
+	if surfaces := browserSnapshotVisualSurfaces(snapshot); surfaces > 0 {
+		common["visual_surfaces"] = strconv.Itoa(surfaces)
+	}
 	pageAttributes := browserOutcomeIdentityAttributes(snapshot, map[string]string{
 		"url": workflowprofile.NormalizeBrowserEvidenceURL(firstNonEmptyString(snapshot["url"])),
 	})
@@ -394,7 +403,13 @@ func refineClickOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutc
 		}
 		return outcome
 	}
+	if needsOwner, ok := browserNeedsOwnerOutcome(call, outcome); ok {
+		return needsOwner
+	}
 	payload := BrowserOutcomePayload(call.Result)
+	if call.Tool == toolspec.BrowserClickPoint {
+		return refineClickPointOutcome(call, outcome, payload)
+	}
 	ref := firstNonEmptyString(payload["clicked"], call.Arguments["uid"])
 	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalClickCompleted}
 	outcome.Refs = []app.ResourceRef{{Kind: "browser_click", Ref: ref, Provenance: call.ID, Attributes: map[string]string{
@@ -568,4 +583,154 @@ func browserSessionGenerationString(value any) string {
 		return ""
 	}
 	return strconv.FormatUint(uint64(parsed), 10)
+}
+
+// refineClickPointOutcome reads a position click of a located point. It
+// counts as a click of the step loop; the action is named by what the
+// screenshot showed at the point, since no control is there.
+func refineClickPointOutcome(call app.ToolCall, outcome app.ToolOutcome, payload map[string]any) app.ToolOutcome {
+	if payload["clicked_point"] != true {
+		return outcome
+	}
+	snapshotID := firstNonEmptyString(payload["snapshot_id"], call.Arguments["snapshot_id"])
+	point, _ := anyMap(payload["point"])
+	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalClickCompleted}
+	outcome.Refs = []app.ResourceRef{{Kind: "browser_click", Ref: "point:" + snapshotID, Provenance: call.ID, Attributes: map[string]string{
+		"snapshot_id": snapshotID,
+		"page_id":     firstNonEmptyString(payload["page_id"], call.Arguments["page_id"]),
+		"operation":   "click_point",
+		"canvas":      firstNonEmptyString(point["canvas"]),
+	}}}
+	return outcome
+}
+
+// refineVisualLocateOutcome reads browser.visual_locate: a point on a
+// snapshot control, a point no control covers, or a target the screenshot
+// does not show. The located point stays on its snapshot.
+func refineVisualLocateOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
+	if !toolCallCompleted(call) {
+		switch app.ToolErrorCode(call.ErrorCode) {
+		case app.ToolErrorSnapshotStale, app.ToolErrorVisualEvidenceStale:
+			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalSnapshotStale}
+		}
+		return outcome
+	}
+	if needsOwner, ok := browserNeedsOwnerOutcome(call, outcome); ok {
+		return needsOwner
+	}
+	payload, _ := anyMap(call.Result)
+	attributes := map[string]string{
+		"status": firstNonEmptyString(payload["status"]), "target": firstNonEmptyString(payload["target"]),
+		"label": firstNonEmptyString(payload["label"]), "snapshot_id": firstNonEmptyString(payload["snapshot_id"]),
+		"hit_ref": firstNonEmptyString(payload["hit_ref"]),
+	}
+	outcome.Refs = []app.ResourceRef{{Kind: "browser_visual_point", Ref: call.ID, Provenance: call.ID, Attributes: attributes}}
+	switch {
+	case attributes["status"] == "located" && attributes["hit_ref"] != "":
+		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalVisualTargetOnControl}
+	case attributes["status"] == "located":
+		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalVisualTargetLocated}
+	case attributes["status"] == "not_found":
+		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalVisualTargetMissing}
+	}
+	return outcome
+}
+
+// refineLoopEndOutcome reads browser.finish and browser.request_user, the
+// two ends of a browser.interaction step.
+func refineLoopEndOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
+	if !toolCallCompleted(call) {
+		if app.ToolErrorCode(call.ErrorCode) == app.ToolErrorSnapshotStale {
+			outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalSnapshotStale}
+		}
+		return outcome
+	}
+	if needsOwner, ok := browserNeedsOwnerOutcome(call, outcome); ok {
+		return needsOwner
+	}
+	payload, _ := anyMap(call.Result)
+	if strings.TrimSpace(stringValue(payload["status"])) != "finished" {
+		return outcome
+	}
+	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionGoalSatisfied}
+	outcome.Refs = []app.ResourceRef{{
+		Kind: "browser_goal_assessment", Ref: call.ID, Provenance: call.ID,
+		Attributes: map[string]string{
+			"status": "succeeded", "code": "ok", "reason_code": "loop_finished",
+			"snapshot_id": strings.TrimSpace(stringValue(payload["snapshot_id"])),
+		},
+	}}
+	return outcome
+}
+
+// browserNeedsOwnerOutcome reads a completed browser call that hands the
+// next step to the owner: browser.request_user, or an action a Runtime
+// guard kept from the page.
+func browserNeedsOwnerOutcome(call app.ToolCall, outcome app.ToolOutcome) (app.ToolOutcome, bool) {
+	payload := browserNeedsOwnerPayload(call)
+	if payload == nil {
+		return outcome, false
+	}
+	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionNeedsOwner}
+	outcome.Retryable = false
+	outcome.Refs = []app.ResourceRef{{
+		Kind: "browser_owner_request", Ref: call.ID, Provenance: call.ID,
+		Attributes: map[string]string{
+			"reason":      strings.TrimSpace(stringValue(payload["reason"])),
+			"control":     strings.TrimSpace(stringValue(payload["control"])),
+			"snapshot_id": strings.TrimSpace(stringValue(payload["snapshot_id"])),
+			"page_id":     strings.TrimSpace(stringValue(payload["page_id"])),
+		},
+	}}
+	return outcome, true
+}
+
+// browserNeedsOwnerPayload is the owner request a completed browser call
+// carries, nil when it carries none.
+func browserNeedsOwnerPayload(call app.ToolCall) map[string]any {
+	if !toolCallCompleted(call) {
+		return nil
+	}
+	// browser.request_user returns the request itself; a guarded page
+	// action returns it as the output of its result envelope.
+	payload, ok := anyMap(call.Result)
+	for depth := 0; ok && depth < 3; depth++ {
+		if strings.TrimSpace(stringValue(payload["status"])) == toolbrowser.BrowserNeedsOwnerStatus {
+			return payload
+		}
+		payload, ok = anyMap(payload["output"])
+	}
+	return nil
+}
+
+// browserSnapshotVisualSurfaces counts what a snapshot cannot name: page areas
+// the Controller reports (a canvas, an embedded object) and widgets (a
+// button, a link, a tab, an image, ...) without an accessible name. Only a
+// snapshot taken with control boxes reports either, so other snapshots count
+// none.
+func browserSnapshotVisualSurfaces(snapshot map[string]any) int {
+	if strings.TrimSpace(stringValue(snapshot["control_boxes"])) == "" {
+		return 0
+	}
+	count := len(anySlice(snapshot["visual_surfaces"]))
+	for _, raw := range anySlice(firstPresent(snapshot, "controls", "refs")) {
+		control, ok := anyMap(raw)
+		if !ok {
+			continue
+		}
+		role := strings.ToLower(firstNonEmptyString(control["role"]))
+		if browserUnnamedWidgetRoles[role] && firstNonEmptyString(control["accessible_name"], control["name"]) == "" {
+			count++
+		}
+	}
+	return count
+}
+
+// browserUnnamedWidgetRoles are the roles whose control is a target in its
+// own right, so a missing name leaves the target unnamed; containers and text
+// (generic, group, heading, status, ...) are excluded.
+var browserUnnamedWidgetRoles = map[string]bool{
+	"button": true, "link": true, "menuitem": true, "menuitemcheckbox": true, "menuitemradio": true,
+	"tab": true, "checkbox": true, "radio": true, "switch": true, "option": true, "treeitem": true,
+	"slider": true, "img": true, "image": true,
 }

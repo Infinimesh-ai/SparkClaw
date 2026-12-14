@@ -21,10 +21,10 @@ export function SessionComposerApprovals({ approvals, sessionID, text, enabled, 
     const plan = happyPlanState(approval);
     const headline = approvalHeadline(approval, text);
     return <ComposerApproval key={`${approval.id}:${JSON.stringify([approval.arguments, approval.external_context, approval.policy_context, approval.input_form_digest, approval.input_form])}`}
-      text={text} summary={headline.title || approval.tool}
+      text={text} summary={headline.title || approval.tool} kind={approval.presentation?.kind}
       unavailable={!enabled ? text.approval.composer.offline : undefined}
       approveUnavailable={plan.context && !plan.available ? text.approval.planUnavailable : undefined}
-      details={<><strong>{approval.tool}</strong><p>{headline.reason}</p>
+      details={approval.presentation?.kind === "browser_handoff" ? <p>{approval.reason}</p> : <><strong>{approval.tool}</strong><p>{headline.reason}</p>
         {headline.showResources && approval.resources.length > 0 && <ul>{approval.resources.map(resource => <li key={resource}>{resource}</li>)}</ul>}
         <ApprovalDetails approval={approval} text={text} /></>}
       inputForm={approval.input_form} inputValues={approval.input_values} lockOnAttempt={Boolean(approval.input_form)}

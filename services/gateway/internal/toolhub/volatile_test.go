@@ -24,9 +24,9 @@ func TestToolDeduplicationFlagsAudit(t *testing.T) {
 		"web.search": true,
 	}
 	volatile := map[string]bool{
-		"browser.assess_goal": true, "browser.focus": true, "browser.list_tabs": true, "browser.navigate": true,
+		"browser.assess_goal": true, "browser.finish": true, "browser.focus": true, "browser.request_user": true, "browser.list_tabs": true, "browser.navigate": true,
 		"browser.open": true, "browser.read": true, "browser.screenshot": true, "browser.snapshot": true,
-		"browser.status": true, "browser.validate_transition": true, "browser.visual_inspect": true, "browser.wait": true,
+		"browser.status": true, "browser.validate_transition": true, "browser.visual_inspect": true, "browser.visual_locate": true, "browser.wait": true,
 	}
 	for _, definition := range hub.Definitions() {
 		if definition.Risk != app.RiskRead || !definition.Idempotent {

@@ -44,6 +44,8 @@
   {"id":"browser_interaction_interact_4","language":"en","prompt":"Click the Pricing tab on this page","expected_candidate":"browser.interaction#interact","confusion":"browser.automation#open"},
   {"id":"browser_interaction_interact_5","language":"zh-CN","prompt":"把这个网页上的“展开全文”点开","expected_candidate":"browser.interaction#interact","confusion":"browser.automation#open"},
   {"id":"browser_interaction_interact_6","language":"zh-CN","prompt":"打开苹果官网然后点进 iPhone 页面","expected_candidate":"browser.interaction#interact","confusion":"browser.automation#open"},
+  {"id":"browser_interaction_search_1","language":"zh-CN","prompt":"在当前页面的搜索框里搜一下 降噪耳机","expected_candidate":"browser.interaction#interact","confusion":"browser.automation#open"},
+  {"id":"browser_interaction_search_2","language":"en","prompt":"Search this shop page for noise cancelling headphones","expected_candidate":"browser.interaction#interact","confusion":"browser.internet_search#search"},
   {"id":"browser_internet_search_search_1","language":"zh-CN","prompt":"最近黄金多少钱一克","expected_candidate":"browser.internet_search#search","confusion":"conversation.answer#answer"},
   {"id":"browser_internet_search_search_2","language":"zh-CN","prompt":"现在英国首相是谁","expected_candidate":"browser.internet_search#search","confusion":"conversation.answer#answer"},
   {"id":"browser_internet_search_search_3","language":"zh-CN","prompt":"requests 库现在支持 HTTP/3 吗","expected_candidate":"browser.internet_search#search","confusion":"conversation.answer#answer"},

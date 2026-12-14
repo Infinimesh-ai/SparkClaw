@@ -31,3 +31,82 @@ export const BACKGROUND_CLICK_FUNCTION = `(element) => {
   element.click();
   return true;
 }`;
+
+// The layout viewport a screenshot shows: its CSS size, the device pixel
+// ratio, the scroll position and the document size. A point located on the
+// screenshot is converted to page coordinates with these values.
+export const VIEWPORT_METRICS_FUNCTION = `() => ({
+  width: window.innerWidth, height: window.innerHeight,
+  device_pixel_ratio: window.devicePixelRatio || 1,
+  scroll_x: Math.round(window.scrollX), scroll_y: Math.round(window.scrollY),
+  page_width: Math.max(document.documentElement?.scrollWidth || 0, window.innerWidth),
+  page_height: Math.max(document.documentElement?.scrollHeight || 0, window.innerHeight),
+  visual_scale: window.visualViewport?.scale || 1,
+})`;
+
+// Clicks one point of the page that no snapshot control covers (a canvas
+// drawing, a custom control without an accessible interface). The point is
+// in document CSS pixels, bound to the viewport the screenshot showed: a
+// different viewport size or scroll position, a point inside an embedded
+// frame, or a disabled element refuses before any event is dispatched. A
+// point outside the viewport is scrolled into view first. The click is the
+// same synthetic input the background element click uses.
+// VISUAL_SURFACES_FUNCTION lists the visible page areas an accessibility
+// snapshot cannot describe: canvases, standalone SVG drawings, embedded
+// objects and role=application regions, in viewport CSS pixels. An SVG inside
+// a named control is that control's icon and is described by the control.
+export const VISUAL_SURFACES_FUNCTION = `() => {
+  const surfaces = [];
+  for (const element of document.querySelectorAll('canvas, svg, embed, object, [role="application"]')) {
+    const tag = element.tagName.toLowerCase();
+    if (tag === 'svg' && (element.parentElement?.closest('svg') ||
+        element.closest('a, button, [role="button"], [role="link"], [aria-label], [title]'))) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 48 || rect.height < 24) continue;
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+    surfaces.push({ kind: element.getAttribute('role') === 'application' ? 'application' : tag,
+      x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) });
+    if (surfaces.length >= 20) break;
+  }
+  return surfaces;
+}`;
+
+export function pointClickFunction({ x, y, viewport }) {
+  const input = JSON.stringify({ x, y, viewport });
+  return `() => {
+  const input = ${input};
+  const refuse = (reason) => ({ status: 'refused', reason });
+  const view = input.viewport;
+  if (Math.abs(window.innerWidth - view.width) > 1 || Math.abs(window.innerHeight - view.height) > 1 ||
+      Math.abs(window.scrollX - view.scroll_x) > 1 || Math.abs(window.scrollY - view.scroll_y) > 1) return refuse('viewport_changed');
+  let clientX = input.x - window.scrollX, clientY = input.y - window.scrollY;
+  let scrolled = false;
+  if (clientX < 0 || clientY < 0 || clientX >= window.innerWidth || clientY >= window.innerHeight) {
+    window.scrollTo(Math.max(0, input.x - window.innerWidth / 2), Math.max(0, input.y - window.innerHeight / 2));
+    clientX = input.x - window.scrollX; clientY = input.y - window.scrollY;
+    scrolled = true;
+    if (clientX < 0 || clientY < 0 || clientX >= window.innerWidth || clientY >= window.innerHeight) return refuse('point_outside_page');
+  }
+  const element = document.elementFromPoint(clientX, clientY);
+  if (!element) return refuse('no_element');
+  const tag = element.tagName.toLowerCase();
+  if (tag === 'iframe' || tag === 'frame' || tag === 'embed' || tag === 'object') return refuse('embedded_frame');
+  if (element.matches(':disabled') || element.closest('[aria-disabled="true"]')) return refuse('disabled');
+  const base = { bubbles: true, cancelable: true, composed: true, view: window, clientX, clientY,
+    screenX: window.screenX + clientX, screenY: window.screenY + clientY, button: 0 };
+  const pointer = { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+  const PointerCtor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+  element.dispatchEvent(new PointerCtor('pointerover', { ...pointer, buttons: 0 }));
+  element.dispatchEvent(new MouseEvent('mouseover', { ...base, buttons: 0 }));
+  element.dispatchEvent(new MouseEvent('mousemove', { ...base, buttons: 0 }));
+  element.dispatchEvent(new PointerCtor('pointerdown', { ...pointer, buttons: 1 }));
+  element.dispatchEvent(new MouseEvent('mousedown', { ...base, buttons: 1 }));
+  if (typeof element.focus === 'function') element.focus({ preventScroll: true });
+  element.dispatchEvent(new PointerCtor('pointerup', { ...pointer, buttons: 0 }));
+  element.dispatchEvent(new MouseEvent('mouseup', { ...base, buttons: 0 }));
+  element.dispatchEvent(new MouseEvent('click', { ...base, buttons: 0, detail: 1 }));
+  const text = (element.getAttribute('aria-label') || element.getAttribute('title') || element.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
+  return { status: 'clicked', tag, canvas: tag === 'canvas', text, client_x: Math.round(clientX), client_y: Math.round(clientY), scrolled };
+}`;
+}

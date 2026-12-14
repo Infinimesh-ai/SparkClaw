@@ -5,7 +5,7 @@
       "executable": true,
       "mock": true,
       "physical_models": {
-        "mock-chat": { "context_tokens": 32768, "thinking": "off", "vision_grid_px": 28 },
+        "mock-chat": { "context_tokens": 32768, "thinking": "off", "vision_grid_px": 28, "vision_point_space": { "kind": "normalized", "scale": 1000 } },
         "mock-guard": { "context_tokens": 32768 },
         "mock-ocr": { "context_tokens": 32768 }
       },
@@ -58,6 +58,7 @@
           "thinking": "off",
           "vision_grid_px": 32,
           "vision_max_pixels": 4194304,
+          "vision_point_space": { "kind": "normalized", "scale": 1000 },
           "serving": {
             "checkpoint": "Qwen/Qwen4-35B-A3B-FP8",
             "image": "vllm/vllm-openai:qwen4-arm64-cu132",

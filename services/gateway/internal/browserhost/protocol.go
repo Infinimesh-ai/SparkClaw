@@ -74,7 +74,7 @@ func digest(value any) string {
 	return hex.EncodeToString(sum[:])
 }
 func validateOperation(operation string, args map[string]any) error {
-	allowed := map[string][]string{"acquire": {}, "release": {}, "read": {"max_chars"}, "snapshot": {}, "navigate": {"url"}, "click": {"ref", "snapshot_id"}, "fill": {"ref", "snapshot_id", "value"}, "select": {"ref", "snapshot_id", "value"}, "screenshot": {}, "wait": {"milliseconds", "mode", "expected_url", "before_digest", "allow_no_change", "require_ready_state", "timeout_ms"}}
+	allowed := map[string][]string{"acquire": {}, "release": {}, "read": {"max_chars"}, "snapshot": {}, "navigate": {"url"}, "click": {"ref", "snapshot_id"}, "click_point": {"snapshot_id"}, "fill": {"ref", "snapshot_id", "value"}, "select": {"ref", "snapshot_id", "value"}, "screenshot": {}, "wait": {"milliseconds", "mode", "expected_url", "before_digest", "allow_no_change", "require_ready_state", "timeout_ms"}}
 	keys, ok := allowed[operation]
 	if !ok {
 		return ErrFence
@@ -110,6 +110,12 @@ func validateOperation(operation string, args map[string]any) error {
 			if value, ok := args["value"].(string); !ok || len(value) > 16384 {
 				return ErrFence
 			}
+		}
+	case "click_point":
+		// The point, its viewport and the page generation travel with the
+		// incumbent call; the operation names the snapshot it is bound to.
+		if snap, ok := args["snapshot_id"].(string); !ok || len(snap) > 160 || snap == "" {
+			return ErrFence
 		}
 	case "read":
 		if value, ok := args["max_chars"]; ok {

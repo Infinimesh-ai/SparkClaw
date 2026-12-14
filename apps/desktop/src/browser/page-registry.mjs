@@ -426,6 +426,7 @@ export class PageRegistry {
   changed() { this.#changed(); }
   beginTaskEnd(binding, reason) { return this.interactions.begin(binding, reason); }
   completeTaskEnd(groups) { return this.interactions.complete(groups); }
+  reclaimTask(binding, taskID) { return this.interactions.reclaim(binding, taskID); }
 
   snapshot() {
     return [...this.records.values()].map((record) => ({

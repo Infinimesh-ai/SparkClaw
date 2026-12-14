@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { ControllerError, invalidRequest } from "./errors.mjs";
 import { collectSnapshotRefs, comparePlaywrightRefs } from "./playwright-output.mjs";
-import { BACKGROUND_CLICK_FUNCTION, PAGE_READ_FUNCTION } from "./dom-actions.mjs";
+import { BACKGROUND_CLICK_FUNCTION, PAGE_READ_FUNCTION, VIEWPORT_METRICS_FUNCTION, VISUAL_SURFACES_FUNCTION, pointClickFunction } from "./dom-actions.mjs";
 import { clientError, pageStale, clientContractError, navigationInProgress, NAVIGATION_IN_PROGRESS, notApplied, actionNotApplied,
   writeFailureNotApplied } from "./mcp-errors.mjs";
 import { electronConnectionEnvironment, registerElectronConnection, observeElectronPage } from "./electron-adapter-client.mjs";
@@ -304,6 +304,11 @@ export class PlaywrightMCPClient {
           exactArgs(args, ["ref"], ["page_id", "double_click", "button", "modifiers"]);
           return optionalPageID(args.page_id);
         }, args);
+      case "page.click_point":
+        return this.#clickPoint(() => {
+          exactArgs(args, ["x", "y", "viewport"], ["page_id"]);
+          return optionalPageID(args.page_id);
+        }, args);
       case "page.fill":
         return this.#type(() => {
           exactArgs(args, ["ref", "text"], ["page_id", "submit"]);
@@ -527,9 +532,20 @@ export class PlaywrightMCPClient {
         observation_digest: after.state_digest, frame_count: after.frame_count };
       page.snapshotDocument = after;
     }
+    // With boxes, the areas the snapshot cannot describe come along: a page
+    // without any reads exactly as before.
+    let surfaces = [];
+    if (boxes === true) {
+      try {
+        surfaces = visualSurfaces(await this.#evaluate(VISUAL_SURFACES_FUNCTION));
+      } catch {
+        surfaces = [];
+      }
+    }
     page.refs = refs;
     return {
       page: { ...details, page_id: page.pageID },
+      ...(surfaces.length > 0 ? { visual_surfaces: surfaces } : {}),
       snapshot,
       refs: [...refs].sort(comparePlaywrightRefs),
     };
@@ -572,6 +588,40 @@ export class PlaywrightMCPClient {
     if (parseJSONResult(result.payload.result) !== true) throw clientContractError();
     this.#invalidateSnapshots();
     return this.#pageInfo(page.pageID);
+  }
+
+  // Clicks a document point bound to the viewport of the screenshot it was
+  // located on. The latest snapshot must still be current (no action since),
+  // so a point click cannot outlive the page generation it was planned on.
+  async #clickPoint(pageOf, args) {
+    const { page, fn } = await this.#beforeWrite(async () => {
+      const page = await this.#selectPage(pageOf());
+      if (!page.refs) throw pageStale("point click requires the latest page snapshot");
+      if (this.electronConnection) {
+        if (!page.snapshotDocument) throw pageStale("snapshot document is unavailable");
+        await observeElectronPage(this.electronConnection, {
+          page_ref: page.snapshotDocument.page_ref, document_version: page.snapshotDocument.document_version,
+        }, true);
+      }
+      return { page, fn: pointClickFunction(pointClickInput(args)) };
+    });
+    const result = await this.#callJSONTool("browser_evaluate", { function: fn }, undefined, undefined, true);
+    const outcome = parseJSONResult(result.payload.result);
+    if (!outcome || typeof outcome !== "object") throw clientContractError();
+    if (outcome.status === "refused") {
+      // Nothing was dispatched; a scroll that brought the point into view
+      // may have happened, so the snapshot is no longer current.
+      this.#invalidateSnapshots();
+      throw outcome.reason === "viewport_changed" ? notApplied(pageStale("viewport changed since the screenshot")) : actionNotApplied();
+    }
+    if (outcome.status !== "clicked") throw clientContractError();
+    this.#invalidateSnapshots();
+    const info = await this.#pageInfo(page.pageID);
+    return { ...info, point: {
+      tag: String(outcome.tag || "").slice(0, 32), canvas: outcome.canvas === true,
+      text: String(outcome.text || "").slice(0, 80), client_x: outcome.client_x, client_y: outcome.client_y,
+      scrolled: outcome.scrolled === true,
+    } };
   }
 
   async #type(pageOf, args, slowly) {
@@ -629,9 +679,19 @@ export class PlaywrightMCPClient {
     });
     const image = result.images[0];
     if (!image || image.mimeType !== `image/${type}`) throw clientContractError();
+    // The viewport the image shows, read right after it was taken: a point
+    // located on the image converts to page coordinates with these values.
+    // Without them the image is still returned and a point click refuses.
+    let viewport = null;
+    try {
+      viewport = viewportMetrics(await this.#evaluate(VIEWPORT_METRICS_FUNCTION));
+    } catch {
+      viewport = null;
+    }
     return {
       page: { page_id: page.pageID },
-      screenshot: { mime_type: image.mimeType, data_base64: image.data },
+      screenshot: { mime_type: image.mimeType, data_base64: image.data, full_page: optionalBoolean(args.full_page, "full_page") === true },
+      ...(viewport ? { viewport } : {}),
     };
   }
 
@@ -803,4 +863,48 @@ function scrubPlaywrightEnvironment(env) {
     if (key.startsWith("PLAYWRIGHT_MCP_")) delete env[key];
   }
   return env;
+}
+
+function finiteNumber(value, name, minimum, maximum) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < minimum || value > maximum) throw invalidRequest(`${name} is out of range`);
+  return value;
+}
+
+function pointClickInput(args) {
+  const view = args.viewport;
+  if (!view || typeof view !== "object" || Array.isArray(view)) throw invalidRequest("viewport is required");
+  exactArgs(view, ["width", "height", "scroll_x", "scroll_y"]);
+  return {
+    x: finiteNumber(args.x, "x", 0, 1_000_000), y: finiteNumber(args.y, "y", 0, 1_000_000),
+    viewport: {
+      width: finiteNumber(view.width, "viewport.width", 1, 100_000), height: finiteNumber(view.height, "viewport.height", 1, 100_000),
+      scroll_x: finiteNumber(view.scroll_x, "viewport.scroll_x", 0, 1_000_000), scroll_y: finiteNumber(view.scroll_y, "viewport.scroll_y", 0, 1_000_000),
+    },
+  };
+}
+
+function viewportMetrics(value) {
+  const number = (key, minimum) => {
+    const item = value?.[key];
+    if (typeof item !== "number" || !Number.isFinite(item) || item < minimum) throw clientContractError();
+    return item;
+  };
+  return {
+    width: number("width", 1), height: number("height", 1), device_pixel_ratio: number("device_pixel_ratio", 0),
+    scroll_x: number("scroll_x", 0), scroll_y: number("scroll_y", 0),
+    page_width: number("page_width", 1), page_height: number("page_height", 1), visual_scale: number("visual_scale", 0),
+  };
+}
+
+function visualSurfaces(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const item of value.slice(0, 20)) {
+    const kind = typeof item?.kind === "string" ? item.kind : "";
+    const numbers = ["x", "y", "width", "height"].map((key) => item?.[key]);
+    if (!["canvas", "svg", "embed", "object", "application"].includes(kind) ||
+        numbers.some((number) => typeof number !== "number" || !Number.isFinite(number))) continue;
+    out.push({ kind, x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3] });
+  }
+  return out;
 }

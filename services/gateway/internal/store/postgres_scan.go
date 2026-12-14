@@ -526,6 +526,7 @@ func scanBrowserLoginBlock(row scanner) (app.BrowserLoginBlock, error) {
 		&block.CreatedAt,
 		&block.UpdatedAt,
 		&block.ResolvedAt,
+		&block.ApprovalID,
 	)
 	if err != nil {
 		return app.BrowserLoginBlock{}, err

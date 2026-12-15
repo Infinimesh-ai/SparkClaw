@@ -1,6 +1,6 @@
 import { aiPlatformURL, inspectAILoginPage, classifyAILogin } from "./ai-platform-login.mjs";
 import { captureAIChat } from "./ai-chat-export.mjs";
-import { exactArgs, optionalPageID } from "./mcp-arguments.mjs";
+import { exactArgs, optionalPageID, parseJSONResult } from "./mcp-arguments.mjs";
 
 export const backendOperationHandlers = Object.freeze({
   async "ai_platform.check"(args, client) {
@@ -21,6 +21,9 @@ export const backendOperationHandlers = Object.freeze({
     exactArgs(args, ["provider", "url"], ["page_id"]);
     await client.selectPage(optionalPageID(args.page_id));
     return captureAIChat({ provider: args.provider, url: args.url, outputDir: client.outputDir,
-      runCode: code => client.callJSONTool("browser_run_code_unsafe", { code }, 60000) });
+      runCode: async code => {
+        const { payload } = await client.callJSONTool("browser_run_code_unsafe", { code }, 60000);
+        if (args.provider === "gemini") return parseJSONResult(payload.result);
+      } });
   },
 });

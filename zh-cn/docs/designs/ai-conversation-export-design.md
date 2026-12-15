@@ -181,4 +181,4 @@ Gateway 再次校验 provider、来源 URL、非空消息结构和校验和；�
 
 实现位置：`internal/aichatexport/login.go` 管理登录检测与短期状态，`internal/gateway/ai_platform_endpoints.go` 提供认证 API，`tools/browser-controller/src/ai-platform-login.mjs` 定义固定入口与只读探针，WebChat `settingsAIPlatforms.tsx` 提供四平台卡片及双语文案。设置与登录检测代码已接通，尚未部署或完成四平台真实登录态验收。验收包括不检查脚本、状态独立、已登录复用、登录页不代表成功、缓存失效、探针保守判定、错误不阻断全部检测及原页面保留。
 
-油猴及两种导出用户脚本现已纳入产品组件管理：每次 Local／Remote 部署均按[浏览器组件管理](../browser-components.md)安装并同步固定版本，不属于个性化扩展配置。
+导出脚本是受管产品组件。2026-12-15 之前由油猴管理，现由 Automation Script 扩展运行其固定副本（见[浏览器组件管理](../browser-components.md)），不属于个人扩展配置。

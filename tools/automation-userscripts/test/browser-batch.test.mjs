@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { exportTimeline } from '../../../scripts/ai-chat/batch-export.mjs';
 const playwrightPath = process.env.SPARKCLAW_TEST_PLAYWRIGHT;
-const source = await fs.readFile(new URL('../revivalstack.user.js', import.meta.url), 'utf8');
+const source = await fs.readFile(new URL('../ai-chat-export.user.js', import.meta.url), 'utf8');
 
 test('four-platform real Chromium: userscript discovery, capture, workspace save and rerun', {skip: !playwrightPath, timeout:240000}, async (t) => {
   const {chromium} = await import(playwrightPath);

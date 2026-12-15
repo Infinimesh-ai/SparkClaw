@@ -6,7 +6,7 @@ SparkClaw 派生版本 `3.1.0-sparkclaw.1` 为 ChatGPT、Claude、Gemini、Grok 
 
 ## 浏览器行为
 
-随仓库提供的 `tools/browser-userscripts/revivalstack.user.js` 仍是必需的受管组件，但不会再向 ChatGPT、Claude、Gemini 或 Grok 页面添加用户可点击控件。Markdown/JSON/设置按钮、对话大纲、账号输入框、目录选择以及批量开始/停止按钮均不再渲染。导出统一由 SparkClaw 已授权的单会话工作流或下方批量 callable/CLI 发起。
+脚本现保存在 automation-script 仓库（`userscripts/ai-chat-export`），SparkClaw 在 `tools/automation-userscripts/ai-chat-export.user.js` 保存固定副本，由 Automation Script 扩展运行（见[受管浏览器组件](browser-components.md)）。它不会再向 ChatGPT、Claude、Gemini 或 Grok 页面添加用户可点击控件。Markdown/JSON/设置按钮、对话大纲、账号输入框、目录选择以及批量开始/停止按钮均不再渲染。导出统一由 SparkClaw 已授权的单会话工作流或下方批量 callable/CLI 发起。
 
 脚本扫描懒加载和虚拟化的可见列表，并继续访问页面实际提供的同平台项目、归档、历史集合链接，按对话 ID 去重。有准确更新时间的记录优先按时间从旧到新处理；没有时间戳时，各列表使用显示顺序的逆序，跨集合保留发现顺序，因此置顶或分组可能影响顺序。无法访问的集合会记录为检索失败，不能报告全部成功。SparkClaw 在自己的隐藏任务页中完成采集，用户已有标签页保持原地址。
 
@@ -48,23 +48,26 @@ node scripts/ai-chat/export-batch.mjs --provider chatgpt \
 
 **当前实现可发现历史的批量导出，尚不能证明每个账号的所有对话均已检索。** 稳定滚动不代表隐藏归档、项目或未展示对话都已包含。报告保留 `complete:false`、`coverage:unknown` 和 `saved_visible_history`/`partial`。列表阻塞、没有明确空态及检索上限会显式失败；侧栏折叠、DOM 变化或登录重定向可能导致检索失败。正文稳定也不证明超长虚拟化消息已经完整加载。
 
-行为测试覆盖四平台 URL 隔离、虚拟列表、时间排序、失败重试、内容变化、文件丢失和取消。隔离 Chromium 覆盖完整脚本初始化、导出/重跑、保留其他标签页、真实弹窗和 OPFS 文件写入；目录选择器使用替身，不能当作原生对话框验收。原生 Tampermonkey 隔离生命周期覆盖首次导入、升级淘汰、保留用户副本和再次部署，仅替换测试环境的 managed-policy 传输。
+行为测试覆盖四平台 URL 隔离、虚拟列表、时间排序、失败重试、内容变化、文件丢失和取消。隔离 Chromium 覆盖完整脚本初始化、导出/重跑、保留其他标签页、真实弹窗和 OPFS 文件写入；目录选择器使用替身，不能当作原生对话框验收。
 
 [2026-09-10 专用浏览器真实网站评测](reports/ai-conversation-live-eval-20260910.md) 保存了四平台共七条已有对话，并核对文件哈希及网页角色数量。该轮使用临时注入；全账号、超长历史、共享安装升级及原生目录对话框仍未验收。
 
-## 维护与集成
+## 维护
 
-修改 `tools/browser-userscripts/src/timeline-batch.js` 后执行：
+在 automation-script 仓库中修改 `userscripts/ai-chat-export/src/timeline-batch.js`，然后在该仓库执行：
 
 ```sh
-node tools/browser-userscripts/build-batch.mjs
-node tools/browser-userscripts/build-batch.mjs --check
-node --test tools/browser-userscripts/test/*.test.mjs
-python3 -m unittest discover -s scripts -p test_browser_components.py
+node userscripts/ai-chat-export/build.mjs
+node userscripts/ai-chat-export/build.mjs --check
+node --test userscripts/ai-chat-export/test/timeline-batch.test.mjs
 ```
 
-构建将源码嵌入 userscript、生成 `timeline-core.mjs` 并更新清单 SHA-256；`--check` 校验生成物。浏览器测试需要 `SPARKCLAW_TEST_PLAYWRIGHT` 和 `SPARKCLAW_TEST_CHROMIUM`，原生组件生命周期另设 `SPARKCLAW_TEST_COMPONENT_LIFECYCLE=1`；设置 `SPARKCLAW_TEST_NATIVE_BRIDGE=1` 和 `SPARKCLAW_TEST_CLI` 可验证完整安装脚本经真实 Bridge 执行，命令见评测报告。
+构建将源码嵌入自包含的 userscript 并生成 `timeline-core.mjs`。把这两个文件复制到 SparkClaw 的 `tools/automation-userscripts`，在其 `manifest.json` 中记录 SHA-256 和源码提交，再执行：
 
-由原整合任务合并此 worktree，注意与邮件任务共享的组件清单和安装测试。保留 RevivalStack UUID。迁移只通过 Tampermonkey 原生接口淘汰 UUID `c6378bd8-6136-4f1b-81be-2c0fed94baf3` 且 `system=true` 的旧脚本，保留用户副本，包括同名脚本。检查器验证当前受管 UUID 并拒绝残留旧受管身份。本次不修改邮件 provider/controller 注册。
+```sh
+node --test tools/automation-userscripts/test/*.test.mjs
+npm run build:desktop-managed-scripts
+node scripts/install-automation-userscripts.mjs   # 在浏览器所在主机上
+```
 
-组件 r8 在原生首次安装来源检查中识别清单固定的受管 UUID/源码哈希，避免刚导入的合法脚本被误判为来源不明；检查器拒绝仍有来源/黑名单阻断标记的脚本。隔离完整安装执行已通过真实 Bridge 短对话导出和重跑验证，未更新共享安装。
+浏览器集成测试需要 `SPARKCLAW_TEST_PLAYWRIGHT`（Playwright 模块绝对路径）和 `SPARKCLAW_TEST_CHROMIUM`。保留 RevivalStack UUID `80700eb2-0fe8-46ea-902f-f4463134057d`：桌面客户端以它作为脚本存储的键。

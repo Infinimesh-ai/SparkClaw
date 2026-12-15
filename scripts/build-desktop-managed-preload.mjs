@@ -4,26 +4,26 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const componentManifestPath = path.join(ROOT, "configs", "browser-components.json");
+const componentManifestPath = path.join(ROOT, "tools", "automation-userscripts", "manifest.json");
 const templatePath = path.join(ROOT, "apps", "desktop", "src", "preload", "managed-script-runtime.template.cjs");
 const preloadPath = path.join(ROOT, "apps", "desktop", "src", "preload", "managed-scripts.cjs");
 const desktopManifestPath = path.join(ROOT, "apps", "desktop", "src", "browser", "managed-scripts.json");
 const check = process.argv.includes("--check");
 
 const componentManifest = JSON.parse(await fs.readFile(componentManifestPath, "utf8"));
-if (componentManifest?.version !== 1 || !Array.isArray(componentManifest.scripts)) {
-  throw new Error("Browser component manifest is invalid");
+if (componentManifest?.schema_version !== 1 || !Array.isArray(componentManifest.scripts)) {
+  throw new Error("Automation userscript manifest is invalid");
 }
 
 const scripts = [];
 for (const entry of componentManifest.scripts) {
   if (!entry || typeof entry.file !== "string" || typeof entry.uuid !== "string" ||
       typeof entry.version !== "string" || !Array.isArray(entry.requires) || entry.requires.length !== 0 ||
-      Object.hasOwn(entry, "source") || path.basename(entry.file) !== entry.file) {
+      path.basename(entry.file) !== entry.file) {
     throw new Error("Managed script manifest entry is invalid");
   }
-  // Every managed userscript is a checked-in file under tools/browser-userscripts.
-  const source = await fs.readFile(path.join(ROOT, "tools", "browser-userscripts", entry.file), "utf8");
+  // Every managed userscript is a pinned copy under tools/automation-userscripts.
+  const source = await fs.readFile(path.join(ROOT, "tools", "automation-userscripts", entry.file), "utf8");
   const sha256 = crypto.createHash("sha256").update(source).digest("hex");
   if (sha256 !== entry.sha256) throw new Error(`Managed script checksum mismatch: ${entry.file}`);
   const metadata = parseMetadata(source, entry.file);

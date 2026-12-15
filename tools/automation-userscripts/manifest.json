@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "source_repository": "https://github.com/ZZZZJJJ0928/automation-script",
+  "source_commit": "8585e565695a0d4b3fc22a3c1383962fb02fb359",
+  "scripts": [
+    {
+      "file": "ai-chat-export.user.js",
+      "source": "userscripts/ai-chat-export/ai-chat-export.user.js",
+      "uuid": "80700eb2-0fe8-46ea-902f-f4463134057d",
+      "version": "3.1.0-sparkclaw.1",
+      "sha256": "a1ce2c17d0058a433659e2985c3d393f0181fa4eaa31c94f4a1eed7dc528738c",
+      "requires": []
+    }
+  ],
+  "modules": [
+    {
+      "file": "timeline-core.mjs",
+      "source": "userscripts/ai-chat-export/timeline-core.mjs",
+      "sha256": "6a960cc617a54dda37bf5c99a77f617fe70391b26375de28836723e2227461d8"
+    }
+  ]
+}

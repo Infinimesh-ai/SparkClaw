@@ -1,24 +1,5 @@
 {
   "version": 1,
-  "tampermonkey": {
-    "version": "5.5.1",
-    "url": "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=148.0.7778.0&acceptformat=crx3&x=id%3Ddhdgffkkebhmkfjojejmpbldmpobfkfo%26uc",
-    "sha256": "b5167937817e636adeba462ed9bf9b32ff01c2888f78a9afc6aa4f8e655fe872",
-    "path": "/opt/sparkclaw/tampermonkey",
-    "productVersion": "5.5.1.24",
-    "patchRevision": 24
-  },
-  "scripts": [
-    {
-      "file": "revivalstack.user.js",
-      "version": "3.1.0-sparkclaw.1",
-      "url": "https://github.com/Infinimesh-ai/SparkClaw/blob/main/tools/browser-userscripts/revivalstack.user.js",
-      "sha256": "a1ce2c17d0058a433659e2985c3d393f0181fa4eaa31c94f4a1eed7dc528738c",
-      "requires": [],
-      "uuid": "80700eb2-0fe8-46ea-902f-f4463134057d",
-      "upstream_url": "https://raw.githubusercontent.com/revivalstack/ai-chat-exporter/4ce218d1290956703489870aafa2adfdf4448f38/ai-chat-exporter.user.js"
-    }
-  ],
   "automationScript": {
     "source_repository": "https://github.com/ZZZZJJJ0928/automation-script",
     "source_commit": "1e57969d3e967f63e834a2d0ea7a4ac96ac2b1a4",

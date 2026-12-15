@@ -3,7 +3,7 @@
   "scripts": [
     {
       "id": "80700eb2-0fe8-46ea-902f-f4463134057d",
-      "file": "revivalstack.user.js",
+      "file": "ai-chat-export.user.js",
       "version": "3.1.0-sparkclaw.1",
       "sha256": "a1ce2c17d0058a433659e2985c3d393f0181fa4eaa31c94f4a1eed7dc528738c",
       "origins": [

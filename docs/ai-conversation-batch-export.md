@@ -6,7 +6,7 @@ The SparkClaw fork (`3.1.0-sparkclaw.1`) adds batch orchestration for ChatGPT, C
 
 ## Browser behavior
 
-The bundled `tools/browser-userscripts/revivalstack.user.js` remains a required managed component, but it no longer adds user-clickable controls to ChatGPT, Claude, Gemini, or Grok pages. The Markdown/JSON/settings buttons, conversation outline, account input, directory picker, and batch start/stop buttons are not rendered. Export is started through SparkClaw's authorized single-conversation workflow or batch callable/CLI below.
+The script now lives in the automation-script repository (`userscripts/ai-chat-export`); SparkClaw keeps a pinned copy in `tools/automation-userscripts/ai-chat-export.user.js`, which the Automation Script extension runs (see [managed browser components](browser-components.md)). It no longer adds user-clickable controls to ChatGPT, Claude, Gemini, or Grok pages. The Markdown/JSON/settings buttons, conversation outline, account input, directory picker, and batch start/stop buttons are not rendered. Export is started through SparkClaw's authorized single-conversation workflow or batch callable/CLI below.
 
 The script scans lazy-loaded and virtualized visible history, follows observed same-provider project/archive/history collection links, and deduplicates conversation IDs. It processes timestamped conversations oldest first. Exact update timestamps take precedence where the UI provides them; otherwise the reverse of the displayed newest-first list is used. Pinned/grouped lists can therefore affect order. Order across collections without timestamps is discovery order. Failed collections remain in the report and prevent a successful batch status. SparkClaw performs capture in its own hidden task page; existing owner tabs stay on their URLs.
 
@@ -50,17 +50,22 @@ The existing `ai_chat.export` Gateway workflow remains the single-conversation n
 
 Offline tests cover four-provider URL isolation, virtualized enumeration, chronological ordering, failed-save/checkpoint recovery, unchanged/updated content, missing files and cancellation. Isolated Chromium fixtures exercise the full bundled userscript, filesystem runner, rerun and preservation of an unrelated existing tab. These fixtures remain synthetic. Additional [real dedicated-browser evaluation on 2026-09-10](reports/ai-conversation-live-eval-20260910.md) exported seven existing conversations across all four platforms and verified saved hashes and source role counts. Account-wide and long-history coverage remain unqualified. No shared-browser deployment was performed.
 
-## Maintenance and integration
+## Maintenance
 
-Edit `tools/browser-userscripts/src/timeline-batch.js`, then run:
+Edit `userscripts/ai-chat-export/src/timeline-batch.js` in the automation-script repository, then run there:
 
 ```sh
-node tools/browser-userscripts/build-batch.mjs
-node tools/browser-userscripts/build-batch.mjs --check
-node --test tools/browser-userscripts/test/*.test.mjs
-python3 -m unittest discover -s scripts -p test_browser_components.py
+node userscripts/ai-chat-export/build.mjs
+node userscripts/ai-chat-export/build.mjs --check
+node --test userscripts/ai-chat-export/test/timeline-batch.test.mjs
 ```
 
-The build embeds the source into the self-contained userscript and generates `timeline-core.mjs`. The build also updates the fork SHA-256 in `configs/browser-components.json`; `--check` verifies it. The browser integration test requires `SPARKCLAW_TEST_PLAYWRIGHT` (absolute Playwright module path) and `SPARKCLAW_TEST_CHROMIUM`. Set `SPARKCLAW_TEST_COMPONENT_LIFECYCLE=1` to include the isolated native Tampermonkey installation lifecycle. `SPARKCLAW_TEST_NATIVE_BRIDGE=1` and `SPARKCLAW_TEST_CLI` enable installed-script execution through the real native Bridge; see the evaluation report for the command. It substitutes the managed-policy transport and retains native download, checksum, import and migration behavior.
+The build embeds the source into the self-contained userscript and generates `timeline-core.mjs`. Copy both files into SparkClaw's `tools/automation-userscripts`, record their SHA-256 and the source commit in its `manifest.json`, and run:
 
-Merge this worktree's commit via the original integration task. Pay attention to the managed script manifest and installer tests if the email worktree edits them. Retain the existing RevivalStack UUID. The importer retires only system script UUID `c6378bd8-6136-4f1b-81be-2c0fed94baf3` through native Tampermonkey storage/cache APIs. Verification rejects this retired system identity and checks the active managed UUID. Ordinary user copies are preserved, including copies sharing a display name. Component r8 recognizes pinned system UUID/source hashes during native first-install inspection, preventing newly provisioned scripts from being incorrectly blocked as unfamiliar. Readiness rejects blocked origin/blacklist metadata. Shared upgrade and native-picker acceptance remain unverified; see the live report. No email provider/controller registrations are changed here.
+```sh
+node --test tools/automation-userscripts/test/*.test.mjs
+npm run build:desktop-managed-scripts
+node scripts/install-automation-userscripts.mjs   # on the browser host
+```
+
+The browser integration test requires `SPARKCLAW_TEST_PLAYWRIGHT` (absolute Playwright module path) and `SPARKCLAW_TEST_CHROMIUM`. Retain the RevivalStack UUID `80700eb2-0fe8-46ea-902f-f4463134057d`: the desktop client keys its script storage by it.

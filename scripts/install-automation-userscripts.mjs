@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Installs or updates the six generated mail userscripts in the Automation
-// Script extension through its MCP server, then verifies the installed code.
-// Usage: install-mail-userscripts.mjs [--check] [--token-file F] [--endpoint URL]
+// Installs or updates the userscripts SparkClaw runs in the Automation Script
+// extension through its MCP server, then verifies the installed code: the six
+// generated mail userscripts and the pinned AI conversation exporter.
+// Usage: install-automation-userscripts.mjs [--check] [--token-file F] [--endpoint URL]
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,34 +45,47 @@ async function tool(name, args) {
 }
 
 const meta = (code, key) => code.match(new RegExp(`^// @${key}\\s+(.+)$`, 'm'))?.[1].trim();
-await rpc('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'sparkclaw-mail-install', version: '1'}});
+await rpc('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'sparkclaw-userscripts-install', version: '1'}});
 await rpc('notifications/initialized', null, true);
-const manifest = JSON.parse(await fs.readFile(path.join(root, 'tools/mail-userscripts/dist/manifest.json'), 'utf8'));
+const mailDir = path.join(root, 'tools/mail-userscripts/dist');
+const manifest = JSON.parse(await fs.readFile(path.join(mailDir, 'manifest.json'), 'utf8'));
+const pinnedDir = path.join(root, 'tools/automation-userscripts');
+const pinned = JSON.parse(await fs.readFile(path.join(pinnedDir, 'manifest.json'), 'utf8'));
+const sources = [
+  ...manifest.scripts.map(entry => ({file: path.join(mailDir, entry.file), mail: true})),
+  ...pinned.scripts.map(entry => ({file: path.join(pinnedDir, entry.file), sha256: entry.sha256, mail: false})),
+];
+for (const source of sources) {
+  source.code = await fs.readFile(source.file, 'utf8');
+  if (source.sha256 && crypto.createHash('sha256').update(source.code).digest('hex') !== source.sha256) {
+    throw new Error(`pinned userscript differs from its manifest: ${source.file}`);
+  }
+}
 const {scripts: installed} = await tool('scripts_list', {});
-let changed = 0;
-for (const entry of manifest.scripts) {
-  const code = await fs.readFile(path.join(root, 'tools/mail-userscripts/dist', entry.file), 'utf8');
+let changed = 0, mailChanged = 0;
+for (const {code, mail} of sources) {
   const name = meta(code, 'name'), namespace = meta(code, 'namespace');
   const matches = installed.filter(script => script.name === name && script.namespace === namespace);
   if (matches.length > 1) throw new Error(`duplicate installed script ${name}`);
   const current = matches[0] ? (await tool('scripts_get', {id: matches[0].id})).script : null;
   if (current && current.code === code && current.enabled) continue;
-  if (check) throw new Error(`mail userscript is missing, changed or disabled: ${name}`);
+  if (check) throw new Error(`userscript is missing, changed or disabled: ${name}`);
   const written = await tool('scripts_write', {code, enabled: true, ...(current ? {id: current.id} : {})});
-  if (!written.script.enabled) throw new Error(`mail userscript was not enabled: ${name}`);
+  if (!written.script.enabled) throw new Error(`userscript was not enabled: ${name}`);
   changed++;
+  if (mail) mailChanged++;
 }
 // Verify every byte after writing.
 const {scripts: after} = await tool('scripts_list', {});
-for (const entry of manifest.scripts) {
-  const code = await fs.readFile(path.join(root, 'tools/mail-userscripts/dist', entry.file), 'utf8');
+for (const {file, code} of sources) {
   const script = after.find(item => item.name === meta(code, 'name') && item.namespace === meta(code, 'namespace'));
-  if (!script || (await tool('scripts_get', {id: script.id})).script.code !== code || !script.enabled) throw new Error(`verification failed: ${entry.file}`);
+  if (!script || (await tool('scripts_get', {id: script.id})).script.code !== code || !script.enabled) throw new Error(`verification failed: ${path.basename(file)}`);
 }
 // Loaded pages keep the handlers of the previous revision, whose results
-// Gateway rejects: reload every granted mail tab after a write.
+// Gateway rejects: reload every granted mail tab after a mail write. The AI
+// exporter runs in the Controller's own task pages, which load it fresh.
 let reloaded = 0;
-if (changed) {
+if (mailChanged) {
   const contract = JSON.parse(await fs.readFile(path.join(root, 'services/gateway/internal/emailautomation/mail_userscripts.json'), 'utf8'));
   const origins = new Set(contract.providers.flatMap(provider => provider.origins));
   const {tabs} = await tool('tabs_list', {});
@@ -82,4 +97,4 @@ if (changed) {
     reloaded++;
   }
 }
-console.log(`${manifest.script_revision}: ${manifest.scripts.length} mail userscripts current${changed ? `, ${changed} written, ${reloaded} mail tabs reloaded` : ''}`);
+console.log(`${manifest.script_revision}: ${manifest.scripts.length} mail userscripts and ${pinned.scripts.length} pinned userscript current${changed ? `, ${changed} written, ${reloaded} mail tabs reloaded` : ''}`);

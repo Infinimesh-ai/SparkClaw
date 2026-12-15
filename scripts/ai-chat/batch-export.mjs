@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SPARKCLAW_BATCH_PROVIDERS, discoverBatchHistory, runTimelineBatch } from '../../tools/browser-userscripts/timeline-core.mjs';
+import { SPARKCLAW_BATCH_PROVIDERS, discoverBatchHistory, runTimelineBatch } from '../../tools/automation-userscripts/timeline-core.mjs';
 
 // SparkClaw can supply its authorized BrowserContext. Only this new page is
 // navigated/closed; no global download settings, browser restart or email state.

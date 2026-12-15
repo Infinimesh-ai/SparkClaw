@@ -953,8 +953,6 @@ filesystem state 最好在 Gateway 停止后复制。
 
 ### 受管浏览器组件
 
-油猴和 AI 对话导出用户脚本是 SparkClaw 必需的产品组件。Local 和 Remote 部署都通过统一浏览器安装流程，为每个部署用户安装、同步；它们不是个性化配置。`configs/browser-components.json` 固定上游与产品版本、来源 URL、SHA-256 以及脚本依赖。启动始终加载 Browser Bridge 和 `/opt/sparkclaw/tampermonkey` 中的产品油猴。
+产品浏览器加载固定版本的 Browser Bridge，以及安装后的 Automation Script 扩展；后者运行 SparkClaw 的全部用户脚本：邮件 Reader 与处理器，以及 AI 对话导出脚本。油猴已退役。`configs/browser-components.json` 固定 Automation Script 扩展和 MCP 服务构件；`tools/automation-userscripts/manifest.json` 固定导出脚本副本。`scripts/mail_mcp.py` 安装扩展与 MCP 服务，`scripts/install-automation-userscripts.mjs` 通过 MCP 写入并核对用户脚本（`--check` 只核对）。它们不是个性化配置。
 
-安装器下载校验固定官方 CRX，应用明确的 Chromium 受管策略启动兼容补丁，安装校验后的产品产物，再通过油猴原生受管 `jsonImport` 下发两种导出脚本。源码及依赖随仓库保存并保留上游声明。受管脚本启用且关闭独立自动更新；修改 pin 属于产品发布。就绪检查核对真实导入的部署代次、enabled/system 状态、源码及依赖哈希和专用 profile 的用户脚本权限；脚本缺失或落后会使部署就绪失败。
-
-此前的 `browser-extensions.json` 临时方案已退役。安装、迁移、验证与版本升级见[浏览器组件管理](browser-components.md)。
+安装、验证、版本升级及清理旧油猴安装见[浏览器组件管理](browser-components.md)。

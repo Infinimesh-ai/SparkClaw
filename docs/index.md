@@ -40,8 +40,8 @@ material lives in three folders:
 | [Store](store.md) | Typed repositories, risk-tiered reliability, backends, embedded PostgreSQL migrations, Runtime supervision, and verification |
 | [WebChat](webchat.md) | Host WebChat responsibilities, API ownership, refresh model, and frontend verification |
 | [Browser runtime](browser-runtime.md) | Persistent Chromium, Browser Bridge, owner-scoped Controller, task-tab ownership, login handoff, deployment, and security |
-| [Managed browser components](browser-components.md) | Tampermonkey and the maintained userscripts in `configs/browser-components.json` |
-| [AI conversation timeline batch export](ai-conversation-batch-export.md) | RevivalStack batch controls, native Bridge CLI, verified file checkpoints and coverage limits |
+| [Managed browser components](browser-components.md) | Browser Bridge and the Automation Script extension that runs the mail and AI conversation userscripts |
+| [AI conversation timeline batch export](ai-conversation-batch-export.md) | RevivalStack fork (now in automation-script), native Bridge CLI, verified file checkpoints and coverage limits |
 | [Retiring App-CLI: mail over Automation Script MCP](app-cli-retirement-automation-script-migration.md) | Current mail runtime: userscripts in the Automation Script extension called through MCP, send ledger in Gateway |
 | [Mail userscripts handler contract](mail-userscripts-contract.md) | The handler contract of the mail userscripts run by the MCP runner |
 | [External integrations](integrations.md) | LocalMind task MCP, Telegram, Weixin, speech transcription, and Infinimesh Info |

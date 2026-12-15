@@ -148,7 +148,6 @@ PY
 }
 
 verify_runtime() {
-  bash "$ROOT/scripts/install-browser-components.sh" --check
   bash "$ROOT/scripts/install-browser-bridge.sh" --check >/dev/null
   bash "$ROOT/scripts/resolve-browser-display.sh" >/dev/null || fail "an active owner X11/XWayland session is required"
   for item in "$profile_dir" "$controller_runtime_dir"; do
@@ -266,7 +265,6 @@ fi
 verify_browser
 sudo -n python3 "$ROOT/scripts/browser_sandbox.py"
 bash "$ROOT/scripts/install-browser-bridge.sh"
-bash "$ROOT/scripts/install-browser-components.sh"
 bash "$ROOT/scripts/resolve-browser-display.sh" >/dev/null || fail "an active owner X11/XWayland session is required"
 
 mkdir -p "$controller_runtime_dir" "$profile_dir" "$config_dir" "$systemd_dir" "$applications_dir" "$browser_bin_dir"

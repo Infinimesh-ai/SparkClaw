@@ -39,8 +39,8 @@
 | [Store](store.md) | 类型化 repository、风险分级可靠性、backend、内嵌 PostgreSQL migration、Runtime 监管与验证 |
 | [WebChat](webchat.md) | 主机 WebChat 职责、API 权威、刷新模型和前端验证 |
 | [浏览器 Runtime](browser-runtime.md) | 持久 Chromium、Browser Bridge、Owner-scoped Controller、Task-tab 所有权、登录 Handoff、部署与安全约束 |
-| [受管浏览器组件](browser-components.md) | Tampermonkey 与 `configs/browser-components.json` 中维护的用户脚本 |
-| [AI 对话时间线批量导出](ai-conversation-batch-export.md) | RevivalStack 批量控件、原生 Bridge CLI、校验后的文件进度与覆盖限制 |
+| [受管浏览器组件](browser-components.md) | Browser Bridge 与运行邮件、AI 对话用户脚本的 Automation Script 扩展 |
+| [AI 对话时间线批量导出](ai-conversation-batch-export.md) | RevivalStack 派生版本（现位于 automation-script）、原生 Bridge CLI、校验后的文件进度与覆盖限制 |
 | [App-CLI 退役：邮件改走 Automation Script MCP](app-cli-retirement-automation-script-migration.md) | 当前邮件运行时：Automation Script 扩展中的用户脚本经 MCP 调用，发信台账在 Gateway |
 | [邮件用户脚本处理器契约](mail-userscripts-contract.md) | MCP runner 调用的邮件用户脚本处理器契约 |
 | [外部集成](integrations.md) | LocalMind task MCP、Telegram、微信、语音转写和 Infinimesh Info |

@@ -44,7 +44,7 @@ async function qualify() {
     await fs.writeFile(filename,'async page => {const p=page.context().pages().at(-1); '+body+'}',{mode:0o600});
     return cli(['run-code','--filename',filename]);
   }
-  const source=await fs.readFile(new URL('../../tools/browser-userscripts/revivalstack.user.js',import.meta.url),'utf8');
+  const source=await fs.readFile(new URL('../../tools/automation-userscripts/ai-chat-export.user.js',import.meta.url),'utf8');
   if (source.split('UIManager.init();').length!==2) throw new Error('candidate_bootstrap_changed');
   // Candidate extraction and batching are unchanged. Qualification gives the
   // temporary candidate a separate hidden bridge from the installed script.

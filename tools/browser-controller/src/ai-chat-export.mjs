@@ -29,10 +29,32 @@ async function waitForGemini(expected) {
     'button[aria-label="Stop response"]', 'button[aria-label="Stop generating"]',
     'button[aria-label="停止回答"]', 'button[aria-label="停止生成"]',
   ].join(',');
-  function read() {
+  function withTranscript(use) {
     if (document.querySelector(stop)) return null;
     const turns = document.querySelectorAll('user-query, model-response');
     if (!turns.length || turns.length % 2) return null;
+    // Chromium may still skip older turns far above the viewport. Make their
+    // innerText readable for this synchronous sample or export, then restore
+    // the exact inline styles before yielding to the page.
+    const skipped = new Map();
+    for (const turn of turns) {
+      if (turn.checkVisibility?.({contentVisibilityAuto:true}) !== false) continue;
+      for (let el = turn; el && !skipped.has(el); el = el.parentElement) {
+        if (getComputedStyle(el).contentVisibility === 'auto') skipped.set(el, el.getAttribute('style'));
+      }
+    }
+    try {
+      for (const el of skipped.keys()) el.style.setProperty('content-visibility', 'visible', 'important');
+      const text = read(turns);
+      return text && use(text);
+    } finally {
+      for (const [el, style] of skipped) {
+        if (style === null) el.removeAttribute('style');
+        else el.setAttribute('style', style);
+      }
+    }
+  }
+  function read(turns) {
     const text = [];
     for (const [i, turn] of turns.entries()) {
       const user = i % 2 === 0;
@@ -49,7 +71,7 @@ async function waitForGemini(expected) {
   while (performance.now() < deadline) {
     if (!current()) return {status:'source_changed'};
     const bridge = document.getElementById('sparkclaw-ai-export-bridge');
-    const sample = bridge?.dataset.state === 'ready' ? read() : null;
+    const sample = bridge?.dataset.state === 'ready' ? withTranscript(text => text) : null;
     if (!same(sample, last)) {
       last = sample;
       since = performance.now();
@@ -58,7 +80,8 @@ async function waitForGemini(expected) {
       // Check again synchronously in the same turn as the download command.
       return {
         status:'ready', count:sample.length,
-        matches: node => node === bridge && current() && node.dataset.state === 'ready' && same(read(), sample),
+        dispatch: (node, send) => node === bridge && current() && node.dataset.state === 'ready' &&
+          !!withTranscript(text => same(text, sample) && send()),
       };
     }
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -94,12 +117,14 @@ export async function captureAIChat({provider, url, outputDir, runCode}) {
       pending = page.waitForEvent('download', {timeout:timeout()});
       pending.catch(() => {});
       const sent = await bridge.evaluate((node, snapshot) => {
-        if (snapshot && !snapshot.matches(node)) return false;
-        node.dataset.command = 'conversation.export-json';
-        node.dataset.state = 'working';
-        node.textContent = '';
-        node.dispatchEvent(new Event('sparkclaw-ai-export-command'));
-        return true;
+        const send = () => {
+          node.dataset.command = 'conversation.export-json';
+          node.dataset.state = 'working';
+          node.textContent = '';
+          node.dispatchEvent(new Event('sparkclaw-ai-export-command'));
+          return true;
+        };
+        return snapshot ? snapshot.dispatch(node, send) : send();
       }, transcript);
       if (sent === false) return {status:'not_ready'};
       await page.waitForFunction(() => ['ready', 'failed'].includes(document.querySelector('#sparkclaw-ai-export-bridge')?.dataset.state), null, {polling:100, timeout:timeout()});

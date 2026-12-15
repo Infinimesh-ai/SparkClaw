@@ -22,6 +22,8 @@ export const backendOperationHandlers = Object.freeze({
     await client.selectPage(optionalPageID(args.page_id));
     return captureAIChat({ provider: args.provider, url: args.url, outputDir: client.outputDir,
       runCode: async code => {
+        // As in batch export, enable rendering in the selected task tab only.
+        if (args.provider === "gemini") await client.evaluate('() => "sparkclaw-browser-bridge-background-input-v1"');
         const { payload } = await client.callJSONTool("browser_run_code_unsafe", { code }, 60000);
         if (args.provider === "gemini") return parseJSONResult(payload.result);
       } });

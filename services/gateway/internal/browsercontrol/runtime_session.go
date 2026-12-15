@@ -76,6 +76,9 @@ func (s *Service) AcquireSessionWithLifetime(ctx, lifetime context.Context, task
 	s.mu.RLock()
 	active := s.active
 	s.mu.RUnlock()
+	if active != nil && active.expireIfPast(time.Now()) {
+		active = nil
+	}
 	if active != nil {
 		return nil, newError(CodeBusy, true, errors.New("browser profile already has an active runtime session"))
 	}
@@ -231,6 +234,36 @@ func (s *RuntimeSession) isReleased() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.released
+}
+
+// leaseExpiryGrace covers the time between the Controller ending a session
+// at expires_at and this process observing the same instant.
+const leaseExpiryGrace = 5 * time.Second
+
+// expireIfPast ends a session whose Controller lease has run out. The
+// Controller releases a session at expires_at on its own (closing its task
+// page), so nothing is left to release there; without this the holder that
+// stopped calling would keep the profile busy until the Gateway restarts.
+// The holder's next Execute gets a stale-session error and reacquires.
+func (s *RuntimeSession) expireIfPast(now time.Time) bool {
+	s.mu.Lock()
+	if s.released || s.lease.ExpiresAt.IsZero() || now.Before(s.lease.ExpiresAt.Add(leaseExpiryGrace)) {
+		s.mu.Unlock()
+		return false
+	}
+	s.released = true
+	s.mu.Unlock()
+	if s.service != nil {
+		s.service.mu.Lock()
+		if s.service.active == s {
+			s.service.active = nil
+			s.service.state.SessionGeneration = 0
+			s.service.state.PageGeneration = 0
+		}
+		s.service.mu.Unlock()
+	}
+	close(s.done)
+	return true
 }
 
 func releasedError() error {

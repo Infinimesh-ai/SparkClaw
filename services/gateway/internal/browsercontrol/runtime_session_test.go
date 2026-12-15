@@ -270,3 +270,42 @@ func waitForControllerCalls(t *testing.T, ready func() bool) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// The Controller ends a session at expires_at by itself. A holder that never
+// calls again must not keep the profile busy afterwards.
+func TestRuntimeSessionPastControllerExpiryNoLongerBlocksTheProfile(t *testing.T) {
+	vault := credential.New(store.NewMemoryStore(), credential.Options{Key: strings.Repeat("t", 32)})
+	controller := &fakeControllerClient{result: validationResult(41, 1, 1)}
+	service := New(vault, controller, "default")
+	service.Initialize(t.Context())
+	if _, err := service.SaveToken(t.Context(), []byte("runtime-extension-token")); err != nil {
+		t.Fatal(err)
+	}
+	controller.lease = SessionLease{SchemaVersion: 1, State: "acquired", ProfileID: "default", Lane: "mcp",
+		SessionID: "session-expired", CredentialGeneration: 1, ControllerGeneration: 50, SessionGeneration: 2, PageGeneration: 1,
+		ExpiresAt: time.Now().UTC().Add(-leaseExpiryGrace - time.Second)}
+	held, err := service.AcquireSession(t.Context(), "task-idle", 0, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller.lease = SessionLease{}
+	next, err := service.AcquireSession(t.Context(), "task-next", 0, time.Minute)
+	if err != nil {
+		t.Fatalf("acquire after the held lease expired: %v", err)
+	}
+	if controller.releaseCalls != 0 {
+		t.Fatalf("expired lease was released at the Controller again: %d", controller.releaseCalls)
+	}
+	if _, err := held.Execute(t.Context(), "tabs.list", map[string]any{}); ErrorCode(err) != CodeSessionStale {
+		t.Fatalf("expired holder execute error = %v", err)
+	}
+	if err := held.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AcquireSession(t.Context(), "task-conflict", 0, time.Minute); ErrorCode(err) != CodeBusy {
+		t.Fatalf("live lease no longer blocks: %v", err)
+	}
+	if err := next.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}

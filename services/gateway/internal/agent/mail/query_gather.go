@@ -37,7 +37,7 @@ func emailQueryGather(plan *app.WorkflowPlan) {
 }
 
 func emailQueryGathers(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowEmailQuery && state.Plan.ProfileRevision >= 2
+	return state != nil && state.Plan.ProfileID == app.WorkflowEmailQuery
 }
 
 // assessEmailQueryListing marks the last page of a filter as a finished

@@ -10,17 +10,18 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
+// emailBrowserKind reports whether a job occupies its mailbox's browser lane.
+// Discovery is the only one: sources are captured inside its page batches.
 func emailBrowserKind(kind string) bool {
-	return slices.Contains([]string{app.EmailJobCapture, app.EmailJobMarkRead, app.EmailJobDiscover, app.EmailJobThreadSync}, kind)
+	return kind == app.EmailJobDiscover
 }
 func emailAnalysisKind(kind string) bool {
 	return slices.Contains([]string{app.EmailJobClassification, app.EmailJobMessageSummary, app.EmailJobAssignment, app.EmailJobRelationshipCheck, app.EmailJobConversationSummary}, kind)
 }
+// emailKnownJob is the fail-closed allowlist: any other kind, including the
+// retired per-mail browser kinds, is never requested, claimed or finished.
 func emailKnownJob(kind string) bool {
-	// Source recovery is owner-scoped and touches no browser, so it is neither a
-	// browser kind (no mailbox binding) nor an analysis kind (no model inputs).
-	return emailBrowserKind(kind) || emailAnalysisKind(kind) || kind == app.EmailJobParse ||
-		kind == app.EmailJobPresentation || kind == app.EmailJobSourceRecovery
+	return emailBrowserKind(kind) || emailAnalysisKind(kind) || kind == app.EmailJobParse || kind == app.EmailJobPresentation
 }
 func emailToken() string {
 	var b [24]byte
@@ -33,46 +34,13 @@ func emailSaveJob(e *emailEngine, j app.EmailJob) {
 	emailPut(e, "job", j.ID, j.MailboxID, j.Kind, j.State, j.Priority, emailOrder(j.NextAttemptAt, j.ID), j)
 }
 
-const emailPageBatchSuperseded = "email_page_batch_superseded"
-
-func emailSupersedeLegacyBrowserJobs(e *emailEngine, mailboxID string) {
-	for _, kind := range []string{app.EmailJobCapture, app.EmailJobMarkRead, app.EmailJobThreadSync} {
-		if emailEvents(e) {
-			continue
-		}
-		query := emailRowsQuery{Kind: "job", Parent: mailboxID, Related: kind, States: []string{app.EmailJobQueued, app.EmailJobRetryWait, app.EmailJobRunning, app.EmailJobPaused}, Limit: 100, ExcludePageBatchSuperseded: true}
-		for {
-			jobs := emailList[app.EmailJob](e, query)
-			for _, job := range jobs {
-				if job.ErrorCode == emailPageBatchSuperseded || (job.State == app.EmailJobRunning && e.now.Before(job.LeaseExpiresAt)) {
-					continue
-				}
-				job.State = app.EmailJobPaused
-				job.ErrorCode = emailPageBatchSuperseded
-				job.LeaseToken = ""
-				job.LeaseExpiresAt = time.Time{}
-				job.UpdatedAt = e.now
-				emailSaveJob(e, job)
-			}
-			if e.err != nil || len(jobs) < query.Limit {
-				break
-			}
-			last := jobs[len(jobs)-1]
-			query.After = emailOrder(last.NextAttemptAt, last.ID)
-		}
-	}
-}
 func emailRequest(e *emailEngine, c EmailJobRequest) (app.EmailJob, error) {
 	var zero app.EmailJob
-	if emailTimelineLegacyKind(c.Kind) && emailTimelineActive(e) {
-		return zero, errEmailConflict
-	}
-	priority := ""
 	if (c.ForceAnalysis && (!c.Rearm || !emailAnalysisKind(c.Kind))) ||
 		(c.SyncTrigger == "notification_hint" && (c.Kind != app.EmailJobDiscover || !c.Rearm || len(c.EventEpoch) == 0 || len(c.EventEpoch) > 128 || c.EventSequence < 1)) ||
 		(c.SyncTrigger != "notification_hint" && (c.EventEpoch != "" || c.EventSequence != 0)) ||
 		(c.AutomaticPoll && (c.Kind != app.EmailJobDiscover || !c.Rearm || c.RepeatInterval <= 0)) ||
-		(c.RearmFailed && (!c.Rearm || c.Kind != app.EmailJobSourceRecovery && c.Kind != app.EmailJobDiscover)) ||
+		(c.RearmFailed && (!c.Rearm || c.Kind != app.EmailJobDiscover)) ||
 		!emailKnownJob(c.Kind) || c.TargetID == "" || len(c.Dependencies) > 200 || c.RepeatInterval < 0 || c.RepeatInterval > 24*time.Hour {
 		return zero, errEmailInvalid
 	}
@@ -117,17 +85,13 @@ func emailRequest(e *emailEngine, c EmailJobRequest) (app.EmailJob, error) {
 				refs = append(refs, "mail:"+member.ReplyMailID)
 			}
 		}
-	} else if c.Kind != app.EmailJobDiscover && c.Kind != app.EmailJobThreadSync && c.Kind != app.EmailJobSourceRecovery {
-		// Source recovery is owner-scoped: its target is the owner, not a mail.
+	} else if c.Kind != app.EmailJobDiscover {
 		m, err := emailMail(e, c.TargetID)
 		if err != nil {
 			return zero, err
 		}
 		if c.MailboxID != "" && m.MailboxID != c.MailboxID {
 			return zero, errEmailInvalid
-		}
-		if c.Kind == app.EmailJobCapture && m.DiscoveryReason == app.EmailJobThreadSync {
-			priority = app.EmailJobPriorityHistory
 		}
 		refs = append(refs, "mail:"+m.ID)
 		if c.Kind == app.EmailJobAssignment && (m.ConversationID != "" || (!emailEvents(e) && emailEffectiveEntry(m) == "notification")) {
@@ -239,7 +203,7 @@ func emailRequest(e *emailEngine, c EmailJobRequest) (app.EmailJob, error) {
 		// An explicit sync bypasses only the idle polling delay. Preserve
 		// active leases, retry backoff, and explicitly scheduled requests.
 		if c.Rearm && c.RepeatInterval == 0 && c.NextAttemptAt.IsZero() &&
-			(c.Kind == app.EmailJobDiscover || c.Kind == app.EmailJobThreadSync) &&
+			c.Kind == app.EmailJobDiscover &&
 			j.State == app.EmailJobQueued && j.ErrorCode == "" && j.NextAttemptAt.After(e.now) {
 			j.NextAttemptAt = e.now
 			j.UpdatedAt = e.now
@@ -306,7 +270,7 @@ func emailRequest(e *emailEngine, c EmailJobRequest) (app.EmailJob, error) {
 	if at.IsZero() {
 		at = e.now
 	}
-	j = app.EmailJob{Priority: priority, ID: id, OwnerID: e.owner, Kind: c.Kind, TargetID: c.TargetID, MailboxID: c.MailboxID, BindingGeneration: c.BindingGeneration, InputFingerprint: fingerprint, Generation: generation, State: app.EmailJobQueued, MaxAttempts: 5, NextAttemptAt: postgresTime(at), CreatedAt: e.now, UpdatedAt: e.now}
+	j = app.EmailJob{ID: id, OwnerID: e.owner, Kind: c.Kind, TargetID: c.TargetID, MailboxID: c.MailboxID, BindingGeneration: c.BindingGeneration, InputFingerprint: fingerprint, Generation: generation, State: app.EmailJobQueued, MaxAttempts: 5, NextAttemptAt: postgresTime(at), CreatedAt: e.now, UpdatedAt: e.now}
 	j.SyncTrigger, j.SyncActor = c.SyncTrigger, c.SyncActor
 	if !emailPollRequest(e, &j, c) {
 		return zero, errEmailConflict
@@ -326,7 +290,7 @@ func emailLeaseCheck(e *emailEngine, l EmailJobLease, kind, target string) error
 	if !ok {
 		return errEmailNotFound
 	}
-	if emailTimelineLegacyKind(j.Kind) && emailTimelineActive(e) {
+	if !emailKnownJob(j.Kind) {
 		return errEmailConflict
 	}
 	if emailEvents(e) && emailEventDisablesJob(e, j.Kind, j.TargetID) {
@@ -376,7 +340,7 @@ func emailClaim(e *emailEngine, c EmailJobClaim) (app.EmailJob, bool, error) {
 	// one window per eligible kind avoids starvation behind browser backlog.
 	kinds := c.Kinds
 	if len(kinds) == 0 {
-		kinds = []string{app.EmailJobCapture, app.EmailJobMarkRead, app.EmailJobDiscover, app.EmailJobThreadSync, app.EmailJobParse, app.EmailJobClassification, app.EmailJobPresentation, app.EmailJobMessageSummary, app.EmailJobAssignment, app.EmailJobRelationshipCheck, app.EmailJobConversationSummary}
+		kinds = []string{app.EmailJobDiscover, app.EmailJobParse, app.EmailJobClassification, app.EmailJobPresentation, app.EmailJobMessageSummary, app.EmailJobAssignment, app.EmailJobRelationshipCheck, app.EmailJobConversationSummary}
 	}
 	boxes := emailList[app.EmailMailbox](e, emailRowsQuery{Kind: "mailbox", State: "active", Limit: 3})
 	busyMailboxes := map[string]bool{}
@@ -394,9 +358,6 @@ func emailClaim(e *emailEngine, c EmailJobClaim) (app.EmailJob, bool, error) {
 		if emailEvents(e) && emailDisabledAnalysis(kind) {
 			continue
 		}
-		if emailTimelineLegacyKind(kind) && emailTimelineActive(e) {
-			continue
-		}
 		parents := []string{""}
 		if emailBrowserKind(kind) {
 			parents = nil
@@ -407,33 +368,16 @@ func emailClaim(e *emailEngine, c EmailJobClaim) (app.EmailJob, bool, error) {
 			}
 		}
 		for _, parent := range parents {
-			query := emailRowsQuery{Kind: "job", Parent: parent, Related: kind, States: []string{app.EmailJobRunning, app.EmailJobRetryWait, app.EmailJobQueued, app.EmailJobPaused}, Asc: true, Limit: 100, Due: emailOrder(now, "~"), ExcludeHistory: kind == app.EmailJobCapture, ExcludePageBatchSuperseded: true}
-			rows := emailList[app.EmailJob](e, query)
-			jobs = append(jobs, rows...)
-			if kind == app.EmailJobCapture {
-				query.ExcludeHistory = false
-				query.HistoryOnly = true
-				jobs = append(jobs, emailList[app.EmailJob](e, query)...)
-			}
+			query := emailRowsQuery{Kind: "job", Parent: parent, Related: kind, States: []string{app.EmailJobRunning, app.EmailJobRetryWait, app.EmailJobQueued, app.EmailJobPaused}, Asc: true, Limit: 100, Due: emailOrder(now, "~")}
+			jobs = append(jobs, emailList[app.EmailJob](e, query)...)
 		}
 	}
 	slices.SortFunc(jobs, func(a, b app.EmailJob) int {
-		if a.Priority != b.Priority {
-			if a.Priority == app.EmailJobPriorityHistory {
-				return 1
-			}
-			if b.Priority == app.EmailJobPriorityHistory {
-				return -1
-			}
-		}
 		return strings.Compare(emailOrder(a.NextAttemptAt, a.ID), emailOrder(b.NextAttemptAt, b.ID))
 	})
 	{
 		for _, j := range jobs {
 			if emailEvents(e) && emailEventDisablesJob(e, j.Kind, j.TargetID) {
-				continue
-			}
-			if j.State == app.EmailJobPaused && j.ErrorCode == emailPageBatchSuperseded {
 				continue
 			}
 			if len(c.Kinds) > 0 && !slices.Contains(c.Kinds, j.Kind) {
@@ -443,8 +387,8 @@ func emailClaim(e *emailEngine, c EmailJobClaim) (app.EmailJob, bool, error) {
 				continue
 			}
 			if emailBrowserKind(j.Kind) {
-				box, err := emailBound(e, j.MailboxID, j.BindingGeneration)
-				if err != nil {
+				// Discovery still runs while login is expired: it probes for recovery.
+				if _, err := emailBound(e, j.MailboxID, j.BindingGeneration); err != nil {
 					current, present := emailGet[app.EmailMailbox](e, "mailbox", j.MailboxID)
 					if present && current.Active && current.IntakeEnabled && current.BindingGeneration > j.BindingGeneration {
 						_, requestErr := emailRequest(e, EmailJobRequest{Kind: j.Kind, TargetID: j.TargetID, MailboxID: j.MailboxID, BindingGeneration: current.BindingGeneration})
@@ -458,23 +402,6 @@ func emailClaim(e *emailEngine, c EmailJobClaim) (app.EmailJob, bool, error) {
 					}
 					j.LeaseToken = ""
 					emailPollStop(e, &j)
-					emailSaveJob(e, j)
-					continue
-				}
-				// Discovery may probe for recovery; other browser work waits for it.
-				if box.ErrorCode == string(app.ToolErrorEmailLoginRequired) && j.Kind != app.EmailJobDiscover {
-					continue
-				}
-			}
-			if j.Kind == app.EmailJobCapture || j.Kind == app.EmailJobMarkRead {
-				mail, err := emailMail(e, j.TargetID)
-				if err != nil {
-					return app.EmailJob{}, false, err
-				}
-				if (j.Kind == app.EmailJobCapture && mail.CaptureState == app.EmailCaptureComplete) || (j.Kind == app.EmailJobMarkRead && mail.RemoteReadState == "read") {
-					j.State = app.EmailJobSucceeded
-					j.LeaseToken = ""
-					j.ErrorCode = "already_committed"
 					emailSaveJob(e, j)
 					continue
 				}
@@ -558,13 +485,6 @@ func emailClaim(e *emailEngine, c EmailJobClaim) (app.EmailJob, bool, error) {
 			j.LeaseExpiresAt = postgresTime(now.Add(duration))
 			j.NextAttemptAt = j.LeaseExpiresAt
 			j.UpdatedAt = e.now
-			if j.Kind == app.EmailJobThreadSync {
-				thread, found := emailGet[app.EmailProviderThread](e, "thread", j.TargetID)
-				if found && thread.ErrorCode != "" {
-					thread.ErrorCode = ""
-					emailPut(e, "thread", thread.ID, thread.MailboxID, "", "", "", emailOrder(thread.LastCheckedAt, thread.ID), thread)
-				}
-			}
 			emailSaveJob(e, j)
 			return j, true, e.err
 		}
@@ -581,9 +501,6 @@ func emailMailboxBrowserBusy(e *emailEngine, mailboxID string, now time.Time) bo
 	for {
 		jobs := emailList[app.EmailJob](e, query)
 		for _, job := range jobs {
-			if emailTimelineLegacyKind(job.Kind) && emailTimelineActive(e) {
-				continue
-			}
 			if emailBrowserKind(job.Kind) && now.Before(job.LeaseExpiresAt) {
 				return true
 			}
@@ -665,15 +582,6 @@ func emailFinish(e *emailEngine, c EmailJobFinish) (app.EmailJob, error) {
 		(j.ErrorCode != "" || j.State != app.EmailJobQueued || j.NextAttemptAt.After(e.now)) {
 		j.RoundFinishedAt = e.now
 	}
-	if j.Kind == app.EmailJobMarkRead && j.State == app.EmailJobSucceeded {
-		m, err := emailMail(e, j.TargetID)
-		if err != nil {
-			return j, err
-		}
-		m.RemoteReadState = "read"
-		m.RemoteReadObservedAt = e.now
-		emailSaveMail(e, m)
-	}
 	emailSaveJob(e, j)
 	return j, e.err
 }
@@ -703,7 +611,7 @@ func emailFailureProjection(e *emailEngine, j app.EmailJob) {
 	if j.State != app.EmailJobFailed {
 		return
 	}
-	if j.Kind == app.EmailJobDiscover || j.Kind == app.EmailJobThreadSync {
+	if j.Kind == app.EmailJobDiscover {
 		box, ok := emailGet[app.EmailMailbox](e, "mailbox", j.MailboxID)
 		if ok && box.BindingGeneration == j.BindingGeneration {
 			if box.ErrorCode != string(app.ToolErrorEmailLoginRequired) {
@@ -711,13 +619,6 @@ func emailFailureProjection(e *emailEngine, j app.EmailJob) {
 			}
 			box.UpdatedAt = e.now
 			emailSaveMailbox(e, box)
-			if j.Kind == app.EmailJobThreadSync {
-				thread, found := emailGet[app.EmailProviderThread](e, "thread", j.TargetID)
-				if found && thread.MailboxID == box.ID {
-					thread.ErrorCode = j.ErrorCode
-					emailPut(e, "thread", thread.ID, box.ID, "", "", "", emailOrder(thread.LastCheckedAt, thread.ID), thread)
-				}
-			}
 		}
 		return
 	}
@@ -747,16 +648,13 @@ func emailFailureProjection(e *emailEngine, j app.EmailJob) {
 		}
 		return
 	}
-	if j.Kind == app.EmailJobCapture || j.Kind == app.EmailJobParse {
+	if j.Kind == app.EmailJobParse {
 		m, err := emailMail(e, j.TargetID)
 		if err != nil {
 			e.err = err
 			return
 		}
-		if j.Kind == app.EmailJobCapture && m.CaptureID == "" {
-			m.CaptureState = app.EmailCaptureFailed
-		}
-		if j.Kind == app.EmailJobParse && m.RepresentationID == "" {
+		if m.RepresentationID == "" {
 			m.ParseState = app.EmailParseFailed
 		}
 		emailSaveMail(e, m)

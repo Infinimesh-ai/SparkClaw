@@ -85,7 +85,7 @@ func medicineContract(t *testing.T, repo medicine.Repository) {
 	}
 	old := *after.Items[1].After
 	old.Quantity = 999
-	legacy := medicine.Item{ID: "med_0123456789abcdef0123456789abcdef", Fields: medicine.Fields{Name: "legacy", Category: "other", Quantity: 1, Unit: "box"}, CreatedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}
+	legacy := medicine.Item{ID: "med_0123456789abcdef0123456789abcdef", Fields: medicine.Fields{Name: "device", Category: "other", Quantity: 1, Unit: "box", ExpiresOn: "2027-06-30"}, CreatedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}
 	req := medicine.ImportRequest{OperationID: "import", InstallationID: "desktop", Items: []medicine.Item{old, legacy}}
 	imported, err := repo.ImportMedicines(ctx, owner, req)
 	if err != nil || imported.Imported != 1 || imported.Skipped != 1 || imported.Items[0].Quantity != 4 || imported.Items[1].Version != 1 {

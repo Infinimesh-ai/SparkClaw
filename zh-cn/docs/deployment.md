@@ -904,7 +904,7 @@ filesystem state 最好在 Gateway 停止后复制。
   `guard.verdict_unknown` audit event；显式 `review`/`block` 仍会阻断。
   无配置文件启动现在默认关闭模型思考，与出厂配置一致。
 - Runtime 预算键拆分为 `workflow_stage_max_*` 与 `workflow_run_max_*`
-  （旧的 `workflow_step_max_*`/`react_max_*` 仍可回退映射；见
+  （旧的 `workflow_step_max_*`/`react_max_*` 已不再读取；见
   [Workflow execution](workflow-execution.md)）。
 - Observation 压力现在有两条边界：
   `workflow_run_observation_compaction_bytes=36000` 开始滚动压缩，

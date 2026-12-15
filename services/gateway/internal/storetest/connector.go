@@ -42,6 +42,9 @@ func CreateNotificationBinding(ctx context.Context, repository store.ConnectorRe
 	if strings.HasPrefix(strings.TrimSpace(desired.CredentialRef), "cred_") && strings.TrimSpace(desired.CredentialKind) == "" {
 		desired.CredentialKind = "test-secret"
 	}
+	if desired.Scopes == nil {
+		desired.Scopes = app.DefaultMessagingBindingScopes()
+	}
 	targetStatus := strings.TrimSpace(desired.Status)
 	if targetStatus == "" {
 		targetStatus = app.NotificationBindingActive

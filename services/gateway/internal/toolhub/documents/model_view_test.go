@@ -36,10 +36,9 @@ func TestSummaryContract5CarriesContextOnceWithoutNodeIDs(t *testing.T) {
 	if len(units) == 0 {
 		t.Fatal("no summary units")
 	}
-	legacy, missing := scopedSummaryParts(index, units[0], 1<<20)
 	view, viewMissing := scopedSummaryViewParts(index, units[0], 1<<20)
-	if len(missing) != 0 || len(viewMissing) != 0 || len(view) != 1 {
-		t.Fatalf("parts=%d missing=%v/%v", len(view), missing, viewMissing)
+	if len(viewMissing) != 0 || len(view) != 1 {
+		t.Fatalf("parts=%d missing=%v", len(view), viewMissing)
 	}
 	body := view[0]
 	if strings.Count(body, "## Final review") != 1 || !strings.Contains(body, "Item 01") || !strings.Contains(body, "Item 40") {
@@ -49,9 +48,6 @@ func TestSummaryContract5CarriesContextOnceWithoutNodeIDs(t *testing.T) {
 		if strings.Contains(body, node.ID) {
 			t.Fatalf("node ID %s reached the section model", node.ID)
 		}
-	}
-	if len(body)*3 > len(strings.Join(legacy, "")) {
-		t.Fatalf("contract 5 (%d bytes) is not materially smaller than contract 4 (%d bytes)", len(body), len(strings.Join(legacy, "")))
 	}
 }
 
@@ -149,7 +145,7 @@ func TestModelViewLocationsDistinguishTopLevelFromFirstHeading(t *testing.T) {
 			first = node
 		}
 	}
-	legacy := summarySourceLocations(index, nil)
+	legacy := sourceLocations(index, nil, false)
 	aware := sourceLocations(index, nil, true)
 	var legacyParent, awareParent any
 	var top bool

@@ -177,12 +177,12 @@ async function start() {
         void recordingClient?.start().catch(ignoreError("main:recordingClient.start"));
         domainEvents?.start();
         scheduleClient?.start();
-        if (!operationTransport(status.backend) || status.capabilities?.surfaces?.medicine_box_read?.enabled) medicineClient?.start();
+        // A connected status always names its link backend.
+        if (status.capabilities?.surfaces?.medicine_box_read?.enabled) medicineClient?.start();
         else medicineClient?.close();
-        if (!operationTransport(status.backend) || status.capabilities?.mail === true) mailClient?.start();
+        if (status.capabilities?.mail === true) mailClient?.start();
         else mailClient?.close();
-        if (operationTransport(status.backend)) void prepareBrowserHostScope().catch(ignoreError("main:prepareBrowserHostScope"));
-        else void browserHost?.suspend().catch(ignoreError("main:browserHost.suspend"));
+        void prepareBrowserHostScope().catch(ignoreError("main:prepareBrowserHostScope"));
       } else {
         const temporaryStreamLoss = operationTransport(status.backend) && !desktopAuth.authorizationRevoked &&
           ["reconnecting", "service_unavailable"].includes(status.state);
@@ -265,7 +265,7 @@ async function start() {
     },
   });
   mcdHost = new MCDHost({ session: mcdSession, context: () => {
-    if (process.platform !== 'darwin' || desktopAuth.status.state !== 'connected' || !operationTransport(desktopAuth.descriptor)) return undefined;
+    if (process.platform !== 'darwin' || desktopAuth.status.state !== 'connected') return undefined;
     return { ...desktopAuth.transport?.capabilities, installation_id: localStore?.installationID };
   }, approvals: (binding,requestID) => localStore.approvals({deployment_id:binding.deployment_id,owner_id:binding.owner_id,client_id:binding.client_id},requestID), call: (request, options) => callMCDHelper(app.isPackaged ? path.join(process.resourcesPath, 'ezmcd', 'bin', 'python3') : path.resolve(MODULE_DIR, '../../../../.cache/ezmcd-adapter/venv/bin/python'), request, { role: 'host', verifyBundle: app.isPackaged, ...options }) });
   trustedHandler("sparkclaw-mcd:status", () => mcdSession.status());
@@ -279,8 +279,6 @@ async function start() {
   trustedHandler("sparkclaw-local-backend:status", () => desktopAuth.status);
   trustedHandler("sparkclaw-local-backend:retry", () => desktopAuth.retry());
   trustedHandler("sparkclaw-local-backend:enroll", (credential) => desktopAuth.enroll(credential));
-  trustedHandler("sparkclaw-local-backend:check-new-authorization", () => desktopAuth.checkNewAuthorization());
-  trustedHandler("sparkclaw-local-backend:delete-authorization", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(ignoreError("main:mcdSession.disableLocal")); return desktopAuth.deleteAuthorization(); });
   trustedHandler("sparkclaw-local-backend:logout", async () => { mcdHost?.close(); await mcdSession.whenIdle(); await mcdSession.disableLocal().catch(ignoreError("main:mcdSession.disableLocal")); await mcdSession.maintain().catch(ignoreError("main:mcdSession.maintain")); return desktopAuth.logout(); });
   speechClient = new LinkSpeechClient(desktopAuth);
   trustedHandler("sparkclaw-speech:stream", (request) => speechClient.dispatch(request));
@@ -356,7 +354,9 @@ async function start() {
       if (window && !window.isDestroyed()) window.webContents.send("sparkclaw-client-store:changed");
     };
     // Conversations are the backend's; the local store is their cache.
-    executionClient = new LinkConversations({ auth: desktopAuth, store: localStore, getIdentity: localIdentity, onChange: localChanged,
+    // Approvals decide the browser pane's control swap button too.
+    executionClient = new LinkConversations({ auth: desktopAuth, store: localStore, getIdentity: localIdentity,
+      onChange: () => { localChanged(); desktopCapability?.changed(); },
       onCancelTask: binding => browserHost?.cancelTask?.(binding),
       onTaskTerminal: (binding, reason) => browserHost?.endTask(binding, reason),
       onHandoffReturned: (binding, taskID) => browserHost?.reclaimTask?.(binding, taskID) ?? 0 });
@@ -374,19 +374,19 @@ async function start() {
       store: mailStore, localStore, getConnection: () => desktopAuth.connection,
       getFetch: () => desktopAuth.authorizedFetch.bind(desktopAuth),
       getFileFetch: () => desktopAuth.authorizedMailFileFetch.bind(desktopAuth),
-      preferCurrentFiles: () => !operationTransport(desktopAuth.descriptor) || desktopAuth.status.capabilities?.surfaces?.mail_popup?.enabled === true,
+      preferCurrentFiles: () => desktopAuth.status.capabilities?.surfaces?.mail_popup?.enabled === true,
       installationID: localStore.installationID,
     });
-    if (desktopAuth.status.state === "connected" && (!operationTransport(desktopAuth.descriptor) || desktopAuth.status.capabilities?.mail === true)) mailClient.start();
+    if (desktopAuth.status.state === "connected" && desktopAuth.status.capabilities?.mail === true) mailClient.start();
     else mailClient.close();
     mailCapability = new MailSyncCapability({ ipcMain, window, client: mailClient, getCapabilities: () => desktopAuth.status.capabilities }).start();
     }
     medicineStore = new MedicineStore(path.join(app.getPath("userData"), "workbench", "medicine"));
     medicineClient = new MedicineSyncClient({ store: medicineStore, getConnection: () => desktopAuth.connection,
       getFetch: () => desktopAuth.authorizedFetch.bind(desktopAuth), installationID: localStore.installationID,
-      canWrite: () => desktopAuth.status.state === "connected" && (!operationTransport(desktopAuth.descriptor) || desktopAuth.status.capabilities?.surfaces?.medicine_box_write?.enabled === true),
+      canWrite: () => desktopAuth.status.state === "connected" && desktopAuth.status.capabilities?.surfaces?.medicine_box_write?.enabled === true,
       onChange: () => { if(window&&!window.isDestroyed())window.webContents.send("sparkclaw-medicine-box:changed"); } });
-    if (desktopAuth.status.state === "connected" && (!operationTransport(desktopAuth.descriptor) || desktopAuth.status.capabilities?.surfaces?.medicine_box_read?.enabled)) medicineClient.start();
+    if (desktopAuth.status.state === "connected" && desktopAuth.status.capabilities?.surfaces?.medicine_box_read?.enabled) medicineClient.start();
     medicineCapability = new MedicineBoxCapability({ ipcMain, window, store: medicineStore, client: medicineClient, getIdentity: localIdentity }).start();
     localStoreCapability = new ClientStoreCapability({
       ipcMain, window, store: localStore, execution: executionClient, schedules: scheduleClient,
@@ -447,6 +447,11 @@ async function start() {
 
   const shieldView = createShieldView(workbenchSession);
   await shieldView.webContents.loadURL(shieldDocument());
+  // Input the shield takes over a page the run holds points the owner at the
+  // browser pane's control swap button.
+  shieldView.webContents.on("input-event", (_event, input) => {
+    if (["mouseDown", "keyDown", "rawKeyDown", "mouseWheel"].includes(input?.type)) registry?.notePresentedInput();
+  });
   // The task-only qualification window has no workbench tab selector. Actual
   // workbench windows still require an explicit selection to reveal a page.
   const presentation = new BrowserPresentation({ window, shieldView, explicitSelection: !qualification || workbenchQualification });
@@ -478,6 +483,38 @@ async function start() {
     try { return localStore.localBrowserBinding(identity, binding); } catch { return null; }
   };
   registry.localConversationID = binding => localBrowserBinding(binding)?.local_conversation_id || binding.local_conversation_id;
+  // The control swap button of a task page: the owner may take a page the run
+  // drives, and hand back a page they hold while its run waits on a browser
+  // handoff (the approval box's 已完成).
+  registry.controlSwap = record => {
+    const group = record.interaction;
+    if (!group || !browserHost) return "unavailable";
+    if (group.state === "releasing") return "switching";
+    if (group.state === "agent") return browserHost.ownerHolds(group.binding) ? "switching" : "take";
+    const identity = localIdentity();
+    const pending = identity ? executionClient?.pendingBrowserHandoff(identity, group.binding) : null;
+    if (pending) return pending.deciding ? "switching" : "return";
+    // Taken from a run that has not reached its pause yet.
+    return browserHost.ownerHolds(group.binding) && identity && executionClient?.browserRunActive(identity, group.binding) ? "switching" : "unavailable";
+  };
+  const swapBrowserControl = async pageRef => {
+    const record = registry.getByRef(pageRef);
+    const group = record?.interaction;
+    if (record?.role !== "task" || !group || !browserHost) throw new Error("This page has no control to swap");
+    const swap = registry.controlSwap(record);
+    if (swap === "take") {
+      const taken = browserHost.takeOver(group.binding);
+      registry.changed();
+      if (!await taken) throw new Error("The page could not be taken over");
+      return { control: "owner" };
+    }
+    if (swap === "return") {
+      const identity = localIdentity();
+      if (!identity || !await executionClient.returnBrowserControl(identity, group.binding)) throw new Error("The page could not be handed back");
+      return { control: "agent" };
+    }
+    throw new Error("Control of this page cannot be swapped now");
+  };
   registry.onHumanPage = record => {
     const binding = localBrowserBinding(record.hostBinding);
     if (!binding) return;
@@ -550,6 +587,7 @@ async function start() {
     registry,
     presentation,
     browserServices: ownerBrowserServices,
+    swapBrowserControl,
     browserHost: browserHost ? {
       snapshot: () => browserHost.snapshot(),
       reconcile: async (...args) => {
@@ -779,7 +817,7 @@ function secureSession(targetSession) {
 }
 
 function configureWorkbenchSession(targetSession, targetWindow, speechOrigin) {
-  configureWorkbenchPermissions(targetSession, targetWindow, () => desktopAuth?.status.state === "connected" && (!operationTransport(desktopAuth.descriptor) || desktopAuth.status.capabilities?.speech === true));
+  configureWorkbenchPermissions(targetSession, targetWindow, () => desktopAuth?.status.state === "connected" && desktopAuth.status.capabilities?.speech === true);
   targetSession.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (details, callback) => {
     if (!previewRequestAllowed(details)) return callback({ cancel: true });
     if (/^(https?|wss?):/u.test(details.url)) {
@@ -924,7 +962,7 @@ function localIdentity() {
 
 function prepareBrowserHostScope() {
   browserHostPreparation = browserHostPreparation.catch(ignoreError("main:prepareBrowserHostScope")).then(async () => {
-    if (quitting || !browserHost || !localStore || desktopAuth.status.state !== "connected" || !operationTransport(desktopAuth.descriptor)) return;
+    if (quitting || !browserHost || !localStore || desktopAuth.status.state !== "connected") return;
     const connection = desktopAuth.connection;
     const scope = browserHost.scope;
     if (scope?.installation_id !== localStore.installationID || scope.owner_id !== connection.ownerID || scope.client_id !== connection.clientID) {

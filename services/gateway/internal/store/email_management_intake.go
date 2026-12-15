@@ -210,10 +210,10 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 	if err != nil {
 		return out, err
 	}
-	if c.PageBatch && (c.Lease.JobID == "" || c.ThreadID != "") {
+	if c.PageBatch && c.Lease.JobID == "" {
 		return out, errEmailInvalid
 	}
-	if c.ThreadID == "" && !slices.Contains([]string{"", "recent_observation", "recent_inbound"}, c.Trigger) {
+	if !slices.Contains([]string{"", "recent_observation", "recent_inbound"}, c.Trigger) {
 		return out, errEmailInvalid
 	}
 	if c.AcknowledgedPageID != "" && (!c.PageBatch || len(c.Members) != 0 || !strings.HasPrefix(c.AcknowledgedPageID, "page_") || !emailHashValid(strings.TrimPrefix(c.AcknowledgedPageID, "page_")) || !slices.Contains([]string{"recent_observation", "recent_inbound"}, c.Trigger)) {
@@ -224,16 +224,7 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 		if !ok {
 			return out, errEmailNotFound
 		}
-		if !containsEmail([]string{app.EmailJobDiscover, app.EmailJobThreadSync}, job.Kind) {
-			return out, errEmailInvalid
-		}
-		if c.PageBatch && job.Kind != app.EmailJobDiscover {
-			return out, errEmailInvalid
-		}
-		if job.Kind == app.EmailJobDiscover && job.TargetID != box.ID {
-			return out, errEmailInvalid
-		}
-		if job.Kind == app.EmailJobThreadSync && job.TargetID != emailID(box.ID, c.ThreadID) {
+		if job.Kind != app.EmailJobDiscover || job.TargetID != box.ID {
 			return out, errEmailInvalid
 		}
 		if err = emailLeaseCheck(e, c.Lease, job.Kind, job.TargetID); err != nil {
@@ -259,12 +250,6 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 	}
 	if c.MaxPendingJobs < 0 {
 		return out, errEmailInvalid
-	}
-	if c.PageBatch {
-		emailSupersedeLegacyBrowserJobs(e, box.ID)
-		if e.err != nil {
-			return out, e.err
-		}
 	}
 	if c.MaxPendingJobs > 0 {
 		status, _ := emailOwnerStatus(e)
@@ -295,12 +280,6 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 			}
 			m = app.EmailMail{ID: id, OwnerID: e.owner, MailboxID: c.MailboxID, ProviderMessageID: v.ProviderMessageID, ProviderSelectionID: v.ProviderSelectionID, ProviderThreadID: v.ProviderThreadID, Direction: v.Direction, Folder: v.Folder, DiscoveryReason: v.Reason, RemoteReadState: v.RemoteReadState, RemoteReadObservedAt: postgresTime(c.ObservedAt), DiscoveredAt: postgresTime(c.ObservedAt), SourceTime: postgresTime(at), ArrivalSequence: emailCounter(e, "arrival", true), CaptureState: "pending", ParseState: "pending", AssignmentState: app.EmailAssignmentPending}
 			emailSaveMail(e, m)
-			if !c.PageBatch {
-				_, err = emailRequest(e, EmailJobRequest{Kind: app.EmailJobCapture, TargetID: id, MailboxID: box.ID, BindingGeneration: box.BindingGeneration})
-				if err != nil {
-					return out, err
-				}
-			}
 		}
 		if exists && m.LocalSendID != "" && m.CaptureID == "" {
 			if v.Direction != "sent" {
@@ -312,11 +291,6 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 			m.RemoteReadState = v.RemoteReadState
 			m.RemoteReadObservedAt = postgresTime(c.ObservedAt)
 			emailSaveMail(e, m)
-			if !c.PageBatch {
-				if _, err = emailRequest(e, EmailJobRequest{Kind: app.EmailJobCapture, TargetID: id, MailboxID: box.ID, BindingGeneration: box.BindingGeneration}); err != nil {
-					return out, err
-				}
-			}
 		}
 		if v.ProviderNativeID != "" && m.ProviderNativeID == "" {
 			m.ProviderNativeID = v.ProviderNativeID
@@ -337,7 +311,7 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 			}
 		}
 	}
-	if c.ThreadID == "" && emailRecentTrigger(c.Trigger) {
+	if emailRecentTrigger(c.Trigger) {
 		box.Cursor = c.Cursor
 		box.Coverage = c.Coverage
 	}
@@ -345,7 +319,7 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 	box.LastCheckedAt = postgresTime(c.ObservedAt)
 	box.UpdatedAt = e.now
 	if !c.CompletedBoundary.IsZero() {
-		if c.ThreadID != "" || !emailRecentTrigger(c.Trigger) {
+		if !emailRecentTrigger(c.Trigger) {
 			return out, errEmailInvalid
 		}
 		if c.CompletedBoundary.Before(box.Boundary) || c.CompletedBoundary.After(c.ObservedAt) || c.Coverage != "complete" {
@@ -356,37 +330,6 @@ func emailAdmit(e *emailEngine, c EmailDiscoveryCommand) (EmailDiscoveryAdmissio
 	emailSaveMailbox(e, box)
 	out.Run = app.EmailSyncRun{ID: emailID(e.owner, c.CommandKey), MailboxID: box.ID, Trigger: c.Trigger, Cursor: c.Cursor, Coverage: c.Coverage, Discovered: len(out.Mails), Gaps: c.Gaps, CreatedAt: e.now}
 	emailPut(e, "sync", out.Run.ID, box.ID, "", "", "", emailOrder(e.now, out.Run.ID), out.Run)
-	if c.ThreadID != "" {
-		id := emailID(box.ID, c.ThreadID)
-		thread, existed := emailGet[app.EmailProviderThread](e, "thread", id)
-		oldCoverage, oldCursor, oldGaps := thread.Coverage, thread.Cursor, string(emailJSON(emailUnique(thread.Gaps)))
-		thread.ID = id
-		thread.MailboxID = box.ID
-		thread.ProviderThreadID = c.ThreadID
-		if c.ProviderSelectionID != "" {
-			thread.ProviderSelectionID = c.ProviderSelectionID
-		}
-		thread.Folder = c.Folder
-		if c.Trigger == app.EmailJobThreadSync {
-			thread.ErrorCode = ""
-		}
-		if !(existed && c.Trigger == "thread_discovery") {
-			thread.Cursor = c.Cursor
-			thread.Coverage = c.Coverage
-			thread.Gaps = emailUnique(c.Gaps)
-		}
-		changed := !existed || thread.Coverage != oldCoverage || thread.Cursor != oldCursor || string(emailJSON(emailUnique(thread.Gaps))) != oldGaps
-		if changed {
-			thread.ObservationVersion++
-		}
-		if c.Trigger != "thread_discovery" {
-			thread.LastCheckedAt = e.now
-		}
-		emailPut(e, "thread", id, box.ID, "", "", "", emailOrder(thread.LastCheckedAt, id), thread)
-		if changed {
-			emailTouch(e, "thread:"+box.ID+":"+c.ThreadID)
-		}
-	}
 	return out, e.err
 }
 func emailCapture(e *emailEngine, c EmailCaptureCommand) (app.EmailMail, error) {
@@ -400,20 +343,16 @@ func emailCapture(e *emailEngine, c EmailCaptureCommand) (app.EmailMail, error) 
 	if _, err = emailBound(e, c.MailboxID, c.BindingGeneration); err != nil {
 		return m, err
 	}
-	kind, target := app.EmailJobCapture, m.ID
-	if c.PageBatch {
-		if !slices.Contains([]string{"read", "unknown"}, c.ReadState) || (c.ReadState == "read" && c.Capture.State != app.EmailCaptureComplete) {
-			return m, errEmailInvalid
-		}
-		job, ok := emailGet[app.EmailJob](e, "job", c.Lease.JobID)
-		if !ok || job.MailboxID != m.MailboxID || job.BindingGeneration != c.BindingGeneration {
-			return m, errEmailInvalid
-		}
-		kind, target = app.EmailJobDiscover, m.MailboxID
-	} else if c.ReadState != "" {
+	// Sources are published only under the discover lease of the page batch
+	// that admitted them.
+	if !c.PageBatch || !slices.Contains([]string{"read", "unknown"}, c.ReadState) || (c.ReadState == "read" && c.Capture.State != app.EmailCaptureComplete) {
 		return m, errEmailInvalid
 	}
-	if err = emailLeaseCheck(e, c.Lease, kind, target); err != nil {
+	job, ok := emailGet[app.EmailJob](e, "job", c.Lease.JobID)
+	if !ok || job.MailboxID != m.MailboxID || job.BindingGeneration != c.BindingGeneration {
+		return m, errEmailInvalid
+	}
+	if err = emailLeaseCheck(e, c.Lease, app.EmailJobDiscover, m.MailboxID); err != nil {
 		return m, err
 	}
 	v := c.Capture
@@ -437,7 +376,7 @@ func emailCapture(e *emailEngine, c EmailCaptureCommand) (app.EmailMail, error) 
 			return m, errEmailConflict
 		}
 	}
-	if c.PageBatch && m.CaptureState == app.EmailCaptureComplete {
+	if m.CaptureState == app.EmailCaptureComplete {
 		// Repeated pages may confirm a previously uncertain remote read, but
 		// must not replace a durable source or invalidate local analysis.
 		if c.ReadState == "read" && m.RemoteReadState != "read" {
@@ -448,7 +387,7 @@ func emailCapture(e *emailEngine, c EmailCaptureCommand) (app.EmailMail, error) 
 		return m, e.err
 	}
 	if prior, exists := emailGet[app.EmailCaptureVersion](e, "capture", v.ID); exists {
-		if c.PageBatch && m.CaptureID == v.ID {
+		if m.CaptureID == v.ID {
 			// A crash between a partial receipt and the page ack must replay
 			// safely too. A reused version ID with different content is invalid.
 			// The purge marker is carried forward so replaying a receipt for an
@@ -475,7 +414,7 @@ func emailCapture(e *emailEngine, c EmailCaptureCommand) (app.EmailMail, error) 
 	m.CaptureID = v.ID
 	m.CaptureState = v.State
 	m.InputVersion++
-	if c.PageBatch && (c.ReadState == "read" || m.RemoteReadState != "read") {
+	if c.ReadState == "read" || m.RemoteReadState != "read" {
 		m.RemoteReadState = c.ReadState
 		m.RemoteReadObservedAt = e.now
 	}
@@ -486,9 +425,6 @@ func emailCapture(e *emailEngine, c EmailCaptureCommand) (app.EmailMail, error) 
 		if err != nil {
 			return m, err
 		}
-	}
-	if v.State == app.EmailCaptureComplete && !c.PageBatch {
-		_, err = emailRequest(e, EmailJobRequest{Kind: app.EmailJobMarkRead, TargetID: m.ID, MailboxID: m.MailboxID, BindingGeneration: c.BindingGeneration})
 	}
 	return m, err
 }

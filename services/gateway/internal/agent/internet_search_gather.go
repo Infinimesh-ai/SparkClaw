@@ -37,7 +37,7 @@ func internetSearchGather(node *app.WorkflowNode) {
 }
 
 func internetSearchGathers(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInternetSearch && state.Plan.ProfileRevision >= 3
+	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInternetSearch
 }
 
 // DirectStage is false: the gathering loop runs the frozen first query

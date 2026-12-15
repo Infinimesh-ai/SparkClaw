@@ -318,12 +318,19 @@ func (a *PlaywrightExtensionAdapter) clickLocked(ctx context.Context, args map[s
 	state.ActionTaken = true
 	a.activeSnapshotPage = ""
 	after := mapValue(output["page"])
-	return map[string]any{
+	result := map[string]any{
 		"clicked": descriptor.ExternalRef, "snapshot_id": state.SnapshotID, "page_id": pageID,
 		"fingerprint": descriptor.Fingerprint, "role": descriptor.Role, "accessible_name": descriptor.Name,
 		"before_url": firstStringValue(before, "url"), "url": firstStringValue(after, "url"),
 		"url_changed": firstStringValue(before, "url") != firstStringValue(after, "url"),
-	}, nil
+	}
+	// "pointer": mouse input at the control's position passed the hit test;
+	// "element": the control's own click action ran because the point was
+	// covered or out of view.
+	if method := firstStringValue(mapValue(output["click"]), "method"); method == "pointer" || method == "element" {
+		result["click_method"] = method
+	}
+	return result, nil
 }
 
 func (a *PlaywrightExtensionAdapter) typeLocked(ctx context.Context, args map[string]any) (map[string]any, string, error) {
@@ -393,9 +400,6 @@ func (a *PlaywrightExtensionAdapter) resolveSnapshotRefLocked(
 	args map[string]any,
 ) (string, *browserSnapshotRef, *browserSnapshotState, string, error) {
 	external := strings.TrimSpace(stringArg(args, "uid"))
-	if external == "" {
-		external = strings.TrimSpace(stringArg(args, "ref"))
-	}
 	if external == "" {
 		return "", nil, nil, "", errorsForPlaywrightSnapshot("browser interaction requires a snapshot ref")
 	}

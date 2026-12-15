@@ -966,7 +966,7 @@ func TestHandleInboundRetriesPreviouslyFailedMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	failed := storetest.MustSaveExternalChatMessage(t, st, app.WeixinChatMessage{
+	failed := storetest.MustSaveExternalChatMessage(t, st, app.ExternalChatMessage{
 		ChatSessionID:     chatSession.ID,
 		BindingID:         binding.ID,
 		Direction:         "inbound",

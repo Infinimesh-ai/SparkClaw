@@ -13,7 +13,7 @@ func TestEnvBindingsAreUniqueAndDocumented(t *testing.T) {
 		if binding.name == "" || binding.apply == nil || binding.doc == "" {
 			t.Fatalf("env binding %q must have a name, apply, and doc", binding.name)
 		}
-		for _, name := range append([]string{binding.name}, binding.aliases...) {
+		for _, name := range []string{binding.name} {
 			if !environmentNamePattern.MatchString(name) {
 				t.Fatalf("env binding name %q is not a valid environment variable name", name)
 			}
@@ -27,31 +27,6 @@ func TestEnvBindingsAreUniqueAndDocumented(t *testing.T) {
 		if seen[retired.name] {
 			t.Fatalf("retired variable %q is also a live binding", retired.name)
 		}
-	}
-}
-
-func TestEnvBindingAliasesOnlyFillUnsetName(t *testing.T) {
-	values := map[string]string{
-		"SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES": "1234",
-		"SPARKCLAW_REACT_MAX_OBSERVATION_BYTES":         "999",
-	}
-	lookup := func(name string) string { return values[name] }
-
-	cfg := Default()
-	if err := applyEnvBindings(&cfg, lookup); err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Runtime.RunMaxObservationBytes != 1234 {
-		t.Fatalf("first deprecated alias should win over the second: %d", cfg.Runtime.RunMaxObservationBytes)
-	}
-
-	values["SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES"] = "not-a-number"
-	cfg = Default()
-	if err := applyEnvBindings(&cfg, lookup); err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Runtime.RunMaxObservationBytes != Default().Runtime.RunMaxObservationBytes {
-		t.Fatalf("an unparsable new name must not fall back to deprecated aliases: %d", cfg.Runtime.RunMaxObservationBytes)
 	}
 }
 

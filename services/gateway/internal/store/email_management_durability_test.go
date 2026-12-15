@@ -44,6 +44,7 @@ func TestEmailManagementOverflowKeepsDiscoveryProgress(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)
 		f.admit("existing", time.Now())
+		f.requestDiscover()
 		c := EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, MaxPendingJobs: 1, ObservedAt: time.Now(), Cursor: "must-not-advance", Coverage: "partial", Members: []EmailDiscoveryMember{{ProviderMessageID: "overflow", ProviderSelectionID: "overflow", Direction: "inbound"}}}
 		if _, err := repo.AdmitEmailDiscovery(t.Context(), c); StoreErrorCodeOf(err) != StoreErrorConflict {
 			t.Fatalf("overflow accepted: %v", err)
@@ -60,35 +61,6 @@ func TestEmailManagementOverflowKeepsDiscoveryProgress(t *testing.T) {
 		}
 	})
 }
-func TestEmailManagementIdenticalThreadObservationCoalesces(t *testing.T) {
-	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
-		f := emailFixture(t, repo)
-		c := EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, ObservedAt: time.Now(), Trigger: "thread_sync", ThreadID: "stable-thread", Coverage: "complete_for_observation"}
-		_, err := repo.AdmitEmailDiscovery(t.Context(), c)
-		f.must(err)
-		threads, err := repo.ListEmailThreads(t.Context(), EmailQuery{OwnerID: f.owner, MailboxID: f.box.ID})
-		f.must(err)
-		version := threads[0].ObservationVersion
-		c.EmailCommand = f.command()
-		c.ObservedAt = time.Now()
-		_, err = repo.AdmitEmailDiscovery(t.Context(), c)
-		f.must(err)
-		c.EmailCommand = f.command()
-		synced, _, err := repo.GetEmailThread(t.Context(), f.owner, threads[0].ID)
-		f.must(err)
-		checkedAt := synced.LastCheckedAt
-		c.Trigger = "thread_discovery"
-		c.Coverage = "pending"
-		_, err = repo.AdmitEmailDiscovery(t.Context(), c)
-		f.must(err)
-		thread, _, err := repo.GetEmailThread(t.Context(), f.owner, threads[0].ID)
-		f.must(err)
-		if thread.ObservationVersion != version || thread.Coverage != "complete_for_observation" || !thread.LastCheckedAt.Equal(checkedAt) {
-			t.Fatal("identical thread check caused reanalysis or coverage regression")
-		}
-	})
-}
-
 func TestEmailManagementFailureRetryAndCurrentCoalescing(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)
@@ -279,31 +251,6 @@ func TestEmailManagementExplicitDependencyWindowsReplacePriorSelection(t *testin
 			t.Fatal("revisited fingerprint retained historical job generation")
 		}
 
-	})
-}
-
-func TestEmailManagementFreshCapturePrecedesHistoryBacklog(t *testing.T) {
-	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
-		f := emailFixture(t, repo)
-		for batch := 0; batch < 2; batch++ {
-			members := []EmailDiscoveryMember{}
-			for n := 0; n < 60; n++ {
-				id := fmt.Sprintf("history-%d-%d", batch, n)
-				members = append(members, EmailDiscoveryMember{ProviderMessageID: id, ProviderSelectionID: id, Direction: "inbound", Reason: app.EmailJobThreadSync})
-			}
-			_, err := repo.AdmitEmailDiscovery(t.Context(), EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, ObservedAt: time.Now(), Members: members, Coverage: "partial"})
-			f.must(err)
-		}
-		fresh := f.admit("fresh-arrival", time.Now())
-		job := f.claim(app.EmailJobCapture)
-		if job.TargetID != fresh.ID {
-			t.Fatal("new mail starved behind history capture window")
-		}
-		f.finish(job)
-		history := f.claim(app.EmailJobCapture)
-		if history.Priority != app.EmailJobPriorityHistory {
-			t.Fatal("history work not preserved as lower priority")
-		}
 	})
 }
 

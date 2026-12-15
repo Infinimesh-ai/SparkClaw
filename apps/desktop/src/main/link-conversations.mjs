@@ -673,6 +673,47 @@ export class LinkConversations {
     });
   }
 
+  // pendingBrowserHandoff is the browser handoff approval a run waits on for
+  // the pages bound to binding (the run's own binding, or the binding of the
+  // handoff it last continued from), with the request it belongs to.
+  pendingBrowserHandoff(scope, binding) {
+    if (!binding?.local_conversation_id || !binding.local_task_id) return null;
+    for (const [requestID, approvals] of this.approvalCache) {
+      const approval = approvals.find(a => a.presentation_kind === "browser_handoff");
+      if (!approval) continue;
+      let task, row;
+      try { task = this.store.linkTask(scope, requestID); row = this.store.linkConversation(scope, task.conversation_id); } catch { continue; }
+      if (row?.remote_id !== binding.local_conversation_id) continue;
+      const held = this.handoffTasks.get(requestID)?.binding.local_task_id;
+      if (task.run_id !== binding.local_task_id && held !== binding.local_task_id) continue;
+      const decision = this.decisions.get(`${requestID}:${approval.approval_id}`);
+      return { requestID, approval, deciding: decision?.state === "decision_pending" };
+    }
+    return null;
+  }
+
+  // browserRunActive reports whether the run bound to binding has not ended:
+  // a run the owner took the page from is still on its way to its pause.
+  browserRunActive(scope, binding) {
+    if (!binding?.local_task_id) return false;
+    let task;
+    try {
+      const held = [...this.handoffTasks].find(([, value]) => value.binding.local_task_id === binding.local_task_id)?.[0];
+      task = held ? this.store.linkTask(scope, held) : this.store.linkTaskByRun(scope, binding.local_task_id);
+    } catch { return false; }
+    return ["submission_pending", "accepted", "running", "approval_pending", "cancel_pending"].includes(task?.status);
+  }
+
+  // returnBrowserControl is the browser's control swap button on pages the
+  // owner holds: it answers the run's handoff with 已完成, which returns the
+  // pages to the run and resumes it on a fresh snapshot.
+  async returnBrowserControl(scope, binding) {
+    const pending = this.pendingBrowserHandoff(scope, binding);
+    if (!pending || pending.deciding) return false;
+    await this.decideApproval(scope, pending.requestID, pending.approval.approval_id, pending.approval.digest, "approve");
+    return true;
+  }
+
   async cancel(scope, requestID) {
     return this.#serialized(requestID, async () => {
       const task = this.store.linkTask(scope, requestID);

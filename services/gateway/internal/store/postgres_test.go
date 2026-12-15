@@ -71,7 +71,7 @@ func TestPostgresStoreRoundTrip(t *testing.T) {
 			SchemaVersion: 1,
 			Plan: app.WorkflowPlan{
 				SchemaVersion:   1,
-				ProfileID:       app.WorkflowWebExplicitURL,
+				ProfileID:       app.WorkflowBrowserPageRead,
 				ProfileRevision: 1,
 			},
 			PlanDigest:    "sha256:postgres-plan",
@@ -90,7 +90,7 @@ func TestPostgresStoreRoundTrip(t *testing.T) {
 		SchemaVersion: 1, PrincipalClass: app.PolicyPrincipalExternalMCPAI,
 		ResourceClass: app.PolicyResourceSparkClawWorkspaceData, AccessClass: app.PolicyAccessWorkspaceSourceRead,
 		RunID: run.ID, OwnerID: app.DefaultOwnerID, Authorization: app.MessageAuthorization{PrincipalID: app.DefaultOwnerID},
-		WorkflowID: app.WorkflowWebExplicitURL, WorkflowRevision: 1,
+		WorkflowID: app.WorkflowBrowserPageRead, WorkflowRevision: 1,
 		PlanDigest: "sha256:postgres-plan", ContractDigest: "sha256:postgres-policy-contract",
 		MCP: &app.MCPInvocationRef{
 			InvocationID: "inv-postgres-policy", OperationID: "op-postgres-policy", BindingRef: "binding-postgres-policy",
@@ -101,7 +101,7 @@ func TestPostgresStoreRoundTrip(t *testing.T) {
 		ID:                 app.NewID("tc"),
 		SessionID:          session.ID,
 		RunID:              run.ID,
-		WorkflowID:         app.WorkflowWebExplicitURL,
+		WorkflowID:         app.WorkflowBrowserPageRead,
 		WorkflowNodeID:     "read",
 		ScopeRevision:      1,
 		Capability:         "web.page.read",
@@ -116,7 +116,7 @@ func TestPostgresStoreRoundTrip(t *testing.T) {
 	}
 	testSaveToolCall(st, call)
 	if got, ok := testGetToolCall(st, call.ID); !ok || got.Arguments["content"] != "postgres memory" || got.ObservationSummary != call.ObservationSummary ||
-		got.WorkflowID != app.WorkflowWebExplicitURL || got.WorkflowNodeID != "read" || got.ScopeRevision != 1 || got.Capability != "web.page.read" ||
+		got.WorkflowID != app.WorkflowBrowserPageRead || got.WorkflowNodeID != "read" || got.ScopeRevision != 1 || got.Capability != "web.page.read" ||
 		got.PolicyContext == nil || got.PolicyContext.ContractDigest != policyContext.ContractDigest ||
 		got.PolicyContext.MCP == nil || got.PolicyContext.MCP.RequesterDeviceID != policyContext.MCP.RequesterDeviceID {
 		t.Fatalf("tool call did not round trip: %#v ok=%v", got, ok)
@@ -561,7 +561,7 @@ func TestPostgresStoreBrowserHandoffCASRoundTrip(t *testing.T) {
 	leaseUntil := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	block := mustSaveBrowserLoginBlock(t, st, app.BrowserLoginBlock{
 		SessionID: session.ID, RunID: run.ID,
-		WorkflowID: app.WorkflowBrowserAutomation, WorkflowRevision: app.BrowserWorkflowRevision2,
+		WorkflowID: app.WorkflowBrowserAutomation, WorkflowRevision: app.BrowserWorkflowRevision3,
 		WorkflowNodeID: "browser_result", SessionGeneration: 17,
 		Status:            app.BrowserHandoffStatusValidatingVisible,
 		TransitionOwnerID: "runtime-postgres", TransitionLeaseUntil: &leaseUntil,

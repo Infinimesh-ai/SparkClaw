@@ -87,7 +87,7 @@ func browserOpenGroundingFixture() (app.AgentRun, []app.ToolCall) {
 	return run, calls
 }
 
-func TestBrowserOpenGroundingUsesPersistedWorkflowResultWithoutGoalAssessment(t *testing.T) {
+func TestBrowserOpenGroundingUsesPersistedWorkflowResult(t *testing.T) {
 	run, calls := browserOpenGroundingFixture()
 	st := store.NewMemoryStore()
 	session := storetest.MustCreateSession(t, st, "browser grounding")
@@ -182,20 +182,18 @@ func TestBrowserTabsGroundingRequiresLatestObservation(t *testing.T) {
 	}
 }
 
-func TestBrowserGoalGroundingRejectsLaterFailureOrAction(t *testing.T) {
+func TestBrowserResultGroundingRejectsLaterFailureOrAction(t *testing.T) {
 	_, calls := browserOpenGroundingFixture()
-	calls = append(calls, app.ToolCall{Tool: "browser.assess_goal", Status: app.ToolCallStatusCompleted,
-		Result: map[string]any{"status": "succeeded", "goal_satisfied": true, "snapshot_id": "snapshot"}})
-	if _, ok := browserworkflow.VerifiedResultAnswerFromCalls("打开苹果官网", calls); !ok {
-		t.Fatal("verified latest assessment was rejected")
+	if browserworkflow.LatestResultSnapshot(calls) < 0 {
+		t.Fatal("the latest result snapshot was rejected")
 	}
 	for _, call := range []app.ToolCall{
 		{Tool: "browser.wait", Status: app.ToolCallStatusFailed},
 		{Tool: "browser.navigate", Status: app.ToolCallStatusCompleted},
 		{Tool: "browser.close", Status: app.ToolCallStatusCompleted},
 	} {
-		if answer, ok := browserworkflow.VerifiedResultAnswerFromCalls("打开苹果官网", append(calls, call)); ok {
-			t.Fatalf("%s did not invalidate the prior success: %q", call.Tool, answer)
+		if index := browserworkflow.LatestResultSnapshot(append(calls, call)); index >= 0 {
+			t.Fatalf("%s did not invalidate the prior result snapshot", call.Tool)
 		}
 	}
 }

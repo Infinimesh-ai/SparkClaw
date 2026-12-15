@@ -115,7 +115,9 @@ test("MCP client exposes only task pages and binds actions to fresh snapshot ref
   const snapshot = await client.execute("page.snapshot", {});
   assert.deepEqual(snapshot.page, { page_id: "page_1" });
   assert.deepEqual(snapshot.refs, ["e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9"]);
-  await client.execute("page.click", { ref: "e8" });
+  const pointerClick = await client.execute("page.click", { ref: "e8" });
+  // The element's position passed the hit test: mouse input was dispatched.
+  assert.deepEqual(pointerClick.click, { method: "pointer" });
   await assert.rejects(
     client.execute("page.click", { ref: "e8" }),
     (error) => error.code === "browser_page_stale",
@@ -189,6 +191,29 @@ test("a click that starts a navigation completes once the new document can be re
   const stuck = await open(1000, 300);
   await assert.rejects(stuck.client.execute("page.click", { ref: "e8" }), (error) => error.code === "browser_extension_unavailable");
   await stuck.client.close();
+});
+
+test("a click reports how it reached the control, and an unclickable control is not applied", async t => {
+  const open = async (clickResult) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
+    const factory = new PlaywrightMCPClientFactory({
+      entryPoint: fixture, cwd: dir, connectTimeoutMS: 1000, outputRoot: path.join(dir, "mcp-output"),
+      extraEnv: { FAKE_MCP_LOG: path.join(dir, "fake-mcp.log"), FAKE_MCP_CLICK_RESULT: JSON.stringify(clickResult) },
+    });
+    const client = await factory.open({ token: "test-extension-token-private", sessionID: `session-click-${clickResult}` });
+    t.after(() => client.close());
+    await client.createTaskPage();
+    await client.execute("page.navigate", { url: "https://example.test/path" });
+    await client.execute("page.snapshot", {});
+    return client;
+  };
+  // The point was covered: the control's own click action ran.
+  const covered = await open("element");
+  assert.deepEqual((await covered.execute("page.click", { ref: "e8" })).click, { method: "element" });
+  // Detached, disabled or hidden: nothing was dispatched.
+  const hidden = await open(false);
+  await assert.rejects(hidden.execute("page.click", { ref: "e8" }),
+    (error) => error.code === "browser_action_not_applied" && error.notApplied === true);
 });
 
 test("a write the browser rejects before acting is not applied; a write that may have acted stays unknown", async t => {

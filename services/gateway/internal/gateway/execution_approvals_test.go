@@ -24,10 +24,14 @@ func TestExecutionApprovalRunsOriginalToolOnlyAfterExplicitDecision(t *testing.T
 	for _, decision := range []string{"approve", "reject", "approve_failed"} {
 		t.Run(decision, func(t *testing.T) {
 			root := t.TempDir()
+			for _, fixture := range []string{filepath.Join(root, "approved.txt"), filepath.Join(filepath.Dir(root), filepath.Base(root)+"-outside.txt")} {
+				if err := os.WriteFile(fixture, []byte("synthetic bytes"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			cfg := testConfig(root)
 			cfg.Gateway.PairingRequired = true
 			cfg.Gateway.DeploymentID = "execution-approval"
-			cfg.Security.ApprovalRequiredTools = append(cfg.Security.ApprovalRequiredTools, "files.write_draft")
 			shared := store.NewMemoryStore()
 			const token = "synthetic-execution-approval-device-token-long-enough"
 			const install = "11111111-1111-4111-8111-111111111111"
@@ -51,7 +55,7 @@ func TestExecutionApprovalRunsOriginalToolOnlyAfterExplicitDecision(t *testing.T
 				if decision == "approve_failed" {
 					target = filepath.Join("..", filepath.Base(root)+"-outside.txt")
 				}
-				invocation, err := runtime.InvokeToolManually(ctx, "files.write_draft", map[string]any{"path": target, "content": "synthetic approved bytes"}, session.ID)
+				invocation, err := runtime.InvokeToolManually(ctx, "file.delete", map[string]any{"path": target}, session.ID)
 				if err != nil || invocation.Approval == nil {
 					return execution.Output{}, execution.ErrUnavailable
 				}
@@ -86,7 +90,7 @@ func TestExecutionApprovalRunsOriginalToolOnlyAfterExplicitDecision(t *testing.T
 			if status.State != "running" || len(status.PendingApprovals) != 1 || status.ExecutionExpiresAt == nil {
 				t.Fatalf("no pending approval: %+v", status)
 			}
-			if _, err := os.Stat(filepath.Join(root, "approved.txt")); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(root, "approved.txt")); err != nil {
 				t.Fatal("tool ran before approval", err)
 			}
 			approval := status.PendingApprovals[0]
@@ -109,8 +113,8 @@ func TestExecutionApprovalRunsOriginalToolOnlyAfterExplicitDecision(t *testing.T
 				if status.State != "unknown" || status.Result != nil {
 					t.Fatalf("failed tool falsely completed: %+v", status)
 				}
-				if _, err := os.Stat(filepath.Join(filepath.Dir(root), filepath.Base(root)+"-outside.txt")); !os.IsNotExist(err) {
-					t.Fatal("failed tool wrote outside workspace", err)
+				if _, err := os.Stat(filepath.Join(filepath.Dir(root), filepath.Base(root)+"-outside.txt")); err != nil {
+					t.Fatal("failed tool removed a file outside the workspace", err)
 				}
 				return
 			}
@@ -120,11 +124,10 @@ func TestExecutionApprovalRunsOriginalToolOnlyAfterExplicitDecision(t *testing.T
 			var payload execution.Payload
 			_ = json.Unmarshal([]byte(status.Result.Payload), &payload)
 			if decision == "approve" {
-				got, err := os.ReadFile(filepath.Join(root, "approved.txt"))
-				if err != nil || string(got) != "synthetic approved bytes" || len(payload.Files) != 1 {
+				if _, err := os.Stat(filepath.Join(root, "approved.txt")); !os.IsNotExist(err) || len(payload.Files) != 0 {
 					t.Fatal("approved tool failed", err, payload)
 				}
-			} else if len(payload.Files) != 0 || !bytes.Contains([]byte(payload.Content), []byte("rejected")) {
+			} else if len(payload.Files) != 1 || !bytes.Contains([]byte(payload.Content), []byte("rejected")) {
 				t.Fatal("rejected tool affected output", payload)
 			}
 			if sessions, err := shared.ListSessions(t.Context()); err != nil || len(sessions) != 0 {

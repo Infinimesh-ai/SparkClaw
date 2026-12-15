@@ -2327,7 +2327,7 @@ func TestToolPolicyEditorPersistsAndUpdatesRuntimePolicy(t *testing.T) {
 	ts := httptest.NewServer(server.Handler())
 	defer ts.Close()
 
-	updateResp, err := http.Post(ts.URL+"/api/tool-policy", "application/json", bytes.NewBufferString(`{"deny":["files.write_draft"],"approval_required":["files.read","document.read_range"]}`))
+	updateResp, err := http.Post(ts.URL+"/api/tool-policy", "application/json", bytes.NewBufferString(`{"deny":["memory.write_candidate"],"approval_required":["files.read","document.read_range"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2342,14 +2342,14 @@ func TestToolPolicyEditorPersistsAndUpdatesRuntimePolicy(t *testing.T) {
 	if err := json.NewDecoder(updateResp.Body).Decode(&updated); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(updated.DeniedTools, "files.write_draft") || !slices.Contains(updated.ConfiguredApprovalRequiredTools, "files.read") || !slices.Contains(updated.ConfiguredApprovalRequiredTools, "document.read_range") {
+	if !slices.Contains(updated.DeniedTools, "memory.write_candidate") || !slices.Contains(updated.ConfiguredApprovalRequiredTools, "files.read") || !slices.Contains(updated.ConfiguredApprovalRequiredTools, "document.read_range") {
 		t.Fatalf("policy update response missing tools: %#v", updated)
 	}
 	raw, err := os.ReadFile(cfg.Security.ToolPolicyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "files.write_draft") || !strings.Contains(string(raw), "files.read") || !strings.Contains(string(raw), "document.read_range") {
+	if !strings.Contains(string(raw), "memory.write_candidate") || !strings.Contains(string(raw), "files.read") || !strings.Contains(string(raw), "document.read_range") {
 		t.Fatalf("policy file did not persist update: %s", raw)
 	}
 
@@ -2359,8 +2359,8 @@ func TestToolPolicyEditorPersistsAndUpdatesRuntimePolicy(t *testing.T) {
 		t.Fatalf("files.read should require approval after policy update: %#v err=%v", readInvocation, err)
 	}
 	var denied agent.ManualInvocationDenied
-	if _, err := server.runtime.InvokeToolManually(t.Context(), "files.write_draft", map[string]any{"path": "draft.md", "content": "blocked"}, sessionID); !errors.As(err, &denied) {
-		t.Fatalf("files.write_draft should be denied after policy update, got %v", err)
+	if _, err := server.runtime.InvokeToolManually(t.Context(), "memory.write_candidate", map[string]any{"content": "blocked"}, sessionID); !errors.As(err, &denied) {
+		t.Fatalf("memory.write_candidate should be denied after policy update, got %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "missing.txt"), []byte("policy test file"), 0o600); err != nil {
 		t.Fatal(err)

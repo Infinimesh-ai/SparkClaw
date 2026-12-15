@@ -45,8 +45,12 @@ type documentSummarizeSection struct {
 // section, merged by the finalizer.
 func (h hub) documentSummarize(ctx context.Context, args map[string]any, sessionID, runID string) (Result, error) {
 	ctx = documentStructureContext(ctx, args)
-	if version := intArg(args, "contract_version", 1); version >= 2 && version <= 5 {
+	switch intArg(args, "contract_version", 1) {
+	case documentSummaryScopedContract:
 		return h.documentSummarizeScoped(ctx, args, sessionID, runID)
+	case 1:
+	default:
+		return Result{}, errors.New("document.summarize contract_version must be omitted or 5")
 	}
 	ctx = WithOCRExecution(ctx, sessionID, runID)
 	path, err := h.ResolveReadPath(ctx, stringArg(args, "path", ""))

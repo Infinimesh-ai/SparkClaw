@@ -76,70 +76,6 @@ func emailEventDisablesJob(e *emailEngine, kind, targetID string) bool {
 	return !ok || presentation.TargetKind != "mail"
 }
 
-// A durable cursor rewrites only bounded pages; lease/policy fences apply from
-// activation, including while historical queues are still being migrated.
-func emailMigrateEvents(e *emailEngine, limit int) (int, bool, error) {
-	type progress struct {
-		Cursor string
-		Done   bool
-		Phase  string
-	}
-	p, _ := emailGet[progress](e, "counter", "event_migration")
-	if p.Done {
-		return 0, false, e.err
-	}
-	if p.Phase == "" {
-		p.Phase = "job"
-	}
-	rows, err := e.db.list(emailRowsQuery{Kind: p.Phase, After: p.Cursor, Limit: limit})
-	if err != nil {
-		return 0, false, err
-	}
-	for _, row := range rows {
-		switch p.Phase {
-		case "job":
-			j, _ := emailGet[app.EmailJob](e, "job", row.ID)
-			if emailEventDisablesJob(e, j.Kind, j.TargetID) && j.State != app.EmailJobSucceeded && j.State != app.EmailJobFailed {
-				j.State = app.EmailJobPaused
-				j.ErrorCode = emailEventSuspended
-				j.LeaseToken = ""
-				j.LeaseExpiresAt = time.Time{}
-				emailSaveJob(e, j)
-			}
-		case "mail":
-			m, _ := emailGet[app.EmailMail](e, "mail", row.ID)
-			emailSaveMail(e, m)
-			if m.RepresentationID != "" {
-				if m.Classification == nil {
-					_, err = emailRequest(e, EmailJobRequest{Kind: app.EmailJobClassification, TargetID: m.ID, Dependencies: []string{}})
-				} else if !emailPatternVerification(m) && m.ConversationID == "" {
-					_, err = emailRequest(e, EmailJobRequest{Kind: app.EmailJobAssignment, TargetID: m.ID, Dependencies: []string{}})
-				}
-			}
-		case "conversation":
-			c, _ := emailGet[app.EmailConversation](e, "conversation", row.ID)
-			emailRecountEvent(e, &c)
-			emailSaveConversation(e, c)
-		}
-		if err != nil {
-			return 0, false, err
-		}
-		p.Cursor = row.Sort
-	}
-	if len(rows) < limit {
-		p.Cursor = ""
-		switch p.Phase {
-		case "job":
-			p.Phase = "mail"
-		case "mail":
-			p.Phase = "conversation"
-		default:
-			p.Done = true
-		}
-	}
-	emailPut(e, "counter", "event_migration", "", "", "", "", "event_migration", p)
-	return len(rows), !p.Done, e.err
-}
 func emailRecountEvent(e *emailEngine, c *app.EmailConversation) {
 	q := emailRowsQuery{Kind: "mail", Related: c.ID, Limit: 100}
 	c.MemberCount = 0
@@ -348,9 +284,6 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 				var preview app.EmailRenderPreview
 				if err := json.Unmarshal(row.Data, &preview); err != nil {
 					return out, errors.Join(errEmailCorrupt, err)
-				}
-				if preview.HTMLPath != "" {
-					artifactPaths[preview.HTMLPath] = true
 				}
 				if preview.ArtifactPath != "" {
 					artifactPaths[preview.ArtifactPath] = true

@@ -165,12 +165,3 @@ it("preserves unsaved text and the saved review through connection and attachmen
   } finally { await act(async () => f.root.unmount()); }
 });
 
-it("allows explicit removal of obsolete sources without silently dropping their saved manifest", async () => {
-  const f = await fixture({ ...draft, attachments: [{ ...attachment, local_file_id: undefined, path: "old/report.pdf" }] });
-  const send = vi.spyOn(api, "sendEmailDraft");
-  try {
-    expect(f.host.textContent).toContain("old attachment source is unavailable"); expect(f.button(text.email.send).disabled).toBe(true); expect(f.button(text.email.saveDraft).disabled).toBe(true);
-    await f.removeFile("legacy:old/report.pdf"); f.save.mockResolvedValue({ ...draft, version: 5, attachments: [] }); await f.click(text.email.send);
-    expect(f.save).toHaveBeenCalledWith(expect.objectContaining({ attachments: [] })); expect(f.host.querySelector('[aria-label="Send confirmation"]')!.textContent).toContain("No attachments"); expect(send).not.toHaveBeenCalled();
-  } finally { await act(async () => f.root.unmount()); }
-});

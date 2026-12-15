@@ -51,15 +51,6 @@ func TestRevision10FinalEvidenceCarriesSourceNotRuntimeRecords(t *testing.T) {
 			t.Fatalf("runtime record %q reached the model:\n%s", leaked, got)
 		}
 	}
-	// The same output under revision 9 keeps its persisted JSON projection.
-	frozen, _ := documentworkflow.DocumentFinalEvidence(modelViewState(9), output, workflowprofile.StringValue(output["content"]), 1<<20)
-	legacy, _ := documentworkflow.ScopedDocumentFinalEvidence(output, workflowprofile.StringValue(output["content"]), 1<<20)
-	if frozen != legacy || !strings.Contains(frozen, modelViewBodyID) {
-		t.Fatal("revision 9 final projection changed")
-	}
-	if len(got) >= len(frozen) {
-		t.Fatalf("model view %d bytes is not smaller than the frozen JSON %d bytes", len(got), len(frozen))
-	}
 }
 
 func TestRevision10FinalEvidenceTruncatesExplicitly(t *testing.T) {
@@ -97,12 +88,6 @@ func TestRevision11FinalEvidenceRetainsFilenameWithinBudget(t *testing.T) {
 	if truncated || !strings.Contains(got, "第二课堂学分汇总.xlsx") || !strings.Contains(got, "我能解释 Playwright") {
 		t.Fatalf("source title and content were separated: %q", got)
 	}
-	state.Plan.ProfileRevision = 10
-	legacy, _ := documentworkflow.DocumentFinalEvidence(state, output, "", 10000)
-	if strings.Contains(legacy, "第二课堂学分汇总") {
-		t.Fatal("revision 10 projection changed")
-	}
-	state.Plan.ProfileRevision = 11
 	bounded, truncated := documentworkflow.DocumentFinalEvidence(state, output, "", 100)
 	if !truncated || len(bounded) > 100 {
 		t.Fatal("source metadata escaped the final evidence budget")

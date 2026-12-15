@@ -4,12 +4,11 @@ const STATE_CHANNEL = "sparkclaw-desktop:state";
 const TRUSTED_ORIGIN = "sparkclaw-app://workbench";
 
 export function isDesktopSessionAuthorized(auth) {
-  return auth?.status.state === "connected" && Boolean(auth.connection) &&
-    (!operationTransport(auth.descriptor) || (operationTransport(auth.connection) && auth.connection.identityVerified === true));
+  return auth?.status.state === "connected" && operationTransport(auth.connection) && auth.connection.identityVerified === true;
 }
 
 export class DesktopCapability {
-  constructor({ ipcMain, window, registry, presentation, browserServices, runtimeGeneration, authorizeSession = () => true, getCapabilities = () => undefined, browserHost = null, getConversationPage = () => null }) {
+  constructor({ ipcMain, window, registry, presentation, browserServices, runtimeGeneration, authorizeSession = () => true, getCapabilities = () => undefined, browserHost = null, getConversationPage = () => null, swapBrowserControl = null }) {
     this.ipcMain = ipcMain;
     this.window = window;
     this.registry = registry;
@@ -20,6 +19,7 @@ export class DesktopCapability {
     this.getCapabilities = getCapabilities;
     this.browserHost = browserHost;
     this.getConversationPage = getConversationPage;
+    this.swapBrowserControl = swapBrowserControl;
     this.revision = 1;
     this.layoutRevision = 0;
     this.emitQueued = false;
@@ -113,6 +113,10 @@ export class DesktopCapability {
         exactKeys(request, ["operation", "page_ref", "schema_version"]);
         await this.registry.showByRef(pageRef(request.page_ref), "task");
         return { completed: true };
+      case "swapControl":
+        exactKeys(request, ["operation", "page_ref", "schema_version"]);
+        if (!this.swapBrowserControl) throw new Error("Browser control cannot be swapped");
+        return this.swapBrowserControl(pageRef(request.page_ref));
       case "hideBrowser":
         exactKeys(request, ["operation", "schema_version"]);
         this.presentation.setPanelVisible?.(false);

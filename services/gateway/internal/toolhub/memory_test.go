@@ -67,28 +67,6 @@ func TestMemoryWriteCandidateAllowsSensitiveContentWhenConfigured(t *testing.T) 
 	}
 }
 
-func TestMemoryProposeAliasesWriteCandidate(t *testing.T) {
-	cfg := config.Default()
-	st := store.NewMemoryStore()
-	hub := New(cfg, st)
-
-	result, err := hub.Execute(context.Background(), "memory.propose", map[string]any{
-		"content": "SparkClaw remembers compatibility aliases.",
-		"kind":    "procedural",
-		"reason":  "architecture docs use memory.propose",
-	}, "s", "run_alias")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Output == nil {
-		t.Fatal("expected memory candidate output")
-	}
-	candidates := mustListMemoryCandidates(t, st, "pending")
-	if len(candidates) != 1 || candidates[0].RunID != "run_alias" || candidates[0].Kind != "procedural" {
-		t.Fatalf("memory.propose did not create expected candidate: %#v", candidates)
-	}
-}
-
 func TestMemoryWriteSensitiveCreatesAcceptedSensitiveMemory(t *testing.T) {
 	cfg := config.Default()
 	st := store.NewMemoryStore()

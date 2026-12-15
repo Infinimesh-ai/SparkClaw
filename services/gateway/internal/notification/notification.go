@@ -304,21 +304,7 @@ func (a *WeixinAdapter) deliveryBinding(ctx context.Context, endpoint app.Messag
 		}
 		return binding, nil
 	}
-	if !strings.HasPrefix(string(endpoint.ID), "legacy-schedule:") {
-		return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "weixin binding is unavailable", "blocked")
-	}
-	reminder, ok, err := a.store.GetReminder(ctx, strings.TrimSpace(request.ResultID))
-	if err != nil {
-		return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "weixin reminder binding could not be read", "retryable")
-	}
-	if !ok || !strings.EqualFold(strings.TrimSpace(reminder.Channel), strings.TrimSpace(a.channel)) {
-		return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "weixin binding is unavailable", "blocked")
-	}
-	return app.NotificationBinding{
-		ID: reminder.BindingID, OwnerID: request.OwnerID, Channel: reminder.Channel, Status: "active",
-		ExternalUserID: reminder.Recipient, ContextToken: reminder.RecipientBinding,
-		CredentialRef: reminder.CredentialRef, BaseURL: reminder.BaseURL,
-	}, nil
+	return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "weixin binding is unavailable", "blocked")
 }
 
 func (a *WeixinAdapter) deliveryFailure(ctx context.Context, endpoint app.MessageEndpoint, request app.DeliveryRequest, code, message, retryState string, parts []app.PartDeliveryReceipt) (app.DeliveryReceipt, error) {

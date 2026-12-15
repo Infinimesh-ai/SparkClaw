@@ -115,7 +115,7 @@ function failureResult(error) {
 
 // The typed fields of a request to a typed method.
 function typedRequest(spec, body, params) {
-  return spec.typed ? { args: { ...(body ?? {}), ...(params ?? {}) }, typed: true, ...(spec.reply ? { reply: true } : {}) } : {};
+  return { args: { ...(body ?? {}), ...(params ?? {}) }, typed: true, ...(spec.reply ? { reply: true } : {}) };
 }
 
 // The arguments a typed request is sent with: its own, with the revision a

@@ -10,9 +10,10 @@ import (
 
 func emailDatedCapture(f *emailContractFixture, m app.EmailMail, datePath string) app.EmailMail {
 	f.t.Helper()
-	j := f.claim(app.EmailJobCapture)
+	f.requestDiscover()
+	j := f.claim(app.EmailJobDiscover)
 	dir := "email/" + datePath + "/" + strings.Repeat("a", 64) + "/" + f.box.ID + "/" + m.ID + "/source/capture-" + m.ID
-	v, err := f.repo.PublishEmailCapture(f.t.Context(), EmailCaptureCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j),
+	v, err := f.repo.PublishEmailCapture(f.t.Context(), EmailCaptureCommand{EmailCommand: f.command(), PageBatch: true, ReadState: "unknown", MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j),
 		Capture: app.EmailCaptureVersion{ID: "capture-" + m.ID, MailID: m.ID, ManifestPath: dir + "/capture.json", ManifestSHA256: strings.Repeat("a", 64),
 			OriginalPath: dir + "/message.eml", OriginalSHA256: strings.Repeat("b", 64), State: app.EmailCaptureComplete}})
 	f.must(err)
@@ -74,10 +75,11 @@ func TestPurgeEmailCapturesIsIdempotentAndRejectsForgedMarkers(t *testing.T) {
 
 	// Only the purge command may set these markers.
 	next := f.admit("message-2", time.Now().Add(-time.Hour))
-	j := f.claim(app.EmailJobCapture)
+	f.requestDiscover()
+	j := f.claim(app.EmailJobDiscover)
 	forged := app.EmailCaptureVersion{ID: "capture-" + next.ID, MailID: next.ID, ManifestPath: "source/capture.json", ManifestSHA256: strings.Repeat("a", 64),
 		OriginalPath: "source/message.eml", OriginalSHA256: strings.Repeat("b", 64), State: app.EmailCaptureComplete, PurgedAt: &first, PurgeReason: app.EmailPurgeManual}
-	if _, err := f.repo.PublishEmailCapture(t.Context(), EmailCaptureCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j), Capture: forged}); StoreErrorCodeOf(err) != StoreErrorInvalid {
+	if _, err := f.repo.PublishEmailCapture(t.Context(), EmailCaptureCommand{EmailCommand: f.command(), PageBatch: true, ReadState: "unknown", MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j), Capture: forged}); StoreErrorCodeOf(err) != StoreErrorInvalid {
 		t.Fatalf("forged purge marker accepted: %v", err)
 	}
 }

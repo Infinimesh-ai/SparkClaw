@@ -12,6 +12,7 @@
     "browser_extension_unavailable": { "gateway_code": "browser_extension_unavailable", "gateway_retryable": true },
     "browser_lane_unavailable": { "gateway_code": "browser_operation_unavailable", "gateway_retryable": false },
     "browser_operation_unavailable": { "gateway_code": "browser_operation_unavailable", "gateway_retryable": false },
+    "browser_owner_control": { "gateway_code": "browser_owner_control", "gateway_retryable": false },
     "browser_page_stale": { "gateway_code": "browser_page_stale", "gateway_retryable": false },
     "browser_script_timeout": { "gateway_code": "browser_script_timeout", "gateway_retryable": true },
     "browser_script_unavailable": { "gateway_code": "browser_script_unavailable", "gateway_retryable": false },

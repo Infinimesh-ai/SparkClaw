@@ -24,14 +24,10 @@ func ApplyScopeToFinalProjection(run app.AgentRun, projection *workflowprofile.F
 			manifest[key] = value
 		}
 	}
-	if run.Workflow.Plan.ProfileRevision >= 7 {
-		manifest["outline_discovery_coverage"] = manifest["structure_coverage"]
-		delete(manifest, "structure_coverage")
-	}
+	manifest["outline_discovery_coverage"] = manifest["structure_coverage"]
+	delete(manifest, "structure_coverage")
 	manifest["continuation_remaining"] = facts[DocumentReadFactPrefix+"next_cursor"] != ""
-	if run.Workflow.Plan.ProfileRevision >= 7 {
-		manifest["selected_headings_include_descendants"] = true
-	}
+	manifest["selected_headings_include_descendants"] = true
 	manifest["semantic_correctness"] = "not_assessed"
 	if DocumentReadGathers(run.Workflow) && facts[DocumentReadFactPrefix+"scope_status"] == "" && facts[DocumentReadFactPrefix+"rounds"] != "" {
 		// Every archived round was read to its end; the judge ended the loop

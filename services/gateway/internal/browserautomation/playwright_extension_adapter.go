@@ -19,15 +19,11 @@ const playwrightExtensionSessionTTL = 10 * time.Minute
 
 type PlaywrightController interface {
 	Status(context.Context) browsercontrol.Status
-	AcquireSession(context.Context, string, time.Duration, time.Duration) (browsercontrol.Session, error)
+	AcquireSessionWithLifetime(context.Context, context.Context, string, time.Duration, time.Duration) (browsercontrol.Session, error)
 }
 
 type playwrightControllerChecker interface {
 	Check(context.Context) (browsercontrol.Status, error)
-}
-
-type playwrightControllerLifetime interface {
-	AcquireSessionWithLifetime(context.Context, context.Context, string, time.Duration, time.Duration) (browsercontrol.Session, error)
 }
 
 type PlaywrightExtensionAdapter struct {

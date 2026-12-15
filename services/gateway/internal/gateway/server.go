@@ -71,6 +71,8 @@ type Repository interface {
 	store.LedgerRetentionRepository
 	DeleteMCPInvocationSession(context.Context, string) (app.Session, error)
 	ListEmailMailboxes(context.Context, string) ([]app.EmailMailbox, error)
+	// The backend browser's control return watch reads waiting handoffs.
+	ListBrowserLoginBlocks(context.Context, string, string) ([]app.BrowserLoginBlock, error)
 }
 
 type Server struct {

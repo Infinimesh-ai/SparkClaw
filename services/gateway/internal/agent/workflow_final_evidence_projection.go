@@ -37,10 +37,8 @@ func buildWorkflowFinalEvidenceProjection(
 		for _, call := range calls {
 			if output, ok := workflowprofile.AnyMap(call.Result); ok && workflowprofile.ToolCallCompleted(call) && scopedRead.ContentCapability(call.Capability) && workflowprofile.FirstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]) != "" {
 				remainingDocumentCalls++
-				if run.Workflow.Plan.ProfileRevision >= 7 {
-					full, _ := scopedRead.FinalEvidence(run.Workflow, output, workflowprofile.FirstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]), int(^uint(0)>>1))
-					remainingDocumentBytes += len(full)
-				}
+				full, _ := scopedRead.FinalEvidence(run.Workflow, output, workflowprofile.FirstNonEmptyString(output["content"], output["summary"], output["description"], output["text"]), int(^uint(0)>>1))
+				remainingDocumentBytes += len(full)
 			}
 		}
 	}

@@ -3,9 +3,11 @@ package browser
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
@@ -29,8 +31,7 @@ func browserRequestUserReasons() []any {
 
 // browserLoopRun reports a run of the browser.interaction step loop.
 func browserLoopRun(run app.AgentRun) bool {
-	return run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserInteraction &&
-		run.Workflow.Plan.ProfileRevision >= app.BrowserWorkflowRevision5
+	return run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserInteraction
 }
 
 func (h hub) finishBrowserInteraction(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
@@ -38,10 +39,49 @@ func (h hub) finishBrowserInteraction(ctx context.Context, args map[string]any, 
 	if err != nil {
 		return core.Result{}, err
 	}
-	return core.Result{Output: map[string]any{
+	output := map[string]any{
 		"schema_version": 1, "status": "finished", "snapshot_id": snapshot.SnapshotID,
 		"page_id": snapshot.PageID, "url": snapshot.URL, "session_generation": snapshot.Generation,
-	}}, nil
+	}
+	if answer := boundedBrowserVisualText(browserAutomationStringValue(args["answer"]), browserFinishAnswerMaxRunes); answer != "" {
+		if refs, ok := browserFinishEvidence(snapshot, args["evidence_refs"]); ok {
+			output["answer"], output["answer_status"], output["evidence_refs"] = answer, "grounded", refs
+		} else {
+			// An answer that cites no control of the latest snapshot with
+			// text is not shown; the run still ends on the page.
+			output["answer_status"] = "ungrounded"
+		}
+	}
+	return core.Result{Output: output}, nil
+}
+
+// browserFinishAnswerMaxRunes bounds the answer a finishing step reads off
+// the page.
+const browserFinishAnswerMaxRunes = 600
+
+// browserFinishEvidence resolves the cited refs (short or full) against the
+// latest snapshot. Every cited ref must be one of its controls, and at least
+// one of them must show text, so an answer always points at page content.
+func browserFinishEvidence(snapshot browserSnapshotRecord, raw any) ([]string, bool) {
+	full := map[string]string{}
+	for ref, short := range snapshot.ShortRefs {
+		full[ref] = ref
+		if short != "" {
+			full[short] = ref
+		}
+	}
+	refs, withText := []string{}, false
+	for _, value := range browserInteractionSlice(raw) {
+		ref, ok := full[strings.TrimSpace(browserAutomationStringValue(value))]
+		if !ok {
+			return nil, false
+		}
+		if !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+		withText = withText || strings.TrimSpace(snapshot.Labels[ref]) != "" || len(snapshot.Values[ref]) > 0
+	}
+	return refs, len(refs) > 0 && withText
 }
 
 func (h hub) requestBrowserOwner(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
@@ -102,6 +142,12 @@ func browserNeedsOwnerOutput(calls []app.ToolCall, snapshot browserSnapshotRecor
 					output[key] = value
 				}
 			}
+			// A snapshot names its profile as profile_id.
+			if output["browser_profile_id"] == nil {
+				if value := browserLoopIdentityValue(call, "profile_id"); value != "" {
+					output["browser_profile_id"] = value
+				}
+			}
 		}
 	}
 	return output
@@ -134,4 +180,50 @@ func browserLoopNeedsOwner(tool string, calls []app.ToolCall, snapshot browserSn
 		"tool": tool, "raw_tool": "", "provider": "runtime", "untrusted": false,
 		"output": browserNeedsOwnerOutput(calls, snapshot, reason, control, ""),
 	}}
+}
+
+// ownerTakeoverAware lets a browser tool of the step loop report the
+// owner's takeover as an owner request. The browser's control swap button
+// gives the page to the owner: the host refuses the run's next command
+// before it reaches the page, and the run waits in the same approval box an
+// owner step uses until the owner hands control back.
+func ownerTakeoverAware(run core.Executor) core.Executor {
+	if run == nil {
+		return nil
+	}
+	return func(host core.Host, ctx context.Context, name string, args map[string]any, sessionID, runID string) (core.Result, error) {
+		result, err := run(host, ctx, name, args, sessionID, runID)
+		if browsercontrol.ErrorCode(err) != browsercontrol.CodeOwnerControl {
+			return result, err
+		}
+		if taken, ok := hubOf(host).browserOwnerTakeover(ctx, name, args, sessionID, runID); ok {
+			return taken, nil
+		}
+		return result, err
+	}
+}
+
+// browserOwnerTakeover is the owner request of a step-loop run whose page
+// the owner took: it names the run's latest page, or the page the refused
+// command targeted when the run has no snapshot yet.
+func (h hub) browserOwnerTakeover(ctx context.Context, tool string, args map[string]any, sessionID, runID string) (core.Result, bool) {
+	run, ok, err := h.Repository().GetRun(ctx, runID)
+	if err != nil || !ok || run.SessionID != sessionID || !browserLoopRun(run) {
+		return core.Result{}, false
+	}
+	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
+	if err != nil {
+		return core.Result{}, false
+	}
+	snapshot, found := latestBrowserSnapshotRecord(calls, runID)
+	if !found {
+		snapshot = browserSnapshotRecord{
+			PageID: strings.TrimSpace(browserAutomationStringValue(args["page_id"])),
+			URL:    strings.TrimSpace(browserAutomationStringValue(args["url"])),
+		}
+	}
+	if snapshot.URL == "" {
+		return core.Result{}, false
+	}
+	return browserLoopNeedsOwner(tool, calls, snapshot, app.BrowserHandoffReasonOwnerTakeover, ""), true
 }

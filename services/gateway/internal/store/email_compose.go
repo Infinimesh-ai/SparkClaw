@@ -55,9 +55,6 @@ type EmailDraftSnapshot struct {
 	ReplyMailID    string                    `json:"reply_mail_id,omitempty"`
 }
 type EmailDraftCommand struct {
-	// InvocationID is the lifecycle 3.0 operation identity the Gateway issued
-	// in the runtime's open epoch; empty keeps the legacy identifier.
-	InvocationID    string
 	Resolution      string
 	OwnerID         string
 	Action          string
@@ -116,9 +113,6 @@ func changeEmailDraft(e *emailEngine, c EmailDraftCommand) (EmailDraftResult, er
 		}
 		// The Store issues the identity the Gateway send ledger records.
 		invocation := app.NewID("email_send")
-		if c.InvocationID != "" {
-			return EmailDraftResult{}, errEmailInvalid
-		}
 		snapshot := EmailDraftSnapshot{Attachments: d.Attachments, State: "sending", UpdatedAt: e.now, InvocationID: invocation, Version: d.Version, MailboxID: d.MailboxID, To: d.To, CC: d.CC, Subject: d.Subject, Body: d.Body, Mode: d.Mode, ReplyMailID: d.ReplyMailID, ReplyTarget: d.ReplyTarget}
 		emailPut(e, "send_snapshot", emailID(d.ID, c.SendKey), d.ID, "", "", "", e.now.String(), snapshot)
 		d.Snapshot = &snapshot
@@ -159,29 +153,6 @@ func changeEmailDraft(e *emailEngine, c EmailDraftCommand) (EmailDraftResult, er
 		d.SentMailID = candidate.ID
 		at := e.now
 		d.ReconciledAt = &at
-		d.Version++
-
-	case "ack":
-		// Durable receipt of the exact terminal revision was confirmed by the
-		// runtime; only the acknowledgement flag changes.
-		if !ok || d.SendKey != c.SendKey || d.Receipt == nil || d.Receipt.Lifecycle == nil {
-			return EmailDraftResult{}, errEmailConflict
-		}
-		if d.Receipt.Lifecycle.Acknowledged {
-			return EmailDraftResult{Draft: d}, nil
-		}
-		receipt := *d.Receipt
-		lifecycle := *receipt.Lifecycle
-		lifecycle.Acknowledged = true
-		receipt.Lifecycle = &lifecycle
-		d.Receipt = &receipt
-		attempt, found := emailGet[EmailDraftSnapshot](e, "send_snapshot", emailID(d.ID, c.SendKey))
-		if !found {
-			return EmailDraftResult{}, errEmailCorrupt
-		}
-		attempt.Receipt = d.Receipt
-		emailPut(e, "send_snapshot", emailID(d.ID, c.SendKey), d.ID, "", attempt.State, "", emailOrder(attempt.UpdatedAt, d.ID), attempt)
-		d.Snapshot = &attempt
 		d.Version++
 	case "resolve_not_dispatched":
 		// The runtime proved the original send never released its dispatch.

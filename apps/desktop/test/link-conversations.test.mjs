@@ -444,3 +444,38 @@ test("approving a browser handoff returns the owner's pages before the decision 
   assert.equal(f.conversations.handoffTask(scope, approvalBinding).active, false, "a paused run no longer drives the pages");
   f.store.close();
 });
+
+test("the browser's control swap button hands back the pages of a run that waits on a browser handoff", async () => {
+  const f = await fixture();
+  const returned = [];
+  f.conversations.onHandoffReturned = (binding, taskID) => { returned.push({ binding, taskID }); return 1; };
+  const created = await f.conversations.create(scope, "Takeover", false);
+  const task = f.store.enqueue(scope, created.id, "在当前页面填写姓名");
+  await f.conversations.submit(scope, task.request_id);
+  const remote = f.store.linkConversation(scope, created.id).remote_id;
+  const runID = f.store.linkTask(scope, task.request_id).run_id;
+  const pageBinding = { owner_id: scope.owner_id, client_id: scope.client_id, installation_id: f.store.installationID,
+    local_conversation_id: remote, local_task_id: runID, connection_epoch: "epoch" };
+  assert.equal(f.conversations.pendingBrowserHandoff(scope, pageBinding), null);
+  assert.equal(f.conversations.browserRunActive(scope, pageBinding), true, "the run the owner took the page from is still on its way to its pause");
+  assert.equal(await f.conversations.returnBrowserControl(scope, pageBinding), false, "nothing to hand back before the run pauses");
+
+  const approval = { id: "ap_takeover", session_id: remote, run_id: runID, title: "你已接管浏览器页面", status: "pending",
+    tool_name: "notify.ask_approval", created_at: new Date().toISOString(),
+    detail: { arguments: { summary: "s", reason: "r", input_context: { kind: "browser_handoff", handoff_reason: "owner_takeover" } }, presentation: { kind: "browser_handoff" } } };
+  f.run(remote, runID, "final", { status: { session_id: remote, run_id: runID, state: "approval_pending", browser_login_pending: true, pending_approvals: [approval] } });
+  await until(() => f.store.linkTask(scope, task.request_id).status === "approval_pending");
+  const pending = f.conversations.pendingBrowserHandoff(scope, pageBinding);
+  assert.equal(pending?.approval.approval_id, "ap_takeover");
+  assert.equal(f.conversations.pendingBrowserHandoff(scope, { ...pageBinding, local_task_id: "run_other" }), null);
+
+  let resolved;
+  f.backend.handlers["approval.resolve"] = (p) => { resolved = p; return { approval: { ...approval, status: "approved" } }; };
+  f.backend.runStatus = () => ({ session_id: remote, run_id: runID, state: "running" });
+  assert.equal(await f.conversations.returnBrowserControl(scope, pageBinding), true);
+  assert.equal(resolved.approval_id, "ap_takeover");
+  assert.equal(resolved.decision, "approve", "handing control back is the approval box's 已完成");
+  assert.equal(returned.at(-1).taskID, "ap_takeover", "the pages go back to the run under the handoff's binding");
+  assert.equal(f.conversations.pendingBrowserHandoff(scope, pageBinding), null);
+  f.store.close();
+});

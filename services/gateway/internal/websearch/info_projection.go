@@ -372,10 +372,6 @@ func validateInfoAggregate(result Result, frozenQuery string) validatedInfoAggre
 			directory.projectionLoss = true
 		}
 	}
-	if result.Legacy() {
-		directory.omissions = appendOmission(directory.omissions, "aggregate", "legacy_typed_fields_unavailable", 1)
-		directory.projectionLoss = true
-	}
 	return directory
 }
 

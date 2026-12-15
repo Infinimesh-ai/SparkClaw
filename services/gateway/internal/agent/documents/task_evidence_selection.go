@@ -21,7 +21,7 @@ import (
 // SelectDocumentTaskEvidence selects the task-relevant original nodes of
 // a completed scoped read whose final evidence cannot carry the whole scope.
 func SelectDocumentTaskEvidence(ctx context.Context, host workflowprofile.FinalEvidenceHost, run app.AgentRun, goal string, inputs workflowprofile.FinalEvidenceInputs, budget int) (workflowprofile.FinalEvidenceInputs, *DocumentTaskEvidenceSelection, error) {
-	if !IsScopedDocumentRead(run.Workflow) || run.Workflow.Plan.ProfileRevision < 7 || run.Workflow.Route.Facts[DocumentReadFactPrefix+"scope_status"] != "complete" {
+	if !IsScopedDocumentRead(run.Workflow) || run.Workflow.Route.Facts[DocumentReadFactPrefix+"scope_status"] != "complete" {
 		return inputs, nil, nil
 	}
 	mode := run.Workflow.Route.Facts[DocumentReadFactPrefix+"task_mode"]
@@ -63,10 +63,7 @@ func SelectDocumentTaskEvidence(ctx context.Context, host workflowprofile.FinalE
 	}
 	// Bound work before making a model call; don't spend half a task's budget
 	// and then silently sample the rest of the source.
-	render := DocumentTaskBatchPayload
-	if DocumentUsesModelView(run.Workflow) {
-		render = DocumentTaskBatchViewPayload
-	}
+	render := DocumentTaskBatchViewPayload
 	batches, err := DocumentTaskBatchesWith(candidates, lookup, min(budget, host.Tools().Config().StageEvidenceBytes(host.Tools().Config().Model.Fast)), render)
 	if err != nil || len(batches) > DocumentTaskEvidenceMaxBatches {
 		return inputs, nil, nil

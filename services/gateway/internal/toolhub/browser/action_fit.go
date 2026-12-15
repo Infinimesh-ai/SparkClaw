@@ -57,17 +57,6 @@ func BrowserActionTargetMismatchError(operation, shortRef, role, label string, o
 	}
 }
 
-// BrowserRepeatedFieldClickError refuses a second click on a text field
-// whose earlier click was already validated: the field is focused and the
-// next step for it is typing.
-func BrowserRepeatedFieldClickError(shortRef, role, label string) error {
-	return &app.CodedToolError{
-		Code: app.ToolErrorBrowserActionTargetMismatch,
-		Err: fmt.Errorf("browser_action_target_mismatch: %s (%s %q) was already clicked and that click was validated; clicking it again changes nothing and was not sent. If the owner's text still has to be entered, call browser.type on this field; otherwise choose a different control",
-			browserActionControlRef(shortRef), strings.ToLower(strings.TrimSpace(role)), label),
-	}
-}
-
 func browserActionControlRef(ref string) string {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {

@@ -55,7 +55,7 @@ func TestBrowserFillActionsRunWithoutApprovalInsideFrozenBoundary(t *testing.T) 
 		operation  app.RouteOperation
 		stage      string
 	}{
-		{name: "interaction r4", profile: browserworkflow.BrowserInteractionProfile{}, capability: app.CapabilityBrowserInteraction, operation: app.RouteOperationInteract, stage: browserworkflow.BrowserStageChooseAndAct},
+		{name: "interaction", profile: browserworkflow.BrowserInteractionLoopProfile{}, capability: app.CapabilityBrowserInteraction, operation: app.RouteOperationInteract, stage: browserworkflow.BrowserStageAct},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
@@ -116,63 +116,13 @@ func TestBrowserFillActionsRunWithoutApprovalInsideFrozenBoundary(t *testing.T) 
 	}
 }
 
-func TestBrowserFormDraftMaterializesCurrentAllowedUIDEnums(t *testing.T) {
-	nameRef := "snapshot_2:e1:name"
-	topicRef := "snapshot_2:e2:topic"
-	submitRef := "snapshot_2:e3:submit"
-	run := app.AgentRun{Workflow: &app.WorkflowState{
-		Plan: app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: browserworkflow.BrowserInteractionRevision4},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-			"browser_form_draft": {
-				Stage: browserworkflow.BrowserStageChooseAndAct,
-				OutcomeRefs: []app.ResourceRef{
-					{Kind: "browser_snapshot", Ref: "snapshot_2", Attributes: map[string]string{"page_id": "page_1", "session_generation": "7", "page_generation": "10"}},
-					{Kind: "browser_element", Ref: nameRef, Attributes: map[string]string{"snapshot_id": "snapshot_2", "role": "textbox", "name": "Name"}},
-					{Kind: "browser_element", Ref: topicRef, Attributes: map[string]string{"snapshot_id": "snapshot_2", "role": "combobox", "name": "Topic"}},
-					{Kind: "browser_element", Ref: submitRef, Attributes: map[string]string{"snapshot_id": "snapshot_2", "role": "button", "name": "Submit request"}},
-				},
-			},
-		},
-		Browser: &app.BrowserWorkflowState{DraftActions: []app.BrowserDraftAction{{
-			ElementRef: "snapshot_1:e1:name", Role: "textbox", AccessibleName: "Name", Completed: true,
-		}}},
-	}}
-	properties := map[string]any{
-		"uid": map[string]any{"type": "string"}, "page_id": map[string]any{"type": "string"},
-		"snapshot_id": map[string]any{"type": "string"}, "session_generation": map[string]any{"type": []any{"string", "number"}},
-		"page_generation": map[string]any{"type": []any{"string", "number"}},
-	}
-	definitions := []app.ToolDefinition{
-		{Name: "browser.type", Description: "Type", InputSchema: map[string]any{"type": "object", "properties": workflowprofile.CloneAnyMap(properties)}},
-		{Name: "browser.select", Description: "Select", InputSchema: map[string]any{"type": "object", "properties": workflowprofile.CloneAnyMap(properties)}},
-	}
-	materialized := browserworkflow.MaterializeFormDraftSchemas(definitions, run.Workflow, "browser_form_draft")
-	propertyEnum := func(definition app.ToolDefinition, key string) []any {
-		properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
-		property, _ := workflowprofile.AnyMap(properties[key])
-		values, _ := property["enum"].([]any)
-		return values
-	}
-	if got := propertyEnum(materialized[0], "uid"); len(got) != 1 || got[0] != topicRef {
-		t.Fatalf("browser.type uid enum = %#v, want remaining current text controls", got)
-	}
-	if got := propertyEnum(materialized[1], "uid"); len(got) != 1 || got[0] != topicRef {
-		t.Fatalf("browser.select uid enum = %#v, want current select controls", got)
-	}
-	originalProperties, _ := workflowprofile.AnyMap(definitions[0].InputSchema["properties"])
-	uid, _ := workflowprofile.AnyMap(originalProperties["uid"])
-	if uid["enum"] != nil {
-		t.Fatalf("materialization mutated the registered schema: %#v", definitions[0].InputSchema)
-	}
-}
-
 func TestBrowserFormDraftMaterializesCurrentSnapshotBindings(t *testing.T) {
 	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 		cfg.config.Tools.BrowserAutomation.Enabled = true
 	})
 	defer closeRuntime()
 
-	_, plan, err := (browserworkflow.BrowserInteractionProfile{}).Resolve(app.RouteDecision{Slots: app.RouteSlots{
+	_, plan, err := (browserworkflow.BrowserInteractionLoopProfile{}).Resolve(app.RouteDecision{Slots: app.RouteSlots{
 		Operation: app.RouteOperationInteract, Query: "Fill Topic with Technical Support",
 		TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
 	}}, "turn")
@@ -183,7 +133,7 @@ func TestBrowserFormDraftMaterializesCurrentSnapshotBindings(t *testing.T) {
 	state := newWorkflowState(app.RouteDecision{}, app.ReturnRoute{Mode: app.ReturnToSource}, app.IntentEnvelope{}, plan)
 	state.Browser = &app.BrowserWorkflowState{}
 	node := state.Nodes[nodeID]
-	node.Stage = browserworkflow.BrowserStageChooseAndAct
+	node.Stage = browserworkflow.BrowserStageAct
 	node.ScopeRevision = 15
 	node.OutcomeRefs = []app.ResourceRef{
 		{Kind: "browser_snapshot", Ref: "snapshot_old", Attributes: map[string]string{
@@ -199,7 +149,7 @@ func TestBrowserFormDraftMaterializesCurrentSnapshotBindings(t *testing.T) {
 	state.Nodes[nodeID] = node
 	run := app.AgentRun{ID: app.NewID("run"), SessionID: session.ID, Workflow: state, StartedAt: time.Now().UTC()}
 	testSaveRun(st, run)
-	stageContext := (browserworkflow.BrowserInteractionProfile{}).StageContext(state)
+	stageContext := (browserworkflow.BrowserInteractionLoopProfile{}).StageContext(state)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), run, runtime.workflowActorRef(run), &stageContext)
 	if err != nil {
 		t.Fatal(err)

@@ -5,9 +5,6 @@ import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 // The browser Workflow state readers shared by the stage loop's argument
 // binding and the browser Profiles of agent/browser.
 
-// BrowserStageAssessGoalPrefix matches every assess_goal_* stage.
-const BrowserStageAssessGoalPrefix = "assess_goal"
-
 // BrowserActiveStage is the stage of the single active node, or "".
 func BrowserActiveStage(state *app.WorkflowState) string {
 	if state == nil || len(state.ActiveNodeIDs) != 1 {
@@ -53,14 +50,8 @@ func CurrentBrowserSnapshot(refs []app.ResourceRef) (app.ResourceRef, bool) {
 	return app.ResourceRef{}, false
 }
 
-// IsBrowserInteractionR4 reports a browser.interaction Workflow of
-// revision 4 or later.
-func IsBrowserInteractionR4(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInteraction && state.Plan.ProfileRevision >= app.BrowserWorkflowRevision4
-}
-
-// BrowserFormActionWorkflow reports a workflow whose action stage may type
-// and select: browser.interaction revision 4.
-func BrowserFormActionWorkflow(state *app.WorkflowState) bool {
-	return IsBrowserInteractionR4(state)
+// IsBrowserInteraction reports a browser.interaction Workflow, whose action
+// steps click, type and select.
+func IsBrowserInteraction(state *app.WorkflowState) bool {
+	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInteraction
 }

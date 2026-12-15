@@ -50,6 +50,58 @@ async function fixture(pages: DesktopPage[] = []) {
   return { host, desktop, render, input, type, collapse, push, state: () => state, cleanup: () => act(async () => root.unmount()) };
 }
 
+describe("browser control swap", () => {
+  it("takes a page the agent holds, points at the button on refused input, and hands the page back", async () => {
+    const task = { ...page(1, "https://example.test/form", "task"), local_conversation_id: "a",
+      interaction_state: "agent" as const, capabilities: { interact: false, navigate: false, close: false },
+      control_swap: "take" as const, control_attention: 0 };
+    const f = await fixture([task]);
+    const swapControl = vi.fn(async () => ({ control: "owner" as const }));
+    (f.desktop as { swapControl?: typeof swapControl }).swapControl = swapControl;
+    try {
+      await f.render(true, true, "a");
+      const button = () => f.host.querySelector<HTMLButtonElement>(".desktopControlSwap")!;
+      expect(f.host.querySelector(".desktopTaskNotice")?.textContent).toContain("SparkX is using the browser");
+      expect(button().textContent).toBe("Take over");
+      expect(button().disabled).toBe(false);
+      expect(button().classList.contains("attention")).toBe(false);
+
+      // The page refused the owner's input: the button pulses.
+      await act(async () => f.push({ ...f.state(), revision: 2, pages: [{ ...task, control_attention: 1 }] }));
+      expect(button().classList.contains("attention")).toBe(true);
+
+      await act(async () => { button().click(); });
+      expect(swapControl).toHaveBeenCalledWith(task.page_ref);
+      await act(async () => f.push({ ...f.state(), revision: 3, pages: [{ ...task, control_attention: 1, control_swap: "switching" }] }));
+      expect(button().disabled).toBe(true);
+      expect(f.host.querySelector(".desktopTaskNotice")?.textContent).toContain("Switching control");
+
+      // The owner holds the page while the run waits: the button hands it back.
+      const held = { ...task, interaction_state: "human" as const, capabilities: { interact: true, navigate: true, close: true }, control_swap: "return" as const };
+      await act(async () => f.push({ ...f.state(), revision: 4, pages: [held] }));
+      expect(f.host.querySelector(".desktopTaskNotice")?.textContent).toContain("You are using the browser");
+      expect(button().textContent).toBe("Hand back");
+      expect(f.host.querySelector<HTMLButtonElement>('[title="Reload"]')!.disabled).toBe(false);
+      await act(async () => { button().click(); });
+      expect(swapControl).toHaveBeenCalledTimes(2);
+
+      // A page whose run has ended keeps the owner's controls and no swap row.
+      await act(async () => f.push({ ...f.state(), revision: 5, pages: [{ ...held, control_swap: "unavailable" }] }));
+      expect(f.host.querySelector(".desktopTaskNotice")).toBeNull();
+    } finally { await f.cleanup(); }
+  });
+
+  it("keeps the take-over entry disabled while the page cannot be swapped", async () => {
+    const task = { ...page(1, "https://example.test/form", "task"), local_conversation_id: "a",
+      interaction_state: "agent" as const, capabilities: { interact: false, navigate: false, close: false }, control_swap: "unavailable" as const };
+    const f = await fixture([task]);
+    try {
+      await f.render(true, true, "a");
+      expect(f.host.querySelector<HTMLButtonElement>(".desktopControlSwap")!.disabled).toBe(true);
+    } finally { await f.cleanup(); }
+  });
+});
+
 describe("desktop browser entry", () => {
   it("uses main capabilities to unlock the same task tab while preserving its draft and original controls", async () => {
     const task = { ...page(1, "https://example.test/result", "task"), local_conversation_id: "a", can_go_back: true,

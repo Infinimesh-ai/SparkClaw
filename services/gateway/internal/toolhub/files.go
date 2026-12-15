@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,33 +43,6 @@ func (h *ToolHub) filesSearch(ctx context.Context, args map[string]any) (Result,
 	return Result{Output: map[string]any{
 		"query": query, "results": search.Matches, "count": len(search.Matches), "complete": search.Complete, "truncated": search.Truncated,
 	}}, nil
-}
-
-func (h *ToolHub) filesWriteDraft(ctx context.Context, args map[string]any) (Result, error) {
-	content := stringArg(args, "content", "")
-	if content == "" {
-		return Result{}, errors.New("content cannot be empty")
-	}
-	pathArg := stringArg(args, "path", "")
-	if pathArg == "" {
-		pathArg = filepath.Join(".sparkclaw", "drafts", "draft-"+strconv.FormatInt(time.Now().Unix(), 10)+".md")
-	}
-	path, err := h.resolveDraftPath(pathArg)
-	if err != nil {
-		return Result{}, err
-	}
-	select {
-	case <-ctx.Done():
-		return Result{}, ctx.Err()
-	default:
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return Result{}, err
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		return Result{}, err
-	}
-	return Result{Output: map[string]any{"path": path, "bytes": len(content), "status": "draft_written"}}, nil
 }
 
 func (h *ToolHub) resolveRoot(root string) (string, error) {

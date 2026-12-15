@@ -67,7 +67,7 @@ func TestGoalSetupUsesGoalName(t *testing.T) {
 // The default boundary is the server's own wording; a model's version of
 // it (owner → 房主) is replaced.
 func TestGoalDefaultBoundaryWording(t *testing.T) {
-	for _, b := range append(goal.DefaultBoundaries(true), *goal.MigrationFallback(goal.Doc{Goal: goal.Goal{Language: "zh"}}).Requirements.Boundaries...) {
+	for _, b := range goal.DefaultBoundaries(true) {
 		if strings.Contains(b, "房主") || b != "只整理信息，从不替你交易、购买、发送或预订" {
 			t.Fatalf("default boundary = %q", b)
 		}
@@ -132,11 +132,10 @@ func TestSanitizeGoalUpdatePerOperation(t *testing.T) {
 	}
 }
 
-// A Chinese goal's migration never keeps English boundaries: neither prompt
-// carries a literal English boundary the model can copy (work2, 2026-12-03).
-// TestGoalMigrationKeepsGoalLanguage in agent runs the migration itself.
+// A Chinese goal never keeps English boundaries: the prompt carries no
+// literal English boundary the model can copy (work2, 2026-12-03).
 func TestGoalPromptsCarryNoLiteralEnglishBoundary(t *testing.T) {
-	for _, system := range []string{goalMigrateSystem, goalWorkflowSystem} {
+	for _, system := range []string{goalWorkflowSystem} {
 		if strings.Contains(system, "never trade, buy, send or book for the owner") {
 			t.Fatal("a prompt still carries a literal English boundary the model can copy")
 		}

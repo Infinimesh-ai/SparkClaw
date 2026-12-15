@@ -12,7 +12,7 @@ vi.mock("../desktop/medicinePhoto", () => ({ prepareMedicinePhoto: vi.fn(async (
 const ID = (letter: string) => "med_" + letter.repeat(32);
 const item = (fields: Partial<MedicineItem>): MedicineItem => ({ id: ID("a"), name: "布洛芬缓释胶囊", category: "fever", quantity: 12, unit: "capsule",
   expires_on: "2027-12-31", no_expiry: false, location: "客厅抽屉", usage: "退烧、止痛", notes: "", created_at: "2026-10-01T00:00:00.000Z", updated_at: "", ...fields });
-const recognition = (fields: Partial<MedicineRecognition>): MedicineRecognition => ({ recognized: true, name: "", category: "other", unit: "tablet", ...fields });
+const recognition = (fields: Partial<MedicineRecognition>): MedicineRecognition => ({ recognized: true, name: "", category: "other", unit: "tablet", usage: "", ...fields });
 const parsed = (fields: Partial<MedicineTextParse>): MedicineTextParse => ({ recognized: true, name: "", category: "other", unit: "tablet", quantity: null, expires_on: "", location: "", usage: "", ...fields });
 const fieldsOf = ({ created_at: _created, updated_at: _updated, ...fields }: MedicineItem): MedicineFields => fields;
 

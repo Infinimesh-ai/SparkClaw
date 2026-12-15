@@ -25,8 +25,6 @@ const (
 	workflowFinalizationModel    = workflowprofile.FinalizationModel
 	workflowEvidenceStructured   = workflowprofile.EvidenceStructured
 	maxWorkflowStageCap          = workflowprofile.MaxStageCap
-	// BrowserStageAssessGoalPrefix matches every assess_goal_* stage.
-	BrowserStageAssessGoalPrefix = workflowprofile.BrowserStageAssessGoalPrefix
 	// WebsiteURLSourceFact records whether a website URL came from the
 	// owner or the model.
 	WebsiteURLSourceFact = workflowprofile.WebsiteURLSourceFact
@@ -43,7 +41,7 @@ var (
 	BrowserActiveStage          = workflowprofile.BrowserActiveStage
 	CurrentBrowserSnapshotRefs  = workflowprofile.CurrentBrowserSnapshotRefs
 	CurrentBrowserSnapshot      = workflowprofile.CurrentBrowserSnapshot
-	IsBrowserInteractionR4      = workflowprofile.IsBrowserInteractionR4
+	IsBrowserInteraction        = workflowprofile.IsBrowserInteraction
 )
 
 var (

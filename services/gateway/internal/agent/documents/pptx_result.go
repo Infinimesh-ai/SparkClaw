@@ -250,8 +250,8 @@ func pptxScopedOperationContext(blocks, layoutShapes, slideLayouts []any, scope,
 		if blockType != "shape_text" {
 			continue
 		}
-		slideIndex := intLikeValue(firstNonNil(location["slide_index"], location["slideIndex"]))
-		shapeIndex := intLikeValue(firstNonNil(location["shape_index"], location["shapeIndex"]))
+		slideIndex := intLikeValue(location["slide_index"])
+		shapeIndex := intLikeValue(location["shape_index"])
 		text := strings.TrimSpace(stringValue(block["text"]))
 		format, _ := anyMap(firstNonNil(block["format_metadata"], block["format"]))
 		if slideIndex <= 0 || shapeIndex <= 0 || text == "" || text == "<nil>" || !includeShapeSlide(slideIndex) ||

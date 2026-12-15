@@ -54,7 +54,8 @@ type physicalModelSpec struct {
 	// scaled down proportionally before it is sent. Zero sends images as is.
 	VisionMaxPixels int `json:"vision_max_pixels,omitempty"`
 	// VisionPointSpace is the coordinate space the model answers image
-	// points in; omitted when the model is not used for point grounding.
+	// points in; omitted means image pixels, {"kind":"none"} turns point
+	// grounding off.
 	VisionPointSpace *VisionPointSpace `json:"vision_point_space,omitempty"`
 	Serving          json.RawMessage   `json:"serving,omitempty"`
 }
@@ -171,7 +172,7 @@ func applySelectedModelCapacity(cfg *Config, configPath string) error {
 		current.Thinking = ThinkingMode(physical.Thinking)
 		current.VisionGridPixels = physical.VisionGridPixels
 		current.VisionMaxPixels = physical.VisionMaxPixels
-		current.VisionPoints = VisionPointSpace{}
+		current.VisionPoints = DefaultVisionPointSpace
 		if physical.VisionPointSpace != nil {
 			current.VisionPoints = *physical.VisionPointSpace
 		}
@@ -264,8 +265,8 @@ func validateCapacityProfile(profileID string, profile modelCapacityProfile) err
 			return fmt.Errorf("model capacity profile %q physical model %q vision_max_pixels must be 0 or at least %d", profileID, physicalID, minVisionMaxPixels)
 		}
 		if points := physical.VisionPointSpace; points != nil && !(points.Kind == VisionPointsNormalized && points.Scale > 0 ||
-			points.Kind == VisionPointsImagePixels && points.Scale == 0) {
-			return fmt.Errorf("model capacity profile %q physical model %q vision_point_space must be {\"kind\":\"normalized\",\"scale\":N>0} or {\"kind\":\"image_pixels\"}", profileID, physicalID)
+			(points.Kind == VisionPointsImagePixels || points.Kind == VisionPointsNone) && points.Scale == 0) {
+			return fmt.Errorf("model capacity profile %q physical model %q vision_point_space must be {\"kind\":\"normalized\",\"scale\":N>0}, {\"kind\":\"image_pixels\"} or {\"kind\":\"none\"}", profileID, physicalID)
 		}
 	}
 	// Chat lanes must state the model's request-side traits explicitly.

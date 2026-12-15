@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
 var t0 = time.Date(2026, 12, 1, 13, 0, 0, 0, time.UTC) // 21:00 in Shanghai, a Tuesday
@@ -510,35 +508,6 @@ func TestBeginAndFinishClose(t *testing.T) {
 	}
 }
 
-func TestMigrationFallbackKeepsPlanGoalsAsking(t *testing.T) {
-	doc := testDoc(t, KindPlan, CategoryLife)
-	doc.Goal.State, doc.Goal.Brief, doc.Goal.Cadence = StateActive, "帮我养成 23 点前睡觉的习惯，每晚问我", Cadence{}
-	doc.Goal.Flags.V4Migrated = false
-	c, err := Migrate(doc, MigrationFallback(doc), t0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc = apply(doc, c)
-	items := doc.LiveWatchItems()
-	if len(items) != 1 || items[0].Source != SourceUser || !doc.Goal.Flags.V4Migrated || !doc.Goal.Cadence.Same(DailyCadence(doc.Goal.DailyTime)) {
-		t.Fatalf("migrated %#v items %#v", doc.Goal, items)
-	}
-	if len(doc.StaleItems(SourceUser, false, t0)) != 1 {
-		t.Fatal("the migrated plan goal would not ask")
-	}
-	if !doc.NeedsInput() || doc.Records[0].Outcome != OutcomeAdjusted {
-		t.Fatalf("migration did not ask for done criteria or record: %#v", doc.Questions)
-	}
-	track := testDoc(t, KindTrack, CategoryFinance)
-	track.Goal.State = StateActive
-	if MigrationFallback(track).WatchItems[0].Source != SourceExternal {
-		t.Fatal("track fallback is not external")
-	}
-	if doc.DerivedKind() != KindPlan {
-		t.Fatalf("derived kind %q", doc.DerivedKind())
-	}
-}
-
 func TestDerivedFieldsForOldPhones(t *testing.T) {
 	doc := activeDoc(t, CategorySport, runItem())
 	doc.Goal.Plan = Plan{CurrentActions: []PlanAction{{Text: "周六 10 公里", Who: WhoUser}, {Text: "已完成", Who: WhoUser, State: StateDoneTo}}}
@@ -552,23 +521,6 @@ func TestDerivedFieldsForOldPhones(t *testing.T) {
 	req := doc.Requirements()
 	if len(req.Ask) != 1 || req.Done != "持续关注，没有终点" || len(req.Watch) != 0 {
 		t.Fatalf("requirements %#v", req)
-	}
-}
-
-func TestMigrationFallbackWritesGoalLanguage(t *testing.T) {
-	for _, lang := range []string{"zh", "en"} {
-		doc := testDoc(t, KindTrack, CategoryFinance)
-		doc.Goal.Language = lang
-		u := MigrationFallback(doc)
-		if u.Requirements == nil || u.Requirements.Boundaries == nil || len(*u.Requirements.Boundaries) != 1 {
-			t.Fatalf("%s fallback = %#v", lang, u.Requirements)
-		}
-		texts := append([]string{*u.Requirements.ReportStyle}, *u.Requirements.Boundaries...)
-		for _, s := range texts {
-			if textlang.IsChinese(s) != (lang == "zh") {
-				t.Fatalf("%s fallback text in the wrong language: %q", lang, s)
-			}
-		}
 	}
 }
 

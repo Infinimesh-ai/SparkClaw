@@ -55,30 +55,22 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 		}
 		requests++
 		user := request.Messages[len(request.Messages)-1].Content
-		position := strings.LastIndex(user, "\n{")
+		position := strings.Index(user, "Candidate fragments")
 		if position < 0 {
 			t.Error("missing bounded source batch")
 			http.Error(w, "missing batch", 400)
 			return
 		}
-		var batch struct {
-			Fragments []struct {
-				Alias  string         `json:"alias"`
-				Source map[string]any `json:"source"`
-			} `json:"fragments"`
-			Dependencies []any `json:"dependencies"`
-		}
-		if err := json.Unmarshal([]byte(user[position+1:]), &batch); err != nil {
-			t.Error(err)
-			http.Error(w, "bad batch", 400)
-			return
-		}
-		if len(batch.Dependencies) != 1 {
-			t.Errorf("batch lost units/qualification dependency: %+v", batch.Dependencies)
+		if !strings.Contains(user[:position], "Required context") || !strings.Contains(user[:position], "Amounts: USD") {
+			t.Errorf("batch lost units/qualification dependency: %s", user[:position])
 		}
 		decisions := map[string]bool{}
-		for _, fragment := range batch.Fragments {
-			decisions[fragment.Alias] = strings.Contains(workflowprofile.StringValue(fragment.Source["text"]), "MATCH")
+		for _, line := range strings.Split(user[position:], "\n")[1:] {
+			alias, text, ok := strings.Cut(line, ": ")
+			if !ok || !strings.HasPrefix(alias, "n") {
+				continue
+			}
+			decisions[alias] = strings.Contains(text, "MATCH")
 		}
 		response, _ := json.Marshal(decisions)
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(response)}}}})
@@ -91,7 +83,6 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 	cfg.Model.Fast.BaseURL = server.URL
 	runtime.models = modelrouter.New(cfg)
 	state := scopedReadState()
-	state.Plan.ProfileRevision = 7
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"task_mode"] = "exhaustive"
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"all":true}`
@@ -126,14 +117,13 @@ func TestDocumentTaskSelectionKeepsOriginalEvidenceAndEveryBatch(t *testing.T) {
 	}
 	final := buildWorkflowFinalEvidenceProjection(run, projected.Calls, nil, nil, 2400)
 	documentworkflow.ApplyDocumentTaskSelection(&final, selection)
-	if final.Coverage.Claim != workflowprofile.CoverageBounded || !strings.Contains(final.ModelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.ModelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.ModelPayload(), "Amounts: USD") || !strings.Contains(final.ModelPayload(), "source-14") {
+	if final.Coverage.Claim != workflowprofile.CoverageBounded || !strings.Contains(final.ModelPayload(), `"model_exposure_complete":false`) || !strings.Contains(final.ModelPayload(), `"task_selection_complete":true`) || !strings.Contains(final.ModelPayload(), "Amounts: USD") || !strings.Contains(final.ModelPayload(), "document.p[15]") {
 		t.Fatalf("final lost original source/selection lineage: %s", final.ModelPayload())
 	}
 }
 
 func TestUnevenRangeBatchesUseTheirActualFinalEvidenceCosts(t *testing.T) {
 	state := scopedReadState()
-	state.Plan.ProfileRevision = 7
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "complete"
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_selector"] = `{"all":true}`
 	calls := []app.ToolCall{}

@@ -32,6 +32,33 @@ func (a *PlaywrightExtensionAdapter) ReleaseSession(args map[string]any) error {
 	return a.releaseLocked(context.Background())
 }
 
+// ErrNoBrowserSession: no browser session serves the given scope.
+var ErrNoBrowserSession = errors.New("no browser session serves this scope")
+
+// OwnerControlReporter reports whether the owner holds the pages of the
+// browser session that serves args (the browser's control swap), with that
+// session's generation.
+type OwnerControlReporter interface {
+	OwnerHoldsControl(ctx context.Context, args map[string]any) (held bool, sessionGeneration int64, err error)
+}
+
+// OwnerHoldsControl asks the Controller whether the owner holds the pages of
+// the session that serves args. With no such session it returns
+// ErrNoBrowserSession and never starts one.
+func (a *PlaywrightExtensionAdapter) OwnerHoldsControl(ctx context.Context, args map[string]any) (bool, int64, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.clientEmbedded || a.session == nil || a.scope != playwrightScope(a.cfg, args) {
+		return false, 0, ErrNoBrowserSession
+	}
+	generation := a.session.Lease().SessionGeneration
+	output, err := a.executeControllerLocked(ctx, "control.status", map[string]any{})
+	if err != nil {
+		return false, generation, err
+	}
+	return boolValue(output["owner_control"]), generation, nil
+}
+
 func (a *PlaywrightExtensionAdapter) acquireSessionLocked(ctx context.Context, args map[string]any) (browsercontrol.Session, error) {
 	scope := playwrightScope(a.cfg, args)
 	if a.session != nil {
@@ -47,15 +74,7 @@ func (a *PlaywrightExtensionAdapter) acquireSessionLocked(ctx context.Context, a
 	taskID := playwrightTaskID(scope, a.nextTaskID)
 	sessionCtx, sessionCancel := context.WithCancel(context.WithoutCancel(ctx))
 	acquireWait := time.Duration(a.cfg.Adapters.BrowserAutomation.StartupTimeoutMS) * time.Millisecond
-	var session browsercontrol.Session
-	var err error
-	if scoped, ok := a.controller.(playwrightControllerLifetime); ok {
-		session, err = scoped.AcquireSessionWithLifetime(ctx, sessionCtx, taskID, acquireWait, playwrightExtensionSessionTTL)
-	} else {
-		// Compatibility for incumbent external implementations. Both built-in
-		// Controller services implement the separate acquisition deadline.
-		session, err = a.controller.AcquireSession(sessionCtx, taskID, acquireWait, playwrightExtensionSessionTTL)
-	}
+	session, err := a.controller.AcquireSessionWithLifetime(ctx, sessionCtx, taskID, acquireWait, playwrightExtensionSessionTTL)
 	if err != nil {
 		sessionCancel()
 		return nil, err

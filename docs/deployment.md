@@ -1057,8 +1057,8 @@ For filesystem state, stop Gateway before copying state files if possible.
   Config-less boots now run with model thinking disabled, matching the
   shipped default config.
 - Runtime budget keys split into `workflow_stage_max_*` and
-  `workflow_run_max_*` (legacy `workflow_step_max_*`/`react_max_*` keys
-  still map; see [Workflow execution](workflow-execution.md)).
+  `workflow_run_max_*` (the old `workflow_step_max_*`/`react_max_*` keys
+  are no longer read; see [Workflow execution](workflow-execution.md)).
 - Observation pressure now has two boundaries:
   `workflow_run_observation_compaction_bytes=36000` starts rolling compaction,
   while `workflow_run_max_observation_bytes=48000` is a hard stop checked first.

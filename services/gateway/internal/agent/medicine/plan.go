@@ -354,7 +354,7 @@ func MaterializeMedicineBatch(draft FrozenMedicineDraft, inputs app.ApprovalInpu
 			return batch, err
 		}
 		if draft.Operation != medicinesvc.OperationDelete {
-			fields, err = medicinesvc.ValidateFields(fields, draft.Operation == medicinesvc.OperationUpdate && base.ExpiresOn == "" && !base.NoExpiry && fields.ExpiresOn == "" && !fields.NoExpiry)
+			fields, err = medicinesvc.ValidateFields(fields)
 			if err != nil {
 				return batch, fmt.Errorf("药品字段不合法：%w；整批未写入", err)
 			}

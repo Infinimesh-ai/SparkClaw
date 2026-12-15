@@ -27,13 +27,12 @@ func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args
 	if err != nil {
 		return core.Result{}, draftForbiddenError("browser form workflow state is unavailable")
 	}
-	loop := ok && browserLoopRun(run)
-	if submit, present := args["submit"]; present && submit != false && (!loop || operation != "browser.type") {
-		// Submitting an ordinary form needs no approval; only the step
-		// loop's typing may press Enter.
+	if submit, present := args["submit"]; present && submit != false && operation != "browser.type" {
+		// Submitting an ordinary form needs no approval; only typing may
+		// press Enter.
 		return core.Result{}, draftForbiddenError("browser form drafts cannot submit a form")
 	}
-	if !ok || run.SessionID != sessionID || !browserFormActionRun(run) {
+	if !ok || run.SessionID != sessionID || !browserLoopRun(run) {
 		return core.Result{}, draftForbiddenError("browser form mutation is available only inside browser.interaction")
 	}
 	snapshotID := strings.TrimSpace(browserAutomationStringValue(args["snapshot_id"]))
@@ -57,17 +56,17 @@ func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args
 	role := strings.ToLower(strings.TrimSpace(snapshot.Roles[elementRef]))
 	label := strings.TrimSpace(snapshot.Labels[elementRef])
 	container := strings.TrimSpace(snapshot.Containers[elementRef])
-	if loop && forbiddenBrowserDraftControl(role, label, container) {
+	if forbiddenBrowserDraftControl(role, label, container) {
 		// A password, code or payment field is the owner's to fill.
 		return browserLoopNeedsOwner(operation, calls, snapshot, app.BrowserHandoffReasonSensitiveField, label), nil
 	}
 	if !BrowserDraftControlAllowed(operation, role, label, container) {
-		if browserInteractionMergedRun(run) && label != "" && !forbiddenBrowserDraftControl(role, label, container) {
+		if label != "" {
 			return core.Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
 		}
 		return core.Result{}, draftForbiddenError(fmt.Sprintf("browser form control %q is not an ordinary reversible draft field", label))
 	}
-	if browserInteractionMergedRun(run) && !BrowserActionFitsControl(operation, role, snapshot.OptionCounts[elementRef]) {
+	if !BrowserActionFitsControl(operation, role, snapshot.OptionCounts[elementRef]) {
 		return core.Result{}, BrowserActionTargetMismatchError(operation, snapshot.ShortRefs[elementRef], role, label, snapshot.OptionCounts[elementRef])
 	}
 	valueKey := "text"
@@ -76,12 +75,9 @@ func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args
 	}
 	value := strings.TrimSpace(browserAutomationStringValue(args[valueKey]))
 	ownerRequest := strings.TrimSpace(run.Workflow.Route.Slots.Query)
-	if !BrowserDraftValueAllowed(ownerRequest, value) && loop {
+	if !BrowserDraftValueAllowed(ownerRequest, value) {
 		// A value the request does not give is the owner's decision.
 		return browserLoopNeedsOwner(operation, calls, snapshot, app.BrowserHandoffReasonOwnerDecision, label), nil
-	}
-	if !BrowserDraftValueAllowed(ownerRequest, value) {
-		return core.Result{}, draftForbiddenError("browser form value is not an exact owner-supplied value from the frozen request")
 	}
 
 	result, err := h.browserAutomationTool(ctx, operation, args, sessionID)
@@ -111,17 +107,6 @@ func (h hub) executeBrowserFormDraft(ctx context.Context, operation string, args
 	output["value_digest"] = hex.EncodeToString(digest[:])
 	result.Output = output
 	return result, nil
-}
-
-// browserFormActionRun reports a run whose action stage may type and select:
-// the merged browser.interaction revision 4.
-func browserFormActionRun(run app.AgentRun) bool {
-	return browserInteractionMergedRun(run)
-}
-
-func browserInteractionMergedRun(run app.AgentRun) bool {
-	return run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserInteraction &&
-		run.Workflow.Plan.ProfileRevision >= app.BrowserWorkflowRevision4
 }
 
 func latestBrowserSnapshotRecord(calls []app.ToolCall, runID string) (browserSnapshotRecord, bool) {

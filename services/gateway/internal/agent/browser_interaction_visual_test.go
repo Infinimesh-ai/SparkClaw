@@ -230,6 +230,76 @@ func TestBrowserInteractionLoopMissingCanvasTargetGoesToOwnerWithoutClicking(t *
 	}
 }
 
+// The fallback is on by default, also for a model that cannot read images:
+// a lookup the model fails is no location, never a failed run.
+func TestBrowserInteractionLoopFailedLookupGoesToOwnerWithoutClicking(t *testing.T) {
+	adapter := &fakeVisualBrowserAdapter{}
+	adapter.controls = func(a *fakeFormBrowserAdapter, snapshotID string) []any {
+		return []any{visualTestControl(snapshotID, "e1", "link", "帮助", nil)}
+	}
+	runtime, calls, approvals, session, closeRuntime := newVisualLoopRuntime(t, adapter)
+	defer closeRuntime()
+
+	result, err := runtime.HandleMessage(context.Background(), session.ID, "点击当前页面画布上的“读不了图”按钮")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCalls := toolCallsForRun(calls(), result.Run.ID)
+	if len(adapter.actions) != 0 {
+		t.Fatalf("a failed lookup must not click: %v", adapter.actions)
+	}
+	if pending := approvals(result.Run.ID); len(pending) != 1 {
+		t.Fatalf("a failed lookup must end in an owner request: %#v calls=%s", pending, workflowCallDebug(runCalls))
+	}
+	for _, call := range runCalls {
+		if call.Tool != "browser.visual_locate" {
+			continue
+		}
+		output, _ := workflowprofile.AnyMap(browserworkflow.BrowserOutcomePayload(call.Result))
+		if call.Status != app.ToolCallStatusCompleted || output["status"] != "not_found" || output["model_error"] != true {
+			t.Fatalf("a failed lookup must complete as not found: status=%s output=%#v", call.Status, output)
+		}
+		return
+	}
+	t.Fatalf("no lookup ran: %s", workflowCallDebug(runCalls))
+}
+
+// A question is answered from the finished page: browser.finish carries the
+// answer and the controls whose text shows it, and the reply leads with it.
+// The page is handed back as it is (focused, never opened again), so the
+// selected tab stays.
+func TestBrowserInteractionLoopAnswersFromTheFinishedPage(t *testing.T) {
+	adapter := &fakeFormBrowserAdapter{}
+	adapter.controls = func(a *fakeFormBrowserAdapter, snapshotID string) []any {
+		panel := visualTestControl(snapshotID, "e2", "tabpanel", "", nil)
+		panel["text"] = "第一条评价：音质清晰，降噪效果超出预期。"
+		return []any{visualTestControl(snapshotID, "e1", "tab", "评价", nil), panel}
+	}
+	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
+		cfg.config.Tools.BrowserAutomation.Enabled = true
+		cfg.browserAdapter = adapter
+	})
+	defer closeRuntime()
+
+	result, err := runtime.HandleMessage(context.Background(), session.ID, "点击当前页面的“评价”标签，看看第一条评价说了什么")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCalls := toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)
+	if result.Run.Workflow == nil || result.Run.Workflow.Status != app.WorkflowStatusSucceeded {
+		t.Fatalf("question did not complete: %#v calls=%s", result.Run.Workflow, workflowCallDebug(runCalls))
+	}
+	if !strings.Contains(result.Message.Content, "页面上的答案：\n第一条评价：音质清晰，降噪效果超出预期。") ||
+		!strings.Contains(result.Message.Content, "已执行的操作：") {
+		t.Fatalf("the reply must lead with the answer read off the page: %q", result.Message.Content)
+	}
+	for _, call := range runCalls {
+		if call.Tool == "browser.open" {
+			t.Fatalf("the finished page must be handed back, not opened again: %s", workflowCallDebug(runCalls))
+		}
+	}
+}
+
 func TestBrowserInteractionLoopPointShowingOtherTextIsNotClicked(t *testing.T) {
 	adapter := &fakeVisualBrowserAdapter{}
 	adapter.controls = func(a *fakeFormBrowserAdapter, snapshotID string) []any {

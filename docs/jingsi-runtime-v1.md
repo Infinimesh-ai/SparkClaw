@@ -95,10 +95,10 @@ registry test proves every exposable static tool declares only mapped effects.
 | `external.read` | `network_scope` | `external.read` | `web.search`, `browser.open`, `browser.read`, `weather.lookup`, read-only MCP and LocalMind status tools |
 | `external.interact` | `network_scope` | `external.interact` | `email.send`, `browser.click`, `browser.type`, `browser.close`, mutating MCP and LocalMind delegate/cancel tools |
 | `workspace.read` | `data_scope` | `workspace.read` | `files.read`, `files.search`, `images.inspect`, `pdf.extract_text` |
-| `workspace.write` | `data_scope` | `workspace.write` | `files.write_draft`, `file.delete`, `docx.*`, `xlsx.*`, `pptx.*`, `pdf.transform` |
+| `workspace.write` | `data_scope` | `workspace.write` | `file.delete`, `docx.*`, `xlsx.*`, `pptx.*`, `pdf.transform` |
 | `local.read` | `data_scope` | `local.read` | `reminders.list`, `observation.read` |
 | `local.write` | `data_scope` | `local.write` | `reminders.create`, `reminders.update`, `reminders.cancel` |
-| `local.compute` | none | none | `browser.validate_transition`, `browser.assess_goal`, `browser.identify_public_target` |
+| `local.compute` | none | none | `browser.identify_public_target` |
 
 A tool is exposed to a JingSi execution only when it is named in `tool_scope`
 and every one of its declared effects is covered. A tool that declares no effect

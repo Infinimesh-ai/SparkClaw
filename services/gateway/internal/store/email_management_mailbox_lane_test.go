@@ -8,52 +8,67 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestEmailManagementMailboxBrowserLaneMixedKinds(t *testing.T) {
-	for _, activeKind := range []string{app.EmailJobDiscover, app.EmailJobCapture, app.EmailJobMarkRead, app.EmailJobThreadSync} {
-		t.Run(activeKind, func(t *testing.T) {
-			emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
-				f := emailFixture(t, repo)
-				mail := f.admit("first", time.Now())
-				f.admit("second", time.Now())
-				for _, kind := range []string{app.EmailJobDiscover, app.EmailJobMarkRead, app.EmailJobThreadSync, app.EmailJobParse} {
-					target := f.box.ID
-					if kind == app.EmailJobMarkRead || kind == app.EmailJobParse {
-						target = mail.ID
-					}
-					_, err := repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: kind, TargetID: target, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration})
-					f.must(err)
-				}
-				active := f.claim(activeKind)
-				other, err := repo.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: app.EmailProviderOutlook, Address: "other@example.com", Enabled: true})
-				f.must(err)
-				_, err = repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover, TargetID: other.ID, MailboxID: other.ID, BindingGeneration: other.BindingGeneration})
-				f.must(err)
-				otherJob := f.claim(app.EmailJobDiscover)
-				if otherJob.MailboxID != other.ID {
-					t.Fatal("another browser job overlapped the occupied mailbox")
-				}
-				// Each kind-specific request must see leases of all other browser kinds,
-				// even though those leases have future due times and survive a reopen.
-				f.repo = restartEmailRepeatRepository(t, repo)
-				for _, kind := range []string{app.EmailJobDiscover, app.EmailJobCapture, app.EmailJobMarkRead, app.EmailJobThreadSync} {
-					job, found, err := f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{kind}})
-					f.must(err)
-					if found {
-						t.Fatalf("occupied mailbox yielded %s job %s", kind, job.ID)
-					}
-				}
-				local := f.claim(app.EmailJobParse)
-				if local.MailboxID != f.box.ID {
-					t.Fatal("local job lost mailbox identity")
-				}
-				f.finish(active)
-				resumed := f.claim(app.EmailJobCapture)
-				if resumed.MailboxID != f.box.ID {
-					t.Fatal("released mailbox did not resume")
-				}
-			})
-		})
-	}
+func TestEmailManagementMailboxBrowserLaneExcludesLocalWork(t *testing.T) {
+	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
+		f := emailFixture(t, repo)
+		mail := f.admit("first", time.Now())
+		_, err := repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobParse, TargetID: mail.ID})
+		f.must(err)
+		f.requestDiscover()
+		active := f.claim(app.EmailJobDiscover)
+		other, err := repo.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: app.EmailProviderOutlook, Address: "other@example.com", Enabled: true})
+		f.must(err)
+		_, err = repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover, TargetID: other.ID, MailboxID: other.ID, BindingGeneration: other.BindingGeneration})
+		f.must(err)
+		otherJob := f.claim(app.EmailJobDiscover)
+		if otherJob.MailboxID != other.ID {
+			t.Fatal("another browser job overlapped the occupied mailbox")
+		}
+		// The live lease has a future due time and must survive a reopen.
+		f.repo = restartEmailRepeatRepository(t, repo)
+		if job, found, err := f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}}); err != nil || found {
+			t.Fatalf("occupied mailbox yielded job %s: %v", job.ID, err)
+		}
+		if local := f.claim(app.EmailJobParse); local.TargetID != mail.ID {
+			t.Fatal("local job waited for the browser lane")
+		}
+		f.finish(active)
+	})
+}
+
+func TestEmailManagementRetiredJobKindsFailClosed(t *testing.T) {
+	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
+		f := emailFixture(t, repo)
+		mail := f.admit("retired", time.Now())
+		for _, kind := range []string{"capture", "mark_read", "thread_sync", "source_recovery"} {
+			if _, err := repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: kind, TargetID: mail.ID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration}); StoreErrorCodeOf(err) != StoreErrorInvalid {
+				t.Fatalf("%s requested: %v", kind, err)
+			}
+			if _, _, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{kind}}); StoreErrorCodeOf(err) != StoreErrorInvalid {
+				t.Fatalf("%s claimable: %v", kind, err)
+			}
+		}
+		// A row of a retired kind left in storage is never claimed or finished.
+		seed := func(e *emailEngine) (struct{}, error) {
+			emailSaveJob(e, app.EmailJob{ID: "old-capture", OwnerID: f.owner, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Kind: "capture", TargetID: mail.ID, State: app.EmailJobRunning, LeaseToken: "old-lease", LeaseExpiresAt: e.now.Add(time.Minute), MaxAttempts: 5, NextAttemptAt: e.now, CreatedAt: e.now, UpdatedAt: e.now})
+			return struct{}{}, e.err
+		}
+		var err error
+		switch s := repo.(type) {
+		case *MemoryStore:
+			_, err = emailMemoryRun(s, t.Context(), OperationRequestEmailJob, f.owner, "seed-retired", nil, true, seed)
+		case *PostgresStore:
+			_, err = emailPostgresRun(s, t.Context(), OperationRequestEmailJob, f.owner, "seed-retired", nil, true, seed)
+		}
+		f.must(err)
+		if _, err := repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: EmailJobLease{OwnerID: f.owner, JobID: "old-capture", LeaseToken: "old-lease"}}); StoreErrorCodeOf(err) != StoreErrorConflict {
+			t.Fatalf("retired job finished: %v", err)
+		}
+		f.requestDiscover()
+		if job := f.claim(app.EmailJobDiscover); job.Kind != app.EmailJobDiscover {
+			t.Fatalf("retired lease blocked discovery: %+v", job)
+		}
+	})
 }
 
 func TestEmailManagementMailboxBrowserLaneExpiredLease(t *testing.T) {
@@ -72,14 +87,6 @@ func TestEmailManagementMailboxBrowserLaneExpiredLease(t *testing.T) {
 		if StoreErrorCodeOf(err) != StoreErrorConflict {
 			t.Fatalf("old lease committed: %v", err)
 		}
-		// A different kind is blocked by the recovered lease, not the old expiry.
-		_, err = f.repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobThreadSync, TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration})
-		f.must(err)
-		_, found, err = f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobThreadSync}, Now: old.LeaseExpiresAt.Add(time.Second)})
-		f.must(err)
-		if found {
-			t.Fatal("recovered lease did not exclude another browser kind")
-		}
 	})
 }
 
@@ -93,10 +100,8 @@ func TestEmailManagementMailboxBrowserLaneConcurrentClaims(t *testing.T) {
 			boxes = append(boxes, box)
 		}
 		for _, box := range boxes {
-			for _, kind := range []string{app.EmailJobDiscover, app.EmailJobThreadSync} {
-				_, err := repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: kind, TargetID: box.ID, MailboxID: box.ID, BindingGeneration: box.BindingGeneration})
-				f.must(err)
-			}
+			_, err := repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover, TargetID: box.ID, MailboxID: box.ID, BindingGeneration: box.BindingGeneration})
+			f.must(err)
 		}
 		// Independent PostgreSQL clients exercise the durable transaction lock;
 		// Memory clients share the same synchronized Store instance.
@@ -121,7 +126,7 @@ func TestEmailManagementMailboxBrowserLaneConcurrentClaims(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				job, found, err := client.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover, app.EmailJobThreadSync}})
+				job, found, err := client.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}})
 				results <- result{job, found, err}
 			}()
 		}
@@ -156,14 +161,14 @@ func TestEmailManagementMailboxBrowserLaneBindingFence(t *testing.T) {
 		if StoreErrorCodeOf(err) != StoreErrorConflict {
 			t.Fatalf("old binding lease committed: %v", err)
 		}
-		_, err = repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobThreadSync, TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: rebound.BindingGeneration})
+		_, err = repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover, TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: rebound.BindingGeneration})
 		f.must(err)
-		_, found, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobThreadSync}})
+		_, found, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}})
 		f.must(err)
 		if found {
 			t.Fatal("binding replacement overlapped a still-live browser lease")
 		}
-		next, found, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobThreadSync}, Now: old.LeaseExpiresAt})
+		next, found, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}, Now: old.LeaseExpiresAt})
 		f.must(err)
 		if !found || next.BindingGeneration != rebound.BindingGeneration {
 			t.Fatal("new binding did not claim after prior lease expired")

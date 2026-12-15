@@ -392,10 +392,6 @@ func (r *Registry) markBindingFailed(ctx context.Context, current app.Notificati
 
 func (r *Registry) cleanupRevokingBinding(ctx context.Context, current app.NotificationBinding) error {
 	ref := strings.TrimSpace(current.CredentialRef)
-	legacyWeixinPrefix := "provider:" + weixinproto.QRProvider + ":"
-	if strings.HasPrefix(ref, legacyWeixinPrefix) && ref != legacyWeixinPrefix+current.ID {
-		return connectorUnavailable(errors.New("legacy credential reference does not match binding identity"))
-	}
 	switch {
 	case ref != "" && !strings.HasPrefix(ref, "config:"):
 		if r.credentials == nil {

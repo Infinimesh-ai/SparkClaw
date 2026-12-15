@@ -311,10 +311,6 @@ export class LinkAuth {
     }
   }
 
-  // The link layer has no separate sign-in; a joined device is unlocked.
-  deleteAuthorization() { throw new Error("Devices are removed on the SparkClaw console"); }
-  checkNewAuthorization() { return this.retry(); }
-
   // Leaving clears this device's membership; it must join again.
   async logout() {
     await this.#lock();

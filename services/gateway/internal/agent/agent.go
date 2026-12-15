@@ -769,10 +769,6 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 	if approvalsStillPending(storedApprovals, runID) {
 		return Result{}, false, nil
 	}
-	if legacy := legacyExternalSendApprovalForRun(storedApprovals, runID); legacy != nil {
-		result, err := r.blockLegacyExternalSendApproval(ctx, run, *legacy)
-		return result, true, err
-	}
 	if result, handled, err := r.resumeExternalSendApproval(ctx, run); handled || err != nil {
 		return result, handled, err
 	}
@@ -793,22 +789,10 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 		return Result{}, false, fmt.Errorf("load approval run tool calls: %w", err)
 	}
 	seedCalls := completedToolCallsForResume(toolCallsForRun(storedToolCalls, run.ID))
-	modelCalls, err := r.store.ListModelCalls(ctx, sessionID, run.ID)
-	if err != nil {
-		return Result{}, false, fmt.Errorf("load approval run model calls: %w", err)
-	}
-	if len(seedCalls) == 0 || run.Workflow == nil && !hasWorkflowStepModelCall(modelCalls) {
+	if len(seedCalls) == 0 || run.Workflow == nil {
 		return Result{}, false, nil
 	}
-	if run.Workflow != nil {
-		return r.resumeMatchedWorkflowAfterApproval(ctx, run, content, seedCalls)
-	}
-	if result, ok, err := r.completeRunAfterTerminalApprovedAction(ctx, sessionID, run, content, seedCalls); ok || err != nil {
-		return result, ok, err
-	}
-	result, err := r.completeRetiredLegacyRun(ctx, run, content, "workflow.legacy_resume_retired",
-		"Rejected an approval resume for a run without a persisted workflow plan")
-	return result, true, err
+	return r.resumeMatchedWorkflowAfterApproval(ctx, run, content, seedCalls)
 }
 
 // completeRetiredLegacyRun terminally closes a persisted run that predates the
@@ -856,54 +840,6 @@ func unmatchedRunResultFor(finished finishedRun) Result {
 		result.WorkflowResult = finished.WorkflowResult
 	}
 	return result
-}
-
-func (r Runtime) completeRunAfterTerminalApprovedAction(ctx context.Context, sessionID string, run app.AgentRun, content string, seedCalls []app.ToolCall) (Result, bool, error) {
-	if len(seedCalls) == 0 {
-		return Result{}, false, nil
-	}
-	last := seedCalls[len(seedCalls)-1]
-	if !workflowprofile.ToolCallCompleted(last) || !isTerminalApprovedActionTool(last.Tool) {
-		return Result{}, false, nil
-	}
-	storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)
-	if err != nil {
-		return Result{}, false, fmt.Errorf("load approved workflow tool calls: %w", err)
-	}
-	currentToolCalls := toolCallsForRun(storedToolCalls, run.ID)
-	summary := r.applyGroundedSummary(ctx, sessionID, run.ID, content, "", currentToolCalls)
-	if strings.TrimSpace(summary) == "" {
-		return Result{}, false, nil
-	}
-	finished, err := r.finishRun(ctx, run, runFinish{
-		Label: "approved workflow", State: "completed", Summary: summary, Now: time.Now().UTC(), Goal: content,
-		Records: runRecordsGivenCalls, ToolCalls: currentToolCalls,
-		Result:  r.unmatchedRunResult,
-		Message: runMessagePresented,
-		Presentation: func(ctx context.Context, run app.AgentRun) (*app.WorkflowResult, error) {
-			resultContent, err := r.workflowResultContentFromToolCalls(ctx, run, run.Summary)
-			if err != nil {
-				return nil, err
-			}
-			return &app.WorkflowResult{Content: resultContent}, nil
-		},
-		AfterMessage: func(ctx context.Context, run app.AgentRun) {
-			r.addAudit(ctx, app.AuditEvent{
-				SessionID: sessionID,
-				RunID:     run.ID,
-				Actor:     "runtime",
-				Type:      "workflow_step.resume_terminal_action",
-				Summary:   "Completed run after approved terminal action",
-				Fields: map[string]any{
-					"tool": last.Tool,
-				},
-			})
-		},
-	})
-	if err != nil {
-		return Result{}, false, err
-	}
-	return unmatchedRunResultFor(finished), true, nil
 }
 
 func (r Runtime) chatWorkflowFinalAnswer(ctx context.Context, run app.AgentRun, modelOperation modelcapacity.Operation, spanID, lane, system, user string, emit StreamHandler) (modelrouter.ChatResult, error) {
@@ -1181,16 +1117,6 @@ func observationsForResume(calls []app.ToolCall) []string {
 		}
 	}
 	return out
-}
-
-func hasWorkflowStepModelCall(calls []app.ModelCall) bool {
-	for _, call := range calls {
-		// "react_step_" covers runs persisted before the workflow-step rename.
-		if strings.HasPrefix(call.Operation, "workflow_step_") || strings.HasPrefix(call.Operation, "react_step_") {
-			return true
-		}
-	}
-	return false
 }
 
 func modelCallFromGuard(sessionID, runID string, guard modelrouter.GuardResult, err error, started, completed time.Time) app.ModelCall {
@@ -1823,7 +1749,7 @@ func (r Runtime) profileApprovalSummary(ctx context.Context, runID string, compo
 // under the browser automation adapter timeout.
 func isBrowserAutomationPlan(name string) bool {
 	switch name {
-	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserClickPoint, toolspec.BrowserValidateTransition, toolspec.BrowserAssessGoal, toolspec.BrowserType, toolspec.BrowserSelect:
+	case toolspec.BrowserStatus, toolspec.BrowserListTabs, toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserClose, toolspec.BrowserNavigate, toolspec.BrowserSnapshot, toolspec.BrowserScreenshot, toolspec.BrowserVisualInspect, toolspec.BrowserWait, toolspec.BrowserClick, toolspec.BrowserClickPoint, toolspec.BrowserType, toolspec.BrowserSelect:
 		return true
 	default:
 		return false

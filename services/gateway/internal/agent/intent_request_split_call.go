@@ -53,6 +53,15 @@ func (r Runtime) splitIntentRequest(ctx context.Context, sessionID, runID, owner
 		return requestSplit{}, failure
 	}
 	result = restoreSplitQuotes(ownerText, result)
+	if result.DeliveryMode == "explicit_external" && !requestNamesDelivery(ownerText) {
+		// "点击导航里的“设置”" names no send: a control or page word read as a
+		// channel is not a delivery, so the whole request enters routing.
+		r.addAudit(ctx, app.AuditEvent{
+			SessionID: sessionID, RunID: runID, Actor: "semantic-router", Type: "intent.request_split.delivery_without_send",
+			Summary: "External delivery split dropped because the request names no send",
+		})
+		return requestSplit{}, fmt.Errorf("%w: explicit_external delivery without a send in the owner request", errInvalidRequestSplit)
+	}
 	if failure = validateRequestSplit(ownerText, result, externalMCP); failure == nil {
 		return result, nil
 	}

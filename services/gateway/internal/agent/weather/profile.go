@@ -78,7 +78,7 @@ func (Profile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) 
 }
 
 func (Profile) DirectStage(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileRevision >= 3
+	return state != nil
 }
 
 func (Profile) AlwaysDirectWorkflowProfile() {}

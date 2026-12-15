@@ -9,19 +9,6 @@ import (
 // approval, completion and failure handling. The composition files
 // (domains*.go) register them.
 
-// terminalApprovedActionTools report whether a completed approved call of a
-// tool ends its run with a grounded summary.
-var terminalApprovedActionTools []func(tool string) bool
-
-func isTerminalApprovedActionTool(tool string) bool {
-	for _, matches := range terminalApprovedActionTools {
-		if matches(tool) {
-			return true
-		}
-	}
-	return false
-}
-
 // outputCopyMutationTools report whether a tool writes its change to a new
 // output and leaves the original unchanged, so a failure of the tool tells
 // the owner the original is unchanged.

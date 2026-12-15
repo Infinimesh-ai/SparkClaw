@@ -16,7 +16,7 @@ const (
 	defaultToolResultMessageMaxBytes = 1600
 	minToolResultMessageMaxBytes     = 600
 	defaultToolResultEvidenceLimit   = 1400
-	browserSnapshotEvidenceHint      = "Copy exact control ref values such as e14 into browser.assess_goal evidence_refs; tool_call_id and artifact_uri are invalid. Use observation.read only for omitted controls."
+	browserSnapshotEvidenceHint      = "Copy exact control ref values such as e14 into browser.finish evidence_refs; tool_call_id and artifact_uri are invalid. Use observation.read only for omitted controls."
 )
 
 type toolResultMessage struct {

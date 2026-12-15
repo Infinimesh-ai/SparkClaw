@@ -60,7 +60,7 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   }
   function populate(value: EmailDraft) {
     setDraft(value); setMailbox(value.mailbox_id); setTo((value.to ?? []).join(", ")); setCC((value.cc ?? []).join(", ")); setSubject(value.subject); setBody(value.body);
-    setAttachmentIDs((value.attachments ?? []).map(item => item.local_file_id || `legacy:${item.path || item.name}`));
+    setAttachmentIDs((value.attachments ?? []).map(item => item.local_file_id));
     if (value.attachments?.length) setRequiresReview(true);
     setPendingFile(""); setReloadRequired(false); setSaved(true);
     if (value.state === "sent") { replyWork.delete(replyWorkKey); setInstruction(""); }
@@ -116,7 +116,7 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   const mode = draft?.mode ?? target.mode;
   const hasWorkspaceAttachments = !!draft?.attachments?.length;
   const locked = Boolean(draft && !["draft", "failed"].includes(draft.state));
-  const canSave = actionsEnabled && !busy && !locked && !review && !reloadRequired && !pendingFile && !attachmentIDs.some(id => id.startsWith("legacy:")) && (attachmentsEnabled || !attachmentIDs.length);
+  const canSave = actionsEnabled && !busy && !locked && !review && !reloadRequired && !pendingFile && (attachmentsEnabled || !attachmentIDs.length);
   const tooManyRecipients = Boolean(capabilities && splitAddresses(to).length + splitAddresses(cc).length > capabilities.max_to);
   const unsupported = tooManyRecipients || !capabilities || !capabilities[mode] || !capabilities.cc && splitAddresses(cc).length > 0 || splitAddresses(to).length > capabilities.max_to;
   const hasUnsavedWork = !saved && Boolean(instruction || to || cc || subject || body || attachmentIDs.length || pendingFile);

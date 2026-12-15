@@ -402,3 +402,39 @@ test("terminal fences expire after the lease window instead of exhausting browse
   await f.forwarder.endTask(ended("overflow"), "completed");
   assert.equal(f.forwarder.state, "unavailable", "a burst inside the lease window still fails closed");
 });
+
+test("an owner takeover lets the write in flight finish, then refuses the task's commands as owner control", async t => {
+  let entered, finish;
+  const dispatched = new Promise(resolve => { entered = resolve; });
+  const f = await fixture(t, { execute: body => body.operation !== "page.fill" ? { text: "fixture" } : new Promise(resolve => { entered(); finish = resolve; }) });
+  const ended = [];
+  // Only the task's own end counts; connecting the session suspends once with no task.
+  f.forwarder.registry.beginTaskEnd = (b, reason) => { if (b) ended.push(reason); return []; };
+  const a = binding("A"), lease = await f.acquireTask(a);
+  const write = command("execute", a, { lease, operation: "page.fill", arguments: { ref: "e2", text: "fixture" } });
+  const pending = f.send(write); await dispatched;
+  const takeover = f.forwarder.takeOver(a);
+  assert.equal(f.forwarder.ownerHolds(a), true);
+  // A new command of the task is refused before dispatch while the write runs.
+  const refused = await f.send(command("execute", a, { lease, operation: "page.snapshot", arguments: {} }));
+  assert.equal(refused.body.outcome, "not_dispatched");
+  assert.equal(refused.body.error_code, "browser_owner_control");
+  assert.deepEqual(ended, [], "the task's browser work must not end before its write finishes");
+  finish({ text: "filled" });
+  assert.equal((await pending).body.outcome, "completed");
+  assert.equal(await takeover, true);
+  assert.deepEqual(ended, ["owner_takeover"]);
+  assert.equal(f.forwarder.journal.rows.get(write.body.command_id).state, "completed");
+  // After the pages went to the owner the task stays refused as owner control,
+  // not as a canceled task, so the Gateway pauses its run.
+  const later = await f.send(command("acquire", a, { wait_timeout_ms: 0, session_ttl_ms: 600000 }));
+  assert.equal(later.body.error_code, "browser_owner_control");
+  // Another task, and the run's continuation under the handoff's binding, are unaffected.
+  await f.acquireTask({ ...a, local_task_id: "approval-A", lease_id: "lease-approval-A", page_id: "page-approval-A" });
+});
+
+test("an owner takeover outside the client scope is refused", async t => {
+  const f = await fixture(t);
+  assert.equal(await f.forwarder.takeOver({ ...binding("A"), client_id: "foreign-client" }), false);
+  assert.equal(f.forwarder.ownerHolds(binding("A")), false);
+});

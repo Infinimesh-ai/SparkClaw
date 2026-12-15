@@ -13,7 +13,7 @@ import (
 
 func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 	definition := app.ToolDefinition{Name: "document.outline", Capabilities: []app.CapabilityDescriptor{{Name: app.ToolCapabilityDocumentOutline}}}
-	for revision := 4; revision <= 9; revision++ {
+	for revision := 13; revision <= 13; revision++ {
 		t.Run(fmt.Sprint(revision), func(t *testing.T) {
 			state := scopedReadState()
 			state.Plan.ProfileRevision = revision
@@ -26,7 +26,7 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if revision == 9 {
+			if revision >= 9 {
 				if args["structure_version"] != 2 || args["node_id"] != "section" || args["depth"] != 2 {
 					t.Fatalf("revision 9 lost tree navigation: %v", args)
 				}
@@ -40,7 +40,6 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 		})
 	}
 	state := scopedReadState()
-	state.Plan.ProfileRevision = 9
 	state.ActiveNodeIDs = []app.WorkflowNodeID{documentworkflow.DocumentReadNodeID}
 	state.Nodes[documentworkflow.DocumentReadNodeID] = app.WorkflowNodeState{Stage: documentworkflow.DocumentStructureStage}
 	profile := documentworkflow.ReadProfile{}
@@ -55,7 +54,6 @@ func TestDocumentReadR9TreeArgumentsAreRevisionBound(t *testing.T) {
 
 func TestDocumentReadR9ExpansionDoesNotFreezeContentAndRecordsNavigation(t *testing.T) {
 	state := scopedReadState()
-	state.Plan.ProfileRevision = 9
 	for i, id := range []string{"root", "section"} {
 		budget := map[string]any{"max_bytes": 4000, "share_percent": 25, "leads_omitted": i == 1, "previews_trimmed": i == 1}
 		output := map[string]any{
@@ -103,7 +101,6 @@ func TestDocumentReadR9OutlineCursorCannotCrossContainers(t *testing.T) {
 	for _, requested := range []string{"section-a", "section-b", ""} {
 		t.Run(requested, func(t *testing.T) {
 			state := scopedReadState()
-			state.Plan.ProfileRevision = 9
 			for key, value := range map[string]string{"source_sha256": "source", "structure_generation": "tree-generation", "outline_node_id": "section-a", "outline_next_cursor": "trusted-a-cursor"} {
 				state.Route.Facts[documentworkflow.DocumentReadFactPrefix+key] = value
 			}

@@ -118,9 +118,6 @@ func (a *AcquisitionAdapter) Call(ctx context.Context, tool string, args map[str
 		input["snapshot_id"] = args["snapshot_id"]
 	case "click", "fill", "select":
 		input["ref"] = args["uid"]
-		if input["ref"] == nil {
-			input["ref"] = args["ref"]
-		}
 		input["snapshot_id"] = args["snapshot_id"]
 		if operation == "fill" {
 			input["value"] = args["text"]
@@ -173,6 +170,16 @@ func (a *AcquisitionAdapter) ReleaseSession(args map[string]any) error {
 	}
 	return releaser.ReleaseSession(args)
 }
+// OwnerHoldsControl asks the backend browser whether the owner holds the
+// pages of the session that serves args.
+func (a *AcquisitionAdapter) OwnerHoldsControl(ctx context.Context, args map[string]any) (bool, int64, error) {
+	reporter, ok := a.legacy.(browserautomation.OwnerControlReporter)
+	if !ok {
+		return false, 0, browserautomation.ErrNoBrowserSession
+	}
+	return reporter.OwnerHoldsControl(ctx, args)
+}
+
 func (a *AcquisitionAdapter) Close() error {
 	a.cancel()
 	<-a.done

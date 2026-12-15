@@ -11,6 +11,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 )
 
 // fakeFormBrowserAdapter is one ordinary form page: a name field and a Next
@@ -27,6 +28,9 @@ type fakeFormBrowserAdapter struct {
 	// dropValue makes the page ignore fills, so the fresh snapshot never
 	// shows the requested value.
 	dropValue bool
+	// ownerHolds makes the browser host refuse every command because the
+	// owner took the page with the control swap button.
+	ownerHolds bool
 }
 
 const fakeFormURL = "https://example.com/form"
@@ -49,6 +53,9 @@ func (a *fakeFormBrowserAdapter) ReadPage(context.Context, string, map[string]an
 }
 
 func (a *fakeFormBrowserAdapter) Call(_ context.Context, tool string, args map[string]any) (browserautomation.Result, error) {
+	if a.ownerHolds {
+		return browserautomation.Result{}, &browsercontrol.Error{Code: browsercontrol.CodeOwnerControl}
+	}
 	generation, presentation := fakeBrowserIdentity(args)
 	identity := func(result browserautomation.Result) browserautomation.Result {
 		result.Tool, result.Arguments, result.Untrusted, result.Provider = tool, args, true, "fake-form-browser"
@@ -148,7 +155,7 @@ func (a *fakeFormBrowserAdapter) defaultControls(snapshotID string) []any {
 	}}
 }
 
-func TestBrowserInteractionR4RejectsCredentialFieldFill(t *testing.T) {
+func TestBrowserInteractionRejectsCredentialFieldFill(t *testing.T) {
 	adapter := &fakeFormBrowserAdapter{controls: func(a *fakeFormBrowserAdapter, snapshotID string) []any {
 		return []any{map[string]any{
 			"ref": snapshotID + ":e1:cccccccccccccccc", "short_ref": "e1", "role": "textbox", "accessible_name": "密码",
@@ -177,49 +184,7 @@ func TestBrowserInteractionR4RejectsCredentialFieldFill(t *testing.T) {
 	}
 }
 
-func TestBrowserInteractionR4CapFinalizesWithLastValidatedState(t *testing.T) {
-	cap := 1
-	profile := browserworkflow.BrowserInteractionProfile{}
-	_, plan, err := profile.ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
-		Operation: app.RouteOperationInteract, Query: "点击下一步",
-		TargetKind: string(app.TargetKindBrowserCurrentTab), TargetRef: "selected",
-	}}, "turn", workflowprofile.Capacity{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := browserworkflow.BrowserInteractionR4ActionCap(&app.WorkflowState{Plan: plan}); got != cap {
-		t.Fatalf("zero capacity must freeze the minimum action cap, got %d", got)
-	}
-	state := &app.WorkflowState{
-		Plan:  plan,
-		Route: app.RouteDecision{Slots: app.RouteSlots{Query: "点击下一步"}},
-		Browser: &app.BrowserWorkflowState{
-			SchemaVersion: app.BrowserWorkflowStateSchemaVersion,
-			Goal:          &app.BrowserGoalContract{MaxActions: cap},
-			Actions:       []app.BrowserActionRecord{{Operation: "click", AccessibleName: "下一步", Validated: true}},
-		},
-		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-			"browser_result": {Stage: browserworkflow.BrowserStageAssessGoalAfterAction, OutcomeRefs: []app.ResourceRef{
-				{Kind: "browser_page", Ref: "page_1", Attributes: map[string]string{"url": "https://example.com/form", "session_generation": "1"}},
-				{Kind: "browser_snapshot", Ref: "snapshot_2", Attributes: map[string]string{"digest": "d2", "content_digest": "c2", "session_generation": "1", "page_id": "page_1"}},
-			}},
-		},
-	}
-	assessment := profile.Assess(state, app.ToolOutcome{
-		NodeID: "browser_result", Signals: []app.OutcomeSignal{app.OutcomeSignalInteractionProgress},
-	})
-	if assessment.Status != app.AssessmentNeedsMoreEvidence || assessment.ReasonCode != "present_visible" ||
-		state.Browser.Result == nil || !state.Browser.Result.ActionLimitReached {
-		t.Fatalf("progress at the cap must present the last validated state as partial: assessment=%#v result=%#v", assessment, state.Browser.Result)
-	}
-	answer := browserworkflow.InteractionR4Answer("点击下一步", "", state)
-	if !strings.Contains(answer, "1 步操作上限") || !strings.Contains(answer, "点击「下一步」") {
-		t.Fatalf("partial answer must name the limit and the executed actions: %q", answer)
-	}
-}
-
-func TestBrowserInteractionR4CapScalesWithCapacity(t *testing.T) {
+func TestBrowserInteractionCapScalesWithCapacity(t *testing.T) {
 	for _, test := range []struct {
 		compaction int
 		want       int
@@ -233,7 +198,7 @@ func TestBrowserInteractionR4CapScalesWithCapacity(t *testing.T) {
 		if got != test.want {
 			t.Fatalf("compaction %d: cap = %d, want %d", test.compaction, got, test.want)
 		}
-		if budget := browserworkflow.BrowserInteractionR4Budget(got); budget != min(workflowprofile.MaxStageCap, 5*got+20) {
+		if budget := browserworkflow.BrowserInteractionLoopBudget(got); budget != min(workflowprofile.MaxStageCap, 3*got+browserworkflow.BrowserActionTargetCorrectionLimit+20) {
 			t.Fatalf("cap %d: budget = %d", got, budget)
 		}
 	}

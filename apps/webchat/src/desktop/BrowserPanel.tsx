@@ -8,6 +8,7 @@ import {
   Eye,
   FolderOpen,
   Globe2,
+  Hand,
   LockKeyhole,
   Maximize2,
   Minimize2,
@@ -15,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Undo2,
   X,
 } from "lucide-react";
 import type { Language } from "../i18n";
@@ -28,6 +30,9 @@ const copy = {
     browser: "Browser", collapse: "Collapse browser", newTab: "New tab",
     address: "Search or enter an address", go: "Open", start: "Start browsing", startHint: "Enter a URL to open a page",
     taskPage: "Task page", readOnly: "Read-only task page",
+    takeControl: "Take over", takeControlHint: "Operate this page yourself; the agent pauses",
+    returnControl: "Hand back", returnControlHint: "Give the page back to the agent to continue",
+    switching: "Switching control…", ownerHolds: "You are using the browser", agentHolds: "SparkX is using the browser",
     close: "Close tab", back: "Back", forward: "Forward", reload: "Reload", expand: "Widen browser", restore: "Restore browser width", more: "More browser actions",
     transfers: "Downloads & permissions", allow: "Allow", deny: "Deny", cancel: "Cancel", show: "Show in folder",
   },
@@ -35,6 +40,9 @@ const copy = {
     browser: "浏览器", collapse: "收起浏览器", newTab: "新标签页",
     address: "搜索或输入网址", go: "打开", start: "开始浏览", startHint: "输入 URL 以打开页面",
     taskPage: "任务页面", readOnly: "任务页面 · 只读",
+    takeControl: "接管", takeControlHint: "由你操作此页面，agent 暂停",
+    returnControl: "交还", returnControlHint: "把页面交还给 agent 继续",
+    switching: "正在交接控制权…", ownerHolds: "你正在使用浏览器", agentHolds: "SparkX 正在使用浏览器",
     close: "关闭标签页", back: "后退", forward: "前进", reload: "刷新", expand: "加宽浏览器", restore: "恢复浏览器宽度", more: "更多浏览器操作",
     transfers: "下载与权限", allow: "允许", deny: "拒绝", cancel: "取消", show: "在文件夹中显示",
   },
@@ -350,7 +358,8 @@ export function BrowserPanel({ language, localConversationID, open = true,
           </div>}
         </div>
       </form>
-      {activePage?.role === "task" && !userAction(activePage, "interact") && <div className="desktopTaskNotice" role="status"><LockKeyhole size={13} /><span>{text.readOnly}</span></div>}
+      {activePage?.role === "task" && (!userAction(activePage, "interact") || activePage.control_swap === "return" || activePage.control_swap === "switching") &&
+        <TaskControlNotice page={activePage} text={text} onSwap={() => desktop.swapControl && run(desktop.swapControl(activePage.page_ref))} />}
       {showTransfers && <div className="desktopTransfers">
         {(state?.permissions ?? []).map((request) => <div className="desktopPermissionRequest" key={request.permission_ref}>
           <ShieldCheck size={15} /><span><strong>{request.permission}</strong><small>{request.origin}{request.media_types.length ? ` · ${request.media_types.join(", ")}` : ""}</small></span>
@@ -419,4 +428,33 @@ function formatBytes(value: number) {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// TaskControlNotice is the task page's status row with the control swap
+// button. While the run holds the page, input the page refuses makes the
+// button pulse: the owner takes the page with it first.
+function TaskControlNotice({ page, text, onSwap }: { page: DesktopPage; text: (typeof copy)["en"] | (typeof copy)["zh"]; onSwap: () => void }) {
+  const attention = page.control_attention ?? 0;
+  const seen = useRef(attention);
+  const [pulsing, setPulsing] = useState(false);
+  useEffect(() => {
+    if (attention <= seen.current) { seen.current = attention; return; }
+    seen.current = attention;
+    setPulsing(true);
+    const timer = window.setTimeout(() => setPulsing(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [attention]);
+  const swap = page.control_swap ?? "unavailable";
+  const owner = page.interaction_state === "human";
+  // Says who uses the page now; a page no run holds any more is read-only.
+  const status = swap === "switching" ? text.switching : owner ? text.ownerHolds : swap === "take" ? text.agentHolds : text.readOnly;
+  const label = owner ? text.returnControl : text.takeControl;
+  const hint = owner ? text.returnControlHint : text.takeControlHint;
+  const enabled = swap === "take" || swap === "return";
+  return <div className={`desktopTaskNotice ${owner ? "owner" : ""}`} role="status">
+    {owner ? <Hand size={13} /> : <LockKeyhole size={13} />}<span>{status}</span>
+    <button type="button" className={`desktopControlSwap ${pulsing && !owner ? "attention" : ""}`} disabled={!enabled} onClick={onSwap} title={hint} aria-label={hint}>
+      {owner ? <Undo2 size={13} aria-hidden="true" /> : <Hand size={13} aria-hidden="true" />}<span>{label}</span>
+    </button>
+  </div>;
 }

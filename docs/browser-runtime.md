@@ -53,7 +53,7 @@ automation engine.
 | Controller socket | `${XDG_RUNTIME_DIR}/sparkclaw/browser-controller/controller.sock` |
 | Desktop launcher | `~/.local/share/applications/sparkclaw-browser.desktop` |
 
-The pinned compatibility set is Browser Bridge `1.0.30`, Playwright MCP
+The pinned compatibility set is Browser Bridge `1.0.31`, Playwright MCP
 `0.0.85`, Playwright CLI `0.1.23`, Playwright Library
 `1.65.1`, and Chromium `159.0.8154.6`. The Bridge source
 closure is recorded in `configs/browser-bridge-artifacts.json`; installation
@@ -148,6 +148,34 @@ MCP and CLI sessions detach without closing Chromium. Cancellation, replacement,
 credential removal, browser restart, Controller restart, Gateway shutdown, and
 normal completion invalidate their bounded identities and reap subprocesses and
 private output. A stale identity is never rebound silently.
+
+### Control swap
+
+The owner and a task never use a task page at the same time. While the task
+holds its pages, the Bridge's page input lock (a content script in every frame)
+stops the owner's trusted input before the page sees it; the task's own input
+passes because the relay opens the lock around each relayed CDP `Input`
+command, and synthetic events dispatched in the page are not trusted. On a
+task tab the toolbar badge reads `AI` (task), `…` (switching) or `你` (owner),
+and the toolbar button opens a popup that says who uses the browser, with one
+button: 接管 (take over) or 交还 (hand back). An input attempt on a locked page
+blinks the badge and opens that popup.
+
+Taking over refuses the Controller's next operation at once: before every
+operation except `control.status` the Controller evaluates the Bridge's control
+marker, which the relay refuses while the owner holds the task, and the
+operation fails as not applied with `browser_owner_control`. The Bridge waits
+until the task has sent no command for 400 ms (at most 30 s), so an operation
+in flight finishes, then unlocks the pages as they are and lets the owner stay
+on them. Playwright keeps receiving events throughout. When the task's session
+ends while the owner holds its pages, they stay open as the owner's own tabs.
+Handing back relocks the pages. Gateway checks `control.status` of the backend
+session every 2 s for runs that wait on an `owner_takeover` handoff, and when
+the same session's pages are the task's again it decides the handoff's approval
+as 已完成, so the run continues on a fresh snapshot. A device browser's
+handoffs are decided by the device itself. Known gaps: the browser's own
+address bar and tab strip are not locked, and IME composition into a field the
+task left focused can reach the page.
 
 ## Credential Boundary
 

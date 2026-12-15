@@ -153,7 +153,10 @@ type ModelProfile struct {
 
 // VisionPointSpace is how a vision model states a point in an image. Kind
 // "normalized" means x and y run from 0 to Scale across the image width and
-// height; kind "image_pixels" means pixel positions in the image as sent.
+// height; kind "image_pixels" means pixel positions in the image as sent;
+// kind "none" turns point grounding off for a model that cannot read images.
+// A profile that omits it gets "image_pixels": the screenshot fallback is on
+// by default.
 type VisionPointSpace struct {
 	Kind  string `json:"kind,omitempty"`
 	Scale int    `json:"scale,omitempty"`
@@ -162,7 +165,13 @@ type VisionPointSpace struct {
 const (
 	VisionPointsNormalized  = "normalized"
 	VisionPointsImagePixels = "image_pixels"
+	VisionPointsNone        = "none"
 )
+
+// DefaultVisionPointSpace is the space of a model whose profile does not
+// state one: positions in the image as sent, which the locate prompt spells
+// out with the image size.
+var DefaultVisionPointSpace = VisionPointSpace{Kind: VisionPointsImagePixels}
 
 // Enabled reports a configured point space.
 func (s VisionPointSpace) Enabled() bool {
@@ -519,13 +528,9 @@ type RuntimeConfig struct {
 	RunMaxRepeatedToolCalls       int `json:"workflow_run_max_repeated_tool_calls"`
 }
 
-// UnmarshalJSON accepts the workflow_stage_max_* / workflow_run_max_* keys
-// plus the deprecated workflow_step_max_* and pre-workflow react_max_* names.
-// A new-name key always wins; a deprecated key only fills a budget its new
-// name did not set (workflow_step_* wins over react_*); unset budgets keep
-// the values already present (the defaults pre-filled by Load).
-// workflow_run_max_duration_seconds has no deprecated alias: the old step
-// duration bounded a single stage and must not shrink the whole run.
+// UnmarshalJSON reads the workflow_stage_max_* / workflow_run_max_* keys;
+// unset budgets keep the values already present (the defaults pre-filled by
+// Load).
 func (rt *RuntimeConfig) UnmarshalJSON(raw []byte) error {
 	var keys struct {
 		DocumentStructureSharePercent *int `json:"document_structure_share_percent"`
@@ -540,18 +545,6 @@ func (rt *RuntimeConfig) UnmarshalJSON(raw []byte) error {
 		RunObservationCompactionBytes *int `json:"workflow_run_observation_compaction_bytes"`
 		RunMaxObservationBytes        *int `json:"workflow_run_max_observation_bytes"`
 		RunMaxRepeatedToolCalls       *int `json:"workflow_run_max_repeated_tool_calls"`
-
-		StepMaxDurationSeconds   *int `json:"workflow_step_max_duration_seconds"`
-		StepMaxToolCalls         *int `json:"workflow_step_max_tool_calls"`
-		StepMaxObservationBytes  *int `json:"workflow_step_max_observation_bytes"`
-		StepMaxNoProgressActions *int `json:"workflow_step_max_no_progress_actions"`
-		StepMaxRepeatedToolCalls *int `json:"workflow_step_max_repeated_tool_calls"`
-
-		LegacyMaxDurationSeconds   *int `json:"react_max_duration_seconds"`
-		LegacyMaxToolCalls         *int `json:"react_max_tool_calls"`
-		LegacyMaxObservationBytes  *int `json:"react_max_observation_bytes"`
-		LegacyMaxNoProgressActions *int `json:"react_max_no_progress_actions"`
-		LegacyMaxRepeatedToolCalls *int `json:"react_max_repeated_tool_calls"`
 	}
 	if err := json.Unmarshal(raw, &keys); err != nil {
 		return err
@@ -573,16 +566,16 @@ func (rt *RuntimeConfig) UnmarshalJSON(raw []byte) error {
 			}
 		}
 	}
-	applyBudget(&rt.StageMaxDurationSeconds, keys.StageMaxDurationSeconds, keys.StepMaxDurationSeconds, keys.LegacyMaxDurationSeconds)
-	applyBudget(&rt.StageMaxNoProgressActions, keys.StageMaxNoProgressActions, keys.StepMaxNoProgressActions, keys.LegacyMaxNoProgressActions)
+	applyBudget(&rt.StageMaxDurationSeconds, keys.StageMaxDurationSeconds)
+	applyBudget(&rt.StageMaxNoProgressActions, keys.StageMaxNoProgressActions)
 	applyBudget(&rt.StageMaxObservationReads, keys.StageMaxObservationReads)
 	applyBudget(&rt.RunMaxDurationSeconds, keys.RunMaxDurationSeconds)
-	applyBudget(&rt.RunMaxToolCalls, keys.RunMaxToolCalls, keys.StepMaxToolCalls, keys.LegacyMaxToolCalls)
+	applyBudget(&rt.RunMaxToolCalls, keys.RunMaxToolCalls)
 	if keys.RunObservationCompactionBytes != nil {
 		rt.RunObservationCompactionBytes = *keys.RunObservationCompactionBytes
 	}
-	applyBudget(&rt.RunMaxObservationBytes, keys.RunMaxObservationBytes, keys.StepMaxObservationBytes, keys.LegacyMaxObservationBytes)
-	applyBudget(&rt.RunMaxRepeatedToolCalls, keys.RunMaxRepeatedToolCalls, keys.StepMaxRepeatedToolCalls, keys.LegacyMaxRepeatedToolCalls)
+	applyBudget(&rt.RunMaxObservationBytes, keys.RunMaxObservationBytes)
+	applyBudget(&rt.RunMaxRepeatedToolCalls, keys.RunMaxRepeatedToolCalls)
 	return nil
 }
 

@@ -10,21 +10,14 @@ import (
 func TestEmailLoginExpiryRetainsBoundaryBeforeRetriesExhaust(t *testing.T) {
 	repo := NewMemoryStore()
 	f := emailFixture(t, repo)
-	m := f.admit("pending", time.Now())
-	j := f.claim(app.EmailJobCapture)
+	f.requestDiscover()
+	j := f.claim(app.EmailJobDiscover)
 	_, err := repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: f.lease(j), ErrorCode: string(app.ToolErrorEmailLoginRequired), RetryAt: time.Now().Add(time.Minute)})
 	f.must(err)
 	box, found, err := repo.GetEmailMailbox(t.Context(), f.owner, f.box.ID)
 	f.must(err)
 	if !found || box.ErrorCode != string(app.ToolErrorEmailLoginRequired) || !box.IntakeEnabled || !box.Boundary.Equal(f.box.Boundary) {
 		t.Fatalf("lost recovery state: %+v", box)
-	}
-	_, err = repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobCapture, TargetID: m.ID, MailboxID: box.ID, BindingGeneration: box.BindingGeneration, Rearm: true})
-	f.must(err)
-	_, claimed, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}, Now: time.Now().Add(2 * time.Minute), LeaseDuration: time.Minute})
-	f.must(err)
-	if claimed {
-		t.Fatal("capture ran while login was expired")
 	}
 	recovered, err := repo.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: box.Provider, Address: box.Address, Enabled: true, ExpectedVersion: box.Version, Boundary: time.Now().Add(time.Hour)})
 	f.must(err)

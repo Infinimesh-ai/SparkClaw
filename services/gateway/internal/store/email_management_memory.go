@@ -42,7 +42,7 @@ func (m *emailMemoryRecords) delete(kind, id string) error {
 }
 func emailRowMatches(r EmailRecord, owner string, q emailRowsQuery) bool {
 
-	matches := (!q.HistoryOnly || r.Search == "history") && (!q.ExcludeHistory || r.Search != "history") && r.Owner == owner && r.Kind == q.Kind && (q.Parent == "" || r.Parent == q.Parent) && (q.Related == "" || r.Related == q.Related) && (q.State == "" || r.State == q.State) && (len(q.States) == 0 || slices.Contains(q.States, r.State)) && (q.Search == "" || strings.Contains(r.Search, strings.ToLower(q.Search))) && (q.After == "" || (!q.Asc && r.Sort < q.After) || (q.Asc && r.Sort > q.After)) && (q.Due == "" || r.Sort <= q.Due)
+	matches := r.Owner == owner && r.Kind == q.Kind && (q.Parent == "" || r.Parent == q.Parent) && (q.Related == "" || r.Related == q.Related) && (q.State == "" || r.State == q.State) && (len(q.States) == 0 || slices.Contains(q.States, r.State)) && (q.Search == "" || strings.Contains(r.Search, strings.ToLower(q.Search))) && (q.After == "" || (!q.Asc && r.Sort < q.After) || (q.Asc && r.Sort > q.After)) && (q.Due == "" || r.Sort <= q.Due)
 	if !matches {
 		return false
 	}
@@ -51,14 +51,6 @@ func emailRowMatches(r EmailRecord, owner string, q emailRowsQuery) bool {
 			SupersededByMailID string `json:"superseded_by_mail_id"`
 		}
 		if json.Unmarshal(r.Data, &m) != nil || m.SupersededByMailID != "" {
-			return false
-		}
-	}
-	if q.ExcludePageBatchSuperseded && r.State == "paused" {
-		var job struct {
-			ErrorCode string `json:"error_code"`
-		}
-		if json.Unmarshal(r.Data, &job) != nil || job.ErrorCode == emailPageBatchSuperseded {
 			return false
 		}
 	}

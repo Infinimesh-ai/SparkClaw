@@ -6,14 +6,11 @@ const (
 	BrowserWorkflowStateSchemaVersion = 2
 	BrowserHandoffSchemaVersion       = 2
 	BrowserGoalContractSchemaVersion  = 1
-	BrowserWorkflowRevision2          = 2
 	BrowserWorkflowRevision3          = 3
-	BrowserWorkflowRevision4          = 4
 	// BrowserWorkflowRevision5 is the browser.interaction step loop: one
 	// model step per page action on the latest complete snapshot, with the
 	// owner asked through the approval box whenever a step needs a person.
-	BrowserWorkflowRevision5   = 5
-	BrowserFormDraftMaxActions = 5
+	BrowserWorkflowRevision5 = 5
 	// BrowserInteractionActionCeiling is the hard ceiling of the merged
 	// browser interaction action cap; the effective cap is derived from the
 	// model context capacity when the plan is frozen.
@@ -77,7 +74,7 @@ type BrowserGoalContract struct {
 	ForbiddenEffects []string                `json:"forbidden_effects"`
 	Target           BrowserTargetDescriptor `json:"target"`
 	MaxClicks        int                     `json:"max_clicks"`
-	// MaxActions bounds clicks, typing and selection together (revision 4).
+	// MaxActions bounds clicks, typing and selection together.
 	MaxActions            int       `json:"max_actions,omitempty"`
 	CreatedFromSnapshotID string    `json:"created_from_snapshot_id"`
 	CreatedAt             time.Time `json:"created_at"`
@@ -101,11 +98,8 @@ type BrowserResultEvidence struct {
 	VisibleContentDigest    string                  `json:"visible_content_digest,omitempty"`
 	PresentationEquivalent  bool                    `json:"presentation_equivalent,omitempty"`
 	PresentationAssertionID string                  `json:"presentation_assertion_id,omitempty"`
-	// ActionLimitReached marks a result presented at the action cap: the last
-	// validated state, not a verified goal.
-	ActionLimitReached bool      `json:"action_limit_reached,omitempty"`
-	SourceToolCallIDs  []string  `json:"source_tool_call_ids"`
-	VerifiedAt         time.Time `json:"verified_at,omitempty"`
+	SourceToolCallIDs       []string                `json:"source_tool_call_ids"`
+	VerifiedAt              time.Time               `json:"verified_at,omitempty"`
 }
 
 type BrowserPublicTargetEvidence struct {

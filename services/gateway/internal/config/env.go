@@ -19,12 +19,9 @@ type envApply func(cfg *Config, value string) error
 // means adding a row; the table order is the application order, so a later
 // row that targets the same field wins over an earlier one.
 type envBinding struct {
-	name string
-	// aliases lists deprecated names consulted in order only when name is
-	// unset or empty, so the new name always wins.
-	aliases []string
-	doc     string
-	apply   envApply
+	name  string
+	doc   string
+	apply envApply
 }
 
 // retiredEnvironment lists variables whose feature was removed; a set value
@@ -205,7 +202,6 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_CREDENTIAL_KEY", doc: "Key protecting stored integration credentials.", apply: envString(func(c *Config) *string { return &c.State.CredentialKey })},
 	{name: "SPARKCLAW_CREDENTIAL_KEY_FILE", doc: "File holding the credential key; resolved to an absolute path.", apply: envString(func(c *Config) *string { return &c.State.CredentialKeyFile })},
 	{name: "SPARKCLAW_MODEL_HTTP_TIMEOUT_SECONDS", doc: "HTTP timeout for model server calls.", apply: envInt(func(c *Config) *int { return &c.Model.HTTPTimeoutSeconds })},
-	{name: "SPARKCLAW_MODEL_TIMEOUT_SECONDS", doc: "Alias of SPARKCLAW_MODEL_HTTP_TIMEOUT_SECONDS; wins when both are set.", apply: envInt(func(c *Config) *int { return &c.Model.HTTPTimeoutSeconds })},
 	{name: "SPARKCLAW_SPEECH_ENABLED", doc: "Enable the speech (ASR) adapter.", apply: envBool(func(c *Config) *bool { return &c.Speech.Enabled })},
 	{name: "SPARKCLAW_SPEECH_BACKEND", doc: "Speech backend (openai-http).", apply: envString(func(c *Config) *string { return &c.Speech.Backend })},
 	{name: "SPARKCLAW_SPEECH_BASE_URL", doc: "Speech server base URL.", apply: envString(func(c *Config) *string { return &c.Speech.BaseURL })},
@@ -333,11 +329,9 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_WORKFLOW_STAGE_MAX_OBSERVATION_READS", doc: "Maximum observation.read calls per workflow stage.", apply: envInt(func(c *Config) *int { return &c.Runtime.StageMaxObservationReads })},
 	{name: "SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES", doc: "Optional ceiling on the observation bytes at which a workflow run compacts; 0 derives it from model capacity (15% of the workflow input window).", apply: envInt(func(c *Config) *int { return &c.Runtime.RunObservationCompactionBytes })},
 	{
-		name: "SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES",
-		// Deprecated names kept for pre-rename and pre-workflow deployments.
-		aliases: []string{"SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES", "SPARKCLAW_REACT_MAX_OBSERVATION_BYTES"},
-		doc:     "Optional ceiling on observation bytes retained across one workflow run; 0 derives it from model capacity (30% of the workflow input window).",
-		apply:   envInt(func(c *Config) *int { return &c.Runtime.RunMaxObservationBytes }),
+		name:  "SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES",
+		doc:   "Optional ceiling on observation bytes retained across one workflow run; 0 derives it from model capacity (30% of the workflow input window).",
+		apply: envInt(func(c *Config) *int { return &c.Runtime.RunMaxObservationBytes }),
 	},
 }
 
@@ -360,9 +354,6 @@ func applyEnvBindings(cfg *Config, getenv func(string) string) error {
 	ensureNotificationChannels(&cfg.Tools.Notifications)
 	for _, binding := range envBindings {
 		value := getenv(binding.name)
-		for i := 0; value == "" && i < len(binding.aliases); i++ {
-			value = getenv(binding.aliases[i])
-		}
 		if value == "" {
 			continue
 		}

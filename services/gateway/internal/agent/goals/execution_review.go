@@ -15,66 +15,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
-// Migrate splits a version 3 goal into the new requirements at its first
-// run (design 5.8): the model part, with the rule part as fallback.
-func (e *Execution) Migrate(ctx context.Context) {
-	g := e.doc.Goal
-	rules := []string{}
-	for _, r := range g.FocusRules {
-		rules = append(rules, r.Text)
-	}
-	notes := []string{}
-	for _, n := range e.doc.LiveNotes() {
-		notes = append(notes, n.Text)
-	}
-	raw, _ := json.Marshal(map[string]any{"request": "GOAL_MIGRATE_REQUEST", "language": g.Language,
-		"goal": map[string]any{"title": g.Title, "kind": g.Kind, "category": g.Category, "brief": g.Brief, "focus_rules": rules, "daily_time": g.DailyTime, "status": g.Status, "notes": notes}})
-	bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
-	op := e.op
-	e.op = operationMigrate
-	out, err := e.callModelWith(bounded, goalMigrateSystem, operationMigrate, raw)
-	update := goal.Update{}
-	if err == nil {
-		update = e.sanitize(out)
-	}
-	e.op = op
-	fallback := goal.MigrationFallback(e.doc)
-	if len(update.WatchItems) == 0 {
-		update.WatchItems = fallback.WatchItems
-	}
-	if update.Requirements == nil {
-		update.Requirements = fallback.Requirements
-	} else {
-		if update.Requirements.ReportStyle == nil {
-			update.Requirements.ReportStyle = fallback.Requirements.ReportStyle
-		}
-		if update.Requirements.Boundaries == nil || len(*update.Requirements.Boundaries) == 0 {
-			update.Requirements.Boundaries = fallback.Requirements.Boundaries
-		}
-	}
-	source := "model"
-	if err != nil {
-		source = "rules"
-	}
-	if werr := e.applyGoalChange(ctx, e.in.OwnerID, g.ID, func(doc goal.Doc) (goal.Change, error) {
-		if doc.Goal.Flags.V4Migrated {
-			return goal.Base(doc, time.Now()), nil
-		}
-		change, err := goal.Migrate(doc, update, time.Now())
-		if err != nil && source == "model" {
-			source = "rules"
-			return goal.Migrate(doc, goal.MigrationFallback(doc), time.Now())
-		}
-		return change, err
-	}); werr != nil {
-		slog.Warn("goal migration failed", "goal_id", g.ID, "error", werr)
-		return
-	}
-	e.rt.Audit(ctx, app.AuditEvent{SessionID: e.in.Run.SessionID, RunID: e.in.Run.ID, Actor: "goal_workflow", Type: "goal.migrated", Summary: source, Fields: map[string]any{"goal_id": g.ID}})
-	e.Reload(ctx)
-}
-
 // Review writes a digest of the records since the latest one (design 4.11,
 // 5.6). kind is auto, manual or close; a closing review then writes the
 // 已结束 record whether or not the digest could be written.

@@ -94,32 +94,6 @@ func emailChangedMail(e *emailEngine, m app.EmailMail) {
 func emailExpand(e *emailEngine, c EmailRefreshCommand) (EmailRefreshResult, error) {
 	out := EmailRefreshResult{}
 	limit := emailLimit(c.Limit)
-	if emailEvents(e) {
-		n, more, err := emailMigrateEvents(e, limit)
-		if err != nil {
-			return out, err
-		}
-		if more || n > 0 {
-			return EmailRefreshResult{Processed: n, Remaining: more}, nil
-		}
-	}
-	if emailEvents(e) {
-		n, more, err := emailBackfillSourceSummaries(e, limit)
-		if err != nil {
-			return out, err
-		}
-		if more || n > 0 {
-			return EmailRefreshResult{Processed: n, Remaining: more}, nil
-		}
-	}
-	n, more, backfillErr := emailBackfillClassifications(e, limit)
-	if backfillErr != nil {
-		return out, backfillErr
-	}
-	if n > 0 {
-		return EmailRefreshResult{Processed: n, Remaining: true}, nil
-	}
-	_ = more
 	intents := emailList[emailRefreshIntent](e, emailRowsQuery{Kind: "refresh", State: "pending", Limit: 1})
 	if len(intents) == 0 {
 		return out, e.err

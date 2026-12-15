@@ -236,7 +236,7 @@ func (e *Execution) finishSetup(ctx context.Context) {
 		e.Reload(ctx)
 	}
 	if needDone && strings.TrimSpace(e.doc.Goal.DoneCriteria) == "" {
-		e.setupDecisions = goal.MigrationQuestions(e.doc)
+		e.setupDecisions = goal.DoneCriteriaQuestions(e.doc)
 	}
 }
 

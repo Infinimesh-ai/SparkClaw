@@ -17,9 +17,6 @@ func GroundedAutomationSummary(goal, fallback string, calls []app.ToolCall) (str
 	if failure, ok := browserInteractionFailureAnswerFromCalls(calls); ok {
 		return failure, true
 	}
-	if result, ok := VerifiedResultAnswerFromCalls(goal, calls); ok {
-		return result, true
-	}
 	if tabs, ok := TabsAnswerFromCalls(calls); ok {
 		return tabs, true
 	}
@@ -29,37 +26,9 @@ func GroundedAutomationSummary(goal, fallback string, calls []app.ToolCall) (str
 	return "", false
 }
 
-func VerifiedResultAnswerFromCalls(goal string, calls []app.ToolCall) (string, bool) {
-	snapshotIndex := LatestResultSnapshot(calls)
-	if snapshotIndex < 0 {
-		return "", false
-	}
-	snapshot, ok := BrowserSnapshotPayload(calls[snapshotIndex].Result)
-	if !ok || cleanOptionalString(snapshot["presentation"]) != string(app.BrowserPresentationVisible) {
-		return "", false
-	}
-	for index := len(calls) - 1; index > snapshotIndex; index-- {
-		call := calls[index]
-		if call.Tool != toolspec.BrowserAssessGoal || !toolCallCompleted(call) {
-			continue
-		}
-		assessment := BrowserOutcomePayload(call.Result)
-		if strings.TrimSpace(stringValue(assessment["status"])) != "succeeded" ||
-			!boolLikeValue(assessment["goal_satisfied"]) {
-			continue
-		}
-		if snapshotID := cleanOptionalString(assessment["snapshot_id"]); snapshotID != "" && cleanOptionalString(snapshot["snapshot_id"]) == snapshotID {
-			if resultURL := cleanOptionalString(snapshot["url"]); resultURL != "" {
-				return browserResultAnswer(goal, resultURL, snapshot, calls[snapshotIndex].Result), true
-			}
-		}
-	}
-	return "", false
-}
-
-// Opening a destination finishes at the validated result snapshot; unlike an
-// interaction, it does not call assess_goal. Use the workflow's accepted result,
-// not an arbitrary successful snapshot or its requested presentation lane.
+// A browser workflow finishes at its validated result snapshot. Use the
+// workflow's accepted result, not an arbitrary successful snapshot or its
+// requested presentation lane.
 func WorkflowResultAnswer(goal string, run app.AgentRun, calls []app.ToolCall) (string, bool) {
 	state := run.Workflow
 	if state == nil || state.Status != app.WorkflowStatusSucceeded || state.Browser == nil || state.Browser.Result == nil ||
@@ -90,34 +59,40 @@ func WorkflowResultAnswer(goal string, run app.AgentRun, calls []app.ToolCall) (
 		return "", false
 	}
 	answer := browserResultAnswer(goal, evidence.Target.CanonicalURL, snapshot, call.Result)
-	if IsBrowserInteractionR4(state) {
-		answer = InteractionR4Answer(goal, answer, state)
+	if pageAnswer := browserFinishAnswer(calls, run.ID); pageAnswer != "" {
+		heading := "页面上的答案："
+		if textlang.DetectHan(goal) != textlang.UnifiedHan {
+			heading = "Answer on the page:"
+		}
+		answer += "\n\n" + heading + "\n" + pageAnswer
+	}
+	if IsBrowserInteraction(state) {
+		answer = InteractionAnswer(goal, answer, state)
 	}
 	return answer, true
 }
 
-// InteractionR4Answer lists the performed actions in order, with
-// filled values hidden, and says plainly when the action cap stopped the run
-// before the goal was verified.
-func InteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
-	cjk := textlang.DetectHan(goal) == textlang.UnifiedHan
-	if state.Browser.Result != nil && state.Browser.Result.ActionLimitReached {
-		limit := BrowserInteractionR4ActionCap(state)
-		completed, prefix := "浏览器操作已完成，", fmt.Sprintf("已达到本次 %d 步操作上限，目标尚未确认完成。", limit)
-		if !cjk {
-			completed, prefix = "Browser automation completed. ", fmt.Sprintf("Reached the limit of %d actions before the goal was verified. ", limit)
+// browserFinishAnswer is the answer the run's finishing step read off the
+// page, when the tool found it grounded in the latest snapshot's controls.
+func browserFinishAnswer(calls []app.ToolCall, runID string) string {
+	for index := len(calls) - 1; index >= 0; index-- {
+		call := calls[index]
+		if call.RunID != runID || call.Tool != toolspec.BrowserFinish || !toolCallCompleted(call) {
+			continue
 		}
-		// The completion sentence must not survive a partial result; the
-		// limit sentence always leads.
-		answer = strings.TrimSpace(strings.Replace(answer, completed, "", 1))
-		if cjk && answer != "" {
-			answer = prefix + "最后一次校验通过的" + answer
-		} else if answer != "" {
-			answer = prefix + "The last validated state: " + answer
-		} else {
-			answer = strings.TrimSpace(prefix)
+		output := BrowserOutcomePayload(call.Result)
+		if stringValue(output["answer_status"]) != "grounded" {
+			return ""
 		}
+		return strings.TrimSpace(stringValue(output["answer"]))
 	}
+	return ""
+}
+
+// InteractionAnswer lists the performed actions in order, with filled
+// values hidden.
+func InteractionAnswer(goal, answer string, state *app.WorkflowState) string {
+	cjk := textlang.DetectHan(goal) == textlang.UnifiedHan
 	lines := []string{}
 	for index, action := range state.Browser.Actions {
 		name := strings.TrimSpace(action.AccessibleName)
@@ -155,8 +130,8 @@ func InteractionR4Answer(goal, answer string, state *app.WorkflowState) string {
 	return answer + "\n\n" + heading + "\n" + strings.Join(lines, "\n")
 }
 
-// Later actions or failures invalidate an earlier result. The final goal
-// assessment and passive health observations can follow its snapshot.
+// Later actions or failures invalidate an earlier result. Passive health
+// observations can follow its snapshot.
 func LatestResultSnapshot(calls []app.ToolCall) int {
 	for index := len(calls) - 1; index >= 0; index-- {
 		call := calls[index]
@@ -171,11 +146,6 @@ func LatestResultSnapshot(calls []app.ToolCall) int {
 			return index
 		case toolspec.BrowserStatus:
 			continue
-		case toolspec.BrowserAssessGoal:
-			assessment := BrowserOutcomePayload(call.Result)
-			if assessment["status"] == "succeeded" && boolLikeValue(assessment["goal_satisfied"]) {
-				continue
-			}
 		}
 		return -1
 	}
@@ -437,10 +407,5 @@ func (BrowserAutomationProfile) RouteFacts(content string) map[string]string {
 
 // RouteFacts implements workflowprofile.RouteFactsProfile.
 func (BrowserPageReadProfile) RouteFacts(content string) map[string]string {
-	return screenshotRouteFacts(content)
-}
-
-// RouteFacts implements workflowprofile.RouteFactsProfile.
-func (BrowserInteractionProfile) RouteFacts(content string) map[string]string {
 	return screenshotRouteFacts(content)
 }

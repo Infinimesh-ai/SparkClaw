@@ -118,23 +118,12 @@ func defaultDefinitionsBeforeDocumentFormats() []app.ToolDefinition {
 			Sandbox:    "forbidden",
 			Audit:      "always",
 		},
-		{
-			Name:        "files.write_draft",
-			Description: "Write a draft file inside the configured workspace draft folder.",
-			InputSchema: schema("object", []string{"content"}, map[string]any{
-				"path":    map[string]any{"type": "string"},
-				"content": map[string]any{"type": "string"},
-			}),
-			OutputSchema: objectSchema([]string{"path", "bytes", "status"}, map[string]any{
-				"path":   stringSchema(),
-				"bytes":  integerSchema(),
-				"status": stringSchema(),
-			}),
-			Idempotent: false,
-			TimeoutMS:  3000,
-			Sandbox:    "optional",
-			Audit:      "always",
-		},
+	}
+}
+
+func defaultDefinitionsAfterDocumentFormats() []app.ToolDefinition {
+	return []app.ToolDefinition{
+		aiChatDefinition(),
 		{
 			Name:        "file.delete",
 			Description: "Move a single workspace file into SparkClaw trash after explicit owner approval.",
@@ -155,12 +144,6 @@ func defaultDefinitionsBeforeDocumentFormats() []app.ToolDefinition {
 			Sandbox:    "required",
 			Audit:      "always",
 		},
-	}
-}
-
-func defaultDefinitionsAfterDocumentFormats() []app.ToolDefinition {
-	return []app.ToolDefinition{
-		aiChatDefinition(),
 		{
 			Name:        "memory.search",
 			Description: "Search accepted private memories.",
@@ -180,32 +163,6 @@ func defaultDefinitionsAfterDocumentFormats() []app.ToolDefinition {
 		{
 			Name:        "memory.write_candidate",
 			Description: "Propose a memory candidate for owner review.",
-			InputSchema: schema("object", []string{"content"}, map[string]any{
-				"content":     map[string]any{"type": "string"},
-				"kind":        map[string]any{"type": "string"},
-				"sensitivity": map[string]any{"type": "string"},
-				"reason":      map[string]any{"type": "string"},
-			}),
-			OutputSchema: objectSchema([]string{"id", "kind", "content", "sensitivity", "status", "reason", "created_at"}, map[string]any{
-				"id":          stringSchema(),
-				"session_id":  stringSchema(),
-				"run_id":      stringSchema(),
-				"kind":        stringSchema(),
-				"content":     stringSchema(),
-				"sensitivity": stringSchema(),
-				"status":      stringSchema(),
-				"reason":      stringSchema(),
-				"created_at":  stringSchema(),
-				"resolved_at": stringSchema(),
-			}),
-			Idempotent: false,
-			TimeoutMS:  1000,
-			Sandbox:    "forbidden",
-			Audit:      "always",
-		},
-		{
-			Name:        "memory.propose",
-			Description: "Compatibility alias for proposing a memory candidate for owner review.",
 			InputSchema: schema("object", []string{"content"}, map[string]any{
 				"content":     map[string]any{"type": "string"},
 				"kind":        map[string]any{"type": "string"},

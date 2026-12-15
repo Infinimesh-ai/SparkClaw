@@ -28,7 +28,7 @@ func TestDocumentTreeSummaryLocationsUseCanonicalSectionBounds(t *testing.T) {
 	}
 	units := index.SummaryUnits(16)
 	for i, unit := range units {
-		locations := summarySourceLocations(index, &unit)
+		locations := sourceLocations(index, &unit, false)
 		if len(locations) != 1 || locations[0]["node_id"] != unit.ID || locations[0]["title"] != []string{"First", "Second"}[i] {
 			t.Fatalf("summary source locations crossed section boundary: %+v", locations)
 		}
@@ -42,11 +42,11 @@ func TestDocumentTreeSummaryLocationsUseCanonicalSectionBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, unit := range index.SummaryUnits(16) {
-		locations := summarySourceLocations(index, &unit)
+		locations := sourceLocations(index, &unit, false)
 		if len(locations) != 0 {
 			t.Fatal("physical navigation metadata displaced summary body")
 		}
-		parts, missing := scopedSummaryParts(index, unit, 4000)
+		parts, missing := scopedSummaryViewParts(index, unit, 4000)
 		if len(parts) == 0 || len(missing) > 0 {
 			t.Fatal("small flat summary lost source", missing)
 		}

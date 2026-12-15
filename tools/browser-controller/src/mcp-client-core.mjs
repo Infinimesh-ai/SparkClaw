@@ -68,6 +68,10 @@ const REQUIRED_TOOLS = new Set([
 
 const PAGE_INFO_FUNCTION = "() => ({ url: location.href, title: document.title, ready_state: document.readyState })";
 const BRIDGE_HANDOFF_FUNCTION = "() => \"sparkclaw-browser-bridge-handoff-v1\"";
+// The Bridge answers this marker with "sparkclaw-owner-control" while the
+// owner holds the task's pages.
+const BRIDGE_CONTROL_FUNCTION = "() => \"sparkclaw-browser-bridge-control-v1\"";
+const BRIDGE_OWNER_CONTROL = "sparkclaw-owner-control";
 
 export class PlaywrightMCPClientFactory {
   constructor(options = {}) {
@@ -259,7 +263,26 @@ export class PlaywrightMCPClient {
     await this.#closeBridgeConnectionPage();
   }
 
+  // Whether the owner holds the task's pages in the Bridge. The desktop's
+  // built-in browser refuses through its own forwarder, so an Electron
+  // connection never asks. A marker that fails for any other reason leaves
+  // the operation to report its own failure.
+  async ownerHoldsControl() {
+    if (this.electronConnection || this.pages.size === 0) return false;
+    let marker;
+    try {
+      marker = await this.#callJSONTool("browser_evaluate", { function: BRIDGE_CONTROL_FUNCTION });
+    } catch {
+      return false;
+    }
+    return parseJSONResult(marker.payload.result) === BRIDGE_OWNER_CONTROL;
+  }
+
   async execute(operation, args) {
+    if (operation === "control.status") {
+      exactArgs(args, []);
+      return { owner_control: await this.ownerHoldsControl() };
+    }
     if (Object.hasOwn(this.operationHandlers, operation)) {
       return this.operationHandlers[operation](args, {
         outputDir: this.outputDir,
@@ -585,9 +608,13 @@ export class PlaywrightMCPClient {
       target,
       function: BACKGROUND_CLICK_FUNCTION,
     }, undefined, undefined, true);
-    if (parseJSONResult(result.payload.result) !== true) throw clientContractError();
+    const method = parseJSONResult(result.payload.result);
+    // false: the element could not be clicked and nothing was dispatched.
+    if (method === false) throw actionNotApplied();
+    if (method !== "pointer" && method !== "element" && method !== true) throw clientContractError();
     this.#invalidateSnapshots();
-    return this.#pageInfo(page.pageID);
+    const info = await this.#pageInfo(page.pageID);
+    return method === true ? info : { ...info, click: { method } };
   }
 
   // Clicks a document point bound to the viewport of the screenshot it was

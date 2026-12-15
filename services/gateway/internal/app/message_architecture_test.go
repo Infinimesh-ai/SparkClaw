@@ -7,17 +7,17 @@ import (
 	"testing"
 )
 
-func TestEffectiveMessagingBindingScopesUpgradesLegacyBindings(t *testing.T) {
-	want := DefaultMessagingBindingScopes()
-	for _, scopes := range [][]string{nil, {BindingScopeReminderSendSelf}, {BindingScopeMessageSendSelf}} {
-		if got := EffectiveMessagingBindingScopes(scopes); !slices.Equal(got, want) {
-			t.Fatalf("legacy scopes %#v normalized to %#v, want %#v", scopes, got, want)
+func TestBindingAllowsOnlyTheScopesItCarries(t *testing.T) {
+	for _, scopes := range [][]string{nil, {BindingScopeReminderSendSelf}, {"unknown"}} {
+		if BindingAllowsMessagingScope(scopes, BindingScopeMessageSendSelf) {
+			t.Fatalf("scopes %#v granted ordinary messages", scopes)
 		}
 	}
-
-	unknown := []string{"unknown"}
-	if got := EffectiveMessagingBindingScopes(unknown); !slices.Equal(got, unknown) {
-		t.Fatalf("unknown-only scopes were expanded: %#v", got)
+	if !BindingAllowsMessagingScope(DefaultMessagingBindingScopes(), BindingScopeMessageSendSelf) || !BindingAllowsMessagingScope(DefaultMessagingBindingScopes(), BindingScopeReminderSendSelf) {
+		t.Fatal("the default binding scopes do not grant messaging")
+	}
+	if got := EffectiveMessagingBindingScopes([]string{" message_send_self ", ""}); !slices.Equal(got, []string{BindingScopeMessageSendSelf}) {
+		t.Fatalf("effective scopes = %#v", got)
 	}
 }
 

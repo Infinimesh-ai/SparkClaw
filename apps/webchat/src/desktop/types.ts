@@ -7,6 +7,11 @@ export type DesktopPage = {
   page_group?: string;
   interaction_state?: "agent" | "releasing" | "human";
   control_revision?: number;
+  // The control swap button: take (the run drives the page), return (the
+  // owner holds it while the run waits), switching, or unavailable.
+  control_swap?: "take" | "return" | "switching" | "unavailable";
+  // Counts input the page refused while the run held it.
+  control_attention?: number;
   capabilities?: { interact: boolean; navigate: boolean; close: boolean };
   local_conversation_id?: string;
   title: string;
@@ -83,7 +88,6 @@ export type DesktopConnectionStatus = {
   test_mode?: true;
   transport_stage?: string;
   authorization_revision?: number;
-  authorization_deletion?: { state: "pending" | "revoked"; operation_id: string };
   capabilities?: { operations: readonly string[]; files: boolean; mail: boolean; browser: boolean; speech: boolean; approvals: boolean; settings: boolean; notifications?: boolean; events?: boolean; surfaces?: Record<string,{ enabled: boolean; reason: string }> };
   client_id?: string;
   owner_id?: string;
@@ -99,8 +103,6 @@ export type SparkClawDesktop = {
   localConnection(): Promise<DesktopConnectionStatus>;
   retryLocalConnection(): Promise<DesktopConnectionStatus>;
   enroll?(credential: string): Promise<DesktopConnectionStatus>;
-  checkNewAuthorization?(): Promise<DesktopConnectionStatus>;
-  deleteAuthorization?(): Promise<DesktopConnectionStatus>;
   logout?(): Promise<DesktopConnectionStatus>;
   speechStream?(request: Record<string, unknown>): Promise<unknown>;
   cancelRecording?(request: { session_id: string; request_id: string }): Promise<unknown>;
@@ -122,6 +124,7 @@ export type SparkClawDesktop = {
   closePersonal(pageRef: string): Promise<{ completed: true }>;
   presentPersonal(pageRef: string): Promise<{ completed: true }>;
   observeTask(pageRef: string): Promise<{ completed: true }>;
+  swapControl?(pageRef: string): Promise<{ control: "owner" | "agent" }>;
   hideBrowser(): Promise<{ completed: true }>;
   setBounds(bounds: { x: number; y: number; width: number; height: number }, revision: number): Promise<{ completed: true }>;
   respondPermission(permissionRef: string, allow: boolean): Promise<{ completed: true }>;

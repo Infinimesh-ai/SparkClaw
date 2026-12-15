@@ -15,7 +15,7 @@ type bindingOnlyBrowser struct{ Browser }
 
 func TestRetiredIntakeExecutorsAndFallbackCannotRun(t *testing.T) {
 	s, browser, _ := newFixtureService(t, store.NewMemoryStore())
-	for _, kind := range []string{app.EmailJobCapture, app.EmailJobMarkRead, app.EmailJobThreadSync, app.EmailJobSourceRecovery} {
+	for _, kind := range []string{"capture", "mark_read", "thread_sync", "source_recovery"} {
 		if err := s.dispatch(t.Context(), app.EmailJob{Kind: kind}); err == nil || err.Error() != "email_job_kind_invalid" {
 			t.Fatalf("retired executor %s reachable: %v", kind, err)
 		}

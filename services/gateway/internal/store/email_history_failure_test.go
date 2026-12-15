@@ -7,52 +7,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func TestEmailHistoryFailurePersistsPerThreadAndClearsOnRecovery(t *testing.T) {
-	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
-		f := emailFixture(t, repo)
-		activateEvents(t, f)
-		observation := EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, ThreadID: "history-thread", ProviderSelectionID: "selection", Folder: "inbox", Coverage: "partial", Cursor: "next-page", Gaps: []string{"batch_limit"}, Trigger: app.EmailJobThreadSync, ObservedAt: time.Now()}
-		_, err := repo.AdmitEmailDiscovery(t.Context(), observation)
-		f.must(err)
-		threadID := EmailProviderThreadID(f.box.ID, "history-thread")
-		before, _, err := repo.GetEmailThread(t.Context(), f.owner, threadID)
-		f.must(err)
-		request := EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobThreadSync, TargetID: threadID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Rearm: true}
-		_, err = repo.RequestEmailJob(t.Context(), request)
-		f.must(err)
-		job := f.claim(app.EmailJobThreadSync)
-		_, err = repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: f.lease(job), ErrorCode: "email_pinned_message_unavailable"})
-		f.must(err)
-		// Ordinary discovery succeeds later and clears the mailbox error only.
-		_, err = repo.AdmitEmailDiscovery(t.Context(), EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Coverage: "partial", ObservedAt: time.Now()})
-		f.must(err)
-		failed, _, err := repo.GetEmailThread(t.Context(), f.owner, threadID)
-		f.must(err)
-		if failed.ErrorCode != "email_pinned_message_unavailable" || failed.Cursor != before.Cursor || failed.ObservationVersion != before.ObservationVersion || !failed.LastCheckedAt.Equal(before.LastCheckedAt) {
-			t.Fatalf("failure changed source observation or disappeared: %+v", failed)
-		}
-		request.EmailCommand = f.command()
-		_, err = repo.RequestEmailJob(t.Context(), request)
-		f.must(err)
-		retry := f.claim(app.EmailJobThreadSync)
-		retried, _, err := repo.GetEmailThread(t.Context(), f.owner, threadID)
-		f.must(err)
-		if retried.ErrorCode != "" || retried.ObservationVersion != before.ObservationVersion {
-			t.Fatalf("retry not cleared independently: %+v", retried)
-		}
-		_, err = repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: f.lease(retry), ErrorCode: "email_pinned_message_unavailable"})
-		f.must(err)
-		observation.EmailCommand = f.command()
-		_, err = repo.AdmitEmailDiscovery(t.Context(), observation)
-		f.must(err)
-		recovered, _, err := repo.GetEmailThread(t.Context(), f.owner, threadID)
-		f.must(err)
-		if recovered.ErrorCode != "" || recovered.ObservationVersion != before.ObservationVersion {
-			t.Fatalf("successful identical observation failed to clear error independently: %+v", recovered)
-		}
-	})
-}
-
 func TestEmailEventsSupersededSendCannotKeepAnEmptyEventVisible(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)

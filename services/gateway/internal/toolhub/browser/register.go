@@ -42,18 +42,6 @@ func Register(registrar core.Registrar) {
 		"browser.screenshot": browserScreenshotRegistration(),
 		"browser.wait":       browserAutomationRegistration(app.ToolCapabilityBrowserWait, "Wait for observable browser state.", app.ToolEffectExternalRead),
 		"browser.click":      browserInteractionClickRegistration(),
-		"browser.validate_transition": core.WorkflowRegistration(
-			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.validateBrowserTransition)},
-			app.ToolCapabilityBrowserTransitionValidate, nil,
-			"Validate one ordered browser state transition.",
-			"Use as the Runtime-owned deterministic stage after every browser action and fresh snapshot.",
-			"Do not decide semantic goal satisfaction.", app.ToolEffectLocalCompute),
-		"browser.assess_goal": core.WorkflowRegistration(
-			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.assessBrowserGoal)},
-			app.ToolCapabilityBrowserGoalAssess, nil,
-			"Assess a frozen browser interaction goal from current cited snapshot evidence.",
-			"Use only after target validation in browser.interaction.",
-			"Do not execute actions or cite an earlier snapshot.", app.ToolEffectLocalCompute),
 		"browser.type": core.WorkflowRegistration(
 			core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.typeBrowserFormDraft)},
 			app.ToolCapabilityBrowserFormType, nil,
@@ -94,6 +82,7 @@ func Register(registrar core.Registrar) {
 		if !ok {
 			panic("toolhub/browser: definition " + definition.Name + " has no registration")
 		}
+		registration.Run = ownerTakeoverAware(registration.Run)
 		registrar.Register(core.Tool{Definition: definition, Registration: registration})
 	}
 }
@@ -138,7 +127,7 @@ func browserInteractionClickRegistration() core.Registration {
 }
 
 func browserScreenshotRegistration() core.Registration {
-	registration := browserAutomationRegistration("browser.legacy", "Capture a browser screenshot.", app.ToolEffectExternalRead)
+	registration := browserAutomationRegistration("browser.page.screenshot", "Capture a browser screenshot.", app.ToolEffectExternalRead)
 	registration.Directory.OutputKinds = []app.OutputKind{app.OutputKindImage}
 	return registration
 }
@@ -153,7 +142,6 @@ func browserReadRegistration() core.Registration {
 	)
 	registration.Capabilities = append(registration.Capabilities,
 		app.CapabilityDescriptor{Name: "web.page.read", Qualifiers: map[string]string{app.CapabilityQualifierOperation: app.CapabilityOperationRead}},
-		app.CapabilityDescriptor{Name: "browser.legacy"},
 	)
 	return registration
 }
@@ -329,63 +317,14 @@ func definitions() []app.ToolDefinition {
 		browserAutomationDefinition("browser.screenshot", "Take a browser screenshot for visual confirmation.", nil, nil, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.wait", "Wait for visible text or observable page state before continuing.", nil, []string{"page_id", "text"}, []string{"tool", "raw_tool", "output", "text", "untrusted", "provider"}),
 		browserAutomationDefinition("browser.click", "Click a clear element ref from the latest browser snapshot.", []string{"uid"}, []string{"page_id", "snapshot_id", "expected_effect"}, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
-		{
-			Name:        "browser.validate_transition",
-			Description: "Deterministically validate one before/click/after browser transition without deciding whether the owner goal is satisfied.",
-			InputSchema: core.Schema("object", []string{"before_snapshot_id", "after_snapshot_id", "element_ref"}, map[string]any{
-				"schema_version":     core.IntegerSchema(),
-				"before_snapshot_id": core.StringSchema(),
-				"after_snapshot_id":  core.StringSchema(),
-				"element_ref":        core.StringSchema(),
-			}),
-			OutputSchema: core.ObjectSchema([]string{"schema_version", "status", "code", "before_snapshot_id", "after_snapshot_id", "state_changed", "session_generation"}, map[string]any{
-				"schema_version":     core.IntegerSchema(),
-				"status":             core.StringSchema(),
-				"code":               core.StringSchema(),
-				"before_snapshot_id": core.StringSchema(),
-				"after_snapshot_id":  core.StringSchema(),
-				"page_id":            core.StringSchema(),
-				"element_ref":        core.StringSchema(),
-				"session_generation": core.IntegerSchema(),
-				"state_changed":      core.BooleanSchema(),
-				"before_digest":      core.StringSchema(),
-				"after_digest":       core.StringSchema(),
-				"click_count":        core.IntegerSchema(),
-			}),
-			Idempotent: true,
-			TimeoutMS:  5000, Sandbox: "forbidden", Audit: "always",
-		},
-		{
-			Name:        "browser.assess_goal",
-			Description: "Assess the frozen browser goal against one current snapshot using explicit snapshot-owned evidence citations. A matching clickable control proves only that a next action is available, so use progress until current page state proves the requested effect. Use satisfied, success, or succeeded only when the cited snapshot proves the frozen goal is met.",
-			InputSchema: core.Schema("object", []string{"snapshot_id", "verdict", "evidence_refs"}, map[string]any{
-				"snapshot_id":   core.StringSchema(),
-				"verdict":       map[string]any{"type": "string", "enum": []any{"satisfied", "success", "succeeded", "progress", "failure"}},
-				"evidence_refs": core.StringArraySchema(),
-				"reason":        core.StringSchema(),
-			}),
-			OutputSchema: core.ObjectSchema([]string{"schema_version", "status", "code", "snapshot_id", "goal_satisfied", "evidence_refs", "reason_code"}, map[string]any{
-				"schema_version":     core.IntegerSchema(),
-				"status":             core.StringSchema(),
-				"code":               core.StringSchema(),
-				"snapshot_id":        core.StringSchema(),
-				"page_id":            core.StringSchema(),
-				"session_generation": core.IntegerSchema(),
-				"goal_satisfied":     core.BooleanSchema(),
-				"evidence_refs":      core.StringArraySchema(),
-				"reason":             core.StringSchema(),
-				"reason_code":        core.StringSchema(),
-				"click_count":        core.IntegerSchema(),
-			}),
-			Idempotent: true,
-			TimeoutMS:  5000, Sandbox: "forbidden", Audit: "always",
-		},
 		browserAutomationDefinition("browser.type", "Fill one ordinary field with an exact owner-supplied value using a ref from the latest bound snapshot; submit=true presses Enter afterwards.", []string{"uid", "page_id", "snapshot_id", "session_generation", "page_generation", "text"}, []string{"submit"}, []string{"tool", "raw_tool", "output", "untrusted", "provider"}),
 		{
 			Name:        "browser.finish",
-			Description: "End the browser step loop: the latest snapshot shows the owner request is done, or holds the answer to it.",
+			Description: "End the browser step loop: the latest snapshot shows the owner request is done, or holds the answer to it. When the request asks for information, put the answer read from the latest snapshot in answer and the refs of the controls whose text shows it in evidence_refs. When it only asks for actions, leave both empty; answer never describes the steps taken.",
 			InputSchema: core.Schema("object", []string{"snapshot_id"}, map[string]any{
-				"snapshot_id": core.StringSchema(),
+				"snapshot_id":   core.StringSchema(),
+				"answer":        core.StringSchema(),
+				"evidence_refs": core.StringArraySchema(),
 			}),
 			OutputSchema: core.ObjectSchema([]string{"schema_version", "status", "snapshot_id"}, map[string]any{
 				"schema_version":     core.IntegerSchema(),
@@ -394,6 +333,9 @@ func definitions() []app.ToolDefinition {
 				"page_id":            core.StringSchema(),
 				"url":                core.StringSchema(),
 				"session_generation": core.IntegerSchema(),
+				"answer":             core.StringSchema(),
+				"answer_status":      core.StringSchema(),
+				"evidence_refs":      core.StringArraySchema(),
 			}),
 			Idempotent: true,
 			TimeoutMS:  5000, Sandbox: "forbidden", Audit: "always",

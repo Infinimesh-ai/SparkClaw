@@ -154,14 +154,13 @@ type EmailDiscoveryMember struct {
 }
 type EmailDiscoveryCommand struct {
 	// PageBatch admits records whose source receipts are published under the
-	// same discover lease, without separate per-message browser jobs.
+	// same discover lease. No admission creates per-message browser jobs.
 	PageBatch bool `json:",omitempty"`
 	// AcknowledgedPageID is an ack-only command: receipts must already be
 	// durable, and this does not change discovery cursors or coverage.
-	AcknowledgedPageID  string `json:",omitempty"`
-	Lease               EmailJobLease
-	MaxPendingJobs      int
-	ProviderSelectionID string
+	AcknowledgedPageID string `json:",omitempty"`
+	Lease              EmailJobLease
+	MaxPendingJobs     int
 	EmailCommand
 	MailboxID         string
 	BindingGeneration int64
@@ -172,8 +171,6 @@ type EmailDiscoveryCommand struct {
 	Gaps              []string
 	ObservedAt        time.Time
 	CompletedBoundary time.Time
-	ThreadID          string
-	Folder            string
 }
 type EmailDiscoveryAdmission struct {
 	Mails []app.EmailMail  `json:"mails"`
@@ -231,6 +228,8 @@ type EmailJobFinish struct {
 	RetryAt   time.Time
 }
 type EmailCaptureCommand struct {
+	// PageBatch must be set: a source is published only under the discover
+	// lease of the page batch that admitted it.
 	PageBatch bool   `json:",omitempty"`
 	ReadState string `json:",omitempty"`
 	EmailCommand

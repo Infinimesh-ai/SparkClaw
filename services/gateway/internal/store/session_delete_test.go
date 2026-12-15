@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func TestSessionDeleteClosesOwnedRecordsAndPreservesIsolation(t *testing.T) {
@@ -106,7 +107,7 @@ func populateSessionDeleteFixture(store *MemoryStore, targetID, otherID string) 
 		store.reminderDelivery["reminder-delivery-"+fixture.suffix] = app.ReminderDelivery{ID: "reminder-delivery-" + fixture.suffix, ReminderID: reminderID}
 		store.memoryCandidates["candidate-"+fixture.suffix] = app.MemoryCandidate{ID: "candidate-" + fixture.suffix, SessionID: fixture.sessionID, RunID: runID}
 		store.memories["memory-"+fixture.suffix] = app.Memory{ID: "memory-" + fixture.suffix, SourceID: runID}
-		store.browserLoginBlocks["block-"+fixture.suffix] = migrateLegacyBrowserLoginBlock(app.BrowserLoginBlock{ID: "block-" + fixture.suffix, SessionID: fixture.sessionID, RunID: runID})
+		store.browserLoginBlocks["block-"+fixture.suffix] = app.BrowserLoginBlock{ID: "block-" + fixture.suffix, SessionID: fixture.sessionID, RunID: runID, SchemaVersion: app.BrowserHandoffSchemaVersion, Version: 1, ResumeTool: toolspec.BrowserRead, ResumeArgs: map[string]any{}}
 		store.artifactObjects[artifact.ID] = artifact
 		store.indexArtifactObjectLocked(artifact)
 		store.episodeSummaries["episode-"+fixture.suffix] = app.EpisodeSummary{ID: "episode-" + fixture.suffix, SessionID: fixture.sessionID, RunID: runID}

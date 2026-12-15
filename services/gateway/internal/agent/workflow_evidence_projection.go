@@ -103,9 +103,6 @@ func (r Runtime) recordWorkflowEvidenceProjection(ctx context.Context, run app.A
 func workflowEvidenceConsumerForStage(run app.AgentRun, stage workflowprofile.StageContext) workflowprofile.EvidenceProjectionConsumer {
 	semanticVariable := workflowStageSemanticVariable(stage)
 	consumerSchema := "workflow_stage_semantic_output_v1"
-	if strings.HasPrefix(stage.Reason, "workflow_stage: ") && strings.HasPrefix(workflowprofile.BrowserActiveStage(run.Workflow), workflowprofile.BrowserStageAssessGoalPrefix) {
-		consumerSchema = "browser_goal_verdict_v1"
-	}
 	workflowID := stage.WorkflowID
 	if run.Workflow != nil {
 		workflowID = run.Workflow.Plan.ProfileID
@@ -119,8 +116,6 @@ func workflowEvidenceConsumerForStage(run app.AgentRun, stage workflowprofile.St
 
 func workflowStageSemanticVariable(stage workflowprofile.StageContext) string {
 	switch {
-	case stage.Capability == app.ToolCapabilityBrowserGoalAssess:
-		return "browser_goal_verdict"
 	case stage.Capability == app.ToolCapabilityBrowserClick:
 		return "browser_control_candidate"
 	case stage.Capability == app.ToolCapabilityDocumentEdit:

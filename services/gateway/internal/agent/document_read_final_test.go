@@ -83,7 +83,6 @@ func TestScopedFinalPromptUsesCumulativePDFCoverage(t *testing.T) {
 
 func TestPartialDocumentPresentationRetainsFailureBoundaries(t *testing.T) {
 	state := scopedReadState()
-	state.Plan.ProfileRevision = 7
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"scope_status"] = "partial"
 	state.Nodes[documentworkflow.DocumentReadNodeID] = app.WorkflowNodeState{LastAssessment: &app.NodeAssessment{ReasonCode: "document_scope_incomplete"}}
 	run := app.AgentRun{Workflow: state}
@@ -101,10 +100,5 @@ func TestPartialDocumentPresentationRetainsFailureBoundaries(t *testing.T) {
 	state.Route.Facts[documentworkflow.DocumentReadFactPrefix+"next_cursor"] = "pending"
 	if documentworkflow.DocumentCanPresentPartialEvidence(run, calls) {
 		t.Fatal("unfinished traversal presented as terminal source gap")
-	}
-	delete(state.Route.Facts, documentworkflow.DocumentReadFactPrefix+"next_cursor")
-	state.Plan.ProfileRevision = 6
-	if documentworkflow.DocumentCanPresentPartialEvidence(run, calls) {
-		t.Fatal("legacy partial behavior changed")
 	}
 }

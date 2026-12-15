@@ -153,21 +153,7 @@ func (a *NotificationAdapter) deliveryBinding(ctx context.Context, endpoint app.
 		}
 		return binding, nil
 	}
-	if !strings.HasPrefix(string(endpoint.ID), "legacy-schedule:") {
-		return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "telegram binding is unavailable", "blocked")
-	}
-	reminder, ok, err := a.store.GetReminder(ctx, strings.TrimSpace(request.ResultID))
-	if err != nil {
-		return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "telegram reminder binding could not be read", "retryable")
-	}
-	if !ok || !strings.EqualFold(strings.TrimSpace(reminder.Channel), a.Key()) {
-		return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "telegram binding is unavailable", "blocked")
-	}
-	return app.NotificationBinding{
-		ID: reminder.BindingID, OwnerID: request.OwnerID, Channel: a.Key(), Status: "active",
-		ExternalChatID: reminder.Recipient, ExternalThreadID: reminder.RecipientBinding,
-		CredentialRef: reminder.CredentialRef, BaseURL: reminder.BaseURL,
-	}, nil
+	return app.NotificationBinding{}, delivery.NewError(delivery.CodeBindingUnavailable, "telegram binding is unavailable", "blocked")
 }
 
 func telegramDeliveryAddress(endpoint app.MessageEndpoint, binding app.NotificationBinding) (int64, int64, error) {

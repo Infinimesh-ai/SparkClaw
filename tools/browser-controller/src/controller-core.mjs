@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import operations from "./generic-operations.json" with { type: "json" };
 
 import { ControllerError } from "./errors.mjs";
-import { notApplied } from "./mcp-errors.mjs";
+import { notApplied, ownerControl } from "./mcp-errors.mjs";
 import {
   MAX_SESSION_TTL_MS,
   MAX_WAIT_MS,
@@ -222,6 +222,8 @@ export class BrowserController {
     }
     let result;
     try {
+      // While the owner holds the task's pages no operation starts.
+      if (operation !== "control.status" && await active.client.ownerHoldsControl?.()) throw ownerControl();
       result = await active.client.execute(operation, args);
     } catch (error) {
       throw normalizeClientError(error);

@@ -295,11 +295,6 @@ func workflowLaneForRun(run app.AgentRun) string {
 }
 
 func sliceWorkflowEvidenceForRun(run app.AgentRun, tool string, output any, mode workflowprofile.EvidenceSliceMode, maxBytes int, ownerRequest string) (string, error) {
-	if mode == workflowprofile.EvidenceStructured {
-		if projection, handled, err := domainStructuredEvidence(run, tool, output, maxBytes); handled {
-			return projection, err
-		}
-	}
 	if run.Workflow != nil {
 		if policy, ok := registeredAgentDocumentFormatPolicies().PolicyForRoute(run.Workflow.Route); ok && policy.SliceWorkflowEvidence != nil {
 			if text, handled, err := policy.SliceWorkflowEvidence(run, tool, output, mode, maxBytes, ownerRequest); handled {

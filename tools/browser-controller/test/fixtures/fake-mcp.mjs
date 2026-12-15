@@ -103,7 +103,8 @@ function callTool(name, args) {
           { status: "clicked", tag: "canvas", canvas: true, text: "", client_x: point.x - point.viewport.scroll_x, client_y: point.y - point.viewport.scroll_y, scrolled: false }) });
       }
       const value = args.function === "() => \"sparkclaw-browser-bridge-handoff-v1\"" ?
-        "sparkclaw-browser-bridge-handoff-v1" : args.target && args.function.includes("element.click") ? true : args.function.includes("outerHTML") ? {
+        "sparkclaw-browser-bridge-handoff-v1" : args.target && args.function.includes("element.click") ?
+        JSON.parse(process.env.FAKE_MCP_CLICK_RESULT || "\"pointer\"") : args.function.includes("outerHTML") ? {
         url: tab.url,
         title: tab.title,
         ready_state: "complete",

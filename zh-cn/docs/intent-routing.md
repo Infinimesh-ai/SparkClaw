@@ -28,7 +28,9 @@
 无文字媒体同时跳过拆分和评分，直接构造 Catalog publish 路由；typed 调度操作保留原有
 校验路径。自然语言业务请求的决策调用接收逐字的 `business_span` 和已准入快照的有界
 typed context。拆分失败且无外发证据时退回
-整句；存在外发证据时阻断。系统不生成或持久化改写后的 canonical request。
+整句；存在外发证据时阻断。`explicit_external` 拆分只有在原话含有发送类词语（发、传、给、转发、投递、分享、
+告诉、通知等，send、forward、share、email、text、message 等）时才算外发证据；否则是把“设置”这类页面词当成了
+渠道，按普通拆分失败处理（`intent.request_split.delivery_without_send`），整句进入路由。系统不生成或持久化改写后的 canonical request。
 
 独立 Fast 拆分调用只看原话与已准入上下文，不看候选或分数，只能输出原文片段和类型标记。
 Fast 决策负责在候选中选择；两次调用都不能选择具体资源、输出 `RouteDecision` 或授予 authority。

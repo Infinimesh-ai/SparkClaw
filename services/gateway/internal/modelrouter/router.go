@@ -278,6 +278,10 @@ func (r Router) chatWithImageProfile(ctx context.Context, profile config.ModelPr
 		}
 		content := "Mock image inspection: image content was received and can be described by the multimodal model."
 		if operation == modelcapacity.OperationBrowserVisualLocate {
+			if strings.Contains(user, "读不了图") {
+				// A model that cannot read the screenshot.
+				return ChatResult{}, errors.New("mock model rejected the image input")
+			}
 			content = mockBrowserVisualLocate(user)
 		}
 		promptTokens := estimateTokens(system) + estimateTokens(user) + len(image.Content)/768

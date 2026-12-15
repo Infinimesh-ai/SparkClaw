@@ -114,9 +114,14 @@ func TestMedicineInventoryHTTPMissingFieldsAndOwnerInjection(t *testing.T) {
 		t.Fatal("invalid request partially wrote")
 	}
 	item := medicine.Item{ID: "med_0123456789abcdef0123456789abcdef", Fields: medicineFieldsFixture(), CreatedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}
-	item.ExpiresOn = ""
-	out := medicineDecode[medicine.ImportResult](t, medicineRequest(t, s, "owner", "POST", "/api/medicine/import", medicine.ImportRequest{OperationID: "old", InstallationID: "desktop", Items: []medicine.Item{item}}), 200)
-	if out.Imported != 1 || out.Items[0].ID != item.ID || out.Items[0].ExpiresOn != "" {
+	out := medicineDecode[medicine.ImportResult](t, medicineRequest(t, s, "owner", "POST", "/api/medicine/import", medicine.ImportRequest{OperationID: "device", InstallationID: "desktop", Items: []medicine.Item{item}}), 200)
+	if out.Imported != 1 || out.Items[0].ID != item.ID || out.Items[0].ExpiresOn != item.ExpiresOn {
 		t.Fatal(out)
+	}
+	undated := item
+	undated.ID = "med_fedcba9876543210fedcba9876543210"
+	undated.ExpiresOn = ""
+	if w := medicineRequest(t, s, "owner", "POST", "/api/medicine/import", medicine.ImportRequest{OperationID: "undated", InstallationID: "desktop", Items: []medicine.Item{undated}}); w.Code != 400 {
+		t.Fatal(w.Code, w.Body)
 	}
 }

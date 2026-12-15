@@ -79,7 +79,7 @@ func TestValidationAndCapacity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			f := fields("test")
 			test.change(&f)
-			if _, err := ValidateFields(f, false); !errors.Is(err, ErrInvalid) {
+			if _, err := ValidateFields(f); !errors.Is(err, ErrInvalid) {
 				t.Fatal(err)
 			}
 		})
@@ -87,12 +87,12 @@ func TestValidationAndCapacity(t *testing.T) {
 	f := fields("test")
 	f.NoExpiry = true
 	f.ExpiresOn = ""
-	if _, err := ValidateFields(f, false); err != nil {
+	if _, err := ValidateFields(f); err != nil {
 		t.Fatal(err)
 	}
 	f.NoExpiry = false
-	if _, err := ValidateFields(f, true); err != nil {
-		t.Fatal(err)
+	if _, err := ValidateFields(f); !errors.Is(err, ErrInvalid) {
+		t.Fatal("an item without an expiry or no_expiry was accepted", err)
 	}
 	if _, _, err := ApplyBatch("owner", EmptyState("owner"), batch("large", 21), time.Now()); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
@@ -103,15 +103,14 @@ func TestValidationAndCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestImportPreservesExistingAndLegacy(t *testing.T) {
+func TestImportPreservesExistingAndAddsDeviceItems(t *testing.T) {
 	now := time.Now().UTC()
 	created, receipt, err := ApplyBatch("owner", EmptyState("owner"), batch("create", 1), now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	existing := *receipt.Items[0].After
-	legacy := Item{ID: "med_0123456789abcdef0123456789abcdef", Fields: fields("legacy"), CreatedAt: now.Add(-time.Hour)}
-	legacy.ExpiresOn = ""
+	legacy := Item{ID: "med_0123456789abcdef0123456789abcdef", Fields: fields("device"), CreatedAt: now.Add(-time.Hour)}
 	request := ImportRequest{OperationID: "import", InstallationID: "desktop", Items: []Item{existing, legacy}}
 	request.Items[0].Quantity = 999
 	next, result, err := ApplyImport("owner", created, request, now)
@@ -121,6 +120,12 @@ func TestImportPreservesExistingAndLegacy(t *testing.T) {
 	_, again, err := ApplyImport("owner", next, request, now)
 	if err != nil || !reflect.DeepEqual(again, result) {
 		t.Fatal(again, err)
+	}
+	undated := legacy
+	undated.ID = "med_fedcba9876543210fedcba9876543210"
+	undated.ExpiresOn = ""
+	if _, _, err := ApplyImport("owner", created, ImportRequest{OperationID: "import-undated", InstallationID: "desktop", Items: []Item{undated}}, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal("an item without an expiry was imported", err)
 	}
 }
 

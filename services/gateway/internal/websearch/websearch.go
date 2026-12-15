@@ -36,8 +36,6 @@ type Result struct {
 	Sources       []Source  `json:"sources"`
 	Usage         Usage     `json:"usage"`
 	Untrusted     bool      `json:"untrusted"`
-
-	legacy bool
 }
 
 type Aggregate struct {
@@ -91,12 +89,7 @@ type Usage struct {
 	CacheHit    bool   `json:"cache_hit,omitempty"`
 }
 
-func (r Result) Legacy() bool {
-	return r.legacy
-}
-
-// DecodeResult accepts the current versioned result and the single legacy
-// persisted shape. Producers must write only Result schema version 2.
+// DecodeResult accepts only the current versioned result (schema version 2).
 func DecodeResult(value any) (Result, error) {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -123,100 +116,9 @@ func DecodeResult(value any) (Result, error) {
 			result.Sources[index].evidenceIndexSet = true
 		}
 		return result, nil
-	case 0:
-		return decodeLegacyResult(raw)
 	default:
 		return Result{}, fmt.Errorf("Info result schema version %d is unsupported", envelope.SchemaVersion)
 	}
-}
-
-type legacyResult struct {
-	RequestID   string          `json:"request_id"`
-	Query       string          `json:"query"`
-	Summary     string          `json:"summary"`
-	Provider    string          `json:"provider"`
-	Results     []legacyItem    `json:"results"`
-	KeyFacts    []legacyKeyFact `json:"key_facts"`
-	RetrievedAt string          `json:"retrieved_at"`
-	TookMS      int64           `json:"took_ms,omitempty"`
-	Untrusted   bool            `json:"untrusted"`
-}
-
-type legacyItem struct {
-	EvidenceIndex  int      `json:"evidence_index"`
-	ID             string   `json:"id,omitempty"`
-	Title          string   `json:"title"`
-	URL            string   `json:"url"`
-	Snippet        string   `json:"snippet"`
-	Snippets       []string `json:"snippets"`
-	Source         string   `json:"source"`
-	PublishedAt    string   `json:"published_at"`
-	RetrievedAt    string   `json:"retrieved_at,omitempty"`
-	AuthorityScore float64  `json:"authority_score,omitempty"`
-}
-
-type legacyKeyFact struct {
-	Claim      string   `json:"claim"`
-	Confidence string   `json:"confidence,omitempty"`
-	Sources    []string `json:"sources,omitempty"`
-}
-
-func decodeLegacyResult(raw []byte) (Result, error) {
-	var legacy legacyResult
-	if err := json.Unmarshal(raw, &legacy); err != nil {
-		return Result{}, errors.New("legacy Info result decoding failed")
-	}
-	result := Result{
-		SchemaVersion: InfoResultSchemaVersion,
-		RequestID:     legacy.RequestID,
-		Status:        "ok",
-		Query:         legacy.Query,
-		Provider:      legacy.Provider,
-		RetrievedAt:   legacy.RetrievedAt,
-		TookMS:        legacy.TookMS,
-		Aggregate:     Aggregate{Summary: legacy.Summary},
-		Untrusted:     legacy.Untrusted,
-		legacy:        true,
-	}
-	IDsByURL := map[string]string{}
-	for index, source := range legacy.Results {
-		id := strings.TrimSpace(source.ID)
-		if id == "" {
-			id = fmt.Sprintf("legacy-source:%d", index)
-		}
-		publishedAt := strings.TrimSpace(source.PublishedAt)
-		var publishedAtPointer *string
-		if publishedAt != "" {
-			publishedAtPointer = &publishedAt
-		}
-		snippets := append([]string(nil), source.Snippets...)
-		if len(snippets) == 0 && strings.TrimSpace(source.Snippet) != "" {
-			snippets = []string{source.Snippet}
-		}
-		result.Sources = append(result.Sources, Source{
-			ID: id, Title: source.Title, URL: source.URL, SourceType: source.Source,
-			PublishedAt: publishedAtPointer, RetrievedAt: source.RetrievedAt,
-			AuthorityScore: source.AuthorityScore, Snippets: snippets,
-			evidenceIndex: source.EvidenceIndex, evidenceIndexSet: true,
-		})
-		if rawURL := strings.TrimSpace(source.URL); rawURL != "" {
-			IDsByURL[rawURL] = id
-		}
-	}
-	for _, fact := range legacy.KeyFacts {
-		sourceIDs := make([]string, 0, len(fact.Sources))
-		for _, sourceRef := range fact.Sources {
-			sourceRef = strings.TrimSpace(sourceRef)
-			if sourceID := IDsByURL[sourceRef]; sourceID != "" {
-				sourceRef = sourceID
-			}
-			sourceIDs = append(sourceIDs, sourceRef)
-		}
-		result.Aggregate.Facts = append(result.Aggregate.Facts, Fact{
-			Claim: fact.Claim, Confidence: fact.Confidence, Sources: sourceIDs,
-		})
-	}
-	return result, nil
 }
 
 func clampInt(value, minValue, maxValue int) int {

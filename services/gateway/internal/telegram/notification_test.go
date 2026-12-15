@@ -125,16 +125,16 @@ func TestNotificationProviderDeliversEveryMultimediaPart(t *testing.T) {
 	}
 }
 
-func TestBindingScopeCompatibilityDefaultsToAllMessaging(t *testing.T) {
-	for _, scopes := range [][]string{nil, {app.BindingScopeReminderSendSelf}, {app.BindingScopeMessageSendSelf}} {
-		if !bindingAllowsScope(scopes, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) ||
-			!bindingAllowsScope(scopes, app.BindingScopeReminderSendSelf, app.DeliveryOriginSchedule) ||
-			!bindingAllowsSourceReply(scopes) {
-			t.Fatalf("messaging binding did not grant full exchange for scopes %#v", scopes)
-		}
+func TestBindingRequiresTheScopeItUses(t *testing.T) {
+	full := app.DefaultMessagingBindingScopes()
+	if !bindingAllowsScope(full, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) ||
+		!bindingAllowsScope(full, app.BindingScopeReminderSendSelf, app.DeliveryOriginSchedule) || !bindingAllowsSourceReply(full) {
+		t.Fatal("the default binding scopes do not grant messaging")
 	}
-	if bindingAllowsScope([]string{"unknown"}, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) {
-		t.Fatal("unknown scope unexpectedly granted messaging authority")
+	for _, scopes := range [][]string{nil, {app.BindingScopeReminderSendSelf}, {"unknown"}} {
+		if bindingAllowsScope(scopes, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) || bindingAllowsSourceReply(scopes) {
+			t.Fatalf("scopes %#v granted ordinary messages", scopes)
+		}
 	}
 }
 

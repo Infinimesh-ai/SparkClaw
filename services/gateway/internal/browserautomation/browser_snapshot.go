@@ -64,8 +64,8 @@ func browserSnapshotControl(descriptor *browserSnapshotRef) map[string]any {
 
 func inferBrowserSnapshotAuth(metadata map[string]any, title, pageURL string, refs []*browserSnapshotRef) map[string]any {
 	result := cloneArgs(metadata)
-	state := strings.ToLower(strings.TrimSpace(firstStringValue(result, "authState", "auth_state")))
-	confidence := strings.ToLower(strings.TrimSpace(firstStringValue(result, "authConfidence", "auth_confidence")))
+	state := strings.ToLower(strings.TrimSpace(firstStringValue(result, "authState")))
+	confidence := strings.ToLower(strings.TrimSpace(firstStringValue(result, "authConfidence")))
 	if state == string(browserauth.Challenged) || state == string(browserauth.Authenticated) || confidence == "conflicting" {
 		return result
 	}
@@ -74,7 +74,7 @@ func inferBrowserSnapshotAuth(metadata map[string]any, title, pageURL string, re
 		URL:        pageURL,
 		Text:       firstStringValue(result, "text"),
 		Tree:       firstStringValue(result, "tree"),
-		Signals:    firstStringSliceValue(result["authSignals"], result["auth_signals"]),
+		Signals:    firstStringSliceValue(result["authSignals"]),
 		Confidence: confidence,
 	}
 	for _, ref := range refs {

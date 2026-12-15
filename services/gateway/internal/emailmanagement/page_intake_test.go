@@ -176,12 +176,6 @@ func TestPageIntakePublishesSourceAndAdvancesOneFixedInterval(t *testing.T) {
 	if saved.ScopeVersion != app.EmailSyncScopeTimelineV2 || !saved.PollThrough.Equal(browser.calls[0].Discovery.IntervalEnd) || !saved.InflightUntil.IsZero() {
 		t.Fatalf("fixed interval was not committed exactly once: %+v", saved)
 	}
-	jobs, _ := repo.ListEmailJobs(t.Context(), store.EmailQuery{OwnerID: "email-owner", MailboxID: box.ID, Limit: 50})
-	for _, j := range jobs {
-		if j.Kind == app.EmailJobCapture || j.Kind == app.EmailJobMarkRead || j.Kind == app.EmailJobThreadSync {
-			t.Fatal("incremental round created legacy per-mail or history work")
-		}
-	}
 	if len(browser.calls) != 1 || browser.calls[0].Discovery.Continuation != "" {
 		t.Fatalf("incremental round performed hidden pagination: %+v", browser.calls)
 	}
@@ -479,9 +473,6 @@ func TestEmptyPagesFinishNormallyWithoutHidingReadMailOrPendingScope(t *testing.
 			for _, job := range jobs {
 				if job.Kind == app.EmailJobDiscover && (job.State != app.EmailJobQueued || job.ErrorCode != "" || job.Attempt != 0 || !job.NextAttemptAt.Equal(job.UpdatedAt.Add(s.opts.ScanInterval))) {
 					t.Fatalf("empty page retried/failed: %+v", job)
-				}
-				if job.Kind == app.EmailJobCapture || job.Kind == app.EmailJobMarkRead {
-					t.Fatal("empty-page path created per-mail browser work")
 				}
 			}
 			mails, _ := repo.ListEmailMails(t.Context(), store.EmailQuery{OwnerID: "email-owner", MailboxID: box.ID, Limit: 20})

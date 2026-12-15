@@ -285,30 +285,3 @@ func emailUpdateSenderRule(e *emailEngine, c EmailSenderRuleCommand) (app.EmailS
 	emailPut(e, "sender_rule", rule.ID, rule.Address, "", state, rule.Address, rule.ID, rule)
 	return rule, e.err
 }
-
-// Backfill traverses one bounded historical page per refresh, without moving
-// members. New parsed messages already schedule classification transactionally.
-func emailBackfillClassifications(e *emailEngine, limit int) (int, bool, error) {
-	state, _ := emailGet[struct {
-		Cursor string
-		Done   bool
-	}](e, "counter", "classification_backfill_v2")
-	if state.Done {
-		return 0, false, e.err
-	}
-	rows := emailList[app.EmailMail](e, emailRowsQuery{Kind: "mail", After: state.Cursor, Limit: limit})
-	for _, m := range rows {
-		if m.RepresentationID != "" && m.Classification == nil {
-			if _, err := emailRequest(e, EmailJobRequest{Kind: app.EmailJobClassification, TargetID: m.ID}); err != nil {
-				return 0, false, err
-			}
-		}
-		state.Cursor = emailOrder(m.SourceTime, m.ID)
-	}
-	if len(rows) == 0 && state.Cursor == "" {
-		return 0, false, e.err
-	}
-	state.Done = len(rows) < limit
-	emailPut(e, "counter", "classification_backfill_v2", "", "", "", "", "classification_backfill_v2", state)
-	return len(rows), !state.Done, e.err
-}

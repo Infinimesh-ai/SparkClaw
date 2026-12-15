@@ -15,7 +15,6 @@ export function emailProgressLabel(state: string | undefined, text: Copy) {
     case "stale": case "refresh_pending": return text.email.refreshPending;
     case "suspended": case "paused": case "disabled": case "paused_binding_changed": case "binding_changed": return text.email.paused;
     case "failed": case "exhausted": case "error": case "unsupported": case "blocked": return text.email.failed;
-    case "needs_review": return text.email.needsAttention;
     default: return text.email.needsAttention;
   }
 }

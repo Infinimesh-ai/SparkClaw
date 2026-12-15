@@ -84,7 +84,6 @@ export class MedicineSyncClient {
       const response = await this.getFetch()(`${c.origin}${path}`, {
         method,
         headers: {
-          Authorization: c.authorization,
           "Content-Type": "application/json",
           "X-SparkClaw-Installation": this.installationID,
         },

@@ -210,7 +210,7 @@ func TestComposeAttachmentsUnavailableObjectsPermissionsAndLimits(t *testing.T) 
 		}
 	}
 	input = objects.add(firstLocalFile, "report.txt", []byte("desktop reviewed"))
-	for _, input := range [][]app.EmailSendAttachment{make([]app.EmailSendAttachment, 6), {input, input}, {{Path: "report.txt"}}, {{LocalFileID: "../outside", Object: input.Object}}} {
+	for _, input := range [][]app.EmailSendAttachment{make([]app.EmailSendAttachment, 6), {input, input}, {{LocalFileID: "../outside", Object: input.Object}}} {
 		if _, _, err := s.readDraftAttachments(ctx, "owner", input, false); !errors.Is(err, ErrAttachmentInvalid) {
 			t.Fatalf("invalid manifest accepted=%v", err)
 		}

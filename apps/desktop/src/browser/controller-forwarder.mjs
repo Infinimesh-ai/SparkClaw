@@ -18,6 +18,9 @@ const INLINE_RESULT = Symbol("inline-result-descriptor");
 // before termination can still arrive; only a burst inside that window fails closed.
 const FENCE_LIMIT = 4096;
 const FENCE_RETENTION_MS = 15 * 60 * 1000;
+// How long a takeover waits for the task's command in flight to finish
+// before ending the task's browser work regardless.
+const TAKEOVER_WAIT_MS = 30 * 1000;
 
 export class BrowserControllerForwarder {
   constructor({ auth, registry, runtime, userDataDir, onChange = () => {}, isTaskCanceled = () => false, onVerifiedPage = () => {} }) {
@@ -28,6 +31,10 @@ export class BrowserControllerForwarder {
     this.journal = new HostJournal(path.join(userDataDir, "workbench/browser-journal"));
     this.remoteFences = new Map(); this.flights = new Map(); this.results = new ControllerResults();
     this.cancelledTasks = new Map(); // task key -> fenced at, in insertion order
+    // Tasks whose pages the owner took with the control swap button: task key
+    // -> taken at. Their commands are refused before dispatch so the Gateway
+    // pauses the run instead of failing it.
+    this.ownerTakeovers = new Map();
     this.generation = 0; this.state = "ungranted"; this.admission = new ControllerAdmission();
     this.receiptTimeoutMS = 5000;
     this.authority = new AbortController(); this.lease = null;
@@ -89,6 +96,27 @@ export class BrowserControllerForwarder {
     }
   }
   cancelTask(binding) { return this.endTask(binding, "task_canceled"); }
+  // ownerHolds reports a task whose pages the owner took with the swap button.
+  ownerHolds(binding) { return this.ownerTakeovers.has(taskKey(binding)); }
+  // The owner pressed the control swap button on a page the run drives. New
+  // commands of the task are refused at once; a command already in flight
+  // finishes first, so no page action is cut off midway. Then the task ends
+  // its browser work as a pause does and the pages go to the owner as they are.
+  async takeOver(binding) {
+    if (!this.scope || !["owner_id", "client_id", "installation_id"].every(key => binding?.[key] === this.scope[key]) ||
+        !ID.test(binding?.local_conversation_id) || !ID.test(binding?.local_task_id)) return false;
+    const key = taskKey(binding);
+    if (this.ownerTakeovers.has(key)) return true;
+    while (this.ownerTakeovers.size >= FENCE_LIMIT) this.ownerTakeovers.delete(this.ownerTakeovers.keys().next().value);
+    this.ownerTakeovers.set(key, Date.now());
+    this.onChange();
+    const inFlight = [...this.flights.values()].filter(flight => flight.taskKey === key && flight.promise).map(flight => flight.promise);
+    let timer;
+    await Promise.race([Promise.allSettled(inFlight), new Promise(resolve => { timer = setTimeout(resolve, TAKEOVER_WAIT_MS); })]);
+    clearTimeout(timer);
+    await this.endTask(binding, "owner_takeover");
+    return true;
+  }
   async endTask(binding, reason = "task_ended") {
     if (!this.scope || !["owner_id", "client_id", "installation_id"].every(key => binding?.[key] === this.scope[key]) ||
         !ID.test(binding?.local_conversation_id) || !ID.test(binding?.local_task_id) ||
@@ -113,7 +141,7 @@ export class BrowserControllerForwarder {
     this.onChange();
     return groups.length;
   }
-  async stop() { await this.suspend({ preserve: false }); this.scope = undefined; this.remoteFences.clear(); this.state = "ungranted"; }
+  async stop() { await this.suspend({ preserve: false }); this.scope = undefined; this.remoteFences.clear(); this.ownerTakeovers.clear(); this.state = "ungranted"; }
   async suspend({ preserve = true } = {}) {
     this.generation++; this.authority.abort(); this.admission.close();
     this.session = undefined; this.state = "suspended";
@@ -195,6 +223,10 @@ export class BrowserControllerForwarder {
       record(status.available ? "available" : "runtime_unavailable", 200, status.process_state);
       return { status: 200, body };
     }
+    if (request.operation !== "browser.controller.status" && !request.operation.endsWith(".chunk") && request.operation !== "browser.controller.release" &&
+        this.ownerTakeovers.has(taskKey(request.body.binding))) {
+      return { status: 200, body: result(request.body, this.runtime.incarnation, "not_dispatched", "browser_owner_control") };
+    }
     if (request.operation !== "browser.controller.status" && this.cancelledTasks.has(taskKey(request.body.binding))) {
       return request.operation.endsWith(".chunk") ? rejected(404, "browser_result_unavailable") :
         { status: 200, body: result(request.body, this.runtime.incarnation, "not_dispatched", "command_fenced") };
@@ -254,6 +286,7 @@ export class BrowserControllerForwarder {
     let begun = false, dispatched = false, completed = false, reservation, acquiredSlot, task, local, incarnation = this.runtime.incarnation;
     const current = () => {
       if (signal.aborted || performance.now() >= context.deadline || context.generation !== this.generation || this.state !== "connected" || !this.#authorized(this.session)) throw failure("command_fenced");
+      if (!begun && this.ownerTakeovers.has(taskKey(command.binding))) throw failure("browser_owner_control");
       if (this.isTaskCanceled(command.binding)) throw failure("command_fenced");
       if (context.mutation && action !== "release" && this.#hasUnknown(command.binding, command.command_id)) throw failure("browser_write_outcome_unknown");
     };

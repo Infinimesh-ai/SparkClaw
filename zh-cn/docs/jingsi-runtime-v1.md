@@ -78,10 +78,10 @@ effect（`ToolDirectoryMetadata.Effects`），暴露边界把每个已声明 eff
 | `external.read` | `network_scope` | `external.read` | `web.search`、`browser.open`、`browser.read`、`weather.lookup`、只读 MCP 与 LocalMind 状态工具 |
 | `external.interact` | `network_scope` | `external.interact` | `email.send`、`browser.click`、`browser.type`、`browser.close`、可变更的 MCP 与 LocalMind delegate/cancel 工具 |
 | `workspace.read` | `data_scope` | `workspace.read` | `files.read`、`files.search`、`images.inspect`、`pdf.extract_text` |
-| `workspace.write` | `data_scope` | `workspace.write` | `files.write_draft`、`file.delete`、`docx.*`、`xlsx.*`、`pptx.*`、`pdf.transform` |
+| `workspace.write` | `data_scope` | `workspace.write` | `file.delete`、`docx.*`、`xlsx.*`、`pptx.*`、`pdf.transform` |
 | `local.read` | `data_scope` | `local.read` | `reminders.list`、`observation.read` |
 | `local.write` | `data_scope` | `local.write` | `reminders.create`、`reminders.update`、`reminders.cancel` |
-| `local.compute` | 无 | 无 | `browser.validate_transition`、`browser.assess_goal`、`browser.identify_public_target` |
+| `local.compute` | 无 | 无 | `browser.identify_public_target` |
 
 只有当工具出现在 `tool_scope` 中且其声明的每一个 effect 都被覆盖时，才会向 JingSi
 execution 暴露该工具。未声明任何 effect 的工具（`memory.*`、`shell.exec_sandboxed`、

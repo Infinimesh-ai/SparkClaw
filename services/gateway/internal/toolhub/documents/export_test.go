@@ -33,13 +33,10 @@ var (
 	DocumentAnySlice                = documentAnySlice
 	DocumentImageSemanticOptions    = documentImageSemanticOptions
 	ParseDocumentImageSemantic      = parseDocumentImageSemantic
-	ScopedSummaryParts              = scopedSummaryParts
 	ScopedSummaryViewParts          = scopedSummaryViewParts
-	ScopedSummaryNodeBundles        = scopedSummaryNodeBundles
 	SelectedSourceLocationRelations = selectedSourceLocationRelations
 	SourceLocationRelations         = sourceLocationRelations
 	SourceLocations                 = sourceLocations
-	SummarySourceLocations          = summarySourceLocations
 	SplitSummaryText                = splitSummaryText
 	PPTXAdapterScript               = pptxAdapterScript
 	PPTXToolDefinitions             = pptxToolDefinitions

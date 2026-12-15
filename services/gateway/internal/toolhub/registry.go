@@ -83,21 +83,6 @@ func workflowRegistration(base toolRegistration, capability string, qualifiers m
 	return base
 }
 
-func legacyDocumentMutationRegistration(run toolExecutor, summary string) toolRegistration {
-	registration := workflowRegistration(
-		toolRegistration{run: run}, "document.legacy_mutation", nil,
-		summary, "Use only in the transitional unmatched document path.", "Do not use for browser work or document.read/edit r1.", app.ToolEffectWorkspaceWrite,
-	)
-	registration.directory.OutputKinds = []app.OutputKind{app.OutputKindFile}
-	return registration
-}
-
-func documentDeletionRegistration(run toolExecutor, summary string) toolRegistration {
-	registration := legacyDocumentMutationRegistration(run, summary)
-	registration.directory.OutputKinds = nil
-	return registration
-}
-
 // documentReadRegistration is the document read registration (owned by
 // toolhub/documents) of a tool the hub declares itself.
 func documentReadRegistration(run toolExecutor, formats []string, summary string) toolRegistration {
@@ -124,11 +109,12 @@ var toolRegistry = func() map[string]toolRegistration {
 			"Do not use for public Web search, knowledge-index search, or file mutation.", app.ToolEffectWorkspaceRead),
 		"images.inspect": documentReadRegistration(ctxArgsSessionRun((*ToolHub).imageInspect), []string{app.DocumentFormatImage},
 			"Inspect one explicitly identified image with Fast visual semantics and, when OCR is enabled, verbatim in-image Markdown with explicit text/no-text classification."),
-		"files.write_draft":      legacyDocumentMutationRegistration(ctxArgs((*ToolHub).filesWriteDraft), "Create a governed draft file in the workspace."),
-		"file.delete":            documentDeletionRegistration(ctxArgs((*ToolHub).fileDelete), "Move a governed workspace file to recoverable trash."),
+		"file.delete": workflowRegistration(toolRegistration{run: ctxArgs((*ToolHub).fileDelete)}, "workspace.file.delete", nil,
+			"Move a governed workspace file to recoverable trash.",
+			"Use only when the owner asks to delete one exact workspace file.",
+			"Do not use for browser work, permanent deletion or document edits.", app.ToolEffectWorkspaceWrite),
 		"memory.search":          {resource: resourceWorkbenchMemory, run: argsSessionContext((*ToolHub).memorySearch)},
 		"memory.write_candidate": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
-		"memory.propose":         {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
 		"memory.write_sensitive": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
 		"ai_chat.export":         aiChatRegistration(),
 		"web.search": workflowRegistration(toolRegistration{enabled: infoEnabled, run: ctxArgsSessionRun((*ToolHub).webSearchTool)}, app.ToolCapabilityWebDiscovery,

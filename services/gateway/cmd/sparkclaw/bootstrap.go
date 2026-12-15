@@ -214,6 +214,7 @@ func newGatewayServices(
 func (s *gatewayServices) Start(ctx context.Context) error {
 	s.server.BindLifecycleContext(ctx)
 	s.server.StartRetentionSweeps(ctx)
+	s.server.StartBrowserControlReturnWatch(ctx)
 	if s.mcdSelection != nil {
 		go s.mcdSelection.Run(ctx)
 	}

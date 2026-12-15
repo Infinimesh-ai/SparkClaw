@@ -101,11 +101,6 @@ func RunAction(ctx context.Context, host RunHost, backend Backend, in Run) (Outc
 	timed, cancel := context.WithTimeout(ctx, in.Timeout)
 	defer cancel()
 	exec := NewExecution(host, backend, RunInput{Run: in.Run, OwnerID: in.OwnerID, Action: in.Action, Content: in.Content, MainChat: in.MainChat}, doc, op, trigger, in.Run.StartedAt)
-	live := doc.Goal.State == goal.StateActive || doc.Goal.State == goal.StatePaused
-	if live && !doc.Goal.Flags.V4Migrated && op != goal.OperationCreate {
-		// A version 3 goal is split at its first run (design 5.8).
-		exec.Migrate(timed)
-	}
 	if op == goal.OperationUpdate && trigger == goal.TriggerSchedule {
 		// A new check point: open asks expire (design 4.13).
 		expired := false

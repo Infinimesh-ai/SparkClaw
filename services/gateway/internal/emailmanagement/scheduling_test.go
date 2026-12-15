@@ -231,30 +231,3 @@ func TestPauseCancelsActiveBrowserScanBeforeStartingAnotherLane(t *testing.T) {
 		t.Fatal("paused mailbox admitted another task")
 	}
 }
-
-func TestTimelinePollingAndRefreshDoNotScheduleLegacySourceRecovery(t *testing.T) {
-	repo := store.NewMemoryStore()
-	s, _, _ := newFixtureService(t, repo)
-	box, err := s.Configure(t.Context(), "email-owner", app.EmailProviderGmail, true, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	started := time.Now().UTC()
-	for i := 0; i < 3; i++ {
-		at := started.Add(time.Duration(i) * s.opts.ScanInterval)
-		s.now = func() time.Time { return at }
-		if err := s.plan(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.Sync(t.Context(), "email-owner", box.ID); err != nil {
-			t.Fatal(err)
-		}
-		jobs, err := repo.ListEmailJobs(t.Context(), store.EmailQuery{OwnerID: "email-owner"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(emailJobsOfKind(jobs, app.EmailJobSourceRecovery)) != 0 {
-			t.Fatal("ordinary polling or refresh created historical source recovery work")
-		}
-	}
-}

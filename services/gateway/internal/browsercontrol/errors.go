@@ -25,6 +25,10 @@ const (
 	// action (for example, fill on a <select>). Nothing changed and no
 	// reconciliation is needed; another target may succeed.
 	CodeActionNotApplied = "browser_action_not_applied"
+	// CodeOwnerControl: the owner holds the page through the browser's
+	// control swap button. Nothing was sent to the page; the run waits until
+	// the owner hands control back.
+	CodeOwnerControl = "browser_owner_control"
 )
 
 type Error struct {
@@ -65,6 +69,8 @@ func (e *Error) Error() string {
 		return "browser operation completed but its result is unavailable; do not repeat the action"
 	case CodeActionNotApplied:
 		return "browser action was not applied: the target element cannot take this action; choose another target"
+	case CodeOwnerControl:
+		return "the owner has taken control of the browser page"
 	default:
 		return "browser control operation failed"
 	}

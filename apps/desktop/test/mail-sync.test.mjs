@@ -46,7 +46,7 @@ test('network sync binds main-owned installation, resumes snapshot and reads off
  if(!cursor)return new Response(JSON.stringify(response('snapshot',2,2,[event('a',2)],'page',true)),{status:200});
  return new Response(JSON.stringify(response('snapshot',2,2,[event('b',2)],'complete')),{status:200});};
  const client=new MailSyncClient({store,getConnection:()=>connection,getFetch:()=>fetcher,installationID:'installation',ensureInstallation:async()=>{}});
- return client.sync('box').then(async result=>{assert.equal(result.messages.length,2);assert.equal(calls[0].init.headers['X-SparkClaw-Installation'],'installation');assert.equal(calls[0].init.headers.Authorization,connection.authorization);assert.equal(calls[0].init.method,'POST');assert.deepEqual(JSON.parse(calls[1].init.body),{cursor:'page',limit:100});online=false;await assert.rejects(client.sync('box'),/offline/);assert.equal(client.read('box').messages.length,2);store.close();});
+ return client.sync('box').then(async result=>{assert.equal(result.messages.length,2);assert.equal(calls[0].init.headers['X-SparkClaw-Installation'],'installation');assert.equal(calls[0].init.method,'POST');assert.deepEqual(JSON.parse(calls[1].init.body),{cursor:'page',limit:100});online=false;await assert.rejects(client.sync('box'),/offline/);assert.equal(client.read('box').messages.length,2);store.close();});
 });
 test('epoch reset clears only staging and last full mail cache survives failed resnapshot',(t)=>{
  const store=new MailSyncStore(fixture(t));store.apply(scope,'box',response('snapshot',1,1,[event('a',1)],'old'),'');

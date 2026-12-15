@@ -44,7 +44,7 @@ func TestScopedSummaryIncludesLatePartAndDisclosesOmittedParts(t *testing.T) {
 	st := store.NewMemoryStore()
 	hub := New(cfg, st)
 	defer hub.Close()
-	result, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "late.md", "contract_version": 2}, "session", "run")
+	result, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "late.md", "contract_version": 5}, "session", "run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestScopedSummaryIncludesLatePartAndDisclosesOmittedParts(t *testing.T) {
 		t.Fatalf("sampled summary claimed full coverage: %#v", coverage)
 	}
 	before := requests.Load()
-	if _, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "late.md", "contract_version": 2}, "session", "run-cache"); err != nil {
+	if _, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "late.md", "contract_version": 5}, "session", "run-cache"); err != nil {
 		t.Fatal(err)
 	}
 	if requests.Load() != before {
@@ -99,7 +99,7 @@ func TestScopedSummaryRejectsSourceVersionReplacement(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "version.md"), []byte("changed source"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "version.md", "contract_version": 2, "source_sha256": first["source_sha256"], "structure_generation": first["structure_generation"]}, "session", "run")
+	_, err = hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "version.md", "contract_version": 5, "source_sha256": first["source_sha256"], "structure_generation": first["structure_generation"]}, "session", "run")
 	if err == nil {
 		t.Fatal("summary accepted a different source version")
 	}
@@ -112,14 +112,14 @@ func TestScopedSummaryRetainsEmptyFormulaCellsAndDependencies(t *testing.T) {
 		{ID: "empty", Text: "", Values: []map[string]any{{"formula": "A1+A2", "cached_result_available": false, "formula_result_recalculated": false}}, Dependencies: []string{"header"}},
 	}, Chunks: []docindex.Chunk{{NodeID: "header", Text: "Amount in EUR"}, {NodeID: "cached", Text: "42"}}}
 	unit := docindex.SummaryUnit{ID: "sheet", ChunkStart: 0, ChunkEnd: 2}
-	parts, missing := scopedSummaryParts(index, unit, 2000)
+	parts, missing := scopedSummaryViewParts(index, unit, 2000)
 	body := strings.Join(parts, "\n")
 	for _, marker := range []string{"A1+A2", `"cached_result_available":false`, `"formula_result_recalculated":false`, "Amount in EUR"} {
 		if len(missing) != 0 || !strings.Contains(body, marker) {
 			t.Fatalf("typed source metadata lost %q: %s missing=%v", marker, body, missing)
 		}
 	}
-	parts, missing = scopedSummaryParts(index, unit, 280)
+	parts, missing = scopedSummaryViewParts(index, unit, 40)
 	if len(missing) != 2 {
 		t.Fatalf("oversized formula bundles were not reported: %v", missing)
 	}
@@ -152,7 +152,7 @@ func TestScopedSummaryLateMarkdownUnitKeepsHeadingDependencies(t *testing.T) {
 	if strings.Contains(index.UnitText(last), "EUR") {
 		t.Fatal("fixture already contains heading in last window")
 	}
-	parts, missing := scopedSummaryParts(index, last, 1200)
+	parts, missing := scopedSummaryViewParts(index, last, 1200)
 	if len(parts) == 0 || len(missing) > 0 {
 		t.Fatalf("lost late text nodes: parts=%d missing=%v", len(parts), missing)
 	}
@@ -161,32 +161,9 @@ func TestScopedSummaryLateMarkdownUnitKeepsHeadingDependencies(t *testing.T) {
 			t.Fatalf("late summary input lost required unit heading: %s", part)
 		}
 	}
-	parts, missing = scopedSummaryParts(index, last, 100)
+	parts, missing = scopedSummaryViewParts(index, last, 30)
 	if len(parts) != 0 || len(missing) == 0 {
 		t.Fatalf("budget omitted dependencies without reporting missing scope: parts=%v missing=%v", parts, missing)
-	}
-}
-
-func TestScopedSummaryLongTextFragmentsRetainRequiredContext(t *testing.T) {
-	text := strings.Repeat("报价12。\n", 100) + "LATE_EXCEPTION"
-	node := document.StructureNode{ID: "paragraph", Text: text, Dependencies: []string{"heading"}}
-	dependencies := []document.StructureNode{{ID: "heading", Text: "Fee amount (EUR)"}}
-	bundles, complete := scopedSummaryNodeBundles(node, dependencies, 600)
-	if !complete || len(bundles) < 2 {
-		t.Fatalf("long text was not traversed: complete=%v parts=%d", complete, len(bundles))
-	}
-	var joined strings.Builder
-	for _, raw := range bundles {
-		bundle := raw.(map[string]any)
-		fragment := bundle["node"].(document.StructureNode)
-		encoded, _ := json.Marshal([]any{bundle})
-		if len(encoded) > 600 || !strings.Contains(string(encoded), "Fee amount (EUR)") {
-			t.Fatalf("fragment exceeds budget or drops dependency: %s", encoded)
-		}
-		joined.WriteString(fragment.Text)
-	}
-	if joined.String() != text {
-		t.Fatal("text traversal lost source bytes or late exception")
 	}
 }
 
@@ -212,12 +189,12 @@ func TestTaskSummaryPreservesRequestedListAndSeparatesCacheByTask(t *testing.T) 
 	hub := New(cfg, store.NewMemoryStore())
 	defer hub.Close()
 	for i, goal := range []string{"Keep the complete checklist", "Keep the complete checklist", "Keep source limitations and checklist"} {
-		result, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "list.md", "contract_version": 3, "task_goal": goal}, "session", "run")
+		result, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "list.md", "contract_version": 5, "task_goal": goal}, "session", "run")
 		if err != nil {
 			t.Fatal(err)
 		}
 		output := result.Output.(map[string]any)
-		if output["contract_version"] != 3 || output["read_complete"] != true || !strings.Contains(output["content"].(string), "FINAL_SOURCE_ITEM") {
+		if output["contract_version"] != 5 || output["read_complete"] != true || !strings.Contains(output["content"].(string), "FINAL_SOURCE_ITEM") {
 			t.Fatalf("task-aware summary lost source/contract: %#v", output)
 		}
 		want := int32(1)

@@ -33,7 +33,12 @@ publish route. Typed schedule actions retain their existing validated path.
 For a natural-language business request, the decision call receives the exact
 `business_span` and bounded typed context from the admitted snapshot. Failed splits without
 external evidence use the whole original text; failed splits with external
-evidence block. No canonical rewritten request is created or persisted.
+evidence block. An `explicit_external` split counts as external evidence only
+when the owner text contains a word that sends something (发, 传, 给, 转发,
+投递, 分享, 告诉, 通知, ..., send, forward, share, email, text, message, ...);
+otherwise a page word such as "设置" was read as a channel, and the split
+fails as an ordinary invalid split (`intent.request_split.delivery_without_send`)
+so the whole request is routed. No canonical rewritten request is created or persisted.
 
 The separate Fast split call sees the original request and admitted context,
 without candidates or scores. It may emit only original spans and typed flags.

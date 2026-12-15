@@ -752,7 +752,7 @@ function workbenchDraft(value: LocalDraft) { return { content: value.content, at
 // Retain only this verified identity's in-memory edits while its connection is
 // recovering. Neither short Grants nor capability revisions own the editor.
 function mailEditorScope(status: DesktopConnectionStatus | undefined) {
-  if (!status || !["connected", "reconnecting", "service_unavailable"].includes(status.state) || status.authorization_deletion ||
+  if (!status || !["connected", "reconnecting", "service_unavailable"].includes(status.state) ||
       !status.backend?.deployment_id || !status.owner_id || !status.client_id) return "";
   const backend = status.backend;
   return JSON.stringify([backend.transport || "lan", backend.origin, backend.deployment_id, status.owner_id, status.client_id,

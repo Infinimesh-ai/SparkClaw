@@ -78,10 +78,6 @@ func sourceLocationRelations(index *docindex.Index, ids []string, rootAware bool
 
 // This map is copied from native structure, never from model prose or summary
 // unit ordinals. Duplicate titles remain distinct through their native blocks.
-func summarySourceLocations(index *docindex.Index, unit *docindex.SummaryUnit) []map[string]any {
-	return sourceLocations(index, unit, false)
-}
-
 func sourceLocations(index *docindex.Index, unit *docindex.SummaryUnit, rootAware bool) []map[string]any {
 	byID := map[string]string{}
 	for _, node := range index.Nodes {

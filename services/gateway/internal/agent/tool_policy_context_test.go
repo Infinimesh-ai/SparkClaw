@@ -233,42 +233,6 @@ func TestApprovedToolExecutionUsesPersistedResolvedApproval(t *testing.T) {
 	}
 }
 
-func TestLegacyExternalSendApprovalCannotResumeDelivery(t *testing.T) {
-	runtime, st, session, closeRuntime := newToolPolicyTestRuntime(t)
-	defer closeRuntime()
-	run := app.AgentRun{
-		ID: "run_legacy_external_send", SessionID: session.ID, State: "approval_pending", StartedAt: time.Now().UTC(),
-		MessageContext: &app.MessageRunContext{
-			OwnerID: session.OwnerID, Authorization: app.MessageAuthorization{PrincipalID: session.OwnerID},
-			ReturnRoute: app.ReturnRoute{Mode: app.ReturnToEndpoint, EndpointID: "legacy-target"},
-		},
-	}
-	testSaveRun(st, run)
-	call := app.ToolCall{
-		ID: "tc_legacy_external_send", SessionID: session.ID, RunID: run.ID, Tool: "notify.ask_approval",
-		Status: app.ToolCallStatusApprovalPending, Arguments: map[string]any{"message_control_action": legacyExternalSendApprovalAction}, StartedAt: time.Now().UTC(),
-	}
-	approval := app.Approval{
-		ID: "ap_legacy_external_send", SessionID: session.ID, RunID: run.ID, ToolCallID: call.ID, Tool: call.Tool,
-		Status: app.ApprovalStatusPending, Arguments: call.Arguments, CreatedAt: time.Now().UTC(),
-	}
-	call.ApprovalID = approval.ID
-	testSaveToolCall(st, call)
-	storetest.MustSaveApproval(t, st, approval)
-	approved, err := st.ResolveApproval(t.Context(), approval.ID, app.ApprovalStatusApproved, "old approval")
-	if err != nil {
-		t.Fatal(err)
-	}
-	executed, err := runtime.ExecuteApprovedToolCall(t.Context(), approved)
-	if err != nil || executed.Status != app.ToolCallStatusFailedAfterApproval {
-		t.Fatalf("legacy external-send approval executed: call=%#v err=%v", executed, err)
-	}
-	result, resumed, err := runtime.ResumeRunAfterApproval(t.Context(), session.ID, run.ID)
-	if err != nil || !resumed || result.Run.State != "blocked" || result.WorkflowResult != nil && result.WorkflowResult.Status == app.WorkflowResultSucceeded {
-		t.Fatalf("legacy external-send approval resumed delivery: resumed=%v result=%#v err=%v", resumed, result, err)
-	}
-}
-
 func newToolPolicyTestRuntime(t *testing.T) (Runtime, *store.MemoryStore, app.Session, func()) {
 	t.Helper()
 	cfg := agentTestConfig()

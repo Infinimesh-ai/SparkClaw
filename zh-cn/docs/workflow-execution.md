@@ -189,13 +189,9 @@ dual-light Fast lane 为 25,803 和 51,609 字节，托管 256K Fast lane 为 22
 不再尝试压缩；低于硬上限时，达到压缩阈值才压缩合格的较旧条目，并保留最新两条及因果
 顺序。上限使阈值不低于硬上限时，阈值取硬上限的一半；两值都配置为正数时必须满足
 `compaction < maximum`。
-压缩状态由执行器类型化字段持有，不从不可信 observation 文本标记推断。已废弃的
-`workflow_step_max_*` 与
-`react_max_*` 键（以及
-`SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` /
-`SPARKCLAW_REACT_MAX_OBSERVATION_BYTES` 覆盖）仍作为回退加载（多个同时存在时
-最新命名优先；旧的 step duration 只回填阶段时长，绝不回填运行时长）；新配置必
-须使用 `workflow_stage_max_*` / `workflow_run_max_*` 命名。
+压缩状态由执行器类型化字段持有，不从不可信 observation 文本标记推断。预算只从
+`workflow_stage_max_*` / `workflow_run_max_*` 命名读取；旧的
+`workflow_step_max_*` 与 `react_max_*` 键不再读取。
 
 ### 重复节点
 
@@ -311,15 +307,18 @@ evidence、interaction 与 presentation：
 - hidden acquisition 总是在 semantic validation 前完成 settle 与 snapshot。每次
   navigation 或 click 都会让旧 ref 失效，必须重新 settle 并生成 generation-scoped
   snapshot。
-- interaction 使用独立的 `browser.validate_transition` 和 `browser.assess_goal`
-  capability。目标评估发生在 action 前、每次验证后的 action 后，以及最终 visible 结果上。
+- interaction 每个 fresh snapshot 只跑一个模型 `act` 步骤，选择一次 click、type、
+  select、`browser.request_user` 或 `browser.finish`；每次 action 后由 Runtime 检查
+  snapshot 谱系，`browser.finish` 引用最新 snapshot。不再有独立的 transition 校验或
+  目标评估工具。
 - presentation 是必需 Workflow 阶段，不是 completion callback。它把 managed profile
-  转交 visible Chromium，open/focus 精确结果，完成 settle、snapshot 和校验。持久化
+  转交 visible Chromium，open/focus 精确结果（interaction run 只 focus 完成时的页面），
+  完成 settle、snapshot 和校验。持久化
   result record 绑定 hidden 与 visible evidence；缺少 visible evidence 时 run 不能成功，
   且成功后保留该页面打开。
 
 失败边界保持独立：被动 preflight、acquisition、settle、snapshot identity/generation、
-route validation、transition validation、goal assessment、profile transfer 和
+route validation、action 检查、profile transfer 和
 presentation 都可以分别 block。retry 由 plan transition 限制，并针对持久化状态幂等。
 
 ## 恢复语义
@@ -348,14 +347,17 @@ Runtime 随后列出 visible tab，选择并 settle handoff 页面，生成 fres
 
 交接 Profile 实现 `ApprovalHandoffProfile` 的 Workflow（`browser.interaction` r5）通过审批框而不是聊天回复询问 Owner。等待中的交接带有原因（`login`、`captcha`、`sensitive_field`、`irreversible_action`、`owner_decision`），并对应一个待处理的 `notify.ask_approval` 审批，`input_context.kind = browser_handoff`；客户端把按钮显示为“已完成 / 取消”。批准是类型化的完成信号（这类 Run 不再匹配回复关键词）：Run 按上文进入 `validating_visible`。拒绝取消 Run 并保持页面打开。聊天消息不会处理这类交接。非登录交接跳过认证检查，接受 Run 路由内的 Owner 页面；Owner 完成的步骤记录在 Run 上，后续步骤不会重复。在 SparkX 上，批准前先把 Owner 的页面交还给 Agent（`reclaimTask`），再发送决定。
 
+Run 操作页面期间，Owner 也可以拿走页面。SparkX 浏览器面板在任务页面上显示控制权交换按钮：Run 持有页面时为“接管”，Owner 持有页面且 Run 在等待时为“交还”。Run 持有页面期间，页面拒收的输入会让按钮闪烁提示。接管后，该任务的新命令立即被拒，已在执行的命令先执行完，然后页面原样交给 Owner。Run 的下一个浏览器命令在到达页面前被拒，错误码为 `browser_owner_control`；Runtime 把它变成原因为 `owner_takeover` 的 `needs_owner` 结果。这个原因只由浏览器宿主报告，模型不会选择它。之后 Run 和其他交接一样在审批框中等待。“交还”等同于审批框的“已完成”：页面交回 Run，Run 基于 Owner 留下的页面取 fresh Snapshot，继续原请求；不在 Run 路由内的页面和其他交接一样被拒绝。后端浏览器在工具栏中提供同样的交换（见[浏览器 Runtime](browser-runtime.md#控制权交换)）；它的“交还”由 Gateway 发现，并以“已完成”决定该审批。
+
 每次 transition 都通过 compare-and-swap 持久化，并带 transition owner 和有界 lease。
 第二个 Runtime 不能重复执行活动 transition；Gateway 重启后，新 Runtime 可以接管已过期
 transition。memory、file 和 PostgreSQL store 实现同一契约。
 
 ### 截图兜底（r5）
 
-无障碍 Snapshot 仍是主路径。当 Fast lane Profile 声明 `vision_point_space`（`kind`
-为带 `scale` 的 `normalized`，或 `image_pixels`）时，r5 循环的 Snapshot 带 Control
+无障碍 Snapshot 仍是主路径。兜底默认开启：Fast lane Profile 的 `vision_point_space`
+（`kind` 为带 `scale` 的 `normalized`，或 `image_pixels`）只说明模型如何回答坐标，未声明时
+按 `image_pixels`；只有 `{"kind":"none"}` 关闭兜底。开启时，r5 循环的 Snapshot 带 Control
 框（`boxes=true`，视口 CSS 像素，iframe 内的框加上 iframe 原点），Controller 同时列出
 无障碍树无法描述的可见页面区域（canvas、独立 SVG、embed/object、`role=application`）。
 触发条件是结构性的：Snapshot 含有这类区域，或含有没有无障碍名称的控件（按钮、链接、
@@ -364,7 +366,8 @@ transition。memory、file 和 PostgreSQL store 实现同一契约。
 提示词和成本都不变。只有模型调用查找时才截图。工具按 CSS 比例截取视口并附带视口度量（尺寸、
 设备像素比、滚动位置）；目标不在视口内且页面不超过 6 个视口高时改截整页。一次严格
 Schema 的 Fast 调用（`browser.visual_point`，视觉）按 Profile 的坐标空间返回
-`{visible, label, x, y}`，Runtime 换算为文档 CSS 像素。目标描述和标签在任何点击前经过
+`{visible, label, x, y}`，Runtime 换算为文档 CSS 像素。模型调用失败（例如模型不能读图）时，
+查找按“未找到”完成并带 `model_error`。目标描述和标签在任何点击前经过
 不可撤销与敏感检查（命中则交给 Owner，`needs_owner`），且该点读到的文字必须与目标一致（忽略大小写、标点和控件类别词后一方包含另一方；没有文字的控件不比较）。坐标点与包含它的最小可点击
 Control 框做命中测试，跳过容器和大于视口四分之一的 Control。命中则执行
 `click_located_control`（对该 Ref 调用 `browser.click`，保留全部 Ref 校验）；点不在
@@ -372,6 +375,25 @@ Control 框做命中测试，跳过容器和大于视口四分之一的 Control�
 Snapshot、generation、URL 和视口，拒绝 iframe、禁用元素和页面外的点，把点滚动到可见
 位置后派发合成的 pointer、mouse 和 click 事件。找不到目标或该点显示的是其他文字时，进入一个 `act_after_locate` 步，提示中点名该
 目标，只能调用 `browser.finish` 或 `browser.request_user`，不会点击其他控件代替。每个 Snapshot 只能定位一次，坐标点击计入动作上限。
+
+### 点击与结果展示（r5）
+
+所有点击优先使用鼠标输入。按 Ref 的 `browser.click`（普通步骤或 `click_located_control`）
+先解析元素，用元素自身的框取点：可见部分的中心，中心不在视口内时先滚动到可见位置。
+在该点做命中测试（`elementFromPoint`，并进入开放的 shadow root），命中元素本身或其内部时，
+在该点派发合成的 pointer、mouse 和 click 事件，并把焦点移到最近的可聚焦元素；该点被其他
+元素遮挡或框完全不在视口内时，改为调用元素自身的 `click()`。Controller 报告实际使用的方式
+（`click.method` 为 `pointer` 或 `element`，Gateway 记录为 `click_method`）；无法点击的元素
+（已脱离文档、禁用、隐藏）报告为未执行（not applied）。这些事件都是合成事件（`isTrusted` 为 false）。
+
+`browser.finish` 把页面原样交还 Owner。展示阶段对完成判断所在的页面执行 `browser.focus`
+（不导航、不刷新；在 Browser Bridge 主机上会把该标签页切到前台），settle 后取可见 Snapshot，
+Run 就此结束。不会重新打开结果 URL，因此客户端状态（选中的标签页、展开的面板、已填写的表单）
+都保留；也不会再判断一次：完成判断之后页面自行变化，仍作为 Owner 的结果。可见 Snapshot 属于
+其他页面时 Run 阻塞（`browser_presentation_target_changed`）。Run 结束后释放浏览器租约，页面归 Owner 操作。
+请求询问信息时，`browser.finish` 同时带 `answer` 和 `evidence_refs`：从最新 Snapshot 读到的答案，
+以及显示该答案的 Control 的 Ref。只有所有引用都是该 Snapshot 的 Control、且至少一个带文字时，工具才保留答案
+（`answer_status` 为 `grounded`；否则为 `ungrounded`，不显示）；回复在操作列表之前以“页面上的答案”给出已校验的答案。
 
 ## 扩展点
 
@@ -419,5 +441,5 @@ prompt 中只出现一次、步骤输出契约位于 user prompt 尾部、system
 | 审计事件 `react.*` | `workflow_step.*` |
 | 运行状态 `reacting` / `react_step` | `executing` / `workflow_step` |
 | 模型调用 operation `react_step_<n>` | `workflow_step_<n>`（恢复时仍识别旧前缀） |
-| 配置 `react_max_*` 与 `workflow_step_max_*`、`SPARKCLAW_REACT_MAX_OBSERVATION_BYTES` / `SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` | `workflow_stage_max_*` / `workflow_run_max_*`、`SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES`（旧键作为回退加载；旧 step duration 只映射到阶段时长） |
+| 配置 `react_max_*` 与 `workflow_step_max_*`、`SPARKCLAW_REACT_MAX_OBSERVATION_BYTES` / `SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` | `workflow_stage_max_*` / `workflow_run_max_*`、`SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES`（旧键不再读取） |
 | unmatched 契约引用 `react.unmatched` | `legacy.unmatched` |

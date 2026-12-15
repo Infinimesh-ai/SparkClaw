@@ -75,7 +75,7 @@ func CollectDOCXDecisionBlocks(document map[string]any) []docxDecisionBlock {
 		}
 		seen[path] = true
 		bodyIndex := intLikeValue(firstNonNil(location["paragraphIndex"], location["paragraph_index"], item["index"]))
-		partKind := strings.TrimSpace(stringValue(firstNonNil(location["partKind"], location["part_kind"], item["part_kind"], storyKind)))
+		partKind := strings.TrimSpace(stringValue(firstNonNil(location["part_kind"], item["part_kind"], storyKind)))
 		group := defaultGroup
 		if storyPart != "" {
 			group = "story:" + storyPart

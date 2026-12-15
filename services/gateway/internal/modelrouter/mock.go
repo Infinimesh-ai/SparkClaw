@@ -31,9 +31,6 @@ func mockResponse(lane, user string) string {
 	if strings.Contains(user, `"request":"GOAL_WORKFLOW_REQUEST"`) {
 		return mockGoalWorkflow(user)
 	}
-	if strings.Contains(user, `"request":"GOAL_MIGRATE_REQUEST"`) {
-		return mockGoalMigrate(user)
-	}
 	if strings.Contains(user, `"request":"CLIENT_SCHEDULE_PRESENTATION_REQUEST"`) {
 		return mockClientScheduleView(user)
 	}
@@ -283,8 +280,7 @@ func mockBrowserInteractionStage(prompt string) string {
 	}
 	switch value {
 	case "health_check", "scan_tabs", "focus_existing", "navigate_blank", "open_new",
-		"snapshot_before_action", "choose_and_click", "choose_and_act", "snapshot_after_action",
-		"assess_goal_initial", "choose_and_draft", "assess_goal_after_action", "assess_goal_visible", "act", "act_at_limit", "act_after_locate", "act_visual":
+		"snapshot_after_action", "act", "act_at_limit", "act_after_locate", "act_visual":
 		return value
 	default:
 		return ""
@@ -309,58 +305,32 @@ func mockBrowserInteractionAction(prompt, goal, stage string) string {
 		if len(urls) > 0 {
 			return mockWorkflowStepAction(toolspec.BrowserOpen, map[string]any{"url": urls[0]})
 		}
-	case "snapshot_before_action", "snapshot_after_action":
+	case "snapshot_after_action":
 		return mockWorkflowStepAction(toolspec.BrowserSnapshot, map[string]any{})
-	case "choose_and_draft":
-		elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
-		return mockWorkflowStepAction(toolspec.BrowserType, map[string]any{
-			"uid": elementRef, "text": mockBrowserDraftValue(goal),
-		})
-	case "choose_and_act":
-		// Fill the first visible typable control the owner gave a value for;
-		// otherwise click.
-		if strings.Contains(prompt, toolspec.BrowserType) {
-			if value := mockBrowserDraftValue(goal); value != "owner supplied value" && !strings.Contains(prompt, "Already filled controls") {
-				elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
-				if strings.Contains(prompt, "Runtime refused the previous choice") {
-					// After a refusal the mock follows the projected accepts
-					// lists, as the stage context asks every model to.
-					elementRef = mockProjectedBrowserControlAccepting(prompt, "type", elementRef)
-				}
-				return mockWorkflowStepAction(toolspec.BrowserType, map[string]any{"uid": elementRef, "text": value})
-			}
-		}
-		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
-		if control := mockProjectedBrowserControl(prompt, "button", "link", "tab"); control != "" {
-			elementRef = control
-		}
-		return mockWorkflowStepAction(toolspec.BrowserClick, map[string]any{
-			"page_id": pageID, "snapshot_id": snapshotID, "uid": elementRef,
-			"expected_effect": "Advance the frozen browser interaction goal.",
-		})
 	case "act", "act_after_locate", "act_visual":
 		return mockBrowserLoopStep(prompt, goal)
 	case "act_at_limit":
-		snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
-		return mockWorkflowStepAction(toolspec.BrowserFinish, map[string]any{"snapshot_id": snapshotID})
-	case "choose_and_click":
-		snapshotID, pageID, elementRef := mockLatestBrowserSnapshot(prompt)
-		return mockWorkflowStepAction(toolspec.BrowserClick, map[string]any{
-			"page_id": pageID, "snapshot_id": snapshotID, "uid": elementRef,
-			"expected_effect": "Advance the frozen browser interaction goal.",
-		})
-	case "assess_goal_initial", "assess_goal_after_action", "assess_goal_visible":
-		elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox", "button", "link")
-		verdict := "satisfied"
-		if stage == "assess_goal_initial" || (stage == "assess_goal_after_action" && mockGoalClickTargetStillShown(goal, prompt)) {
-			verdict = "progress"
-		}
-		return mockWorkflowStepAction(toolspec.BrowserAssessGoal, map[string]any{
-			"verdict":       verdict,
-			"evidence_refs": []string{elementRef},
-		})
+		return mockBrowserFinish(prompt, goal)
 	}
 	return `{"type":"final","answer":"The browser interaction workflow could not select its required next action."}`
+}
+
+// mockBrowserFinish ends the step loop on the latest snapshot. A question is
+// answered from the first control whose text shows content, citing it.
+func mockBrowserFinish(prompt, goal string) string {
+	snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
+	args := map[string]any{"snapshot_id": snapshotID}
+	if strings.Contains(goal, "什么") || strings.Contains(goal, "多少") || strings.ContainsAny(goal, "?？") {
+		for _, control := range mockProjectedBrowserControls(prompt) {
+			text, _ := control["text"].(string)
+			ref, _ := control["ref"].(string)
+			if strings.TrimSpace(text) != "" && ref != "" {
+				args["answer"], args["evidence_refs"] = strings.TrimSpace(text), []string{ref}
+				break
+			}
+		}
+	}
+	return mockWorkflowStepAction(toolspec.BrowserFinish, args)
 }
 
 // mockBrowserLoopStep is one step of the one-step-at-a-time loop: type the
@@ -374,10 +344,7 @@ func mockBrowserLoopStep(prompt, goal string) string {
 			actions = actions[:end]
 		}
 	}
-	finish := func() string {
-		snapshotID, _, _ := mockLatestBrowserSnapshot(prompt)
-		return mockWorkflowStepAction(toolspec.BrowserFinish, map[string]any{"snapshot_id": snapshotID})
-	}
+	finish := func() string { return mockBrowserFinish(prompt, goal) }
 	if value := mockBrowserDraftValue(goal); value != "owner supplied value" && !strings.Contains(actions, "type on") && !strings.Contains(actions, "select on") {
 		elementRef := mockProjectedBrowserControl(prompt, "textbox", "searchbox", "combobox")
 		if strings.Contains(prompt, "Runtime refused the previous choice") {

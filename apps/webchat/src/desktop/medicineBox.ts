@@ -15,10 +15,8 @@ export type MedicineItem = {
 };
 // An empty id adds a medicine; an existing id updates that row.
 export type MedicineFields = Omit<MedicineItem, "created_at" | "updated_at">;
-// What the backend's vision model read from the photo. A gateway from the
-// first release still sends a pack size and manufacturer, which are ignored,
-// and no usage.
-export type MedicineRecognition = { recognized: boolean; name: string; category: MedicineCategory; unit: MedicineUnit; usage?: string };
+// What the backend's vision model read from the photo.
+export type MedicineRecognition = { recognized: boolean; name: string; category: MedicineCategory; unit: MedicineUnit; usage: string };
 // What the backend read from one sentence the owner typed. Only what the text
 // states is filled; `multiple` means it named more than one medicine.
 export type MedicineTextParse = {

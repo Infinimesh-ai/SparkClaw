@@ -518,7 +518,7 @@ func TestLinkMailAttachmentsAreTheDevicesReviewedObjects(t *testing.T) {
 	}
 	saved, err := linkDirect(t.Context(), server, "mail.drafts.save", save, newLinkUUID())
 	var draft store.EmailDraft
-	if err != nil || saved.Status != 200 || json.Unmarshal(saved.Body, &draft) != nil || len(draft.Attachments) != 1 || draft.Attachments[0].Object != object || draft.Attachments[0].Path != "" {
+	if err != nil || saved.Status != 200 || json.Unmarshal(saved.Body, &draft) != nil || len(draft.Attachments) != 1 || draft.Attachments[0].Object != object {
 		t.Fatalf("save %+v %v", saved, err)
 	}
 	sent, err := linkDirect(t.Context(), server, "mail.drafts.send", map[string]any{"draft": draft.ID, "expected_version": 1, "idempotency_key": "reviewed-click"}, newLinkUUID())

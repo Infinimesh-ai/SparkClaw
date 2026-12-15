@@ -53,21 +53,6 @@ func DocumentTaskDependencies(nodes []map[string]any, lookup map[string]map[stri
 	return result, nil
 }
 
-func DocumentTaskBatchPayload(batch []DocumentTaskCandidate, lookup map[string]map[string]any) (string, error) {
-	nodes := []map[string]any{}
-	fragments := []any{}
-	for i, candidate := range batch {
-		nodes = append(nodes, candidate.Node)
-		fragments = append(fragments, map[string]any{"alias": fmt.Sprintf("n%d", i+1), "source": candidate.Node})
-	}
-	dependencies, err := DocumentTaskDependencies(nodes, lookup)
-	if err != nil {
-		return "", err
-	}
-	raw, err := json.Marshal(map[string]any{"fragments": fragments, "dependencies": dependencies})
-	return string(raw), err
-}
-
 type documentTaskPayloadRenderer func([]DocumentTaskCandidate, map[string]map[string]any) (string, error)
 
 // DocumentTaskBatchViewPayload gives the selection model the source it must

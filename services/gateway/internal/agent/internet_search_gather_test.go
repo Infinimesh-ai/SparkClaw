@@ -193,10 +193,6 @@ func TestInternetSearchFollowUpTakesTheRoutedDate(t *testing.T) {
 	if _, rejection := (browserInternetSearchProfile{}).GatherCallCheck(state, "web.search", map[string]any{"query": "今天 杭州 天气"}); rejection != "" {
 		t.Fatalf("a term the request states is admitted: %q", rejection)
 	}
-	legacy := &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowBrowserInternetSearch, ProfileRevision: 2}}
-	if args, rejection := (browserInternetSearchProfile{}).GatherCallCheck(legacy, "web.search", map[string]any{"query": "2025"}); rejection != "" || args["query"] != "2025" {
-		t.Fatalf("revision 2 calls are not checked: %#v %q", args, rejection)
-	}
 }
 
 func TestInternetSearchPlanGathersWithModelWrittenQueries(t *testing.T) {

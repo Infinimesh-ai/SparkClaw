@@ -441,11 +441,6 @@ type ExternalChatMessage struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-// Transitional aliases keep old file snapshots and downstream callers
-// readable while channel chat persistence moves to connector-neutral names.
-type WeixinChatSession = ExternalChatSession
-type WeixinChatMessage = ExternalChatMessage
-
 type ChannelInboxUpdate struct {
 	ID          string          `json:"id"`
 	BindingID   string          `json:"binding_id"`
@@ -501,6 +496,10 @@ const (
 	BrowserHandoffReasonSensitiveField     = "sensitive_field"
 	BrowserHandoffReasonIrreversibleAction = "irreversible_action"
 	BrowserHandoffReasonOwnerDecision      = "owner_decision"
+	// BrowserHandoffReasonOwnerTakeover: the owner took the page with the
+	// browser's control swap button. Only the browser host reports it; the
+	// model never asks for it, so BrowserHandoffReasons leaves it out.
+	BrowserHandoffReasonOwnerTakeover = "owner_takeover"
 )
 
 // BrowserHandoffReasons lists the reasons in a stable order.

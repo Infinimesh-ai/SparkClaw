@@ -112,8 +112,6 @@ func TestMigratedRegistrationsOwnExposureMetadata(t *testing.T) {
 		app.ToolCapabilityBrowserClick,
 		app.ToolCapabilityBrowserFormType,
 		app.ToolCapabilityBrowserFormSelect,
-		app.ToolCapabilityBrowserTransitionValidate,
-		app.ToolCapabilityBrowserGoalAssess,
 		app.ToolCapabilityDocumentRead,
 		app.ToolCapabilityDocumentEdit,
 		app.ToolCapabilityScheduleManage,

@@ -43,10 +43,6 @@ func IsDocumentMutationTool(tool string) bool {
 	}
 }
 
-func IsTerminalApprovedActionTool(tool string) bool {
-	return IsDocumentMutationTool(tool)
-}
-
 // PendingMutationApprovalSummary answers a run whose latest document
 // mutation waits for the owner's approval.
 func PendingMutationApprovalSummary(goal string, calls []app.ToolCall) (string, bool) {

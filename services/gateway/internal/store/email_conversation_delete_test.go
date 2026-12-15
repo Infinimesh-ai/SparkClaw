@@ -25,7 +25,7 @@ func TestDeleteEmailConversationCascadesAcrossBackends(t *testing.T) {
 			Preview: app.EmailRenderPreview{
 				MailID: mail.ID, CaptureID: capture.ID, RepresentationID: mail.RepresentationID,
 				SourceSHA256: capture.OriginalSHA256, SanitizerVersion: "safe-mail-v1", State: app.EmailRenderReady,
-				HTMLPath: "email/render/preview.html", HTMLSHA256: "sha256:" + strings.Repeat("a", 64), HTMLBytes: 128,
+				ArtifactPath: "email/render/content.json", ArtifactSHA256: "sha256:" + strings.Repeat("a", 64), ArtifactBytes: 128,
 			},
 		})
 		f.must(err)

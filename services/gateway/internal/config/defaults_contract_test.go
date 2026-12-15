@@ -185,9 +185,6 @@ func envBindingNames() map[string]bool {
 	names := map[string]bool{}
 	for _, binding := range envBindings {
 		names[binding.name] = true
-		for _, alias := range binding.aliases {
-			names[alias] = true
-		}
 	}
 	return names
 }

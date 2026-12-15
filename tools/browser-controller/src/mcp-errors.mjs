@@ -126,3 +126,11 @@ function toolErrorMessages(result) {
     .map((message) => message.split(/^\s*call\s+log\s*:/imu)[0].replace(/^#+\s*error\s*$/gimu, "").trim())
     .filter(Boolean);
 }
+
+// The owner took the task's pages in the Bridge: the operation did not start.
+export function ownerControl() {
+  return new ControllerError("browser_owner_control", "the owner has taken control of the browser page", {
+    status: 409,
+    notApplied: true,
+  });
+}

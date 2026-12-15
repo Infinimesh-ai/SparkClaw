@@ -258,8 +258,6 @@ it("keeps qualified connector toggles in the original detail while disabling uns
 });
 
 it("keeps the original device authorization section with its deletion on the console", async () => {
-  const remove = vi.fn();
-  window.sparkclawDesktop = { deleteAuthorization: remove } as unknown as NonNullable<Window["sparkclawDesktop"]>;
   const host = document.createElement("div"), root = createRoot(host);
   try {
     await act(async () => root.render(<LinkDeviceAuthorization connection={connection(true)} language="en" />));
@@ -267,6 +265,6 @@ it("keeps the original device authorization section with its deletion on the con
     const action = button(host, "Delete this device authorization");
     expect(action.disabled).toBe(true);
     await act(async () => action.click());
-    expect(remove).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("removed on the console");
   } finally { await act(async () => root.unmount()); }
 });

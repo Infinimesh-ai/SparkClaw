@@ -437,7 +437,7 @@ func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLo
 	target := block.Target
 	if state != nil && state.Browser != nil {
 		target = state.Browser.Target
-		if _, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible); reason != "" {
+		if _, reason := BrowserValidatedSnapshot(state, outcome, app.BrowserPresentationVisible); reason != "" {
 			return nil, "browser_login_visible_" + strings.TrimPrefix(reason, "browser_")
 		}
 	}

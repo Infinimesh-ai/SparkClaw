@@ -107,8 +107,8 @@ func documentRangeIDsSchema() map[string]any {
 	return value
 }
 
-// New optional fields preserve legacy callers while revision 6 binds versions
-// and requires a semantic task scope in its model-visible projection.
+// A single-document read binds structure_version 2 and a semantic task scope;
+// a multi-document read omits them and keeps the original extraction.
 func documentScopeInputSchema(properties map[string]any) map[string]any {
 	properties["structure_version"] = map[string]any{"type": "integer", "enum": []int{1, 2}, "description": "Runtime-owned structure contract; omitted retains legacy extraction. Version 2 supports layered expansion."}
 	properties["scope_extent"] = map[string]any{"type": "string", "enum": []string{"whole_document", "selected_range"}, "description": "Required by workflow revision 7. Use whole_document when the user requires the entire source, all records, or a whole-source summary; runtime traverses all nodes. Use selected_range for named sections, pages or targeted facts. Search hits and an outline page never define the scope of a whole-document request."}

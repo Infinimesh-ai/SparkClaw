@@ -108,9 +108,8 @@ func (s *Service) CleanupSource(ctx context.Context, owner string, req CleanupRe
 // out of it, and the path is re-derived from this owner's scope digest first.
 func (s *Service) unlinkCapture(root *os.Root, owner string, capture app.EmailCaptureVersion) (int64, error) {
 	if _, _, _, ok := captureDirScope(capture.ManifestPath, owner); !ok {
-		// Legacy pointers predate the date layout. The tombstone still stands;
-		// the cutover sweep removes whatever tree they referred to.
-		return 0, nil
+		// A pointer outside this owner's canonical layout is never followed.
+		return 0, errors.New("email_source_scope")
 	}
 	directory := path.Dir(capture.ManifestPath)
 	freed := captureBytes(root, directory)

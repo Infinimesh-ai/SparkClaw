@@ -326,6 +326,7 @@ var controllerCodeProjections = map[string]controllerCodeProjection{
 	"browser_extension_unavailable":  {CodeExtensionUnavailable, true, "controller could not reach the browser extension"},
 	"browser_lane_unavailable":       {CodeOperationUnavailable, false, "controller lane is unavailable"},
 	"browser_operation_unavailable":  {CodeOperationUnavailable, false, "controller operation is unavailable"},
+	"browser_owner_control":          {CodeOwnerControl, false, "the owner has taken control of the browser page"},
 	"browser_page_stale":             {CodePageStale, false, "controller page generation is stale"},
 	"browser_script_timeout":         {CodeScriptTimeout, true, "controller provider script timed out"},
 	"browser_script_unavailable":     {CodeScriptUnavailable, false, "controller provider script is unavailable"},

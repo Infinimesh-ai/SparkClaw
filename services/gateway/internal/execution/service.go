@@ -713,7 +713,7 @@ func (s *Service) Close() {
 }
 
 func (s *Service) validateControl() error {
-	if s.control.Version != 2 && s.control.Version != 3 && s.control.Version != 4 && s.control.Version != controlVersion {
+	if s.control.Version != controlVersion {
 		return errors.New("invalid execution control version")
 	}
 	if s.control.Fences == nil || s.control.Installations == nil || s.control.WorkbenchFences == nil || len(s.control.Fences)+len(s.control.WorkbenchFences) > MaxFences {
@@ -722,14 +722,6 @@ func (s *Service) validateControl() error {
 	for key, f := range s.control.Fences {
 		if key != keyFor(f.OwnerID, f.ClientID, f.RequestID) || !UUID(f.RequestID) || !UUID(f.InstallationID) || !digestPattern.MatchString(f.InputDigest) || f.CreatedAt.IsZero() || f.Deadline.IsZero() {
 			return errors.New("invalid workbench durable fence")
-		}
-		if s.control.Version == 2 {
-			// v2 had no approval control. Preserve every existing request and
-			// workbench binding; never infer that an old running task was safe.
-			if f.Revision != 0 || len(f.Approvals) != 0 || f.TerminationReason != "" {
-				return errors.New("invalid v2 approval control")
-			}
-			f.Revision = 1
 		}
 		if f.ClientActionReceipt != nil && (!f.ClientActionIssued || !f.ClientActionReceipt.Valid(f.RequestID) || f.State != "delivered") || f.ClientActionIssued && f.ResultDigest == "" {
 			return errors.New("invalid client action control receipt")
@@ -746,16 +738,12 @@ func (s *Service) validateControl() error {
 		}
 		s.control.Fences[key] = f
 	}
-	if s.control.Version < 4 && s.control.ClarificationClaims == nil {
-		s.control.ClarificationClaims = map[string]clarificationClaim{}
-	}
 	if err := s.validateClarificationClaims(); err != nil {
 		return err
 	}
 	if err := s.validateWorkbenchFences(); err != nil {
 		return err
 	}
-	s.control.Version = controlVersion
 	return nil
 }
 

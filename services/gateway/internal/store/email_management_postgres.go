@@ -46,15 +46,6 @@ func emailPostgresQuery(owner string, q emailRowsQuery, ordered bool) (string, [
 		sql += ` AND COALESCE(payload->>'superseded_by_mail_id','')=''`
 	}
 	add := func(clause string, value any) { args = append(args, value); sql += fmt.Sprintf(clause, len(args)) }
-	if q.HistoryOnly {
-		sql += ` AND search_text='history'`
-	}
-	if q.ExcludeHistory {
-		sql += ` AND search_text<>'history'`
-	}
-	if q.ExcludePageBatchSuperseded {
-		add(` AND NOT(state='paused' AND COALESCE(payload->>'error_code','')=$%d)`, emailPageBatchSuperseded)
-	}
 	if q.Entry != "" {
 		add(` AND COALESCE(payload->>'representation_id','')<>'' AND COALESCE(payload->'classification'->>'effective_entry','interaction')=$%d`, q.Entry)
 	}

@@ -126,7 +126,6 @@ func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 		DailyTime: RecommendedTime(in.Category), Cadence: RecommendedCadence(in.Category), Timezone: tz, Language: lang, FocusRules: []FocusRule{},
 		Boundaries: []string{}, Plan: Plan{Stages: []Stage{}, CurrentActions: []PlanAction{}},
 		Status:   Status{Metrics: []Metric{}, NextSteps: []string{}, Actions: []Action{}, FocusHits: []string{}},
-		Flags:    Flags{V4Migrated: true},
 		ParentID: strings.TrimSpace(in.ParentID), CreatedAt: now, UpdatedAt: now,
 	}, nil
 }

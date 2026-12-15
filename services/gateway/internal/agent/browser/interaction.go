@@ -2,8 +2,6 @@ package browser
 
 import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 
-const browserInteractionMaxClicks = 3
-
 func ExplicitCurrentBrowserTab(lower string) bool {
 	return containsAny(lower, "current page", "current tab", "selected tab", "当前页面", "当前网页", "当前标签页", "当前tab", "这个页面")
 }

@@ -28,18 +28,6 @@ export class LinkMutationJournal {
       return row;
     } catch (error) { if (error.code === 'ENOENT') return; throw error; }
   }
-  // Recordings retain their opaque identity. Old rows without an attempt phase
-  // cannot prove never-attempted, even when the remote lookup returns missing.
-  begin(resource, request, revision) {
-    const prior = this.read(resource), fingerprint = hash(JSON.stringify(request));
-    if (prior) {
-      if (prior.fingerprint !== fingerprint) throw new Error('The previous change requires reconciliation');
-      return prior;
-    }
-    const row = { schema_version: 1, scope: this.scope, resource: hash(resource), operation: request.operation,
-      operation_id: crypto.randomUUID(), fingerprint, expected_revision: revision || '', phase: 'prepared' };
-    this.#write(resource, row); return row;
-  }
   prepare(resource, request, { revision = '', rawBody, deadline, authorizationRevision, actionID } = {}) {
     if (!Number.isFinite(deadline)) throw new Error('Mutation requires its original deadline');
     const previous = this.read(resource);

@@ -393,14 +393,14 @@ func (r Runtime) workflowResultContent(ctx context.Context, run app.AgentRun, su
 	}
 	if run.Workflow.Plan.ProfileID == app.WorkflowConversationAnswer && run.Workflow.Route.Slots.Operation == app.RouteOperationPublish &&
 		run.MessageContext != nil {
-		if run.Workflow.Plan.ProfileRevision == 3 && len(run.MessageContext.ResponseContent.Parts) > 0 {
+		if len(run.MessageContext.ResponseContent.Parts) > 0 {
 			return cloneMessageContent(run.MessageContext.ResponseContent), nil
 		}
 		if len(run.MessageContext.RequestContent.Parts) > 0 {
 			return cloneMessageContent(run.MessageContext.RequestContent), nil
 		}
 	}
-	if run.Workflow.Plan.ProfileID == app.WorkflowConversationAnswer && run.Workflow.Plan.ProfileRevision == 3 &&
+	if run.Workflow.Plan.ProfileID == app.WorkflowConversationAnswer &&
 		run.MessageContext != nil && run.MessageContext.ResponseMedia != nil && run.MessageContext.ResponseMedia.Status == app.ResponseMediaSelected {
 		content := app.MessageContent{Parts: []app.MessagePart{{ID: "result_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: summary}}}
 		content.Parts = append(content.Parts, cloneMessageContent(run.MessageContext.ResponseContent).Parts...)

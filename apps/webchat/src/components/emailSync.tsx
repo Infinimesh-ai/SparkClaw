@@ -19,9 +19,8 @@ type CleanupRequest = {
 function accountID(account: EmailProviderStatus) { return account.account_id || account.account || "default"; }
 function accountKey(account: EmailProviderStatus) { return `${account.provider}:${accountID(account)}`; }
 function accountMailbox(status: EmailSyncStatus | null, account: EmailProviderStatus) {
-  // A historical/default binding must never be mistaken for another account
-  // from the same provider. Old servers omit account_id only for default.
-  const mailboxes = (status?.mailboxes ?? []).filter((item) => item.provider === account.provider && (item.account_id || "default") === accountID(account));
+  // The backend keeps one (default) account per provider.
+  const mailboxes = (status?.mailboxes ?? []).filter((item) => item.provider === account.provider);
   return mailboxes.find((item) => item.active_binding) ?? mailboxes.reduce<typeof mailboxes[number] | undefined>(
     (latest, mailbox) => !latest || mailbox.version > latest.version ? mailbox : latest, undefined
   );
@@ -37,8 +36,6 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
   const checkEnabled = loginEnabled || resumeEnabled;
   const accountManagementEnabled = !workspace || workspace.enabled && workspace.accountsEnabled === true;
   const [open, setOpen] = useState(false);
-  const [accounts, setAccounts] = useState<EmailProviderStatus[] | null>(null);
-  const [accountsLoading, setAccountsLoading] = useState(false);
   const accountActionBusy = useRef(false);
   const [busy, setBusy] = useState("");
   const [scheduledScope, setScheduledScope] = useState<string | null>(null);
@@ -54,52 +51,16 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
   const [warningMailbox, setWarningMailbox] = useState("");
   const [warnings, setWarnings] = useState<EmailSyncWarning[]>([]);
   const manualRefresh = useEmailRefresh(status, mailboxId);
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    setAccountsLoading(true);
-    api.emailAccounts().then((result) => { if (active) setAccounts(result.accounts); })
-      .catch(() => { if (active) setAccounts(null); })
-      .finally(() => { if (active) setAccountsLoading(false); });
-    return () => { active = false; };
-  }, [open, workspace?.identity]);
-  function rememberAccount(next: EmailProviderStatus) {
-    setAccounts((current) => {
-      if (!current) return null;
-      return current.some((item) => accountKey(item) === accountKey(next))
-        ? current.map((item) => accountKey(item) === accountKey(next) ? next : item) : [...current, next];
-    });
-  }
-  const listedAccounts = accounts ?? providers;
-  const providerGroups = [...new Map([...providers, ...listedAccounts].map((item) => [item.provider, item])).values()];
-  const multiAccountAvailable = (provider: EmailProviderStatus["provider"]) =>
-    accountManagementEnabled && listedAccounts.some((item) => item.provider === provider && item.multi_account_available === true);
-  function accountOperationsAvailable(account: EmailProviderStatus) {
-    return accountID(account) === "default" || multiAccountAvailable(account.provider);
-  }
-  async function addAccount(provider: EmailProviderStatus) {
-    if (busy || accountActionBusy.current || cleanupBusy.current || cleanupRequestRef.current || accountsLoading || !accounts || !loginEnabled || !multiAccountAvailable(provider.provider)) return;
-    accountActionBusy.current = true; setBusy(`add:${provider.provider}`);
-    try { rememberAccount(await api.addEmailAccount(provider.provider)); await onRefresh(); }
-    catch (reason) { onError(reason); }
-    finally { accountActionBusy.current = false; setBusy(""); }
-  }
+  const providerGroups = [...new Map(providers.map((item) => [item.provider, item])).values()];
   async function accountLogin(account: EmailProviderStatus, check: boolean) {
-    if (busy || accountActionBusy.current || cleanupBusy.current || cleanupRequestRef.current || accountsLoading || (check ? !checkEnabled : !loginEnabled) || !accountOperationsAvailable(account) || check && !account.enabled) return;
+    if (busy || accountActionBusy.current || cleanupBusy.current || cleanupRequestRef.current || (check ? !checkEnabled : !loginEnabled) || check && !account.enabled) return;
     accountActionBusy.current = true; setBusy(accountKey(account));
     try {
-      let next = account;
-      const legacy = accountID(account) === "default";
       // Opening sign-in explicitly enables this account, but never starts
       // receiving. The user verifies its identity before using the switch.
-      if (!next.enabled) {
-        next = legacy ? await api.updateEmailProvider(next.provider, next.version, { enabled: true })
-          : await api.updateEmailAccount(accountID(next), next.version, { enabled: true });
-        rememberAccount(next);
-      }
-      next = legacy ? await (check ? api.checkEmailProvider(next.provider) : api.openEmailLoginBrowser(next.provider))
-        : await (check ? api.checkEmailAccount(accountID(next)) : api.openEmailAccountLogin(accountID(next)));
-      rememberAccount(next); await onRefresh();
+      if (!account.enabled) await api.updateEmailProvider(account.provider, account.version, { enabled: true });
+      await (check ? api.checkEmailProvider(account.provider) : api.openEmailLoginBrowser(account.provider));
+      await onRefresh();
     } catch (reason) { onError(reason); await onRefresh(); }
     finally { accountActionBusy.current = false; setBusy(""); }
   }
@@ -116,20 +77,18 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
   }
   async function recover(mailbox: EmailMailbox, verify: boolean) {
     const id = mailbox.account_id || "default";
-    if ((verify ? !resumeEnabled : !loginEnabled) || busy || accountActionBusy.current || id !== "default" && !multiAccountAvailable(mailbox.provider)) return;
+    if ((verify ? !resumeEnabled : !loginEnabled) || busy || accountActionBusy.current) return;
     accountActionBusy.current = true;
     setBusy(`${mailbox.provider}:${id}`);
     try {
       if (verify) {
-        const checked = id === "default" ? await api.checkEmailProvider(mailbox.provider) : await api.checkEmailAccount(id);
-        rememberAccount(checked);
+        const checked = await api.checkEmailProvider(mailbox.provider);
         if (checked.state !== "ready") throw new Error(text.email.loginExpired);
-        if (id === "default") await api.updateEmailIntake(mailbox.provider, true, status?.provider_versions?.[mailbox.provider] ?? mailbox.version);
-        else await api.updateEmailAccountIntake(id, true, mailbox.version);
+        await api.updateEmailIntake(mailbox.provider, true, status?.provider_versions?.[mailbox.provider] ?? mailbox.version);
         const result = await manualRefresh.refresh(mailbox.id);
         if (result?.scheduled) setScheduledScope(mailbox.id);
       } else {
-        rememberAccount(id === "default" ? await api.openEmailLoginBrowser(mailbox.provider) : await api.openEmailAccountLogin(id));
+        await api.openEmailLoginBrowser(mailbox.provider);
       }
       await onRefresh();
     } catch (reason) { onError(reason); await onRefresh(); }
@@ -167,16 +126,12 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
     }
   }
   async function intake(provider: EmailProviderStatus) {
-    if (busy || accountActionBusy.current || cleanupBusy.current || cleanupRequestRef.current || accountsLoading) return;
+    if (busy || accountActionBusy.current || cleanupBusy.current || cleanupRequestRef.current) return;
     const mailbox = accountMailbox(status, provider);
-    if (accountID(provider) !== "default" && !accountManagementEnabled) return;
-    if (!accountOperationsAvailable(provider) && !(mailbox?.active_binding && mailbox.intake_enabled)) return;
-    if (accountID(provider) !== "default" && provider.state !== "ready" && !(mailbox?.active_binding && mailbox.intake_enabled)) return;
     accountActionBusy.current = true; setBusy(accountKey(provider));
     try {
       const enabled = !(mailbox?.active_binding && mailbox.intake_enabled);
-      if (accountID(provider) === "default") await api.updateEmailIntake(provider.provider, enabled, status?.provider_versions?.[provider.provider] ?? mailbox?.version ?? 0);
-      else await api.updateEmailAccountIntake(accountID(provider), enabled, mailbox?.version ?? 0);
+      await api.updateEmailIntake(provider.provider, enabled, status?.provider_versions?.[provider.provider] ?? mailbox?.version ?? 0);
       await onRefresh();
     }
     catch (reason) { onError(reason); await onRefresh(); }
@@ -239,35 +194,35 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
       </div>}
       {(status?.mailboxes ?? []).filter((mailbox) => mailbox.intake_enabled && mailbox.state === "login_required").map((mailbox) => <div className="emailLoginRecovery" role="status" key={mailbox.id}>
         <strong>{emailMailboxLabel(mailbox)}</strong><span>{text.email.loginExpired}</span>
-        {loginEnabled && <button className="emailTextButton" disabled={cleanupDisabled || (mailbox.account_id && mailbox.account_id !== "default" ? !multiAccountAvailable(mailbox.provider) : false)} onClick={() => void recover(mailbox, false)}>{text.email.signInAgain}</button>}
-        <button className="emailTextButton" disabled={cleanupDisabled || !resumeEnabled || (mailbox.account_id && mailbox.account_id !== "default" ? !multiAccountAvailable(mailbox.provider) : false)} onClick={() => void recover(mailbox, true)}>{text.email.resumeAfterLogin}</button>
+        {loginEnabled && <button className="emailTextButton" disabled={cleanupDisabled} onClick={() => void recover(mailbox, false)}>{text.email.signInAgain}</button>}
+        <button className="emailTextButton" disabled={cleanupDisabled || !resumeEnabled} onClick={() => void recover(mailbox, true)}>{text.email.resumeAfterLogin}</button>
         <small>{workspace?.loginNotice || text.email.loginRecoveryHelp}</small>
       </div>)}
       {open && <div className="emailSyncDetails">
         <p>{text.email.intakeHelp}</p>
-        <p>{!providerGroups.length || listedAccounts.some((account) => account.multi_account_available === true) ? text.email.multipleAccountsHelp : text.email.oneAccount}</p>
+        <p>{!providerGroups.length ? text.email.multipleAccountsHelp : text.email.oneAccount}</p>
         {providerGroups.map((provider) => <section className="emailAccountGroup" key={provider.provider} aria-label={provider.display_name}>
           <div className="emailIntakeRow">
-            <div><strong>{provider.display_name}</strong>{!multiAccountAvailable(provider.provider) && <small>{accountManagementEnabled ? text.email.additionalAccountUnavailable : text.email.accountManagementUnavailable}</small>}</div>
-            <button className="emailTextButton" disabled={cleanupDisabled || accountsLoading || !accounts || !loginEnabled || !multiAccountAvailable(provider.provider)} onClick={() => void addAccount(provider)} aria-label={`${provider.display_name}: ${text.email.addAccount}`}>{text.email.addAccount}</button>
+            <div><strong>{provider.display_name}</strong><small>{accountManagementEnabled ? text.email.additionalAccountUnavailable : text.email.accountManagementUnavailable}</small></div>
+            {/* The backend keeps one account per provider; adding another stays unavailable. */}
+            <button className="emailTextButton" disabled aria-label={`${provider.display_name}: ${text.email.addAccount}`}>{text.email.addAccount}</button>
           </div>
-          {listedAccounts.filter((account) => account.provider === provider.provider).map((account, index) => {
+          {providers.filter((account) => account.provider === provider.provider).map((account) => {
             const mailbox = accountMailbox(status, account);
             // Outlook sign-in identity is not its verified delivery address.
             const hint = account.provider === "outlook" ? "" : account.account_hint;
-            const label = mailbox ? emailMailboxLabel(mailbox) : hint || (accountID(account) === "default" ? account.provider === "outlook" ? provider.display_name : text.email.accountDefault : `${provider.display_name} ${index + 1}`);
+            const label = mailbox ? emailMailboxLabel(mailbox) : hint || (account.provider === "outlook" ? provider.display_name : text.email.accountDefault);
             const receiving = Boolean(mailbox?.active_binding && mailbox.intake_enabled);
-            const available = accountOperationsAvailable(account);
             return <div className="emailIntakeRow emailAccountRow" key={accountKey(account)}>
               <div><strong>{label}</strong>
                 {!(mailbox || hint) && <small>{text.email.accountNotSignedIn}</small>}
-                {!account.enabled && accountID(account) === "default" && <small>{text.email.providerSetup}</small>}
+                {!account.enabled && <small>{text.email.providerSetup}</small>}
                 <EmailProgress state={mailbox?.state || (account.state !== "not_configured" ? account.state : undefined)} text={text} />
               </div>
-              {loginEnabled && <button className="emailTextButton" disabled={cleanupDisabled || accountsLoading || !available} onClick={() => void accountLogin(account, false)} aria-label={`${label}: ${text.email.accountOpenLogin}`}>{text.email.accountOpenLogin}</button>}
-              <button className="emailTextButton" disabled={cleanupDisabled || accountsLoading || !checkEnabled || !available || !account.enabled} onClick={() => void accountLogin(account, true)} aria-label={`${label}: ${text.email.accountCheck}`}>{text.email.accountCheck}</button>
+              {loginEnabled && <button className="emailTextButton" disabled={cleanupDisabled} onClick={() => void accountLogin(account, false)} aria-label={`${label}: ${text.email.accountOpenLogin}`}>{text.email.accountOpenLogin}</button>}
+              <button className="emailTextButton" disabled={cleanupDisabled || !checkEnabled || !account.enabled} onClick={() => void accountLogin(account, true)} aria-label={`${label}: ${text.email.accountCheck}`}>{text.email.accountCheck}</button>
               <label className="connectorToggle" title={mailbox?.address || account.account_hint ? text.email.receive : text.email.verifyAccount}>
-                <input type="checkbox" checked={receiving} disabled={cleanupDisabled || accountsLoading || (accountID(account) !== "default" && !accountManagementEnabled) || (!available && !receiving) || (!account.enabled && !receiving) || (accountID(account) !== "default" && account.state !== "ready" && !receiving)} onChange={() => void intake(account)} aria-label={`${label}: ${text.email.accountReceiveLabel}`} />
+                <input type="checkbox" checked={receiving} disabled={cleanupDisabled || (!account.enabled && !receiving)} onChange={() => void intake(account)} aria-label={`${label}: ${text.email.accountReceiveLabel}`} />
                 <span aria-hidden="true" />
               </label>
               {busy === accountKey(account) && <span role="status">{text.email.verifying}</span>}

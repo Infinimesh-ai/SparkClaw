@@ -7,10 +7,9 @@ const (
 	// Workspace and governed files.
 	WorkspaceDataAccess = "workspace.data.access"
 	ObservationRead     = "observation.read"
+	FileDelete          = "file.delete"
 	FilesSearch         = "files.search"
 	FilesRead           = "files.read"
-	FilesWriteDraft     = "files.write_draft"
-	FileDelete          = "file.delete"
 	ImagesInspect       = "images.inspect"
 
 	// Document retrieval over the index of a large document.
@@ -56,8 +55,6 @@ const (
 	BrowserSnapshot             = "browser.snapshot"
 	BrowserScreenshot           = "browser.screenshot"
 	BrowserWait                 = "browser.wait"
-	BrowserValidateTransition   = "browser.validate_transition"
-	BrowserAssessGoal           = "browser.assess_goal"
 	BrowserClick                = "browser.click"
 	BrowserType                 = "browser.type"
 	BrowserSelect               = "browser.select"
@@ -87,7 +84,6 @@ const (
 	// Memory.
 	MemorySearch         = "memory.search"
 	MemoryWriteCandidate = "memory.write_candidate"
-	MemoryPropose        = "memory.propose"
 	MemoryWriteSensitive = "memory.write_sensitive"
 
 	// Schedules.

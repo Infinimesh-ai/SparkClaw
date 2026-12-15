@@ -309,7 +309,7 @@ func TestMemoryStoreBrowserHandoffCASPreservesRevisionTwoFields(t *testing.T) {
 	leaseUntil := time.Now().UTC().Add(time.Minute)
 	block := mustSaveBrowserLoginBlock(t, st, app.BrowserLoginBlock{
 		SessionID: session.ID, RunID: run.ID,
-		WorkflowID: app.WorkflowBrowserAutomation, WorkflowRevision: app.BrowserWorkflowRevision2,
+		WorkflowID: app.WorkflowBrowserAutomation, WorkflowRevision: app.BrowserWorkflowRevision3,
 		WorkflowNodeID: "browser_result", SessionGeneration: 7,
 		Status:            app.BrowserHandoffStatusValidatingVisible,
 		TransitionOwnerID: "runtime-a", TransitionLeaseUntil: &leaseUntil,

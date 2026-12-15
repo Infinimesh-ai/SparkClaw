@@ -134,7 +134,7 @@ func TestEmailManagementCapacityQualification(t *testing.T) {
 				t.Fatal("overflow advanced unadmitted discovery progress")
 			}
 			start = time.Now()
-			j, ok, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: owner, Kinds: []string{app.EmailJobCapture}})
+			j, ok, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: owner, Kinds: []string{app.EmailJobParse}})
 			if err != nil || !ok {
 				t.Fatalf("recovery claim ok=%v err=%v", ok, err)
 			}
@@ -171,7 +171,7 @@ func seedEmailCapacity(e *emailEngine, box app.EmailMailbox, first, last int, no
 		}
 		emailSaveMail(e, m)
 		if n >= 9000 {
-			if _, err := emailRequest(e, EmailJobRequest{Kind: app.EmailJobCapture, TargetID: id, MailboxID: box.ID, BindingGeneration: box.BindingGeneration}); err != nil {
+			if _, err := emailRequest(e, EmailJobRequest{Kind: app.EmailJobParse, TargetID: id}); err != nil {
 				return err
 			}
 		}

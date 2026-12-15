@@ -156,6 +156,20 @@ func isDeliveryResidual(value string) bool {
 	}
 	return valid[0]
 }
+
+// requestNamesDelivery is a necessary condition for an explicit external
+// delivery: the owner request contains a word that sends something. It is
+// never used to split requests or to find a channel; it only rejects a split
+// that turns a page word ("设置", "Settings") into a channel.
+func requestNamesDelivery(text string) bool {
+	lower := strings.ToLower(text)
+	if workflowprofile.ContainsAny(lower, "发", "传", "给", "投递", "转发", "分享", "推送", "抄送", "回复", "寄", "告诉", "通知", "告知", "转告") {
+		return true
+	}
+	return workflowprofile.ContainsEnglishSemanticTerm(lower, "send", "sent", "sending", "deliver", "forward", "share", "email", "e-mail",
+		"mail", "text", "message", "dm", "post", "reply", "notify", "ping")
+}
+
 func asciiLetter(b byte) bool { return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' }
 
 // foldSplitQuote treats Chinese curly double quotes and the ASCII double

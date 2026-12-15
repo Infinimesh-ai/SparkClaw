@@ -31,8 +31,6 @@ var OutcomeRefinements = map[app.ToolOutcomeAdapter]func(call app.ToolCall, outc
 	app.OutcomeAdapterBrowserWait:         refineWaitOutcome,
 	app.OutcomeAdapterBrowserSnapshot:     refineSnapshotOutcome,
 	app.OutcomeAdapterBrowserClick:        refineClickOutcome,
-	app.OutcomeAdapterBrowserTransition:   refineTransitionOutcome,
-	app.OutcomeAdapterBrowserGoal:         refineGoalOutcome,
 	app.OutcomeAdapterBrowserLoopEnd:      refineLoopEndOutcome,
 	app.OutcomeAdapterBrowserVisualLocate: refineVisualLocateOutcome,
 }
@@ -417,65 +415,6 @@ func refineClickOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutc
 		"page_id":         firstNonEmptyString(payload["page_id"], call.Arguments["page_id"]),
 		"expected_effect": firstNonEmptyString(call.Arguments["expected_effect"]),
 	}}}
-	return outcome
-}
-
-func refineTransitionOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
-	if !toolCallCompleted(call) {
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionVerificationFailed}
-		return outcome
-	}
-	payload, _ := anyMap(call.Result)
-	if strings.TrimSpace(stringValue(payload["status"])) != "validated" || !workflowprofile.BoolValue(payload["state_changed"]) {
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionVerificationFailed}
-		return outcome
-	}
-	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalTargetValidated}
-	outcome.Refs = []app.ResourceRef{{
-		Kind: "browser_transition", Ref: call.ID, Provenance: call.ID,
-		Attributes: map[string]string{
-			"before_snapshot_id": strings.TrimSpace(stringValue(payload["before_snapshot_id"])),
-			"after_snapshot_id":  strings.TrimSpace(stringValue(payload["after_snapshot_id"])),
-			"after_digest":       strings.TrimSpace(stringValue(payload["after_digest"])),
-			"session_generation": browserSessionGenerationString(payload["session_generation"]),
-			"state_changed":      strconv.FormatBool(workflowprofile.BoolValue(payload["state_changed"])),
-			"settled":            "true",
-			"route_consistent":   "true",
-			"same_session":       "true",
-		},
-	}}
-	return outcome
-}
-
-func refineGoalOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
-	if !toolCallCompleted(call) {
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionVerificationFailed}
-		return outcome
-	}
-	payload, _ := anyMap(call.Result)
-	status := strings.TrimSpace(stringValue(payload["status"]))
-	code := strings.TrimSpace(stringValue(payload["code"]))
-	switch {
-	case status == "succeeded" && workflowprofile.BoolValue(payload["goal_satisfied"]):
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionGoalSatisfied}
-	case status == "progress":
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionProgress}
-	case code == "interaction_attempt_limit":
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionAttemptLimit}
-	default:
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalInteractionVerificationFailed}
-	}
-	evidenceRefs := workflowprofile.StringSliceValue(payload["evidence_refs"])
-	outcome.Refs = []app.ResourceRef{{
-		Kind: "browser_goal_assessment", Ref: call.ID, Provenance: call.ID,
-		Attributes: map[string]string{
-			"status":        status,
-			"code":          code,
-			"snapshot_id":   strings.TrimSpace(stringValue(payload["snapshot_id"])),
-			"evidence_refs": strings.Join(evidenceRefs, ","),
-			"reason_code":   strings.TrimSpace(stringValue(payload["reason_code"])),
-		},
-	}}
 	return outcome
 }
 

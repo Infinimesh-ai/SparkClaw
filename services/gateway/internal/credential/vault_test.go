@@ -175,81 +175,6 @@ func TestVaultReportsStableSanitizedFailures(t *testing.T) {
 	}
 }
 
-func TestVaultRewrapsLegacyWeixinCredential(t *testing.T) {
-	st := store.NewMemoryStore()
-	legacy := "legacy-weixin-token"
-	created, err := st.SaveCredentialSecret(t.Context(), store.NewCredentialCreate(app.CredentialSecret{
-		Ref: "legacy-weixin-ref", Kind: legacyWeixinCredentialKind, Value: legacy,
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	vault := New(st, Options{Key: testKey(4)})
-	opened, err := vault.Open(t.Context(), created.Ref)
-	if err != nil || string(opened) != legacy {
-		t.Fatalf("legacy open=%q err=%v", opened, err)
-	}
-	stored, found, err := st.GetCredentialSecret(t.Context(), created.Ref)
-	if err != nil || !found || stored.Value == legacy || !strings.Contains(stored.Value, "AES-256-GCM") || !stored.CreatedAt.Equal(created.CreatedAt) || !stored.UpdatedAt.After(created.UpdatedAt) {
-		t.Fatalf("rewrapped=%#v found=%v err=%v", stored, found, err)
-	}
-	reopened, err := vault.Open(t.Context(), created.Ref)
-	if err != nil || string(reopened) != legacy {
-		t.Fatalf("rewrapped open=%q err=%v", reopened, err)
-	}
-}
-
-func TestVaultDeletesOnlyOwnedLegacyWeixinCredentials(t *testing.T) {
-	st := store.NewMemoryStore()
-	vault := New(st, Options{Key: testKey(11)})
-	for _, testCase := range []struct {
-		name   string
-		ref    string
-		rewrap bool
-	}{
-		{name: "raw", ref: legacyWeixinRefPrefix + "binding-raw"},
-		{name: "rewrapped", ref: legacyWeixinRefPrefix + "binding-rewrapped", rewrap: true},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			created, err := st.SaveCredentialSecret(t.Context(), store.NewCredentialCreate(app.CredentialSecret{
-				Ref: testCase.ref, Kind: legacyWeixinCredentialKind, Value: "legacy-weixin-token",
-			}))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if testCase.rewrap {
-				opened, err := vault.Open(t.Context(), created.Ref)
-				if err != nil || string(opened) != "legacy-weixin-token" {
-					t.Fatalf("legacy open=%q err=%v", opened, err)
-				}
-				zero(opened)
-			}
-			if err := vault.Delete(t.Context(), created.Ref); err != nil {
-				t.Fatal(err)
-			}
-			if stored, found, err := st.GetCredentialSecret(t.Context(), created.Ref); err != nil || found || stored.Ref != "" {
-				t.Fatalf("legacy credential survived delete: %#v found=%v err=%v", stored, found, err)
-			}
-		})
-	}
-
-	if err := vault.Delete(t.Context(), "provider:other:binding"); ErrorCode(err) != CodeInvalid {
-		t.Fatalf("unowned provider ref error=%v code=%q", err, ErrorCode(err))
-	}
-	wrongKindRef := legacyWeixinRefPrefix + "binding-wrong-kind"
-	if _, err := st.SaveCredentialSecret(t.Context(), store.NewCredentialCreate(app.CredentialSecret{
-		Ref: wrongKindRef, Kind: "other-kind", Value: "legacy-weixin-token",
-	})); err != nil {
-		t.Fatal(err)
-	}
-	if err := vault.Delete(t.Context(), wrongKindRef); ErrorCode(err) != CodeUnavailable {
-		t.Fatalf("wrong-kind legacy ref error=%v code=%q", err, ErrorCode(err))
-	}
-	if _, found, err := st.GetCredentialSecret(t.Context(), wrongKindRef); err != nil || !found {
-		t.Fatalf("wrong-kind credential was deleted: found=%v err=%v", found, err)
-	}
-}
-
 type unknownOnceRepository struct {
 	inner             *store.MemoryStore
 	unknownSaveOnce   bool
@@ -328,30 +253,6 @@ func TestVaultReplaceBindingReconcilesUnknownOutcome(t *testing.T) {
 	}
 	if opened, found, err := vault.OpenBinding(t.Context(), "integration:test", "bundle-v1"); err != nil || found || opened != nil {
 		t.Fatalf("deleted binding opened=%q found=%v err=%v", opened, found, err)
-	}
-}
-
-func TestVaultReconcilesUnknownLegacyRewrap(t *testing.T) {
-	repository := &unknownOnceRepository{inner: store.NewMemoryStore()}
-	legacy := "legacy-rewrap-unknown-token"
-	created, err := repository.inner.SaveCredentialSecret(t.Context(), store.NewCredentialCreate(app.CredentialSecret{
-		Ref: "legacy-rewrap-unknown", Kind: legacyWeixinCredentialKind, Value: legacy,
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	repository.unknownSaveOnce = true
-	vault := New(repository, Options{Key: testKey(9)})
-	if opened, err := vault.Open(t.Context(), created.Ref); opened != nil || ErrorCode(err) != CodeUnavailable {
-		t.Fatalf("first legacy open=%q err=%v code=%q", opened, err, ErrorCode(err))
-	}
-	opened, err := vault.Open(t.Context(), created.Ref)
-	if err != nil || string(opened) != legacy {
-		t.Fatalf("reconciled legacy open=%q err=%v", opened, err)
-	}
-	stored, found, err := repository.inner.GetCredentialSecret(t.Context(), created.Ref)
-	if err != nil || !found || stored.Value == legacy || !strings.Contains(stored.Value, "AES-256-GCM") {
-		t.Fatalf("legacy rewrap did not settle to ciphertext: %#v found=%v err=%v", stored, found, err)
 	}
 }
 

@@ -181,11 +181,6 @@ func (r Runtime) resumeBrowserLoginBlockWith(ctx context.Context, sessionID, use
 	if run.Workflow != nil {
 		profile, _, ok := r.loginHandoffProfile(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision)
 		if !ok {
-			if _, _, current := r.loginHandoffProfile(run.Workflow.Plan.ProfileID); current {
-				// The Workflow still runs, but no longer at the revision
-				// this run started with.
-				return r.finishRetiredBrowserLoginHandoff(ctx, run, block, goal, userReply)
-			}
 			return r.finishUnexpectedBrowserLoginHandoff(ctx, run, block, goal, userReply)
 		}
 		handoff = profile
@@ -467,28 +462,6 @@ func (r Runtime) validateVisibleLoginSnapshot(ctx context.Context, handoff workf
 	result, resultErr := r.completeRetiredLegacyRun(ctx, run, goal, "workflow.legacy_login_resume_retired",
 		"Resolved a browser login block for a run without a persisted workflow plan")
 	return result, true, resultErr
-}
-
-func (r Runtime) finishRetiredBrowserLoginHandoff(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string) (Result, bool, error) {
-	now := time.Now().UTC()
-	block.Status = app.BrowserHandoffStatusResolved
-	block.LastUserReply = userReply
-	block.LastError = "browser_login_workflow_revision_retired"
-	block.ResolvedAt = &now
-	block.TransitionOwnerID = ""
-	block.TransitionLeaseUntil = nil
-	if _, err := r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
-		return Result{}, true, err
-	}
-	run.Workflow.Status = app.WorkflowStatusBlocked
-	result, err := r.completeRetiredLegacyRun(
-		ctx,
-		run,
-		goal,
-		"workflow.legacy_login_resume_retired",
-		fmt.Sprintf("Retired persisted browser login handoff for %s r%d", run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision),
-	)
-	return result, true, err
 }
 
 func (r Runtime) finishUnexpectedBrowserLoginHandoff(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string) (Result, bool, error) {

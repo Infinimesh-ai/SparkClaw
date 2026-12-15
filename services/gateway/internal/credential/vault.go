@@ -23,7 +23,6 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/weixinproto"
 )
 
 const (
@@ -33,9 +32,7 @@ const (
 	CodeKeyUnavailable = "credential_key_unavailable"
 	CodeUnsealFailed   = "credential_unseal_failed"
 
-	legacyWeixinCredentialKind = "openclaw-weixin-bot-token"
-	legacyWeixinRefPrefix      = "provider:" + weixinproto.QRProvider + ":"
-	maxSealIdentityBytes       = 256
+	maxSealIdentityBytes = 256
 )
 
 type Error struct {
@@ -105,7 +102,6 @@ type pendingMode uint8
 const (
 	pendingCreate pendingMode = iota + 1
 	pendingDelete
-	pendingLegacyRewrap
 	pendingReplace
 )
 
@@ -197,9 +193,6 @@ func (v *Vault) ValidateExisting(ctx context.Context) error {
 		plaintext, isEnvelope, openErr := v.openEnvelope(stored)
 		zero(plaintext)
 		if isEnvelope && openErr == nil {
-			continue
-		}
-		if !isEnvelope && stored.Kind == legacyWeixinCredentialKind && stored.Value != "" {
 			continue
 		}
 		return credentialError(CodeUnsealFailed, errors.New("persisted credential does not match the configured credential key"))
@@ -330,29 +323,7 @@ func (v *Vault) Open(ctx context.Context, ref string) ([]byte, error) {
 		}
 		return plaintext, nil
 	}
-	if stored.Kind != legacyWeixinCredentialKind || stored.Value == "" {
-		return nil, credentialError(CodeUnsealFailed, errors.New("credential envelope is invalid"))
-	}
-	plaintext = []byte(stored.Value)
-	sealedValue, err := v.sealEnvelope(stored.Ref, stored.Kind, plaintext)
-	if err != nil {
-		zero(plaintext)
-		return nil, credentialError(CodeUnavailable, err)
-	}
-	replacement := app.CredentialSecret{Ref: stored.Ref, Kind: stored.Kind, Value: sealedValue}
-	command := store.NewCredentialReplace(stored, replacement)
-	candidate, err := v.repository.SaveCredentialSecret(ctx, command)
-	if err == nil {
-		return plaintext, nil
-	}
-	if store.StoreErrorCodeOf(err) == store.StoreErrorUnknownOutcome && candidate.Ref != "" {
-		v.pending = &pendingCommand{
-			mode: pendingLegacyRewrap, generation: v.lifecycleGeneration, kind: stored.Kind, ref: stored.Ref,
-			fingerprint: v.plaintextFingerprint(stored.Kind, plaintext), command: command, candidate: candidate,
-		}
-	}
-	zero(plaintext)
-	return nil, v.mapRepositoryError(err)
+	return nil, credentialError(CodeUnsealFailed, errors.New("credential envelope is invalid"))
 }
 
 // OpenBinding opens a Vault-owned stable binding without exposing its
@@ -488,7 +459,7 @@ func (v *Vault) DeleteBinding(ctx context.Context, bindingID, kind string) error
 	if bindingID == "" || len([]byte(bindingID)) > maxSealIdentityBytes || kind == "" {
 		return credentialError(CodeInvalid, errors.New("credential binding and kind are required"))
 	}
-	return v.deleteAuthenticated(ctx, v.credentialRef(bindingID), kind, false)
+	return v.deleteAuthenticated(ctx, v.credentialRef(bindingID), kind)
 }
 
 func (v *Vault) bindingGeneration(secret app.CredentialSecret) int64 {
@@ -516,11 +487,10 @@ func (v *Vault) Delete(ctx context.Context, ref string) error {
 		return err
 	}
 	ref = strings.TrimSpace(ref)
-	legacyWeixin := isLegacyWeixinCredentialRef(ref)
-	if !strings.HasPrefix(ref, "cred_") && !legacyWeixin {
+	if !strings.HasPrefix(ref, "cred_") {
 		return credentialError(CodeInvalid, errors.New("credential reference is not Vault-owned"))
 	}
-	return v.deleteAuthenticated(ctx, ref, "", legacyWeixin)
+	return v.deleteAuthenticated(ctx, ref, "")
 }
 
 func (v *Vault) AbortSeal(ctx context.Context, bindingID, kind string) error {
@@ -532,10 +502,10 @@ func (v *Vault) AbortSeal(ctx context.Context, bindingID, kind string) error {
 	if bindingID == "" || len([]byte(bindingID)) > maxSealIdentityBytes || kind == "" {
 		return credentialError(CodeInvalid, errors.New("credential binding and kind are required"))
 	}
-	return v.deleteAuthenticated(ctx, v.credentialRef(bindingID), kind, false)
+	return v.deleteAuthenticated(ctx, v.credentialRef(bindingID), kind)
 }
 
-func (v *Vault) deleteAuthenticated(ctx context.Context, ref, expectedKind string, allowLegacyWeixinPlaintext bool) error {
+func (v *Vault) deleteAuthenticated(ctx context.Context, ref, expectedKind string) error {
 	if err := ctx.Err(); err != nil {
 		return credentialError(CodeCanceled, err)
 	}
@@ -557,12 +527,9 @@ func (v *Vault) deleteAuthenticated(ctx context.Context, ref, expectedKind strin
 	if expectedKind != "" && stored.Kind != expectedKind {
 		return credentialError(CodeUnavailable, errors.New("credential kind does not match cleanup proof"))
 	}
-	if allowLegacyWeixinPlaintext && stored.Kind != legacyWeixinCredentialKind {
-		return credentialError(CodeUnavailable, errors.New("legacy credential kind does not match cleanup proof"))
-	}
 	plaintext, isEnvelope, openErr := v.openEnvelope(stored)
 	zero(plaintext)
-	if openErr != nil || (!isEnvelope && (!allowLegacyWeixinPlaintext || stored.Value == "")) {
+	if openErr != nil || !isEnvelope {
 		return credentialError(CodeUnavailable, errors.New("credential envelope does not match cleanup proof"))
 	}
 	condition := store.NewCredentialDeleteCondition(stored)
@@ -577,11 +544,6 @@ func (v *Vault) deleteAuthenticated(ctx context.Context, ref, expectedKind strin
 		}
 	}
 	return v.mapRepositoryError(err)
-}
-
-func isLegacyWeixinCredentialRef(ref string) bool {
-	bindingID, ok := strings.CutPrefix(ref, legacyWeixinRefPrefix)
-	return ok && bindingID != "" && bindingID == strings.TrimSpace(bindingID) && len([]byte(bindingID)) <= maxSealIdentityBytes
 }
 
 func (v *Vault) resolveExistingSeal(ref, kind string, plaintext []byte, stored app.CredentialSecret) (string, error) {
@@ -655,39 +617,6 @@ func (v *Vault) resolvePendingLocked(ctx context.Context, intent pendingCommand)
 		if err == nil || store.StoreErrorCodeOf(err) == store.StoreErrorNotFound {
 			v.clearPendingLocked()
 			return "", false, nil
-		}
-		return "", false, v.mapRepositoryError(err)
-	case pendingLegacyRewrap:
-		stored, found, err := v.repository.GetCredentialSecret(ctx, pending.ref)
-		if err != nil {
-			return "", false, v.mapRepositoryError(err)
-		}
-		if !found {
-			v.clearPendingLocked()
-			return "", false, credentialError(CodeUnsealFailed, errors.New("credential reference was not found"))
-		}
-		if credentialSecretsEqual(stored, pending.candidate) {
-			v.clearPendingLocked()
-			return "", false, nil
-		}
-		opened, isEnvelope, openErr := v.openEnvelope(stored)
-		if isEnvelope {
-			fingerprint := v.plaintextFingerprint(stored.Kind, opened)
-			matches := openErr == nil && stored.Kind == pending.kind && hmac.Equal(fingerprint[:], pending.fingerprint[:])
-			zero(opened)
-			if matches {
-				v.clearPendingLocked()
-				return "", false, nil
-			}
-			return "", false, credentialError(CodeUnavailable, errors.New("pending credential rewrap conflicts with stored state"))
-		}
-		candidate, err := v.repository.SaveCredentialSecret(ctx, pending.command)
-		if err == nil {
-			v.clearPendingLocked()
-			return "", false, nil
-		}
-		if store.StoreErrorCodeOf(err) == store.StoreErrorUnknownOutcome && candidate.Ref != "" {
-			pending.candidate = candidate
 		}
 		return "", false, v.mapRepositoryError(err)
 	case pendingReplace:

@@ -35,21 +35,6 @@ func BrowserRefGeneration(ref app.ResourceRef) uint64 {
 	return value
 }
 
-func freezeBrowserGoalContract(state *app.WorkflowState, refs []app.ResourceRef) {
-	if state.Browser.Goal != nil {
-		return
-	}
-	_, snapshot, _ := BrowserSnapshotRefs(refs)
-	state.Browser.Goal = &app.BrowserGoalContract{
-		GoalID: "browser_goal_" + state.Intent.SourceTurnID, SchemaVersion: app.BrowserGoalContractSchemaVersion,
-		OwnerGoal:        state.Route.Slots.Query,
-		RequiredCriteria: []string{strings.TrimSpace(state.Route.Slots.Query)},
-		ForbiddenEffects: []string{"typing", "form_submission", "credential_entry", "payment", "upload", "deletion", "external_send"},
-		Target:           state.Browser.Target, MaxClicks: browserInteractionMaxClicks,
-		CreatedFromSnapshotID: snapshot.Ref, CreatedAt: time.Now().UTC(),
-	}
-}
-
 func recordBrowserHiddenResult(state *app.WorkflowState, refs []app.ResourceRef, callID string, citations []string) {
 	page, snapshot, ok := BrowserSnapshotRefs(refs)
 	if !ok {
@@ -188,12 +173,11 @@ func browserValidatedActionRouteMatches(state *app.WorkflowState, candidateURL s
 }
 
 // browserActionSnapshotRouteAllowed decides the route rule for the fresh
-// snapshot right after an action of the merged interaction. The action
+// snapshot right after an action of the interaction. The action
 // itself caused any navigation, so every http(s) page is accepted here and
-// recorded on the action; browser.validate_transition and the goal
-// assessment then decide whether that page is the owner's progress.
+// recorded on the action; the next step decides on that page.
 func browserActionSnapshotRouteAllowed(state *app.WorkflowState, nodeID app.WorkflowNodeID) bool {
-	if !IsBrowserInteractionR4(state) || state.Browser == nil || len(state.Browser.Actions) == 0 {
+	if !IsBrowserInteraction(state) || state.Browser == nil || len(state.Browser.Actions) == 0 {
 		return false
 	}
 	node, ok := state.Nodes[nodeID]
@@ -262,52 +246,4 @@ func sameBrowserOrigin(left, right string) bool {
 	return strings.EqualFold(leftURL.Scheme, rightURL.Scheme) &&
 		strings.EqualFold(leftURL.Hostname(), rightURL.Hostname()) &&
 		leftURL.Port() == rightURL.Port()
-}
-
-func BrowserTransitionRefs(existing, after []app.ResourceRef) []app.ResourceRef {
-	refs := make([]app.ResourceRef, 0, len(existing)+len(after))
-	actionRefs := map[string]bool{}
-	for _, ref := range existing {
-		if ref.Kind == "browser_click" || ref.Kind == "browser_draft" {
-			actionRefs[ref.Ref] = true
-		}
-	}
-	for _, ref := range existing {
-		switch ref.Kind {
-		case "browser_snapshot":
-			ref.Kind = "browser_before_snapshot"
-			refs = append(refs, ref)
-		case "browser_click", "browser_draft":
-			refs = append(refs, ref)
-		case "browser_element":
-			if actionRefs[ref.Ref] {
-				refs = append(refs, ref)
-			}
-		}
-	}
-	for _, ref := range after {
-		switch ref.Kind {
-		case "browser_snapshot":
-			beforeCopy := ref
-			beforeCopy.Kind = "browser_after_snapshot"
-			refs = append(refs, beforeCopy, ref)
-		default:
-			refs = append(refs, ref)
-		}
-	}
-	return refs
-}
-
-func browserGoalEvidenceRefs(refs []app.ResourceRef) []string {
-	out := []string{}
-	for _, ref := range refs {
-		if ref.Kind == "browser_goal_assessment" {
-			for _, value := range strings.Split(ref.Attributes["evidence_refs"], ",") {
-				if value = strings.TrimSpace(value); value != "" {
-					out = appendUniqueString(out, value)
-				}
-			}
-		}
-	}
-	return out
 }

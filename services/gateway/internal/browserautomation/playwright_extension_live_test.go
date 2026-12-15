@@ -101,7 +101,7 @@ func TestPlaywrightExtensionLiveAdapter(t *testing.T) {
 	snapshot := takePlaywrightTestSnapshot(t, adapter, pageArgs)
 	nameRef := playwrightTestControlRef(t, snapshot, "Name")
 	if _, err := adapter.Call(ctx, "browser.type", mergeArgs(pageArgs, map[string]any{
-		"ref": nameRef, "text": "SparkClaw",
+		"uid": nameRef, "text": "SparkClaw",
 	})); err != nil {
 		t.Fatalf("fill live fixture: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestPlaywrightExtensionLiveAdapter(t *testing.T) {
 	snapshot = takePlaywrightTestSnapshot(t, adapter, pageArgs)
 	countryRef := playwrightTestControlRef(t, snapshot, "Country")
 	if _, err := adapter.Call(ctx, "browser.select", mergeArgs(pageArgs, map[string]any{
-		"ref": countryRef, "value": "US",
+		"uid": countryRef, "value": "US",
 	})); err != nil {
 		t.Fatalf("select live fixture: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestPlaywrightExtensionLiveAdapter(t *testing.T) {
 	snapshot = takePlaywrightTestSnapshot(t, adapter, pageArgs)
 	buttonRef := playwrightTestControlRef(t, snapshot, "Advance")
 	beforeDigest := firstStringValue(snapshot, "content_digest")
-	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(pageArgs, map[string]any{"ref": buttonRef})); err != nil {
+	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(pageArgs, map[string]any{"uid": buttonRef})); err != nil {
 		t.Fatalf("click live fixture: %v", err)
 	}
 	if _, err := adapter.Call(ctx, "browser.wait", mergeArgs(pageArgs, map[string]any{

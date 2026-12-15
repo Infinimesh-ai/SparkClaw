@@ -46,7 +46,7 @@ Xvfb 或浏览器自动化引擎。
 | Controller Socket | `${XDG_RUNTIME_DIR}/sparkclaw/browser-controller/controller.sock` |
 | Desktop Launcher | `~/.local/share/applications/sparkclaw-browser.desktop` |
 
-固定兼容组合为 Browser Bridge `1.0.30`、Playwright MCP `0.0.85`、Playwright CLI
+固定兼容组合为 Browser Bridge `1.0.31`、Playwright MCP `0.0.85`、Playwright CLI
 `0.1.23`、Playwright Library `1.65.1` 和 Chromium
 `159.0.8154.6`。Bridge Source Closure 记录在 `configs/browser-bridge-artifacts.json`，
 安装时拒绝发生修改或出现额外文件的 Source Tree。
@@ -121,6 +121,12 @@ JavaScript、Command、Storage Access、Network Interception 或任意文件路�
 MCP 与 CLI Session Detach 时不会关闭 Chromium。Cancellation、Replacement、Credential
 Removal、Browser Restart、Controller Restart、Gateway Shutdown 和正常完成都会使有界
 Identity 失效，并回收 Subprocess 与私有输出。Stale Identity 绝不会被静默重新绑定。
+
+### 控制权交换
+
+Owner 和任务不会同时使用任务页面。任务持有页面期间，Bridge 的页面输入锁（注入每个 frame 的 Content Script）在页面收到之前拦下 Owner 的可信输入；任务自己的输入能通过，因为 relay 在每个转发的 CDP `Input` 命令前后打开输入锁，而页面内派发的合成事件不是可信事件。在任务标签页上，工具栏角标显示 `AI`（任务）、`…`（交接中）或 `你`（Owner），工具栏按钮打开一个弹窗，说明当前谁在使用浏览器，并只有一个按钮：“接管”或“交还”。在锁定页面上尝试输入会让角标闪烁并打开这个弹窗。
+
+接管后，Controller 的下一个操作立即被拒：除 `control.status` 外，Controller 在每个操作前执行 Bridge 的控制标记，Owner 持有任务期间 relay 拒绝该标记，操作以 `browser_owner_control` 失败并标记为未执行。Bridge 等到任务 400 ms 内没有发出命令（最多 30 s），让正在执行的操作先完成，然后原样解锁页面，并允许 Owner 停留在这些页面上。Playwright 始终持续收到事件。Owner 持有页面期间任务 Session 结束时，这些页面作为 Owner 自己的标签页保留。交还后页面重新锁定。对等待 `owner_takeover` 交接的 Run，Gateway 每 2 s 查询一次后端 Session 的 `control.status`；同一 Session 的页面重新归任务所有时，Gateway 以“已完成”决定该交接的审批，Run 基于 fresh Snapshot 继续。设备浏览器的交接由设备自己决定。已知缺口：浏览器自身的地址栏和标签栏不锁定；输入法组字可能进入任务保持聚焦的字段。
 
 ## Credential 边界
 

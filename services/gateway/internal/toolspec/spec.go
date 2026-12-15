@@ -83,7 +83,6 @@ var specs = []Spec{
 	{Name: ObservationRead, Risk: app.RiskRead, OutcomeAdapter: app.OutcomeAdapterGeneric, ResultCategory: ResultObservation},
 	fileReader(FilesSearch, app.OutcomeAdapterWorkspaceSearch, ResultFile),
 	fileReader(FilesRead, app.OutcomeAdapterWorkspaceRead, ResultFile),
-	{Name: FilesWriteDraft, Risk: app.RiskDraft, OperatorControls: controlFiles, OutcomeAdapter: app.OutcomeAdapterGeneric, ResultCategory: ResultDocumentMutation},
 	{
 		Name: FileDelete, Risk: app.RiskDangerous, RequiresApproval: true, OperatorControls: controlFiles, OutcomeAdapter: app.OutcomeAdapterGeneric,
 		Approval: Approval{Summary: "Move file to SparkClaw trash: {path}", Action: "删除文件到回收区"},
@@ -130,8 +129,6 @@ var specs = []Spec{
 	browserTool(BrowserSnapshot, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserSnapshot),
 	browserTool(BrowserScreenshot, app.RiskRead, controlWeb, app.OutcomeAdapterGeneric),
 	browserTool(BrowserWait, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserWait),
-	browserTool(BrowserValidateTransition, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserTransition),
-	browserTool(BrowserAssessGoal, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserGoal),
 	browserTool(BrowserClick, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserClick),
 	browserTool(BrowserType, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserForm),
 	browserTool(BrowserSelect, app.RiskDraft, controlWebAction, app.OutcomeAdapterBrowserForm),
@@ -164,7 +161,6 @@ var specs = []Spec{
 
 	{Name: MemorySearch, Risk: app.RiskRead},
 	{Name: MemoryWriteCandidate, Risk: app.RiskDraft},
-	{Name: MemoryPropose, Risk: app.RiskDraft},
 	{
 		Name: MemoryWriteSensitive, Risk: app.RiskDangerous, RequiresApproval: true,
 		Approval: Approval{Summary: "Write sensitive memory after owner approval", Action: "写入敏感记忆"},

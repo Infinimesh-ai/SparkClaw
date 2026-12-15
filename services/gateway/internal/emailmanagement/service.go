@@ -254,13 +254,6 @@ func (s *Service) plan(ctx context.Context) error {
 		return err
 	}
 	for _, owner := range owners {
-		timeline, err := s.repository.ActivateEmailTimelinePolicy(ctx, command(owner.ID, "activate-timeline-v2"))
-		if err != nil {
-			return err
-		}
-		if timeline.Remaining {
-			s.signal()
-		}
 		if _, err := s.repository.ActivateEmailEventPolicy(ctx, command(owner.ID, "activate-source-events-v4")); err != nil {
 			return err
 		}

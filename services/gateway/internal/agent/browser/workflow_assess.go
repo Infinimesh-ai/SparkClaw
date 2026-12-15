@@ -9,7 +9,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-func assessBrowserRevision2(state *app.WorkflowState, outcome app.ToolOutcome, interaction bool) app.NodeAssessment {
+func assessBrowserAcquisition(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	assessment := baseNodeAssessment(outcome)
 	if state == nil || state.Browser == nil {
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_state_missing"
@@ -19,7 +19,7 @@ func assessBrowserRevision2(state *app.WorkflowState, outcome app.ToolOutcome, i
 	switch node.Stage {
 	case browserStageDiscoverTarget:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) {
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalResultsAvailable, browserStageIdentifyTarget, outcome.Refs)
+			return browserNeedsMore(assessment, app.OutcomeSignalResultsAvailable, browserStageIdentifyTarget, outcome.Refs)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_not_found"
 	case browserStageIdentifyTarget:
@@ -28,12 +28,12 @@ func assessBrowserRevision2(state *app.WorkflowState, outcome app.ToolOutcome, i
 				assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_evidence_invalid"
 				return assessment
 			}
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalPublicTargetResolved, browserStageHealthCheck, outcome.Refs)
+			return browserNeedsMore(assessment, app.OutcomeSignalPublicTargetResolved, browserStageHealthCheck, outcome.Refs)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_unavailable"
 	case browserStageHealthCheck:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalBrowserHealthy) {
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalBrowserHealthy, BrowserStageScanTabs, nil)
+			return browserNeedsMore(assessment, app.OutcomeSignalBrowserHealthy, BrowserStageScanTabs, nil)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_environment_unavailable"
 	case BrowserStageScanTabs:
@@ -51,13 +51,13 @@ func assessBrowserRevision2(state *app.WorkflowState, outcome app.ToolOutcome, i
 		if selected != nil {
 			refs = []app.ResourceRef{*selected}
 		}
-		return browserRevision2NeedsMore(assessment, signal, browserInteractionStageForTabSignal(signal), refs)
+		return browserNeedsMore(assessment, signal, browserInteractionStageForTabSignal(signal), refs)
 	case browserStageFocusExisting:
-		return browserRevision2Acquired(assessment, outcome, app.OutcomeSignalFocusCompleted, "browser_focus_failed")
+		return browserAcquired(assessment, outcome, app.OutcomeSignalFocusCompleted, "browser_focus_failed")
 	case browserStageOpenNew:
-		return browserRevision2Acquired(assessment, outcome, app.OutcomeSignalOpenCompleted, "browser_open_failed")
+		return browserAcquired(assessment, outcome, app.OutcomeSignalOpenCompleted, "browser_open_failed")
 	case browserStageNavigateBlank:
-		return browserRevision2Acquired(assessment, outcome, app.OutcomeSignalNavigateCompleted, "browser_navigate_failed")
+		return browserAcquired(assessment, outcome, app.OutcomeSignalNavigateCompleted, "browser_navigate_failed")
 	case browserStageSettleHidden, BrowserStageSettleAfterAction, browserStageSettleVisible:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalTargetSettled) {
 			next := BrowserStageSnapshotHidden
@@ -69,127 +69,44 @@ func assessBrowserRevision2(state *app.WorkflowState, outcome app.ToolOutcome, i
 				next = browserStageSnapshotVisible
 				signal = app.OutcomeSignalVisibleTargetSettled
 			}
-			return browserRevision2NeedsMore(assessment, signal, next, outcome.Refs)
+			return browserNeedsMore(assessment, signal, next, outcome.Refs)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, browserCommandFailureReason(outcome, "browser_settle_timeout")
 	case BrowserStageSnapshotHidden:
-		refs, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
-		if reason == "" && interaction && !browserSnapshotHasInteractionEvidence(refs) {
-			reason = "browser_snapshot_not_ready"
-		}
-		if reason == "browser_snapshot_route_changed" || reason == "browser_snapshot_not_ready" {
-			return browserRevision2SnapshotRetry(state, assessment, "hidden_snapshot_drifted", app.OutcomeSignalHiddenSnapshotDrifted, browserStageSettleHidden)
+		refs, reason := BrowserValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
+		if reason == "browser_snapshot_route_changed" {
+			return browserSnapshotRetry(state, assessment, "hidden_snapshot_drifted", app.OutcomeSignalHiddenSnapshotDrifted, browserStageSettleHidden)
 		}
 		if reason != "" {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
 			return assessment
-		}
-		if interaction {
-			freezeBrowserGoalContract(state, refs)
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, BrowserStageAssessGoalInitial, refs)
 		}
 		recordBrowserHiddenResult(state, refs, outcome.ToolCallID, nil)
-		return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, browserStagePresentVisible, BrowserPresentationRefs(state, refs))
-	case browserStageChooseAndClick:
-		switch {
-		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionLoopDetected):
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_loop_detected"
-		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalUnsafeClickTarget):
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "unsafe_click_target"
-		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalSnapshotStale):
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "snapshot_stale"
-		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalClickCompleted):
-			state.Browser.CompletedClicks++
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalClickCompleted, BrowserStageSettleAfterAction, outcome.Refs)
-		default:
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_click_failed"
-		}
-	case BrowserStageSnapshotAfterAction:
-		refs, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
-		if reason == "" && browserSnapshotOutcomeRepeated(refs) {
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_loop_detected"
-			return assessment
-		}
-		if reason == "" && !browserSnapshotHasInteractionEvidence(refs) {
-			reason = "browser_snapshot_not_ready"
-		}
-		if reason == "browser_snapshot_route_changed" || reason == "browser_snapshot_not_ready" {
-			return browserRevision2SnapshotRetry(state, assessment, "action_snapshot_drifted", app.OutcomeSignalActionSnapshotDrifted, BrowserStageSettleAfterAction)
-		}
-		if reason != "" {
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
-			return assessment
-		}
-		refs = BrowserTransitionRefs(node.OutcomeRefs, refs)
-		return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionVerificationRequired, BrowserStageValidateTransition, refs)
-	case BrowserStageValidateTransition:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalTargetValidated) {
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalTargetValidated, BrowserStageAssessGoalAfterAction, append(node.OutcomeRefs, outcome.Refs...))
-		}
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_transition_invalid"
-	case BrowserStageAssessGoalInitial, BrowserStageAssessGoalAfterAction:
-		switch {
-		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionGoalSatisfied):
-			refs := CurrentBrowserSnapshotRefs(node.OutcomeRefs)
-			recordBrowserHiddenResult(state, refs, outcome.ToolCallID, browserGoalEvidenceRefs(outcome.Refs))
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionGoalSatisfied, browserStagePresentVisible, BrowserPresentationRefs(state, refs))
-		case containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionProgress):
-			if state.Browser.CompletedClicks >= browserInteractionMaxClicks {
-				assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_attempt_limit"
-				return assessment
-			}
-			refs := CurrentBrowserSnapshotRefs(node.OutcomeRefs)
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalInteractionProgress, browserStageChooseAndClick, refs)
-		default:
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "interaction_goal_not_satisfied"
-		}
+		return browserNeedsMore(assessment, app.OutcomeSignalTargetValidated, browserStagePresentVisible, BrowserPresentationRefs(state, refs))
 	case BrowserStageVisualInspect:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalVisualEvidenceAvailable) && recordBrowserVisualEvidence(state, outcome.Refs) {
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalVisualEvidenceAvailable, browserStagePresentVisible, BrowserPresentationRefs(state, nil))
+			return browserNeedsMore(assessment, app.OutcomeSignalVisualEvidenceAvailable, browserStagePresentVisible, BrowserPresentationRefs(state, nil))
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_visual_inspection_failed"
 	case browserStagePresentVisible:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalOpenCompleted) {
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalPresentationOpened, browserStageSettleVisible, outcome.Refs)
+			return browserNeedsMore(assessment, app.OutcomeSignalPresentationOpened, browserStageSettleVisible, outcome.Refs)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_presentation_failed"
 	case browserStageSnapshotVisible:
-		refs, reason := BrowserRevision2ValidatedSnapshot(state, outcome, app.BrowserPresentationVisible)
-		if reason == "" && interaction && !browserSnapshotHasInteractionEvidence(refs) {
-			reason = "browser_snapshot_not_ready"
-		}
-		if reason == "browser_snapshot_route_changed" || reason == "browser_snapshot_not_ready" {
-			return browserRevision2SnapshotRetry(state, assessment, "visible_snapshot_drifted", app.OutcomeSignalVisibleSnapshotDrifted, browserStageSettleVisible)
+		refs, reason := BrowserValidatedSnapshot(state, outcome, app.BrowserPresentationVisible)
+		if reason == "browser_snapshot_route_changed" {
+			return browserSnapshotRetry(state, assessment, "visible_snapshot_drifted", app.OutcomeSignalVisibleSnapshotDrifted, browserStageSettleVisible)
 		}
 		if reason != "" {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
 			return assessment
 		}
 		recordBrowserVisibleResult(state, refs, outcome.ToolCallID)
-		if interaction {
-			if assertion, equivalent := browserPresentationEquivalent(state, refs); equivalent {
-				assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "browser_visible_presentation_equivalent"
-				assessment.SelectedRefs = append(refs, assertion)
-				return assessment
-			}
-			return browserRevision2NeedsMore(assessment, app.OutcomeSignalPresentationValidated, BrowserStageAssessGoalVisible, refs)
-		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "browser_visible_result_verified"
 		assessment.SelectedRefs = refs
-	case BrowserStageAssessGoalVisible:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalInteractionGoalSatisfied) {
-			assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "browser_visible_goal_verified"
-			assessment.SelectedRefs = append(CurrentBrowserSnapshotRefs(node.OutcomeRefs), outcome.Refs...)
-			if state.Browser.Result != nil {
-				state.Browser.Result.GoalEvidenceRefs = browserGoalEvidenceRefs(outcome.Refs)
-				state.Browser.Result.GoalAssessmentCallID = outcome.ToolCallID
-				state.Browser.Result.VerifiedAt = time.Now().UTC()
-			}
-		} else {
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_visible_goal_not_satisfied"
-		}
 	default:
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_revision2_stage_invalid"
+		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_stage_invalid"
 	}
 	return assessment
 }
@@ -222,15 +139,15 @@ func recordBrowserVisualEvidence(state *app.WorkflowState, refs []app.ResourceRe
 	return false
 }
 
-func browserRevision2Acquired(assessment app.NodeAssessment, outcome app.ToolOutcome, signal app.OutcomeSignal, failure string) app.NodeAssessment {
+func browserAcquired(assessment app.NodeAssessment, outcome app.ToolOutcome, signal app.OutcomeSignal, failure string) app.NodeAssessment {
 	if containsOutcomeSignal(outcome.Signals, signal) {
-		return browserRevision2NeedsMore(assessment, signal, browserStageSettleHidden, outcome.Refs)
+		return browserNeedsMore(assessment, signal, browserStageSettleHidden, outcome.Refs)
 	}
 	assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, browserCommandFailureReason(outcome, failure)
 	return assessment
 }
 
-func browserRevision2NeedsMore(assessment app.NodeAssessment, signal app.OutcomeSignal, reason string, refs []app.ResourceRef) app.NodeAssessment {
+func browserNeedsMore(assessment app.NodeAssessment, signal app.OutcomeSignal, reason string, refs []app.ResourceRef) app.NodeAssessment {
 	assessment.Status = app.AssessmentNeedsMoreEvidence
 	assessment.Signals = []app.OutcomeSignal{signal}
 	assessment.ReasonCode = reason
@@ -240,23 +157,23 @@ func browserRevision2NeedsMore(assessment app.NodeAssessment, signal app.Outcome
 	return assessment
 }
 
-func browserRevision2SnapshotRetry(state *app.WorkflowState, assessment app.NodeAssessment, transitionID string, signal app.OutcomeSignal, stage string) app.NodeAssessment {
+func browserSnapshotRetry(state *app.WorkflowState, assessment app.NodeAssessment, transitionID string, signal app.OutcomeSignal, stage string) app.NodeAssessment {
 	node := state.Nodes[assessment.NodeID]
 	if node.TransitionActivations[app.TransitionID(transitionID)] >= BrowserSnapshotSettleRetryLimit {
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_snapshot_not_ready"
 		return assessment
 	}
-	return browserRevision2NeedsMore(assessment, signal, stage, []app.ResourceRef{})
+	return browserNeedsMore(assessment, signal, stage, []app.ResourceRef{})
 }
 
-func browserRevision2TransitionInstruction(assessment app.NodeAssessment) string {
+func browserTransitionInstruction(assessment app.NodeAssessment) string {
 	if assessment.ReasonCode == "" {
 		return ""
 	}
 	return "workflow_stage: " + assessment.ReasonCode
 }
 
-func BrowserRevision2ValidatedSnapshot(state *app.WorkflowState, outcome app.ToolOutcome, presentation app.BrowserPresentation) ([]app.ResourceRef, string) {
+func BrowserValidatedSnapshot(state *app.WorkflowState, outcome app.ToolOutcome, presentation app.BrowserPresentation) ([]app.ResourceRef, string) {
 	if !containsOutcomeSignal(outcome.Signals, app.OutcomeSignalSnapshotAvailable) {
 		return nil, "browser_snapshot_unavailable"
 	}
@@ -328,13 +245,4 @@ func sameBrowserDocumentRoute(leftRaw, rightRaw string) bool {
 		rightPath = "/"
 	}
 	return leftPath == rightPath && left.EscapedFragment() == right.EscapedFragment()
-}
-
-func browserSnapshotHasInteractionEvidence(refs []app.ResourceRef) bool {
-	for _, ref := range refs {
-		if ref.Kind == "browser_element" && strings.TrimSpace(ref.Ref) != "" {
-			return true
-		}
-	}
-	return false
 }

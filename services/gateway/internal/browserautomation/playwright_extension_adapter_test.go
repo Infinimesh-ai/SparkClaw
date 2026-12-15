@@ -160,21 +160,21 @@ func TestPlaywrightExtensionAdapterSnapshotActionsAndScreenshot(t *testing.T) {
 	snapshot := takePlaywrightTestSnapshot(t, adapter, baseArgs)
 	buttonRef := playwrightTestControlRef(t, snapshot, "Submit")
 	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(baseArgs, map[string]any{
-		"ref": buttonRef, "snapshot_id": firstStringValue(snapshot, "snapshot_id"),
+		"uid": buttonRef, "snapshot_id": firstStringValue(snapshot, "snapshot_id"),
 	})); err != nil {
 		t.Fatalf("click: %v", err)
 	}
 	assertLastPlaywrightCall(t, controller.lastSession(), "page.click", map[string]any{
 		"page_id": "page_1", "ref": "e1",
 	})
-	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(baseArgs, map[string]any{"ref": buttonRef})); app.ToolErrorCodeFrom(err) != app.ToolErrorSnapshotStale {
+	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(baseArgs, map[string]any{"uid": buttonRef})); app.ToolErrorCodeFrom(err) != app.ToolErrorSnapshotStale {
 		t.Fatalf("reusing an action ref error = %v, code = %q", err, app.ToolErrorCodeFrom(err))
 	}
 
 	snapshot = takePlaywrightTestSnapshot(t, adapter, baseArgs)
 	textboxRef := playwrightTestControlRef(t, snapshot, "Email")
 	if _, err := adapter.Call(ctx, "browser.type", mergeArgs(baseArgs, map[string]any{
-		"ref": textboxRef, "text": "owner@example.com",
+		"uid": textboxRef, "text": "owner@example.com",
 	})); err != nil {
 		t.Fatalf("fill: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestPlaywrightExtensionAdapterSnapshotActionsAndScreenshot(t *testing.T) {
 	snapshot = takePlaywrightTestSnapshot(t, adapter, baseArgs)
 	selectRef := playwrightTestControlRef(t, snapshot, "Country")
 	if _, err := adapter.Call(ctx, "browser.select", mergeArgs(baseArgs, map[string]any{
-		"ref": selectRef, "values": []string{"US", "CA"},
+		"uid": selectRef, "values": []string{"US", "CA"},
 	})); err != nil {
 		t.Fatalf("select: %v", err)
 	}
@@ -331,6 +331,10 @@ func (c *fakePlaywrightController) AcquireSession(ctx context.Context, _ string,
 	return session, nil
 }
 
+func (c *fakePlaywrightController) AcquireSessionWithLifetime(_, lifetime context.Context, taskID string, wait, ttl time.Duration) (browsercontrol.Session, error) {
+	return c.AcquireSession(lifetime, taskID, wait, ttl)
+}
+
 func (c *fakePlaywrightController) lastSession() *fakePlaywrightSession {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -365,6 +369,8 @@ type fakePlaywrightSession struct {
 	// executeErr, when set, fails every Execute; a coded browsercontrol error
 	// simulates the controller declaring the session stale.
 	executeErr error
+	// ownerControl is what control.status reports.
+	ownerControl bool
 }
 
 func newFakePlaywrightSession(sequence int) *fakePlaywrightSession {
@@ -397,6 +403,8 @@ func (s *fakePlaywrightSession) Execute(_ context.Context, operation string, arg
 	s.lease.PageGeneration++
 
 	switch operation {
+	case "control.status":
+		return map[string]any{"owner_control": s.ownerControl}, nil
 	case "tabs.list":
 		return map[string]any{"pages": s.pageMapsLocked()}, nil
 	case "tabs.new":
@@ -700,4 +708,31 @@ func minInt(left, right int) int {
 		return left
 	}
 	return right
+}
+
+func TestPlaywrightOwnerHoldsControlAsksOnlyTheScopesSession(t *testing.T) {
+	controller := newFakePlaywrightController()
+	adapter := NewPlaywrightExtensionAdapter(playwrightAdapterTestConfig(), controller).(*PlaywrightExtensionAdapter)
+	defer adapter.Close()
+	args := map[string]any{"owner_id": "owner-1"}
+	if _, _, err := adapter.OwnerHoldsControl(t.Context(), args); !errors.Is(err, ErrNoBrowserSession) {
+		t.Fatalf("no session must not start one: %v", err)
+	}
+	if len(controller.sessionsSnapshot()) != 0 {
+		t.Fatal("control status acquired a session")
+	}
+	if _, err := adapter.Call(t.Context(), "browser.list_tabs", args); err != nil {
+		t.Fatal(err)
+	}
+	session := controller.lastSession()
+	session.mu.Lock()
+	session.ownerControl = true
+	session.mu.Unlock()
+	held, generation, err := adapter.OwnerHoldsControl(t.Context(), args)
+	if err != nil || !held || generation != 11 {
+		t.Fatalf("held=%v generation=%d err=%v", held, generation, err)
+	}
+	if _, _, err := adapter.OwnerHoldsControl(t.Context(), map[string]any{"owner_id": "owner-2"}); !errors.Is(err, ErrNoBrowserSession) {
+		t.Fatalf("another scope must not read this session: %v", err)
+	}
 }

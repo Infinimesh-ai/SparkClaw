@@ -1,7 +1,13 @@
 // Derived from Microsoft Playwright packages/extension/src/relayConnection.ts
 // at 260eae31113073927b93c5c7591b5ae039952dd0. Apache-2.0.
 
-import { BACKGROUND_INPUT_EVALUATE_FUNCTION, HANDOFF_EVALUATE_FUNCTION, HANDOFF_MARKER } from "./protocol.mjs";
+import {
+  BACKGROUND_INPUT_EVALUATE_FUNCTION,
+  CONTROL_EVALUATE_FUNCTION,
+  HANDOFF_EVALUATE_FUNCTION,
+  HANDOFF_MARKER,
+  OWNER_CONTROL_EVALUATE_FUNCTION,
+} from "./protocol.mjs";
 import { TaskDownloads } from "./downloads.mjs";
 
 const WEBSOCKET_OPEN = 1;
@@ -65,6 +71,15 @@ export class RelayConnection {
     this.onhandoff = null;
     this.onhandoffcomplete = null;
     this.ontabselected = null;
+    // ownerHolds() says whether the owner holds this task's pages; the
+    // Controller's control marker then evaluates the owner control marker. oninputcommand(tabId,
+    // open) brackets each relayed Input command so the page's input lock lets
+    // the task's own trusted input through.
+    this.ownerHolds = null;
+    this.oninputcommand = null;
+    this.ontabkept = null;
+    this.commandsInFlight = 0;
+    this.lastCommandAt = 0;
     this.downloads = new TaskDownloads({ chromeAPI, send: message => this.#send(message),
       ownsTab: tabId => this.allowedTabs.has(tabId) && this.attachedTabs.has(tabId) });
     this.#installEventForwarders();
@@ -158,6 +173,16 @@ export class RelayConnection {
     if (ids.length === 0 || ids.some((id) => !Number.isInteger(id) || !this.allowedTabs.has(id))) {
       throw new Error("Tab is outside the task allowlist");
     }
+    if (this.ownerHolds?.()) {
+      // The owner holds these pages: closing the task leaves them open as the
+      // owner's own tabs. Playwright still sees them closed.
+      for (const id of ids) {
+        if (this.attachedTabs.has(id)) await this.chrome.debugger.detach({ tabId: id }).catch(() => {});
+        await this.#onChromeEvent("chrome.tabs.onRemoved", [id]);
+        this.ontabkept?.(id);
+      }
+      return {};
+    }
     await this.chrome.tabs.remove(args[0]);
     // Chrome may resolve removal before delivering onRemoved/onDetach. If we
     // forget ownership first, those later events are filtered and Playwright
@@ -196,6 +221,9 @@ export class RelayConnection {
     }
     if (BLOCKED_CDP_METHODS.has(method)) throw new Error("Browser-wide command is unavailable");
     const params = args[2];
+    if (isRuntimeMarker(method, params, CONTROL_EVALUATE_FUNCTION) && this.ownerHolds?.()) {
+      args = [args[0], method, ownerControlParams(method, params)];
+    }
     const grantsHandoff = isRuntimeMarker(method, params, HANDOFF_EVALUATE_FUNCTION);
     if (!this.allowTaskHandoff && grantsHandoff) throw new Error("Task handoff is unavailable");
     if (isRuntimeMarker(method, params, BACKGROUND_INPUT_EVALUATE_FUNCTION)) {
@@ -208,7 +236,14 @@ export class RelayConnection {
       if (!this.handoffGrants.delete(tabId)) return {};
       this.onhandoff?.(tabId);
     }
-    const result = await this.chrome.debugger.sendCommand(...args) ?? {};
+    const input = method.startsWith("Input.");
+    if (input) await this.oninputcommand?.(tabId, true);
+    let result;
+    try {
+      result = await this.chrome.debugger.sendCommand(...args) ?? {};
+    } finally {
+      if (input) this.oninputcommand?.(tabId, false);
+    }
     if (method === "Page.bringToFront") await this.onhandoffcomplete?.(tabId);
     if (grantsHandoff) {
       this.onhandoff?.(tabId);
@@ -270,14 +305,24 @@ export class RelayConnection {
     this.#checkEmpty();
   }
 
+  // How long the task has sent no command, 0 while one is in flight. A
+  // takeover waits for the Controller's operation to finish this way.
+  idleMS(now = Date.now()) {
+    return this.commandsInFlight > 0 ? 0 : now - this.lastCommandAt;
+  }
+
   async #onMessage(event) {
     let message;
+    this.commandsInFlight++;
     try {
       message = JSON.parse(event.data);
       const result = await this.handleCommand(message);
       this.#send({ id: message.id, result });
     } catch (error) {
       this.#send({ id: message?.id, error: error instanceof Error ? error.message : "Bridge command failed" });
+    } finally {
+      this.commandsInFlight--;
+      this.lastCommandAt = Date.now();
     }
   }
 
@@ -316,6 +361,19 @@ function isRuntimeMarker(method, params, expression) {
       !Array.isArray(params.arguments) || params.arguments.length !== 6 ||
       typeof params.arguments[0]?.objectId !== "string") return false;
   return serializedMarkerFunction(params.arguments[5]?.value, expression);
+}
+
+// The control marker's parameters with the owner control function in place
+// of the marker function, in the same serialization.
+function ownerControlParams(method, params) {
+  if (method === "Runtime.evaluate") return { ...params, expression: OWNER_CONTROL_EVALUATE_FUNCTION };
+  const serialized = params.arguments[5].value;
+  const value = serialized === CONTROL_EVALUATE_FUNCTION
+    ? OWNER_CONTROL_EVALUATE_FUNCTION
+    : JSON.stringify({ s: OWNER_CONTROL_EVALUATE_FUNCTION });
+  const argumentsList = params.arguments.map((argument, index) =>
+    index === 5 ? { ...argument, value } : argument);
+  return { ...params, arguments: argumentsList };
 }
 
 function serializedMarkerFunction(value, expression) {

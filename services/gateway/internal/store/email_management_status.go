@@ -96,7 +96,7 @@ func emailJobBacklog(j app.EmailJob) int {
 	if j.Kind == app.EmailJobDiscover && j.PollInterval > 0 && j.State == app.EmailJobQueued && !j.RefreshPending && j.ErrorCode == "" {
 		return 0
 	}
-	if j.State == app.EmailJobPaused && (j.ErrorCode == emailPageBatchSuperseded || j.ErrorCode == emailEventSuspended) {
+	if j.State == app.EmailJobPaused && j.ErrorCode == emailEventSuspended {
 		return 0
 	}
 	if containsEmail([]string{app.EmailJobQueued, app.EmailJobRetryWait, app.EmailJobRunning, app.EmailJobPaused}, j.State) {

@@ -29,7 +29,7 @@ if (!window.localStorage.getItem("sparkclaw.language")) window.localStorage.setI
 
 const surfaceNames = ["medicine", "medicine_text", "files", "mail_popup", "mail_settings", "mail_accounts", "mail_send", "mail_send_attachments",
   "approvals", "notifications", "settings_owner", "settings_connectors", "settings_bindings", "settings_devices", "browser"];
-const disabledSurfaces = ["speech_recording", "speech_realtime", "settings_devices_delete",
+const disabledSurfaces = ["speech_recording", "speech_realtime",
   "settings_credentials", "settings_mcp_access", "settings_browser_control"];
 const connection: DesktopConnectionStatus = {
   schema_version: 1,
@@ -72,8 +72,6 @@ const desktop: SparkClawDesktop = {
   localConnection: async () => clone(connection),
   retryLocalConnection: async () => clone(connection),
   enroll: async () => clone(connection),
-  checkNewAuthorization: async () => clone(connection),
-  deleteAuthorization: async () => clone(connection),
   logout: async () => { console.info("[client-preview] logout requested"); return clone(connection); },
   speechStream: async () => ({}),
   cancelRecording: async () => ({}),

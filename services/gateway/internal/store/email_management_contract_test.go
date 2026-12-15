@@ -50,13 +50,19 @@ func (f *emailContractFixture) admit(id string, at time.Time) app.EmailMail {
 	f.must(err)
 	return r.Mails[0]
 }
+
+// requestDiscover queues the mailbox's discover job, the only browser job.
+func (f *emailContractFixture) requestDiscover() {
+	f.t.Helper()
+	_, err := f.repo.RequestEmailJob(f.t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover, TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Rearm: true})
+	f.must(err)
+}
 func (f *emailContractFixture) capture(m app.EmailMail) app.EmailMail {
 	f.t.Helper()
-	j := f.claim(app.EmailJobCapture)
-	if j.TargetID != m.ID {
-		f.t.Fatalf("capture target = %s want %s", j.TargetID, m.ID)
-	}
-	v, err := f.repo.PublishEmailCapture(f.t.Context(), EmailCaptureCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j), Capture: app.EmailCaptureVersion{ID: "capture-" + m.ID, MailID: m.ID, ManifestPath: "source/manifest.json", ManifestSHA256: strings.Repeat("a", 64), OriginalPath: "source/original.eml", OriginalSHA256: strings.Repeat("b", 64), State: app.EmailCaptureComplete}})
+	// Sources are published under the discover lease of a page batch.
+	f.requestDiscover()
+	j := f.claim(app.EmailJobDiscover)
+	v, err := f.repo.PublishEmailCapture(f.t.Context(), EmailCaptureCommand{EmailCommand: f.command(), PageBatch: true, ReadState: "unknown", MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j), Capture: app.EmailCaptureVersion{ID: "capture-" + m.ID, MailID: m.ID, ManifestPath: "source/manifest.json", ManifestSHA256: strings.Repeat("a", 64), OriginalPath: "source/original.eml", OriginalSHA256: strings.Repeat("b", 64), State: app.EmailCaptureComplete}})
 	f.must(err)
 	f.finish(j)
 	return v
@@ -205,7 +211,8 @@ func exerciseEmailManagement(t *testing.T, repo EmailRepository) {
 		t.Fatal("context refresh moved fixed membership")
 	}
 	// Account switch fences an admitted old browser attempt immediately.
-	stale := f.claim(app.EmailJobMarkRead)
+	f.requestDiscover()
+	stale := f.claim(app.EmailJobDiscover)
 	newBox, err := repo.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: app.EmailProviderGmail, Address: "replacement@example.com", Enabled: true, ExpectedVersion: f.box.Version})
 	f.must(err)
 	if newBox.ID == f.box.ID {
@@ -223,14 +230,14 @@ func exerciseEmailManagement(t *testing.T, repo EmailRepository) {
 }
 func TestEmailManagementExpiredLeaseAndConcurrentClaim(t *testing.T) {
 	f := emailFixture(t, NewMemoryStore())
-	f.admit("lease", time.Now())
+	f.requestDiscover()
 	var wg sync.WaitGroup
 	claimed := make(chan app.EmailJob, 2)
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			j, ok, err := f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}, LeaseDuration: time.Minute})
+			j, ok, err := f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}, LeaseDuration: time.Minute})
 			if err != nil {
 				t.Error(err)
 			}
@@ -245,7 +252,7 @@ func TestEmailManagementExpiredLeaseAndConcurrentClaim(t *testing.T) {
 		t.Fatalf("parallel claims=%d", len(claimed))
 	}
 	old := <-claimed
-	j, ok, err := f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}, Now: time.Now().Add(2 * time.Minute), LeaseDuration: time.Minute})
+	j, ok, err := f.repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}, Now: time.Now().Add(2 * time.Minute), LeaseDuration: time.Minute})
 	f.must(err)
 	if !ok || j.LeaseToken == old.LeaseToken {
 		t.Fatal("expired job not recovered")

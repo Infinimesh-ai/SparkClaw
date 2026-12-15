@@ -722,7 +722,7 @@ func TestBrowserInteractionRouteRunsVerifiedClickWithoutApproval(t *testing.T) {
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.focus", "browser.wait", "browser.snapshot",
 			"browser.click", "browser.wait", "browser.snapshot",
-			"browser.finish", "browser.open", "browser.wait",
+			"browser.finish", "browser.focus", "browser.wait",
 			"browser.snapshot",
 		},
 		[]string{
@@ -730,7 +730,7 @@ func TestBrowserInteractionRouteRunsVerifiedClickWithoutApproval(t *testing.T) {
 			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserInteractionFinish,
-			app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
+			app.ToolCapabilityBrowserFocus, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 		})
 	if len(result.Approvals) != 0 || len(storetest.MustListApprovals(t, st, "")) != 0 {
 		t.Fatalf("bounded browser.interaction click unexpectedly requested approval: %#v", result.Approvals)
@@ -742,9 +742,11 @@ func TestBrowserInteractionRouteRunsVerifiedClickWithoutApproval(t *testing.T) {
 		t.Fatalf("interaction result did not report verified visible completion: %q", result.Message.Content)
 	}
 	if result.Run.Workflow == nil || result.Run.Workflow.Browser == nil || result.Run.Workflow.Browser.Result == nil ||
-		!result.Run.Workflow.Browser.Result.PresentationEquivalent || result.Run.Workflow.Browser.Result.PresentationAssertionID == "" ||
-		!hasAgentAuditField(mustAgentListAudit(t, st, session.ID), "workflow.evidence_projection.skipped", "reason_code", "presentation_equivalence") {
-		t.Fatalf("equivalent visible result did not persist its assertion and skipped-call audit: result=%#v audit=%#v", result.Run.Workflow, mustAgentListAudit(t, st, session.ID))
+		!result.Run.Workflow.Browser.Result.PresentationEquivalent || result.Run.Workflow.Browser.Result.PresentationAssertionID == "" {
+		t.Fatalf("equivalent visible result did not persist its assertion: result=%#v", result.Run.Workflow)
+	}
+	if adapter.opens != 0 {
+		t.Fatalf("presentation opened the result URL again instead of handing back the finished page: %#v", adapter)
 	}
 }
 
@@ -768,7 +770,7 @@ func TestBrowserInteractionClickMayNavigateToANewSameOriginPage(t *testing.T) {
 	}
 }
 
-func TestBrowserInteractionRouteReassessesMateriallyDifferentVisibleResult(t *testing.T) {
+func TestBrowserInteractionRouteHandsBackChangedVisibleResultWithoutReassessing(t *testing.T) {
 	adapter := &fakeInteractionBrowserAdapter{visibleContentDigest: "checkout-visible-delta"}
 	runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 		cfg.config.Tools.BrowserAutomation.Enabled = true
@@ -784,17 +786,19 @@ func TestBrowserInteractionRouteReassessesMateriallyDifferentVisibleResult(t *te
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.focus", "browser.wait", "browser.snapshot",
 			"browser.click", "browser.wait", "browser.snapshot",
-			"browser.finish", "browser.open", "browser.wait",
-			"browser.snapshot", "browser.assess_goal",
+			"browser.finish", "browser.focus", "browser.wait",
+			"browser.snapshot",
 		},
 		[]string{
 			app.ToolCapabilityBrowserHealth, app.ToolCapabilityBrowserListTabs, app.ToolCapabilityBrowserFocus,
 			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserInteractionFinish,
-			app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
-			app.ToolCapabilityBrowserGoalAssess,
+			app.ToolCapabilityBrowserFocus, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 		})
+	if result.Run.Workflow.Browser.Result.PresentationEquivalent || result.Run.Workflow.Browser.Result.VisibleSnapshotID == "" {
+		t.Fatalf("a page that changed by itself must still be handed back as the result: %#v", result.Run.Workflow.Browser.Result)
+	}
 }
 
 func TestBrowserInteractionRouteLeavesOpenedTabAvailable(t *testing.T) {
@@ -813,7 +817,7 @@ func TestBrowserInteractionRouteLeavesOpenedTabAvailable(t *testing.T) {
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.open", "browser.wait", "browser.snapshot",
 			"browser.click", "browser.wait", "browser.snapshot",
-			"browser.finish", "browser.open", "browser.wait",
+			"browser.finish", "browser.focus", "browser.wait",
 			"browser.snapshot",
 		},
 		[]string{
@@ -821,9 +825,9 @@ func TestBrowserInteractionRouteLeavesOpenedTabAvailable(t *testing.T) {
 			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserClick, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 			app.ToolCapabilityBrowserInteractionFinish,
-			app.ToolCapabilityBrowserOpen, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
+			app.ToolCapabilityBrowserFocus, app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 		})
-	if adapter.closes != 0 || !adapter.opened {
+	if adapter.closes != 0 || !adapter.opened || adapter.opens != 1 {
 		t.Fatalf("explicit interaction did not leave its opened tab available: %#v", adapter)
 	}
 }
@@ -1079,7 +1083,7 @@ func TestMatchedDispatchFailureReturnsFailedWorkflowResultWithoutFallback(t *tes
 	if result.RouteDecision == nil || result.RouteDecision.Status != app.RouteMatched || result.RouteDecision.CapabilityPath[1] != app.CapabilityBrowserInternetSearch {
 		t.Fatalf("known request lost its matched route: %#v", result.RouteDecision)
 	}
-	if result.WorkflowResult == nil || result.WorkflowResult.Status != app.WorkflowResultFailed || result.WorkflowResult.Workflow.ID != app.WorkflowBrowserSearch {
+	if result.WorkflowResult == nil || result.WorkflowResult.Status != app.WorkflowResultFailed || result.WorkflowResult.Workflow.ID != app.WorkflowBrowserInternetSearch {
 		t.Fatalf("matched setup failure did not return the leaf WorkflowResult: %#v", result.WorkflowResult)
 	}
 	if hasWorkflowStepModelCall(testListModelCalls(st, session.ID, result.Run.ID)) {
@@ -1150,6 +1154,7 @@ type fakeInteractionBrowserAdapter struct {
 	closes                int
 	emptyTabs             bool
 	opened                bool
+	opens                 int
 	closedPageID          string
 	currentURL            string
 	visibleContentDigest  string
@@ -1188,13 +1193,16 @@ func (a *fakeInteractionBrowserAdapter) Call(_ context.Context, tool string, arg
 		}
 		return browserautomation.Result{Tool: tool, Output: map[string]any{"pages": pages}, Pages: pages, Text: "browser tabs", Untrusted: true, Provider: "fake-interaction-browser"}, nil
 	case "browser.focus":
-		a.currentURL = "https://example.com/checkout"
-		pages := []any{fakeBrowserPage("page_1", a.currentURL, args)}
-		result := browserautomation.Result{Tool: tool, Output: map[string]any{"pages": pages}, Pages: pages, Text: "* page_1: Checkout (https://example.com/checkout)", Untrusted: true, Provider: "fake-interaction-browser"}
+		// Focusing a page never navigates it.
+		a.currentURL = workflowprofile.FirstNonEmptyString(a.currentURL, "https://example.com/checkout")
+		pageID := workflowprofile.FirstNonEmptyString(args["page_id"], "page_1")
+		pages := []any{fakeBrowserPage(pageID, a.currentURL, args)}
+		result := browserautomation.Result{Tool: tool, Output: map[string]any{"pages": pages}, Pages: pages, Text: "* " + pageID + ": Checkout (" + a.currentURL + ")", Untrusted: true, Provider: "fake-interaction-browser"}
 		result.RawTool = "select_page"
 		return result, nil
 	case "browser.open":
 		a.opened = true
+		a.opens++
 		a.currentURL = workflowprofile.FirstNonEmptyString(args["url"], a.currentURL, "https://example.com/")
 		pages := []any{fakeBrowserPage("page_2", a.currentURL, args)}
 		return browserautomation.Result{Tool: tool, RawTool: "agent_browser_tab_new", Output: map[string]any{"pages": pages}, Pages: pages, Text: "* page_2: Checkout (https://example.com/)", Untrusted: true, Provider: "fake-interaction-browser"}, nil
@@ -1351,9 +1359,9 @@ func assertWorkflowClosure(t *testing.T, result Result, st *store.MemoryStore, s
 			t.Fatalf("workflow model step %q used lane %q, want %q", call.Operation, call.Lane, wantWorkflowLane)
 		}
 	}
-	directOnly := workflowID == app.WorkflowBrowserAutomation && result.Run.Workflow.Plan.ProfileRevision >= app.BrowserWorkflowRevision2 ||
-		workflowID == app.WorkflowDocumentRead && (result.Run.Workflow.Plan.ProfileRevision < 6 || result.Run.Workflow.Route.Facts["document_format"] == app.DocumentFormatImage) ||
-		workflowID == app.WorkflowBrowserWeather && result.Run.Workflow.Plan.ProfileRevision >= 3
+	directOnly := workflowID == app.WorkflowBrowserAutomation ||
+		workflowID == app.WorkflowDocumentRead && result.Run.Workflow.Route.Facts["document_format"] == app.DocumentFormatImage ||
+		workflowID == app.WorkflowBrowserWeather
 	if directOnly {
 		if foundWorkflowStep || !hasAgentAuditType(mustAgentListAudit(t, st, sessionID), "workflow.direct_tool_invoked") {
 			t.Fatalf("%s must run its structural stages without model tool selection: model_calls=%#v", workflowID, modelCalls)
@@ -1418,4 +1426,13 @@ func writeTinyPNG(t *testing.T, path string) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func hasWorkflowStepModelCall(calls []app.ModelCall) bool {
+	for _, call := range calls {
+		if strings.HasPrefix(call.Operation, "workflow_step_") {
+			return true
+		}
+	}
+	return false
 }

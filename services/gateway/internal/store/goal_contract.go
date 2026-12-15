@@ -108,12 +108,8 @@ func countUnreviewed(doc goal.Doc) int {
 	return n
 }
 
-// goalRules applies the rule part of the version 4 migration to a goal
-// stored before it (design 5.8): the daily time becomes a daily cadence.
+// goalRules gives a loaded goal empty collections instead of nil ones.
 func goalRules(g *goal.Goal) {
-	if !g.Cadence.Valid() && goal.ValidDailyTime(g.DailyTime) {
-		g.Cadence = goal.DailyCadence(g.DailyTime)
-	}
 	if g.Boundaries == nil {
 		g.Boundaries = []string{}
 	}

@@ -142,8 +142,11 @@ func (f *emailHTTPFixture) receive(providerID string, at time.Time, partial ...b
 	f.must(err)
 	manifestPath := directory + "/capture.json"
 	write(manifestPath, raw)
-	job := f.claim(app.EmailJobCapture)
-	mail, err = f.repo.PublishEmailCapture(f.t.Context(), store.EmailCaptureCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(job), Capture: app.EmailCaptureVersion{ID: captureID, MailID: mail.ID, ManifestPath: manifestPath, ManifestSHA256: emailTestHash(raw), OriginalPath: originalPath, OriginalSHA256: emailTestHash(original), State: captureState}})
+	// Sources are published under the discover lease of a page batch.
+	_, err = f.repo.RequestEmailJob(f.t.Context(), store.EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover, TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Rearm: true})
+	f.must(err)
+	job := f.claim(app.EmailJobDiscover)
+	mail, err = f.repo.PublishEmailCapture(f.t.Context(), store.EmailCaptureCommand{EmailCommand: f.command(), PageBatch: true, ReadState: "unknown", MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(job), Capture: app.EmailCaptureVersion{ID: captureID, MailID: mail.ID, ManifestPath: manifestPath, ManifestSHA256: emailTestHash(raw), OriginalPath: originalPath, OriginalSHA256: emailTestHash(original), State: captureState}})
 	f.must(err)
 	f.finish(job)
 	job = f.claim(app.EmailJobParse)
@@ -503,9 +506,7 @@ func TestEmailManagementHTTPReanalysisRetriesIncompleteParsingWithoutRecapture(t
 			if queued != (state != app.EmailParseReady) || (queued && parse.TargetID != mail.ID) {
 				t.Fatalf("parse retry for %s: queued=%v job=%+v", state, queued, parse)
 			}
-			_, recapture, err := f.repo.ClaimEmailJob(t.Context(), store.EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}, LeaseDuration: time.Minute})
-			f.must(err)
-			if recapture || f.browser.calls != 0 {
+			if f.browser.calls != 0 {
 				t.Fatal("reanalysis recaptured an already committed source")
 			}
 		})

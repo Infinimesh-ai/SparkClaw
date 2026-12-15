@@ -410,7 +410,7 @@ func TestBrowserLoginHiddenContinuityLossReturnsToVisibleWaiting(t *testing.T) {
 	}
 }
 
-func TestPersistedBrowserRevision1LoginHandoffsRetireBeforeBrowserAccess(t *testing.T) {
+func TestPersistedOldRevisionLoginHandoffsFailClosedBeforeBrowserAccess(t *testing.T) {
 	for _, workflowID := range []app.WorkflowID{app.WorkflowBrowserAutomation, app.WorkflowBrowserInteraction} {
 		t.Run(string(workflowID), func(t *testing.T) {
 			runtime, st, sessionID, adapter := newBrowserLoginStateMachineTest(t, "retire persisted browser r1 handoff")
@@ -444,22 +444,16 @@ func TestPersistedBrowserRevision1LoginHandoffsRetireBeforeBrowserAccess(t *test
 				result.Run.Workflow == nil || result.Run.Workflow.Status != app.WorkflowStatusBlocked {
 				t.Fatalf("persisted r1 handoff did not terminate as retired: %#v", result.Run)
 			}
-			if result.Message.Content != retiredLegacyRunMessage {
-				t.Fatalf("retired r1 handoff returned an ambiguous owner message: %q", result.Message.Content)
-			}
 			if got := browserLoginAdapterCallCounts(adapter); got != before {
 				t.Fatalf("retired r1 handoff accessed the browser: before=%#v after=%#v", before, got)
 			}
 			if _, ok := storetest.MustFindActiveBrowserLoginBlock(t, st, sessionID); ok {
 				t.Fatal("retired r1 handoff remained active")
 			}
-			blocks := storetest.MustListBrowserLoginBlocks(t, st, sessionID, app.BrowserHandoffStatusResolved)
-			if len(blocks) != 1 || blocks[0].LastError != "browser_login_workflow_revision_retired" ||
+			blocks := storetest.MustListBrowserLoginBlocks(t, st, sessionID, app.BrowserHandoffStatusFailed)
+			if len(blocks) != 1 || blocks[0].LastError != "browser_login_workflow_ownership_mismatch" ||
 				blocks[0].ResolvedAt == nil {
-				t.Fatalf("retired r1 handoff was not resolved explicitly: %#v", blocks)
-			}
-			if !hasAgentAuditType(mustAgentListAudit(t, st, sessionID), "workflow.legacy_login_resume_retired") {
-				t.Fatalf("retired r1 handoff audit is missing: %#v", mustAgentListAudit(t, st, sessionID))
+				t.Fatalf("old-revision handoff was not closed explicitly: %#v", blocks)
 			}
 		})
 	}

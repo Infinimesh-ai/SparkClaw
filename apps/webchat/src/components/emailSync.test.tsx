@@ -56,7 +56,6 @@ describe("email sync persistent warnings and Refresh", () => {
     vi.spyOn(api, "emailSyncWarnings").mockResolvedValue({ items: [{ ...warning }] });
     vi.spyOn(api, "acknowledgeEmailSyncWarning").mockResolvedValue({ ...warning, acknowledged_at: "2026-09-16T00:00:00Z" });
     vi.spyOn(api, "updateEmailIntake");
-    vi.spyOn(api, "emailAccounts").mockRejectedValue(new Error("Legacy account listing unavailable"));
     vi.spyOn(api, "cleanupEmailSource").mockResolvedValue({ scope: "all", purged: 2, freed_bytes: 1024, partial: false });
   });
   afterEach(() => {

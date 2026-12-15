@@ -8,7 +8,8 @@ import (
 )
 
 func negativeProof(invocation string) *app.EmailNotSentProof {
-	return &app.EmailNotSentProof{SchemaVersion: 1, Kind: "pre_dispatch_failure", InvocationID: invocation, TaskID: "original-task", IntentDigest: strings.Repeat("a", 64), ResourceDigest: strings.Repeat("b", 64), BindingDigest: strings.Repeat("c", 64), LedgerEpoch: 2, Reason: "EMAIL_ATTACHMENT_UPLOAD_UNVERIFIED"}
+	code := -20002
+	return &app.EmailNotSentProof{SchemaVersion: 1, Kind: "provider_rejected", InvocationID: invocation, TaskID: "original-task", IntentDigest: strings.Repeat("a", 64), ResourceDigest: strings.Repeat("b", 64), BindingDigest: strings.Repeat("c", 64), LedgerEpoch: 2, Reason: "PROVIDER_LOGIN_REJECTED", ProviderCode: &code}
 }
 func TestEmailDraftNegativeProofRequiresOriginalAttemptAndCAS(t *testing.T) {
 	for _, backend := range []string{"memory", "postgres"} {

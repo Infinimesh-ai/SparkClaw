@@ -206,7 +206,7 @@ export type EmailPresentation = {
   error_code?: string;
 };
 
-export type EmailDraftAttachment = { local_file_id?: string; path?: string; name: string; size_bytes: number; sha256: string; object?: { object_id: string; version: number; size: number; sha256: string; purpose: string; name?: string; expires_at?: string } };
+export type EmailDraftAttachment = { local_file_id: string; name: string; size_bytes: number; sha256: string; object?: { object_id: string; version: number; size: number; sha256: string; purpose: string; name?: string; expires_at?: string } };
 export type EmailDraft = {
   id: string; version: number; mailbox_id: string; mode: "compose" | "reply" | "reply_all";
   receipt?: {provider:string;status:string;recipient_digest:string;provider_message_id?:string;provider_thread_id?:string};

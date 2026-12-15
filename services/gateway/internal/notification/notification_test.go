@@ -145,16 +145,16 @@ func TestWeixinProviderPreflightsAudioFallbackBeforeExternalSend(t *testing.T) {
 	}
 }
 
-func TestWeixinBindingScopeCompatibilityDefaultsToAllMessaging(t *testing.T) {
-	for _, scopes := range [][]string{nil, {app.BindingScopeReminderSendSelf}, {app.BindingScopeMessageSendSelf}} {
-		if !notificationBindingAllowsScope(scopes, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) ||
-			!notificationBindingAllowsScope(scopes, app.BindingScopeReminderSendSelf, app.DeliveryOriginSchedule) ||
-			!notificationBindingAllowsSourceReply(scopes) {
-			t.Fatalf("messaging binding did not grant full exchange for scopes %#v", scopes)
-		}
+func TestWeixinBindingRequiresTheScopeItUses(t *testing.T) {
+	full := app.DefaultMessagingBindingScopes()
+	if !notificationBindingAllowsScope(full, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) ||
+		!notificationBindingAllowsScope(full, app.BindingScopeReminderSendSelf, app.DeliveryOriginSchedule) || !notificationBindingAllowsSourceReply(full) {
+		t.Fatal("the default binding scopes do not grant messaging")
 	}
-	if notificationBindingAllowsScope([]string{"unknown"}, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) {
-		t.Fatal("unknown scope unexpectedly granted messaging authority")
+	for _, scopes := range [][]string{nil, {app.BindingScopeReminderSendSelf}, {"unknown"}} {
+		if notificationBindingAllowsScope(scopes, app.BindingScopeMessageSendSelf, app.DeliveryOriginWebDirect) || notificationBindingAllowsSourceReply(scopes) {
+			t.Fatalf("scopes %#v granted ordinary messages", scopes)
+		}
 	}
 }
 

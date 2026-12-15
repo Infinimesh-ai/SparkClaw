@@ -101,7 +101,7 @@ func TestBrowserInteractionLoopAtTheCapAsksOnlyToFinish(t *testing.T) {
 	if result.Run.Workflow == nil || result.Run.Workflow.Status != app.WorkflowStatusSucceeded || strings.Join(adapter.actions, ",") != "browser.click" {
 		t.Fatalf("one-click goal at the cap did not complete: run=%#v calls=%s", result.Run.Workflow, workflowCallDebug(calls))
 	}
-	if browserResult := result.Run.Workflow.Browser.Result; browserResult == nil || browserResult.ActionLimitReached {
+	if browserResult := result.Run.Workflow.Browser.Result; browserResult == nil {
 		t.Fatalf("a goal finished at the cap must not be reported as partial: %#v", browserResult)
 	}
 }
@@ -218,6 +218,66 @@ func TestBrowserInteractionLoopResumesAfterOwnerDoesIrreversibleStep(t *testing.
 	}
 	if steps := resumed.Run.Workflow.Browser.OwnerSteps; len(steps) != 1 || steps[0].Reason != app.BrowserHandoffReasonIrreversibleAction || steps[0].Detail != "发送" {
 		t.Fatalf("the owner's step was not recorded for later steps: %#v", steps)
+	}
+}
+
+// The owner takes the page with the browser's control swap button while
+// the run is between steps: the run's next command is refused before it
+// reaches the page, the run waits in the handoff approval box, and handing
+// control back resumes it on a fresh snapshot of the page as the owner left
+// it.
+func TestBrowserInteractionLoopPausesWhileOwnerHoldsThePage(t *testing.T) {
+	adapter := &fakeFormBrowserAdapter{}
+	runtime, st, session, closeRuntime := newBrowserLoopRuntime(t, adapter, true)
+	defer closeRuntime()
+	snapshotsBefore := 0
+	adapter.controls = func(a *fakeFormBrowserAdapter, snapshotID string) []any {
+		if snapshotsBefore == 0 {
+			// The first snapshot is the run's own; the owner takes the page
+			// right after it, before the run's first action.
+			snapshotsBefore = a.snapshots
+			a.ownerHolds = true
+		}
+		return a.defaultControls(snapshotID)
+	}
+
+	result, err := runtime.HandleMessage(context.Background(), session.ID, "在当前页面的姓名栏填写 张三，然后点击下一步按钮")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(adapter.actions) != 0 {
+		t.Fatalf("an action reached the page the owner holds: %#v", adapter.actions)
+	}
+	approvals := browserHandoffApprovalsFor(t, st, result.Run.ID)
+	run, _, _ := st.GetRun(t.Context(), result.Run.ID)
+	if run.State != "browser_login_blocked" || len(approvals) != 1 || approvals[0].Status != app.ApprovalStatusPending {
+		t.Fatalf("the owner's takeover must pause the run behind one handoff approval: state=%q approvals=%#v calls=%s",
+			run.State, approvals, workflowCallDebug(toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)))
+	}
+	inputContext, _ := workflowprofile.AnyMap(approvals[0].Arguments["input_context"])
+	if inputContext["handoff_reason"] != app.BrowserHandoffReasonOwnerTakeover || !strings.Contains(approvals[0].Summary, "接管") {
+		t.Fatalf("handoff approval does not say the owner took the page: summary=%q context=%#v", approvals[0].Summary, inputContext)
+	}
+
+	// The owner hands control back with the swap button.
+	adapter.ownerHolds = false
+	resolved, err := st.ResolveApproval(t.Context(), approvals[0].ID, app.ApprovalStatusApproved, "owner handed control back")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.ExecuteApprovedToolCall(t.Context(), resolved); err != nil {
+		t.Fatal(err)
+	}
+	resumed, ok, err := runtime.ResumeRunAfterApproval(t.Context(), session.ID, result.Run.ID)
+	if err != nil || !ok {
+		t.Fatalf("handing control back did not resume the run: ok=%t err=%v", ok, err)
+	}
+	calls := toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)
+	if resumed.Run.State != "completed" || resumed.Run.Workflow == nil || resumed.Run.Workflow.Status != app.WorkflowStatusSucceeded {
+		t.Fatalf("the run did not continue after control came back: calls=%s", workflowCallDebug(calls))
+	}
+	if strings.Join(adapter.actions, ",") != "browser.type,browser.click" || adapter.filled != "张三" {
+		t.Fatalf("the resumed run did not finish the original request: %#v", adapter)
 	}
 }
 

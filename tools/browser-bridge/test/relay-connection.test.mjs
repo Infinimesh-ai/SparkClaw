@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BACKGROUND_INPUT_EVALUATE_FUNCTION, HANDOFF_EVALUATE_FUNCTION } from "../src/protocol.mjs";
+import {
+  BACKGROUND_INPUT_EVALUATE_FUNCTION,
+  CONTROL_EVALUATE_FUNCTION,
+  HANDOFF_EVALUATE_FUNCTION,
+  OWNER_CONTROL_EVALUATE_FUNCTION,
+} from "../src/protocol.mjs";
 import { RelayConnection } from "../src/relay-connection.mjs";
 
 test("relay exposes only its initial task tab and rejects owner-tab control", async () => {
@@ -312,6 +317,71 @@ test("concurrent relay groups isolate events, popups and disconnect cleanup", as
   fixture.events.debuggerEvent.emit({ tabId: 20 }, "Page.loadEventFired", { timestamp: 3 });
   assert.equal(socket.sent.map(JSON.parse).at(-1).params[2].timestamp, 3);
   second.close("finished");
+});
+
+test("the control marker evaluates the owner control marker while the owner holds the task's pages", async () => {
+  const fixture = createFixture();
+  const relay = new RelayConnection(fixture.options);
+  let owner = false;
+  relay.ownerHolds = () => owner;
+  await relay.handleCommand({ id: 1, method: "chrome.debugger.attach", params: [{ tabId: 2 }, "1.3"] });
+  const marker = { id: 2, method: "chrome.debugger.sendCommand", params: [{ tabId: 2 }, "Runtime.evaluate", { expression: CONTROL_EVALUATE_FUNCTION }] };
+  await relay.handleCommand(marker);
+  assert.equal(fixture.calls.sendCommand.length, 1);
+  owner = true;
+  await relay.handleCommand(marker);
+  // The page evaluates the owner control function in the marker's place.
+  assert.deepEqual(fixture.calls.sendCommand[1][2], { expression: OWNER_CONTROL_EVALUATE_FUNCTION });
+  const serialized = (value) => ({ id: 4, method: "chrome.debugger.sendCommand", params: [{ tabId: 2 }, "Runtime.callFunctionOn", {
+    functionDeclaration: "(utilityScript, ...args) => utilityScript.evaluate(...args)", objectId: "utility",
+    returnByValue: true, awaitPromise: true, userGesture: true,
+    arguments: [{ objectId: "utility" }, { value: true }, { value: true }, { value: "" }, { value: 1 }, { value }],
+  }] });
+  await relay.handleCommand(serialized(JSON.stringify({ s: CONTROL_EVALUATE_FUNCTION })));
+  assert.equal(fixture.calls.sendCommand[2][2].arguments[5].value, JSON.stringify({ s: OWNER_CONTROL_EVALUATE_FUNCTION }));
+  assert.equal(fixture.calls.sendCommand[2][2].arguments[4].value, 1);
+  // Other commands still pass: Playwright keeps its page state while the owner works.
+  await relay.handleCommand({ id: 3, method: "chrome.debugger.sendCommand", params: [{ tabId: 2 }, "Runtime.evaluate", { expression: "1" }] });
+  assert.equal(fixture.calls.sendCommand.length, 4);
+});
+
+test("relayed Input commands are bracketed so the page lock lets the task's input through", async () => {
+  const fixture = createFixture();
+  const relay = new RelayConnection(fixture.options);
+  const order = [];
+  relay.oninputcommand = async (tabId, open) => { order.push(`${open ? "open" : "close"}:${tabId}`); };
+  fixture.chromeAPI.debugger.sendCommand = async (_target, method) => { order.push(method); return {}; };
+  await relay.handleCommand({ id: 1, method: "chrome.debugger.attach", params: [{ tabId: 2 }, "1.3"] });
+  await relay.handleCommand({ id: 2, method: "chrome.debugger.sendCommand", params: [{ tabId: 2 }, "Input.insertText", { text: "x" }] });
+  await relay.handleCommand({ id: 3, method: "chrome.debugger.sendCommand", params: [{ tabId: 2 }, "DOM.focus", {}] });
+  assert.deepEqual(order, ["open:2", "Input.insertText", "close:2", "DOM.focus"]);
+});
+
+test("closing the task leaves the pages the owner holds open as the owner's tabs", async () => {
+  const fixture = createFixture();
+  const relay = new RelayConnection(fixture.options);
+  const kept = [];
+  relay.ownerHolds = () => true;
+  relay.ontabkept = (tabId) => kept.push(tabId);
+  await relay.handleCommand({ id: 1, method: "chrome.debugger.attach", params: [{ tabId: 2 }, "1.3"] });
+  await relay.handleCommand({ id: 2, method: "chrome.tabs.remove", params: [2] });
+  assert.deepEqual(fixture.calls.remove, []);
+  assert.deepEqual(fixture.calls.detach, [[{ tabId: 2 }]]);
+  assert.deepEqual(kept, [2]);
+  assert.ok(fixture.webSocket.sent.some((raw) => JSON.parse(raw).method === "chrome.tabs.onRemoved"));
+});
+
+test("idle time counts from the task's last command and is zero while one is in flight", async () => {
+  const fixture = createFixture();
+  const relay = new RelayConnection(fixture.options);
+  let finish;
+  fixture.chromeAPI.debugger.attach = () => new Promise((resolve) => { finish = resolve; });
+  relay.webSocket.onmessage({ data: JSON.stringify({ id: 1, method: "chrome.debugger.attach", params: [{ tabId: 2 }, "1.3"] }) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(relay.idleMS(), 0);
+  finish();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(relay.idleMS(Date.now() + 500) >= 500);
 });
 
 function createFixture() {

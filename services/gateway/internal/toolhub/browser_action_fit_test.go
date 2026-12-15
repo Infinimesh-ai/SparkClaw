@@ -43,63 +43,6 @@ func TestMergedInteractionRefusesTypingIntoOptionListBeforeDispatch(t *testing.T
 	}
 }
 
-// 2026-12-09 Mac retest: on python.org the click on the search field was
-// validated, then the model clicked it again and the run ended as a loop.
-// For a text field the second click is now a correctable refusal pointing
-// at browser.type; other controls still end as a loop.
-func TestMergedInteractionRepeatedFieldClickIsCorrectable(t *testing.T) {
-	for _, test := range []struct {
-		role string
-		want app.ToolErrorCode
-	}{
-		{"searchbox", app.ToolErrorBrowserActionTargetMismatch},
-		{"textbox", app.ToolErrorBrowserActionTargetMismatch},
-		{"button", app.ToolErrorBrowserInteractionLoop},
-	} {
-		t.Run(test.role, func(t *testing.T) {
-			st, hub := newBrowserVerificationHub()
-			testSaveRun(st, app.AgentRun{
-				ID: "run", SessionID: "session", StartedAt: browserVerificationCallTime(1),
-				Workflow: &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: app.BrowserWorkflowRevision4}},
-			})
-			snapshot := func(number int, previous, digest string) app.ToolCall {
-				call := browserVerificationSnapshotCall("session", "run", number, previous, digest, digest, browserVerificationRef(number))
-				result := call.Result.(browserautomation.Result)
-				control := result.Output.(map[string]any)["snapshot"].(map[string]any)["controls"].([]any)[0].(map[string]any)
-				control["role"], control["accessible_name"], control["short_ref"] = test.role, "Search", "e22"
-				return call
-			}
-			testSaveToolCall(st, snapshot(1, "", "before"))
-			testSaveToolCall(st, app.ToolCall{
-				ID: "click_1", SessionID: "session", RunID: "run", Tool: "browser.click", Status: app.ToolCallStatusCompleted,
-				Arguments: map[string]any{"snapshot_id": "snapshot_1", "uid": browserVerificationRef(1), "page_id": "page_1"},
-				Result:    browserautomation.Result{Output: map[string]any{"snapshot_id": "snapshot_1", "clicked": browserVerificationRef(1), "page_id": "page_1"}},
-				StartedAt: browserVerificationCallTime(3),
-			})
-			testSaveToolCall(st, snapshot(2, "snapshot_1", "after"))
-			validation, err := hub.Execute(t.Context(), "browser.validate_transition", map[string]any{
-				"before_snapshot_id": "snapshot_1", "after_snapshot_id": "snapshot_2", "element_ref": browserVerificationRef(1),
-			}, "session", "run")
-			if err != nil {
-				t.Fatal(err)
-			}
-			testSaveToolCall(st, app.ToolCall{
-				ID: "validate_1", SessionID: "session", RunID: "run", Tool: "browser.validate_transition", Status: app.ToolCallStatusCompleted,
-				Result: validation.Output, StartedAt: browserVerificationCallTime(10),
-			})
-			_, err = hub.Execute(t.Context(), "browser.click", map[string]any{
-				"page_id": "page_1", "snapshot_id": "snapshot_2", "uid": browserVerificationRef(2),
-			}, "session", "run")
-			if code := app.ToolErrorCodeFrom(err); code != test.want {
-				t.Fatalf("second click on a validated %s: code=%q err=%v", test.role, code, err)
-			}
-			if test.want == app.ToolErrorBrowserActionTargetMismatch && !strings.Contains(err.Error(), "browser.type") {
-				t.Fatalf("refusal must point at browser.type: %v", err)
-			}
-		})
-	}
-}
-
 // After a validated click follows a link to another site, typing on that
 // site is the owner's progress, not a stale target.
 func TestMergedInteractionTypesOnSiteReachedByValidatedAction(t *testing.T) {
@@ -127,7 +70,7 @@ func newMergedBrowserActionHub(t *testing.T, targetURL, ownerRequest string) (*s
 	testSaveRun(st, app.AgentRun{
 		ID: "run", SessionID: "session", StartedAt: time.Now().UTC(),
 		Workflow: &app.WorkflowState{
-			Plan:  app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: app.BrowserWorkflowRevision4},
+			Plan:  app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: app.BrowserWorkflowRevision5},
 			Route: app.RouteDecision{Slots: app.RouteSlots{Query: ownerRequest}},
 			Browser: &app.BrowserWorkflowState{Target: app.BrowserTargetDescriptor{
 				TargetKind: app.BrowserTargetExplicitURL, CanonicalURL: targetURL,

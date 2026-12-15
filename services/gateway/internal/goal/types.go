@@ -161,9 +161,6 @@ type Flags struct {
 	// DeleteSessions records the delete choice so the purge, 30 days later,
 	// knows whether the goal's conversations go with it.
 	DeleteSessions bool `json:"delete_sessions,omitempty"`
-	// V4Migrated is set once a version 3 goal was split into watch items,
-	// done criteria and boundaries (design 5.8); new goals start with it.
-	V4Migrated bool `json:"v4_migrated,omitempty"`
 	// ReviewQueued is set while a review reminder is pending (design 5.6:
 	// at most one per goal).
 	ReviewQueued bool `json:"review_queued,omitempty"`

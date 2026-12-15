@@ -62,7 +62,7 @@ func assertTimelineHistoryPreserved(t *testing.T, before, after map[string]Email
 func timelineHistoryLease(t *testing.T, f *emailContractFixture) EmailJobLease {
 	t.Helper()
 	_, err := f.repo.RequestEmailJob(t.Context(), EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobDiscover,
-		TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration})
+		TargetID: f.box.ID, MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Rearm: true})
 	f.must(err)
 	return f.lease(f.claim(app.EmailJobDiscover))
 }

@@ -56,13 +56,10 @@ var (
 	documentAnySlice                = documents.DocumentAnySlice
 	documentImageSemanticOptions    = documents.DocumentImageSemanticOptions
 	parseDocumentImageSemantic      = documents.ParseDocumentImageSemantic
-	scopedSummaryParts              = documents.ScopedSummaryParts
 	scopedSummaryViewParts          = documents.ScopedSummaryViewParts
-	scopedSummaryNodeBundles        = documents.ScopedSummaryNodeBundles
 	selectedSourceLocationRelations = documents.SelectedSourceLocationRelations
 	sourceLocationRelations         = documents.SourceLocationRelations
 	sourceLocations                 = documents.SourceLocations
-	summarySourceLocations          = documents.SummarySourceLocations
 	splitSummaryText                = documents.SplitSummaryText
 	pptxAdapterScript               = documents.PPTXAdapterScript
 	pptxToolDefinitions             = documents.PPTXToolDefinitions

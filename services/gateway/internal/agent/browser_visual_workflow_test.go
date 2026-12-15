@@ -14,7 +14,7 @@ import (
 // hidden snapshot refs, but an explicitly requested visual stage still needs
 // that exact page, generation and digest before it can take a screenshot.
 func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *testing.T) {
-	for _, profile := range []workflowprofile.Profile{browserworkflow.BrowserAutomationProfile{}, browserworkflow.BrowserInteractionProfile{}} {
+	for _, profile := range []workflowprofile.Profile{browserworkflow.BrowserAutomationProfile{}, browserworkflow.BrowserInteractionLoopProfile{}} {
 		t.Run(string(profile.ID()), func(t *testing.T) {
 			runtime, st, session, closeRuntime := newWorkflowE2ERuntime(t, func(cfg *testRuntimeConfig) {
 				cfg.config.Tools.BrowserAutomation.Enabled = true
@@ -39,7 +39,7 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 				{Kind: "browser_element", Ref: "fresh_element", Attributes: map[string]string{"snapshot_id": "snapshot_fresh"}},
 			}
 			node := state.Nodes[nodeID]
-			node.Stage, node.OutcomeRefs = browserworkflow.BrowserStageAssessGoalInitial, refs
+			node.Stage, node.OutcomeRefs = browserworkflow.BrowserStageAct, refs
 			outcome := app.ToolOutcome{NodeID: nodeID, ToolCallID: "hidden_observation", Signals: []app.OutcomeSignal{app.OutcomeSignalInteractionGoalSatisfied}, Refs: refs}
 			if profile.ID() == app.WorkflowBrowserAutomation {
 				node.Stage = browserworkflow.BrowserStageSnapshotHidden
@@ -78,8 +78,14 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 					t.Errorf("visual stage lost trusted %s: got %v, want %s", key, materialized.Args[key], want)
 				}
 			}
-			if len(assessment.SelectedRefs) != 3 {
-				t.Errorf("visual handoff should carry only page, snapshot and result URL: %#v", assessment.SelectedRefs)
+			// The step loop also names the finished page, so presentation
+			// focuses it instead of opening its URL again.
+			wantRefs := 3
+			if profile.ID() == app.WorkflowBrowserInteraction {
+				wantRefs = 4
+			}
+			if len(assessment.SelectedRefs) != wantRefs {
+				t.Errorf("visual handoff should carry only page, snapshot and result URL (and the finished tab): %#v", assessment.SelectedRefs)
 			}
 			if refs := browserworkflow.BrowserPresentationRefs(state, nil); len(refs) != 1 || refs[0].Kind != "browser_result_url" {
 				t.Fatalf("post-inspection presentation retained execution refs: %#v", refs)

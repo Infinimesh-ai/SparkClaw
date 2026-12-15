@@ -305,6 +305,8 @@ func (c *ISCPControllerClient) call(ctx context.Context, action string, fields m
 			code = CodeWriteUnknown
 		case "browser_result_capacity":
 			code = CodeCleanupPending
+		case CodeOwnerControl:
+			code = CodeOwnerControl
 		}
 		return nil, "", newError(code, false, nil)
 	}

@@ -2,8 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -93,33 +91,10 @@ func TestBrowserInteractionExposesOnlyActiveStageWhilePersistingFullBoundary(t *
 		t.Fatal("browser interaction workflow was not persisted")
 	}
 	node := stored.Workflow.Nodes["browser_result"]
-	if len(node.SelectedEntries) != 14 {
+	// 13 business and support entries plus the screenshot fallback's
+	// browser.visual_locate and browser.click_point, on by default.
+	if len(node.SelectedEntries) != 15 {
 		t.Fatalf("stage projection changed the fixed revision-5 business-plus-support boundary: %#v", node.SelectedEntries)
-	}
-}
-
-func TestBrowserInteractionCompletesOnlyAfterVisibleGoalVerification(t *testing.T) {
-	profile := browserworkflow.BrowserInteractionProfile{}
-	state := &app.WorkflowState{
-		Browser:       &app.BrowserWorkflowState{SchemaVersion: app.BrowserWorkflowStateSchemaVersion},
-		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-			"browser_result": {Stage: "assess_goal_initial"},
-		},
-	}
-	goalSatisfied := app.ToolOutcome{
-		NodeID: "browser_result", Signals: []app.OutcomeSignal{app.OutcomeSignalInteractionGoalSatisfied},
-	}
-	assessment := profile.Assess(state, goalSatisfied)
-	if assessment.Status != app.AssessmentNeedsMoreEvidence || assessment.ReasonCode != "present_visible" {
-		t.Fatalf("hidden goal assessment completed before visible presentation: %#v", assessment)
-	}
-	node := state.Nodes["browser_result"]
-	node.Stage = "assess_goal_visible"
-	state.Nodes["browser_result"] = node
-	assessment = profile.Assess(state, goalSatisfied)
-	if assessment.Status != app.AssessmentComplete || assessment.ReasonCode != "browser_visible_goal_verified" {
-		t.Fatalf("visible goal assessment did not complete the workflow: %#v", assessment)
 	}
 }
 
@@ -136,39 +111,12 @@ func TestBrowserWorkflowStageContextsStayHiddenUntilPresentation(t *testing.T) {
 		if workflowID == app.WorkflowBrowserAutomation {
 			stageContext = (browserworkflow.BrowserAutomationProfile{}).StageContext(state)
 		} else {
-			stageContext = (browserworkflow.BrowserInteractionProfile{}).StageContext(state)
+			stageContext = (browserworkflow.BrowserInteractionLoopProfile{}).StageContext(state)
 		}
 		plan := enrichPlanWithBrowserMode(stageContext, toolPlan{Name: "browser.list_tabs", Args: map[string]any{}})
 		if plan.Args["browser_mode"] != "autonomous" || plan.Args["presentation"] != "hidden" || workflowprofile.BoolValue(plan.Args["surface_visible"]) {
 			t.Fatalf("%s execution stage was not hidden: %#v", workflowID, plan.Args)
 		}
-	}
-}
-
-func TestBrowserGoalAssessmentInstructionDistinguishesActionFromCompletion(t *testing.T) {
-	for _, test := range []struct {
-		stage    string
-		expected []string
-	}{
-		{stage: browserworkflow.BrowserStageAssessGoalInitial, expected: []string{"clickable control", "next action", "Return progress", "a route alone is insufficient"}},
-		{stage: browserworkflow.BrowserStageAssessGoalAfterAction, expected: []string{"validated", "new rendered-content digest", "another distinct action", "never retry the same semantic control"}},
-		{stage: browserworkflow.BrowserStageAssessGoalVisible, expected: []string{"verified the hidden result", "settled the visible rendered content", "preserve the verified result", "matching destination as a control"}},
-	} {
-		t.Run(test.stage, func(t *testing.T) {
-			state := &app.WorkflowState{
-				Plan:          app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction},
-				ActiveNodeIDs: []app.WorkflowNodeID{"browser"},
-				Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-					"browser": {Stage: test.stage},
-				},
-			}
-			context := (browserworkflow.BrowserInteractionProfile{}).StageContext(state)
-			for _, expected := range test.expected {
-				if !strings.Contains(context.Reason, expected) {
-					t.Fatalf("goal assessment instruction is missing %q: %s", expected, context.Reason)
-				}
-			}
-		})
 	}
 }
 
@@ -360,109 +308,6 @@ func TestBrowserInteractionMaterializesSnapshotAndExpandsFrozenElementShortRef(t
 	if err := runtime.validateWorkflowToolPlan(context.Background(), stored.ID, plan, definition); err != nil {
 		t.Fatalf("materialized short ref did not pass the frozen workflow boundary: %v", err)
 	}
-
-	visibleSnapshotCall := app.ToolCall{ID: "tc_visible_snapshot", Tool: "browser.snapshot", Status: app.ToolCallStatusCompleted, Result: map[string]any{"output": map[string]any{
-		"snapshot": map[string]any{
-			"snapshot_id": "snapshot_2", "page_id": "page_1", "url": "https://example.com/mail#drafts",
-			"controls": []any{map[string]any{"ref": "snapshot_2:e7:fingerprint", "short_ref": "e7", "role": "link", "accessible_name": "草稿箱", "fingerprint": "fingerprint"}},
-		},
-	}}}
-	visibleOutcome := workflowOutcomeAdapters[app.OutcomeAdapterBrowserSnapshot](visibleSnapshotCall, "browser_result")
-	node.Stage = browserworkflow.BrowserStageAssessGoalVisible
-	node.ScopeRevision = 6
-	node.OutcomeRefs = append(node.OutcomeRefs, visibleOutcome.Refs...)
-	stored.Workflow.Nodes["browser_result"] = node
-	testSaveRun(st, stored)
-
-	assessment, err := runtime.materializeWorkflowBoundArguments(t.Context(), stored.ID, toolPlan{
-		Name: "browser.assess_goal", Args: map[string]any{
-			"snapshot_id": "snapshot_mistyped", "evidence_refs": []any{"tc_visible_snapshot:e7"}, "verdict": "satisfied", "reason": "visible state matches",
-		},
-		WorkflowID: app.WorkflowBrowserInteraction, WorkflowNodeID: "browser_result", ScopeRevision: 6,
-		Capability: app.ToolCapabilityBrowserGoalAssess,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if assessment.Args["snapshot_id"] != "snapshot_2" || !reflect.DeepEqual(assessment.Args["evidence_refs"], []string{"snapshot_2:e7:fingerprint"}) {
-		t.Fatalf("goal assessment did not bind the latest Runtime-owned snapshot identity: %#v", assessment.Args)
-	}
-	if rebound, ok := materializedBrowserGoalEvidenceRef(node, "snapshot_1:e7:fingerprint"); !ok || rebound != "snapshot_2:e7:fingerprint" {
-		t.Fatalf("read-only stale citation did not rebind through the unique current fingerprint: ref=%q ok=%t", rebound, ok)
-	}
-	assessmentDefinition, ok := runtime.tools.Definition("browser.assess_goal")
-	if !ok {
-		t.Fatal("browser.assess_goal is unavailable")
-	}
-	projected := materializeBrowserGoalAssessmentSchemas([]app.ToolDefinition{assessmentDefinition}, stored, "browser_result")
-	properties, _ := workflowprofile.AnyMap(projected[0].InputSchema["properties"])
-	if _, exposed := properties["reason"]; exposed || containsString(workflowprofile.ToolDefinitionRequiredArgs(projected[0].InputSchema), "reason") {
-		t.Fatalf("model-visible goal assessment schema retained free-form rationale: %#v", projected[0].InputSchema)
-	}
-	evidenceSchema, _ := workflowprofile.AnyMap(properties["evidence_refs"])
-	itemSchema, _ := workflowprofile.AnyMap(evidenceSchema["items"])
-	if !reflect.DeepEqual(itemSchema["enum"], []any{"e7"}) || !strings.Contains(workflowprofile.StringValue(itemSchema["description"]), "tool call IDs") {
-		t.Fatalf("goal assessment schema did not constrain citations to current short refs: %#v", evidenceSchema)
-	}
-}
-
-func TestBrowserAfterActionProjectionCarriesValidatedTransitionAndActionSemantics(t *testing.T) {
-	clickedRef := "snapshot_before:e7:clicked-fingerprint"
-	transitionRefs := browserworkflow.BrowserTransitionRefs(
-		[]app.ResourceRef{
-			{Kind: "browser_snapshot", Ref: "snapshot_before"},
-			{Kind: "browser_click", Ref: clickedRef},
-			{Kind: "browser_element", Ref: clickedRef, Attributes: map[string]string{"role": "link", "name": "Drafts", "container": "Mailbox"}},
-		},
-		[]app.ResourceRef{
-			{Kind: "browser_snapshot", Ref: "snapshot_after"},
-			{Kind: "browser_element", Ref: "snapshot_after:e9:current-fingerprint", Attributes: map[string]string{"role": "link", "name": "Drafts"}},
-		},
-	)
-	transitionRefs = append(transitionRefs, app.ResourceRef{
-		Kind: "browser_transition", Ref: "transition_1", Attributes: map[string]string{
-			"settled": "true", "state_changed": "true", "route_consistent": "true", "same_session": "true", "session_generation": "7",
-		},
-	})
-	run := app.AgentRun{Workflow: &app.WorkflowState{
-		Route:         app.RouteDecision{Slots: app.RouteSlots{Query: "Open the requested section"}},
-		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-			"browser_result": {
-				Stage: browserworkflow.BrowserStageAssessGoalAfterAction, OutcomeRefs: transitionRefs,
-			},
-		},
-	}}
-	output := map[string]any{"output": map[string]any{"snapshot": map[string]any{
-		"snapshot_id": "snapshot_after", "page_id": "page_1", "title": "Mailbox",
-		"controls_total": 1, "controls_returned": 1, "truncated": false,
-		"controls": []any{map[string]any{
-			"ref": "snapshot_after:e9:current-fingerprint", "short_ref": "e9", "role": "link", "accessible_name": "Drafts",
-		}},
-	}}}
-	projectionText, handled := browserworkflow.StructuredEvidenceProjection(run.Workflow, output, 8000)
-	if !handled {
-		t.Fatal("browser after-action evidence was not projected")
-	}
-	var projection map[string]any
-	if err := json.Unmarshal([]byte(projectionText), &projection); err != nil {
-		t.Fatal(err)
-	}
-	action, _ := workflowprofile.AnyMap(projection["action"])
-	transition, _ := workflowprofile.AnyMap(projection["transition"])
-	coverage, _ := workflowprofile.AnyMap(projection["coverage"])
-	if projection["schema_version"] != browserworkflow.BrowserEffectVerificationProjectionSchema || action["candidate_id"] != "e7" ||
-		action["semantic_label"] != "Drafts" || action["role"] != "link" ||
-		transition["settled"] != true || transition["rendered_content_changed"] != true ||
-		transition["route_consistent"] != true || transition["same_session"] != true ||
-		coverage["complete_for_consumer"] != true {
-		t.Fatalf("browser effect projection lost its semantic transition contract: %s", projectionText)
-	}
-	for _, runtimeOnly := range []string{"snapshot_before", "snapshot_after", "clicked-fingerprint", "session_generation"} {
-		if strings.Contains(projectionText, runtimeOnly) {
-			t.Fatalf("browser effect projection leaked Runtime-only identity %q: %s", runtimeOnly, projectionText)
-		}
-	}
 }
 
 func TestStructuredLoginSnapshotCreatesVisibleLoginHandoff(t *testing.T) {
@@ -489,14 +334,14 @@ func TestStructuredLoginSnapshotCreatesVisibleLoginHandoff(t *testing.T) {
 
 func TestBrowserInteractionHandoffResetDiscardsPreLoginRefsAndPreservesClickBudget(t *testing.T) {
 	state := &app.WorkflowState{
-		Plan:          browserworkflow.BrowserRevision2Plan(app.WorkflowBrowserInteraction, app.BrowserWorkflowRevision2, true),
+		Plan:          browserLoopTestPlan(t),
 		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
 		Status:        app.WorkflowStatusRunning,
 		Browser:       &app.BrowserWorkflowState{SchemaVersion: 2, CompletedClicks: 1},
 		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
 			"browser_result": {
 				Status: app.WorkflowNodeActive, Stage: "snapshot_after_action", Attempts: 8,
-				CurrentScope: browserworkflow.BrowserRevision2Scope(true), ScopeRevision: 9,
+				CurrentScope: browserLoopTestPlan(t).Nodes[0].InitialScope, ScopeRevision: 9,
 				OutcomeRefs: []app.ResourceRef{
 					{Kind: "browser_page", Ref: "page_pre_login"},
 					{Kind: "browser_snapshot", Ref: "snapshot_pre_login"},
@@ -506,7 +351,7 @@ func TestBrowserInteractionHandoffResetDiscardsPreLoginRefsAndPreservesClickBudg
 					"reuse_existing": 1, "focus_acquired": 1, "hidden_settled": 1,
 					"hidden_snapshot_drifted":  browserworkflow.BrowserSnapshotSettleRetryLimit,
 					"visible_snapshot_drifted": 1, "visible_opened": 1, "visible_settled": 1,
-					"click_recorded": 1, "continue_interaction": 1,
+					"action_recorded": 1, "action_settled": 1,
 				},
 			},
 		},
@@ -534,13 +379,13 @@ func TestBrowserInteractionHandoffResetDiscardsPreLoginRefsAndPreservesClickBudg
 			t.Fatalf("handoff reset kept transition %s consumed: %#v", reset, node.TransitionActivations)
 		}
 	}
-	if node.TransitionActivations["click_recorded"] != 1 || node.TransitionActivations["continue_interaction"] != 1 {
+	if node.TransitionActivations["action_recorded"] != 1 || node.TransitionActivations["action_settled"] != 1 {
 		t.Fatalf("handoff reset widened the click accounting bounds: %#v", node.TransitionActivations)
 	}
 }
 
 func TestBrowserInteractionHandoffResetRejectsForeignActiveNode(t *testing.T) {
-	plan := browserworkflow.BrowserRevision2Plan(app.WorkflowBrowserInteraction, app.BrowserWorkflowRevision2, true)
+	plan := browserLoopTestPlan(t)
 	state := &app.WorkflowState{
 		Plan: plan, PlanDigest: workflowPlanDigest(plan), Status: app.WorkflowStatusRunning,
 		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
@@ -569,7 +414,7 @@ func TestBrowserSettleArgumentsCarryFrozenRegisteredDestinationKind(t *testing.T
 		},
 	}
 
-	args := (browserworkflow.BrowserInteractionProfile{}).DirectStageArguments(state)
+	args := (browserworkflow.BrowserInteractionLoopProfile{}).DirectStageArguments(state)
 	if args["expected_url"] != "https://example.com/" ||
 		args["target_kind"] != string(app.BrowserTargetRegisteredDestination) {
 		t.Fatalf("registered destination settle args = %#v", args)
@@ -592,9 +437,9 @@ func TestBrowserPostActionSettleAllowsNavigationAwayFromAcquisitionURL(t *testin
 		},
 	}
 
-	args := (browserworkflow.BrowserInteractionProfile{}).DirectStageArguments(state)
+	args := (browserworkflow.BrowserInteractionLoopProfile{}).DirectStageArguments(state)
 	if _, exists := args["expected_url"]; exists || args["require_url_stable"] != true ||
-		args["allow_no_change"] != false || args["before_digest"] != "page-1" {
+		args["allow_no_change"] != true || args["before_digest"] != "page-1" {
 		t.Fatalf("post-action settle still binds the acquisition URL or lost stability checks: %#v", args)
 	}
 }
@@ -621,14 +466,14 @@ func TestBrowserVisibleSettleArgumentsUseVerifiedHiddenResultURL(t *testing.T) {
 		},
 	}
 
-	args := (browserworkflow.BrowserInteractionProfile{}).DirectStageArguments(state)
+	args := (browserworkflow.BrowserInteractionLoopProfile{}).DirectStageArguments(state)
 	if args["expected_url"] != "https://workspace.example.com/home" ||
 		args["target_kind"] != string(app.BrowserTargetRegisteredDestination) {
 		t.Fatalf("visible settle args = %#v", args)
 	}
 }
 
-func TestBrowserInteractionRetriesSnapshotThatChangedAfterSettleOrHasNoEvidence(t *testing.T) {
+func TestBrowserInteractionRetriesSnapshotThatChangedAfterSettle(t *testing.T) {
 	for _, test := range []struct {
 		name           string
 		settledURL     string
@@ -641,14 +486,9 @@ func TestBrowserInteractionRetriesSnapshotThatChangedAfterSettleOrHasNoEvidence(
 			snapshotURL:    "https://example.com/after",
 			includeElement: true,
 		},
-		{
-			name:        "interaction evidence not rendered",
-			settledURL:  "https://example.com/inbox",
-			snapshotURL: "https://example.com/inbox",
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			plan := browserworkflow.BrowserRevision2Plan(app.WorkflowBrowserInteraction, app.BrowserWorkflowRevision2, true)
+			plan := browserLoopTestPlan(t)
 			initialRefs := []app.ResourceRef{{
 				Kind: "browser_page", Ref: "page_1",
 				Attributes: map[string]string{"url": test.settledURL, "state_digest": "settled"},
@@ -691,7 +531,7 @@ func TestBrowserInteractionRetriesSnapshotThatChangedAfterSettleOrHasNoEvidence(
 				Signals: []app.OutcomeSignal{app.OutcomeSignalSnapshotAvailable}, Refs: refs,
 			}
 
-			assessment := (browserworkflow.BrowserInteractionProfile{}).Assess(state, outcome)
+			assessment := (browserworkflow.BrowserInteractionLoopProfile{}).Assess(state, outcome)
 			if assessment.Status != app.AssessmentNeedsMoreEvidence ||
 				assessment.ReasonCode != "settle_hidden" ||
 				len(assessment.Signals) != 1 ||
@@ -712,38 +552,6 @@ func TestBrowserInteractionRetriesSnapshotThatChangedAfterSettleOrHasNoEvidence(
 	}
 }
 
-func TestBrowserInteractionRepeatedPostSnapshotFailsClosed(t *testing.T) {
-	state := &app.WorkflowState{
-		Route: app.RouteDecision{Slots: app.RouteSlots{TargetKind: "url", TargetRef: "https://example.com/"}},
-		Browser: &app.BrowserWorkflowState{
-			SchemaVersion: app.BrowserWorkflowStateSchemaVersion,
-			Target:        app.BrowserTargetDescriptor{TargetKind: app.BrowserTargetExplicitURL, CanonicalURL: "https://example.com/"},
-		},
-		ActiveNodeIDs: []app.WorkflowNodeID{"browser_result"},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
-			"browser_result": {Stage: "snapshot_after_action"},
-		},
-	}
-	outcome := app.ToolOutcome{
-		NodeID:  "browser_result",
-		Signals: []app.OutcomeSignal{app.OutcomeSignalSnapshotAvailable},
-		Refs: []app.ResourceRef{
-			{Kind: "browser_page", Ref: "page_1", Attributes: map[string]string{"url": "https://example.com/"}},
-			{
-				Kind: "browser_snapshot", Ref: "snapshot_2",
-				Attributes: map[string]string{
-					"digest": "digest_2", "content_digest": "content_2", "session_generation": "2",
-					"previous_snapshot_id": "snapshot_1", "repeated": "true",
-				},
-			},
-		},
-	}
-	assessment := (browserworkflow.BrowserInteractionProfile{}).Assess(state, outcome)
-	if assessment.Status != app.AssessmentBlocked || assessment.ReasonCode != "interaction_loop_detected" {
-		t.Fatalf("repeated post-click state did not fail closed: %#v", assessment)
-	}
-}
-
 func TestBrowserInteractionConsequentialWordsDoNotOverrideSemanticRouting(t *testing.T) {
 	runtime, _, _, closeRuntime := newWorkflowE2ERuntime(t, nil)
 	defer closeRuntime()
@@ -760,10 +568,10 @@ func TestBrowserInteractionConsequentialWordsDoNotOverrideSemanticRouting(t *tes
 }
 
 func TestWorkflowPromptContextKeepsStageAndProvidedToolList(t *testing.T) {
-	stageContext := workflowprofile.StageContext{WorkflowID: app.WorkflowBrowserInteraction, Reason: "workflow_stage: validate_transition. Validate before goal assessment."}
-	tools := []app.ToolDefinition{{Name: "browser.snapshot"}, {Name: "browser.click"}, {Name: "browser.validate_transition"}}
+	stageContext := workflowprofile.StageContext{WorkflowID: app.WorkflowBrowserInteraction, Reason: "workflow_stage: act. Act on the latest snapshot."}
+	tools := []app.ToolDefinition{{Name: "browser.snapshot"}, {Name: "browser.click"}, {Name: "browser.finish"}}
 	prompt := appendWorkflowStepContext("WORKFLOW_STEP_REQUEST", stageContext, tools)
-	for _, expected := range []string{"workflow_stage: validate_transition", "browser.snapshot", "browser.click", "browser.validate_transition"} {
+	for _, expected := range []string{"workflow_stage: act", "browser.snapshot", "browser.click", "browser.finish"} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("workflow prompt context lost %q: %s", expected, prompt)
 		}
@@ -827,34 +635,13 @@ func TestUnsafeBrowserClickGroundingOverridesEarlierTabEvidence(t *testing.T) {
 	}
 }
 
-func TestVerifiedVisibleBrowserResultGroundingOverridesEarlierBlankTab(t *testing.T) {
-	calls := []app.ToolCall{
-		{
-			Tool: "browser.list_tabs", Status: app.ToolCallStatusCompleted,
-			Result: map[string]any{"pages": []any{map[string]any{
-				"page_id": "page_1", "url": "about:blank", "selected": true,
-			}}},
-		},
-		{
-			Tool: "browser.snapshot", Status: app.ToolCallStatusCompleted,
-			Result: map[string]any{"output": map[string]any{"snapshot": map[string]any{
-				"snapshot_id":  "snapshot_visible",
-				"url":          "https://wx.mail.qq.com/home/index#/list/4",
-				"presentation": string(app.BrowserPresentationVisible),
-			}}},
-		},
-		{
-			Tool: "browser.assess_goal", Status: app.ToolCallStatusCompleted,
-			Result: map[string]any{
-				"status": "succeeded", "goal_satisfied": true, "snapshot_id": "snapshot_visible",
-			},
-		},
+func browserLoopTestPlan(t *testing.T) app.WorkflowPlan {
+	t.Helper()
+	_, plan, err := (browserworkflow.BrowserInteractionLoopProfile{}).ResolveWithCapacity(app.RouteDecision{Slots: app.RouteSlots{
+		Operation: app.RouteOperationInteract, Query: "点击下一步", TargetKind: "url", TargetRef: "https://example.com/",
+	}}, "turn", workflowprofile.Capacity{CompactionBytes: 110000})
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	answer, ok := browserworkflow.GroundedAutomationSummary("打开qq邮箱的草稿箱", "", calls)
-	if !ok || !strings.Contains(answer, "浏览器操作已完成") ||
-		!strings.Contains(answer, "https://wx.mail.qq.com/home/index#/list/4") ||
-		strings.Contains(answer, "about:blank") {
-		t.Fatalf("verified browser result summary = %q, ok=%v", answer, ok)
-	}
+	return plan
 }

@@ -48,11 +48,12 @@ func TestBrowserFormDraftAcceptsOnlyLatestExactOwnerBoundAction(t *testing.T) {
 }
 
 func TestBrowserFormDraftCannotSubmitThroughSharedController(t *testing.T) {
+	// Only typing may press Enter; a selection never submits.
 	for _, submit := range []any{true, "true", 1, nil} {
 		_, hub, adapter, ref := newBrowserFormDraftHub(t, "textbox", "Display name", "Alice Example")
-		args := browserFormDraftArgs(ref, "text", "Alice Example")
+		args := browserFormDraftArgs(ref, "value", "Alice Example")
 		args["submit"] = submit
-		if _, err := hub.Execute(t.Context(), "browser.type", args, "session", "run"); err == nil || adapter.calls != 0 {
+		if _, err := hub.Execute(t.Context(), "browser.select", args, "session", "run"); err == nil || adapter.calls != 0 {
 			t.Fatal("form draft submitted", submit, err)
 		}
 	}
@@ -84,7 +85,7 @@ func TestBrowserFormDraftRejectsForeignOrStaleSnapshotBindings(t *testing.T) {
 	}
 }
 
-func TestBrowserFormDraftRejectsForbiddenControlsAndPageSuppliedValues(t *testing.T) {
+func TestBrowserFormDraftRejectsForbiddenControls(t *testing.T) {
 	for _, forbidden := range []struct {
 		role      string
 		label     string
@@ -102,17 +103,11 @@ func TestBrowserFormDraftRejectsForbiddenControlsAndPageSuppliedValues(t *testin
 		}
 	}
 
-	_, hub, adapter, ref := newBrowserFormDraftHub(t, "textbox", "Display name", "Alice Example")
-	_, err := hub.Execute(context.Background(), "browser.type", browserFormDraftArgs(ref, "text", "page suggested value"), "session", "run")
-	if app.ToolErrorCodeFrom(err) != app.ToolErrorDraftForbiddenControl || adapter.calls != 0 {
-		t.Fatalf("page-supplied value was not rejected before mutation: err=%v adapter=%#v", err, adapter)
-	}
 }
 
 func TestBrowserLoopFormActionHandsGuardedFillsToOwner(t *testing.T) {
 	loopRun := func(st *store.MemoryStore) {
 		run, _ := testGetRun(st, "run")
-		run.Workflow.Plan.ProfileRevision = app.BrowserWorkflowRevision5
 		testSaveRun(st, run)
 	}
 	for _, test := range []struct {
@@ -154,7 +149,7 @@ func newBrowserFormDraftHub(t *testing.T, role, label, ownerValue string) (*stor
 	testSaveRun(st, app.AgentRun{
 		ID: "run", SessionID: "session", StartedAt: time.Now().UTC(),
 		Workflow: &app.WorkflowState{
-			Plan:  app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: app.BrowserWorkflowRevision4},
+			Plan:  app.WorkflowPlan{ProfileID: app.WorkflowBrowserInteraction, ProfileRevision: app.BrowserWorkflowRevision5},
 			Route: app.RouteDecision{Slots: app.RouteSlots{Query: "Fill the contact field with " + ownerValue}},
 			Browser: &app.BrowserWorkflowState{Target: app.BrowserTargetDescriptor{
 				TargetKind: app.BrowserTargetCurrentTab,
@@ -217,7 +212,7 @@ func (*recordingBrowserDraftAdapter) ReadPage(context.Context, string, map[strin
 
 func (*recordingBrowserDraftAdapter) Close() error { return nil }
 
-// browserFormDraftControl gives a listbox its options: browser.interaction r4
+// browserFormDraftControl gives a listbox its options: browser.interaction
 // only lets browser.select act on a control that offers options.
 func browserFormDraftControl(ref, role, label string) map[string]any {
 	control := map[string]any{"ref": ref, "role": role, "accessible_name": label, "container": "Contact form"}

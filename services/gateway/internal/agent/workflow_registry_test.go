@@ -175,20 +175,8 @@ func TestFastGraphProjectionCarriesProfileEmbeddingAndTreeSemantics(t *testing.T
 	}
 }
 
-func TestLegacyWorkflowIdentityFailsClosedInsteadOfBeingReinterpreted(t *testing.T) {
-	registry := defaultWorkflowProfileRegistry()
-	for _, id := range []app.WorkflowID{
-		app.WorkflowLegacyBrowserSearch, app.WorkflowLegacyDocumentInformation, app.WorkflowLegacyDocumentProcessing,
-		app.WorkflowWebPublicResearch, app.WorkflowWebExplicitURL, app.WorkflowWorkspaceSearch, app.WorkflowWorkspaceRead,
-	} {
-		if _, err := registry.Get(id); err == nil || !strings.Contains(err.Error(), "not registered") {
-			t.Fatalf("legacy workflow %q did not fail closed: %v", id, err)
-		}
-	}
-}
-
 func TestWorkflowPlanRejectsScopedCapabilityWithoutStageExposure(t *testing.T) {
-	profile := browserworkflow.BrowserInteractionProfile{}
+	profile := browserworkflow.BrowserInteractionLoopProfile{}
 	resolve := func() (app.IntentEnvelope, app.WorkflowPlan) {
 		intent, plan, err := profile.Resolve(app.RouteDecision{Slots: app.RouteSlots{
 			Operation: app.RouteOperationInteract, Query: "点击当前页面的下一步按钮",
@@ -307,7 +295,7 @@ func TestRetiredWorkflowRevisionsFailClosed(t *testing.T) {
 		current int
 	}{
 		{app.WorkflowBrowserAutomation, app.BrowserWorkflowRevision3},
-		{app.WorkflowBrowserInteraction, browserworkflow.BrowserInteractionRevision4},
+		{app.WorkflowBrowserInteraction, browserworkflow.BrowserInteractionRevision5},
 		{app.WorkflowDocumentRead, 13},
 		{app.WorkflowConversationAnswer, 3},
 	} {

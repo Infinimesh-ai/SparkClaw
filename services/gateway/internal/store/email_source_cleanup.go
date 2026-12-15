@@ -2,7 +2,6 @@ package store
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -11,8 +10,8 @@ import (
 var emailDatePathPattern = regexp.MustCompile(`^\d{4}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\d|3[01])$`)
 
 // emailCaptureDatePath extracts the day directory a capture was committed under
-// so it can be indexed for date-scoped cleanup. Legacy pointers predate the date
-// layout and index as empty, which is also how the cutover sweep finds them.
+// so it can be indexed for date-scoped cleanup. A path outside the canonical
+// layout indexes as empty and is never selected by a date scope.
 func emailCaptureDatePath(manifestPath string) string {
 	parts := strings.Split(manifestPath, "/")
 	if len(parts) != 10 || parts[0] != "email" || parts[7] != "source" || parts[9] != "capture.json" {
@@ -31,7 +30,7 @@ func emailCaptureDatePath(manifestPath string) string {
 // recovery sweep has. Bodies and mail metadata are never touched.
 func emailPurgeCaptures(e *emailEngine, c EmailCapturePurgeCommand) (EmailCapturePurgeResult, error) {
 	var out EmailCapturePurgeResult
-	if c.At.IsZero() || !slices.Contains([]string{app.EmailPurgeManual, app.EmailPurgeLegacy}, c.Reason) {
+	if c.At.IsZero() || c.Reason != app.EmailPurgeManual {
 		return out, errEmailInvalid
 	}
 	limit := emailLimit(c.Limit)
@@ -184,47 +183,4 @@ func emailPurgeSelect(e *emailEngine, c EmailCapturePurgeCommand, limit int) (ou
 
 func emailScanCaptures(e *emailEngine, c EmailCaptureScan) ([]app.EmailCaptureVersion, error) {
 	return emailList[app.EmailCaptureVersion](e, emailRowsQuery{Kind: "capture", State: c.State, After: c.After, Limit: emailLimit(c.Limit)}), e.err
-}
-
-// emailAdoptCapture registers bytes that landed before their transaction
-// committed. It carries no job lease, so it is deliberately restricted to
-// filling a hole: a mail that already has a capture is left untouched, and a
-// capture ID that already exists is a conflict. That makes a race with a live
-// capture resolve in the live capture's favour.
-func emailAdoptCapture(e *emailEngine, c EmailCaptureAdoption) (app.EmailMail, error) {
-	// The legacy source-recovery worker has no browser lease. Fence its late
-	// adoption explicitly once timeline journals own the intake transaction.
-	if emailTimelineActive(e) {
-		return app.EmailMail{}, errEmailConflict
-	}
-	m, err := emailMail(e, c.Capture.MailID)
-	if err != nil {
-		return m, err
-	}
-	if m.MailboxID != c.MailboxID {
-		return m, errEmailInvalid
-	}
-	if _, err = emailBound(e, c.MailboxID, c.BindingGeneration); err != nil {
-		return m, err
-	}
-	if m.CaptureID != "" {
-		return m, e.err
-	}
-	v := c.Capture
-	if v.ID == "" || !emailSafePath(v.ManifestPath) || !emailHashValid(v.ManifestSHA256) || !emailSafePath(v.OriginalPath) ||
-		!emailHashValid(v.OriginalSHA256) || !slices.Contains([]string{app.EmailCaptureComplete, app.EmailCapturePartial}, v.State) ||
-		v.PurgedAt != nil || v.PurgeReason != "" {
-		return m, errEmailInvalid
-	}
-	if _, exists := emailGet[app.EmailCaptureVersion](e, "capture", v.ID); exists {
-		return m, errEmailConflict
-	}
-	v.CreatedAt = e.now
-	emailPut(e, "capture", v.ID, m.ID, emailCaptureDatePath(v.ManifestPath), "", "", v.ID, v)
-	m.CaptureID, m.CaptureState = v.ID, v.State
-	m.InputVersion++
-	emailSaveMail(e, m)
-	emailChangedMail(e, m)
-	_, err = emailRequest(e, EmailJobRequest{Kind: app.EmailJobParse, TargetID: m.ID})
-	return m, err
 }

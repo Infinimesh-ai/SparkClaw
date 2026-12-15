@@ -1,6 +1,7 @@
 {
   "ai_chat.export": { "mutation": true, "client": false, "required": ["provider", "url"], "optional": ["page_id"] },
   "ai_platform.check": { "mutation": true, "client": false, "required": ["provider"], "optional": ["page_id"] },
+  "control.status": { "mutation": false, "client": false, "required": [], "optional": [] },
   "page.click": { "mutation": true, "client": true, "required": ["ref"], "optional": ["page_id", "double_click", "button", "modifiers"] },
   "page.click_point": { "mutation": true, "client": true, "required": ["x", "y", "viewport"], "optional": ["page_id"] },
   "page.fill": { "mutation": true, "client": true, "required": ["ref", "text"], "optional": ["page_id", "submit"] },

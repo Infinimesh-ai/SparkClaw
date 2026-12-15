@@ -5,6 +5,8 @@ import { PageInteractions, canInteract, drainPageWork } from "./page-interaction
 import { loadPersonalPage } from "./personal-page-load.mjs";
 
 const ALLOWED_ROLES = new Set(["personal", "task"]);
+// Refused input on a page the run holds counts once per interval.
+const ATTENTION_INTERVAL_MS = 600;
 
 export class PageRegistry {
   constructor({ runtimeGeneration, browserSession, createView, presentation, scriptHost, qualification = false, confirmUnload }) {
@@ -301,6 +303,25 @@ export class PageRegistry {
     await this.browserSession.cookies.flushStore();
   }
 
+  // noteRefusedInput records the owner trying to use a page the run holds,
+  // so the browser pane can point at the control swap button. Bursts of
+  // input count once.
+  noteRefusedInput(record) {
+    if (!record || record.destroyed || record.role !== "task" || canInteract(record)) return;
+    const now = Date.now();
+    if (now - (record.attentionAt || 0) < ATTENTION_INTERVAL_MS) return;
+    record.attentionAt = now;
+    record.attention = (record.attention || 0) + 1;
+    this.#changed();
+  }
+
+  // notePresentedInput is noteRefusedInput for input the pane's shield took
+  // over the presented page.
+  notePresentedInput() {
+    const record = [...this.records.values()].find(page => this.presentation.isPresented(page));
+    this.noteRefusedInput(record);
+  }
+
   desktopSnapshot() {
     return [...this.records.values()].filter((record) => !record.destroyed && !record.initial).map((record) => ({
       page_ref: record.pageRef,
@@ -309,6 +330,11 @@ export class PageRegistry {
       page_group: record.interaction?.id || record.pageRef,
       interaction_state: record.role === "personal" ? "human" : record.interaction?.state || "agent",
       control_revision: record.interaction?.revision || 1,
+      // The control swap button: take (the run drives the page), return (the
+      // owner holds it while the run waits), switching, or unavailable.
+      // control_attention counts input the page refused while the run held it.
+      control_swap: record.role === "task" ? this.controlSwap?.(record) || "unavailable" : "unavailable",
+      control_attention: record.attention || 0,
       capabilities: { interact: canInteract(record), navigate: canInteract(record), close: canInteract(record) },
       local_conversation_id: record.hostConversationID || record.hostBinding?.local_conversation_id || [...this.conversationPages].find(([, page]) => page === record)?.[0] || "",
       page_generation: record.hostBinding?.page_generation || record.localGeneration,
@@ -568,8 +594,10 @@ export class PageRegistry {
         callback("");
       }
     });
-    webContents.on("before-input-event", (event) => {
-      if (!canInteract(record)) event.preventDefault();
+    webContents.on("before-input-event", (event, input) => {
+      if (canInteract(record)) return;
+      event.preventDefault();
+      if (input?.type === "keyDown" || input?.type === "rawKeyDown") this.noteRefusedInput(record);
     });
     webContents.on("focus", () => {
       if (!canInteract(record)) this.presentation.redirectTaskFocus();

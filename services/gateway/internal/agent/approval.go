@@ -80,16 +80,6 @@ func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Appro
 	}
 	if call.Tool == toolspec.NotifyAskApproval {
 		now := time.Now().UTC()
-		if isLegacyExternalSendApproval(approval) {
-			call.Status = app.ToolCallStatusFailedAfterApproval
-			call.CompletedAt = &now
-			call.Error = "legacy external-send approval is retired; submit a fresh instruction"
-			call.ErrorCode = string(app.ToolErrorPolicyBlocked)
-			if _, err := r.saveToolCall(ctx, call); err != nil {
-				return app.ToolCall{}, fmt.Errorf("persist retired approved tool call: %w", err)
-			}
-			return call, nil
-		}
 		call.Status = app.ToolCallStatusCompletedAfterApproval
 		call.CompletedAt = &now
 		call.Result = map[string]any{"status": "approval_confirmed"}
@@ -276,7 +266,7 @@ func (r Runtime) CompleteRunIfApprovalsResolved(ctx context.Context, runID strin
 	}
 	state := "completed"
 	for _, approval := range approvalsForRun(approvals, runID) {
-		if approval.Status == app.ApprovalStatusRejected || isLegacyExternalSendApproval(approval) {
+		if approval.Status == app.ApprovalStatusRejected {
 			state = "blocked"
 			break
 		}

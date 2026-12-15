@@ -150,7 +150,7 @@ func runtimeBoundWorkflowArgument(run app.AgentRun, node app.WorkflowNode, state
 	if run.Workflow == nil {
 		return "", false
 	}
-	if workflowprofile.BrowserFormActionWorkflow(run.Workflow) &&
+	if workflowprofile.IsBrowserInteraction(run.Workflow) &&
 		(binding.Capability == app.ToolCapabilityBrowserFormType || binding.Capability == app.ToolCapabilityBrowserFormSelect) {
 		if snapshot, ok := workflowprofile.CurrentBrowserSnapshot(state.OutcomeRefs); ok {
 			var value string
@@ -189,62 +189,6 @@ func runtimeBoundWorkflowArgument(run app.AgentRun, node app.WorkflowNode, state
 
 func browserWorkflowProfile(profileID app.WorkflowID) bool {
 	return profileID == app.WorkflowBrowserAutomation || profileID == app.WorkflowBrowserInteraction
-}
-
-func materializeBrowserGoalAssessmentSchemas(definitions []app.ToolDefinition, run app.AgentRun, nodeID app.WorkflowNodeID) []app.ToolDefinition {
-	if run.Workflow == nil || !browserWorkflowProfile(run.Workflow.Plan.ProfileID) {
-		return definitions
-	}
-	state, ok := run.Workflow.Nodes[nodeID]
-	if !ok || !strings.HasPrefix(state.Stage, workflowprofile.BrowserStageAssessGoalPrefix) {
-		return definitions
-	}
-	allowed := []any{}
-	for _, ref := range workflowprofile.CurrentBrowserSnapshotRefs(state.OutcomeRefs) {
-		if ref.Kind != "browser_element" {
-			continue
-		}
-		value := strings.TrimSpace(ref.Attributes["short_ref"])
-		if value == "" {
-			value = strings.TrimSpace(ref.Ref)
-		}
-		if value != "" {
-			allowed = append(allowed, value)
-		}
-	}
-	if len(allowed) == 0 {
-		return definitions
-	}
-	out := make([]app.ToolDefinition, len(definitions))
-	copy(out, definitions)
-	for index := range out {
-		if out[index].Name != toolspec.BrowserAssessGoal {
-			continue
-		}
-		schema := workflowprofile.CloneAnyMap(out[index].InputSchema)
-		properties, _ := workflowprofile.AnyMap(schema["properties"])
-		properties = workflowprofile.CloneAnyMap(properties)
-		delete(properties, "reason")
-		evidenceRefs, _ := workflowprofile.AnyMap(properties["evidence_refs"])
-		evidenceRefs = workflowprofile.CloneAnyMap(evidenceRefs)
-		evidenceRefs["items"] = map[string]any{
-			"type": "string", "enum": allowed,
-			"description": "Copy one or more exact ref values from the current browser snapshot evidence; tool call IDs and artifact URIs are invalid.",
-		}
-		evidenceRefs["minItems"] = 1
-		properties["evidence_refs"] = evidenceRefs
-		schema["properties"] = properties
-		required := workflowprofile.ToolDefinitionRequiredArgs(schema)
-		visibleRequired := make([]string, 0, len(required))
-		for _, name := range required {
-			if _, visible := properties[name]; visible {
-				visibleRequired = append(visibleRequired, name)
-			}
-		}
-		schema["required"] = visibleRequired
-		out[index].InputSchema = schema
-	}
-	return out
 }
 
 func projectToolSchemaWithoutArguments(schema map[string]any, removed map[string]bool) map[string]any {

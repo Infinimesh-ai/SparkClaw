@@ -84,7 +84,7 @@ func (b *concurrentIntakeBrowser) DiscoverForOwner(ctx context.Context, _ string
 }
 
 func (b *concurrentIntakeBrowser) CaptureForOwner(ctx context.Context, _ string, request app.EmailReadRequest) (app.EmailReadResult, error) {
-	err := b.block(ctx, browserCall{provider: request.Provider, operation: app.EmailJobCapture, message: request.Target.ProviderMessageID})
+	err := b.block(ctx, browserCall{provider: request.Provider, operation: "capture", message: request.Target.ProviderMessageID})
 	if err == nil {
 		// Exercise queue progress after a failed download without manufacturing
 		// source artifacts or counting this scheduler fixture as provider proof.
@@ -118,7 +118,7 @@ func TestThreeMailboxesReceiveConcurrentlyAndEachCapturesSerially(t *testing.T) 
 				s.opts.QualifiedProviderModes[provider.ID] = app.EmailProviderModeTimeRange
 				browser.gates[browserCall{provider: provider.ID, operation: app.EmailJobDiscover}] = make(chan struct{})
 				for _, id := range []string{"message-1", "message-2"} {
-					browser.gates[browserCall{provider: provider.ID, operation: app.EmailJobCapture, message: id}] = make(chan struct{})
+					browser.gates[browserCall{provider: provider.ID, operation: "capture", message: id}] = make(chan struct{})
 				}
 				box, err := s.Configure(t.Context(), "email-owner", provider.ID, true, 0)
 				if err != nil {
@@ -149,7 +149,7 @@ func TestThreeMailboxesReceiveConcurrentlyAndEachCapturesSerially(t *testing.T) 
 			captures := map[string]browserCall{}
 			for range 2 {
 				call := browser.next(t)
-				if call.operation != app.EmailJobCapture || call.provider == app.EmailProviderGmail || captures[call.provider].provider != "" {
+				if call.operation != "capture" || call.provider == app.EmailProviderGmail || captures[call.provider].provider != "" {
 					t.Fatalf("mailbox captures did not overlap independently: %+v", call)
 				}
 				captures[call.provider] = call
@@ -162,7 +162,7 @@ func TestThreeMailboxesReceiveConcurrentlyAndEachCapturesSerially(t *testing.T) 
 			firstQQ := captures[app.EmailProviderQQMail]
 			close(browser.gates[firstQQ])
 			nextQQ := browser.next(t)
-			if nextQQ.provider != firstQQ.provider || nextQQ.operation != app.EmailJobCapture || nextQQ.message == firstQQ.message {
+			if nextQQ.provider != firstQQ.provider || nextQQ.operation != "capture" || nextQQ.message == firstQQ.message {
 				t.Fatalf("failed download did not yield to the next mail: %+v", nextQQ)
 			}
 			browser.mu.Lock()

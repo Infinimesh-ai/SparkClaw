@@ -34,10 +34,7 @@ func defaultWorkflowProfileRegistry() workflowProfileRegistry {
 		weatherworkflow.Profile{},
 		browserworkflow.BrowserAutomationProfile{},
 		browserworkflow.BrowserPageReadProfile{},
-		// browser.interaction r5 routes new requests; r4 stays registered
-		// so its paused runs resume on the revision they started with.
 		browserworkflow.BrowserInteractionLoopProfile{},
-		browserworkflow.BrowserInteractionProfile{},
 		mailworkflow.BrowserProfile{},
 		documentworkflow.ReadProfile{},
 		documentworkflow.EditProfile{},

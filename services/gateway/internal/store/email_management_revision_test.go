@@ -150,10 +150,10 @@ func TestEmailManagementBindingResumeAndIndependentProgress(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)
 		original := f.box
-		m := f.admit("pinned", time.Now())
+		f.requestDiscover()
 		replacement, err := repo.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: f.box.Provider, Address: "replacement@example.com", ExpectedVersion: f.box.Version, Enabled: true})
 		f.must(err)
-		if _, ok, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}}); err != nil || ok {
+		if _, ok, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}}); err != nil || ok {
 			t.Fatal("paused old account was admitted")
 		}
 		f.box, err = repo.BindEmailMailbox(t.Context(), EmailBindCommand{EmailCommand: f.command(), Provider: original.Provider, Address: original.Address, ExpectedVersion: replacement.Version, Enabled: true})
@@ -161,10 +161,10 @@ func TestEmailManagementBindingResumeAndIndependentProgress(t *testing.T) {
 		if f.box.ID != original.ID || f.box.BindingGeneration <= original.BindingGeneration || !f.box.Boundary.Equal(original.Boundary) {
 			t.Fatal("same account lost identity/boundary")
 		}
-		_, _, err = repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobCapture}})
+		_, _, err = repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}})
 		f.must(err)
-		j := f.claim(app.EmailJobCapture)
-		if j.TargetID != m.ID || j.BindingGeneration != f.box.BindingGeneration {
+		j := f.claim(app.EmailJobDiscover)
+		if j.TargetID != f.box.ID || j.BindingGeneration != f.box.BindingGeneration {
 			t.Fatal("pinned work not rebound")
 		}
 		now := time.Now()
@@ -172,17 +172,10 @@ func TestEmailManagementBindingResumeAndIndependentProgress(t *testing.T) {
 		f.must(err)
 		_, err = repo.AdmitEmailDiscovery(t.Context(), EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Trigger: "recent_observation", ObservedAt: now, Coverage: "partial", Cursor: "observation-progress"})
 		f.must(err)
-		_, err = repo.AdmitEmailDiscovery(t.Context(), EmailDiscoveryCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Trigger: "thread", ThreadID: "empty-thread", ProviderSelectionID: "thread-locator", ObservedAt: now, Coverage: "partial", Cursor: "thread-progress"})
-		f.must(err)
 		box, _, err := repo.GetEmailMailbox(t.Context(), f.owner, f.box.ID)
 		f.must(err)
 		if box.Cursor != "recent-progress" || box.Coverage != "complete" || !box.Boundary.Equal(postgresTime(now)) {
-			t.Fatal("unread/thread overwritten recent coverage")
-		}
-		threads, err := repo.ListEmailThreads(t.Context(), EmailQuery{OwnerID: f.owner, MailboxID: box.ID})
-		f.must(err)
-		if len(threads) != 1 || threads[0].ProviderSelectionID != "thread-locator" {
-			t.Fatal("memberless thread inventory not durable")
+			t.Fatal("observation overwrote recent coverage")
 		}
 	})
 }
@@ -212,15 +205,13 @@ func TestEmailManagementPartialSourcePermitsLocalParse(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)
 		m := f.admit("partial", time.Now())
-		j := f.claim(app.EmailJobCapture)
-		m, err := repo.PublishEmailCapture(t.Context(), EmailCaptureCommand{EmailCommand: f.command(), MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j), Capture: app.EmailCaptureVersion{ID: "partial-capture", MailID: m.ID, State: app.EmailCapturePartial, ManifestPath: "source/manifest.json", ManifestSHA256: "sha256:" + strings.Repeat("a", 64), OriginalPath: "source/original.eml", OriginalSHA256: "sha256:" + strings.Repeat("b", 64)}})
+		f.requestDiscover()
+		j := f.claim(app.EmailJobDiscover)
+		m, err := repo.PublishEmailCapture(t.Context(), EmailCaptureCommand{EmailCommand: f.command(), PageBatch: true, ReadState: "unknown", MailboxID: f.box.ID, BindingGeneration: f.box.BindingGeneration, Lease: f.lease(j), Capture: app.EmailCaptureVersion{ID: "partial-capture", MailID: m.ID, State: app.EmailCapturePartial, ManifestPath: "source/manifest.json", ManifestSHA256: "sha256:" + strings.Repeat("a", 64), OriginalPath: "source/original.eml", OriginalSHA256: "sha256:" + strings.Repeat("b", 64)}})
 		f.must(err)
 		f.finish(j)
 		parse := f.claim(app.EmailJobParse)
 		_, err = repo.PublishEmailRepresentation(t.Context(), EmailRepresentationCommand{EmailCommand: f.command(), Lease: f.lease(parse), Representation: app.EmailRepresentation{ID: "partial-representation", MailID: m.ID, CaptureID: m.CaptureID, State: app.EmailParsePartial, BodyText: "readable body", Attachments: []app.EmailAttachment{{ID: "missing-1", Name: "unavailable.pdf", State: "missing"}}}})
 		f.must(err)
-		if _, ok, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobMarkRead}}); err != nil || ok {
-			t.Fatal("partial capture admitted mark-read")
-		}
 	})
 }

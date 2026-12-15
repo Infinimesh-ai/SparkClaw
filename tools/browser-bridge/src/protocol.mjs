@@ -2,12 +2,21 @@
 // Licensed under the Apache License, Version 2.0.
 
 export const BRIDGE_EXTENSION_ID = "mmlmfjhmonkocbjadbfplnigmagldckm";
-export const BRIDGE_VERSION = "1.0.30";
+export const BRIDGE_VERSION = "1.0.31";
 export const SUPPORTED_PROTOCOL_VERSION = 2;
 export const HANDOFF_MARKER = "sparkclaw-browser-bridge-handoff-v1";
 export const HANDOFF_EVALUATE_FUNCTION = `() => "${HANDOFF_MARKER}"`;
 export const BACKGROUND_INPUT_MARKER = "sparkclaw-browser-bridge-background-input-v1";
 export const BACKGROUND_INPUT_EVALUATE_FUNCTION = `() => "${BACKGROUND_INPUT_MARKER}"`;
+// The Controller evaluates this marker before each page operation. While the
+// owner holds the task's pages the relay has the page evaluate
+// OWNER_CONTROL_EVALUATE_FUNCTION instead, so the Controller reads
+// OWNER_CONTROL_MARKER. (Playwright reports any failed evaluation as a
+// navigation, so a refusal could not be told apart.)
+export const CONTROL_MARKER = "sparkclaw-browser-bridge-control-v1";
+export const CONTROL_EVALUATE_FUNCTION = `() => "${CONTROL_MARKER}"`;
+export const OWNER_CONTROL_MARKER = "sparkclaw-owner-control";
+export const OWNER_CONTROL_EVALUATE_FUNCTION = `() => "${OWNER_CONTROL_MARKER}"`;
 export const NATIVE_HOST_NAME = "com.sparkclaw.browser_bridge";
 export const REJECTION_MARKER = "browser_extension_rejected";
 export const TOKEN_STORAGE_KEY = "sparkclaw-browser-bridge-token-v1";

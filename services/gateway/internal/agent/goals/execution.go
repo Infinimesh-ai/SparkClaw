@@ -16,10 +16,6 @@ import (
 
 // ---------- execution ----------
 
-// operationMigrate is the model operation that splits a version 3 goal
-// (design 5.8); it is not a goal operation of its own.
-const operationMigrate = "migrate"
-
 // RunInput is the run a goal operation runs in: the run, the goal's owner,
 // the typed action, the owner's text and whether it came from the main
 // chat.

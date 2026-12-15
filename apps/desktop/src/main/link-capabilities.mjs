@@ -1,7 +1,6 @@
 const SURFACES = Object.freeze({
   settings_owner: ['settings.owner.get', 'settings.owner.patch'],
   settings_devices: ['clients.list', 'clients.issue', 'clients.revoke'],
-  settings_devices_delete: ['clients.delete'],
   settings_connectors: ['settings.connectors.list', 'settings.connectors.patch'],
   settings_bindings: ['settings.bindings.list', 'settings.bindings.start', 'settings.bindings.get', 'settings.bindings.poll', 'settings.bindings.revoke', 'settings.bindings.login'],
   settings_browser_control: ['settings.browser.get', 'settings.browser.save', 'settings.browser.check', 'settings.browser.delete'],
@@ -25,13 +24,12 @@ const SURFACES = Object.freeze({
   browser: ['browser.controller.status', 'browser.controller.acquire', 'browser.controller.execute', 'browser.controller.release', 'browser.controller.chunk', 'browser.receipt', 'browser.reconcile'],
   speech_recording: ['speech.status', 'speech.transcribe', 'speech.cancel'],
   speech_realtime: ['speech.session.open', 'speech.session.frame', 'speech.session.events', 'speech.session.finish', 'speech.session.cancel'],
-  speech_playback: ['audio.playback'],
   medicine: ['medicine.recognize'],
   medicine_text: ['medicine.parse'],
   medicine_box_read: ['medicine.sync', 'medicine.operations.get'],
   medicine_box_write: ['medicine.items.create', 'medicine.items.update', 'medicine.items.delete', 'medicine.items.batch', 'medicine.import'],
 });
-const DEPENDENCIES = { medicine_box_write: ['medicine_box_read'], mail_read: ['events'], mail_attachments: ['mail_read', 'files'], mail_send: ['mail_read', 'files', 'approvals'], mail_send_attachments: ['mail_send'], browser: ['files', 'approvals', 'events'], speech_recording: ['files'], speech_realtime: ['speech_recording', 'events'], speech_playback: ['speech_realtime'] };
+const DEPENDENCIES = { medicine_box_write: ['medicine_box_read'], mail_read: ['events'], mail_attachments: ['mail_read', 'files'], mail_send: ['mail_read', 'files', 'approvals'], mail_send_attachments: ['mail_send'], browser: ['files', 'approvals', 'events'], speech_recording: ['files'], speech_realtime: ['speech_recording', 'events'] };
 
 // Projects the original screens' capability surfaces from the domain
 // methods a link connection reaches. Every feature is open unless the

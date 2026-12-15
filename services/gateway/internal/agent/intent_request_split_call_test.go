@@ -203,3 +203,26 @@ func TestRouterAsksWhenExternalSplitIsIncomplete(t *testing.T) {
 		t.Fatalf("incomplete external send was not turned into a question: %#v", routing)
 	}
 }
+
+// A page word read as a channel is not a delivery: the request names no
+// send, so the split fails as an ordinary invalid split and the whole request
+// enters routing, instead of stopping at "cannot tell the send target".
+// The response is the one Qwen4 gave on 2026-12-13 (2 of 3 seeds).
+func TestSplitDropsExternalDeliveryWhenTheRequestNamesNoSend(t *testing.T) {
+	text := "打开 https://demo.example.net/ax-nav ，点击导航里的“设置”"
+	runtime, _ := scriptedSplitRuntime(t, `{"business_span":"打开 https://demo.example.net/ax-nav ，点击导航里的","deferred":false,"delivery_mode":"explicit_external","delivery_object_kind":"business_result","object_span":"","provider_span":"设置","recipient_span":""}`)
+	result, err := runtime.splitIntentRequest(t.Context(), "session", "run", text, app.MessageSourceWeb, treeRoutingPromptContext{}, false, 5*time.Second)
+	if !errors.Is(err, errInvalidRequestSplit) || errors.Is(err, errExternalRequestIncomplete) {
+		t.Fatalf("a delivery without a send must fail as an ordinary invalid split: result=%#v err=%v", result, err)
+	}
+	for _, sent := range []string{"总结这份报告，通过微信发出去", "Summarize report.md and email it to Alice", "用微信告诉张三会议改到三点", "Text Bob the summary"} {
+		if !requestNamesDelivery(sent) {
+			t.Fatalf("a real send was not recognized: %q", sent)
+		}
+	}
+	for _, page := range []string{text, "打开设置页面，点击“通用”", "Open https://example.org and click Settings"} {
+		if requestNamesDelivery(page) {
+			t.Fatalf("a page request was read as a send: %q", page)
+		}
+	}
+}

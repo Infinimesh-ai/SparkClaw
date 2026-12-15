@@ -151,7 +151,7 @@ func TestSummaryLocationsBypassModelProseAndRetainDuplicateHeadingParents(t *tes
 	cfg.Workspaces.DefaultRoot, cfg.Workspaces.Allowlist = root, []string{root}
 	hub := New(cfg, store.NewMemoryStore())
 	defer hub.Close()
-	result, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "source.md", "contract_version": 4}, "session", "run")
+	result, err := hub.Execute(t.Context(), "document.summarize", map[string]any{"path": "source.md", "contract_version": 5}, "session", "run")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ func ValidateState(owner string, state State) error {
 	}
 	ids := map[string]bool{}
 	validateItem := func(item Item) error {
-		fields, err := ValidateFields(item.Fields, true)
+		fields, err := ValidateFields(item.Fields)
 		if err != nil || fields != item.Fields || !itemPattern.MatchString(item.ID) || item.Version < 1 || item.CreatedAt.IsZero() || item.UpdatedAt.IsZero() {
 			return ErrInvalid
 		}

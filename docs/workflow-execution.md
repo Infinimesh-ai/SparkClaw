@@ -248,13 +248,9 @@ threshold compacts eligible older entries while preserving the newest two and
 causal order. When a ceiling leaves the threshold at or above the maximum, the
 threshold becomes half the maximum; configuring both positive values requires
 `compaction < maximum`. Compaction state is a typed executor field rather
-than a marker inferred from untrusted observation text. The deprecated
-`workflow_step_max_*` and `react_max_*` keys (and the
-`SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` /
-`SPARKCLAW_REACT_MAX_OBSERVATION_BYTES` overrides) still load as fallbacks
-(the newest name wins when several are present; the old step duration fills
-the stage duration, never the run duration); new configuration must use the
-`workflow_stage_max_*` / `workflow_run_max_*` names.
+than a marker inferred from untrusted observation text. Budgets are read only
+from the `workflow_stage_max_*` / `workflow_run_max_*` names; the old
+`workflow_step_max_*` and `react_max_*` keys are no longer read.
 
 ### Repeated Nodes
 
@@ -393,18 +389,20 @@ interaction, and presentation:
 - Hidden acquisition always settles and snapshots before semantic validation.
   Every navigation or click invalidates prior refs and requires another settle
   plus generation-scoped snapshot.
-- Interaction uses separate `browser.validate_transition` and
-  `browser.assess_goal` capabilities. Goal assessment occurs before an action,
-  after every validated action, and again on the visible result.
+- Interaction runs one model `act` step per fresh snapshot. The step picks one
+  click, type, select, `browser.request_user`, or `browser.finish`; Runtime
+  checks snapshot lineage after every action, and `browser.finish` cites the
+  latest snapshot. There is no separate transition or goal-assessment tool.
 - Presentation is a required Workflow stage, not a completion callback. It
   transfers the managed profile to visible Chromium, opens or focuses the exact
-  result, settles, snapshots, and validates it. The persisted result record
+  result (an interaction run only focuses the finished page), settles,
+  snapshots, and validates it. The persisted result record
   binds hidden and visible evidence; the run cannot succeed without the visible
   evidence and leaves that page open.
 
 Failure boundaries are explicit: passive preflight, acquisition, settle,
-snapshot identity/generation, route validation, transition validation, goal
-assessment, profile transfer, and presentation can each block independently.
+snapshot identity/generation, route validation, action checks, profile
+transfer, and presentation can each block independently.
 Retries remain bounded by plan transitions and are idempotent against persisted
 state.
 
@@ -453,6 +451,22 @@ on the run's route; the owner's step is recorded on the run so later steps do
 not repeat it. On SparkX, approving returns the owner's page to the agent
 (`reclaimTask`) before the decision is sent.
 
+The owner can also take a page while the run drives it. SparkX's browser pane
+shows a control swap button on task pages: 接管 (take over) while the run holds
+the page, 交还 (hand back) while the owner holds it and the run waits. While the
+run holds the page, input the page refuses makes the button pulse. Taking over
+refuses the task's new commands at once, lets a command already in flight
+finish, then hands the pages to the owner as they are. The run's next browser
+command is refused with `browser_owner_control` before it reaches the page;
+Runtime turns that into a `needs_owner` result with reason `owner_takeover`,
+which only the browser host reports and the model never chooses. The run then
+waits in the same approval box as any other handoff. 交还 is that box's 已完成:
+the pages go back to the run, which continues the original request on a fresh
+snapshot of the page as the owner left it; a page off the run's route is
+refused as for any handoff. The backend browser has the same swap in its
+toolbar (see [Browser Runtime](browser-runtime.md#control-swap)); its 交还 is
+seen by Gateway, which decides the approval as 已完成.
+
 Every transition is compare-and-swap persisted with a transition owner and
 bounded lease. A second Runtime cannot duplicate an active transition, and a
 new Runtime can claim an expired transition after restart. The same contract is
@@ -460,9 +474,11 @@ implemented by memory, file, and PostgreSQL stores.
 
 ### Screenshot Fallback (r5)
 
-The accessibility snapshot stays the main path. When the Fast lane profile
-declares `vision_point_space` (`kind` `normalized` with a `scale`, or
-`image_pixels`), r5 loop snapshots carry control boxes (`boxes=true`, viewport
+The accessibility snapshot stays the main path. The fallback is on by
+default: the Fast lane profile's `vision_point_space` (`kind` `normalized`
+with a `scale`, or `image_pixels`) only states how the model answers points,
+and a profile that omits it answers in `image_pixels`; only `{"kind":"none"}`
+turns the fallback off. With it, r5 loop snapshots carry control boxes (`boxes=true`, viewport
 CSS pixels, frame boxes offset by their frame) and the Controller lists the
 visible page areas the accessibility tree cannot describe (canvas, standalone
 SVG, embed/object, `role=application`). The trigger is structural: a snapshot
@@ -475,7 +491,8 @@ viewport metrics (size, device pixel ratio, scroll), and a full-page screenshot
 when the target is not in view and the page is at most 6 viewports tall. One
 strict-schema Fast call (`browser.visual_point`, vision) answers
 `{visible, label, x, y}` in the profile's point space; Runtime converts the
-point to document CSS pixels. The target and the label pass the irreversible
+point to document CSS pixels. A lookup the model fails (for example a model
+that cannot read images) completes as not found with `model_error`. The target and the label pass the irreversible
 and sensitive guards before any click (a match is a `needs_owner` handoff),
 and the label, the text read at the point, must match the target (one
 contains the other once case, punctuation and control-kind words are dropped;
@@ -491,6 +508,38 @@ not found, or a point showing other text, leads to one `act_after_locate` step
 that names it and may only call `browser.finish` or `browser.request_user`, so
 nothing else is clicked in its place. Each snapshot allows one locate, and point clicks count against the
 action cap.
+
+### Clicks and Presentation (r5)
+
+Every click is mouse input first. `browser.click` on a ref (an ordinary step
+or `click_located_control`) resolves the element and takes the point from its
+own box: the center of its visible part, scrolled into view when the center is
+outside the viewport. A hit test there (`elementFromPoint`, descending into
+open shadow roots) must land on the element or inside it; then synthetic
+pointer, mouse and click events are dispatched at that point and focus moves
+to the nearest focusable element. When something else covers the point or no
+part of the box is in view, the element's own `click()` runs instead. The
+Controller reports which happened (`click.method` `pointer` or `element`;
+Gateway records `click_method`), and an element that cannot be clicked
+(detached, disabled, hidden) is reported as not applied. All of these events
+are synthetic (`isTrusted` is false).
+
+`browser.finish` hands the page back as it is. Presentation focuses the page
+the finishing step was decided on (`browser.focus`, which neither navigates nor
+reloads; on a Browser Bridge host it brings the tab to the front), settles it,
+takes the visible snapshot and ends the run there. It never opens the result
+URL again, so client-side state (a selected tab, an expanded panel, a filled
+form) stays, and it does not judge the page a second time: a page that changed
+by itself since the finishing snapshot is still the owner's result. A visible
+snapshot of a different page blocks the run (`browser_presentation_target_changed`).
+The run then ends and its browser lease is released, so the owner has the page.
+When the request asks for information, `browser.finish` also carries `answer`
+and `evidence_refs`: the answer read off the latest snapshot and the refs of
+the controls whose text shows it. The tool keeps the answer only when every
+cited ref is a control of that snapshot and at least one of them shows text
+(`answer_status` `grounded`, otherwise `ungrounded` and not shown); the reply
+puts a grounded answer under "页面上的答案" / "Answer on the page" before the
+action list.
 
 ## Extension Points
 
@@ -547,5 +596,5 @@ loop. Old identifiers appear only in persisted data compatibility shims:
 | `react.*` audit events | `workflow_step.*` |
 | run states `reacting` / `react_step` | `executing` / `workflow_step` |
 | model call operation `react_step_<n>` | `workflow_step_<n>` (old prefix still recognized on resume) |
-| config `react_max_*` and `workflow_step_max_*`, `SPARKCLAW_REACT_MAX_OBSERVATION_BYTES` / `SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` | `workflow_stage_max_*` / `workflow_run_max_*`, `SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES` (old keys load as fallbacks; the old step duration maps to the stage duration only) |
+| config `react_max_*` and `workflow_step_max_*`, `SPARKCLAW_REACT_MAX_OBSERVATION_BYTES` / `SPARKCLAW_WORKFLOW_STEP_MAX_OBSERVATION_BYTES` | `workflow_stage_max_*` / `workflow_run_max_*`, `SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES` (the old keys are no longer read) |
 | unmatched contract ref `react.unmatched` | `legacy.unmatched` |

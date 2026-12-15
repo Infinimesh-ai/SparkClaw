@@ -39,23 +39,12 @@ type EmailCapturePurgeCommand struct {
 
 // EmailCaptureScan reads capture pointers for reconciliation. State "purged"
 // selects tombstones still awaiting an unlink; "" selects live captures, which
-// is how the cutover sweep finds pointers predating the date layout.
+// the committed-source recovery pass verifies.
 type EmailCaptureScan struct {
 	OwnerID string
 	State   string
 	After   string
 	Limit   int
-}
-
-// EmailCaptureAdoption registers a capture whose bytes are already on disk but
-// whose transaction never committed. Unlike PublishEmailCapture it carries no
-// job lease, and is correspondingly narrower: it can only fill a hole in a mail
-// that has no capture yet, never replace or supersede a committed one.
-type EmailCaptureAdoption struct {
-	EmailCommand
-	MailboxID         string
-	BindingGeneration int64
-	Capture           app.EmailCaptureVersion
 }
 
 // EmailCapturePurgeResult returns the tombstoned versions with their paths and

@@ -2,7 +2,6 @@ package websearch
 
 import (
 	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -114,25 +113,9 @@ func TestProjectInfoEvidenceReturnsTypedNoResultsAndFailures(t *testing.T) {
 	}
 }
 
-func TestProjectInfoEvidenceIsDeterministicAndDecodesLegacyPersistedResult(t *testing.T) {
-	legacy := map[string]any{
-		"request_id": "legacy-request", "query": "frozen query", "summary": "legacy summary",
-		"provider": InfoProviderName, "untrusted": true,
-		"key_facts": []map[string]any{{"claim": "legacy fact", "sources": []string{"https://example.test/legacy"}}},
-		"results":   []map[string]any{{"evidence_index": 4, "id": "legacy-src", "title": "Legacy", "url": "https://example.test/legacy", "snippet": "legacy snippet"}},
-	}
-	result, err := DecodeResult(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := ProjectInfoEvidence(result, "frozen query", MaxInfoProjectionBytes)
-	second := ProjectInfoEvidence(result, "frozen query", MaxInfoProjectionBytes)
-	if !reflect.DeepEqual(first, second) || first.Status != InfoProjectionPartial || len(first.Facts) != 1 || len(first.Sources) != 1 || first.Sources[0].Index != 4 || !hasOmission(first.Omissions, "aggregate", "legacy_typed_fields_unavailable") {
-		t.Fatalf("legacy decoder did not enter the single deterministic projection path: %#v %#v", first, second)
-	}
-	browserSources, err := OrderedInfoBrowserSources(result, "frozen query")
-	if err != nil || len(browserSources) != 1 || browserSources[0].Index != 4 || browserSources[0].ID != "legacy-src" || !browserSources[0].Linkable {
-		t.Fatalf("legacy browser source identity was not normalized by the shared decoder: %#v err=%v", browserSources, err)
+func TestDecodeResultRejectsUnversionedPersistedResult(t *testing.T) {
+	if _, err := DecodeResult(map[string]any{"provider": InfoProviderName, "query": "frozen query", "results": []any{}}); err == nil {
+		t.Fatal("an unversioned Info result was decoded")
 	}
 }
 

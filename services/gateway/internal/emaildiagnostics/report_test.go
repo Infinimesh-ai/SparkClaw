@@ -167,7 +167,7 @@ func TestPausedJobAndUnstartedEvidenceAreNotInventedExecutions(t *testing.T) {
 	}
 	q = Selection{Owner: "owner", Kind: "draft", ID: "draft"}
 	r = aggregate(q, []SourceRecord{record("owner", "draft", "draft", "", `{"owner_id":"owner","state":"failed","snapshot":{"invocation_id":"previous-operation","state":"failed"}}`)}, "fixture")
-	applyLogLines(&r, q, []string{`{"msg":"email send boundary","schema_version":1,"draft_scope_sha256":"` + scopeHash(q.Owner, q.ID) + `","operation_id":"","stage":"identity","business_outcome":"not_started","identity_mode":"legacy_epoch_failed","cause_code":"browser_controller_unavailable","cause_stage":"controller_request","cause_source":"browser_control"}`}, "logs")
+	applyLogLines(&r, q, []string{`{"msg":"email send boundary","schema_version":1,"draft_scope_sha256":"` + scopeHash(q.Owner, q.ID) + `","operation_id":"","stage":"identity","business_outcome":"not_started","identity_mode":"gateway_ledger","cause_code":"browser_controller_unavailable","cause_stage":"controller_request","cause_source":"browser_control"}`}, "logs")
 	raw, _ := json.Marshal(r)
 	if !strings.Contains(string(raw), "unstarted_evidence") || !strings.Contains(string(raw), "browser_controller_unavailable") || r.Attempts[0].FirstSafeCause != nil {
 		t.Fatalf("unstarted evidence lost or borrowed prior task: %s", raw)

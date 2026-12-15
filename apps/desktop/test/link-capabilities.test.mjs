@@ -12,8 +12,8 @@ test('a link connection opens every surface whose domain methods it reaches; fil
   for (const id of ['files', 'approvals', 'events', 'settings_owner', 'mail_popup', 'mail_send', 'mail_send_attachments', 'browser', 'speech_recording', 'speech_realtime', 'medicine_box_read', 'medicine_box_write', 'notifications', 'mcd_selection', 'mcd_prepare'])
     assert.equal(projected.surfaces[id].enabled, true, id);
   assert.ok(projected.files && projected.mail && projected.browser && projected.speech && projected.approvals && projected.settings && projected.notifications && projected.events);
-  // Devices are managed on the console, and playback has no link domain.
-  for (const id of ['settings_devices', 'settings_devices_delete', 'speech_playback']) assert.equal(projected.surfaces[id].enabled, false, id);
+  // Devices are managed on the console.
+  assert.equal(projected.surfaces.settings_devices.enabled, false);
   assert.deepEqual(Object.keys(projected.surfaces), [...LINK_SURFACES]);
 });
 

@@ -115,7 +115,7 @@ func TestGoalRepositoryVersion4Parts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if doc.Goal.Kind != "" || !doc.Goal.Cadence.Valid() || !doc.Goal.Flags.V4Migrated {
+			if doc.Goal.Kind != "" || !doc.Goal.Cadence.Valid() {
 				t.Fatalf("new goal %#v", doc.Goal)
 			}
 			// Setup writes requirements, watch items and a plan.

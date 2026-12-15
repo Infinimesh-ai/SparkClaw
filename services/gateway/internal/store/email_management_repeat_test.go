@@ -30,7 +30,7 @@ func restartEmailRepeatRepository(t *testing.T, repo EmailRepository) EmailRepos
 }
 
 func TestEmailManagementPeriodicJobCompletionInterval(t *testing.T) {
-	for _, kind := range []string{app.EmailJobDiscover, app.EmailJobThreadSync} {
+	for _, kind := range []string{app.EmailJobDiscover} {
 		t.Run(kind, func(t *testing.T) {
 			emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 				f := emailFixture(t, repo)
@@ -110,7 +110,7 @@ func TestEmailManagementPeriodicJobCompletionInterval(t *testing.T) {
 }
 
 func TestEmailManagementPeriodicJobKeepsBackoffAndExhaustedFailure(t *testing.T) {
-	for _, kind := range []string{app.EmailJobDiscover, app.EmailJobThreadSync} {
+	for _, kind := range []string{app.EmailJobDiscover} {
 		t.Run(kind, func(t *testing.T) {
 			emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 				f := emailFixture(t, repo)
@@ -173,33 +173,6 @@ func TestEmailManagementPeriodicJobKeepsBackoffAndExhaustedFailure(t *testing.T)
 	}
 }
 
-func TestEmailManagementSourceRecoveryRearmsAfterExhaustedFailure(t *testing.T) {
-	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
-		f := emailFixture(t, repo)
-		request := EmailJobRequest{EmailCommand: f.command(), Kind: app.EmailJobSourceRecovery, TargetID: f.owner, Rearm: true, RearmFailed: true, RepeatInterval: time.Minute}
-		_, err := f.repo.RequestEmailJob(t.Context(), request)
-		f.must(err)
-		job := f.claim(app.EmailJobSourceRecovery)
-		now := postgresTime(time.Now())
-		for attempt := 1; attempt <= job.MaxAttempts; attempt++ {
-			job, err = f.repo.FinishEmailJob(t.Context(), EmailJobFinish{EmailJobLease: f.lease(job), ErrorCode: "store_conflict", RetryAt: now})
-			f.must(err)
-			if attempt < job.MaxAttempts {
-				job = f.claim(app.EmailJobSourceRecovery)
-			}
-		}
-		if job.State != app.EmailJobFailed {
-			t.Fatalf("recovery fixture did not exhaust: %+v", job)
-		}
-		request.EmailCommand = f.command()
-		rearmed, err := f.repo.RequestEmailJob(t.Context(), request)
-		f.must(err)
-		if rearmed.State != app.EmailJobQueued || rearmed.Attempt != 0 || rearmed.ErrorCode != "" {
-			t.Fatalf("self-healing recovery stayed terminal: %+v", rearmed)
-		}
-	})
-}
-
 func TestEmailManagementPeriodicJobIntervalValidation(t *testing.T) {
 	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 		f := emailFixture(t, repo)
@@ -228,7 +201,7 @@ func TestEmailManagementPeriodicJobIntervalValidation(t *testing.T) {
 }
 
 func TestEmailManagementManualSyncAdvancesQueuedPeriodicDiscovery(t *testing.T) {
-	for _, kind := range []string{app.EmailJobDiscover, app.EmailJobThreadSync} {
+	for _, kind := range []string{app.EmailJobDiscover} {
 		t.Run(kind, func(t *testing.T) {
 			emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
 				f := emailFixture(t, repo)

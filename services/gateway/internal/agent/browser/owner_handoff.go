@@ -64,6 +64,8 @@ func BrowserHandoffApprovalSummary(block app.BrowserLoginBlock) string {
 			return "请在浏览器中自己填写“" + detail + "”"
 		}
 		return "请在浏览器中自己填写敏感信息"
+	case app.BrowserHandoffReasonOwnerTakeover:
+		return "你已接管浏览器页面"
 	case app.BrowserHandoffReasonIrreversibleAction:
 		if detail != "" {
 			return "“" + detail + "”无法撤销，请在浏览器中自己操作"
@@ -82,6 +84,10 @@ func BrowserHandoffApprovalReason(block app.BrowserLoginBlock) string {
 	}
 	if block.HandoffReason() == app.BrowserHandoffReasonOwnerDecision && strings.TrimSpace(block.Detail) != "" {
 		lines = append(lines, strings.TrimSpace(block.Detail))
+	}
+	if block.HandoffReason() == app.BrowserHandoffReasonOwnerTakeover {
+		lines = append(lines, "页面由你操作，我已暂停。操作完后点浏览器里的“交还”或这里的“已完成”，我会重新读取页面再继续；不继续请点“取消”。")
+		return strings.Join(lines, "\n")
 	}
 	lines = append(lines, "页面已在浏览器中打开。完成后点“已完成”，我会重新读取页面再继续；不继续请点“取消”。")
 	return strings.Join(lines, "\n")

@@ -17,7 +17,6 @@ var errMockModel = errors.New("mock model unavailable")
 // the budget (finish_reason=length).
 const mockIncompleteSentinel = "MOCK_MODEL_INCOMPLETE"
 
-
 // mockGoalSearchPlan returns one query for the first need (or the title)
 // unless the owner text or brief injects MOCK_GOAL_QUERIES:<json array of
 // strings>.
@@ -208,32 +207,6 @@ func mockGoalWorkflow(user string) string {
 			}
 		}
 	}
-	raw, _ := json.Marshal(out)
-	return string(raw)
-}
-
-// mockGoalMigrate splits a version 3 goal: a plan goal asks the owner, a
-// track goal watches its title.
-func mockGoalMigrate(user string) string {
-	var request mockGoalRequest
-	_ = json.Unmarshal([]byte(user), &request)
-	if strings.Contains(request.Goal.Brief, "MOCK_GOAL_MODEL_ERROR") {
-		return mockModelErrorSentinel
-	}
-	if injected := mockInjectedResponse(request.Goal.Brief, "MOCK_GOAL_MIGRATE_RESPONSE:"); injected != "" {
-		return injected
-	}
-	zh := request.Language != "en"
-	out := mockGoalEmpty(zh)
-	source := "external"
-	if request.Goal.Kind == "plan" {
-		source = "user"
-	}
-	out["watch_items"] = []any{map[string]any{"id": "", "op": "upsert", "name": mockOr(request.Goal.Title, "goal"), "need": mockOr(request.Goal.Brief, request.Goal.Title), "source": source,
-		"freshness": "", "value": "", "target_value": 0, "target_unit": "", "target_period": "", "focus_rule": ""}}
-	req := out["requirements"].(map[string]any)
-	req["change_boundaries"], req["boundaries"] = true, []any{"静思仅整理信息，从不交易、购买、发送或为房主预订任何内容"}
-	req["report_style"] = "简短汇报"
 	raw, _ := json.Marshal(out)
 	return string(raw)
 }

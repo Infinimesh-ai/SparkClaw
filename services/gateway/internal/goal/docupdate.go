@@ -1376,28 +1376,6 @@ func FinishClose(doc Doc, reviewed bool, now time.Time) Change {
 	return change
 }
 
-// ---------- version 3 goals ----------
-
-// MigrationFallback is the rule-only split of a version 3 goal when the
-// model fails (design 5.8 step 3): a track goal watches its brief; a plan
-// goal asks the owner about it, with a target when its status had
-// progress, so it keeps asking.
-func MigrationFallback(doc Doc) Update {
-	g := doc.Goal
-	zh := g.Language != "en"
-	need := Truncate(g.Brief, 300)
-	op := WatchItemOp{Op: WatchUpsert, Name: Truncate(g.Title, 60), Need: need, Source: SourceExternal}
-	if g.Kind == KindPlan {
-		op.Source = SourceUser
-		if p := g.Status.Progress; p != nil && p.Target > 0 {
-			op.Target = &Target{Value: p.Target, Unit: p.Unit}
-		}
-	}
-	report := pick(zh, "简短汇报", "Short report")
-	boundaries := DefaultBoundaries(zh)
-	return Update{WatchItems: []WatchItemOp{op}, Requirements: &RequirementsPatch{ReportStyle: &report, Boundaries: &boundaries}}
-}
-
 // The default boundary every goal has (design 4.6), in both languages.
 const (
 	DefaultBoundaryZH = "只整理信息，从不替你交易、购买、发送或预订"
@@ -1409,47 +1387,11 @@ func DefaultBoundaries(zh bool) []string {
 	return []string{pick(zh, DefaultBoundaryZH, DefaultBoundaryEN)}
 }
 
-// MigrationQuestions are the decisions added after migrating a goal: its
-// done criteria when it has none (design 5.8 step 5).
-func MigrationQuestions(doc Doc) []DecisionDraft {
+// DoneCriteriaQuestions asks for a goal's done criteria when it has none.
+func DoneCriteriaQuestions(doc Doc) []DecisionDraft {
 	if strings.TrimSpace(doc.Goal.DoneCriteria) != "" {
 		return nil
 	}
 	zh := doc.Goal.Language != "en"
 	return []DecisionDraft{{Text: pick(zh, "这个目标做到什么算完成？", "When is this goal done?"), Options: []string{pick(zh, "持续关注，没有终点", "Ongoing, no end")}}}
-}
-
-// Migrate applies the version 4 split of a version 3 goal: requirements
-// and watch items, an adjusted record and the done-criteria decision.
-func Migrate(doc Doc, u Update, now time.Time) (Change, error) {
-	if !doc.Goal.Live() {
-		return Change{}, ErrNotFound
-	}
-	b := newBuilder(doc, now)
-	if !b.change.Goal.Cadence.Valid() {
-		b.change.Goal.Cadence = DailyCadence(b.change.Goal.DailyTime)
-	}
-	if u.Requirements != nil {
-		r := *u.Requirements
-		r.Title, r.Category, r.Brief, r.Cadence, r.DailyTime, r.FocusRules = nil, nil, nil, nil, nil, nil
-		if _, err := applyRequirements(&b.change.Goal, r); err != nil {
-			return Change{}, err
-		}
-	}
-	if len(doc.LiveWatchItems()) == 0 {
-		if _, err := b.applyWatchOps(u.WatchItems, false, nil); err != nil {
-			return Change{}, err
-		}
-	}
-	if u.Plan != nil && validatePlan(*u.Plan) == nil {
-		b.change.Goal.Plan = cleanPlan(*u.Plan)
-	}
-	b.change.Goal.Flags.V4Migrated = true
-	text := pick(b.zh, "已按新版整理了这个目标，有不对的地方直接告诉我", "This goal was reorganised for the new version. Tell me if anything is off")
-	b.change.AppendRecords = append(b.change.AppendRecords, b.adjustedRecord(UpdateContext{Trigger: TriggerEdit}, text, []string{text}))
-	b.doc.Goal.DoneCriteria = b.change.Goal.DoneCriteria
-	for _, d := range MigrationQuestions(b.doc) {
-		b.addDecision(d, OriginReview)
-	}
-	return b.change, nil
 }

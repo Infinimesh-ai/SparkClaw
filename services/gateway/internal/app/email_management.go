@@ -283,28 +283,23 @@ type EmailRepresentation struct {
 }
 
 // EmailRenderPreview is a language-independent, sanitized projection of one
-// immutable representation. The HTML stays in the owner-scoped workspace;
+// immutable representation. The artifact stays in the owner-scoped workspace;
 // this record binds its verified path and digest to the source that produced it.
 type EmailRenderPreview struct {
-	ID                    string `json:"id"`
-	MailID                string `json:"mail_id"`
-	CaptureID             string `json:"capture_id"`
-	RepresentationID      string `json:"representation_id"`
-	SourceSHA256          string `json:"source_sha256"`
-	SanitizerVersion      string `json:"sanitizer_version"`
-	State                 string `json:"state"`
-	HTMLPath              string `json:"html_path,omitempty"`
-	HTMLSHA256            string `json:"html_sha256,omitempty"`
-	HTMLBytes             int64  `json:"html_bytes,omitempty"`
-	EmbeddedResourceCount int    `json:"embedded_resource_count,omitempty"`
-	EmbeddedResourceBytes int64  `json:"embedded_resource_bytes,omitempty"`
-	FailureCode           string `json:"failure_code,omitempty"`
-	ArtifactPath          string `json:"artifact_path,omitempty"`
-	ArtifactSHA256        string `json:"artifact_sha256,omitempty"`
-	ArtifactBytes         int64  `json:"artifact_bytes,omitempty"`
-	// HTML* is retained only so deployed safe-mail-v1 records can still be
-	// deleted with their conversations. New projections never populate it.
-	CreatedAt time.Time `json:"created_at"`
+	ID                    string    `json:"id"`
+	MailID                string    `json:"mail_id"`
+	CaptureID             string    `json:"capture_id"`
+	RepresentationID      string    `json:"representation_id"`
+	SourceSHA256          string    `json:"source_sha256"`
+	SanitizerVersion      string    `json:"sanitizer_version"`
+	State                 string    `json:"state"`
+	EmbeddedResourceCount int       `json:"embedded_resource_count,omitempty"`
+	EmbeddedResourceBytes int64     `json:"embedded_resource_bytes,omitempty"`
+	FailureCode           string    `json:"failure_code,omitempty"`
+	ArtifactPath          string    `json:"artifact_path,omitempty"`
+	ArtifactSHA256        string    `json:"artifact_sha256,omitempty"`
+	ArtifactBytes         int64     `json:"artifact_bytes,omitempty"`
+	CreatedAt             time.Time `json:"created_at"`
 }
 
 type EmailContextVersion struct {
@@ -472,35 +467,27 @@ type EmailViewReceipt struct {
 }
 
 const (
-	EmailJobCapture             = "capture"
-	EmailJobMarkRead            = "mark_read"
 	EmailJobParse               = "parse"
 	EmailJobMessageSummary      = "message_summary"
 	EmailJobAssignment          = "assignment"
 	EmailJobRelationshipCheck   = "relationship_check"
 	EmailJobConversationSummary = "conversation_summary"
 	EmailJobDiscover            = "discover"
-	EmailJobThreadSync          = "thread_sync"
-	// EmailJobSourceRecovery reconciles local capture files against the database:
-	// finishing interrupted cleanups, adopting bytes that landed before their
-	// transaction committed, and sweeping abandoned staging. It never downloads.
-	EmailJobSourceRecovery    = "source_recovery"
-	EmailJobQueued            = "queued"
-	EmailJobRunning           = "running"
-	EmailJobRetryWait         = "retry_wait"
-	EmailJobSucceeded         = "succeeded"
-	EmailJobFailed            = "failed"
-	EmailJobPaused            = "paused"
-	EmailJobRetired           = "retired"
-	EmailCaptureComplete      = "complete"
-	EmailCaptureSourceMissing = "source_missing"
-	EmailCapturePartial       = "partial"
-	EmailCaptureFailed        = "failed"
+	EmailJobQueued              = "queued"
+	EmailJobRunning             = "running"
+	EmailJobRetryWait           = "retry_wait"
+	EmailJobSucceeded           = "succeeded"
+	EmailJobFailed              = "failed"
+	EmailJobPaused              = "paused"
+	EmailJobRetired             = "retired"
+	EmailCaptureComplete        = "complete"
+	EmailCaptureSourceMissing   = "source_missing"
+	EmailCapturePartial         = "partial"
+	EmailCaptureFailed          = "failed"
 	// EmailAttachmentPurged joins the manifest-derived attachment states
 	// ("available", "skipped_limit", "failed") once the local bytes are gone.
 	EmailAttachmentPurged          = "purged"
 	EmailPurgeManual               = "manual_cleanup"
-	EmailPurgeLegacy               = "legacy_cutover"
 	EmailParseReady                = "ready"
 	EmailParsePartial              = "partial"
 	EmailParseUnsupported          = "unsupported"
@@ -527,8 +514,6 @@ type EmailOwnerStatus struct {
 }
 
 const EmailConcernNone = "none"
-
-const EmailJobPriorityHistory = "history"
 
 // EmailListItem is one synchronized mail as the email.list tool projects it:
 // headers only, never the body or a verification code.

@@ -162,6 +162,26 @@ test("execute reports failures that never reached the browser as not applied", a
   assert.equal(filled.page_generation, lease.page_generation + 1);
 });
 
+test("no operation starts while the owner holds the task's pages; control.status still answers", async () => {
+  const factory = new FakeFactory();
+  const controller = new BrowserController({ profileID: "default", clientFactory: factory, controllerGeneration: 405 });
+  const lease = await controller.acquire(acquireInput());
+  const [client] = factory.clients;
+  let owner = true;
+  client.ownerHoldsControl = async () => owner;
+  await assert.rejects(
+    controller.execute(executeInput(lease, "page.fill", { ref: "e5", text: "en" })),
+    (error) => error.code === "browser_owner_control" && error.notApplied === true && publicError(error).not_applied === true,
+  );
+  await assert.rejects(controller.execute(executeInput(lease, "page.snapshot", {})), (error) => error.code === "browser_owner_control");
+  assert.deepEqual(client.events.filter((event) => event.startsWith("execute:")), []);
+  const status = await controller.execute(executeInput(lease, "control.status", {}));
+  assert.equal(status.page_generation, lease.page_generation);
+  owner = false;
+  await controller.execute(executeInput(lease, "page.snapshot", {}));
+  assert.deepEqual(client.events.filter((event) => event.startsWith("execute:")), ["execute:control.status", "execute:page.snapshot"]);
+});
+
 test("execute advances page generation for every ref-invalidating operation", async () => {
   const controller = new BrowserController({
     profileID: "default",

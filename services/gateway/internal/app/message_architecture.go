@@ -21,40 +21,27 @@ func DefaultMessagingBindingScopes() []string {
 	return []string{BindingScopeReminderSendSelf, BindingScopeMessageSendSelf}
 }
 
-// BindingAllowsMessagingScope upgrades legacy empty or single-scope bindings to
-// the current contract: an active messaging binding can exchange all messages.
+// BindingAllowsMessagingScope reports whether a binding carries the expected
+// messaging scope.
 func BindingAllowsMessagingScope(scopes []string, expected string) bool {
 	if expected != BindingScopeReminderSendSelf && expected != BindingScopeMessageSendSelf {
 		return false
 	}
-	if len(scopes) == 0 {
-		return true
-	}
 	for _, scope := range scopes {
-		scope = strings.TrimSpace(scope)
-		if scope == BindingScopeReminderSendSelf || scope == BindingScopeMessageSendSelf {
+		if strings.TrimSpace(scope) == expected {
 			return true
 		}
 	}
 	return false
 }
 
+// EffectiveMessagingBindingScopes is the binding's own scopes, trimmed.
 func EffectiveMessagingBindingScopes(scopes []string) []string {
-	if !BindingAllowsMessagingScope(scopes, BindingScopeMessageSendSelf) {
-		return append([]string(nil), scopes...)
-	}
-	out := DefaultMessagingBindingScopes()
-	seen := map[string]bool{
-		BindingScopeReminderSendSelf: true,
-		BindingScopeMessageSendSelf:  true,
-	}
+	out := []string{}
 	for _, scope := range scopes {
-		scope = strings.TrimSpace(scope)
-		if scope == "" || seen[scope] {
-			continue
+		if scope = strings.TrimSpace(scope); scope != "" {
+			out = append(out, scope)
 		}
-		seen[scope] = true
-		out = append(out, scope)
 	}
 	return out
 }

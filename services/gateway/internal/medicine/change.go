@@ -53,7 +53,7 @@ func cleanText(value string, max int, required, multiline bool) (string, error) 
 	}
 	return value, nil
 }
-func ValidateFields(value Fields, allowLegacyExpiry bool) (Fields, error) {
+func ValidateFields(value Fields) (Fields, error) {
 	var err error
 	if value.Name, err = cleanText(value.Name, 80, true, false); err != nil {
 		return Fields{}, fmt.Errorf("%w: name", err)
@@ -69,9 +69,7 @@ func ValidateFields(value Fields, allowLegacyExpiry bool) (Fields, error) {
 			return Fields{}, fmt.Errorf("%w: expiry", ErrInvalid)
 		}
 	} else if value.ExpiresOn == "" {
-		if !allowLegacyExpiry {
-			return Fields{}, fmt.Errorf("%w: expiry", ErrInvalid)
-		}
+		return Fields{}, fmt.Errorf("%w: expiry", ErrInvalid)
 	} else {
 		date, e := time.Parse("2006-01-02", value.ExpiresOn)
 		if e != nil || date.Year() < 1 || date.Format("2006-01-02") != value.ExpiresOn {
@@ -188,7 +186,7 @@ func ApplyBatch(owner string, current State, batch Batch, now time.Time) (State,
 			if entry.ID != "" || entry.BaseVersion != 0 {
 				return State{}, Receipt{}, ErrInvalid
 			}
-			fields, err := ValidateFields(entry.Fields, false)
+			fields, err := ValidateFields(entry.Fields)
 			if err != nil {
 				return State{}, Receipt{}, err
 			}
@@ -222,7 +220,7 @@ func ApplyBatch(owner string, current State, batch Batch, now time.Time) (State,
 				change.Deleted = true
 				appendEvent(&next, before, true)
 			} else {
-				fields, err := ValidateFields(entry.Fields, before.ExpiresOn == "" && !before.NoExpiry && entry.Fields.ExpiresOn == "" && !entry.Fields.NoExpiry)
+				fields, err := ValidateFields(entry.Fields)
 				if err != nil {
 					return State{}, Receipt{}, err
 				}
@@ -281,7 +279,7 @@ func ApplyImport(owner string, current State, request ImportRequest, now time.Ti
 			return State{}, ImportResult{}, ErrInvalid
 		}
 		seen[item.ID] = true
-		fields, err := ValidateFields(item.Fields, true)
+		fields, err := ValidateFields(item.Fields)
 		if err != nil {
 			return State{}, ImportResult{}, err
 		}

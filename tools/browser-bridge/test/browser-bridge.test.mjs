@@ -705,6 +705,36 @@ function groupingFixture({ failClose = false } = {}) {
   return { group, relay, pending, released, closed, ungrouped, registry, tabs, updated: base.events.updated };
 }
 
+test("a takeover waits for the task's operation in flight, then hands the pages to the owner", async () => {
+  const base = createBridgeFixture();
+  let idle = 0;
+  const changes = [];
+  const held = [];
+  const relay = { connectedTabIds: () => [2], releaseTab() {}, idleMS: () => idle };
+  const group = new TaskTabGroup({ chromeAPI: base.chromeAPI, relay, initialTab: { id: 2 },
+    clientName: "test", style: { title: "SparkClaw task" }, ownedGroups: new OwnedGroupRegistry(base.chromeAPI),
+    focus: { releaseTaskTab() {}, holdForOwner: id => held.push(["hold", id]), releaseOwnerHold: id => held.push(["release", id]) },
+    sleep: async () => { idle = 1000; } });
+  group.oncontrolchange = () => changes.push(group.control);
+  assert.equal(relay.ownerHolds, undefined);
+  const taken = group.takeControl(400, 30_000);
+  assert.equal(group.control, "switching");
+  assert.equal(await taken, "owner");
+  assert.deepEqual(changes, ["switching", "owner"]);
+  assert.deepEqual(group.returnControl(), "agent");
+  assert.deepEqual(held, [["hold", 2], ["release", 2]]);
+});
+
+test("pages the owner holds stay open when the task closes", async () => {
+  const fixture = groupingFixture();
+  fixture.group.focus.holdForOwner = () => {};
+  fixture.group.control = "owner";
+  fixture.relay.onclose?.();
+  await tick();
+  assert.deepEqual(fixture.closed, []);
+  assert.deepEqual(fixture.ungrouped.at(-1), [2]);
+});
+
 test("owner ungroup before concurrent disconnect survives pending group cleanup", async () => {
   const f = groupingFixture();
   f.relay.ontabattached(2);

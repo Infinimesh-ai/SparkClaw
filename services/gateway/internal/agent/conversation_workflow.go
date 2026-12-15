@@ -127,7 +127,6 @@ func publishedMessageSummary(content app.MessageContent) string {
 func isOrdinaryMediaPublication(run app.AgentRun) bool {
 	if run.Workflow == nil || run.MessageContext == nil ||
 		run.Workflow.Plan.ProfileID != app.WorkflowConversationAnswer ||
-		run.Workflow.Plan.ProfileRevision != 3 ||
 		run.Workflow.Route.Slots.Operation != app.RouteOperationPublish ||
 		len(run.MessageContext.RequestContent.Parts) == 0 {
 		return false
@@ -158,7 +157,7 @@ func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID strin
 	if run.Workflow != nil && run.Workflow.Route.Facts[workflowprofile.WebsiteURLQuestionFact] != "" {
 		return workflowprofile.StageResult{FinalAnswer: run.Workflow.Route.Facts["url"], Completed: true}
 	}
-	if run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowConversationAnswer && run.Workflow.Plan.ProfileRevision == 3 && run.MessageContext != nil && run.MessageContext.ResponseMedia != nil {
+	if run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowConversationAnswer && run.MessageContext != nil && run.MessageContext.ResponseMedia != nil {
 		switch run.MessageContext.ResponseMedia.Status {
 		case app.ResponseMediaClarify:
 			return workflowprofile.StageResult{FinalAnswer: responseMediaClarification(), Completed: true}

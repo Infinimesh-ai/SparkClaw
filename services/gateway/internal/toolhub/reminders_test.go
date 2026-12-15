@@ -239,7 +239,7 @@ func TestRemindersCreateUsesCurrentWeixinChatRecipient(t *testing.T) {
 		CreatedAt:     time.Now().UTC(),
 		UpdatedAt:     time.Now().UTC(),
 	})
-	storetest.MustSaveExternalChatSession(t, st, app.WeixinChatSession{
+	storetest.MustSaveExternalChatSession(t, st, app.ExternalChatSession{
 		BindingID:        "bind_weixin",
 		Channel:          "weixin",
 		Provider:         "openclaw-weixin-qr",
@@ -307,7 +307,7 @@ func TestReminderTargetsOtherConversation(t *testing.T) {
 	storetest.MustCreateNotificationBinding(t, st, app.NotificationBinding{
 		ID: "bind_weixin", Channel: "weixin", Provider: "openclaw-weixin-qr", Status: "active", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	})
-	storetest.MustSaveExternalChatSession(t, st, app.WeixinChatSession{
+	storetest.MustSaveExternalChatSession(t, st, app.ExternalChatSession{
 		BindingID: "bind_weixin", Provider: "openclaw-weixin-qr", ExternalUserID: "wx-user-a", LinkedSessionID: linked.ID,
 		Status: "active", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	})

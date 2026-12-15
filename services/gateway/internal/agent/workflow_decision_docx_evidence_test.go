@@ -159,7 +159,7 @@ func syntheticDOCXDecisionOutput(paragraphCount int) map[string]any {
 			"blockId": fmt.Sprintf("document.p[%d]", index), "type": "paragraph", "text": text,
 			"sourceHash": fmt.Sprintf("sha1:%03d", index),
 			"location": map[string]any{
-				"part": "document", "partKind": "body", "blockType": "paragraph",
+				"part": "document", "part_kind": "body", "blockType": "paragraph",
 				"paragraphIndex": index, "path": fmt.Sprintf("document.p[%d]", index),
 			},
 		})

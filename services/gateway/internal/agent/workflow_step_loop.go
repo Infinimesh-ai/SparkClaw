@@ -242,7 +242,6 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 				CompleteForConsumer: true,
 			}
 		}
-		coverage = workflowProjectionCoverageForStage(run, stageContext, coverage)
 		projection := r.recordWorkflowEvidenceProjection(ctx, run, workflowprofile.EvidenceProjectionInput{
 			Payload: evidencePayload, SourceEventIDs: provisioned.SourceEventIDs,
 			DerivedAssertionIDs: provisioned.DerivedAssertionIDs,

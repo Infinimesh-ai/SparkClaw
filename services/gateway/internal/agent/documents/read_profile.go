@@ -16,8 +16,7 @@ const (
 	DocumentReadFactPrefix     = "document_read_"
 )
 
-// Revision 7 expands selected headings to their source-bound descendants.
-// Persisted revisions retain their original selectors and instructions.
+// ReadProfile expands selected headings to their source-bound descendants.
 type ReadProfile struct{}
 
 func (ReadProfile) ID() app.WorkflowID           { return app.WorkflowDocumentRead }
@@ -250,7 +249,7 @@ func (ReadProfile) StageContext(state *app.WorkflowState) workflowStageContext {
 	if state != nil {
 		stage.Reason += "\nRevision 9 structure discovery is a source-bound tree. The initial outline shows the entire top-level extent; use document.outline with an exact node_id to expand a container before selecting content. depth limits breadth-first expansion; omit it for automatic budgeted depth. To continue a partial leaf list, expand that SAME node_id again; runtime supplies its cursor. Expanding another node starts that container's discovery. Physical groups are navigation windows, not inferred chapters. Leads and leaf previews are explicitly previews, never acquired evidence or coverage. Select section/group/sheet/slide container IDs for full subtree reads. Expansion and search do not freeze task_mode or a content selector. Runtime structure_budget records omitted leads, trimmed previews and grouped levels; a bounded outline is not proof of task sufficiency."
 	}
-	if DocumentUsesModelView(state) {
+	if state != nil {
 		stage.Reason += "\nRevision 10: outline lines show read_tokens, the approximate size of a full read of that subtree as it will be delivered to you (# heading lines and [native locator] source text lines). Use it, not leaf counts or byte counts, to judge whether a whole-source read is short. Runtime records node IDs, hashes, offsets and coverage; read evidence contains only source text, native locators, typed values and explicit gaps."
 	}
 	if state != nil {
@@ -282,6 +281,6 @@ const documentScopedReadRoundInstruction = "Document structure-first reading in 
 	"Never claim whole-document coverage from a selected passage, or completion when remaining ranges or unrecognized pages exist."
 
 func IsScopedDocumentRead(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Plan.ProfileRevision >= 6 && state.Route.Facts["document_format"] != app.DocumentFormatImage &&
+	return state != nil && state.Plan.ProfileID == app.WorkflowDocumentRead && state.Route.Facts["document_format"] != app.DocumentFormatImage &&
 		len(state.Route.Slots.TargetRefs) <= 1
 }

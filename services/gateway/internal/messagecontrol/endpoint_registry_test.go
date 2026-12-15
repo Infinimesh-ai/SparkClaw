@@ -47,7 +47,7 @@ func TestEndpointRegistryListsOnlyActorScopedExactSendEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(endpoints) != 2 || endpoints[0].ID != "chat-a" || endpoints[0].ExternalUserRef != "user-1" || endpoints[0].Address != "chat-1" || endpoints[1].ID != "chat-reminder" {
+	if len(endpoints) != 1 || endpoints[0].ID != "chat-a" || endpoints[0].ExternalUserRef != "user-1" || endpoints[0].Address != "chat-1" {
 		t.Fatalf("unexpected exact endpoint list: %#v", endpoints)
 	}
 	if endpoints[0].BindingRef == "" || endpoints[0].RecipientDisplayName != "Alex" {

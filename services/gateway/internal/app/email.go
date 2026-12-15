@@ -60,10 +60,6 @@ type EmailProviderCapabilities struct {
 	// non-deliverable internal namespace, so only an explicit delivery
 	// address is a contact address.
 	AccountAddressMayBeInternal bool
-	// Legacy15BindingDigest is the send binding digest under which a
-	// release-15 pre-dispatch failure still proves "not sent"; empty when the
-	// provider has no such records.
-	Legacy15BindingDigest string
 }
 
 type emailProviderDefinition struct {
@@ -76,7 +72,6 @@ var emailProviders = map[string]emailProviderDefinition{
 		ReplySubjectPrefix:       "回复：",
 		MarksReadAfterPageIntake: true,
 		DiscoveryReceivedAt:      true,
-		Legacy15BindingDigest:    EmailLegacy15QQBindingDigest,
 	}},
 	EmailProviderOutlook: {displayName: "Outlook", capabilities: EmailProviderCapabilities{
 		DiscoveryReceivedAt:         true,
@@ -160,12 +155,10 @@ type EmailAttachmentObject struct {
 }
 
 // EmailSendAttachment binds the reviewed local file to a principal-bound object.
-// Path only decodes legacy drafts so they can be rejected; it is never read.
 // StagedPath is a temporary verified copy for the trusted browser runtime.
 type EmailSendAttachment struct {
 	LocalFileID string                `json:"local_file_id"`
 	Object      EmailAttachmentObject `json:"object"`
-	Path        string                `json:"path,omitempty"`
 	Name        string                `json:"name"`
 	SizeBytes   int64                 `json:"size_bytes"`
 	SHA256      string                `json:"sha256"`

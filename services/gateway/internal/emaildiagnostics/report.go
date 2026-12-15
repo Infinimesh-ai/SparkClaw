@@ -403,7 +403,7 @@ func safeIdentityMode(mode string) string {
 	if mode == "" {
 		return ""
 	}
-	return pick(mode, "epoch", "legacy_unsupported", "legacy_epoch_failed", "epoch_allocation_failed")
+	return pick(mode, "gateway_ledger", "epoch", "epoch_allocation_failed")
 }
 func (a *Attempt) addCause(c Cause) {
 	for i := range a.CauseCandidates {

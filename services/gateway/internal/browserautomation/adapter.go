@@ -130,7 +130,7 @@ func shouldUseTypeText(args map[string]any) bool {
 }
 
 func hasElementRef(args map[string]any) bool {
-	return strings.TrimSpace(stringArg(args, "uid")) != "" || strings.TrimSpace(stringArg(args, "ref")) != ""
+	return strings.TrimSpace(stringArg(args, "uid")) != ""
 }
 
 func cloneArgs(args map[string]any) map[string]any {

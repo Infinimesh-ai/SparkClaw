@@ -18,11 +18,10 @@ func emailValidateRenderPreview(p app.EmailRenderPreview, mail app.EmailMail, re
 	}
 	if p.State == app.EmailRenderReady {
 		artifactReady := emailSafePath(p.ArtifactPath) && emailHashValid(p.ArtifactSHA256) && p.ArtifactBytes >= 1 && p.ArtifactBytes <= maxEmailRenderPreviewBytes
-		legacyReady := emailSafePath(p.HTMLPath) && emailHashValid(p.HTMLSHA256) && p.HTMLBytes >= 1 && p.HTMLBytes <= maxEmailRenderPreviewBytes
-		if artifactReady == legacyReady || p.FailureCode != "" {
+		if !artifactReady || p.FailureCode != "" {
 			return errEmailInvalid
 		}
-	} else if p.ArtifactPath != "" || p.ArtifactSHA256 != "" || p.ArtifactBytes != 0 || p.HTMLPath != "" || p.HTMLSHA256 != "" || p.HTMLBytes != 0 || strings.TrimSpace(p.FailureCode) == "" || len(p.FailureCode) > 128 {
+	} else if p.ArtifactPath != "" || p.ArtifactSHA256 != "" || p.ArtifactBytes != 0 || strings.TrimSpace(p.FailureCode) == "" || len(p.FailureCode) > 128 {
 		return errEmailInvalid
 	}
 	return nil
@@ -37,7 +36,6 @@ func emailSaveRenderPreview(e *emailEngine, p app.EmailRenderPreview, mail app.E
 		if current.MailID == p.MailID && current.CaptureID == p.CaptureID && current.RepresentationID == p.RepresentationID &&
 			current.SourceSHA256 == p.SourceSHA256 && current.SanitizerVersion == p.SanitizerVersion && current.State == p.State &&
 			current.ArtifactPath == p.ArtifactPath && current.ArtifactSHA256 == p.ArtifactSHA256 && current.ArtifactBytes == p.ArtifactBytes &&
-			current.HTMLPath == p.HTMLPath && current.HTMLSHA256 == p.HTMLSHA256 && current.HTMLBytes == p.HTMLBytes &&
 			current.EmbeddedResourceCount == p.EmbeddedResourceCount && current.EmbeddedResourceBytes == p.EmbeddedResourceBytes &&
 			current.FailureCode == p.FailureCode {
 			return current, e.err

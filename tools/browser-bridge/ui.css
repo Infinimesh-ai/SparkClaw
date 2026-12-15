@@ -49,3 +49,31 @@ button {
   padding: 8px 0;
   border-bottom: 1px solid ButtonBorder;
 }
+
+/* Task tab control popup: who uses the browser, and the swap button. */
+body.control {
+  min-width: 300px;
+}
+
+.control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  font-size: 14px;
+}
+
+.control-bar button {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 18px;
+  color: #fff;
+  background: #1a73e8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.control-bar button:disabled {
+  opacity: .6;
+}

@@ -112,9 +112,6 @@ export function DesktopLoginGate({ children }: { children: ReactNode }) {
       </div>
       <p>{text.description}</p>
       <p className="desktopLoginStatus" role="status">{revoked ? text.authorization_revoked : status ? text[status.state] : text.checking}</p>
-      {status?.authorization_deletion && <p role="status">{status.authorization_deletion.state==='pending' ? (language==='zh'?'删除请求已保存在本机，等待核实后端回执；本机已停止访问。':'Deletion is saved locally and awaits its verified receipt. Access from this device has stopped.') : (language==='zh'?'此设备授权已删除。重新授权需新的显式配置。':'This device authorization was deleted. Reauthorization requires new explicit configuration.')}</p>}
-      {status?.authorization_deletion?.state==='pending'&&desktop.deleteAuthorization&&<button type="button" disabled={busy} onClick={()=>void action(()=>desktop.deleteAuthorization!())}>{language==='zh'?'核实删除结果':'Reconcile deletion'}</button>}
-      {status?.authorization_deletion?.state==='revoked'&&desktop.checkNewAuthorization&&<button type="button" disabled={busy} onClick={()=>void action(()=>desktop.checkNewAuthorization!())}>{language==='zh'?'检查新安装的授权':'Check newly installed authorization'}</button>}
       {status?.backend && <dl className="desktopLoginIdentity">
         <dt>{text.backend}</dt><dd>{link ? status.backend.host_name || status.backend.deployment_id : status.backend.origin}</dd>
         <dt>{text.deployment}</dt><dd>{link ? status.backend.domain_name || status.backend.domain_id : status.backend.deployment_id}</dd>

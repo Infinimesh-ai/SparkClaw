@@ -9,7 +9,7 @@ func TestEmailProviderCapabilitiesMatchTheFormerProviderBranches(t *testing.T) {
 		provider string
 		want     EmailProviderCapabilities
 	}{
-		{EmailProviderQQMail, EmailProviderCapabilities{ReplySubjectPrefix: "回复：", MarksReadAfterPageIntake: true, DiscoveryReceivedAt: true, Legacy15BindingDigest: EmailLegacy15QQBindingDigest}},
+		{EmailProviderQQMail, EmailProviderCapabilities{ReplySubjectPrefix: "回复：", MarksReadAfterPageIntake: true, DiscoveryReceivedAt: true}},
 		{EmailProviderOutlook, EmailProviderCapabilities{DiscoveryReceivedAt: true, SubMicrosecondReceivedAt: true, AccountAddressMayBeInternal: true}},
 		{EmailProviderGmail, EmailProviderCapabilities{SentOriginalRead: true}},
 		{"yahoo", EmailProviderCapabilities{}},

@@ -111,7 +111,7 @@ func TestEmailSourceFailurePausedMailboxRetainsRepairUntilEnabled(t *testing.T) 
 		if !found || box.Active || box.IntakeEnabled || box.PendingFailureCount != 1 {
 			t.Fatalf("report changed intake: %+v", box)
 		}
-		_, claimed, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover, app.EmailJobCapture}, LeaseDuration: time.Minute})
+		_, claimed, err := repo.ClaimEmailJob(t.Context(), EmailJobClaim{OwnerID: f.owner, Kinds: []string{app.EmailJobDiscover}, LeaseDuration: time.Minute})
 		f.must(err)
 		if claimed {
 			t.Fatal("paused repair scheduled provider work")

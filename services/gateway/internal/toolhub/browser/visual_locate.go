@@ -121,7 +121,10 @@ func (h hub) locateBrowserVisual(ctx context.Context, args map[string]any, sessi
 		output["model_calls"] = intLikeBrowserValue(output["model_calls"]) + 1
 		output["prompt_tokens"] = intLikeBrowserValue(output["prompt_tokens"]) + chat.PromptTokens
 		if err != nil {
-			return core.Result{}, err
+			// No answer is no location: the step after a failed lookup
+			// may only finish or hand the target to the owner.
+			output["model_error"] = true
+			break
 		}
 		if !reply.Visible {
 			continue

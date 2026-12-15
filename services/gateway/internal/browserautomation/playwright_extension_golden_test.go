@@ -141,7 +141,7 @@ func TestPlaywrightExtensionAdapterSnapshotFromRecordedPayload(t *testing.T) {
 		t.Fatalf("snapshot url must come from page.read when the snapshot payload carries none: %#v", snapshot)
 	}
 	buttonRef := playwrightTestControlRef(t, snapshot, "Advance")
-	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(baseArgs, map[string]any{"page_id": pageID, "ref": buttonRef})); err != nil {
+	if _, err := adapter.Call(ctx, "browser.click", mergeArgs(baseArgs, map[string]any{"page_id": pageID, "uid": buttonRef})); err != nil {
 		t.Fatalf("click recorded button ref: %v", err)
 	}
 	assertLastPlaywrightCall(t, session, "page.click", map[string]any{"page_id": pageID, "ref": "e8"})

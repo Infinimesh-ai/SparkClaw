@@ -35,7 +35,7 @@ func codingAgentReadGather(node *app.WorkflowNode) {
 }
 
 func codingAgentReadGathers(state *app.WorkflowState) bool {
-	if state == nil || state.Plan.ProfileID != app.WorkflowCodingAgentManage || state.Plan.ProfileRevision < 3 {
+	if state == nil || state.Plan.ProfileID != app.WorkflowCodingAgentManage {
 		return false
 	}
 	for _, node := range state.Plan.Nodes {

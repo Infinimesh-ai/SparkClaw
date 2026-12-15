@@ -328,57 +328,9 @@ func migrateLegacyBrowserAuthRecord(record app.BrowserAuthRecord) app.BrowserAut
 	return cloneBrowserAuthRecord(record)
 }
 
-// Legacy schema-v1 browser login block status strings, kept only so
-// previously persisted snapshots can be migrated at load time.
-const (
-	legacyBrowserHandoffStatusWaiting  = "waiting"
-	legacyBrowserHandoffStatusResuming = "resuming"
-)
-
-// migrateLegacyBrowserLoginBlock upgrades a schema-v1 block persisted by an
-// older build to the v2 shape, preserving the stored time points while
-// canonicalizing their UTC microsecond representation. Memory/File run it
-// once at snapshot load. Postgres does not call it at all: SQL migration 0006
-// materializes the resume_tool/resume_args defaults injected below (0002
-// already remapped status/schema_version/version), so its read paths return
-// stored rows verbatim.
-func migrateLegacyBrowserLoginBlock(block app.BrowserLoginBlock) app.BrowserLoginBlock {
-	block = cloneBrowserLoginBlock(block)
-	switch strings.TrimSpace(block.Status) {
-	case legacyBrowserHandoffStatusWaiting:
-		block.Status = app.BrowserHandoffStatusWaitingOwner
-	case legacyBrowserHandoffStatusResuming:
-		block.Status = app.BrowserHandoffStatusValidatingVisible
-	}
-	if block.SchemaVersion <= 0 {
-		block.SchemaVersion = app.BrowserHandoffSchemaVersion
-	}
-	if block.Version <= 0 {
-		block.Version = 1
-	}
-	// Read paths no longer normalize, so the resume defaults formerly
-	// injected on read must be materialized here for legacy rows.
-	if strings.TrimSpace(block.ResumeTool) == "" {
-		block.ResumeTool = toolspec.BrowserRead
-	}
-	if block.ResumeArgs == nil {
-		block.ResumeArgs = map[string]any{}
-	}
-	if !block.CreatedAt.IsZero() {
-		block.CreatedAt = postgresTime(block.CreatedAt)
-	}
-	if !block.UpdatedAt.IsZero() {
-		block.UpdatedAt = postgresTime(block.UpdatedAt)
-	}
-	block.TransitionLeaseUntil = normalizeBrowserTimePointer(block.TransitionLeaseUntil)
-	block.ResolvedAt = normalizeBrowserTimePointer(block.ResolvedAt)
-	return cloneBrowserLoginBlock(block)
-}
-
 // normalizeBrowserLoginBlock is a WRITE-path helper (Save/Update in every
 // backend): it stamps SchemaVersion, bumps Version past current, and sets
-// UpdatedAt to now. It must never run on read paths — see
-// migrateLegacyBrowserLoginBlock for the one-time snapshot-load fix-up.
+// UpdatedAt to now. It must never run on read paths.
 func normalizeBrowserLoginBlock(block app.BrowserLoginBlock, current app.BrowserLoginBlock) app.BrowserLoginBlock {
 	now := postgresTime(time.Now().UTC())
 	block = cloneBrowserLoginBlock(block)

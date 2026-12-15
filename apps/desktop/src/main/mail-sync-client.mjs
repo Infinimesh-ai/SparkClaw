@@ -43,7 +43,7 @@ export class MailSyncClient {
     const controller=new AbortController();this.controllers.add(controller);
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     try {
-      const response=await this.getFileFetch()(`${connection.origin}${route}`,{method:'GET',headers:{Authorization:connection.authorization,'X-SparkClaw-Installation':this.installationID},redirect:'manual',signal});
+      const response=await this.getFileFetch()(`${connection.origin}${route}`,{method:'GET',headers:{'X-SparkClaw-Installation':this.installationID},redirect:'manual',signal});
       this.#assertActive(generation,signal);
       if(!response.ok)throw new Error('The mail attachment is unavailable; synchronize and retry');
       if (!cached) {
@@ -68,7 +68,7 @@ export class MailSyncClient {
     const controller=new AbortController();this.controllers.add(controller);
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     try {
-      const response=await this.getFetch()(`${connection.origin}${path}`,{method, ...(body!==undefined?{body}:{}),headers:{Authorization:connection.authorization,Accept:'application/json','X-SparkClaw-Installation':this.installationID,...(body!==undefined?{'Content-Type':'application/json'}:{})},redirect:'manual',signal});
+      const response=await this.getFetch()(`${connection.origin}${path}`,{method, ...(body!==undefined?{body}:{}),headers:{Accept:'application/json','X-SparkClaw-Installation':this.installationID,...(body!==undefined?{'Content-Type':'application/json'}:{})},redirect:'manual',signal});
       this.#assertActive(generation,signal);
       if(response.status===401||response.status===403)throw new Error('Mail authorization expired; sign in again');
       if(response.status===409){const error=new Error('Mail cursor reset required');error.code='MAIL_RESET';throw error;}

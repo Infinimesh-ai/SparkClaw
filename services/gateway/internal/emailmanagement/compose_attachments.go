@@ -80,7 +80,7 @@ func (s *Service) readDraftAttachments(ctx context.Context, owner string, attach
 	seenFiles := map[string]bool{}
 	var total int64
 	for _, attachment := range attachments {
-		if attachment.Path != "" || !attachmentLocalID.MatchString(attachment.LocalFileID) || seenFiles[attachment.LocalFileID] || attachment.Object.Purpose != app.EmailSendAttachmentPurpose {
+		if !attachmentLocalID.MatchString(attachment.LocalFileID) || seenFiles[attachment.LocalFileID] || attachment.Object.Purpose != app.EmailSendAttachmentPurpose {
 			return nil, nil, invalid
 		}
 		seenFiles[attachment.LocalFileID] = true

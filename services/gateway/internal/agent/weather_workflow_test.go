@@ -111,10 +111,6 @@ func TestWeatherRevision3InvokesBothBoundStagesDirectly(t *testing.T) {
 			t.Fatalf("weather stage %q was not a parameter-free direct invocation", stage)
 		}
 	}
-	legacy := &app.WorkflowState{Plan: app.WorkflowPlan{ProfileID: app.WorkflowBrowserWeather, ProfileRevision: 2}}
-	if profile.DirectStage(legacy) {
-		t.Fatal("legacy weather runs changed execution semantics during resume")
-	}
 }
 
 func TestWeatherTransitionInstructionOnlyRendersBoundTypedPayload(t *testing.T) {

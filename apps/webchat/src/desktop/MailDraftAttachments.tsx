@@ -6,10 +6,9 @@ export function MailAttachmentManifest({ language, attachments }: { language: La
   const zh = language === "zh";
   return <section aria-label={zh ? "已保存的附件" : "Saved attachments"}>
     <h4>{zh ? "附件" : "Attachments"}</h4>
-    {attachments.length ? <ul>{attachments.map((item, index) => <li key={item.local_file_id || index}>
+    {attachments.length ? <ul>{attachments.map(item => <li key={item.local_file_id}>
       <strong>{item.name}</strong> · {new Intl.NumberFormat().format(item.size_bytes)} B
       <details><summary>{zh ? "文件指纹" : "File fingerprint"}</summary><code>{item.sha256}</code></details>
-      {!item.local_file_id && <p>{zh ? "旧附件来源已失效，请移除后从本机工作区重新选择。" : "This old attachment source is unavailable. Remove it and choose a local workspace file."}</p>}
     </li>)}</ul> : <p>{zh ? "无附件" : "No attachments"}</p>}
   </section>;
 }

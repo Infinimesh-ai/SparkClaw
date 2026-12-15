@@ -204,13 +204,6 @@ func TestEmailComposeHTTPRejectsHostPathAttachmentsAndPreservesTextDrafts(t *tes
 	if response.Code != 403 {
 		t.Fatalf("HTTP gained desktop object access %d %s", response.Code, response.Body.String())
 	}
-	// Persisted drafts from the mistaken path feature cannot silently select a
-	// Gateway file after upgrade. They need explicit desktop selection/review.
-	old, err := f.repo.ChangeEmailDraft(t.Context(), store.EmailDraftCommand{OwnerID: f.owner, Action: "save", Draft: store.EmailDraft{ID: "old-path", MailboxID: f.box.ID, Attachments: []app.EmailSendAttachment{{Path: "report.txt"}}}})
-	f.must(err)
-	if response := f.request("POST", "/api/email/drafts/"+old.Draft.ID+"/send", `{"expected_version":1,"idempotency_key":"old-click"}`); response.Code != 403 {
-		t.Fatalf("legacy host draft sent %d %s", response.Code, response.Body.String())
-	}
 	legacy := emailDecode[store.EmailDraft](t, f.request("POST", "/api/email/drafts", makeInput("legacy", nil)), 200)
 	if len(legacy.Attachments) != 0 {
 		t.Fatal("legacy draft gained attachments")

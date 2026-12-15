@@ -314,19 +314,12 @@ func (e *Execution) sanitize(out goalModelOutput) goal.Update {
 			decisions = decisions[:2]
 		}
 		u.DecisionsAdd = decisions
-	case operationMigrate:
-		if p, ok := requirementsPatch(out.Requirements, true, ""); ok {
-			e.keepGoalLanguage(&p)
-			u.Requirements = &p
-		}
-		u.WatchItems = e.watchOps(out.WatchItems, false)
-		u.Plan = e.planPatch(out)
 	}
 	return u
 }
 
-// keepGoalLanguage makes the boundaries and report style a setup or
-// migration writes fit the goal: the default boundary is always the
+// keepGoalLanguage makes the boundaries and report style a setup
+// writes fit the goal: the default boundary is always the
 // server's own wording (the model translated "owner" as 房主), and for a
 // Chinese goal texts without any Chinese are dropped (the model copied
 // English wording).

@@ -43,11 +43,8 @@ type emailRowsQuery struct {
 	UnassignedOnly                              bool
 	UncapturedOnly                              bool
 	InteractionConversation                     bool
-	ExcludePageBatchSuperseded                  bool
 	MailMessageID                               string
 	MailThreadID                                string
-	HistoryOnly                                 bool
-	ExcludeHistory                              bool
 	Asc                                         bool
 	ConversationMailbox                         string
 	ConversationSearch                          bool

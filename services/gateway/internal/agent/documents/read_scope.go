@@ -81,7 +81,7 @@ func (ReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app
 		}
 		// Only an initial selection may be corrected. A frozen scope or cursor
 		// failure must stop; retries retain the original source version pin.
-		if state.Plan.ProfileRevision >= 7 && documentReadOutcomeCapability(outcome) == app.ToolCapabilityDocumentReadRange && state.Route.Facts[DocumentReadFactPrefix+"scope_selector"] == "" && state.Route.Facts[DocumentReadFactPrefix+"next_cursor"] == "" {
+		if documentReadOutcomeCapability(outcome) == app.ToolCapabilityDocumentReadRange && state.Route.Facts[DocumentReadFactPrefix+"scope_selector"] == "" && state.Route.Facts[DocumentReadFactPrefix+"next_cursor"] == "" {
 			failures, _ := strconv.Atoi(state.Route.Facts[DocumentReadFactPrefix+"selection_failures"])
 			state.Route.Facts[DocumentReadFactPrefix+"selection_failures"] = strconv.Itoa(failures + 1)
 			if failures < 2 {
@@ -104,7 +104,7 @@ func (ReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app
 	if ref.Kind == DocumentOutlineResourceKind {
 		state.Route.Facts[DocumentReadFactPrefix+"structure_coverage"] = ref.Attributes["coverage"]
 		state.Route.Facts[DocumentReadFactPrefix+"outline_next_cursor"] = ref.Attributes["next_cursor"]
-		if state.Plan.ProfileRevision >= 9 {
+		{
 			facts := state.Route.Facts
 			id := ref.Attributes["expanded_node_id"]
 			facts[DocumentReadFactPrefix+"outline_node_id"] = id
@@ -126,9 +126,9 @@ func (ReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app
 		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "document_structure_discovered"
 		return assessment
 	}
-	// Locating evidence is not a task-scope commitment. In r8 the content
-	// decision can switch from exploratory search to whole-source summary.
-	if !(state.Plan.ProfileRevision >= 8 && ref.Kind == DocumentSearchResourceKind) && !freezeDocumentReadMode(state, ref.Attributes, outcome.ToolCallID) {
+	// Locating evidence is not a task-scope commitment: the content decision
+	// can switch from exploratory search to whole-source summary.
+	if ref.Kind != DocumentSearchResourceKind && !freezeDocumentReadMode(state, ref.Attributes, outcome.ToolCallID) {
 		assessment.ReasonCode = "document_task_scope_invalid"
 		return assessment
 	}
@@ -174,7 +174,7 @@ func freezeDocumentReadMode(state *app.WorkflowState, attributes map[string]stri
 		return false
 	}
 	facts := state.Route.Facts
-	if state.Plan.ProfileRevision >= 7 && attributes["capability"] != app.ToolCapabilityDocumentSearch {
+	if attributes["capability"] != app.ToolCapabilityDocumentSearch {
 		extent := attributes["scope_extent"]
 		if extent != "whole_document" && extent != "selected_range" {
 			return false
@@ -245,7 +245,7 @@ func DocumentScopedReadMessage(state *app.WorkflowState, goal string) string {
 	}
 	coverage := map[string]any{}
 	_ = json.Unmarshal([]byte(state.Route.Facts[DocumentReadFactPrefix+"coverage"]), &coverage)
-	if state.Plan.ProfileRevision >= 8 && state.Route.Facts["document_format"] == app.DocumentFormatPPTX {
+	if state.Route.Facts["document_format"] == app.DocumentFormatPPTX {
 		if textlang.IsChinese(goal) {
 			return "幻灯片的原生对象解析尚不完整；以下结论需结合已读取的文字、页图像及各自的限制。"
 		}

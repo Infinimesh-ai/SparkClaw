@@ -46,9 +46,6 @@ func (h hub) identifyPublicBrowserTarget(ctx context.Context, _ map[string]any, 
 			return core.Result{}, &app.CodedToolError{Code: app.ToolErrorPublicTargetProviderUnavailable, Err: errors.New("browser target workflow context is temporarily unavailable")}
 		}
 		resultCollection := "sources"
-		if infoResult.Legacy() {
-			resultCollection = "results"
-		}
 		return core.Result{Output: map[string]any{
 			"status":                  "resolved",
 			"evidence_id":             app.NewID("browser_target"),

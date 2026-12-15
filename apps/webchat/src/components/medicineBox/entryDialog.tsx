@@ -81,7 +81,7 @@ export function MedicineEntryDialog({ language, writable = true, item, items, de
       if (controller.signal.aborted) return;
       if (!result.recognized) { setStatus({ kind: "problem", text: copy.notRecognized }); return; }
       // Only what the package front shows: never the quantity or the expiry.
-      const usage = typeof result.usage === "string" ? result.usage.trim() : "";
+      const usage = result.usage.trim();
       setDraft((current) => ({ ...current, name: result.name, category: result.category, unit: result.unit, ...(usage ? { usage } : {}) }));
       setPrefilled(new Set<Prefilled>(["name", "category", "unit", ...(usage ? ["usage" as const] : [])]));
       setCategoryChosen(true);

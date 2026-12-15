@@ -85,6 +85,28 @@ test("MCP permits explicit zero settle for the client without changing its backe
   }
 });
 
+test("a slow page navigation can outlast MCP connection setup without being retried", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const logPath = path.join(dir, "fake-mcp.log");
+  const factory = new PlaywrightMCPClientFactory({
+    entryPoint: fixture, cwd: dir, outputRoot: path.join(dir, "mcp-output"),
+    connectTimeoutMS: 1000, navigationTimeoutMS: 3000,
+    extraEnv: { FAKE_MCP_LOG: logPath, FAKE_MCP_NAVIGATION_DELAY_MS: "1300" },
+  });
+  const client = await factory.open({ token: "fixture-private-token", sessionID: "slow-navigation" });
+  try {
+    await client.createTaskPage();
+    const url = "https://gemini.google.com/app/fixture01";
+    const { page } = await client.execute("page.navigate", { url });
+    assert.equal(page.url, url);
+    const calls = (await fs.readFile(logPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+    assert.equal(calls.filter(call => call.name === "browser_navigate").length, 1);
+  } finally {
+    await client.close();
+  }
+});
+
 test("MCP client exposes only task pages and binds actions to fresh snapshot refs", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sparkclaw-browser-mcp-"));
   const logPath = path.join(dir, "fake-mcp.log");

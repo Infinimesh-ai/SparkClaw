@@ -180,6 +180,9 @@ export class PlaywrightMCPClientFactory {
       adoptRetainedPage: this.adoptRetainedPage,
       electronConnection,
       pageInfoNavigationMS: this.pageInfoNavigationMS,
+      // Allow the pinned MCP to finish navigation, settle and send its reply.
+      // The connection timeout alone can expire while Playwright is still loading.
+      navigationRequestMS: Math.max(this.connectTimeoutMS, this.navigationTimeoutMS + this.settleTimeoutMS + 1000),
     });
     try {
       await rpc.request("initialize", {
@@ -202,7 +205,7 @@ export class PlaywrightMCPClientFactory {
 
 export class PlaywrightMCPClient {
   constructor(child, rpc, outputDir, { adoptTaskPopups = false, operationHandlers = {}, adoptRetainedPage = false, electronConnection = null,
-    pageInfoNavigationMS = 10_000 } = {}) {
+    pageInfoNavigationMS = 10_000, navigationRequestMS } = {}) {
     this.child = child;
     this.rpc = rpc;
     this.outputDir = outputDir;
@@ -218,6 +221,7 @@ export class PlaywrightMCPClient {
     this.lastProviderTabs = null;
     this.electronConnection = electronConnection;
     this.pageInfoNavigationMS = pageInfoNavigationMS;
+    this.navigationRequestMS = navigationRequestMS;
   }
 
   get closed() {
@@ -513,7 +517,7 @@ export class PlaywrightMCPClient {
 
   async #navigate(candidate, url) {
     const page = await this.#selectPage(candidate);
-    await this.#callJSONTool("browser_navigate", { url });
+    await this.#callJSONTool("browser_navigate", { url }, this.navigationRequestMS);
     this.#invalidateSnapshots();
     return this.#pageInfo(page.pageID);
   }

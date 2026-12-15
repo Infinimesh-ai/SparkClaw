@@ -54,6 +54,11 @@ input.on("line", (line) => {
   }
   if (message.method === "tools/call") {
     writeLog({ event: "tool", name: message.params.name, arguments: message.params.arguments });
+    if (message.params.name === "browser_navigate" && process.env.FAKE_MCP_NAVIGATION_DELAY_MS) {
+      setTimeout(() => respond(message.id, callTool(message.params.name, message.params.arguments)),
+        Number(process.env.FAKE_MCP_NAVIGATION_DELAY_MS));
+      return;
+    }
     respond(message.id, callTool(message.params.name, message.params.arguments));
     return;
   }

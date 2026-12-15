@@ -166,8 +166,13 @@ func (BrowserInteractionLoopProfile) DirectStageArguments(state *app.WorkflowSta
 			args["uid"] = point.Attributes["hit_ref"]
 		}
 	case browserStagePresentVisible:
-		// browser.focus takes the bound page alone.
+		// browser.focus takes the finished page alone. Name it here: a tab
+		// the opening scan saw is still among the node's refs, so binding
+		// browser_tab alone is ambiguous once another tab was open.
 		delete(args, "reason")
+		if state.Browser != nil && state.Browser.Result != nil && state.Browser.Result.HiddenPageID != "" {
+			args["page_id"] = state.Browser.Result.HiddenPageID
+		}
 	case browserStageSettleHidden:
 		if browserLoopResumedMidway(state) {
 			// The owner handed back a page past the frozen start page.

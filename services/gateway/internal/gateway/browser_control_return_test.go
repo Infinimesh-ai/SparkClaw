@@ -37,12 +37,18 @@ func TestBrowserControlReturnedOnlyForABackendTakeoverOfTheCurrentSession(t *tes
 		block    func(app.BrowserLoginBlock) app.BrowserLoginBlock
 		reporter *fakeOwnerControl
 	}{
-		"owner still holds":     {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { return b }, &fakeOwnerControl{held: true, generation: 11}},
-		"another session":       {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { return b }, &fakeOwnerControl{generation: 12}},
-		"no session":            {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { return b }, &fakeOwnerControl{err: browserautomation.ErrNoBrowserSession}},
-		"desktop browser":       {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { b.BrowserProfileID = browserhost.EmbeddedProfileID; return b }, &fakeOwnerControl{generation: 11}},
-		"owner step, not taken": {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { b.Reason = app.BrowserHandoffReasonLogin; return b }, &fakeOwnerControl{generation: 11}},
-		"no approval box":       {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { b.ApprovalID = ""; return b }, &fakeOwnerControl{generation: 11}},
+		"owner still holds": {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { return b }, &fakeOwnerControl{held: true, generation: 11}},
+		"another session":   {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { return b }, &fakeOwnerControl{generation: 12}},
+		"no session":        {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { return b }, &fakeOwnerControl{err: browserautomation.ErrNoBrowserSession}},
+		"desktop browser": {func(b app.BrowserLoginBlock) app.BrowserLoginBlock {
+			b.BrowserProfileID = browserhost.EmbeddedProfileID
+			return b
+		}, &fakeOwnerControl{generation: 11}},
+		"owner step, not taken": {func(b app.BrowserLoginBlock) app.BrowserLoginBlock {
+			b.Reason = app.BrowserHandoffReasonLogin
+			return b
+		}, &fakeOwnerControl{generation: 11}},
+		"no approval box": {func(b app.BrowserLoginBlock) app.BrowserLoginBlock { b.ApprovalID = ""; return b }, &fakeOwnerControl{generation: 11}},
 	} {
 		if browserControlReturned(t.Context(), tc.reporter, tc.block(takeover)) {
 			t.Errorf("%s: the run must keep waiting", name)

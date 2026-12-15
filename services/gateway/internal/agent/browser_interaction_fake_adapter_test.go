@@ -31,6 +31,9 @@ type fakeFormBrowserAdapter struct {
 	// ownerHolds makes the browser host refuse every command because the
 	// owner took the page with the control swap button.
 	ownerHolds bool
+	// staleTab leaves an unrelated tab open: the opening scan lists it and
+	// the run opens its own page beside it.
+	staleTab bool
 }
 
 const fakeFormURL = "https://example.com/form"
@@ -64,7 +67,13 @@ func (a *fakeFormBrowserAdapter) Call(_ context.Context, tool string, args map[s
 	}
 	switch tool {
 	case "browser.list_tabs", "browser.focus", "browser.open":
+		if pageID, _ := args["page_id"].(string); tool == "browser.focus" && strings.TrimSpace(pageID) == "" {
+			return browserautomation.Result{}, errors.New(`browser.focus arguments requires "page_id"`)
+		}
 		pages := []any{fakeBrowserPage("page_1", fakeFormURL, args)}
+		if a.staleTab && tool == "browser.list_tabs" {
+			pages = []any{fakeBrowserPage("page_0", "https://other.example.org/", args)}
+		}
 		result := identity(browserautomation.Result{Output: map[string]any{"pages": pages}, Pages: pages, Text: "* page_1: Form (" + fakeFormURL + ")"})
 		switch tool {
 		case "browser.focus":

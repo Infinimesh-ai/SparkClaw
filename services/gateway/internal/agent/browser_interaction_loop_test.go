@@ -383,3 +383,27 @@ func TestBrowserHandoffApprovalResumesInTheDeviceBrowserTheDecisionCarries(t *te
 			workflowCallDebug(toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)))
 	}
 }
+
+func TestBrowserInteractionLoopHandsBackItsOwnPageBesideAnotherTab(t *testing.T) {
+	adapter := &fakeFormBrowserAdapter{staleTab: true}
+	runtime, st, session, closeRuntime := newBrowserLoopRuntime(t, adapter, true)
+	defer closeRuntime()
+
+	result, err := runtime.HandleMessage(context.Background(), session.ID, "打开 https://example.com/form 并点击下一步按钮")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := toolCallsForRun(testListToolCalls(st, session.ID), result.Run.ID)
+	if result.Run.Workflow == nil || result.Run.Workflow.Status != app.WorkflowStatusSucceeded {
+		t.Fatalf("a run beside an unrelated tab did not finish: calls=%s", workflowCallDebug(calls))
+	}
+	focused := ""
+	for _, call := range calls {
+		if call.Tool == "browser.focus" {
+			focused, _ = call.Arguments["page_id"].(string)
+		}
+	}
+	if focused != "page_1" {
+		t.Fatalf("presentation must focus the run's own page, not the scanned tab: %q calls=%s", focused, workflowCallDebug(calls))
+	}
+}

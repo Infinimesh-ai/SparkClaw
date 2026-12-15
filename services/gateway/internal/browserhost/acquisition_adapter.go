@@ -170,6 +170,7 @@ func (a *AcquisitionAdapter) ReleaseSession(args map[string]any) error {
 	}
 	return releaser.ReleaseSession(args)
 }
+
 // OwnerHoldsControl asks the backend browser whether the owner holds the
 // pages of the session that serves args.
 func (a *AcquisitionAdapter) OwnerHoldsControl(ctx context.Context, args map[string]any) (bool, int64, error) {

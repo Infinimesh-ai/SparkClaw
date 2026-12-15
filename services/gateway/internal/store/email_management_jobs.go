@@ -18,6 +18,7 @@ func emailBrowserKind(kind string) bool {
 func emailAnalysisKind(kind string) bool {
 	return slices.Contains([]string{app.EmailJobClassification, app.EmailJobMessageSummary, app.EmailJobAssignment, app.EmailJobRelationshipCheck, app.EmailJobConversationSummary}, kind)
 }
+
 // emailKnownJob is the fail-closed allowlist: any other kind, including the
 // retired per-mail browser kinds, is never requested, claimed or finished.
 func emailKnownJob(kind string) bool {

@@ -95,7 +95,7 @@ confirm_document_target
 [Workflow 执行](workflow-execution.md)）限制的结构化定位证据。它要么对一个可见编辑器返回
 一个带该编辑器参数的 action，要么返回类型化 unsupported 结果
 `{"type":"final","status":"unsupported"}`；该 step 的严格语法不提供其他 final。unsupported
-结果以 `no_registered_editor_matches` 阻断节点，并使用通用的 Workflow 阻断回复。当同一工具的
+结果以 `no_registered_editor_matches` 阻断节点，回复说明暂不支持这种修改、原文件保持不变。当同一工具的
 多个 capability 被物化时（如 `pdf.transform`），该工具的 schema 变为每个 operation 一个严格
 `anyOf` 变体，Runtime 只接受参数与某个已物化 capability 相符的调用。完成调用所用的编辑器
 记录在节点 `OutcomeRefs`（`document_edit_tool`）中；PPTX 证据切片据此推导 operation。原

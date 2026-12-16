@@ -12,7 +12,7 @@ func (s *mcdOrderStage) cart(requote bool) error {
 		// The pickup re-read, when needed, is already inside the reserve. Then
 		// check the whole required remainder before the first write, so an order
 		// that cannot finish within the aggregate never touches the cart.
-		if err := s.mcdEnsurePickupFresh(); err != nil || s.state.StopReply != "" {
+		if err := s.mcdEnsurePickupFresh(); err != nil || s.state.StopReply != "" || s.state.PendingApproval != "" {
 			return err
 		}
 		s.pickupChecked = true

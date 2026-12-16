@@ -168,7 +168,7 @@ func TestMedicinePlanBatchAndFieldValidation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			draft, form, err := medicineworkflow.FreezeMedicinePlan(parsed, nil, "run", medicineBatchText)
+			draft, form, err := medicineworkflow.FreezeMedicinePlan(parsed, nil, "run", medicineBatchText, true)
 			if err != nil || form != nil || len(draft.Items) != n {
 				t.Fatalf("draft=%+v form=%+v err=%v", draft, form, err)
 			}
@@ -176,7 +176,7 @@ func TestMedicinePlanBatchAndFieldValidation(t *testing.T) {
 	}
 	plan, _ := medicineworkflow.DecodeMedicinePlan(testMedicinePlan(false))
 	plan.Items[0].Evidence["quantity"] = "fabricated"
-	_, form, err := medicineworkflow.FreezeMedicinePlan(plan, nil, "run", medicineBatchText)
+	_, form, err := medicineworkflow.FreezeMedicinePlan(plan, nil, "run", medicineBatchText, true)
 	if err != nil || form == nil || form.Entries[0].Fields[0].Name != "quantity" {
 		t.Fatalf("unsupported value was not requested: %+v %v", form, err)
 	}

@@ -13,7 +13,7 @@ func (BoxQueryProfile) ID() app.WorkflowID           { return app.WorkflowMedici
 func (BoxEditProfile) ID() app.WorkflowID            { return app.WorkflowMedicineBoxEdit }
 func (DrugInfoProfile) ID() app.WorkflowID           { return app.WorkflowMedicineDrugInfo }
 func (BoxQueryProfile) Revision() int                { return 1 }
-func (BoxEditProfile) Revision() int                 { return 1 }
+func (BoxEditProfile) Revision() int                 { return 2 }
 func (DrugInfoProfile) Revision() int                { return 1 }
 func (BoxQueryProfile) Capability() app.CapabilityID { return app.CapabilityMedicineBoxQuery }
 func (BoxEditProfile) Capability() app.CapabilityID  { return app.CapabilityMedicineBoxEdit }
@@ -112,12 +112,14 @@ func (p BoxEditProfile) Resolve(route app.RouteDecision, turn string) (app.Inten
 	read.InvocationMode = app.WorkflowInvocationDirectOnce
 	edit := medicineNode("edit_box", app.ToolCapabilityMedicineWrite, app.RiskReversible)
 	edit.DependsOn = []app.WorkflowNodeID{read.ID}
-	edit.MaxAttempts = 2
+	// Two owner forms and the write: a record picked in the first form can
+	// turn out to hold less than the request takes.
+	edit.MaxAttempts = 3
 	edit.InitialScope.MaterializeAll = true
 	edit.InitialScope.Requirements = append(edit.InitialScope.Requirements, app.CapabilityRequirement{Name: app.ToolCapabilityWorkflowInput})
 	edit.AllowedRisks = []app.RiskLevel{app.RiskRead, app.RiskDraft, app.RiskReversible}
-	writeScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: app.ToolCapabilityMedicineWrite}}}
-	edit.Transitions = []app.ScopeTransition{{ID: "medicine_fields_completed", NextStage: "apply_batch", On: app.TransitionPredicate{Assessments: []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence}}, Replace: &writeScope, MaxActivations: 1}}
+	applyScope := edit.InitialScope
+	edit.Transitions = []app.ScopeTransition{{ID: "medicine_fields_completed", NextStage: "apply_batch", On: app.TransitionPredicate{Assessments: []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence}}, Replace: &applyScope, MaxActivations: 2}}
 	return medicinePlan(route, turn, p.ID(), p.Revision(), read, edit)
 }
 func (p DrugInfoProfile) Resolve(route app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {

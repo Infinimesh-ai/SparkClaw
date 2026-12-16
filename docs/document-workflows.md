@@ -128,7 +128,8 @@ It returns either one action on one visible editor with that editor's
 arguments, or the typed unsupported outcome
 `{"type":"final","status":"unsupported"}`; the step's strict grammar offers no
 other final. The unsupported outcome blocks the node with
-`no_registered_editor_matches` and the generic blocked-workflow reply. When
+`no_registered_editor_matches`; the reply says this kind of change is not
+supported and the original file is unchanged. When
 several capabilities of one tool are materialized, as for `pdf.transform`, the
 tool's schema becomes one strict `anyOf` variant per operation, and Runtime
 accepts the call only when its arguments match one materialized capability.

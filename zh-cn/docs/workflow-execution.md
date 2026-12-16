@@ -362,6 +362,25 @@ Runtime 随后列出 visible tab，选择并 settle handoff 页面，生成 fres
 第二个 Runtime 不能重复执行活动 transition；Gateway 重启后，新 Runtime 可以接管已过期
 transition。memory、file 和 PostgreSQL store 实现同一契约。
 
+### Owner 表单
+
+当只有 Owner 能解决使 Run 停下的问题时，Run 用 `notify.ask_approval` 输入表单提问，回答后同一个
+Run 继续执行。选项随审批冻结，提交值必须是其中之一；拒绝会结束 Run，不执行任何操作。表单不代替
+操作本身需要的审批。
+
+| Workflow | 问题 |
+|---|---|
+| `schedule.manage` r5 | 多条 pending 任务中要修改或取消哪一条 |
+| `medicine.box_edit` r2 | 药名不在药箱中或不明确时指哪条记录；扣减超过库存时实际还剩多少 |
+| `dining.mcd_order` r2 | 所选取餐时间已过时的新时间；不超过餐品上限的数量；官方选项无法满足备注时是否不带备注继续；是否把本单金额上限提高到报价 |
+| 主会话中的目标 | 指的是哪个目标 |
+
+`MessageSourceContext.ShowsInputForms` 决定谁能看到表单：桌面端、WebChat 和手机。手表只能批准或
+拒绝，因此来自手表的链接层 Run 会设置 `no_input_forms`；手表、第三方渠道、timer 和纯文本执行仍用
+文字回复。Profile 通过 `workflowprofile.OwnerFormProfile` 提问，对应阶段的 scope 为
+`workflow.input`；没有 Workflow 计划的 Run 用 `QueueOwnerForm` 排入表单，并通过自己的恢复入口
+（`resumeGoalChoice`）继续。
+
 ### 截图兜底（r5）
 
 无障碍 Snapshot 仍是主路径。兜底默认开启：Fast lane Profile 的 `vision_point_space`

@@ -99,7 +99,7 @@ GET  /api/delivery-endpoints
 
 ## 定时消息契约
 
-`schedule.manage` revision 3 是唯一 lifecycle Workflow。schema-v2 `ScheduleSpec` 保存：
+`schedule.manage` revision 5 是唯一 lifecycle Workflow。schema-v2 `ScheduleSpec` 保存：
 
 - 到期时的 `MessageContent`，不包含 `literal` 或 `ExpectedCapabilityPath`；
 - owner、actor 和 authorization context；
@@ -128,8 +128,10 @@ reminders.list（fresh、pending、owner-scoped）
   -> Schedule Registry compare-and-swap
 ```
 
-模型不能修改猜测出的 ID。无匹配或多匹配会要求澄清。`updated_at` 过期会阻止 mutation，
-避免覆盖并发修改。
+模型不能修改猜测出的 ID。无匹配时以文字回复结束。有多条 pending 任务都可能符合时，Run
+用选择表单列出请求提到的任务（都没提到时列出全部 pending 任务），附内容、当地到期时间和重复周期，
+并用选中的任务继续执行；取消任务之后仍需单独审批。手表、第三方渠道和 timer 不能显示表单，
+仍用文字提问。`updated_at` 过期会阻止 mutation，避免覆盖并发修改。
 
 WebChat 定时任务页对 create 使用独立 schedule resource，对 edit/delete 使用 typed
 `schedule_action`。创建弹窗只发送 owner 要求和客户端时区；响应只暴露 state 与展示消息，

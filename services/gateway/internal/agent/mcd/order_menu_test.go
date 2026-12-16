@@ -3,7 +3,6 @@ package mcd
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -82,11 +81,12 @@ func TestMCDMenuNotesAllowOnlyWholeUniqueChoiceNames(t *testing.T) {
 	}
 }
 
+// Without a form the owner cannot choose to drop the note, so ordering stops.
 func TestMCDMenuUnsupportedNotesStopWithoutCartMutation(t *testing.T) {
 	line := mcdMenuNoteFixture("不要芝士，也不要酱")
 	line.Detail["groups"] = []any{}
 	s := mcdOrderStage{state: &app.MCDOrderState{Lines: []app.MCDOrderLine{line}}}
-	if err := s.menu(); !errors.Is(err, ErrMCDNotesUnresolved) || !strings.Contains(s.state.StopReply, "无法按官方选项确认定制备注") {
+	if err := s.menu(); err != nil || s.state.StopReply != "请在 SparkX 客户端点餐" {
 		t.Fatalf("unsupported notes silently continued: %v, %q", err, s.state.StopReply)
 	}
 	if len(s.result.ToolCalls) != 0 || s.state.Lines[0].RegularSelection != nil {

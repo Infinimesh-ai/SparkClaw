@@ -44,6 +44,9 @@ type Outcome struct {
 	Message        app.Message
 	Route          app.RouteDecision
 	WorkflowResult *app.WorkflowResult
+	// ToolCalls and Approvals are the form of a run that waits for the owner.
+	ToolCalls []app.ToolCall
+	Approvals []app.Approval
 }
 
 // ---------- entry ----------
@@ -193,7 +196,7 @@ func RunFromMainChat(ctx context.Context, host RunHost, backend Backend, in Run,
 	}
 	candidates := []goal.Doc{}
 	for _, d := range docs {
-		if d.Goal.State == goal.StateActive || d.Goal.State == goal.StatePaused || d.Goal.State == goal.StateSettingUp {
+		if openGoal(d) {
 			candidates = append(candidates, d)
 		}
 	}
@@ -201,6 +204,9 @@ func RunFromMainChat(ctx context.Context, host RunHost, backend Backend, in Run,
 	if picked == nil {
 		in.Action = Action{Operation: op, Trigger: goal.TriggerMainChat}
 		text := PickText(zh, "还没有可以对应的目标。可以说“帮我建个目标……”新建一个。", "There is no matching goal yet. Say “set up a goal to …” to create one.")
+		if len(ambiguous) > 0 && workflowprofile.OwnerFormAvailable(in.Run, host.Tools()) {
+			return askWhichGoal(ctx, host, in, route, ambiguous)
+		}
 		if len(ambiguous) > 0 {
 			names := []string{}
 			for i, d := range ambiguous {

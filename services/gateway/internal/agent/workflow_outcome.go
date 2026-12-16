@@ -84,6 +84,7 @@ func adaptGenericWorkflowOutcome(call app.ToolCall, nodeID app.WorkflowNodeID) a
 			outcome.Refs = []app.ResourceRef{{Kind: "path", Ref: ref, Provenance: call.ID}}
 		}
 	}
+	outcome.Refs = append(outcome.Refs, workflowprofile.OwnerFormAnswerRefs(call)...)
 	return outcome
 }
 

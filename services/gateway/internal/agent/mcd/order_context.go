@@ -10,6 +10,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
+// mcdPickupAgain asks for a new pickup time once the chosen one has passed.
+const mcdPickupAgain = "pickup_again"
+
 func (s *mcdOrderStage) context() error {
 	for round := 0; round < 8; round++ {
 		switch s.state.Phase {
@@ -317,9 +320,18 @@ func (s *mcdOrderStage) storeContext(store map[string]any) (map[string]any, erro
 }
 
 // mcdEnsurePickupFresh runs before any cart write. Store and menu questions can
-// take minutes, so a runtime-chosen earliest slot is re-read and re-chosen once
-// it is too close; an owner-chosen time is never silently replaced.
+// take minutes, so a slot that is too close is re-read: a runtime-chosen one
+// moves to the earliest usable slot, and an owner-chosen one is never silently
+// replaced but asked again from the current slots.
 func (s *mcdOrderStage) mcdEnsurePickupFresh() error {
+	if s.state.PendingKind == mcdPickupAgain && s.state.Answers != nil {
+		chosen := s.answer("context", "pickup_time")
+		if !slices.Contains(s.state.Slots, chosen) {
+			return errors.New("mcd_pickup_time_outside_snapshot")
+		}
+		s.state.PickupAt = chosen
+		s.consumeAnswers()
+	}
 	at, err := time.Parse(time.RFC3339, s.state.PickupAt)
 	if err != nil {
 		return errors.New("mcd_pickup_time_invalid")
@@ -329,8 +341,14 @@ func (s *mcdOrderStage) mcdEnsurePickupFresh() error {
 		return nil
 	}
 	if !s.state.PickupDefaulted {
-		s.state.StopReply = "未下单：所选取餐时间已过，请重新点餐"
-		return nil
+		affordable, err := s.mcdAffords(orderRequestCosts.Read("pickup_slots", false), 0)
+		if err != nil {
+			return err
+		}
+		if !affordable {
+			s.state.StopReply = "未下单：所选取餐时间已过，请重新点餐"
+			return nil
+		}
 	}
 	slots, err := s.read("pickup_slots", map[string]any{"store_code": McdText(s.state.Store["store_code"])})
 	if err != nil {
@@ -341,8 +359,22 @@ func (s *mcdOrderStage) mcdEnsurePickupFresh() error {
 		return errors.New("mcd_pickup_slots_schema_changed")
 	}
 	s.state.Slots = times
-	if s.state.PickupAt = McdEarliestSlot(times, deadline); s.state.PickupAt == "" {
+	earliest := McdEarliestSlot(times, deadline)
+	if earliest == "" {
 		s.state.StopReply = "未下单：门店暂无可选取餐时间"
+		return nil
 	}
-	return nil
+	if s.state.PickupDefaulted {
+		s.state.PickupAt = earliest
+		return nil
+	}
+	rows := []map[string]any{}
+	for _, slot := range times {
+		if t, err := time.Parse(time.RFC3339, slot); err == nil && t.After(deadline) {
+			rows = append(rows, map[string]any{"value": slot, "label": slot})
+		}
+	}
+	entry := McdEntry("context", "重新选择取餐时间", McdSelect("pickup_time", "取餐时间", rows, "value"))
+	entry.Summary = "原来选择的取餐时间已过，请重新选择。"
+	return s.ask(mcdPickupAgain, []app.ApprovalInputEntry{entry}, nil)
 }

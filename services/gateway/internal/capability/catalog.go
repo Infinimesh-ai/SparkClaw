@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultCatalogRevision = "2026-12-15.v46"
+	DefaultCatalogRevision = "2026-12-15.v47"
 	RootID                 = app.CapabilityID("capability")
 )
 
@@ -154,7 +154,7 @@ func DefaultCatalog() (Catalog, error) {
 			},
 		}),
 		branch("dining", string(RootID), "Browse connected dining services with exact owner context."),
-		leaf(string(app.CapabilityMCDOrder), "dining", "Order McDonald's in one continuous flow with confirmed store and immutable wallet payment approval.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationDraft}, RequireQuery: true}),
+		leafRevision(string(app.CapabilityMCDOrder), "dining", "Order McDonald's in one continuous flow with confirmed store and immutable wallet payment approval.", 2, RouteContract{Operations: []app.RouteOperation{app.RouteOperationDraft}, RequireQuery: true}),
 		branch("browser", string(RootID), "Use current Internet facts, weather cards for named locations, or a managed browser session."),
 		leafRevision(string(app.CapabilityBrowserInternetSearch), "browser", "Retrieve read-only public facts that need current or authoritative external evidence, such as gold prices, exchange rates, stock or index quotes, news, and current sports results.", 3, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationSearch}, FactScopes: []app.RouteFactScope{app.RouteFactScopeCurrentInternet}, RequireQuery: true,
@@ -206,14 +206,14 @@ func DefaultCatalog() (Catalog, error) {
 		}),
 		branch("medicine", string(RootID), "Read, advise from, or edit the owner's medicine box, or answer medicine questions."),
 		leaf(string(app.CapabilityMedicineBoxQuery), "medicine", "Read the owner's medicine records or give symptom-based advice using their box.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationRead, app.RouteOperationAnswer}, FactScopes: []app.RouteFactScope{app.RouteFactScopeMedicineBox}, RequireQuery: true}),
-		leaf(string(app.CapabilityMedicineBoxEdit), "medicine", "Add or change one or several medicines in the owner's box, or delete one; collect unclear fields before writing.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationCreate, app.RouteOperationEdit, app.RouteOperationDelete}, RequireQuery: true}),
+		leafRevision(string(app.CapabilityMedicineBoxEdit), "medicine", "Add or change one or several medicines in the owner's box, or delete one; collect unclear fields before writing.", 2, RouteContract{Operations: []app.RouteOperation{app.RouteOperationCreate, app.RouteOperationEdit, app.RouteOperationDelete}, RequireQuery: true}),
 		leaf(string(app.CapabilityMedicineDrugInfo), "medicine", "Answer named medicine information, interactions, price, availability, recalls, and precautions; does not read private inventory.", RouteContract{Operations: []app.RouteOperation{app.RouteOperationAnswer}, RequireQuery: true}),
 		branch("goal", string(RootID), "Look after the owner's long-running goals: their goal documents, daily checks and notes."),
 		leaf(string(app.CapabilityGoalManage), "goal", "Create, view, edit, update or discuss one of the owner's long-running goals (a goal tracked daily, such as following stocks or news, or a plan like running 3 times a week). Not one-off reminders.", RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationCreate, app.RouteOperationRead, app.RouteOperationEdit, app.RouteOperationTransform, app.RouteOperationAnswer}, RequireQuery: true,
 		}),
 		branch("schedule", string(RootID), "Manage scheduled tasks through the existing Schedule Registry and timer delivery architecture."),
-		leafRevision(string(app.CapabilityScheduleManage), "schedule", "Create, list, update, or cancel scheduled tasks through the registered schedule management workflow.", 4, RouteContract{
+		leafRevision(string(app.CapabilityScheduleManage), "schedule", "Create, list, update, or cancel scheduled tasks through the registered schedule management workflow.", 5, RouteContract{
 			Operations: []app.RouteOperation{app.RouteOperationCreate, app.RouteOperationRead, app.RouteOperationEdit, app.RouteOperationDelete}, RequireQuery: true,
 		}),
 		branch("coding", string(RootID), "Inspect and manage coding-agent tasks and sessions through configured MCP servers."),

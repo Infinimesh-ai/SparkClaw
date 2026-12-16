@@ -2,6 +2,8 @@ package mcd
 
 import (
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
@@ -17,9 +19,14 @@ func (s *mcdOrderStage) menu() error {
 				if candidate == nil {
 					return errors.New("mcd_menu_answer_outside_snapshot")
 				}
-				if field == "product" {
+				switch field {
+				case "product":
 					line.Product = McdClone(candidate)
-				} else {
+				case "quantity":
+					line.Quantity = int(McdInt(candidate["quantity"]))
+				case "notes":
+					McdMarkNoteResolution(line.Selection, "_notes_confirmed")
+				default:
 					if err := McdApplyChoice(line, candidate); err != nil {
 						return err
 					}
@@ -87,24 +94,47 @@ func (s *mcdOrderStage) menu() error {
 	for i := range s.state.Lines {
 		line := &s.state.Lines[i]
 		id := McdQuestionID(i)
+		if line.Detail != nil {
+			continue
+		}
+		code, offer := McdText(line.Product["product_code"]), McdText(line.Product["offer_id"])
+		if code == "" || offer == "" {
+			return errors.New("mcd_product_identity_missing")
+		}
+		detail, err := s.read("product_detail", map[string]any{"product_code": code, "offer_id": offer})
+		if err != nil {
+			return err
+		}
+		most := McdInt(detail["max_quantity"])
+		if McdText(detail["product_code"]) != code || McdText(detail["offer_id"]) != offer || most < 1 {
+			return errors.New("mcd_product_detail_mismatch")
+		}
+		if len(McdStrings(detail["configuration_issues"])) > 0 {
+			s.state.StopReply = "未下单：所选餐品需要在麦当劳 App 配置"
+			return nil
+		}
+		line.Detail = detail
+		if most >= int64(line.Quantity) {
+			continue
+		}
+		rows := []map[string]any{}
+		for n := int64(1); n <= most; n++ {
+			count := strconv.FormatInt(n, 10)
+			rows = append(rows, map[string]any{"value": count, "label": count + " 份"})
+			candidates[id+":quantity:"+count] = map[string]any{"quantity": n}
+		}
+		entry := McdEntry(id, McdText(detail["name"]), McdSelect("quantity", "数量", rows, "value"))
+		entry.Summary = fmt.Sprintf("这款餐品每单最多 %d 份，原来要 %d 份。", most, line.Quantity)
+		entries = append(entries, entry)
+	}
+	if len(entries) > 0 {
+		return s.ask("quantity", entries, candidates)
+	}
+	for i := range s.state.Lines {
+		line := &s.state.Lines[i]
+		id := McdQuestionID(i)
 		if line.Selection == nil {
-			code, offer := McdText(line.Product["product_code"]), McdText(line.Product["offer_id"])
-			if code == "" || offer == "" {
-				return errors.New("mcd_product_identity_missing")
-			}
-			detail, err := s.read("product_detail", map[string]any{"product_code": code, "offer_id": offer})
-			if err != nil {
-				return err
-			}
-			if McdText(detail["product_code"]) != code || McdText(detail["offer_id"]) != offer || McdInt(detail["max_quantity"]) < int64(line.Quantity) {
-				return errors.New("mcd_product_detail_mismatch")
-			}
-			if len(McdStrings(detail["configuration_issues"])) > 0 {
-				s.state.StopReply = "未下单：所选餐品需要在麦当劳 App 配置"
-				return nil
-			}
-			line.Detail = detail
-			line.Selection = map[string]any{"product_code": code, "offer_id": offer, "quantity": line.Quantity}
+			line.Selection = map[string]any{"product_code": line.Product["product_code"], "offer_id": line.Product["offer_id"], "quantity": line.Quantity}
 			price, ok := McdAmount(McdText(line.Product["display_price_cny"]))
 			if !ok {
 				return errors.New("mcd_display_price_missing")
@@ -112,11 +142,17 @@ func (s *mcdOrderStage) menu() error {
 			line.MenuCents = price
 		}
 		fields, choices, err := McdConfiguration(line, id)
+		if errors.Is(err, ErrMCDNotesUnresolved) {
+			// No official choice carries the note, so the owner decides
+			// whether the order still stands without it.
+			entry := McdEntry(id, McdText(line.Detail["name"]), mcdChoice("notes", "备注无法按官方选项下单", app.ApprovalInputOption{Value: "without_notes", Label: "不带备注继续"}))
+			entry.Summary = "原定制备注：" + line.Notes
+			entries = append(entries, entry)
+			candidates[id+":notes:without_notes"] = map[string]any{"notes": false}
+			continue
+		}
 		if err != nil {
 			s.state.StopReply = "未下单：所选餐品需要在麦当劳 App 配置"
-			if errors.Is(err, ErrMCDNotesUnresolved) {
-				s.state.StopReply = "未下单：无法按官方选项确认定制备注，请在麦当劳 App 配置"
-			}
 			return err
 		}
 		if len(fields) > 0 {

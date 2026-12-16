@@ -3,6 +3,7 @@ package mcd
 import (
 	"errors"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
@@ -100,7 +101,30 @@ func (s *mcdOrderStage) offer() error {
 	return nil
 }
 
+// mcdOverLimit asks whether to raise the owner's own limit to the verified
+// quote. The payment approval still follows.
+const mcdOverLimit = "over_limit"
+
+func (s *mcdOrderStage) askOverLimit(amount int64) error {
+	total := McdYuan(amount)
+	entry := McdEntry("quote", "订单金额超出上限", mcdChoice(mcdOverLimit, "是否提高本单上限",
+		app.ApprovalInputOption{Value: total, Label: "提高到 " + total + " 元，继续"}))
+	entry.Summary = "按当前餐单最低需 " + total + " 元，超出上限 " + McdYuan(s.state.LimitCents) + " 元。提高上限后仍需确认付款。"
+	return s.ask(mcdOverLimit, []app.ApprovalInputEntry{entry}, nil)
+}
+
 func (s *mcdOrderStage) quote() error {
+	if s.state.PendingKind == mcdOverLimit && s.state.Answers != nil {
+		// The prepared quote stays the one to pay; only the limit moves, and
+		// never above the account ceiling.
+		amount := McdInt(s.state.Quote["amount_cents"])
+		if s.answer("quote", mcdOverLimit) != McdYuan(amount) || amount <= 0 || amount > s.state.MaxOrderCents {
+			return errors.New("mcd_over_limit_answer_changed")
+		}
+		s.state.LimitCents = amount
+		s.consumeAnswers()
+		return nil
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		args := s.contextArgs()
 		args["operation"] = "checkout_quote"
@@ -120,7 +144,7 @@ func (s *mcdOrderStage) quote() error {
 		}
 		if McdCouponQuoteValid(s.state.Lines, quote, s.state.MaxOrderCents) {
 			if amount := McdInt(quote["amount_cents"]); amount > s.state.LimitCents {
-				s.state.StopReply = "按当前餐单最低需 " + McdYuan(amount) + " 元，超出上限 " + McdYuan(s.state.LimitCents) + " 元，未下单"
+				return s.askOverLimit(amount)
 			}
 			return nil
 		}

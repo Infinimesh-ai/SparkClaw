@@ -59,7 +59,7 @@ func ActionRoute(catalog workflowprofile.RouteCatalog, action workflowprofile.Sc
 }
 
 func (ManageProfile) ID() app.WorkflowID           { return app.WorkflowScheduleManage }
-func (ManageProfile) Revision() int                { return 4 }
+func (ManageProfile) Revision() int                { return 5 }
 func (ManageProfile) Capability() app.CapabilityID { return app.CapabilityScheduleManage }
 func (ManageProfile) RoutingSemantics() semanticrouting.WorkflowSemantics {
 	return semanticrouting.WorkflowSemantics{Variants: []semanticrouting.IntentVariant{
@@ -107,6 +107,7 @@ func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (ap
 	}}}
 	initialStage := string(operation)
 	maxAttempts := 1
+	allowedRisks := []app.RiskLevel{app.RiskRead, app.RiskReversible}
 	transitions := []app.ScopeTransition{}
 	bindings := []app.ArgumentBinding{}
 	if operation == app.RouteOperationEdit || operation == app.RouteOperationDelete {
@@ -117,10 +118,15 @@ func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (ap
 		mutationScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{
 			Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(operation), "stage": "mutate"},
 		}}}
+		chooseScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: app.ToolCapabilityWorkflowInput}}}
 		transitions = []app.ScopeTransition{{
 			ID: "schedule_target_resolved", NextStage: "mutate_schedule",
 			On:      app.TransitionPredicate{OutcomeSignals: []app.OutcomeSignal{app.OutcomeSignalScheduleTargetResolved}, Assessments: []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence}},
 			Replace: &mutationScope, MaxActivations: 1,
+		}, {
+			ID: "schedule_target_ambiguous", NextStage: chooseTargetStage,
+			On:      app.TransitionPredicate{OutcomeSignals: []app.OutcomeSignal{app.OutcomeSignalScheduleTargetAmbiguous}, Assessments: []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence}},
+			Replace: &chooseScope, MaxActivations: 1,
 		}}
 		bindings = []app.ArgumentBinding{
 			{Capability: app.ToolCapabilityScheduleManage, Argument: "reminder_id", ResourceKind: "schedule", Source: app.ArgumentBindingOutcomeRef},
@@ -133,7 +139,8 @@ func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (ap
 				}
 			}
 		}
-		maxAttempts = 2
+		maxAttempts = 3
+		allowedRisks = append(allowedRisks, app.RiskDraft)
 	}
 	return intent, app.WorkflowPlan{
 		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
@@ -142,7 +149,7 @@ func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (ap
 			ID: nodeID, InitialStage: initialStage,
 			Goal:         app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Discover one owner-visible schedule before applying any requested mutation", Completion: app.CompletionEvidence},
 			InitialScope: initialScope, Transitions: transitions, ArgumentBindings: bindings,
-			AllowedRisks: []app.RiskLevel{app.RiskRead, app.RiskReversible}, MaxAttempts: maxAttempts,
+			AllowedRisks: allowedRisks, MaxAttempts: maxAttempts,
 		}},
 	}, nil
 }
@@ -164,7 +171,13 @@ func (ManageProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) a
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "schedule_list_failed"
 		}
 	case "discover_target":
-		selected, reason := selectScheduleTarget(state.Route, outcome.Refs)
+		selected, choices, reason := selectScheduleTarget(state.Route, outcome.Refs)
+		if len(choices) > 0 {
+			assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, reason
+			assessment.Signals = []app.OutcomeSignal{app.OutcomeSignalScheduleTargetAmbiguous}
+			assessment.SelectedRefs = scheduleChoiceRefs(choices)
+			return assessment
+		}
 		if selected == nil {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
 			return assessment
@@ -172,6 +185,15 @@ func (ManageProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) a
 		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "schedule_target_resolved"
 		assessment.Signals = []app.OutcomeSignal{app.OutcomeSignalScheduleTargetResolved}
 		assessment.SelectedRefs = []app.ResourceRef{*selected}
+	case chooseTargetStage:
+		chosen := chosenScheduleTarget(node.OutcomeRefs, outcome.Refs)
+		if chosen == nil {
+			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, scheduleTargetAmbiguous
+			return assessment
+		}
+		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, scheduleTargetChosen
+		assessment.Signals = []app.OutcomeSignal{app.OutcomeSignalScheduleTargetResolved}
+		assessment.SelectedRefs = []app.ResourceRef{*chosen}
 	case "mutate_schedule":
 		if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalScheduleChanged) {
 			assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "schedule_changed"
@@ -203,7 +225,7 @@ func (ManageProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
 // out the new values.
 func (ManageProfile) DirectStage(state *app.WorkflowState) bool {
 	switch scheduleActiveStage(state) {
-	case "discover_target":
+	case "discover_target", chooseTargetStage:
 		return true
 	case "mutate_schedule":
 		if state.Route.Slots.Operation == app.RouteOperationDelete {
@@ -217,7 +239,14 @@ func (ManageProfile) DirectStage(state *app.WorkflowState) bool {
 
 func (ManageProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	args := map[string]any{}
-	if scheduleActiveStage(state) != "mutate_schedule" {
+	switch scheduleActiveStage(state) {
+	case "discover_target":
+		// Only pending tasks can change. Listing without a status would let
+		// past reminders, which sort first, crowd them out of the page.
+		args["status"], args["limit"] = "pending", scheduleDiscoverLimit
+		return args
+	case "mutate_schedule":
+	default:
 		return args
 	}
 	for _, ref := range state.Nodes[scheduleNodeID].OutcomeRefs {
@@ -259,14 +288,24 @@ var schedulePatchBindings = []struct{ fact, argument string }{
 }
 
 func (ManageProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {
-	if assessment.ReasonCode != "schedule_target_resolved" || len(assessment.SelectedRefs) != 1 {
+	if len(assessment.SelectedRefs) != 1 {
 		return ""
 	}
 	ref := assessment.SelectedRefs[0]
+	switch assessment.ReasonCode {
+	case "schedule_target_resolved":
+	case scheduleTargetChosen:
+		return "workflow_stage: mutate_schedule. The owner chose schedule " + ref.Ref + " from the matching ones: " + scheduleChoiceFacts(ref) + ". Apply only the requested edit or cancellation to it; reminder_id and expected_updated_at are runtime-bound."
+	default:
+		return ""
+	}
 	return "workflow_stage: mutate_schedule. The uniquely resolved schedule is " + ref.Ref + " at version " + ref.Attributes["updated_at"] + ". Apply only the requested edit or cancellation; reminder_id and expected_updated_at are runtime-bound."
 }
 
-func selectScheduleTarget(route app.RouteDecision, refs []app.ResourceRef) (*app.ResourceRef, string) {
+// selectScheduleTarget picks the pending schedule the request means. When
+// several could be meant it returns them as choices for the owner: those the
+// request names, or every pending one when it names none.
+func selectScheduleTarget(route app.RouteDecision, refs []app.ResourceRef) (*app.ResourceRef, []app.ResourceRef, string) {
 	candidates := make([]app.ResourceRef, 0, len(refs))
 	for _, ref := range refs {
 		if ref.Kind == "schedule" && ref.Attributes["status"] == "pending" {
@@ -278,12 +317,12 @@ func selectScheduleTarget(route app.RouteDecision, refs []app.ResourceRef) (*app
 		for i := range candidates {
 			if candidates[i].Ref == targetID {
 				if expected := strings.TrimSpace(route.Facts["schedule_expected_updated_at"]); expected != "" && expected != candidates[i].Attributes["updated_at"] {
-					return nil, "schedule_target_changed"
+					return nil, nil, "schedule_target_changed"
 				}
-				return &candidates[i], ""
+				return &candidates[i], nil, ""
 			}
 		}
-		return nil, "schedule_target_not_found"
+		return nil, nil, "schedule_target_not_found"
 	}
 	query := strings.ToLower(strings.TrimSpace(route.Slots.Query))
 	matches := []app.ResourceRef{}
@@ -301,13 +340,16 @@ func selectScheduleTarget(route app.RouteDecision, refs []app.ResourceRef) (*app
 		}
 	}
 	if len(matches) == 1 {
-		return &matches[0], ""
+		return &matches[0], nil, ""
 	}
-	if len(matches) > 1 || len(candidates) > 1 {
-		return nil, "schedule_target_ambiguous"
+	if len(matches) > 1 {
+		return nil, matches, scheduleTargetAmbiguous
+	}
+	if len(candidates) > 1 {
+		return nil, candidates, scheduleTargetAmbiguous
 	}
 	if len(candidates) == 1 {
-		return &candidates[0], ""
+		return &candidates[0], nil, ""
 	}
-	return nil, "schedule_target_not_found"
+	return nil, nil, "schedule_target_not_found"
 }

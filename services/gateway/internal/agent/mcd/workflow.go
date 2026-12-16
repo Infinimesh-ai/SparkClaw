@@ -9,7 +9,7 @@ type OrderProfile struct{}
 
 func (OrderProfile) ID() app.WorkflowID                     { return app.WorkflowMCDOrder }
 func (OrderProfile) Capability() app.CapabilityID           { return app.CapabilityMCDOrder }
-func (OrderProfile) Revision() int                          { return 1 }
+func (OrderProfile) Revision() int                          { return 2 }
 func (OrderProfile) Finalization() workflowFinalizationMode { return workflowFinalizationGrounded }
 func (OrderProfile) Prepare(*app.WorkflowState) (workflowPreparation, error) {
 	return workflowPreparation{}, nil

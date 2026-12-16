@@ -46,6 +46,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		result, resultErr := r.blockPersistedWorkflowResume(ctx, run, content, err)
 		return result, true, resultErr
 	}
+	observations := observationsForResume(seedCalls)
 	for _, call := range seedCalls {
 		if call.WorkflowID == "" || workflowAppliedToolCall(run.Workflow, call.ID) {
 			continue
@@ -70,6 +71,12 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 			result, resultErr := r.blockPersistedWorkflowResume(ctx, run, content, applyErr)
 			return result, true, resultErr
 		}
+		if changed && workflowprofile.OwnerFormQuestion(call.Tool, call.Arguments) != "" {
+			// The next model step must know what the owner chose.
+			if instruction := strings.TrimSpace(profile.TransitionInstruction(outcome, assessment)); instruction != "" {
+				observations = append(observations, instruction)
+			}
+		}
 	}
 	workflowExecution := workflowprofile.StageResult{}
 	var credentialChange error
@@ -92,7 +99,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		}
 		workflowExecution = r.runWorkflowWithSeed(
 			ctx, run.SessionID, run, content, profile, stageContext, visibleTools,
-			seedCalls, observationsForResume(seedCalls), history.Selected,
+			seedCalls, observations, history.Selected,
 		)
 		if credentialChange = integrationCredentialChangeCause(ctx); credentialChange != nil {
 			if ctx, err = r.cancelExecutionForCredentialChange(ctx, run.ID, &workflowExecution, credentialChange); err != nil {

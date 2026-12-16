@@ -47,6 +47,9 @@ func init() {
 	blockedWorkflowMessages[documentworkflow.LargeDocumentEditUnsupported] = ownerFailureMessage{class: failureUnsupported,
 		zh: "这个文档太大，暂不支持直接修改，原文件保持不变。可以先就其中的内容提问或查找相关段落。",
 		en: "This document is too large to edit directly for now; the original file is unchanged. You can still ask about or search its content."}
+	blockedWorkflowMessages[documentworkflow.NoRegisteredEditorMatches] = ownerFailureMessage{class: failureUnsupported,
+		zh: "暂不支持这种修改，原文件保持不变。可以换成直接改动文字、单元格、幻灯片或页面的说法。",
+		en: "This kind of change is not supported yet; the original file is unchanged. You can rephrase it as a direct change to text, cells, slides or pages."}
 	outputCopyMutationTools = append(outputCopyMutationTools, documentworkflow.IsDocumentMutationTool)
 	approvalComposers[toolspec.ComposerPPTXDeckSlides] = documentworkflow.PPTXDeckApprovalSummary
 	unlistedToolApprovalSummaries = append(unlistedToolApprovalSummaries, documentworkflow.UnlistedToolApprovalSummary)

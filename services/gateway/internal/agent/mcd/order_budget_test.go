@@ -1,19 +1,6 @@
 package mcd
 
-import (
-	"strings"
-	"testing"
-	"time"
-
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-)
-
-func TestMCDOrderOwnerChosenPickupIsNeverReplaced(t *testing.T) {
-	s := mcdOrderStage{state: &app.MCDOrderState{PickupAt: time.Now().Add(time.Minute).Format(time.RFC3339)}}
-	if err := s.mcdEnsurePickupFresh(); err != nil || !strings.Contains(s.state.StopReply, "所选取餐时间已过") {
-		t.Fatalf("owner time silently replaced: %v %+v", err, s.state)
-	}
-}
+import "testing"
 
 // A verified PAID receipt is never reported as an unconfirmed payment, even
 // before the official order number or pickup code exists.

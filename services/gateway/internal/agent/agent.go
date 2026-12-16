@@ -224,6 +224,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		normalizedIngress.NativeMessageID = ingress.Source.NativeMessageID
 		normalizedIngress.NativeThreadRef = ingress.Source.NativeThreadRef
 		normalizedIngress.ScheduleID = ingress.Source.ScheduleID
+		normalizedIngress.NoInputForms = ingress.Source.NoInputForms
 		normalizedIngress.ReturnRoute = &ingress.ReturnRoute
 		normalizedIngress.Authorization = ingress.Authorization
 		clientTimezone = ingress.ClientTimezone
@@ -782,6 +783,9 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 	}
 	if strings.TrimSpace(content) == "" {
 		return Result{}, false, nil
+	}
+	if result, handled, err := r.resumeGoalChoice(ctx, run, storedApprovals, content); handled || err != nil {
+		return result, handled, err
 	}
 
 	storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)

@@ -23,6 +23,13 @@ func McdSelect(name, label string, rows []map[string]any, key string) app.Approv
 	field.Options = append(field.Options, app.ApprovalInputOption{Value: McdCancelOption, Label: "都不符合，取消点餐"})
 	return field
 }
+
+// mcdChoice is a question between fixed answers, each with its own label,
+// instead of a list of official candidates.
+func mcdChoice(name, label string, options ...app.ApprovalInputOption) app.ApprovalInputField {
+	return app.ApprovalInputField{Name: name, Label: label, Type: app.ApprovalInputSelect, Required: true,
+		Options: append(options, app.ApprovalInputOption{Value: McdCancelOption, Label: "取消点餐"})}
+}
 func McdEntry(id, label string, fields ...app.ApprovalInputField) app.ApprovalInputEntry {
 	return app.ApprovalInputEntry{ID: id, Label: label, Summary: "", Fields: fields}
 }

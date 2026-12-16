@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -44,6 +45,10 @@ type mcdFlowFixture struct {
 	changedPrice                                       bool
 	favorites, items, ttlQuote                         int
 	unsupportedStores                                  map[string]bool
+	// Owner wording and product limits; zero keeps one plain item.
+	quantity, maxQuantity int
+	notes, pickupText     string
+	plainProduct          bool
 }
 
 func mcdTestHash(v any) string {
@@ -83,7 +88,10 @@ func (f *mcdFlowFixture) Read(_ context.Context, _ mcdintegration.Envelope, _ mc
 	case "menu_list":
 		out = map[string]any{"products": []map[string]any{{"product_code": "1001", "name": "麦辣鸡腿堡套餐", "offer_id": "menu-1", "display_price_cny": "18.00", "product_type": "7"}}}
 	case "product_detail":
-		out = map[string]any{"product_code": "1001", "name": "麦辣鸡腿堡套餐", "product_type": "7", "offer_id": a["offer_id"], "max_quantity": 20, "standard_configuration_supported": true, "modifiers": map[string]any{"supported": true, "groups": []any{}}, "groups": []map[string]any{{"round": 1, "name": "饮料", "min_quantity": 1, "max_quantity": 1, "choices": []map[string]any{{"product_code": "2001", "name": "可乐", "max_quantity": 1, "available": true, "extra_cny": "0.00", "standard_configuration_supported": true, "modifiers": map[string]any{"supported": true, "groups": []any{}}}}}}}
+		out = map[string]any{"product_code": "1001", "name": "麦辣鸡腿堡套餐", "product_type": "7", "offer_id": a["offer_id"], "max_quantity": cmp.Or(f.maxQuantity, 20), "standard_configuration_supported": true, "modifiers": map[string]any{"supported": true, "groups": []any{}}, "groups": []map[string]any{{"round": 1, "name": "饮料", "min_quantity": 1, "max_quantity": 1, "choices": []map[string]any{{"product_code": "2001", "name": "可乐", "max_quantity": 1, "available": true, "extra_cny": "0.00", "standard_configuration_supported": true, "modifiers": map[string]any{"supported": true, "groups": []any{}}}}}}}
+		if f.plainProduct {
+			out["groups"] = []any{}
+		}
 	case "coupons_list":
 		out = map[string]any{"coupons": []map[string]any{{"coupon_ref": "coupon-1", "name": "套餐优惠", "available_for_request": true, "configuration_path": "coupon_products", "remaining_today": 1, "remaining_total": 1}}}
 	case "coupon_products":
@@ -278,13 +286,17 @@ func newMCDFlowRuntime(t *testing.T, f *mcdFlowFixture, enabled bool) (Runtime, 
 		var content string
 		if schema["name"] == "mcd_order_intent_v1" {
 			content = `{"items":[{"text":"麦辣鸡腿堡套餐","quantity":null,"notes":""}],"store_text":"","pickup_method_text":"","pickup_time_text":"","max_amount_text":""}`
-			if f.maxAmountText != "" || f.items > 1 {
+			if f.maxAmountText != "" || f.items > 1 || f.quantity > 0 || f.notes != "" || f.pickupText != "" {
 				var intent map[string]any
 				_ = json.Unmarshal([]byte(content), &intent)
-				intent["max_amount_text"] = f.maxAmountText
+				intent["max_amount_text"], intent["pickup_time_text"] = f.maxAmountText, f.pickupText
+				var quantity any
+				if f.quantity > 0 {
+					quantity = f.quantity
+				}
 				items := []any{}
 				for i := 0; i < max(f.items, 1); i++ {
-					items = append(items, map[string]any{"text": "麦辣鸡腿堡套餐", "quantity": nil, "notes": ""})
+					items = append(items, map[string]any{"text": "麦辣鸡腿堡套餐", "quantity": quantity, "notes": f.notes})
 				}
 				intent["items"] = items
 				content = string(mcdTestJSON(intent))

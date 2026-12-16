@@ -74,12 +74,43 @@ func (r Runtime) runGoalFromMainChat(ctx context.Context, run app.AgentRun, rout
 	}, route))
 }
 
+// resumeGoalChoice continues a main-chat goal request once the owner has
+// chosen the goal. handled is false for every other run.
+func (r Runtime) resumeGoalChoice(ctx context.Context, run app.AgentRun, approvals []app.Approval, content string) (Result, bool, error) {
+	if r.goals == nil || run.Workflow != nil || run.MessageContext == nil {
+		return Result{}, false, nil
+	}
+	for _, approval := range approvalsForRun(approvals, run.ID) {
+		goalID, ok := goalworkflow.ChosenGoal(approval)
+		if !ok {
+			continue
+		}
+		run.State = "executing"
+		run, err := r.saveRun(ctx, run)
+		if err != nil {
+			return Result{}, true, err
+		}
+		result, err := goalResult(goalworkflow.ResumeFromMainChat(ctx, r, r.goals, goalworkflow.Run{
+			Run: run, OwnerID: run.MessageContext.OwnerID, Content: content, ReturnRoute: run.MessageContext.ReturnRoute, Timeout: GoalRunTimeout,
+		}, run.MessageContext.Route, goalID))
+		return result, true, err
+	}
+	return Result{}, false, nil
+}
+
 func goalResult(outcome goalworkflow.Outcome, err error) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
 	route := outcome.Route
-	return Result{Run: outcome.Run, Message: outcome.Message, RouteDecision: &route, WorkflowResult: outcome.WorkflowResult, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{}}, nil
+	result := Result{Run: outcome.Run, Message: outcome.Message, RouteDecision: &route, WorkflowResult: outcome.WorkflowResult, ToolCalls: outcome.ToolCalls, Approvals: outcome.Approvals}
+	if result.ToolCalls == nil {
+		result.ToolCalls = []app.ToolCall{}
+	}
+	if result.Approvals == nil {
+		result.Approvals = []app.Approval{}
+	}
+	return result, nil
 }
 
 // UpdateGoal reads the goal, computes a change and writes it; a write

@@ -327,13 +327,16 @@ const (
 	OutcomeSignalArtifactAvailable      OutcomeSignal = "artifact_available"
 	OutcomeSignalSchedulesListed        OutcomeSignal = "schedules_listed"
 	OutcomeSignalScheduleTargetResolved OutcomeSignal = "schedule_target_resolved"
-	OutcomeSignalScheduleChanged        OutcomeSignal = "schedule_changed"
-	OutcomeSignalLocalMindTaskPending   OutcomeSignal = "localmind_task_pending"
-	OutcomeSignalLocalMindTaskCompleted OutcomeSignal = "localmind_task_completed"
-	OutcomeSignalLocalMindTaskFailed    OutcomeSignal = "localmind_task_failed"
-	OutcomeSignalLocalMindTaskCancelled OutcomeSignal = "localmind_task_cancelled"
-	OutcomeSignalEmailSent              OutcomeSignal = "email_sent"
-	OutcomeSignalEmailRead              OutcomeSignal = "email_read"
+	// OutcomeSignalScheduleTargetAmbiguous leaves the choice of the scheduled
+	// task to the owner.
+	OutcomeSignalScheduleTargetAmbiguous OutcomeSignal = "schedule_target_ambiguous"
+	OutcomeSignalScheduleChanged         OutcomeSignal = "schedule_changed"
+	OutcomeSignalLocalMindTaskPending    OutcomeSignal = "localmind_task_pending"
+	OutcomeSignalLocalMindTaskCompleted  OutcomeSignal = "localmind_task_completed"
+	OutcomeSignalLocalMindTaskFailed     OutcomeSignal = "localmind_task_failed"
+	OutcomeSignalLocalMindTaskCancelled  OutcomeSignal = "localmind_task_cancelled"
+	OutcomeSignalEmailSent               OutcomeSignal = "email_sent"
+	OutcomeSignalEmailRead               OutcomeSignal = "email_read"
 
 	AssessmentComplete          AssessmentStatus = "complete"
 	AssessmentNeedsMoreEvidence AssessmentStatus = "needs_more_evidence"

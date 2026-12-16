@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,10 +28,13 @@ func runMedicineEditStage(ctx context.Context, r workflowprofile.StageRuntime, r
 	if err != nil {
 		return fail(err)
 	}
+	ownerForm := workflowprofile.OwnerFormAvailable(run, r.Tools())
 	var draft FrozenMedicineDraft
 	var inputs app.ApprovalInputValues
 	if run.Workflow.Nodes[stage.WorkflowNodeID].Stage == "apply_batch" {
 		found := false
+		// The latest answer carries the earlier ones in its draft.
+		slices.SortStableFunc(calls, func(a, b app.ToolCall) int { return b.StartedAt.Compare(a.StartedAt) })
 		for _, call := range calls {
 			if call.RunID != run.ID || call.WorkflowNodeID != stage.WorkflowNodeID || call.Tool != toolspec.NotifyAskApproval || !toolCallCompleted(call) {
 				continue
@@ -99,12 +103,12 @@ func runMedicineEditStage(ctx context.Context, r workflowprofile.StageRuntime, r
 			return fail(errors.New("变更操作与原请求不一致"))
 		}
 		var form *app.ApprovalInputForm
-		draft, form, e = FreezeMedicinePlan(plan, items, run.ID, run.Workflow.Route.Slots.Query)
+		draft, form, e = FreezeMedicinePlan(plan, items, run.ID, run.Workflow.Route.Slots.Query, ownerForm)
 		if e != nil {
 			return fail(e)
 		}
 		if form != nil {
-			if run.MessageContext != nil && run.MessageContext.Source.Kind != app.MessageSourceWeb {
+			if !ownerForm {
 				missing := []string{}
 				for _, entry := range form.Entries {
 					for _, field := range entry.Fields {
@@ -118,6 +122,16 @@ func runMedicineEditStage(ctx context.Context, r workflowprofile.StageRuntime, r
 	}
 	if draft.OperationID != "medicine_"+run.ID {
 		return fail(errors.New("批次与原请求不一致"))
+	}
+	if ownerForm {
+		// A record the owner just picked may hold less than the request takes.
+		next, form, e := MedicineShortageForm(draft, inputs)
+		if e != nil {
+			return fail(e)
+		}
+		if form != nil {
+			return queueMedicineCompletion(ctx, r, run, stage, tools, obs, budget, next, form)
+		}
 	}
 	batch, err := MaterializeMedicineBatch(draft, inputs)
 	if err != nil {

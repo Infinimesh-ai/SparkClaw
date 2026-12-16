@@ -66,8 +66,16 @@ func TestMCDOrderCouponFallbackAndOwnerLimit(t *testing.T) {
 				if approval.Tool != "mcd.purchase.commit" || mcdworkflow.McdInt(approval.Arguments["amount_cents"]) != tc.amount {
 					t.Fatalf("wrong fallback approval: %+v", approval)
 				}
-			} else if !strings.Contains(result.Message.Content, mcdworkflow.McdYuan(tc.amount)) || !strings.Contains(result.Message.Content, "超出上限") || f.aborts != tc.quotes {
-				t.Fatalf("amount refusal/abort mismatch: %s aborts=%d", result.Message.Content, f.aborts)
+				return
+			}
+			// Over the owner's own limit the prepared quote waits for a choice.
+			ask := mcdPending(t, st, result.Run.ID)
+			if ask.InputForm == nil || !strings.Contains(ask.InputForm.Entries[0].Summary, mcdworkflow.McdYuan(tc.amount)) || !strings.Contains(ask.InputForm.Entries[0].Summary, "超出上限") || f.aborts != tc.quotes-1 {
+				t.Fatalf("over-limit question mismatch: %+v aborts=%d", ask, f.aborts)
+			}
+			stopped := answerMCD(t, r, st, result.Run, ask, app.ApprovalInputValues{"quote": {"over_limit": mcdworkflow.McdCancelOption}}, false)
+			if stopped.Message.Content != mcdworkflow.McdCancelled || f.aborts != tc.quotes || f.commits != 0 {
+				t.Fatalf("cancel left the quote open: %s aborts=%d", stopped.Message.Content, f.aborts)
 			}
 		})
 	}

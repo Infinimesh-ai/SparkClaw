@@ -20,6 +20,7 @@ type Ingress struct {
 	NativeMessageID string
 	NativeThreadRef string
 	ScheduleID      app.ScheduleID
+	NoInputForms    bool
 	ReturnRoute     *app.ReturnRoute
 	Authorization   app.MessageAuthorization
 	MediaLocators   []app.MessageMediaLocator
@@ -88,6 +89,7 @@ func Normalize(ingress Ingress) (app.MessageEnvelope, error) {
 			NativeMessageID: firstNonEmpty(ingress.NativeMessageID, ingress.Message.ID),
 			NativeThreadRef: strings.TrimSpace(ingress.NativeThreadRef),
 			ScheduleID:      ingress.ScheduleID,
+			NoInputForms:    ingress.NoInputForms,
 		},
 		OwnerID:       ownerID,
 		ActorID:       authorization.PrincipalID,

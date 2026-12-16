@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
@@ -65,5 +66,18 @@ func TestBlockedWorkflowWithoutToolErrorUsesReasonInRequestLanguage(t *testing.T
 	}
 	if got := ownerBlockedWorkflowMessage(state, "Remind me at 9 tomorrow", nil); !strings.HasPrefix(got, "I could not continue: ") || strings.Contains(got, "schedule create failed") {
 		t.Fatalf("en blocked reply = %q", got)
+	}
+}
+
+// An edit no registered editor can make is not a passing failure: the reply
+// says so instead of asking to try again.
+func TestUnsupportedDocumentEditReplySaysSo(t *testing.T) {
+	state := &app.WorkflowState{ActiveNodeIDs: []app.WorkflowNodeID{"edit"}, Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{
+		"edit": {LastAssessment: &app.NodeAssessment{Status: app.AssessmentBlocked, ReasonCode: documentworkflow.NoRegisteredEditorMatches}},
+	}}
+	for goal, want := range map[string]string{"给这个文件加个水印": "暂不支持这种修改，原文件保持不变", "Add a watermark to this file": "not supported yet; the original file is unchanged"} {
+		if got := ownerBlockedWorkflowMessage(state, goal, nil); !strings.Contains(got, want) || strings.Contains(got, "稍后重试") {
+			t.Fatalf("%s: %q", goal, got)
+		}
 	}
 }

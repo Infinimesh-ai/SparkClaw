@@ -5,13 +5,14 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 func (s *mcdOrderStage) ask(kind string, entries []app.ApprovalInputEntry, candidates map[string]map[string]any) error {
-	if s.run.MessageContext == nil || s.run.MessageContext.Source.Kind != app.MessageSourceWeb || s.hub.ExecutionTextOnly() {
+	if !workflowprofile.OwnerFormAvailable(s.run, s.hub) {
 		s.state.StopReply = "请在 SparkX 客户端点餐"
 		return nil
 	}

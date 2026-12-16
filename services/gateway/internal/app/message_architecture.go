@@ -118,6 +118,15 @@ type MessageSourceContext struct {
 	NativeMessageID string            `json:"native_message_id,omitempty"`
 	NativeThreadRef string            `json:"native_thread_ref,omitempty"`
 	ScheduleID      ScheduleID        `json:"schedule_id,omitempty"`
+	// NoInputForms marks a web-kind client that cannot show an approval
+	// input form, such as the watch; its runs ask in text instead.
+	NoInputForms bool `json:"no_input_forms,omitempty"`
+}
+
+// ShowsInputForms reports whether the owner can fill in an approval input
+// form where the message came from.
+func (s MessageSourceContext) ShowsInputForms() bool {
+	return s.Kind == MessageSourceWeb && !s.NoInputForms
 }
 
 type MessageAuthorization struct {

@@ -72,7 +72,7 @@ guard ──► intent ──► context ──► menu ──► offer ──�
 | `menu` | Deterministic reads, model ranking, form | `menu_list`, `product_detail` | Binds each intent item to one `product_code` and fills required configuration groups. The model can only rank given candidates, and the runtime verifies its choices belong to the candidate set. Ambiguity becomes a question. An unstated quantity is 1 |
 | `offer` | Deterministic | `coupons_list`, `coupon_products`, `product_detail` with `coupon_ref` | Decides coupon or no coupon for each line before any cart write, under section 4.2, without asking |
 | `cart` | Deterministic writes, not approved one by one | `cart_snapshot`, `cart_clear`, `cart_add_simple` / `cart_add_configured`, `checkout_quote_pickup` | Writes the `offer` result so the cart matches the plan line by line. If the existing cart is non-empty and differs from the plan, a form asks "clear and continue / cancel"; this is the only cart-related confirmation in the flow |
-| `quote` | Deterministic | `mcd.quote.prepare` | Hands the complete quote to the originating Mac and produces `review`. Checks discounts under section 4.2; if the total exceeds the amount limit, stops before the payment approval |
+| `quote` | Deterministic | `mcd.quote.prepare` | Hands the complete quote to the originating Mac and produces `review`. Checks discounts under section 4.2; if the total exceeds the amount limit, asks whether to raise it, never above the account's single-order limit (r2) |
 | `pay` | Existing immutable approval | `mcd.purchase.commit` (arguments bound by the runtime) | The approval dialog shows store, time, method, items (including default quantities), applied discounts, amount and `ARCHCARD`. Rejection aborts the preparation without ordering |
 | `settle` | Deterministic | `mcd.purchase.status`, `mcd.orders.query` when needed | Runs at the end of every order; see section 4.3 |
 
@@ -116,7 +116,7 @@ Constraints: a McDonald's coupon is a coupon-priced product, added to the cart a
    - the total is lower than the all-menu-price total;
    - the total does not exceed the amount limit.
 4. **Requote without coupons**: if the check fails, the Mac aborts this preparation; the cart is cleared and rewritten without any coupons, and quoted once more. If the new quote still exceeds the limit, the workflow stops. Each order makes at most two quotes. Coupons are planned only while this requote still fits the request budget (section 4.5).
-5. **Over the limit**: if the no-coupon option also exceeds the limit, the workflow stops before the payment approval with a fixed message and never removes items automatically.
+5. **Over the limit**: if the no-coupon option also exceeds the owner's limit, the workflow never removes items automatically. Since r2 it asks whether to raise the limit to the quote or cancel. Raising keeps the prepared quote and still needs the payment approval; cancelling aborts the preparation. A total above the account's single-order limit still stops with a fixed message.
 
 The payment approval lists the applied discount names and amounts. Coupons never change after approval.
 
@@ -170,19 +170,23 @@ Only the cases below open a question dialog; everything else uses defaults:
 | Store selection, round two | `store` (select, with "search again" and "cancel the order") | `stores_search`, at most 90 | After round one is submitted |
 | Pickup method | `pickup_method` (select) | Intersection of `pickup_methods` and `qualified_eat_types` | More than one method in the intersection, and unstated or not uniquely matched (never shown in the first version, which has only `locker-in`) |
 | Pickup time | `pickup_time` (select, earliest first) | `pickup_slots` | A time was stated but not uniquely matched |
+| Pickup time again (r2) | `pickup_time` (select) | A fresh `pickup_slots` read, future slots only | The owner-chosen time has passed before the first cart write |
 | Product | `item_N.product` (select) | Menu candidates, top 20, with prices | Not uniquely matched |
 | Meal or configuration | `item_N.<group>` (select) | Required configuration groups from `product_detail` | The request did not specify that group |
+| Quantity (r2) | `item_N.quantity` (select, 1 to the maximum) | `max_quantity` from `product_detail` | The requested quantity exceeds the item's maximum |
+| Notes (r2) | `item_N.notes` (select: go on without the note / cancel) | — | No official option or configuration form covers the note |
 | Amount limit | `max_amount` (number, in yuan) | — | A limit was mentioned but could not be parsed |
+| Over the limit (r2) | `over_limit` (select: raise to the quoted amount / cancel) | The verified quote | The quote exceeds the owner's limit but not the account's single-order limit |
 | Clear cart | `clear_cart` (select: clear and continue / cancel) | `cart_snapshot` | The existing cart is non-empty and differs from the plan |
 
 Rules:
 
 - All questions of one round go into one form, one entry per question, so the user is asked once where possible. When options depend on an earlier answer (for example, pickup slots depend on the store), questions are asked in dependency order across rounds.
 - Option values are opaque identifiers from official evidence. They are frozen in `input_context` together with the candidate snapshot. On submission, the existing `ValidateApprovalInputs` checks that each answer is one of the options. The model cannot generate option values.
-- Configuration notes are matched automatically only when the complete note uniquely names an available official choice. Negated, multi-part or unmatched notes are shown with the official configuration form for explicit confirmation; if no supported form can resolve them, ordering stops. Notes are never silently discarded or treated as substring matches.
+- Configuration notes are matched automatically only when the complete note uniquely names an available official choice. Negated, multi-part or unmatched notes are shown with the official configuration form for explicit confirmation; if no official choice is left to confirm, the owner chooses between going on without the note and cancelling. Notes are never silently discarded or treated as substring matches.
 - When no candidate fits, the form offers "none of these, cancel the order". There is no free-text fallback. The only text input is the optional `store_keyword` in store selection round one, used only as an official store search filter.
 - `ApprovalInputForm` now has an optional `submit_label`, included in the form digest and preferred by WebChat. It is limited to 80 Unicode characters, with blank and control-character labels rejected. Ordering forms use "Confirm order details" / "确认点餐信息". When omitted, the medicine-box copy "Complete and write {count} entries" is unchanged, as are the component and interactions.
-- Channels without form support (WeChat, text-only executions) reply "Please order in the SparkX client" instead of falling back to text questions.
+- Channels without form support (the watch, WeChat, text-only executions) reply "Please order in the SparkX client" instead of falling back to text questions.
 
 ## 6. Reply templates
 
@@ -191,7 +195,7 @@ Rules:
 | Ordered, pickup code available | `已下单，取餐码：{pickup_code}` (Ordered, pickup code: {pickup_code}) |
 | Ordered, pickup code not yet available | `已下单，订单号：{order_no}，取餐码生成后可在麦当劳 App 查看` (Ordered, order number {order_no}; the pickup code will appear in the McDonald's App) |
 | User cancelled during a question or the payment approval | `已取消，未下单` (Cancelled, no order placed) |
-| Over the amount limit | `按当前餐单最低需 {amount} 元，超出上限 {limit} 元，未下单` (This order needs at least {amount} yuan, over the {limit} yuan limit; not ordered) |
+| Over the amount limit, and raising it was not possible | `按当前餐单最低需 {amount} 元，超出上限 {limit} 元，未下单` (This order needs at least {amount} yuan, over the {limit} yuan limit; not ordered) |
 | Store selection searched again more than three times | `未选定门店，未下单` (No store chosen; not ordered) |
 | Not connected, not enabled, or Mac offline | `麦当劳点餐暂不可用，请在 SparkX 连接设置中连接麦当劳账号` (McDonald's ordering is unavailable; connect your McDonald's account in SparkX connection settings) |
 | `guard` finds the earlier order still unresolved | `上一单付款结果尚未确认，暂不能再次下单` (The last payment is not confirmed yet; a new order cannot be placed) |
@@ -203,7 +207,7 @@ Rules:
 | Expired quote could not refresh, nothing dispatched | `未下单：报价已过期，请重新点餐` (Not ordered: the quote expired; please order again) |
 | Quote changed after the last allowed approval, nothing dispatched | `未下单：报价已变化，请重新点餐` (Not ordered: the quote changed; please order again) |
 | Other payment failure before dispatch | `未下单：付款未发起，请重新点餐` (Not ordered: payment was not started; please order again) |
-| Owner-chosen pickup time has passed before the cart write | `未下单：所选取餐时间已过，请重新点餐` (Not ordered: the chosen pickup time has passed) |
+| Owner-chosen pickup time has passed before the cart write, and the request budget has no room to read the slots again | `未下单：所选取餐时间已过，请重新点餐` (Not ordered: the chosen pickup time has passed) |
 | No future pickup slot | `未下单：门店暂无可选取餐时间` (Not ordered: the store has no pickup slot available) |
 | Model unavailable | `模型暂时不可用` (Model temporarily unavailable) |
 

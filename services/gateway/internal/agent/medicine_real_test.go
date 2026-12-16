@@ -111,7 +111,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				t.Error(e)
 				continue
 			}
-			draft, form, e := medicineworkflow.FreezeMedicinePlan(p, nil, run.ID, c.text)
+			draft, form, e := medicineworkflow.FreezeMedicinePlan(p, nil, run.ID, c.text, true)
 			if e != nil || len(draft.Items) != 2 || (form != nil) != c.needsInput {
 				t.Errorf("plan=%+v form=%+v err=%v", p, form, e)
 			} else {
@@ -172,7 +172,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 					t.Errorf("case=%d plan err=%v", i, err)
 					return
 				}
-				draft, form, err := medicineworkflow.FreezeMedicinePlan(p, records, run.ID, c.text)
+				draft, form, err := medicineworkflow.FreezeMedicinePlan(p, records, run.ID, c.text, true)
 				if err != nil || form != nil {
 					t.Errorf("case=%d plan=%+v form=%+v err=%v", i, p, form, err)
 					return
@@ -215,7 +215,7 @@ func TestRealMedicineRoutingAndPlans(t *testing.T) {
 				t.Errorf("count=%d plan=%+v err=%v", count, plan, err)
 				continue
 			}
-			draft, form, err := medicineworkflow.FreezeMedicinePlan(plan, nil, run.ID, query)
+			draft, form, err := medicineworkflow.FreezeMedicinePlan(plan, nil, run.ID, query, true)
 			if err != nil || form != nil || len(draft.Items) != 20 {
 				t.Errorf("count=%d form=%+v err=%v", count, form, err)
 			}

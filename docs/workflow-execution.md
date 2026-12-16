@@ -482,6 +482,29 @@ bounded lease. A second Runtime cannot duplicate an active transition, and a
 new Runtime can claim an expired transition after restart. The same contract is
 implemented by memory, file, and PostgreSQL stores.
 
+### Owner Forms
+
+When only the owner can settle what stopped a run, the run asks in a
+`notify.ask_approval` input form and the answer continues the same run. The
+options are frozen with the approval, a submitted value must be one of them, and
+rejecting ends the run with nothing executed. A form never replaces an approval
+the action itself needs.
+
+| Workflow | Question |
+|---|---|
+| `schedule.manage` r5 | Which of several pending tasks to change or cancel |
+| `medicine.box_edit` r2 | Which box record is meant when the name is not in the box or is unclear; what is actually left when a deduction exceeds the stock |
+| `dining.mcd_order` r2 | A new pickup time when the chosen one has passed; a quantity within the item's maximum; whether to go on without a note no official option covers; whether to raise the owner's own amount limit to the quote |
+| Goals from the main chat | Which goal is meant |
+
+`MessageSourceContext.ShowsInputForms` decides who gets a form: the desktop,
+WebChat, and phones. Link runs from a watch set `no_input_forms`, because a
+watch can only approve or reject; watches, third-party channels, timers, and
+text-only executions keep the text reply. A profile asks through
+`workflowprofile.OwnerFormProfile`, whose stage has the `workflow.input` scope;
+a run without a Workflow plan queues the form with `QueueOwnerForm` and resumes
+through its own hook (`resumeGoalChoice`).
+
 ### Screenshot Fallback (r5)
 
 The accessibility snapshot stays the main path. The fallback is on by

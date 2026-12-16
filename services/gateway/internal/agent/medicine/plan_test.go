@@ -21,7 +21,7 @@ func TestMedicineModelPlanRejectsDuplicateFields(t *testing.T) {
 func TestMedicineAmbiguousRequestedCategoryRequiresCompletion(t *testing.T) {
 	base := medicinesvc.Item{ID: "medicine_one", Version: 3, Fields: medicinesvc.Fields{Name: "布洛芬", Category: "pain", Quantity: 1, Unit: "box", NoExpiry: true}}
 	plan := MedicineEditPlan{Operation: "update", Items: []MedicinePlannedEntry{{Target: &MedicineTarget{Name: "布洛芬"}, Changes: map[string]any{}, Unresolved: []MedicineUnresolved{{Field: "category", Reason: "ambiguous"}}, Evidence: map[string]string{"target": "布洛芬"}}}}
-	draft, form, err := FreezeMedicinePlan(plan, []medicinesvc.Item{base}, "run", "布洛芬分类改一下")
+	draft, form, err := FreezeMedicinePlan(plan, []medicinesvc.Item{base}, "run", "布洛芬分类改一下", true)
 	if err != nil || form == nil || len(form.Entries) != 1 || len(form.Entries[0].Fields) != 1 || form.Entries[0].Fields[0].Name != "category" {
 		t.Fatalf("form=%+v err=%v", form, err)
 	}
@@ -89,7 +89,7 @@ func TestMedicineTargetCandidatesNarrowByTier(t *testing.T) {
 func TestMedicineUnclearUpdateNameAsksForTargetNotRename(t *testing.T) {
 	base := medicinesvc.Item{ID: "medicine_one", Version: 2, Fields: medicinesvc.Fields{Name: "布洛芬缓释胶囊", Category: "fever", Quantity: 12, Unit: "capsule", NoExpiry: true}}
 	plan := MedicineEditPlan{Operation: "update", Items: []MedicinePlannedEntry{{Target: &MedicineTarget{Name: "布洛芬"}, Changes: map[string]any{"quantity_delta": -2.0}, Unresolved: []MedicineUnresolved{{Field: "name", Reason: "ambiguous"}}, Evidence: map[string]string{"target": "布洛芬", "quantity_delta": "减两粒"}}}}
-	draft, form, err := FreezeMedicinePlan(plan, []medicinesvc.Item{base}, "run", "布洛芬减两粒")
+	draft, form, err := FreezeMedicinePlan(plan, []medicinesvc.Item{base}, "run", "布洛芬减两粒", true)
 	if err != nil || form == nil || len(form.Entries[0].Fields) != 1 || form.Entries[0].Fields[0].Name != "target" || len(form.Entries[0].Fields[0].Options) != 1 {
 		t.Fatalf("form=%+v err=%v", form, err)
 	}

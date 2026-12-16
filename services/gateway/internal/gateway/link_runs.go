@@ -320,6 +320,7 @@ func (s *Server) linkMessageSend(ctx context.Context, req *link.Request) (any, e
 	if err != nil {
 		return nil, linkConversationError(err)
 	}
+	ingress.Source.NoInputForms = req.Principal.Class == contract.ClassWatch
 	if p.ReplayOnly {
 		return s.linkMessageReplay(ctx, principal, session, input, ingress, p)
 	}

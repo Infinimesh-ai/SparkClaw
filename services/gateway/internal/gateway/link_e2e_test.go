@@ -316,6 +316,42 @@ func TestLinkWatchProjectionAndFeatures(t *testing.T) {
 	}
 }
 
+// A watch can only approve or reject, so its runs ask in text; a phone can
+// fill in a form.
+func TestLinkRunsKnowWhetherTheDeviceShowsForms(t *testing.T) {
+	for class, conditions := range map[string]contract.Conditions{
+		contract.ClassWatch: {Screen: contract.ScreenTiny}, contract.ClassPhone: {Screen: contract.ScreenSmall},
+	} {
+		b := newLinkTestBackend(t)
+		device, _, rec, _ := newLinkTestDevice(t, b, class, conditions)
+		writeLinkDirectory(t, b.stateDir, rec)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		device.Start(ctx)
+		defer device.Close()
+		if err := device.WaitReady(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var header contract.SessionHeader
+		if err := device.Request(ctx, contract.OpSessionCreate, contract.SessionCreateParams{Title: "forms", ClientRequestID: "forms-create"}, &header); err != nil {
+			t.Fatal(err)
+		}
+		var sent contract.MessageSendResult
+		if err := device.Request(ctx, contract.OpMessageSend, contract.MessageSendParams{SessionID: header.ID, ClientMessageID: "forms-1", Content: "你好"}, &sent); err != nil {
+			t.Fatal(err)
+		}
+		var run app.AgentRun
+		waitUntil(t, 20*time.Second, func() bool {
+			stored, ok, err := b.server.store.GetRun(ctx, sent.RunID)
+			run = stored
+			return err == nil && ok && stored.MessageContext != nil && stored.CompletedAt != nil
+		})
+		if got := run.MessageContext.Source.ShowsInputForms(); got != (class == contract.ClassPhone) {
+			t.Fatalf("%s shows forms = %t", class, got)
+		}
+	}
+}
+
 // Each device sees only the conversations created on it; the host WebChat
 // sees them all (design 4.4).
 func TestLinkEachDeviceSeesOnlyItsOwnConversations(t *testing.T) {

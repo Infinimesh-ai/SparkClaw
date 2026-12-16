@@ -153,13 +153,20 @@ func medicineLabel(value string) string {
 	}
 	return value
 }
-func FreezeMedicinePlan(plan MedicineEditPlan, items []medicinesvc.Item, runID, original string) (FrozenMedicineDraft, *app.ApprovalInputForm, error) {
+
+// FreezeMedicinePlan binds the plan to the owner's records and returns the
+// form for whatever only the owner can settle. ownerForm says the owner can
+// fill in a form; without one, a target or quantity that does not fit the box
+// is an error that tells the owner what to restate.
+func FreezeMedicinePlan(plan MedicineEditPlan, items []medicinesvc.Item, runID, original string, ownerForm bool) (FrozenMedicineDraft, *app.ApprovalInputForm, error) {
 	draft := FrozenMedicineDraft{OperationID: "medicine_" + runID, Operation: plan.Operation}
 	form := &app.ApprovalInputForm{SchemaVersion: app.ApprovalInputSchemaVersion}
 	needsInput := false
+	var noMatch error
 	for index, p := range plan.Items {
 		entry := frozenMedicineEntry{EntryID: fmt.Sprintf("entry_%d", index+1), Plan: p}
 		fields := map[string]bool{}
+		var short *medicineShortageError
 		for _, u := range p.Unresolved {
 			key := u.Field
 			if u.Reason == "missing" && (key == "location" || key == "usage" || key == "notes") && strings.TrimSpace(p.Evidence[key]) == "" {
@@ -206,14 +213,24 @@ func FreezeMedicinePlan(plan MedicineEditPlan, items []medicinesvc.Item, runID, 
 		if plan.Operation != medicinesvc.OperationCreate {
 			quote := strings.TrimSpace(p.Evidence["target"])
 			if quote == "" || !strings.Contains(original, quote) {
-				return draft, nil, errors.New("请明确要修改的药品名称和定位信息；整批未写入")
+				noMatch = errors.New("请明确要修改的药品名称和定位信息；整批未写入")
+			} else if entry.Candidates = MedicineTargetCandidates(*p.Target, items); len(entry.Candidates) == 0 {
+				noMatch = fmt.Errorf("药箱里没有 %s 的记录；整批未写入", p.Target.Name)
 			}
-			entry.Candidates = MedicineTargetCandidates(*p.Target, items)
 			if len(entry.Candidates) == 0 {
-				return draft, nil, fmt.Errorf("药箱里没有 %s 的记录；整批未写入", p.Target.Name)
+				// Only the owner knows which record was meant.
+				if !ownerForm || len(items) == 0 {
+					return draft, nil, noMatch
+				}
+				entry.Candidates = items
+				fields["target"] = true
 			}
 			if len(entry.Candidates) > 1 || fields["target"] {
 				fields["target"] = true
+			} else if shortage := medicineShortage(entry.Candidates[0], entry.Plan.Changes); shortage != nil && ownerForm {
+				short = shortage
+				delete(entry.Plan.Changes, "quantity_delta")
+				fields["quantity"] = true
 			}
 		} else {
 			for _, key := range []string{"name", "quantity", "unit"} {
@@ -245,6 +262,9 @@ func FreezeMedicinePlan(plan MedicineEditPlan, items []medicinesvc.Item, runID, 
 			}
 			delete(fields, key)
 			field := medicineInputField(key)
+			if key == "quantity" && short != nil {
+				field.Label = short.fieldLabel()
+			}
 			if key == "target" {
 				field.Type = app.ApprovalInputSelect
 				field.MaxLength = 0
@@ -261,14 +281,87 @@ func FreezeMedicinePlan(plan MedicineEditPlan, items []medicinesvc.Item, runID, 
 	if !needsInput {
 		return draft, nil, nil
 	}
-	if err := app.ValidateApprovalInputForm(form); err != nil {
+	if err := checkMedicineForm(draft, form); err != nil {
+		if noMatch != nil {
+			// The whole box does not fit in one form.
+			err = noMatch
+		}
 		return draft, nil, err
+	}
+	return draft, form, nil
+}
+
+func checkMedicineForm(draft FrozenMedicineDraft, form *app.ApprovalInputForm) error {
+	if err := app.ValidateApprovalInputForm(form); err != nil {
+		return err
 	}
 	raw, _ := json.Marshal(draft)
 	if len(raw) > 48<<10 {
-		return draft, nil, errors.New("待补全药品候选过多，请缩小范围；整批未写入")
+		return errors.New("待补全药品候选过多，请缩小范围；整批未写入")
 	}
-	return draft, form, nil
+	return nil
+}
+
+// medicineShortageError is a deduction larger than what the record holds.
+type medicineShortageError struct {
+	Have, Take float64
+	Unit       string
+}
+
+func (e *medicineShortageError) Error() string {
+	return fmt.Sprintf("当前数量为 %g，不能减少 %g；整批未写入", e.Have, e.Take)
+}
+
+func (e *medicineShortageError) fieldLabel() string {
+	unit := medicineLabel(e.Unit)
+	return fmt.Sprintf("实际还剩多少（记录为 %g%s，不够减 %g）", e.Have, unit, e.Take)
+}
+
+func medicineShortage(item medicinesvc.Item, changes map[string]any) *medicineShortageError {
+	delta, ok := changes["quantity_delta"].(float64)
+	if !ok || item.Quantity+delta >= 0 {
+		return nil
+	}
+	return &medicineShortageError{Have: item.Quantity, Take: -delta, Unit: item.Unit}
+}
+
+// MedicineShortageForm asks for the actual remaining quantity of every record
+// the answered draft would take more from than it holds. The returned draft
+// already contains the answers, so only those quantities stay open. It returns
+// no form when every deduction fits.
+func MedicineShortageForm(draft FrozenMedicineDraft, inputs app.ApprovalInputValues) (FrozenMedicineDraft, *app.ApprovalInputForm, error) {
+	if draft.Operation != medicinesvc.OperationUpdate {
+		return draft, nil, nil
+	}
+	bases, err := medicineBases(draft, inputs)
+	if err != nil {
+		return draft, nil, err
+	}
+	next := FrozenMedicineDraft{OperationID: draft.OperationID, Operation: draft.Operation}
+	form := &app.ApprovalInputForm{SchemaVersion: app.ApprovalInputSchemaVersion}
+	needsInput := false
+	for index, entry := range draft.Items {
+		changes, err := answeredMedicineChanges(entry, inputs[entry.EntryID])
+		if err != nil {
+			return draft, nil, err
+		}
+		fields := []app.ApprovalInputField{}
+		if short := medicineShortage(bases[index], changes); short != nil {
+			delete(changes, "quantity_delta")
+			field := medicineInputField("quantity")
+			field.Label = short.fieldLabel()
+			fields = append(fields, field)
+			needsInput = true
+		}
+		entry.Plan.Changes = changes
+		entry.Candidates = []medicinesvc.Item{bases[index]}
+		next.Items = append(next.Items, entry)
+		form.Entries = append(form.Entries, app.ApprovalInputEntry{ID: entry.EntryID, Label: bases[index].Name, Summary: medicineChangeSummary(changes), Fields: fields})
+	}
+	if !needsInput {
+		return draft, nil, nil
+	}
+	return next, form, checkMedicineForm(next, form)
 }
 
 // MedicineTargetCandidates prefers exact, then normalized names. Only when
@@ -302,53 +395,76 @@ func MedicineTargetCandidates(target MedicineTarget, items []medicinesvc.Item) [
 	return partial
 }
 
-func MaterializeMedicineBatch(draft FrozenMedicineDraft, inputs app.ApprovalInputValues) (medicinesvc.Batch, error) {
-	batch := medicinesvc.Batch{OperationID: draft.OperationID, Operation: draft.Operation}
+// medicineBases are the records the draft's entries change, in entry order;
+// an entry that creates a record has an empty one.
+func medicineBases(draft FrozenMedicineDraft, inputs app.ApprovalInputValues) ([]medicinesvc.Item, error) {
+	bases := make([]medicinesvc.Item, len(draft.Items))
+	if draft.Operation == medicinesvc.OperationCreate {
+		return bases, nil
+	}
 	seen := map[string]bool{}
-	for _, entry := range draft.Items {
+	for index, entry := range draft.Items {
 		var base medicinesvc.Item
-		values := inputs[entry.EntryID]
-		if draft.Operation != medicinesvc.OperationCreate {
-			id, _ := values["target"].(string)
-			if len(entry.Candidates) == 1 && id == "" {
-				base = entry.Candidates[0]
-			} else {
-				for _, candidate := range entry.Candidates {
-					if candidate.ID == id {
-						base = candidate
-						break
-					}
+		id, _ := inputs[entry.EntryID]["target"].(string)
+		if len(entry.Candidates) == 1 && id == "" {
+			base = entry.Candidates[0]
+		} else {
+			for _, candidate := range entry.Candidates {
+				if candidate.ID == id {
+					base = candidate
+					break
 				}
 			}
-			if base.ID == "" || seen[base.ID] {
-				return batch, errors.New("目标未明确或同一药品重复修改；整批未写入")
-			}
-			seen[base.ID] = true
 		}
+		if base.ID == "" || seen[base.ID] {
+			return nil, errors.New("目标未明确或同一药品重复修改；整批未写入")
+		}
+		seen[base.ID] = true
+		bases[index] = base
+	}
+	return bases, nil
+}
+
+// answeredMedicineChanges are the entry's changes with the owner's answers.
+func answeredMedicineChanges(entry frozenMedicineEntry, values map[string]any) (map[string]any, error) {
+	changes := clonePlanArgs(entry.Plan.Changes)
+	for key, value := range values {
+		switch key {
+		case "target":
+			continue
+		case "expiry":
+			text, ok := value.(string)
+			if !ok {
+				return nil, errors.New("invalid expiry input")
+			}
+			changes["no_expiry"] = text == "no_expiry"
+			changes["expires_on"] = ""
+			if text != "no_expiry" {
+				changes["expires_on"] = text
+			}
+		default:
+			changes[key] = value
+		}
+	}
+	return changes, nil
+}
+
+func MaterializeMedicineBatch(draft FrozenMedicineDraft, inputs app.ApprovalInputValues) (medicinesvc.Batch, error) {
+	batch := medicinesvc.Batch{OperationID: draft.OperationID, Operation: draft.Operation}
+	bases, err := medicineBases(draft, inputs)
+	if err != nil {
+		return batch, err
+	}
+	for index, entry := range draft.Items {
+		base := bases[index]
 		fields := base.Fields
 		if draft.Operation == medicinesvc.OperationCreate {
 			fields.Category = "other"
 		}
-		changes := clonePlanArgs(entry.Plan.Changes)
-		for key, value := range values {
-			switch key {
-			case "target":
-				continue
-			case "expiry":
-				text, ok := value.(string)
-				if !ok {
-					return batch, errors.New("invalid expiry input")
-				}
-				changes["no_expiry"] = text == "no_expiry"
-				changes["expires_on"] = ""
-				if text != "no_expiry" {
-					changes["expires_on"] = text
-				}
-			default:
-				changes[key] = value
-			}
+		changes, err := answeredMedicineChanges(entry, inputs[entry.EntryID])
+		if err != nil {
+			return batch, err
 		}
-		var err error
 		fields, err = ApplyMedicineChanges(fields, changes)
 		if err != nil {
 			return batch, err
@@ -379,7 +495,7 @@ func ApplyMedicineChanges(f medicinesvc.Fields, changes map[string]any) (medicin
 			}
 			if key == "quantity_delta" {
 				if f.Quantity+n < 0 {
-					return f, fmt.Errorf("当前数量为 %g，不能减少 %g；整批未写入", f.Quantity, -n)
+					return f, &medicineShortageError{Have: f.Quantity, Take: -n, Unit: f.Unit}
 				}
 				f.Quantity = math.Round((f.Quantity+n)*100) / 100
 			} else {

@@ -121,7 +121,7 @@ GET  /api/delivery-endpoints
 
 ## Scheduled Message Contract
 
-`schedule.manage` revision 3 is the only lifecycle Workflow. A schema-v2
+`schedule.manage` revision 5 is the only lifecycle Workflow. A schema-v2
 `ScheduleSpec` stores:
 
 - due-time `MessageContent` without `literal` or `ExpectedCapabilityPath`;
@@ -157,8 +157,12 @@ reminders.list (fresh, pending, owner-scoped)
   -> Schedule Registry compare-and-swap
 ```
 
-The model does not mutate a guessed ID. No match or multiple matches returns a
-clarification. A stale `updated_at` blocks the mutation so a concurrent change
+The model does not mutate a guessed ID. No match ends with a text reply. When
+several pending tasks could be meant, the run lists those the request names, or
+every pending one when it names none, in a choice form with each task's text,
+local due time, and recurrence, and continues with the chosen task. Cancelling
+still asks for its own approval afterwards. The watch, third-party channels, and
+timers cannot show the form and get the text question. A stale `updated_at` blocks the mutation so a concurrent change
 is not overwritten.
 
 The WebChat schedule page uses the dedicated schedule resource for create and

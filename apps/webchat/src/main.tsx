@@ -11,6 +11,8 @@ import "./styles/app.css";
 // Client geometry overrides the shared workbench surfaces.
 import "./styles/client-window.css";
 import "./styles/client-sidebar.css";
+// Matched inner radii for adjacent nested corners; loaded last.
+import "./styles/nested-radius.css";
 
 const workbench = <ConfirmationProvider><DesktopLoginGate>{clientStore() ? <LocalWorkbench /> : <App />}</DesktopLoginGate></ConfirmationProvider>;
 

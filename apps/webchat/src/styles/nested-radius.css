@@ -1,0 +1,64 @@
+/* Nested corner radii (2026-12-16). Only corners that sit equally far (d)
+   from both straight edges of a rounded parent are changed; layout, colours,
+   borders and sizes stay as they are. d is measured from the parent's outer
+   edge to the child's outer edge (border counted once, plus padding).
+     d <= 0.5R          r = R - d
+     0.5R < d <= 1.25R  r = 0.5R
+     1.25R < d < 2R     r = 0.5R -> B (linear)
+     d >= 2R            r = B (unchanged)
+   r never exceeds half the child's short side; capsules and corners that are
+   not equidistant keep their own radius. Values were measured in the SparkX
+   client, so every rule is scoped to it (menus and the mail popup portal to
+   body, hence html:has). Loaded after every other sheet. */
+
+/* Menus: R 12, border 1 + padding 4 → d 5 → r 7 (edge items only). */
+html:has(.clientWindow) body > .sessionMenu > .sessionMenuItem:first-child,
+html:has(.clientWindow) .workbench.glassWorkbench .sidebarAccountMenu > .sidebarAccountMenuItem:first-child { border-top-left-radius: 7px; border-top-right-radius: 7px; }
+html:has(.clientWindow) body > .sessionMenu > .sessionMenuItem:last-child,
+html:has(.clientWindow) .workbench.glassWorkbench .sidebarAccountMenu > .sidebarAccountMenuItem:last-child { border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }
+
+/* Segmented controls: medicine R 12, border 1 + padding 2 → d 3 → r 9;
+   settings R 14, inset 5 → d 5 → r 9. Inner corners keep 10. */
+html:has(.clientWindow) .glassWorkbench .medicineSegments > button:first-child,
+html:has(.clientWindow) .glassWorkbench .settingsSegmented > button:first-child { border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
+html:has(.clientWindow) .glassWorkbench .medicineSegments > button:last-child,
+html:has(.clientWindow) .glassWorkbench .settingsSegmented > button:last-child { border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
+
+/* Medicine toolbar inside the panel: R 22, border 1 → d 1 → r 21. */
+html:has(.clientWindow) .glassWorkbench .medicinePanel > .medicineToolbar { border-top-left-radius: 21px; border-top-right-radius: 21px; }
+
+/* Mail search field: R 10, border 1 + padding 1 → d 2 → r 8 (clear button). */
+html:has(.clientWindow) .glassWorkbench .emailSearch > button:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+
+/* Browser tab chip: R 8, buttons flush → d 0 → r 8 (close button hover). */
+html:has(.clientWindow) .glassWorkbench .desktopTab > .desktopTabClose:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+
+/* Browser overflow button at the sheet corner: R 12, d 8.5–9 → r 6. */
+html:has(.clientWindow) .glassWorkbench .desktopBrowserOverflow > button { border-top-right-radius: 6px; }
+
+/* Task search close: dialog R 22, d 17 → r 11. */
+html:has(.clientWindow) .glassWorkbench .taskSearchDialog > .taskInspectorHeader .iconButton { border-top-right-radius: 11px; }
+
+/* Dialog actions at the bottom-right corner: R 26, d 19 → r 13. */
+html:has(.clientWindow) .glassWorkbench .scheduleDeleteDialog > .scheduleDialogActions > :last-child,
+html:has(.clientWindow) .glassWorkbench .medicineDetail > .medicineDetailActions > :last-child,
+html:has(.clientWindow) .glassWorkbench form.medicineDialog > .scheduleDialogActions > .medicineSkip:last-child { border-bottom-right-radius: 13px; }
+
+/* Settings blocks: R 18, border 1 + padding 16 → d 17 → r 9. */
+html:has(.clientWindow) .glassWorkbench .settingsBlock.clientSettings > .clientLogout:only-child { border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
+html:has(.clientWindow) .glassWorkbench .policySettingsSection > .settingsSurfaceSectionHeading:first-child .compactButtons > .edit:last-child,
+html:has(.clientWindow) .glassWorkbench .settingsBlock > .approvalTop:first-child .compactButtons > .approve:last-child { border-top-right-radius: 9px; }
+html:has(.clientWindow) .glassWorkbench .settingsBlock > .bindingEmpty:last-child > .secondaryButton:last-child { border-bottom-left-radius: 9px; border-bottom-right-radius: 9px; }
+html:has(.clientWindow) .glassWorkbench .settingsSurfaceSection > .buttonRow.textActions:last-child > button:first-child { border-bottom-left-radius: 9px; }
+html:has(.clientWindow) .glassWorkbench .settingsSurfaceSection > .settingsConnectionRow:last-child { border-bottom-left-radius: 9px; border-bottom-right-radius: 9px; }
+
+/* Integration detail block: R 22, d 23 → r 11. */
+html:has(.clientWindow) .glassWorkbench .integrationDetail > .settingsBlock > .settingsProviderHeading:first-child > .credentialIcon:first-child { border-top-left-radius: 11px; }
+html:has(.clientWindow) .glassWorkbench .integrationDetail > .settingsBlock > .row:last-child > button:first-child { border-bottom-left-radius: 11px; }
+
+/* Items: R 14; binding delete d 11, archived delete d 13–14 → r 7. */
+html:has(.clientWindow) .glassWorkbench .bindingItem > .bindingItemTop:first-child .compactButtons > .reject:last-child { border-top-right-radius: 7px; }
+html:has(.clientWindow) .glassWorkbench .archivedConversationItem .archivedConversationActions > .reject:last-child { border-top-right-radius: 7px; border-bottom-right-radius: 7px; }
+
+/* Archived search field: R 8, border 1 + padding 7–8 → d 8 → r 4. */
+html:has(.clientWindow) .workbench.glassWorkbench .settingsPageMain .archivedConversationSearch > input:not([type="checkbox"]):not([type="radio"]):last-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }

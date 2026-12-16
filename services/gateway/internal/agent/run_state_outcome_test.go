@@ -48,3 +48,20 @@ func TestFinalizeWorkflowRunStateReadsTypedOutcome(t *testing.T) {
 		})
 	}
 }
+
+func TestRunSummaryAtApproval(t *testing.T) {
+	stage := workflowprofile.StageResult{Approvals: []app.Approval{{InputForm: &app.ApprovalInputForm{}, Summary: "要取消哪一条提醒？"}}}
+	stage.Chat.Content = "internal tool plan"
+	if got := summarizeRun("取消喝水提醒", stage); got != "要取消哪一条提醒？" {
+		t.Fatalf("form summary: %q", got)
+	}
+	stage.Approvals = []app.Approval{{Tool: "reminders.cancel"}}
+	stage.SetBlockedAnswer("reminders.cancel is waiting for approval.")
+	if got := summarizeRun("取消喝水提醒", stage); got != "这项操作需要你确认后才会执行。" {
+		t.Fatalf("approval: %q", got)
+	}
+	stage.Approvals = append(stage.Approvals, app.Approval{})
+	if got := summarizeRun("Cancel the reminders", stage); got != "This action runs only after you confirm it." {
+		t.Fatalf("approval: %q", got)
+	}
+}

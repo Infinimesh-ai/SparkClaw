@@ -524,7 +524,6 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	}
 	toolCalls := execution.ToolCalls
 	approvals := execution.Approvals
-	observations := workflowObservationTexts(execution.Observations)
 	storedToolCalls, err := r.store.ListToolCalls(ctx, sessionID)
 	if err != nil {
 		return Result{}, fmt.Errorf("load executed tool calls: %w", err)
@@ -561,13 +560,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		run.Summary = ownerWorkflowFailureMessage(execution.FailureCode, run, agentContent)
 
 	} else {
-		run.Summary = summarizeRun(execution.Chat, observations, approvals)
-		if strings.TrimSpace(execution.FinalAnswer) != "" {
-			run.Summary = execution.FinalAnswer
-			if len(observations) > 0 || len(approvals) > 0 {
-				run.Summary = summarizeRun(modelrouter.ChatResult{Content: execution.FinalAnswer}, observations, approvals)
-			}
-		}
+		run.Summary = summarizeRun(agentContent, execution)
 		run.Summary = r.applyGroundedSummary(ctx, sessionID, run.ID, executionContent, run.Summary, currentToolCalls)
 		run.Summary = appendWorkflowGatherGap(run.Summary, execution.GatherGap)
 	}
@@ -1533,12 +1526,19 @@ func classifyRisk(content string) app.RiskLevel {
 	return app.RiskRead
 }
 
-func summarizeRun(chat modelrouter.ChatResult, observations []string, approvals []app.Approval) string {
-	parts := []string{chat.Content}
-	if len(approvals) > 0 {
-		parts = append(parts, fmt.Sprintf("%d action(s) are pending approval and were not executed.", len(approvals)))
+// A pending stage may contain a raw tool plan or an internal blocked answer.
+// Show the form's own question or the localized confirmation rule instead.
+func summarizeRun(goal string, stage workflowprofile.StageResult) string {
+	if len(stage.Approvals) > 0 {
+		if a := stage.Approvals[0]; len(stage.Approvals) == 1 && a.InputForm != nil && strings.TrimSpace(a.Summary) != "" {
+			return a.Summary
+		}
+		return workflowprofile.PendingApprovalAnswer(goal)
 	}
-	return strings.Join(parts, "\n\n")
+	if strings.TrimSpace(stage.FinalAnswer) != "" {
+		return stage.FinalAnswer
+	}
+	return stage.Chat.Content
 }
 
 func summarizeEpisode(goal string, run app.AgentRun, calls []app.ToolCall, approvals []app.Approval, summary string, createdAt time.Time) app.EpisodeSummary {

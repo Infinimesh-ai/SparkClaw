@@ -98,6 +98,9 @@ func TestAmbiguousScheduleCancelAsksWhichThenStillNeedsApproval(t *testing.T) {
 	if len(result.Approvals) != 1 || result.Approvals[0].Tool != "reminders.cancel" || result.Approvals[0].Arguments["reminder_id"] != ids["开会带电脑"] {
 		t.Fatalf("the chosen cancel skipped its approval: %+v", result.Approvals)
 	}
+	if result.Run.Summary != "这项操作需要你确认后才会执行。" || result.Message.Content != result.Run.Summary {
+		t.Fatalf("unexpected second approval: %q / %q", result.Run.Summary, result.Message.Content)
+	}
 	if reminder, _, _ := st.GetReminder(t.Context(), ids["开会带电脑"]); reminder.Status != "pending" {
 		t.Fatal("cancelled before approval")
 	}

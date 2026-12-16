@@ -138,7 +138,6 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		run.Summary = ownerWorkflowFailureMessage(workflowExecution.FailureCode, run, content)
 
 	} else {
-		run.Summary = summarizeRun(workflowExecution.Chat, workflowObservationTexts(workflowExecution.Observations), workflowExecution.Approvals)
 		if strings.TrimSpace(workflowExecution.FinalAnswer) == "" && run.Workflow.Status == app.WorkflowStatusSucceeded {
 			if answering, ok := profile.(workflowprofile.ApprovedFinalAnswerProfile); ok {
 				if answer, ok := answering.ApprovedFinalAnswer(run.Workflow, seedCalls); ok {
@@ -146,9 +145,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 				}
 			}
 		}
-		if strings.TrimSpace(workflowExecution.FinalAnswer) != "" {
-			run.Summary = workflowExecution.FinalAnswer
-		}
+		run.Summary = summarizeRun(content, workflowExecution)
 		run.Summary = r.applyGroundedSummary(ctx, run.SessionID, run.ID, content, run.Summary, currentToolCalls)
 		run.Summary = appendWorkflowGatherGap(run.Summary, workflowExecution.GatherGap)
 	}

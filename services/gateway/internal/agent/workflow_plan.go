@@ -42,7 +42,6 @@ func validateWorkflowPlan(intent app.IntentEnvelope, profile workflowprofile.Pro
 		modelAnswerNode := node.Goal.Completion == app.CompletionModelAnswer
 		messageNode := node.Goal.Completion == app.CompletionMessage
 		deterministicNode := node.Goal.Completion == app.CompletionDeterministic
-		decisionNode := node.Goal.Completion == app.CompletionDecision
 		directOnceNode := node.InvocationMode == app.WorkflowInvocationDirectOnce
 		if node.InvocationMode != "" && !directOnceNode {
 			return fmt.Errorf("workflow node %q has unsupported invocation mode %q", node.ID, node.InvocationMode)
@@ -54,10 +53,7 @@ func validateWorkflowPlan(intent app.IntentEnvelope, profile workflowprofile.Pro
 		if (modelAnswerNode || messageNode || deterministicNode) && (len(node.Transitions) != 0 || len(node.ArgumentBindings) != 0 || len(node.StageCapabilities) != 0 || node.InitialScope.MaterializeAll || len(node.InitialScope.DeniedEffects) != 0 || len(node.InitialScope.Requirements) != 0 || len(node.InitialScope.SupportRequirements) != 0) {
 			return fmt.Errorf("workflow node %q non-tool completion contract cannot expose tools, bindings, scopes, or transitions", node.ID)
 		}
-		if decisionNode && (len(node.Transitions) != 0 || len(node.ArgumentBindings) != 0 || len(node.StageCapabilities) != 0 || node.InitialScope.MaterializeAll) {
-			return fmt.Errorf("workflow decision node %q cannot declare transitions, bindings, stage capabilities, or materialize all", node.ID)
-		}
-		if node.Goal.Completion != app.CompletionEvidence && !modelAnswerNode && !messageNode && !deterministicNode && !decisionNode {
+		if node.Goal.Completion != app.CompletionEvidence && !modelAnswerNode && !messageNode && !deterministicNode {
 			return fmt.Errorf("workflow node %q has unsupported completion rule %q", node.ID, node.Goal.Completion)
 		}
 		allowEmptyInitialScope := modelAnswerNode || messageNode || deterministicNode
@@ -108,18 +104,6 @@ func validateWorkflowPlan(intent app.IntentEnvelope, profile workflowprofile.Pro
 				return fmt.Errorf("workflow node %q has an invalid dependency %q", nodeID, dependency)
 			}
 			seenDependencies[dependency] = true
-		}
-		if node.Goal.Completion == app.CompletionDecision {
-			hasEvidenceDependency := false
-			for _, dependency := range node.DependsOn {
-				if nodes[dependency].Goal.Completion == app.CompletionEvidence {
-					hasEvidenceDependency = true
-					break
-				}
-			}
-			if !hasEvidenceDependency {
-				return fmt.Errorf("workflow decision node %q requires an evidence dependency", nodeID)
-			}
 		}
 	}
 	if workflowPlanHasCycle(nodes) {

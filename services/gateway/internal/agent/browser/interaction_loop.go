@@ -78,12 +78,6 @@ func (BrowserInteractionLoopProfile) Finalization() workflowFinalizationMode {
 	return workflowFinalizationGrounded
 }
 
-// HandoffApproval asks the owner through the approval box
-// (workflowprofile.ApprovalHandoffProfile).
-func (BrowserInteractionLoopProfile) HandoffApproval(block app.BrowserLoginBlock) (string, string) {
-	return BrowserHandoffApprovalSummary(block), BrowserHandoffApprovalReason(block)
-}
-
 func (BrowserInteractionLoopProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
 		Key: "interact", ClarifyLabel: workflowClarifyLabel{ZH: "在网页中点击或填写", EN: "Click or fill in on the page"}, Route: workflowRouteTemplate{Operation: app.RouteOperationInteract},
@@ -111,8 +105,6 @@ func (p BrowserInteractionLoopProfile) ResolveWithCapacity(route app.RouteDecisi
 	target := app.TargetRef{Kind: app.TargetKindBrowserCurrentTab, Ref: route.Slots.TargetRef}
 	if route.Slots.TargetKind == "url" {
 		target = app.TargetRef{Kind: app.TargetKindExplicitURL, Ref: route.Slots.TargetRef}
-	} else if route.Slots.TargetKind == string(app.TargetKindPublicNamedTarget) {
-		target = app.TargetRef{Kind: app.TargetKindPublicNamedTarget, Ref: route.Slots.TargetRef}
 	}
 	intent := singleObjectiveIntent(sourceTurnID, app.IntentDomainWeb, app.IntentOperationAutomate, target, app.DataScopePublic)
 	plan := browserInteractionLoopPlan(BrowserInteractionActionCap(capacity), capacity.VisualPointing)
@@ -164,14 +156,6 @@ func (BrowserInteractionLoopProfile) DirectStageArguments(state *app.WorkflowSta
 	case BrowserStageClickLocatedControl:
 		if point, ok := browserLoopLocatedPoint(state); ok {
 			args["uid"] = point.Attributes["hit_ref"]
-		}
-	case browserStagePresentVisible:
-		// browser.focus takes the finished page alone. Name it here: a tab
-		// the opening scan saw is still among the node's refs, so binding
-		// browser_tab alone is ambiguous once another tab was open.
-		delete(args, "reason")
-		if state.Browser != nil && state.Browser.Result != nil && state.Browser.Result.HiddenPageID != "" {
-			args["page_id"] = state.Browser.Result.HiddenPageID
 		}
 	case browserStageSettleHidden:
 		if browserLoopResumedMidway(state) {
@@ -502,15 +486,15 @@ func validateBrowserVisualLocatePlan(state *app.WorkflowState) error {
 func (BrowserInteractionLoopProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
 	assessment := assessBrowserInteractionLoop(state, outcome)
 	if assessment.Status == app.AssessmentNeedsMoreEvidence && assessment.ReasonCode == browserStagePresentVisible {
-		assessment.SelectedRefs = browserLoopWithResultTab(state, assessment.SelectedRefs)
+		assessment.SelectedRefs = browserWithResultTab(state, assessment.SelectedRefs)
 	}
 	return assessment
 }
 
-// browserLoopWithResultTab adds the finished page as the tab presentation
-// focuses, for a path (such as an owner-requested screenshot) that reaches
-// presentation without the page refs.
-func browserLoopWithResultTab(state *app.WorkflowState, refs []app.ResourceRef) []app.ResourceRef {
+// browserWithResultTab adds the result page as the tab presentation
+// focuses: the snapshot refs that lead to presentation name the page but not
+// its tab.
+func browserWithResultTab(state *app.WorkflowState, refs []app.ResourceRef) []app.ResourceRef {
 	if state == nil || state.Browser == nil || state.Browser.Result == nil || state.Browser.Result.HiddenPageID == "" {
 		return refs
 	}
@@ -550,18 +534,8 @@ func assessBrowserInteractionLoop(state *app.WorkflowState, outcome app.ToolOutc
 		return browserLoopObserved(state, assessment, refs)
 	case BrowserStageAct, BrowserStageActVisual, BrowserStageActAtLimit, BrowserStageActAfterLocate, BrowserStageClickLocatedControl, BrowserStageClickLocatedPoint:
 		return assessBrowserLoopStep(state, node, outcome, assessment)
-	case browserStagePresentVisible:
-		// The result page is handed to the owner as it is: focusing it
-		// neither navigates nor reloads, so its last state stays.
-		// A run frozen before this change still presents with browser.open.
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalFocusCompleted) ||
-			containsOutcomeSignal(outcome.Signals, app.OutcomeSignalOpenCompleted) {
-			return browserNeedsMore(assessment, app.OutcomeSignalPresentationOpened, browserStageSettleVisible, outcome.Refs)
-		}
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_presentation_failed"
-		return assessment
 	case browserStageSnapshotVisible:
-		return assessBrowserLoopHandedBack(state, outcome, assessment)
+		return assessBrowserHandedBack(state, outcome, assessment, "browser_result_handed_back")
 	case BrowserStageSnapshotAfterAction:
 		refs, reason := BrowserValidatedSnapshot(state, outcome, app.BrowserPresentationHidden)
 		if reason == "browser_snapshot_route_changed" {
@@ -626,11 +600,11 @@ func assessBrowserLoopStep(state *app.WorkflowState, node app.WorkflowNodeState,
 	return assessment
 }
 
-// assessBrowserLoopHandedBack checks the page the owner now sees. The goal
-// was decided on this page's last snapshot and nothing acted on it since, so
-// the run ends here; a page that changed by itself is still the owner's
-// result and is not judged a second time.
-func assessBrowserLoopHandedBack(state *app.WorkflowState, outcome app.ToolOutcome, assessment app.NodeAssessment) app.NodeAssessment {
+// assessBrowserHandedBack checks the page the owner now sees. The result
+// was decided on this page's last hidden snapshot and nothing acted on it
+// since, so the run ends here; a page that changed by itself is still the
+// owner's result and is not judged a second time.
+func assessBrowserHandedBack(state *app.WorkflowState, outcome app.ToolOutcome, assessment app.NodeAssessment, completed string) app.NodeAssessment {
 	refs, reason := BrowserValidatedSnapshot(state, outcome, app.BrowserPresentationVisible)
 	if reason == "browser_snapshot_route_changed" {
 		return browserSnapshotRetry(state, assessment, "visible_snapshot_drifted", app.OutcomeSignalVisibleSnapshotDrifted, browserStageSettleVisible)
@@ -648,7 +622,7 @@ func assessBrowserLoopHandedBack(state *app.WorkflowState, outcome app.ToolOutco
 	if assertion, equivalent := browserPresentationEquivalent(state, refs); equivalent {
 		refs = append(refs, assertion)
 	}
-	assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "browser_result_handed_back"
+	assessment.Status, assessment.ReasonCode = app.AssessmentComplete, completed
 	assessment.SelectedRefs = refs
 	return assessment
 }

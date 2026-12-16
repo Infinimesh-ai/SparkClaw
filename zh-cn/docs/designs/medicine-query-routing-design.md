@@ -389,6 +389,8 @@ Runtime 对每一项按名称完全匹配、再按规范化名称（去空格、
 | `info` | `unfamiliar_product` | 不熟悉的药名、品牌或复方 |
 | `model` | `stable_knowledge` | 成分、作用机制、适应症、常见不良反应、一般用法、常见相互作用、储存 |
 
+> 2026-12-15 更新（schema `medicine_info_source_v2`）：`model` 读取现在在 `answer` 字段中直接给出回答，常识类或禁止联网的问题只需一次模型调用而不是两次。`info` 读取不带回答，回答仍在拿到 Info 证据后生成。
+
 - 输入只有业务片段原文和当天日期，不带候选或路由分数。
 - 判断结果写入节点 `OutcomeRefs`（kind `medicine_info_source`）和审计事件 `workflow.medicine_source_selected`，做法同 `detect_response_media`。
 - **判断失败（初次和修复都无效）时走 Info**（负责人 2026-11-02 决定）。只有 Info 未配置时才走模型。

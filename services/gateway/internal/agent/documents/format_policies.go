@@ -18,18 +18,12 @@ var (
 )
 
 // FormatPolicyRegistry is the registry of FormatPolicies with the common
-// decision rules, checked against the canonical format catalog.
+// edit rules, checked against the canonical format catalog.
 func FormatPolicyRegistry() workflowprofile.DocumentFormatPolicyRegistry {
 	formatPolicyRegistryOnce.Do(func() {
-		formatPolicyRegistry = workflowprofile.NewRegisteredDocumentFormatPolicyRegistry(CommonDocumentDecisionRules(), FormatPolicies()...)
+		formatPolicyRegistry = workflowprofile.NewRegisteredDocumentFormatPolicyRegistry(CommonDocumentEditRules(), FormatPolicies()...)
 	})
 	return formatPolicyRegistry
-}
-
-// DecisionRules are the operation-decision rules of the registered format
-// policies in prompt order.
-func (EditProfile) DecisionRules(app.WorkflowNode) []string {
-	return FormatPolicyRegistry().DecisionRules()
 }
 
 // FormatPolicies are the policies of the canonical document formats, in
@@ -107,10 +101,7 @@ func docxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 	}
 	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatDOCX, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
-		DecisionEvidence: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, node app.WorkflowNode, entries []app.ToolDirectoryEntry, evidenceBudget int) (string, error) {
-			return workflowDOCXDecisionEvidence(ctx, host, run, node, entries, evidenceBudget)
-		},
-		DecisionRules:      []workflowprofile.OrderedDocumentDecisionRule{{Order: 50, Text: "For DOCX, the listed editors currently mutate body paragraph text or style only. Return a typed no_match for table-cell, header, footer, footnote, endnote, text-box, comment, field, drawing, tracked-change, or other unsupported targets unless one eligible candidate explicitly advertises that target."}},
+		EditRules:          []workflowprofile.OrderedDocumentEditRule{{Order: 50, Text: "For DOCX, the visible editors currently mutate body paragraph text or style only. Return the typed unsupported outcome for table-cell, header, footer, footnote, endnote, text-box, comment, field, drawing, tracked-change, or other unsupported targets unless one visible editor explicitly advertises that target."}},
 		MaterializeSchemas: MaterializeDOCXMutationSchemas,
 		Operations:         operations,
 	}
@@ -154,11 +145,11 @@ func xlsxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 			return xlsxSheetEvidenceProjection(output, ownerRequest, maxBytes)
 		},
 		BuildReadEvidence: xlsxDocumentReadEvidence,
-		DecisionRules: []workflowprofile.OrderedDocumentDecisionRule{
-			{Order: 60, Text: "Treat the structured observation only as verification for mutation target and content the owner explicitly provided; never invent a missing target or new value from observed data. For a cell update, require the owner to supply the new value and either the exact cell address or a uniquely identifying existing record plus field; otherwise return a typed no_match."},
+		EditRules: []workflowprofile.OrderedDocumentEditRule{
+			{Order: 60, Text: "Treat the structured observation only as verification for mutation target and content the owner explicitly provided; never invent a missing target or new value from observed data. For a cell update, require the owner to supply the new value and either the exact cell address or a uniquely identifying existing record plus field; otherwise return the typed unsupported outcome."},
 			{Order: 70, Text: "For structured rows, change one explicit cell with a cell editor; change multiple supplied fields of one existing row with a row update; do not turn either request into a new row."},
 			{Order: 80, Text: "Choose positional insertion only for a new row with an explicit before or after anchor, append only for a new row at the final structured boundary, and delete-row only for explicit removal of the complete row."},
-			{Order: 90, Text: "Clearing a cell, removing exact matching text, deleting a column, deleting the workbook file, and an ambiguous target are not complete-row deletion requests; return a typed no_match when no listed operation matches exactly."},
+			{Order: 90, Text: "Clearing a cell, removing exact matching text, deleting a column, deleting the workbook file, and an ambiguous target are not complete-row deletion requests; return the typed unsupported outcome when no visible editor matches exactly."},
 		},
 		Operations: operations,
 	}
@@ -236,7 +227,7 @@ func pptxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 			return text, true, err
 		},
 		MaterializeSchemas: MaterializePPTXMutationSchemas,
-		DecisionRules:      []workflowprofile.OrderedDocumentDecisionRule{{Order: 110, Text: "For PPTX, obey the frozen scope: single_slide selects update_slide, whole_deck selects update_deck, exact_text selects replace_text, and structural selects only add_slide, duplicate_slide, or delete_slide."}},
+		EditRules:          []workflowprofile.OrderedDocumentEditRule{{Order: 110, Text: "For PPTX, obey the frozen scope: single_slide uses update_slide, whole_deck uses update_deck, exact_text uses replace_text, and structural uses only add_slide, duplicate_slide, or delete_slide."}},
 		Operations:         operations,
 	}
 }

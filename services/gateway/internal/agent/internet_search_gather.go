@@ -36,10 +36,6 @@ func internetSearchGather(node *app.WorkflowNode) {
 	}
 }
 
-func internetSearchGathers(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowBrowserInternetSearch
-}
-
 // DirectStage is false: the gathering loop runs the frozen first query
 // itself and asks the model afterwards.
 func (browserInternetSearchProfile) DirectStage(*app.WorkflowState) bool { return false }
@@ -84,7 +80,7 @@ var (
 // GatherCallCheck admits a follow-up query only within the request's time
 // scope and canonicalizes it like the routed query.
 func (browserInternetSearchProfile) GatherCallCheck(state *app.WorkflowState, tool string, args map[string]any) (map[string]any, string) {
-	if !internetSearchGathers(state) || tool != toolspec.WebSearch {
+	if tool != toolspec.WebSearch {
 		return args, ""
 	}
 	query := strings.TrimSpace(workflowprofile.StringValue(args["query"]))

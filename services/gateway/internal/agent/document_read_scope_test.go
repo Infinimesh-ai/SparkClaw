@@ -170,7 +170,7 @@ func TestScopedDocumentHeadingExpansionIsRuntimeOwnedAndRevisionBound(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(profile.StageContext(state).Reason, "Revision 7") {
+		if !strings.Contains(profile.StageContext(state).Reason, "whole_summary means synthesizing") {
 			t.Fatal("persisted revision instruction drift")
 		}
 	}

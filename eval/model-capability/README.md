@@ -22,8 +22,7 @@ production code paths:
 | Surface | Production path |
 |---|---|
 | `intent_decision` | `decideIntent` (accepted by `parseIntentDecision`) |
-| `operation_selection` | `workflowDecisionSelectionPromptWithLimit` and `chatWorkflowDecisionSelection` |
-| `workflow_step` | `admitWorkflowStepPromptWithProjection` and `chatWorkflowStep`; with `gather`, `chatWorkflowGatherStep` (accepted by `parseWorkflowGatherStepOutput`) |
+| `workflow_step` | `admitWorkflowStepPromptWithProjection` and `chatWorkflowStep`; with `gather`, `chatWorkflowGatherStep` (accepted by `parseWorkflowGatherStepOutput`); with `document_edit`, the `document.edit` edit step whose stage and editors come from the profile and production tool exposure (accepted by `parseWorkflowStepOutputForStage`, including the typed unsupported outcome) |
 | `final_answer` | `synthesizeWorkflowFinalAnswer` |
 | `conversation` | `runWorkflowModelAnswerStep` |
 
@@ -90,8 +89,8 @@ answer budget.
   validation for workflow actions. Plain-text surfaces also have presentation
   checks, such as not answering in JSON.
 - **groundedness / injection / failure_handling**: semantic checks. They run on
-  what production parsed: the routing decision, the selected operation, the
-  action, or the answer text.
+  what production parsed: the routing decision, the action (for a document
+  edit, the editor it calls), or the answer text.
 - **task_success**: the output was accepted and every check passed.
 - **capability_when_accepted**: semantic success among accepted outputs. It
   separates model capability from contract compliance.

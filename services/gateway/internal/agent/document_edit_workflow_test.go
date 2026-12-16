@@ -59,15 +59,9 @@ func TestDocumentEditWorkflowReadsApprovesResumesAndReturnsTextCopy(t *testing.T
 	assessment := dispatch.Profile.Assess(storedRun.Workflow, outcome)
 	changed, err := applyWorkflowOutcome(&storedRun, outcome, assessment)
 	if err != nil || !changed {
-		t.Fatalf("structured read did not activate operation decision: changed=%t assessment=%#v err=%v", changed, assessment, err)
+		t.Fatalf("structured read did not activate the edit step: changed=%t assessment=%#v err=%v", changed, assessment, err)
 	}
 	testSaveRun(st, storedRun)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("single-candidate text operation decision did not resolve deterministically: changed=%t err=%v", changed, err)
-	}
-	if hasModelCallOperation(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) {
-		t.Fatalf("single-candidate text edit made an unnecessary operation-selection model call")
-	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
 	editTools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
 	if err != nil {
@@ -207,9 +201,7 @@ MOCK_STEP_RESPONSE:{"type":"action","tool":"text.replace_text","arguments":{"pat
 		t.Fatalf("document edit did not run one bound read before the editor: %#v", result.ToolCalls)
 	}
 	modelCalls := testListModelCalls(st, session.ID, dispatch.Run.ID)
-	if countModelCalls(modelCalls, "workflow_step_1", workflowprofile.DocumentModelLane) != 1 ||
-		countModelCalls(modelCalls, "workflow_step_2", workflowprofile.DocumentModelLane) != 0 ||
-		hasModelCallOperation(modelCalls, "workflow_operation_selection", workflowprofile.DocumentModelLane) {
+	if len(modelCalls) != 1 || countModelCalls(modelCalls, "workflow_step_1", workflowprofile.DocumentModelLane) != 1 {
 		t.Fatalf("document localization made an unnecessary model call: %#v", modelCalls)
 	}
 	if result.ToolCalls[0].CompletedAt == nil || modelCalls[0].StartedAt.Before(*result.ToolCalls[0].CompletedAt) {

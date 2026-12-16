@@ -135,10 +135,8 @@ func (ReadProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app
 	if ref.Kind == DocumentSearchResourceKind {
 		queries, _ := strconv.Atoi(state.Route.Facts[DocumentReadFactPrefix+"search_queries"])
 		state.Route.Facts[DocumentReadFactPrefix+"search_queries"] = strconv.Itoa(queries + 1)
-		// Revision 13 bounds searches by the frozen gathering caps.
-		if queries < documentRetrievalMaxQueries || DocumentReadGathers(state) {
-			assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "document_scope_located"
-		}
+		// The frozen gathering caps bound the searches.
+		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "document_scope_located"
 		return assessment
 	}
 	return assessDocumentReadCoverage(state, outcome, ref, assessment)

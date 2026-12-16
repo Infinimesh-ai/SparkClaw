@@ -39,10 +39,10 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 			wantRevision = 13
 		}
 		if leaf.ID == app.CapabilityDocumentEdit {
-			wantRevision = 7
+			wantRevision = 8
 		}
 		if leaf.ID == app.CapabilityBrowserAutomation {
-			wantRevision = app.BrowserWorkflowRevision3
+			wantRevision = app.BrowserWorkflowRevision4
 		}
 		if leaf.ID == app.CapabilityBrowserInteraction {
 			wantRevision = app.BrowserWorkflowRevision5
@@ -51,6 +51,9 @@ func TestDefaultCatalogResolvesEveryDocumentedLeaf(t *testing.T) {
 			wantRevision = 3
 		}
 		if leaf.ID == app.CapabilityBrowserWeather {
+			wantRevision = 4
+		}
+		if leaf.ID == app.CapabilityScheduleManage {
 			wantRevision = 4
 		}
 		if leaf.Workflow == nil || app.CapabilityID(leaf.Workflow.ID) != leaf.ID || leaf.Workflow.Revision != wantRevision {

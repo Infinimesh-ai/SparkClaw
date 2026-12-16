@@ -71,22 +71,6 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 			return result, true, resultErr
 		}
 	}
-	decisionObservations := []string{}
-	if run.Workflow.Status == app.WorkflowStatusRunning {
-		observation, _, decisionErr := r.resolveActiveWorkflowDecisions(ctx, &run, profile)
-		if decisionErr != nil {
-			result, resultErr := r.blockPersistedWorkflowResume(ctx, run, content, decisionErr)
-			return result, true, resultErr
-		}
-		if strings.TrimSpace(observation) != "" {
-			decisionObservations = append(decisionObservations, observation)
-		}
-		if refreshed, ok, err := r.store.GetRun(ctx, run.ID); err != nil {
-			return Result{}, true, err
-		} else if ok {
-			run = refreshed
-		}
-	}
 	workflowExecution := workflowprofile.StageResult{}
 	var credentialChange error
 	if run.Workflow.Status == app.WorkflowStatusRunning {
@@ -108,7 +92,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		}
 		workflowExecution = r.runWorkflowWithSeed(
 			ctx, run.SessionID, run, content, profile, stageContext, visibleTools,
-			seedCalls, append(observationsForResume(seedCalls), decisionObservations...), history.Selected,
+			seedCalls, observationsForResume(seedCalls), history.Selected,
 		)
 		if credentialChange = integrationCredentialChangeCause(ctx); credentialChange != nil {
 			if ctx, err = r.cancelExecutionForCredentialChange(ctx, run.ID, &workflowExecution, credentialChange); err != nil {

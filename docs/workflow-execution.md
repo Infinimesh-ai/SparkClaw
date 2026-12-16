@@ -89,8 +89,16 @@ request that is still in flight when the budget trips.
   stage-context lane, defaults to Deep only when no lane is supplied, and calls
   `runWorkflowStepLoop`. Its fixed stage context names the unresolved
   `semantic_variables`; tool stages derive them from the final model-visible
-  schema, while no-tool answer, operation-selection, and finalization calls name
-  their bounded output directly.
+  schema, while no-tool answer and finalization calls name their bounded
+  output directly.
+- A stage may offer one typed outcome besides its actions
+  (`StageContext.UnsupportedReasonCode`): `{"type":"final","status":"unsupported"}`,
+  a strict extra grammar variant that replaces the free final in the output
+  contract. It ends the stage, and Runtime blocks the active node with that
+  reason code and the generic blocked-workflow reply. `document.edit` uses it
+  with `no_registered_editor_matches` when no visible editor implements the
+  request. Stage rules (`StageContext.Rules`) render once as a fixed
+  `Workflow stage rules` system section.
 - One `ContextBuilder` admission pass owns ordered system and user sections.
   Sections are fixed or degradable through named, structurally valid variants.
   The owner question and newest two current-run observations are fixed;
@@ -187,11 +195,15 @@ and lets the model correct itself; the bad action is never executed.
 
 Inside a workflow scope the loop returns to the workflow runtime after every
 tool call so the outcome can be assessed before another tool may run under the
-same scope revision. If a stage requires tool evidence
-(`workflowStageContext.RequiresToolEvidence`), a premature `final` is rejected with a
+same scope revision. A stage that requires tool evidence
+(`workflowStageContext.RequiresToolEvidence`) and still has a required tool
+visible is decoded without the `final` variant: the step grammar offers only
+actions, so the model cannot return the final Runtime would refuse. For a
+provider that does not enforce the grammar, a `final` is still rejected with a
 `workflow_protocol_violation` observation (audited as
 `workflow.required_tool_not_called`); after two rejected attempts the node is
-blocked with reason `required_tool_not_called`.
+blocked with reason `required_tool_not_called`. Waiting approvals and tool
+failures reach the owner through Runtime's blocked answer, not a model final.
 
 ### Budgets And Stop Conditions
 
@@ -375,13 +387,12 @@ The explicit protocol codes include `required_evidence_unavailable`,
 `observation_read_limit_exceeded`. New failure paths must add a typed code and
 safe projection rather than assigning `err.Error()` to `FinalAnswer`.
 
-## Browser Revision 3 Execution
+## Browser Execution
 
-`browser.automation` and `browser.interaction` register revision 3. Revision 3
-adds the frozen support-capability contract without changing their business
-tool path. A
-persisted browser r1 plan is rejected as an unregistered contract rather than
-reinterpreted under current code. The shared plan owns acquisition, evidence,
+`browser.automation` registers revision 4 and `browser.interaction` revision 5.
+Both freeze the support-capability contract; a persisted plan of an earlier
+revision is rejected as an unregistered contract rather than reinterpreted
+under current code. The shared plan owns acquisition, evidence,
 interaction, and presentation:
 
 - Runtime directly invokes passive environment preflight, tab discovery,
@@ -394,9 +405,9 @@ interaction, and presentation:
   checks snapshot lineage after every action, and `browser.finish` cites the
   latest snapshot. There is no separate transition or goal-assessment tool.
 - Presentation is a required Workflow stage, not a completion callback. It
-  transfers the managed profile to visible Chromium, opens or focuses the exact
-  result (an interaction run only focuses the finished page), settles,
-  snapshots, and validates it. The persisted result record
+  focuses the exact result page (`browser.focus`; it never opens the result URL
+  again), settles, snapshots, and validates that the visible page is the same
+  page. The persisted result record
   binds hidden and visible evidence; the run cannot succeed without the visible
   evidence and leaves that page open.
 
@@ -422,11 +433,13 @@ resolved:
   (`workflow.legacy_login_resume_retired`). There is no path that re-enters a
   generic loop.
 
-Browser login handoffs are persisted revision-2 state machines. While
-`waiting_owner`, ambiguous replies perform no browser work, cancellation leaves
-the visible page open, and a wrong-page reply reopens the frozen target. Only an
-explicit completion confirmation claims the transition lease and enters
-`validating_visible`.
+Browser handoffs are persisted revision-2 state machines. Every browser
+Workflow (`browser.automation`, `browser.page_read`, `browser.interaction`)
+asks through the approval box: while `waiting_owner`, a chat message is an
+ordinary message and performs no browser work; 取消 cancels and leaves the
+visible page open; only 已完成 claims the transition lease and enters
+`validating_visible`. A handoff persisted before it had a box gets one the
+next time the owner writes in that session.
 
 Runtime then lists visible tabs, selects and settles the handoff page, captures a
 fresh visible snapshot, and independently validates route, authentication, and
@@ -437,21 +450,18 @@ hidden snapshot before `resuming_workflow`. Pre-login refs are discarded while
 the click budget remains unchanged; loss of profile continuity returns to
 `waiting_owner`.
 
-A Workflow whose handoff profile implements `ApprovalHandoffProfile`
-(`browser.interaction` r5) asks through the approval box instead of a chat
-reply. The waiting handoff carries a reason (`login`, `captcha`,
-`sensitive_field`, `irreversible_action`, `owner_decision`) and gets one
+The waiting handoff carries a reason (`login`, `captcha`, `sensitive_field`,
+`irreversible_action`, `owner_decision`, `owner_takeover`) and gets one
 pending `notify.ask_approval` approval with `input_context.kind =
 browser_handoff`; clients label its buttons 已完成 / 取消. Approving is the
-typed completion signal (it replaces reply keyword matching for these runs):
-the run enters `validating_visible` as above. Rejecting cancels the run and
-leaves the page open. Chat messages do not resolve such a handoff. A
-non-login handoff skips the authentication check and accepts the owner's page
-on the run's route; the owner's step is recorded on the run so later steps do
-not repeat it. On SparkX, approving returns the owner's page to the agent
-(`reclaimTask`) before the decision is sent.
+typed completion signal: the run enters `validating_visible` as above.
+Rejecting cancels the run and leaves the page open. A non-login handoff skips
+the authentication check and accepts the owner's page on the run's route; the
+owner's step is recorded on the run so later steps do not repeat it. On
+SparkX, approving returns the owner's page to the agent (`reclaimTask`) before
+the decision is sent.
 
-The owner can also take a page while the run drives it. SparkX's browser pane
+The owner can also take a page while any browser Workflow drives it. SparkX's browser pane
 shows a control swap button on task pages: 接管 (take over) while the run holds
 the page, 交还 (hand back) while the owner holds it and the run waits. While the
 run holds the page, input the page refuses makes the button pulse. Taking over

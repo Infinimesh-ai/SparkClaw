@@ -8,7 +8,7 @@ import (
 
 type (
 	AgentDocumentRouteGrounding = workflowprofile.DocumentRouteGrounding
-	OrderedDocumentDecisionRule = workflowprofile.OrderedDocumentDecisionRule
+	OrderedDocumentEditRule     = workflowprofile.OrderedDocumentEditRule
 )
 
 var CanonicalAgentDocumentKey = workflowprofile.CanonicalDocumentKey
@@ -138,12 +138,13 @@ func projectPPTXTextUpdateArraySchema(value any) any {
 	return projectedArray
 }
 
-func CommonDocumentDecisionRules() []OrderedDocumentDecisionRule {
-	return []OrderedDocumentDecisionRule{
+// CommonDocumentEditRules are the edit step rules shared by every format.
+func CommonDocumentEditRules() []OrderedDocumentEditRule {
+	return []OrderedDocumentEditRule{
 		{Order: 10, Text: "Use the owner's requested content change and the completed structured observation to distinguish replacement, insertion, deletion, append, style, row, cell, slide, and page operations."},
 		{Order: 20, Text: "Apply minimum-change semantics when the observation already contains the requested target: modify, improve, polish, complete, update, revise, or rewrite means replace/update that existing target, not insert or append another overlapping block."},
-		{Order: 30, Text: "Apply the same semantics across languages: 完善、润色、优化或改写 an existing located paragraph means replace that paragraph, not no match and not insertion."},
+		{Order: 30, Text: "Apply the same semantics across languages: 完善、润色、优化或改写 an existing located paragraph means replace that paragraph, not unsupported and not insertion."},
 		{Order: 40, Text: "Choose insert, add, or append only when the owner explicitly requests a new block, row, or slide, or when the structured observation shows that the requested target does not exist."},
-		{Order: 100, Text: "Return a typed no_match when the owner negates an edit, asks only to quote edit instructions, or requests troubleshooting without changing the document."},
+		{Order: 100, Text: "Return the typed unsupported outcome when the owner negates an edit, asks only to quote edit instructions, or requests troubleshooting without changing the document."},
 	}
 }

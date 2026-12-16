@@ -34,9 +34,6 @@ func mockResponse(lane, user string) string {
 	if strings.Contains(user, `"request":"CLIENT_SCHEDULE_PRESENTATION_REQUEST"`) {
 		return mockClientScheduleView(user)
 	}
-	if injected := mockInjectedResponse(user, "MOCK_OPERATION_SELECTION_RESPONSE:"); injected != "" {
-		return injected
-	}
 	if strings.Contains(user, "WORKFLOW_FINAL_ANSWER_REQUEST") {
 		if injected := mockInjectedResponse(user, "MOCK_WORKFLOW_FINAL_RESPONSE:"); injected != "" {
 			return injected

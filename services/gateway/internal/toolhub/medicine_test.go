@@ -34,14 +34,14 @@ func TestMedicineInfoSourceFallbackAndGrounding(t *testing.T) {
 		name, source                   string
 		fail, wantSearch, wantFallback bool
 	}{
-		{"stable", `{"source":"model","reason_code":"stable_knowledge"}`, false, false, false},
-		{"explicit_no_search", `{"source":"model","reason_code":"explicit_no_search"}`, false, false, false},
+		{"stable", `{"source":"model","reason_code":"stable_knowledge","answer":"一般知识回答"}`, false, false, false},
+		{"explicit_no_search", `{"source":"model","reason_code":"explicit_no_search","answer":"一般知识回答"}`, false, false, false},
 		{"current", `{"source":"info","reason_code":"safety_notice"}`, false, true, false},
 		{"info_failed", `{"source":"info","reason_code":"safety_notice"}`, true, true, true},
 		{"decision_failed", "invalid", true, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			sourceCalls := 0
+			sourceCalls, answerCalls := 0, 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body struct {
 					Messages []struct {
@@ -56,6 +56,7 @@ func TestMedicineInfoSourceFallbackAndGrounding(t *testing.T) {
 					sourceCalls++
 					content = c.source
 				} else {
+					answerCalls++
 					joined := body.Messages[len(body.Messages)-1].Content
 					if c.wantSearch && !c.fail && !strings.Contains(joined, "Synthetic evidence") {
 						t.Error("Info evidence omitted")
@@ -92,6 +93,10 @@ func TestMedicineInfoSourceFallbackAndGrounding(t *testing.T) {
 			}
 			if sourceCalls != expected {
 				t.Fatal(sourceCalls)
+			}
+			// A stable-knowledge read answers in the same call.
+			if wantAnswerCalls := map[bool]int{true: 1, false: 0}[c.wantSearch]; answerCalls != wantAnswerCalls {
+				t.Fatalf("answer calls = %d, want %d", answerCalls, wantAnswerCalls)
 			}
 		})
 	}

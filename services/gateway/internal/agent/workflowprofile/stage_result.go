@@ -87,6 +87,9 @@ type StageResult struct {
 	// appended after the grounded rendering, so it never replaces the
 	// rendered evidence.
 	GatherGap string
+	// BlockedReason is the reason code of a typed unsupported outcome:
+	// Runtime blocks the active node with it.
+	BlockedReason string
 }
 
 type Observation struct {

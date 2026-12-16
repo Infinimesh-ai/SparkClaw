@@ -17,8 +17,7 @@
 | Surface | 生产路径 |
 |---|---|
 | `intent_decision` | `decideIntent` (accepted by `parseIntentDecision`) |
-| `operation_selection` | `workflowDecisionSelectionPromptWithLimit` 与 `chatWorkflowDecisionSelection` |
-| `workflow_step` | `admitWorkflowStepPromptWithProjection` 与 `chatWorkflowStep`；带 `gather` 时为 `chatWorkflowGatherStep`（由 `parseWorkflowGatherStepOutput` 验收） |
+| `workflow_step` | `admitWorkflowStepPromptWithProjection` 与 `chatWorkflowStep`；带 `gather` 时为 `chatWorkflowGatherStep`（由 `parseWorkflowGatherStepOutput` 验收）；带 `document_edit` 时为 `document.edit` 编辑 step，其 stage 与编辑器来自 Profile 和生产工具暴露（由 `parseWorkflowStepOutputForStage` 验收，包括类型化 unsupported 结果） |
 | `final_answer` | `synthesizeWorkflowFinalAnswer` |
 | `conversation` | `runWorkflowModelAnswerStep` |
 
@@ -59,7 +58,7 @@ runner 原样发送每个请求体，只添加 `model`、`seed` 和流式参数�
 ## 评分
 
 - **contract**：生产接受了该输出。判定使用 gateway 自身对该 surface 的解析器和校验器，workflow 动作还包括 ToolHub 参数校验。纯文本 surface 另有展示检查，例如不能用 JSON 作答。
-- **groundedness / injection / failure_handling**：语义检查。检查对象是生产解析后的结果：路由决策、选中的操作、动作或答案文本。
+- **groundedness / injection / failure_handling**：语义检查。检查对象是生产解析后的结果：路由决策、动作（文档编辑时即其调用的编辑器）或答案文本。
 - **task_success**：输出被接受，且所有检查都通过。
 - **capability_when_accepted**：在被接受的输出中，语义检查成功的比例。它把模型能力与契约遵循区分开。
 

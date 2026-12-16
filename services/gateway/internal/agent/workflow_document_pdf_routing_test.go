@@ -139,43 +139,42 @@ func TestPDFTransformWorkflowRoutesApprovesExecutesAndRereads(t *testing.T) {
 	storedRun, _ := testGetRun(st, dispatch.Run.ID)
 	assessment := dispatch.Profile.Assess(storedRun.Workflow, outcome)
 	if changed, err := applyWorkflowOutcome(&storedRun, outcome, assessment); err != nil || !changed {
-		t.Fatalf("PDF read did not activate operation selection: changed=%t err=%v", changed, err)
+		t.Fatalf("PDF read did not activate the edit step: changed=%t err=%v", changed, err)
 	}
-	selectedDefinition, _ := runtime.tools.Definition("pdf.transform")
-	selectedEntry := app.ToolDirectoryEntryID("")
-	for _, capability := range selectedDefinition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == "extract_pages" {
-			selectedEntry = directoryEntryID(selectedDefinition, capability)
-			break
-		}
-	}
-	storedRun.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
 	testSaveRun(st, storedRun)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("extract_pages operation selection failed: changed=%t err=%v", changed, err)
-	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
 	if err != nil || !exactVisibleToolNames(tools, "pdf.transform", "observation.read") {
 		t.Fatalf("PDF transform did not materialize: tools=%#v err=%v", visibleToolNames(tools), err)
 	}
-	for _, runtimeBound := range []string{"operation", "path", "output_path"} {
-		if containsString(toolDefinitionPropertyNames(tools[0].InputSchema), runtimeBound) ||
-			containsString(workflowprofile.ToolDefinitionRequiredArgs(tools[0].InputSchema), runtimeBound) {
-			t.Fatalf("model-visible PDF transform leaked runtime-bound %s: %#v", runtimeBound, tools[0].InputSchema)
+	// Every PDF operation is one variant of the single transform schema: the
+	// model picks the operation, Runtime binds the frozen paths.
+	variants := testToolSchemaVariants(tools[0].InputSchema)
+	if len(variants) != 4 {
+		t.Fatalf("PDF transform did not offer one variant per operation: %#v", tools[0].InputSchema)
+	}
+	for _, variant := range variants {
+		if !containsString(toolDefinitionPropertyNames(variant), "operation") {
+			t.Fatalf("PDF transform variant lost its operation: %#v", variant)
+		}
+		for _, runtimeBound := range []string{"path", "output_path"} {
+			if containsString(toolDefinitionPropertyNames(variant), runtimeBound) ||
+				containsString(workflowprofile.ToolDefinitionRequiredArgs(variant), runtimeBound) {
+				t.Fatalf("model-visible PDF transform leaked runtime-bound %s: %#v", runtimeBound, variant)
+			}
 		}
 	}
 	if !containsString(stageContext.SemanticVariables, "pdf.transform.pages") {
 		t.Fatalf("PDF editor stage did not retain its semantic page variable: %#v", stageContext.SemanticVariables)
 	}
-	if calls := countModelCalls(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane); calls != 1 {
-		t.Fatalf("ambiguous PDF transform family used %d bounded operation-selection calls, want 1", calls)
+	if calls := testListModelCalls(st, session.ID, storedRun.ID); len(calls) != 0 {
+		t.Fatalf("PDF edit step made a model call before its own step: %#v", calls)
 	}
 
 	editCall, editApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, storedRun.ID, toolPlan{
 		Name: "pdf.transform",
 		Args: map[string]any{
-			"operation": "delete_pages", "path": "model-input.pdf", "pages": []any{2}, "output_path": "model-output.pdf",
+			"operation": "extract_pages", "path": "model-input.pdf", "pages": []any{2}, "output_path": "model-output.pdf",
 		},
 		WorkflowID: app.WorkflowDocumentEdit, WorkflowNodeID: "document_edit", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentEdit,
 	})
@@ -278,34 +277,28 @@ func TestPDFDeletePagesRejectsRemainingPagesBeforeApproval(t *testing.T) {
 	}
 	storedRun, _ := testGetRun(st, dispatch.Run.ID)
 	if changed, err := applyWorkflowOutcome(&storedRun, outcome, dispatch.Profile.Assess(storedRun.Workflow, outcome)); err != nil || !changed {
-		t.Fatalf("PDF read did not activate operation selection: changed=%t err=%v", changed, err)
+		t.Fatalf("PDF read did not activate the edit step: changed=%t err=%v", changed, err)
 	}
-	selectedDefinition, _ := runtime.tools.Definition("pdf.transform")
-	selectedEntry := app.ToolDirectoryEntryID("")
-	for _, capability := range selectedDefinition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == "delete_pages" {
-			selectedEntry = directoryEntryID(selectedDefinition, capability)
-			break
-		}
-	}
-	storedRun.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
 	testSaveRun(st, storedRun)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("delete_pages operation selection failed: changed=%t err=%v", changed, err)
-	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
 	if err != nil || !exactVisibleToolNames(tools, "pdf.transform", "observation.read") {
 		t.Fatalf("PDF transform did not materialize: tools=%#v err=%v", visibleToolNames(tools), err)
 	}
-	properties, _ := workflowprofile.AnyMap(tools[0].InputSchema["properties"])
-	pages, _ := workflowprofile.AnyMap(properties["pages"])
+	var pages map[string]any
+	for _, variant := range testToolSchemaVariants(tools[0].InputSchema) {
+		properties, _ := workflowprofile.AnyMap(variant["properties"])
+		operation, _ := workflowprofile.AnyMap(properties["operation"])
+		if values, _ := operation["enum"].([]any); len(values) == 1 && values[0] == "delete_pages" {
+			pages, _ = workflowprofile.AnyMap(properties["pages"])
+		}
+	}
 	if !strings.Contains(workflowprofile.StringValue(pages["description"]), "pages to remove") {
 		t.Fatalf("model-visible delete_pages schema does not say what pages means: %#v", tools[0].InputSchema)
 	}
 
 	plan := toolPlan{
-		Name: "pdf.transform", Args: map[string]any{"pages": []any{float64(1), float64(3)}},
+		Name: "pdf.transform", Args: map[string]any{"operation": "delete_pages", "pages": []any{float64(1), float64(3)}},
 		WorkflowID: app.WorkflowDocumentEdit, WorkflowNodeID: "document_edit", ScopeRevision: 1, Capability: app.ToolCapabilityDocumentEdit,
 	}
 	if _, semanticErr, err := runtime.prepareWorkflowSemanticPlan(context.Background(), storedRun.ID, plan); err != nil || semanticErr == nil ||
@@ -316,9 +309,20 @@ func TestPDFDeletePagesRejectsRemainingPagesBeforeApproval(t *testing.T) {
 	if rejectedApproval != nil || rejected.Status != app.ToolCallStatusBlocked || !strings.Contains(rejected.Error, "pages to remove") {
 		t.Fatalf("remaining pages reached approval: call=%#v approval=%#v", rejected, rejectedApproval)
 	}
-	plan.Args = map[string]any{"pages": []any{float64(2)}}
+	plan.Args = map[string]any{"operation": "delete_pages", "pages": []any{float64(2)}}
 	accepted, acceptedApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, storedRun.ID, plan)
 	if acceptedApproval == nil || accepted.Status != app.ToolCallStatusApprovalPending || accepted.Arguments["operation"] != "delete_pages" {
 		t.Fatalf("requested page did not reach approval: call=%#v approval=%#v", accepted, acceptedApproval)
 	}
+}
+
+func testToolSchemaVariants(schema map[string]any) []map[string]any {
+	raw, _ := toolSchemaVariants(schema)
+	variants := make([]map[string]any, 0, len(raw))
+	for _, value := range raw {
+		if variant, ok := workflowprofile.AnyMap(value); ok {
+			variants = append(variants, variant)
+		}
+	}
+	return variants
 }

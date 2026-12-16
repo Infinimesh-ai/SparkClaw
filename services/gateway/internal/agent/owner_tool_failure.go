@@ -124,7 +124,6 @@ var blockedReasonSentences = []struct {
 	{"browser_action_failed", ownerSentence{"网页上的这一步操作没有成功，没有继续往下操作，请换个说法或稍后重试。", "That step on the web page did not succeed, so nothing further was done. Please rephrase or try again later."}},
 	{"browser_click_failed", ownerSentence{"网页上的这一步操作没有成功，没有继续往下操作，请换个说法或稍后重试。", "That step on the web page did not succeed, so nothing further was done. Please rephrase or try again later."}},
 	{"browser_", ownerSentence{"浏览器暂时不可用，没能完成网页操作，请稍后重试。", "The browser is unavailable right now, so the web page action did not complete. Please try again later."}},
-	{"public_target", ownerSentence{"没能打开这个网页，请确认网址后再试。", "The web page could not be opened. Please check the address and try again."}},
 	{"interaction_target_mismatch", ownerSentence{"没能在网页上找到适合这一步的输入框或按钮，没有继续操作，请说得更具体一些后再试。", "No input field or control on the page fit that step, so nothing further was done. Please be more specific and try again."}},
 	{"interaction_loop_detected", ownerSentence{"网页操作没有新的进展（重复操作了同一个控件），已经停下。", "The web page action made no further progress (the same control was used again), so the task stopped."}},
 	{"interaction_", ownerSentence{"网页操作没有完成，请稍后重试。", "The web page action did not complete. Please try again later."}},

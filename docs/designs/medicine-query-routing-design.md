@@ -389,6 +389,8 @@ The first node is deterministic: Runtime makes one Fast structured call (modelca
 | `info` | `unfamiliar_product` | Unfamiliar name, brand, or combination product |
 | `model` | `stable_knowledge` | Ingredients, mechanism, indications, common adverse effects, general usage, common interactions, storage |
 
+> Update 2026-12-15 (schema `medicine_info_source_v2`): a `model` read now carries the owner's answer in an `answer` field, so a stable-knowledge or no-search question takes one model call instead of two. An `info` read carries no answer; the answer is still written from the Info evidence afterwards.
+
 - Input is only the verbatim business span and today's date, without candidates or route scores.
 - The decision is written to the node's `OutcomeRefs` (kind `medicine_info_source`) and audit event `workflow.medicine_source_selected`, like `detect_response_media`.
 - **When the decision fails (initial and repair both invalid), use Info** (owner decision, 2026-11-02). Use the model only when Info is not configured.

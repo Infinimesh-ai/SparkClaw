@@ -27,9 +27,8 @@ func hubOf(host core.Host) hub { return hub{host.(Host)} }
 // Register declares the browser tools with the hub.
 func Register(registrar core.Registrar) {
 	registrations := map[string]core.Registration{
-		"browser.read":                   browserReadRegistration(),
-		"browser.identify_public_target": browserPublicTargetRegistration(),
-		"browser.visual_inspect":         browserVisualRegistration(),
+		"browser.read":           browserReadRegistration(),
+		"browser.visual_inspect": browserVisualRegistration(),
 		"browser.status": core.WorkflowRegistration(core.Registration{Enabled: browserAutomationEnabled, Run: func(host core.Host, ctx context.Context, _ string, args map[string]any, sessionID, _ string) (core.Result, error) {
 			return hubOf(host).browserAutomationHealth(ctx, args, sessionID)
 		}}, app.ToolCapabilityBrowserHealth, nil, "Check browser automation availability.", "Use before interaction when provider health is unknown.", "Do not use for public search.", app.ToolEffectExternalRead),
@@ -146,16 +145,6 @@ func browserReadRegistration() core.Registration {
 	return registration
 }
 
-func browserPublicTargetRegistration() core.Registration {
-	return core.WorkflowRegistration(
-		core.Registration{Enabled: func(cfg config.Config) bool { return browserAutomationEnabled(cfg) && infoEnabled(cfg) }, Run: hubRun(hub.identifyPublicBrowserTarget)},
-		app.ToolCapabilityBrowserPublicTarget, nil,
-		"Bind the first Info-ranked structured URL that passes public HTTPS safety validation.",
-		"Use only after a registered browser target misses and web.search has completed in the active browser Workflow.",
-		"Do not parse answer prose, rescore results, write the destination registry, or accept a model-authored URL.", app.ToolEffectLocalCompute,
-	)
-}
-
 func browserVisualRegistration() core.Registration {
 	registration := core.WorkflowRegistration(
 		core.Registration{Enabled: browserAutomationEnabled, Run: hubRun(hub.inspectBrowserVisual)},
@@ -262,29 +251,6 @@ func definitions() []app.ToolDefinition {
 			TimeoutMS:  30000,
 			Sandbox:    "forbidden",
 			Audit:      "always",
-		},
-		{
-			Name:        "browser.identify_public_target",
-			Description: "Select the first provider-ranked structured Info result URL that passes mandatory public HTTPS and redirect validation.",
-			InputSchema: core.Schema("object", nil, map[string]any{}),
-			OutputSchema: core.ObjectSchema([]string{"status", "evidence_id", "resolution_source", "owner_target_phrase", "requested_surface_kind", "info_result_index", "source_result_ref", "canonical_entry_url", "normalized_final_url", "safety_gate_status", "created_at", "untrusted"}, map[string]any{
-				"status":                  core.StringSchema(),
-				"evidence_id":             core.StringSchema(),
-				"resolution_source":       core.StringSchema(),
-				"owner_target_phrase":     core.StringSchema(),
-				"requested_surface_kind":  core.StringSchema(),
-				"info_request_id":         core.StringSchema(),
-				"info_result_index":       core.IntegerSchema(),
-				"source_result_ref":       core.StringSchema(),
-				"canonical_entry_url":     core.StringSchema(),
-				"normalized_final_url":    core.StringSchema(),
-				"observed_redirect_chain": core.StringArraySchema(),
-				"safety_gate_status":      core.StringSchema(),
-				"created_at":              core.StringSchema(),
-				"untrusted":               core.BooleanSchema(),
-			}),
-			Idempotent: true,
-			TimeoutMS:  10000, Sandbox: "forbidden", Audit: "always",
 		},
 		{
 			Name:        "browser.visual_inspect",

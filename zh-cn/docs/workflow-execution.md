@@ -69,6 +69,12 @@ Gateway 关闭时会取消生命周期上下文，并等待脱离流连接的后
 
 - `runWorkflowModelStep` 是唯一入口。它采用 Profile stage context 指定的通道，只在
   未指定通道时默认使用 Deep，然后调用 `runWorkflowStepLoop`。
+- stage 可以在 action 之外提供一个类型化结果（`StageContext.UnsupportedReasonCode`）：
+  `{"type":"final","status":"unsupported"}`。它是严格语法中额外的一个变体，并在输出契约中
+  取代自由 final。该结果结束 stage，Runtime 以该 reason code 阻断当前节点，并使用通用的
+  Workflow 阻断回复。`document.edit` 在没有可见编辑器能实现请求时以
+  `no_registered_editor_matches` 使用它。stage 规则（`StageContext.Rules`）只渲染一次，作为固定的
+  `Workflow stage rules` system section。
 - 一次 `ContextBuilder` 准入统一管理有序 system/user section。section 只能是 fixed，或按已注册、
   结构完整的命名 variant 降级。Owner question 与最新两条 current-run observation 固定不变；
   current-run observation 只按因果顺序出现一次，固定步骤输出契约始终是 user prompt 的精确末尾。
@@ -140,10 +146,12 @@ JSON 对象：
 
 在 workflow scope 内,每次工具调用后循环都返回 workflow runtime，让结果先被评
 估,同一 scope revision 下才允许下一次工具调用。若阶段要求工具证据
-（`workflowStageContext.RequiresToolEvidence`），过早的 `final` 会被
-`workflow_protocol_violation` observation 拒绝（审计
+（`workflowStageContext.RequiresToolEvidence`）且仍有必需工具可见，该步骤解码时不提供
+`final` 变体：步骤语法只允许 action，模型无法输出会被 Runtime 拒绝的 final。对不强制
+语法的 provider，`final` 仍会被 `workflow_protocol_violation` observation 拒绝（审计
 `workflow.required_tool_not_called`）；两次被拒后节点以
-`required_tool_not_called` 原因阻断。
+`required_tool_not_called` 原因阻断。等待审批和工具失败由 Runtime 的阻断回复告知
+Owner，不经过模型 final。
 
 ### 预算与停止条件
 
@@ -295,12 +303,11 @@ dual-light Fast lane 为 25,803 和 51,609 字节，托管 256K Fast lane 为 22
 `workflow_prompt_fixed_sections_oversized` 与 `observation_read_limit_exceeded`。新增失败
 路径必须增加类型化代码和安全投影，不能把 `err.Error()` 赋给 `FinalAnswer`。
 
-## 浏览器 Revision 3 执行
+## 浏览器执行
 
-`browser.automation` 与 `browser.interaction` 注册 revision 3；revision 3 增加冻结的 support
-capability 契约，但不改变 business tool 链。持久化的浏览器 r1 plan 会作为未注册契约被
-拒绝，不会由当前代码重新解释。共享 plan 负责 acquisition、
-evidence、interaction 与 presentation：
+`browser.automation` 注册 revision 4，`browser.interaction` 注册 revision 5。两者都冻结
+support capability 契约；更早 revision 的持久化 plan 会作为未注册契约被拒绝，不会由当前
+代码重新解释。共享 plan 负责 acquisition、evidence、interaction 与 presentation：
 
 - Runtime 直接调用被动 environment preflight、tab discovery、focus/open/navigation、
   settle、snapshot 和 visible presentation 阶段。
@@ -311,9 +318,9 @@ evidence、interaction 与 presentation：
   select、`browser.request_user` 或 `browser.finish`；每次 action 后由 Runtime 检查
   snapshot 谱系，`browser.finish` 引用最新 snapshot。不再有独立的 transition 校验或
   目标评估工具。
-- presentation 是必需 Workflow 阶段，不是 completion callback。它把 managed profile
-  转交 visible Chromium，open/focus 精确结果（interaction run 只 focus 完成时的页面），
-  完成 settle、snapshot 和校验。持久化
+- presentation 是必需 Workflow 阶段，不是 completion callback。它 focus 精确的结果页面
+  （`browser.focus`，从不重新打开结果 URL），完成 settle、snapshot，并校验可见页面就是
+  同一页面。持久化
   result record 绑定 hidden 与 visible evidence；缺少 visible evidence 时 run 不能成功，
   且成功后保留该页面打开。
 
@@ -335,9 +342,11 @@ presentation 都可以分别 block。retry 由 plan transition 限制，并针�
   同理（`workflow.legacy_login_resume_retired`）。不存在重新进入通用循环的路
   径。
 
-浏览器登录交接是持久化 revision-2 状态机。处于 `waiting_owner` 时，歧义回复不会执行
-browser call，取消会保留 visible 页面，wrong-page 回复会重新打开冻结目标。只有明确
-确认完成才会取得 transition lease 并进入 `validating_visible`。
+浏览器交接是持久化 revision-2 状态机。所有浏览器 Workflow（`browser.automation`、
+`browser.page_read`、`browser.interaction`）都通过审批框询问：处于 `waiting_owner` 时，
+聊天消息是普通消息，不执行任何 browser call；“取消”会取消并保留 visible 页面；只有
+“已完成”才会取得 transition lease 并进入 `validating_visible`。在有审批框之前持久化的
+交接，会在 Owner 下次在该会话发消息时补上审批框。
 
 Runtime 随后列出 visible tab，选择并 settle handoff 页面，生成 fresh visible snapshot，
 再独立验证 route、认证状态和冻结任务页面。不匹配时回到 `waiting_owner`，向 owner 明确
@@ -345,9 +354,9 @@ Runtime 随后列出 visible tab，选择并 settle handoff 页面，生成 fres
 选中页面，再生成 fresh hidden snapshot，之后进入 `resuming_workflow`。登录前 ref 会被
 丢弃，click budget 保持不变；profile 连续性丢失时回到 `waiting_owner`。
 
-交接 Profile 实现 `ApprovalHandoffProfile` 的 Workflow（`browser.interaction` r5）通过审批框而不是聊天回复询问 Owner。等待中的交接带有原因（`login`、`captcha`、`sensitive_field`、`irreversible_action`、`owner_decision`），并对应一个待处理的 `notify.ask_approval` 审批，`input_context.kind = browser_handoff`；客户端把按钮显示为“已完成 / 取消”。批准是类型化的完成信号（这类 Run 不再匹配回复关键词）：Run 按上文进入 `validating_visible`。拒绝取消 Run 并保持页面打开。聊天消息不会处理这类交接。非登录交接跳过认证检查，接受 Run 路由内的 Owner 页面；Owner 完成的步骤记录在 Run 上，后续步骤不会重复。在 SparkX 上，批准前先把 Owner 的页面交还给 Agent（`reclaimTask`），再发送决定。
+等待中的交接带有原因（`login`、`captcha`、`sensitive_field`、`irreversible_action`、`owner_decision`、`owner_takeover`），并对应一个待处理的 `notify.ask_approval` 审批，`input_context.kind = browser_handoff`；客户端把按钮显示为“已完成 / 取消”。批准是类型化的完成信号：Run 按上文进入 `validating_visible`。拒绝取消 Run 并保持页面打开。非登录交接跳过认证检查，接受 Run 路由内的 Owner 页面；Owner 完成的步骤记录在 Run 上，后续步骤不会重复。在 SparkX 上，批准前先把 Owner 的页面交还给 Agent（`reclaimTask`），再发送决定。
 
-Run 操作页面期间，Owner 也可以拿走页面。SparkX 浏览器面板在任务页面上显示控制权交换按钮：Run 持有页面时为“接管”，Owner 持有页面且 Run 在等待时为“交还”。Run 持有页面期间，页面拒收的输入会让按钮闪烁提示。接管后，该任务的新命令立即被拒，已在执行的命令先执行完，然后页面原样交给 Owner。Run 的下一个浏览器命令在到达页面前被拒，错误码为 `browser_owner_control`；Runtime 把它变成原因为 `owner_takeover` 的 `needs_owner` 结果。这个原因只由浏览器宿主报告，模型不会选择它。之后 Run 和其他交接一样在审批框中等待。“交还”等同于审批框的“已完成”：页面交回 Run，Run 基于 Owner 留下的页面取 fresh Snapshot，继续原请求；不在 Run 路由内的页面和其他交接一样被拒绝。后端浏览器在工具栏中提供同样的交换（见[浏览器 Runtime](browser-runtime.md#控制权交换)）；它的“交还”由 Gateway 发现，并以“已完成”决定该审批。
+任何浏览器 Workflow 操作页面期间，Owner 都可以拿走页面。SparkX 浏览器面板在任务页面上显示控制权交换按钮：Run 持有页面时为“接管”，Owner 持有页面且 Run 在等待时为“交还”。Run 持有页面期间，页面拒收的输入会让按钮闪烁提示。接管后，该任务的新命令立即被拒，已在执行的命令先执行完，然后页面原样交给 Owner。Run 的下一个浏览器命令在到达页面前被拒，错误码为 `browser_owner_control`；Runtime 把它变成原因为 `owner_takeover` 的 `needs_owner` 结果。这个原因只由浏览器宿主报告，模型不会选择它。之后 Run 和其他交接一样在审批框中等待。“交还”等同于审批框的“已完成”：页面交回 Run，Run 基于 Owner 留下的页面取 fresh Snapshot，继续原请求；不在 Run 路由内的页面和其他交接一样被拒绝。后端浏览器在工具栏中提供同样的交换（见[浏览器 Runtime](browser-runtime.md#控制权交换)）；它的“交还”由 Gateway 发现，并以“已完成”决定该审批。
 
 每次 transition 都通过 compare-and-swap 持久化，并带 transition owner 和有界 lease。
 第二个 Runtime 不能重复执行活动 transition；Gateway 重启后，新 Runtime 可以接管已过期

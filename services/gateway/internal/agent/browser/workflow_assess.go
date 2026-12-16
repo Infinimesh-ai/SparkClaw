@@ -17,32 +17,13 @@ func assessBrowserAcquisition(state *app.WorkflowState, outcome app.ToolOutcome)
 	}
 	node := state.Nodes[outcome.NodeID]
 	switch node.Stage {
-	case browserStageDiscoverTarget:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) {
-			return browserNeedsMore(assessment, app.OutcomeSignalResultsAvailable, browserStageIdentifyTarget, outcome.Refs)
-		}
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_not_found"
-	case browserStageIdentifyTarget:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalPublicTargetResolved) {
-			if !recordBrowserPublicTarget(state, outcome.Refs) {
-				assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_evidence_invalid"
-				return assessment
-			}
-			return browserNeedsMore(assessment, app.OutcomeSignalPublicTargetResolved, browserStageHealthCheck, outcome.Refs)
-		}
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_unavailable"
 	case browserStageHealthCheck:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalBrowserHealthy) {
 			return browserNeedsMore(assessment, app.OutcomeSignalBrowserHealthy, BrowserStageScanTabs, nil)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_environment_unavailable"
 	case BrowserStageScanTabs:
-		route := state.Route
-		if route.Slots.TargetKind == string(app.TargetKindPublicNamedTarget) && state.Browser.Target.CanonicalURL != "" {
-			route.Slots.TargetKind = "url"
-			route.Slots.TargetRef = state.Browser.Target.CanonicalURL
-		}
-		selected, signal, reason := SelectBrowserInteractionTab(route, outcome.Refs)
+		selected, signal, reason := SelectBrowserInteractionTab(state.Route, outcome.Refs)
 		if reason != "" {
 			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
 			return assessment
@@ -89,22 +70,14 @@ func assessBrowserAcquisition(state *app.WorkflowState, outcome app.ToolOutcome)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_visual_inspection_failed"
 	case browserStagePresentVisible:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalOpenCompleted) {
+		// The result page is handed to the owner as it is: focusing it
+		// neither navigates nor reloads.
+		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalFocusCompleted) {
 			return browserNeedsMore(assessment, app.OutcomeSignalPresentationOpened, browserStageSettleVisible, outcome.Refs)
 		}
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_presentation_failed"
 	case browserStageSnapshotVisible:
-		refs, reason := BrowserValidatedSnapshot(state, outcome, app.BrowserPresentationVisible)
-		if reason == "browser_snapshot_route_changed" {
-			return browserSnapshotRetry(state, assessment, "visible_snapshot_drifted", app.OutcomeSignalVisibleSnapshotDrifted, browserStageSettleVisible)
-		}
-		if reason != "" {
-			assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, reason
-			return assessment
-		}
-		recordBrowserVisibleResult(state, refs, outcome.ToolCallID)
-		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "browser_visible_result_verified"
-		assessment.SelectedRefs = refs
+		return assessBrowserHandedBack(state, outcome, assessment, "browser_visible_result_verified")
 	default:
 		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "browser_stage_invalid"
 	}

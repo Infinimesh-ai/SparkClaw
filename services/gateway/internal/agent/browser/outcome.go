@@ -19,7 +19,6 @@ import (
 // composition file registers them with the core.
 var OutcomeRefinements = map[app.ToolOutcomeAdapter]func(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome{
 	app.OutcomeAdapterBrowserEmailSend:    refineEmailSendOutcome,
-	app.OutcomeAdapterBrowserPublicTarget: refinePublicTargetOutcome,
 	app.OutcomeAdapterBrowserForm:         refineFormOutcome,
 	app.OutcomeAdapterBrowserVisual:       refineVisualOutcome,
 	app.OutcomeAdapterBrowserTabs:         refineTabsOutcome,
@@ -56,37 +55,6 @@ func refineEmailSendOutcome(call app.ToolCall, outcome app.ToolOutcome) app.Tool
 			"send_script_revision":          strings.TrimSpace(stringValue(output["script_revision"])),
 		},
 	}}
-	return outcome
-}
-
-func refinePublicTargetOutcome(call app.ToolCall, outcome app.ToolOutcome) app.ToolOutcome {
-	if !toolCallCompleted(call) {
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalPublicTargetUnavailable}
-		return outcome
-	}
-	output, ok := anyMap(call.Result)
-	if !ok || firstNonEmptyString(output["status"]) != "resolved" {
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalPublicTargetUnavailable}
-		return outcome
-	}
-	finalURL := workflowprofile.NormalizeBrowserURL(firstNonEmptyString(output["normalized_final_url"]))
-	evidenceID := firstNonEmptyString(output["evidence_id"])
-	if finalURL == "" || evidenceID == "" {
-		outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalPublicTargetUnavailable}
-		return outcome
-	}
-	attributes := map[string]string{}
-	for _, key := range []string{"resolution_source", "owner_target_phrase", "requested_surface_kind", "info_request_id", "info_source_id", "source_result_ref", "canonical_entry_url", "normalized_final_url", "safety_gate_status", "created_at"} {
-		if value := firstNonEmptyString(output[key]); value != "" {
-			attributes[key] = value
-		}
-	}
-	attributes["info_result_index"] = strconv.Itoa(intLikeValue(output["info_result_index"]))
-	outcome.Signals = []app.OutcomeSignal{app.OutcomeSignalPublicTargetResolved}
-	outcome.Refs = []app.ResourceRef{
-		{Kind: "public_target_evidence", Ref: evidenceID, Provenance: call.ID, Attributes: attributes},
-		{Kind: "public_target_url", Ref: finalURL, Provenance: call.ID, Attributes: map[string]string{"evidence_id": evidenceID}},
-	}
 	return outcome
 }
 

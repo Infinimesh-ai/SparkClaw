@@ -36,10 +36,6 @@ func emailQueryGather(plan *app.WorkflowPlan) {
 	plan.Budget = &app.WorkflowBudget{MaxToolCalls: emailQueryMaxPages + 3}
 }
 
-func emailQueryGathers(state *app.WorkflowState) bool {
-	return state != nil && state.Plan.ProfileID == app.WorkflowEmailQuery
-}
-
 // assessEmailQueryListing marks the last page of a filter as a finished
 // listing, the evidence the floor asks for.
 func assessEmailQueryListing(outcome app.ToolOutcome, assessment app.NodeAssessment) app.NodeAssessment {
@@ -58,9 +54,6 @@ func assessEmailQueryListing(outcome app.ToolOutcome, assessment app.NodeAssessm
 // GatherRoundSufficient ends the node when the finished listing matched
 // mail: the count is the answer. A listing with no match goes to the judge.
 func (QueryProfile) GatherRoundSufficient(state *app.WorkflowState, outcome app.ToolOutcome) bool {
-	if !emailQueryGathers(state) {
-		return true
-	}
 	matched := 0
 	if it := state.Nodes[outcome.NodeID].Iteration; it != nil {
 		for _, item := range it.Items {

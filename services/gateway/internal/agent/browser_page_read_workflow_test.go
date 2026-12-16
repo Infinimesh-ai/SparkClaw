@@ -88,7 +88,7 @@ func TestBrowserPageReadLoginResumeRestartsRevision1HealthOpenReadChain(t *testi
 		t.Fatalf("page-read handoff lost its revision identity: %#v", block)
 	}
 
-	second, err := runtime.HandleMessage(context.Background(), session.ID, "登录完成")
+	second, err := answerBrowserHandoff(t, runtime, session.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestBrowserPageReadRedirectedToSignInPausesAndResumes(t *testing.T) {
 
 	// The owner signs in: the site returns the visible tab to the page.
 	adapter.openSignInPage, adapter.selectedTabURL = "", "https://example.com/protected"
-	second, err := runtime.HandleMessage(context.Background(), session.ID, "登录完成")
+	second, err := answerBrowserHandoff(t, runtime, session.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}

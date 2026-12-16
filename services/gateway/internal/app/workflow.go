@@ -178,7 +178,6 @@ const (
 	ToolCapabilityBrowserNavigate      = "browser.tab.navigate"
 	ToolCapabilityBrowserSnapshot      = "browser.page.snapshot"
 	ToolCapabilityBrowserPageRead      = "browser.page.read"
-	ToolCapabilityBrowserPublicTarget  = "browser.public_target.identify"
 	ToolCapabilityBrowserVisualInspect = "browser.page.visual_inspect"
 	ToolCapabilityBrowserWait          = "browser.page.wait"
 	ToolCapabilityBrowserClick         = "browser.element.click"
@@ -245,7 +244,6 @@ const (
 	OutcomeAdapterBrowserClose        ToolOutcomeAdapter = "browser.close"
 	OutcomeAdapterBrowserNavigate     ToolOutcomeAdapter = "browser.navigate"
 	OutcomeAdapterBrowserSnapshot     ToolOutcomeAdapter = "browser.snapshot"
-	OutcomeAdapterBrowserPublicTarget ToolOutcomeAdapter = "browser.public_target"
 	OutcomeAdapterBrowserVisual       ToolOutcomeAdapter = "browser.visual"
 	OutcomeAdapterBrowserWait         ToolOutcomeAdapter = "browser.wait"
 	OutcomeAdapterBrowserClick        ToolOutcomeAdapter = "browser.click"
@@ -269,8 +267,6 @@ const (
 	// outline of an indexed large document instead of its complete text.
 	OutcomeSignalRetrievalRequired          OutcomeSignal = "retrieval_required"
 	OutcomeSignalSourcePageAvailable        OutcomeSignal = "source_page_available"
-	OutcomeSignalPublicTargetResolved       OutcomeSignal = "public_target_resolved"
-	OutcomeSignalPublicTargetUnavailable    OutcomeSignal = "public_target_unavailable"
 	OutcomeSignalStructureRequired          OutcomeSignal = "structure_required"
 	OutcomeSignalAuthenticationRequired     OutcomeSignal = "authentication_required"
 	OutcomeSignalTabsScanned                OutcomeSignal = "tabs_scanned"
@@ -347,7 +343,6 @@ const (
 	CompletionModelAnswer   CompletionRule = "model_answer"
 	CompletionMessage       CompletionRule = "message"
 	CompletionDeterministic CompletionRule = "deterministic"
-	CompletionDecision      CompletionRule = "decision"
 
 	WorkflowStatusRunning   WorkflowStatus = "running"
 	WorkflowStatusSucceeded WorkflowStatus = "succeeded"

@@ -2,6 +2,13 @@
 
 > Language: English | [简体中文](../../zh-cn/docs/designs/document-edit-operation-selection.md)
 
+> Status: Superseded on 2026-12-15 by `document.edit` revision 8, which removed
+> the `select_edit_operation` node. The `document_edit` step now sees every
+> eligible editor and picks the editor and its arguments in one model call, or
+> returns a typed unsupported outcome that blocks with
+> `no_registered_editor_matches`. See [Document workflows](../document-workflows.md)
+> for the current contract; this record is kept for history.
+
 Implemented design record (2026-07-27) for moving the document editor operation
 choice out of the fast secondary routing call and into a dedicated
 `select_edit_operation` workflow node placed after evidence localization. It

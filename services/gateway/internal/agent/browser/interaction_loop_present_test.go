@@ -11,11 +11,11 @@ import (
 // instead of opening its URL again.
 func TestBrowserLoopPresentationNamesTheFinishedPage(t *testing.T) {
 	state := &app.WorkflowState{Browser: &app.BrowserWorkflowState{Result: &app.BrowserResultEvidence{HiddenPageID: "page_3", HiddenSnapshotID: "snapshot_9"}}}
-	refs := browserLoopWithResultTab(state, []app.ResourceRef{{Kind: "browser_result_url", Ref: "https://example.com/done"}})
+	refs := browserWithResultTab(state, []app.ResourceRef{{Kind: "browser_result_url", Ref: "https://example.com/done"}})
 	if len(refs) != 2 || refs[1].Kind != "browser_tab" || refs[1].Ref != "page_3" {
 		t.Fatalf("presentation refs do not name the finished page: %#v", refs)
 	}
-	again := browserLoopWithResultTab(state, refs)
+	again := browserWithResultTab(state, refs)
 	if len(again) != 2 {
 		t.Fatalf("the finished page was named twice: %#v", again)
 	}

@@ -51,9 +51,9 @@ type DocumentRouteGrounding struct {
 	Reason string
 }
 
-// OrderedDocumentDecisionRule is one operation-decision prompt rule; rules
-// render in Order across all formats.
-type OrderedDocumentDecisionRule struct {
+// OrderedDocumentEditRule is one rule of the document edit step prompt;
+// rules render in Order across all formats.
+type OrderedDocumentEditRule struct {
 	Order int
 	Text  string
 }
@@ -146,11 +146,10 @@ type DocumentSemanticNormalization struct {
 // DocumentFormatPolicy is the policy of one document format. Every function
 // is optional.
 type DocumentFormatPolicy struct {
-	Format           string
-	RouteOperations  []app.RouteOperation
-	GroundRoute      func(string, app.RouteOperation, map[string]string) DocumentRouteGrounding
-	ScopeDirectory   func(app.RouteDecision, []app.ToolDirectoryEntry) []app.ToolDirectoryEntry
-	DecisionEvidence func(context.Context, DocumentPolicyHost, app.AgentRun, app.WorkflowNode, []app.ToolDirectoryEntry, int) (string, error)
+	Format          string
+	RouteOperations []app.RouteOperation
+	GroundRoute     func(string, app.RouteOperation, map[string]string) DocumentRouteGrounding
+	ScopeDirectory  func(app.RouteDecision, []app.ToolDirectoryEntry) []app.ToolDirectoryEntry
 	// SliceWorkflowEvidence slices one evidence source of a run's stage;
 	// handled false leaves the source to the generic slicer.
 	SliceWorkflowEvidence   func(run app.AgentRun, tool string, output any, mode EvidenceSliceMode, maxBytes int, ownerRequest string) (text string, handled bool, err error)
@@ -160,7 +159,7 @@ type DocumentFormatPolicy struct {
 	ProjectReadCoverage     func(app.ToolCall, map[string]any) DocumentReadCoverage
 	SliceStructuredEvidence func(map[string]any, int, string) string
 	BuildReadEvidence       func(map[string]any, string, int) []ToolEvidence
-	DecisionRules           []OrderedDocumentDecisionRule
+	EditRules               []OrderedDocumentEditRule
 	Operations              map[string]DocumentOperationPolicy
 }
 
@@ -169,12 +168,12 @@ type DocumentFormatPolicy struct {
 type DocumentFormatPolicyRegistry struct {
 	formats map[string]DocumentFormatPolicy
 	order   []string
-	common  []OrderedDocumentDecisionRule
+	common  []OrderedDocumentEditRule
 }
 
-// NewDocumentFormatPolicyRegistry registers policies; common are the
-// decision rules shared by every format.
-func NewDocumentFormatPolicyRegistry(common []OrderedDocumentDecisionRule, policies ...DocumentFormatPolicy) DocumentFormatPolicyRegistry {
+// NewDocumentFormatPolicyRegistry registers policies; common are the edit
+// rules shared by every format.
+func NewDocumentFormatPolicyRegistry(common []OrderedDocumentEditRule, policies ...DocumentFormatPolicy) DocumentFormatPolicyRegistry {
 	registry := DocumentFormatPolicyRegistry{formats: make(map[string]DocumentFormatPolicy, len(policies)), common: common}
 	for _, policy := range policies {
 		format := CanonicalDocumentKey(policy.Format)
@@ -205,7 +204,7 @@ func NewDocumentFormatPolicyRegistry(common []OrderedDocumentDecisionRule, polic
 
 // NewRegisteredDocumentFormatPolicyRegistry registers policies and checks
 // them against the canonical document format catalog.
-func NewRegisteredDocumentFormatPolicyRegistry(common []OrderedDocumentDecisionRule, policies ...DocumentFormatPolicy) DocumentFormatPolicyRegistry {
+func NewRegisteredDocumentFormatPolicyRegistry(common []OrderedDocumentEditRule, policies ...DocumentFormatPolicy) DocumentFormatPolicyRegistry {
 	registry := NewDocumentFormatPolicyRegistry(common, policies...)
 	specs := app.DocumentFormatOperationSpecs()
 	canonicalFormats := make(map[string]bool, len(specs)+1)
@@ -275,12 +274,11 @@ func (r DocumentFormatPolicyRegistry) PolicyForResult(call app.ToolCall, output 
 	return DocumentFormatPolicy{}, false
 }
 
-// DecisionRules are the common and per-format decision rules in prompt
-// order.
-func (r DocumentFormatPolicyRegistry) DecisionRules() []string {
-	rules := append([]OrderedDocumentDecisionRule(nil), r.common...)
+// EditRules are the common and per-format edit rules in prompt order.
+func (r DocumentFormatPolicyRegistry) EditRules() []string {
+	rules := append([]OrderedDocumentEditRule(nil), r.common...)
 	for _, format := range r.order {
-		rules = append(rules, r.formats[format].DecisionRules...)
+		rules = append(rules, r.formats[format].EditRules...)
 	}
 	sort.SliceStable(rules, func(left, right int) bool { return rules[left].Order < rules[right].Order })
 	out := make([]string, 0, len(rules))

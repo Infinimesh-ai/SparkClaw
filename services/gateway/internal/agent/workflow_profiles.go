@@ -71,23 +71,10 @@ func (browserInternetSearchProfile) Prepare(*app.WorkflowState) (workflowprofile
 	return workflowprofile.Preparation{}, nil
 }
 func (browserInternetSearchProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	if internetSearchGathers(state) {
-		return assessInternetSearchQuery(state, outcome)
-	}
-	assessment := workflowprofile.BaseNodeAssessment(outcome)
-	if workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) || workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalNoResults) {
-		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "info_search_returned"
-	} else {
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "info_search_failed"
-	}
-	return assessment
+	return assessInternetSearchQuery(state, outcome)
 }
 func (browserInternetSearchProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
-	instruction := "Dispatched by the browser.internet_search workflow contract."
-	if internetSearchGathers(state) {
-		instruction = internetSearchFollowUpInstruction
-	}
-	return workflowprofile.StageContextForState(state, "search", "web", "public", "", instruction)
+	return workflowprofile.StageContextForState(state, "search", "web", "public", "", internetSearchFollowUpInstruction)
 }
 func (browserInternetSearchProfile) TransitionInstruction(app.ToolOutcome, app.NodeAssessment) string {
 	return ""
@@ -199,9 +186,6 @@ func workflowPlanDigest(plan app.WorkflowPlan) string {
 func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.AgentRun, actorRef string, stageContext *workflowprofile.StageContext) ([]app.ToolDefinition, error) {
 	state := run.Workflow.Nodes[stageContext.WorkflowNodeID]
 	node, ok := workflowprofile.PlanNode(run.Workflow.Plan, stageContext.WorkflowNodeID)
-	if ok && node.Goal.Completion == app.CompletionDecision {
-		return nil, errors.New("workflow decision node must be resolved before tool materialization")
-	}
 	if ok && (node.Goal.Completion == app.CompletionModelAnswer || node.Goal.Completion == app.CompletionMessage) {
 		if len(state.CurrentScope.Requirements) != 0 {
 			return nil, errors.New("no-tool workflow node cannot materialize tools")
@@ -233,6 +217,7 @@ func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.Age
 	if err != nil {
 		return nil, err
 	}
+	view.Entries = scopeDocumentEditDirectoryEntries(run.Workflow.Route, view.Entries)
 	r.auditDirectorySearch(ctx, run, view)
 	if len(view.Entries) == 0 {
 		if disabled, ok := profile.(workflowUnavailableStageProfile); ok && disabled.AllowUnavailableTools() {
@@ -240,7 +225,7 @@ func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.Age
 		}
 		return nil, errors.New("no registered tool satisfies the active workflow scope")
 	}
-	entryIDs, err := workflowDirectorySelection(run, state, view)
+	entryIDs, err := workflowDirectorySelection(state, view)
 	if err != nil {
 		return nil, err
 	}

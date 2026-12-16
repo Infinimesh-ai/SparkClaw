@@ -259,7 +259,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		if stageContext.Gather != nil {
 			chat, err = r.chatWorkflowGatherStep(ctx, task, system, user, stepVisibleTools, *stageContext.Gather)
 		} else {
-			chat, err = r.chatWorkflowStepFor(ctx, task, system, user, workflowToolsWithDecodingEnums(stepVisibleTools, stageContext.DecodingEnums), stageContext)
+			chat, err = r.chatWorkflowStepFor(ctx, task, system, user, workflowToolsWithDecodingEnums(stepVisibleTools, stageContext.DecodingEnums), workflowStepDecodingStage(run, stageContext, stepVisibleTools))
 		}
 		completed := time.Now().UTC()
 		result.Chat = chat
@@ -290,7 +290,7 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 		if stageContext.Gather != nil {
 			parsed, parseErr = parseWorkflowGatherStepOutput(chat.Content, visibleTools, *stageContext.Gather)
 		} else {
-			parsed, parseErr = parseWorkflowStepOutputFor(chat.Content, visibleTools, !stageContext.FinalizedByModel)
+			parsed, parseErr = parseWorkflowStepOutputForStage(chat.Content, visibleTools, stageContext)
 		}
 		if parseErr != nil {
 			observation := recoverableWorkflowStepParseObservation(parseErr, stepNumber)
@@ -324,12 +324,28 @@ func (r Runtime) runWorkflowStepLoop(ctx context.Context, sessionID string, run 
 			},
 		})
 
+		if parsed.Kind == "final" && parsed.Final.Unsupported {
+			// The typed unsupported outcome ends the stage: no visible tool
+			// implements the request, so Runtime blocks the node.
+			result.BlockedReason = stageContext.UnsupportedReasonCode
+			r.addAudit(ctx, app.AuditEvent{
+				SessionID: sessionID, RunID: run.ID, Actor: "runtime",
+				Type: "workflow_step.unsupported", Summary: stageContext.UnsupportedReasonCode,
+				Fields: map[string]any{
+					"workflow_id": stageContext.WorkflowID, "node_id": stageContext.WorkflowNodeID,
+					"step": stepNumber, "tools": visibleToolNames(stepVisibleTools),
+				},
+			})
+			return result
+		}
 		if parsed.Kind == "final" && parsed.Final.Verdict != nil {
 			result.GatherVerdict = parsed.Final.Verdict
 			result.Completed = true
 			return result
 		}
 		if parsed.Kind == "final" {
+			// Such a stage is decoded without a final variant; this refusal
+			// stays for a provider that does not enforce the grammar.
 			requiredTools := workflowStageRequiredTools(run, stageContext.WorkflowNodeID, stepVisibleTools)
 			if stageContext.WorkflowID != "" && stageContext.RequiresToolEvidence && len(requiredTools) > 0 {
 				requiredToolFinalResponses++
@@ -594,6 +610,18 @@ func workflowCapabilityIsSupport(run app.AgentRun, nodeID app.WorkflowNodeID, ca
 	return scopeRequiresCapability(app.CapabilityScope{Requirements: state.CurrentScope.SupportRequirements}, capability)
 }
 
+// workflowStepDecodingStage is the stage the step is decoded under. A
+// Workflow stage that still requires one of its tools cannot end with a
+// final (Runtime would refuse it), so its grammar offers actions only and
+// the model cannot produce the refused output at all. The prompt is the same
+// either way, so the step request stays prefix-stable.
+func workflowStepDecodingStage(run app.AgentRun, stage workflowprofile.StageContext, visibleTools []app.ToolDefinition) workflowprofile.StageContext {
+	if stage.WorkflowID != "" && stage.RequiresToolEvidence && len(workflowStageRequiredTools(run, stage.WorkflowNodeID, visibleTools)) > 0 {
+		stage.ActionsOnly = true
+	}
+	return stage
+}
+
 func requiredWorkflowToolCallObservation(visibleTools []app.ToolDefinition) string {
 	return "workflow_protocol_violation: A final answer is invalid because this workflow stage requires tool evidence. Return an action for one of the materialized tools (" +
 		strings.Join(visibleToolNames(visibleTools), ", ") + ") and do not return final before that tool call completes."
@@ -608,8 +636,8 @@ func (r Runtime) chatWorkflowStep(ctx context.Context, task modelrouter.Task, sy
 // chatWorkflowStepFor is chatWorkflowStep under the stage's decoding
 // constraints.
 func (r Runtime) chatWorkflowStepFor(ctx context.Context, task modelrouter.Task, system, user string, visibleTools []app.ToolDefinition, stage workflowprofile.StageContext) (modelrouter.ChatResult, error) {
-	if stage.ActionsOnly {
-		return r.models.ChatWithOptions(ctx, task, system, user, workflowStepActionsOnlyChatOptions(visibleTools))
+	if stage.ActionsOnly || stage.UnsupportedReasonCode != "" {
+		return r.models.ChatWithOptions(ctx, task, system, user, workflowStepChatOptionsForStage(visibleTools, stage))
 	}
 	return r.chatWorkflowStep(ctx, task, system, user, visibleTools, stage.FinalizedByModel)
 }
@@ -815,6 +843,9 @@ func workflowStepContextBuilderAt(now time.Time, goal string, step int, observat
 	}
 	if raw, err := json.Marshal(stageContext); err == nil {
 		sections = append(sections, fixedContextSection("workflow_stage", 1000, contextChannelSystem, "Workflow stage context (fixed; not executable):\n"+string(raw)))
+	}
+	if len(stageContext.Rules) > 0 {
+		sections = append(sections, fixedContextSection("workflow_stage_rules", 1000, contextChannelSystem, "Workflow stage rules:\n- "+strings.Join(stageContext.Rules, "\n- ")))
 	}
 
 	// The user message is prefix-stable across the steps of one stage: what
@@ -1169,8 +1200,22 @@ func workflowStepOutputContractForStage(stageContext workflowprofile.StageContex
 	if stageContext.Gather != nil {
 		return workflowGatherStepOutputContract(*stageContext.Gather)
 	}
-	return workflowStepOutputContractFor(!stageContext.FinalizedByModel)
+	contract := workflowStepOutputContractFor(!stageContext.FinalizedByModel)
+	if stageContext.UnsupportedReasonCode != "" {
+		// The stage ends through one of its tools or the typed unsupported
+		// outcome; it has no free final answer.
+		lines := strings.Split(contract, "\n")
+		for index, line := range lines {
+			if strings.HasPrefix(line, "- For final answer:") {
+				lines[index] = workflowStepUnsupportedContractLine
+			}
+		}
+		contract = strings.Join(lines, "\n")
+	}
+	return contract
 }
+
+const workflowStepUnsupportedContractLine = "- When no visible tool implements the requested change: {\"type\":\"final\",\"status\":\"unsupported\"}. Do not call a tool that does something else instead."
 
 func workflowStepOutputContractWithFinal(finalLine string) string {
 	return strings.Join([]string{
@@ -1254,15 +1299,10 @@ func toolDefinitionBoundedArgumentEnums(schema map[string]any) map[string]any {
 }
 
 func toolDefinitionPropertyNames(schema map[string]any) []string {
-	properties, ok := workflowprofile.AnyMap(schema["properties"])
-	if !ok {
+	out := toolSchemaPropertyNames(schema)
+	if len(out) == 0 {
 		return nil
 	}
-	out := make([]string, 0, len(properties))
-	for name := range properties {
-		out = append(out, name)
-	}
-	sort.Strings(out)
 	if len(out) > 12 {
 		return out[:12]
 	}

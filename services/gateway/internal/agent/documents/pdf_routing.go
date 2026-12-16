@@ -5,21 +5,38 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
+// MaterializePDFTransformSchemas narrows pdf.transform to the materialized
+// PDF operations: one operation's own schema, or, when the edit step sees
+// every PDF operation at once, one variant per operation, so each call still
+// carries exactly the arguments of the operation it names.
 func MaterializePDFTransformSchemas(definitions []app.ToolDefinition, view app.DirectoryView, entryIDs []app.ToolDirectoryEntryID) []app.ToolDefinition {
-	if len(entryIDs) != 1 {
-		return definitions
-	}
-	operation := ""
-	for _, entry := range view.Entries {
-		if entry.ID == entryIDs[0] && entry.Capability.Name == app.ToolCapabilityDocumentEdit &&
-			entry.Capability.Qualifiers[app.CapabilityQualifierFormat] == app.DocumentFormatPDF {
-			operation = entry.Capability.Qualifiers[app.CapabilityQualifierOperation]
-			break
+	selected := map[string]bool{}
+	for _, entryID := range entryIDs {
+		for _, entry := range view.Entries {
+			if entry.ID == entryID && entry.Capability.Name == app.ToolCapabilityDocumentEdit &&
+				entry.Capability.Qualifiers[app.CapabilityQualifierFormat] == app.DocumentFormatPDF {
+				selected[entry.Capability.Qualifiers[app.CapabilityQualifierOperation]] = true
+			}
 		}
 	}
-	schema := pdfTransformOperationSchema(operation)
-	if schema == nil {
+	operations, _ := app.DocumentOperationsForFormat(app.DocumentFormatPDF)
+	variants := []any{}
+	for _, operation := range operations {
+		if !selected[operation.Name] {
+			continue
+		}
+		schema := pdfTransformOperationSchema(operation.Name)
+		if schema == nil {
+			return definitions
+		}
+		variants = append(variants, schema)
+	}
+	if len(variants) == 0 || len(variants) != len(selected) {
 		return definitions
+	}
+	schema, _ := variants[0].(map[string]any)
+	if len(variants) > 1 {
+		schema = map[string]any{"anyOf": variants}
 	}
 	projected := append([]app.ToolDefinition(nil), definitions...)
 	for index := range projected {

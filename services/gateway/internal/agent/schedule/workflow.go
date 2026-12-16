@@ -59,7 +59,7 @@ func ActionRoute(catalog workflowprofile.RouteCatalog, action workflowprofile.Sc
 }
 
 func (ManageProfile) ID() app.WorkflowID           { return app.WorkflowScheduleManage }
-func (ManageProfile) Revision() int                { return 3 }
+func (ManageProfile) Revision() int                { return 4 }
 func (ManageProfile) Capability() app.CapabilityID { return app.CapabilityScheduleManage }
 func (ManageProfile) RoutingSemantics() semanticrouting.WorkflowSemantics {
 	return semanticrouting.WorkflowSemantics{Variants: []semanticrouting.IntentVariant{
@@ -101,7 +101,7 @@ func (ManageProfile) Finalization() workflowprofile.FinalizationMode {
 func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	operation := route.Slots.Operation
 	intent := workflowprofile.SingleObjectiveIntent(sourceTurnID, app.IntentDomainSchedule, app.IntentOperation(operation), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal)
-	nodeID := app.WorkflowNodeID("schedule_manage")
+	nodeID := scheduleNodeID
 	initialScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{
 		Name: app.ToolCapabilityScheduleManage, Qualifiers: map[string]string{app.CapabilityQualifierOperation: string(operation)},
 	}}}
@@ -127,9 +127,7 @@ func (p ManageProfile) Resolve(route app.RouteDecision, sourceTurnID string) (ap
 			{Capability: app.ToolCapabilityScheduleManage, Argument: "expected_updated_at", ResourceKind: "schedule", Source: app.ArgumentBindingOutcomeRef, SourceKey: "updated_at"},
 		}
 		if operation == app.RouteOperationEdit {
-			for _, binding := range []struct{ fact, argument string }{
-				{"schedule_text", "text"}, {"schedule_due_time", "due_time"}, {"schedule_timezone", "timezone"}, {"schedule_recurrence", "recurrence"},
-			} {
+			for _, binding := range schedulePatchBindings {
 				if _, ok := route.Facts[binding.fact]; ok {
 					bindings = append(bindings, app.ArgumentBinding{Capability: app.ToolCapabilityScheduleManage, Argument: binding.argument, ResourceKind: "schedule_patch", Source: app.ArgumentBindingRouteFact, SourceKey: binding.fact})
 				}
@@ -195,6 +193,69 @@ func (ManageProfile) StageContext(state *app.WorkflowState) workflowprofile.Stag
 // (agent workflow_structural_gathers.go).
 func (ManageProfile) StructuralGatherNodes() map[app.WorkflowNodeID][]string {
 	return map[app.WorkflowNodeID][]string{"schedule_manage": {app.ToolCapabilityScheduleManage}}
+}
+
+// DirectStage runs the stages whose arguments the request already settles
+// without a model step: finding the target lists the owner's schedules (the
+// target is then picked deterministically), a cancellation needs only the
+// resolved target, and an edit whose new values arrived as typed facts needs
+// nothing else. An edit described in words keeps its model step, which works
+// out the new values.
+func (ManageProfile) DirectStage(state *app.WorkflowState) bool {
+	switch scheduleActiveStage(state) {
+	case "discover_target":
+		return true
+	case "mutate_schedule":
+		if state.Route.Slots.Operation == app.RouteOperationDelete {
+			return true
+		}
+		return state.Route.Slots.Operation == app.RouteOperationEdit && len(schedulePatchFacts(state.Route)) > 0
+	default:
+		return false
+	}
+}
+
+func (ManageProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
+	args := map[string]any{}
+	if scheduleActiveStage(state) != "mutate_schedule" {
+		return args
+	}
+	for _, ref := range state.Nodes[scheduleNodeID].OutcomeRefs {
+		if ref.Kind == "schedule" {
+			args["reminder_id"], args["expected_updated_at"] = ref.Ref, ref.Attributes["updated_at"]
+		}
+	}
+	if state.Route.Slots.Operation == app.RouteOperationEdit {
+		for argument, value := range schedulePatchFacts(state.Route) {
+			args[argument] = value
+		}
+	}
+	return args
+}
+
+const scheduleNodeID = app.WorkflowNodeID("schedule_manage")
+
+func scheduleActiveStage(state *app.WorkflowState) string {
+	if state == nil || len(state.ActiveNodeIDs) != 1 {
+		return ""
+	}
+	return state.Nodes[state.ActiveNodeIDs[0]].Stage
+}
+
+// schedulePatchFacts are the new values a typed edit carries, keyed by the
+// update argument they bind.
+func schedulePatchFacts(route app.RouteDecision) map[string]string {
+	patch := map[string]string{}
+	for _, binding := range schedulePatchBindings {
+		if value, ok := route.Facts[binding.fact]; ok {
+			patch[binding.argument] = value
+		}
+	}
+	return patch
+}
+
+var schedulePatchBindings = []struct{ fact, argument string }{
+	{"schedule_text", "text"}, {"schedule_due_time", "due_time"}, {"schedule_timezone", "timezone"}, {"schedule_recurrence", "recurrence"},
 }
 
 func (ManageProfile) TransitionInstruction(_ app.ToolOutcome, assessment app.NodeAssessment) string {

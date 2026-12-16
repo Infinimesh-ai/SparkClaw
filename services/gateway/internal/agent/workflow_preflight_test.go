@@ -127,21 +127,21 @@ func TestDocumentEditPreflightDispatchesFormatThenSelectsCompatibleEditor(t *tes
 				t.Fatalf("edit read stage exposed an incompatible reader: %#v", visibleToolNames(dispatch.Tools))
 			}
 			dispatch.Run, dispatch.Tools = advanceDocumentEditToEditor(t, runtime, st, dispatch, route.Slots.TargetRef, test.tool, test.operation)
-			if !exactVisibleToolNames(dispatch.Tools, test.tool, "observation.read") {
-				t.Fatalf("edit stage exposed an incompatible editor: %#v", visibleToolNames(dispatch.Tools))
+			for _, definition := range dispatch.Tools {
+				if definition.Name == "observation.read" {
+					continue
+				}
+				if !slices.ContainsFunc(definition.Capabilities, func(capability app.CapabilityDescriptor) bool {
+					return capability.Name == app.ToolCapabilityDocumentEdit && capability.Qualifiers[app.CapabilityQualifierFormat] == test.format
+				}) {
+					t.Fatalf("edit stage exposed an incompatible editor %q: %#v", definition.Name, visibleToolNames(dispatch.Tools))
+				}
 			}
 			node := dispatch.Run.Workflow.Nodes["document_edit"]
 			if node.Stage != "edit_by_type" || node.ScopeRevision != 1 || len(node.CurrentScope.Requirements) != 1 ||
 				node.CurrentScope.Requirements[0].Qualifiers[app.CapabilityQualifierFormat] != test.format ||
 				node.CurrentScope.Requirements[0].Qualifiers[app.CapabilityQualifierOperation] != "" {
 				t.Fatalf("edit node scope was not frozen: %#v", node)
-			}
-			decision := dispatch.Run.Workflow.Nodes["select_edit_operation"]
-			if decision.Status != app.WorkflowNodeSucceeded || len(decision.OutcomeRefs) != 1 ||
-				decision.OutcomeRefs[0].Kind != "tool_directory_entry" ||
-				decision.OutcomeRefs[0].Attributes[app.CapabilityQualifierFormat] != test.format ||
-				decision.OutcomeRefs[0].Attributes[app.CapabilityQualifierOperation] != test.operation {
-				t.Fatalf("edit operation decision was not persisted with exact qualifiers: %#v", decision)
 			}
 		})
 	}
@@ -256,9 +256,15 @@ func TestDocumentEditRejectsOperationContradictingMaterializedQualifier(t *testi
 	if err := runtime.validateWorkflowToolPlan(context.Background(), dispatch.Run.ID, plan, definition); err != nil {
 		t.Fatalf("matching PDF operation was rejected: %v", err)
 	}
+	// The edit step materializes every PDF operation; one outside them
+	// contradicts every materialized qualifier.
 	plan.Args["operation"] = "delete_pages"
+	if err := runtime.validateWorkflowToolPlan(context.Background(), dispatch.Run.ID, plan, definition); err != nil {
+		t.Fatalf("materialized PDF operation was rejected: %v", err)
+	}
+	plan.Args["operation"] = "merge"
 	if err := runtime.validateWorkflowToolPlan(context.Background(), dispatch.Run.ID, plan, definition); err == nil {
-		t.Fatal("PDF operation escaped the materialized rotate_pages qualifier")
+		t.Fatal("PDF operation escaped the materialized operation qualifiers")
 	}
 }
 
@@ -318,16 +324,17 @@ func TestDocumentContentMutationRoutesToEditR6ThenSelectsXLSXEditor(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dispatch.Profile.Revision() != 7 || len(dispatch.Tools) != 1 || dispatch.Tools[0].Name != "files.read" {
-		t.Fatalf("XLSX edit did not start in document.edit r7 evidence stage: profile=%d tools=%#v", dispatch.Profile.Revision(), visibleToolNames(dispatch.Tools))
+	if dispatch.Profile.Revision() != 8 || len(dispatch.Tools) != 1 || dispatch.Tools[0].Name != "files.read" {
+		t.Fatalf("XLSX edit did not start in document.edit r8 evidence stage: profile=%d tools=%#v", dispatch.Profile.Revision(), visibleToolNames(dispatch.Tools))
 	}
 	dispatch.Run, dispatch.Tools = advanceDocumentEditToEditor(t, runtime, st, dispatch, route.Slots.TargetRef, "xlsx.append_row", "append_row")
-	if !exactVisibleToolNames(dispatch.Tools, "xlsx.append_row", "observation.read") {
-		t.Fatalf("XLSX content mutation exposed the wrong editor: %#v", visibleToolNames(dispatch.Tools))
+	for _, editor := range []string{"xlsx.update_cell", "xlsx.update_row", "xlsx.insert_row", "xlsx.append_row", "xlsx.delete_row"} {
+		if !slices.Contains(visibleToolNames(dispatch.Tools), editor) {
+			t.Fatalf("XLSX edit step omitted %s: %#v", editor, visibleToolNames(dispatch.Tools))
+		}
 	}
-	if !hasModelCallOperation(testListModelCalls(st, session.ID, dispatch.Run.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) ||
-		!hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow.decision_resolved") {
-		t.Fatalf("XLSX editor was not selected through the explicit document decision node")
+	if calls := testListModelCalls(st, session.ID, dispatch.Run.ID); len(calls) != 0 {
+		t.Fatalf("XLSX editor choice made a model call before the edit step: %#v", calls)
 	}
 }
 
@@ -415,35 +422,26 @@ func TestUnsupportedDocumentContentMutationStillRoutesToEditR2(t *testing.T) {
 	}
 }
 
+// advanceDocumentEditToEditor completes the locate read and materializes the
+// edit step, which must expose selectedTool among the format's editors.
 func advanceDocumentEditToEditor(t *testing.T, runtime Runtime, st *store.MemoryStore, dispatch matchedWorkflowDispatch, inputPath, selectedTool, selectedOperation string) (app.AgentRun, []app.ToolDefinition) {
 	t.Helper()
-	dispatch.Run = advanceDocumentEditToDecision(t, runtime, st, dispatch, inputPath)
-	selectedDefinition, ok := runtime.tools.Definition(selectedTool)
-	if !ok {
-		t.Fatalf("selected test editor %q is unavailable", selectedTool)
-	}
-	selectedEntry := app.ToolDirectoryEntryID("")
-	state := dispatch.Run.Workflow.Nodes["select_edit_operation"]
-	for _, capability := range selectedDefinition.Capabilities {
-		if !workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements) ||
-			selectedOperation != "" && capability.Qualifiers[app.CapabilityQualifierOperation] != selectedOperation {
-			continue
-		}
-		selectedEntry = directoryEntryID(selectedDefinition, capability)
-		break
-	}
-	if selectedEntry == "" {
-		t.Fatalf("selected test editor %q operation %q is outside the edit scope", selectedTool, selectedOperation)
-	}
-	dispatch.Run.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
-	testSaveRun(st, dispatch.Run)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &dispatch.Run, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("document operation decision did not resolve: changed=%t err=%v", changed, err)
-	}
+	dispatch.Run = advanceDocumentEditToEditStep(t, runtime, st, dispatch, inputPath)
 	stageContext := dispatch.Profile.StageContext(dispatch.Run.Workflow)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), dispatch.Run, runtime.workflowActorRef(dispatch.Run), &stageContext)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Contains(visibleToolNames(tools), selectedTool) {
+		t.Fatalf("edit step did not expose %q: %#v", selectedTool, visibleToolNames(tools))
+	}
+	if selectedOperation != "" {
+		definition, _ := runtime.tools.Definition(selectedTool)
+		if _, ok := app.DocumentOperationFor(dispatch.Run.Workflow.Route.Facts["document_format"], selectedOperation); !ok || !slices.ContainsFunc(definition.Capabilities, func(capability app.CapabilityDescriptor) bool {
+			return capability.Qualifiers[app.CapabilityQualifierOperation] == selectedOperation
+		}) {
+			t.Fatalf("editor %q does not implement operation %q", selectedTool, selectedOperation)
+		}
 	}
 	if refreshed, ok := testGetRun(st, dispatch.Run.ID); ok {
 		dispatch.Run = refreshed
@@ -451,7 +449,7 @@ func advanceDocumentEditToEditor(t *testing.T, runtime Runtime, st *store.Memory
 	return dispatch.Run, tools
 }
 
-func advanceDocumentEditToDecision(t *testing.T, runtime Runtime, st *store.MemoryStore, dispatch matchedWorkflowDispatch, inputPath string) app.AgentRun {
+func advanceDocumentEditToEditStep(t *testing.T, runtime Runtime, st *store.MemoryStore, dispatch matchedWorkflowDispatch, inputPath string) app.AgentRun {
 	t.Helper()
 	if len(dispatch.Tools) != 1 {
 		t.Fatalf("document edit read stage is not singular: %#v", visibleToolNames(dispatch.Tools))
@@ -465,7 +463,7 @@ func advanceDocumentEditToDecision(t *testing.T, runtime Runtime, st *store.Memo
 	}
 	call.ObservationRef = store.ArchiveToolObservation(context.Background(), st, runtime.artifacts, call, call.Result)
 	if call.ObservationRef == "" {
-		t.Fatal("document decision fixture failed to archive its read evidence")
+		t.Fatal("document edit fixture failed to archive its read evidence")
 	}
 	call.ObservationSummary = adaptToolResult(toolResultAdapterInput{
 		Call: call, Output: call.Result, ObservationRef: call.ObservationRef,
@@ -479,27 +477,10 @@ func advanceDocumentEditToDecision(t *testing.T, runtime Runtime, st *store.Memo
 	assessment := dispatch.Profile.Assess(dispatch.Run.Workflow, outcome)
 	changed, err := applyWorkflowOutcome(&dispatch.Run, outcome, assessment)
 	if err != nil || !changed {
-		t.Fatalf("document read did not activate the operation decision: changed=%t assessment=%#v err=%v", changed, assessment, err)
+		t.Fatalf("document read did not activate the edit step: changed=%t assessment=%#v err=%v", changed, assessment, err)
 	}
 	testSaveRun(st, dispatch.Run)
 	return dispatch.Run
-}
-
-func TestParseWorkflowDecisionSelectionRejectsUnknownAndTrailingFields(t *testing.T) {
-	selection, err := parseWorkflowDecisionSelection(`{"status":"selected","candidate_id":"candidate_allowed"}`)
-	if err != nil || selection.CandidateID != "candidate_allowed" {
-		t.Fatalf("valid directory selection was rejected: selection=%#v err=%v", selection, err)
-	}
-	for _, raw := range []string{
-		`{"status":"selected","candidate_id":"candidate_allowed","tool":"xlsx.append_row"}`,
-		`{"status":"selected","candidate_id":"candidate_allowed"}{"status":"no_match","reason_code":"unsupported_operation"}`,
-		`{"status":"selected","candidate_id":""}`,
-		`{"status":"no_match","reason_code":"other"}`,
-	} {
-		if _, err := parseWorkflowDecisionSelection(raw); err == nil {
-			t.Fatalf("invalid directory selection was accepted: %s", raw)
-		}
-	}
 }
 
 func newDocumentDispatchRuntime(t *testing.T, root string) (Runtime, *store.MemoryStore, app.Session, func()) {

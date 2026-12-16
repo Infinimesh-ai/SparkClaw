@@ -38,14 +38,61 @@ func workflowStepChatOptionsFor(visible []app.ToolDefinition, finalAnswer bool) 
 // workflowStepActionsOnlyChatOptions is the step contract of a stage that
 // ends only through one of its tools: an action, never a final.
 func workflowStepActionsOnlyChatOptions(visible []app.ToolDefinition) modelrouter.ChatOptions {
+	return workflowStepActionsChatOptions(visible, false)
+}
+
+// workflowStepActionsChatOptions is the actions-only contract; with
+// unsupported it also offers the stage's typed unsupported outcome, and
+// still no free final.
+func workflowStepActionsChatOptions(visible []app.ToolDefinition, unsupported bool) modelrouter.ChatOptions {
 	schema := workflowStepSchemaFor(visible, true)
 	variants, _ := schema["anyOf"].([]any)
-	schema["anyOf"] = variants[:len(variants)-1]
+	variants = variants[:len(variants)-1]
+	description := "One workflow step: an action on one visible tool."
+	if unsupported {
+		variants = append(variants, workflowStepUnsupportedVariant())
+		description = "One workflow step: an action on one visible tool, or unsupported when no visible tool implements the request."
+	}
+	schema["anyOf"] = variants
 	return modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{
 		Name:        workflowStepSchemaName,
-		Description: "One workflow step: an action on one visible tool.",
+		Description: description,
 		Schema:      schema,
 	}}
+}
+
+// workflowStepUnsupportedStatus is the status of the typed unsupported
+// outcome.
+const workflowStepUnsupportedStatus = "unsupported"
+
+// workflowStepUnsupportedVariant is the typed unsupported outcome: a final
+// with a fixed status and nothing else.
+func workflowStepUnsupportedVariant() map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []any{"type", "status"},
+		"properties": modelrouter.OrderedProperties{
+			{Name: "type", Schema: map[string]any{"type": "string", "enum": []any{"final"}}},
+			{Name: "status", Schema: map[string]any{"type": "string", "enum": []any{workflowStepUnsupportedStatus}}},
+		},
+	}
+}
+
+// workflowStepChatOptionsForStage is the step contract under the stage's
+// decoding constraints.
+func workflowStepChatOptionsForStage(visible []app.ToolDefinition, stage workflowprofile.StageContext) modelrouter.ChatOptions {
+	unsupported := stage.UnsupportedReasonCode != ""
+	if stage.ActionsOnly {
+		return workflowStepActionsChatOptions(visible, unsupported)
+	}
+	options := workflowStepChatOptionsFor(visible, !stage.FinalizedByModel)
+	if unsupported {
+		variants, _ := options.StrictJSONSchema.Schema["anyOf"].([]any)
+		final := variants[len(variants)-1]
+		options.StrictJSONSchema.Schema["anyOf"] = append(append(variants[:len(variants)-1:len(variants)-1], workflowStepUnsupportedVariant()), final)
+	}
+	return options
 }
 
 // workflowGatherStepChatOptions is the step contract of a gathering stage:

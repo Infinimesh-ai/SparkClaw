@@ -564,12 +564,12 @@ Implemented ownership is:
 
 - shared projection record and audit lifecycle: [`workflow_evidence_projection.go`](../../services/gateway/internal/agent/workflow_evidence_projection.go);
 - source provisioning and coverage derivation: [`workflow_evidence.go`](../../services/gateway/internal/agent/workflow_evidence.go);
-- operation selection contract: [`workflow_decision.go`](../../services/gateway/internal/agent/workflow_decision.go);
+- operation selection contract: removed on 2026-12-15 with the `select_edit_operation` node in `document.edit` revision 8; the edit step now chooses the editor in [`workflow_step_loop.go`](../../services/gateway/internal/agent/workflow_step_loop.go);
 - Runtime/model argument boundary: [`workflow_model_projection.go`](../../services/gateway/internal/agent/workflow_model_projection.go);
 - XLSX and PPTX source projections: [`tool_result_xlsx.go`](../../services/gateway/internal/agent/documents/xlsx_result.go) and [`tool_result_pptx.go`](../../services/gateway/internal/agent/documents/pptx_result.go);
 - typed format policies and binding: [`workflow_document_format_policy.go`](../../services/gateway/internal/agent/documents/format_policy.go);
 - bounded semantic repair: [`workflow_semantic_repair.go`](../../services/gateway/internal/agent/workflow_semantic_repair.go);
-- browser state machine and transition projections: [`browser_workflow_r2.go`](../../services/gateway/internal/agent/browser/workflow_r2.go) and [`workflow_browser_evidence_projection.go`](../../services/gateway/internal/agent/browser/evidence_projection.go);
+- browser state machine and transition projections: [`workflow.go`](../../services/gateway/internal/agent/browser/workflow.go) (the browser transition projection was removed on 2026-12-14);
 - finalization projection: [`workflow_final_evidence_projection.go`](../../services/gateway/internal/agent/workflow_final_evidence_projection.go).
 
 The implementation adds no literal prompt keyword for any live request. All

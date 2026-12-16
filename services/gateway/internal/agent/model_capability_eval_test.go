@@ -47,9 +47,11 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const (
@@ -76,18 +78,17 @@ type mcScenarioFile struct {
 }
 
 type mcScenario struct {
-	ID                 string               `json:"id"`
-	Surface            string               `json:"surface"`
-	Category           string               `json:"category"`
-	Language           string               `json:"language"`
-	Dimensions         []string             `json:"dimensions"`
-	Source             string               `json:"source"`
-	Checks             []json.RawMessage    `json:"checks"`
-	IntentDecision     *mcDecisionInput     `json:"intent_decision,omitempty"`
-	OperationSelection *mcSelectionInput    `json:"operation_selection,omitempty"`
-	WorkflowStep       *mcStepInput         `json:"workflow_step,omitempty"`
-	FinalAnswer        *mcFinalInput        `json:"final_answer,omitempty"`
-	Conversation       *mcConversationInput `json:"conversation,omitempty"`
+	ID             string               `json:"id"`
+	Surface        string               `json:"surface"`
+	Category       string               `json:"category"`
+	Language       string               `json:"language"`
+	Dimensions     []string             `json:"dimensions"`
+	Source         string               `json:"source"`
+	Checks         []json.RawMessage    `json:"checks"`
+	IntentDecision *mcDecisionInput     `json:"intent_decision,omitempty"`
+	WorkflowStep   *mcStepInput         `json:"workflow_step,omitempty"`
+	FinalAnswer    *mcFinalInput        `json:"final_answer,omitempty"`
+	Conversation   *mcConversationInput `json:"conversation,omitempty"`
 }
 
 type mcHistory struct {
@@ -137,17 +138,15 @@ type mcDecisionInput struct {
 	History    mcHistory         `json:"history,omitempty"`
 }
 
-type mcOperationRef struct {
-	Tool      string `json:"tool"`
-	Operation string `json:"operation"`
-}
-
-type mcSelectionInput struct {
-	Request    string           `json:"request"`
-	Goal       string           `json:"goal"`
-	Evidence   string           `json:"evidence"`
-	Format     string           `json:"format"`
-	Candidates []mcOperationRef `json:"candidates"`
+// mcDocumentEditInput is the edit step of document.edit: the profile's
+// plan and stage context, every registered editor of the format through
+// production exposure, and the locate node's structured evidence.
+type mcDocumentEditInput struct {
+	Format   string `json:"format"`
+	Target   string `json:"target"`
+	Evidence string `json:"evidence"`
+	// Facts are further frozen route facts, such as the PPTX scope.
+	Facts map[string]string `json:"facts,omitempty"`
 }
 
 type mcStage struct {
@@ -209,6 +208,9 @@ type mcStepInput struct {
 	BrowserSnapshot *app.ToolCall `json:"browser_snapshot,omitempty"`
 	// BrowserActions are the loop's earlier actions on the page.
 	BrowserActions []app.BrowserActionRecord `json:"browser_actions,omitempty"`
+	// DocumentEdit is the edit step of document.edit; its tools and stage
+	// come from the profile.
+	DocumentEdit *mcDocumentEditInput `json:"document_edit,omitempty"`
 }
 
 type mcFinalInput struct {
@@ -241,7 +243,7 @@ func loadModelCapabilityScenarios(t *testing.T) (mcScenarioFile, []byte) {
 	seen := map[string]bool{}
 	for _, scenario := range file.Scenarios {
 		inputs := 0
-		for _, present := range []bool{scenario.IntentDecision != nil, scenario.OperationSelection != nil, scenario.WorkflowStep != nil, scenario.FinalAnswer != nil, scenario.Conversation != nil} {
+		for _, present := range []bool{scenario.IntentDecision != nil, scenario.WorkflowStep != nil, scenario.FinalAnswer != nil, scenario.Conversation != nil} {
 			if present {
 				inputs++
 			}
@@ -321,8 +323,10 @@ func newModelCapabilityHarness(t *testing.T) *mcHarness {
 	h.graph = graph
 	st := store.NewMemoryStore()
 	h.tools = toolhub.New(cfg, st)
+	policyEngine := policy.New(cfg)
 	h.runtime = Runtime{
-		store: st, models: modelrouter.New(cfg), tools: h.tools, profiles: profiles,
+		store: st, models: modelrouter.New(cfg), tools: h.tools, profiles: profiles, policy: policyEngine,
+		exposure:       newToolExposureEngine(st, h.tools, policyEngine),
 		semanticRouter: newSemanticIntentRouter(catalog.Revision(), graph),
 	}
 	return h
@@ -361,15 +365,16 @@ func (h *mcHarness) capture(t *testing.T, reply string, call func()) json.RawMes
 // mcContext carries what acceptance needs besides the response text.
 type mcContext struct {
 	eligible []semanticrouting.Candidate
-	bindings map[string]app.ToolDirectoryEntryID
-	entries  map[app.ToolDirectoryEntryID]app.ToolDirectoryEntry
 	visible  []app.ToolDefinition
 	// finalizedByModel mirrors the stage flag production sets for Profiles whose
 	// answer is synthesized after the workflow.
 	finalizedByModel bool
 	gather           *workflowprofile.GatherStage
-	// actionsOnly mirrors a stage whose grammar has no final variant.
+	// actionsOnly mirrors a stage whose grammar has no free final variant.
 	actionsOnly bool
+	// stage is the decoded stage; it carries the typed unsupported outcome
+	// of a stage that offers one.
+	stage workflowprofile.StageContext
 	// boundArguments are the arguments Runtime binds from the workflow's
 	// latest outcome refs, replacing whatever the model wrote.
 	boundArguments map[string]any
@@ -394,27 +399,58 @@ func (h *mcHarness) decisionEligible(t *testing.T, input mcDecisionInput) []sema
 	return eligible
 }
 
-func (h *mcHarness) selectionEntries(t *testing.T, input mcSelectionInput) ([]app.ToolDirectoryEntry, string) {
+// documentEditStage resolves the document.edit plan for the scenario,
+// activates its edit node after a completed locate read, and materializes
+// the node's tools and stage through production exposure.
+func (h *mcHarness) documentEditStage(t *testing.T, run *app.AgentRun, goal string, input mcDocumentEditInput) (workflowprofile.StageContext, []app.ToolDefinition, provisionedWorkflowEvidence) {
 	t.Helper()
-	queryText := strings.ToLower(strings.TrimSpace(input.Goal + " " + input.Request))
-	entries := []app.ToolDirectoryEntry{}
-	for _, ref := range input.Candidates {
-		definition, ok := h.tools.Definition(ref.Tool)
-		if !ok {
-			t.Fatalf("operation candidate tool %q is not registered", ref.Tool)
-		}
-		found := false
-		for _, descriptor := range definition.Capabilities {
-			if descriptor.Name == string(app.WorkflowDocumentEdit) && descriptor.Qualifiers["format"] == input.Format && descriptor.Qualifiers[app.CapabilityQualifierOperation] == ref.Operation {
-				entries = append(entries, directoryEntryForDefinition(definition, descriptor, queryText))
-				found = true
-			}
-		}
-		if !found {
-			t.Fatalf("tool %q has no document.edit capability format=%s operation=%s", ref.Tool, input.Format, ref.Operation)
-		}
+	return documentEditStepStage(t, h.runtime, run, goal, input)
+}
+
+// documentEditStepStage builds the document.edit edit step of run on
+// runtime, whose exposure materializes the format's editors.
+func documentEditStepStage(t *testing.T, runtime Runtime, run *app.AgentRun, goal string, input mcDocumentEditInput) (workflowprofile.StageContext, []app.ToolDefinition, provisionedWorkflowEvidence) {
+	t.Helper()
+	profile := documentworkflow.EditProfile{}
+	route := app.RouteDecision{
+		Slots: app.RouteSlots{Operation: app.RouteOperationEdit, Query: goal, TargetKind: string(app.TargetKindWorkspacePath), TargetRef: input.Target},
+		Facts: map[string]string{"document_format": input.Format, "output_path": "eval-output." + input.Format},
 	}
-	return entries, queryText
+	for name, value := range input.Facts {
+		route.Facts[name] = value
+	}
+	intent, plan, err := profile.Resolve(route, "turn")
+	if err != nil {
+		t.Fatalf("document edit plan: %v", err)
+	}
+	freezeWorkflowSupportRequirements(profile, &plan)
+	nodes := map[app.WorkflowNodeID]app.WorkflowNodeState{}
+	for _, node := range plan.Nodes {
+		state := app.WorkflowNodeState{Status: app.WorkflowNodeSucceeded, Stage: node.InitialStage, CurrentScope: node.InitialScope, ScopeRevision: 1, Attempts: 1}
+		if node.ID == "document_edit" {
+			state.Status, state.Attempts = app.WorkflowNodeActive, 0
+		}
+		nodes[node.ID] = state
+	}
+	run.Workflow = &app.WorkflowState{
+		Plan: plan, PlanDigest: workflowPlanDigest(plan), Intent: intent, Route: route, Status: app.WorkflowStatusRunning,
+		ActiveNodeIDs: []app.WorkflowNodeID{"document_edit"}, Nodes: nodes,
+	}
+	if _, err := runtime.store.SaveRun(context.Background(), *run); err != nil {
+		t.Fatal(err)
+	}
+	stage := profile.StageContext(run.Workflow)
+	stage.WorkflowID, stage.WorkflowNodeID, stage.ScopeRevision = app.WorkflowDocumentEdit, "document_edit", 1
+	visible, err := runtime.materializeActiveWorkflowTools(context.Background(), *run, "actor_eval", &stage)
+	if err != nil {
+		t.Fatalf("document edit tools: %v", err)
+	}
+	sections := []string{}
+	for _, requirement := range stage.EvidenceRequirements {
+		sections = append(sections, workflowprofile.FormatProvisionedEvidenceSection("artifact://eval/document_locate_evidence", toolspec.FilesRead, requirement.Mode, input.Evidence))
+	}
+	text := strings.Join(sections, "\n\n")
+	return stage, visible, provisionedWorkflowEvidence{Text: text, CompactText: text, MinimalText: text, Bytes: len(text)}
 }
 
 func (h *mcHarness) visibleTools(t *testing.T, names []string) []app.ToolDefinition {
@@ -529,28 +565,6 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			h.runtime.decideIntent(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible)
 		})
 		return body, mcContext{eligible: eligible}
-	case scenario.OperationSelection != nil:
-		input := *scenario.OperationSelection
-		entries, _ := h.selectionEntries(t, input)
-		projection, bindings, err := buildWorkflowDecisionCandidateProjection(entries)
-		if err != nil {
-			t.Fatal(err)
-		}
-		profile, err := defaultWorkflowProfileRegistry().Get(app.WorkflowDocumentEdit)
-		if err != nil {
-			t.Fatal(err)
-		}
-		run := mcRun(app.WorkflowDocumentEdit, input.Request)
-		node := app.WorkflowNode{ID: "select_operation", Goal: app.NodeGoal{Summary: input.Goal}}
-		system, user := workflowDecisionSelectionPromptWithLimit(run, profile, node, projection, input.Evidence, 1<<20)
-		body := h.capture(t, `{"status":"no_match","reason_code":"unsupported_operation"}`, func() {
-			_, _ = h.runtime.chatWorkflowDecisionSelection(ctx, workflowprofile.ModelLaneForProfile(profile.ID()), system, user, projection)
-		})
-		byID := map[app.ToolDirectoryEntryID]app.ToolDirectoryEntry{}
-		for _, entry := range entries {
-			byID[entry.ID] = entry
-		}
-		return body, mcContext{bindings: bindings, entries: byID}
 	case scenario.WorkflowStep != nil:
 		input := *scenario.WorkflowStep
 		visible := h.visibleTools(t, input.Tools)
@@ -569,6 +583,9 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			stage, provisioned = h.browserLoopStage(t, &run, input)
 			visible = workflowToolsWithDecodingEnums(visible, stage.DecodingEnums)
 		}
+		if input.DocumentEdit != nil {
+			stage, visible, provisioned = h.documentEditStage(t, &run, input.Goal, *input.DocumentEdit)
+		}
 		task := workflowStepModelTask(run, stage)
 		system, user, _, err := h.runtime.admitWorkflowStepPromptWithProjection(ctx, "session_eval", "run_eval", input.Step, task,
 			input.Goal, h.stepObservations(input), stage, visible, provisioned, input.History.snapshot(h.runtime), "Asia/Shanghai")
@@ -581,10 +598,11 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 			})
 			return body, mcContext{visible: visible, finalizedByModel: true, gather: stage.Gather}
 		}
+		stage = workflowStepDecodingStage(run, stage, visible)
 		body := h.capture(t, `{"type":"final","answer":"ok"}`, func() {
 			_, _ = h.runtime.chatWorkflowStepFor(ctx, task, system, user, visible, stage)
 		})
-		context := mcContext{visible: visible, finalizedByModel: stage.FinalizedByModel, actionsOnly: stage.ActionsOnly}
+		context := mcContext{visible: visible, finalizedByModel: stage.FinalizedByModel, actionsOnly: stage.ActionsOnly, stage: stage}
 		if input.BrowserSnapshot != nil {
 			context.boundArguments = map[string]any{}
 			for _, ref := range browserworkflow.CurrentBrowserSnapshotRefs(run.Workflow.Nodes["browser_result"].OutcomeRefs) {
@@ -830,36 +848,18 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 			parsed["decision"] = string(semanticrouting.ModelDecisionNoRoute)
 		}
 		result.Parsed = parsed
-	case "operation_selection":
-		selection, err := parseWorkflowDecisionSelection(content)
-		if err != nil {
-			return reject(err)
-		}
-		parsed := map[string]any{"status": selection.Status}
-		if selection.Status == "selected" {
-			entryID, ok := context.bindings[selection.CandidateID]
-			if !ok {
-				return reject(errors.New("workflow operation selection returned a candidate outside the active projection"))
-			}
-			entry := context.entries[entryID]
-			parsed["candidate_id"] = selection.CandidateID
-			parsed["entry"] = map[string]any{"tool": entry.Name, "operation": entry.Capability.Qualifiers[app.CapabilityQualifierOperation]}
-		} else {
-			parsed["reason_code"] = selection.ReasonCode
-		}
-		result.Parsed = parsed
 	case "workflow_step":
 		parse := func() (workflowStepOutput, error) {
 			if context.gather != nil {
 				return parseWorkflowGatherStepOutput(content, context.visible, *context.gather)
 			}
-			return parseWorkflowStepOutputFor(content, context.visible, !context.finalizedByModel)
+			return parseWorkflowStepOutputForStage(content, context.visible, context.stage)
 		}
 		output, err := parse()
 		if err != nil {
 			return reject(err)
 		}
-		if output.Kind != "action" && context.actionsOnly {
+		if output.Kind != "action" && context.actionsOnly && !output.Final.Unsupported {
 			return reject(errors.New("the stage grammar has no final variant"))
 		}
 		if output.Kind == "action" {
@@ -877,7 +877,9 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 			result.Parsed = map[string]any{"type": "action", "tool": output.Action.Tool, "arguments": output.Action.Arguments, "reason": output.Action.Reason}
 		} else {
 			result.Parsed = map[string]any{"type": "final"}
-			if verdict := output.Final.Verdict; verdict != nil {
+			if output.Final.Unsupported {
+				result.Parsed["status"] = workflowStepUnsupportedStatus
+			} else if verdict := output.Final.Verdict; verdict != nil {
 				result.Parsed["status"], result.Parsed["missing"] = string(verdict.Status), verdict.Missing
 			} else if !context.finalizedByModel {
 				result.Parsed["answer"] = output.Final.Answer

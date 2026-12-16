@@ -19,7 +19,7 @@ SparkClaw 支持五种需要审批的 DOCX operation：
 Header、footer、table、hyperlink、image、field、comment 和不支持的 OOXML
 part 会按下文说明读取或盘点，但不会隐式成为 mutation target。Table cell、header/footer、
 footnote/endnote、text box、tracked change、field、drawing、image replacement 和其他未注册
-mutation 会在 operation 选择阶段 block，不会 materialize 替代 editor。
+mutation 会以编辑 step 的类型化 unsupported 结果结束，不会调用替代 editor。
 
 SparkClaw 不使用关键词路由、第二份 capability catalog、通用文档 mutation 工具或模型拥有的
 资源路径。语义图、Workflow profile、ToolHub directory、Policy 和 Approval 是唯一权威。
@@ -30,11 +30,11 @@ SparkClaw 不使用关键词路由、第二份 capability catalog、通用文档
 
 ```text
 semantic fusion
-  -> document.edit revision 5
+  -> document.edit revision 8
   -> confirm_document_target
   -> document_locate_evidence（direct_once files.read）
-  -> select_edit_operation（持久化一个 directory entry）
-  -> document_edit（只 materialize 已选 editor）
+  -> document_edit（materialize 全部 DOCX editor；一个模型 step 调用一个 editor
+     或返回类型化 unsupported 结果）
   -> Policy 与 Approval
   -> 重新验证源文件和 target
   -> 新的同级输出副本
@@ -43,7 +43,7 @@ semantic fusion
 ```
 
 Runtime 冻结受治理的输入路径和下一个可用的同级输出路径；模型不能替换任一路径。定位 reader
-只执行一次，其归档后的结构化 observation 是 operation 选择和 mutation binding 的唯一证据源。
+只执行一次，其归档后的结构化 observation 是编辑 step 和 mutation binding 的唯一证据源。
 原文件始终保持不变。
 
 ## 结构化读取与 Coverage
@@ -131,24 +131,12 @@ property、hyperlink/relationship、field 和 image；只有请求的文本或 s
 成功编辑报告 `high_level_preservation = verified` 和 `original_unchanged = true`。任何无关的
 parser 可见变化都会返回 `preservation_mismatch`，并删除输出副本。
 
-## 目标感知 Decision Evidence
+## 编辑 Step 证据
 
 由 `workflow_stage_evidence_max_bytes` 配置的 `Runtime.StageEvidenceMaxBytes` 是唯一证据预算，
-默认值为 8,000 bytes。Decision 和 editor stage 不再携带第二份 DOCX 专属 byte 或 rune 限制。
-
-对结构化 DOCX read，decision projector 按以下顺序排列完整 JSON record：
-
-1. source metadata、format、coverage、truncation 和 parser stats；
-2. 显式 `document.p[N]`、英文 `paragraph N`、中文 `第 N 段`、route-bound location 和引号文本；
-3. 匹配 block，以及同一 story 中前后各最多两个 neighbor；
-4. 有代表性的 header/footer story block 和合格 operation context；
-5. 没有显式 anchor 时的确定性正文 head/tail 样本；
-6. 预算仍有空间时，按稳定文档顺序加入剩余 record。
-
-Projector 只排序已有证据，不能选择 operation，也不能授权 mutation target。任何 byte ceiling
-都使用同一排序，只打包完整 UTF-8 JSON record。首条 record 报告选中/遗漏数量、遗漏正文范围、
-精确使用字节数和触发优先级的 anchor。缺少结构化 DOCX map 的旧归档 observation 继续使用有界
-通用 evidence fallback。
+默认值为 8,000 bytes。编辑 step 通过共享的结构化证据切片接收结构化定位读取，不携带第二份
+DOCX 专属 byte 或 rune 限制。原先为 `select_edit_operation` 决策节点排序证据的目标感知 DOCX
+projector 已随该节点在 `document.edit` revision 8 中删除。
 
 ## 确定性评测
 
@@ -158,12 +146,11 @@ Projector 只排序已有证据，不能选择 operation，也不能授权 mutat
 - 五种 operation 的当前证据 binding、cross-run 拒绝和审批等待期间源变化；
 - 覆盖粗体、斜体、下划线、字体、颜色、混合 run、hyperlink、field、drawing、image、缩进、
   间距和 coverage 的真实 DOCX fixture；
-- 长文档末尾 target、中英文 anchor、前部无关重排、无 anchor head/tail、story part、UTF-8，
-  以及 8K/4K/2K projector 用例；
-- 五种 operation 的中英文 route/selection 用例；
+- 五种 operation 的中英文 route 与编辑 step 暴露用例；
 - read vs edit、删除段落 vs 删除文件、create vs edit、browser vs 本地文档混淆对；
-- 不支持的 header、table cell、footnote 和 tracked-change mutation，确保无 approval block；
-- 一条使用默认 file store 的真实 owner path，覆盖 route、direct read、operation selection、
+- 不支持的 header、table cell、footnote 和 tracked-change mutation，其类型化 unsupported 结果
+  确保无 approval block；
+- 一条使用默认 file store 的真实 owner path，覆盖 route、direct read、编辑 step 暴露、
   approval pending、批准执行、输出回读、preservation、Workflow resume、附件结果与 state reload。
 
 这些测试使用确定性 mock model。真实模型 calibration 只是可选补充证据，不是正确性前提。
@@ -182,12 +169,12 @@ go build ./...
 ## 当前边界
 
 - DOCX mutation 只能作用于正文顶层段落。
-- Header/footer 内容可进入 decision evidence，但保持只读。
+- Header/footer 内容可进入读取证据，但保持只读。
 - Table-cell edit、footnote/endnote edit、接受 tracked change、image replacement 和任意 OOXML
   mutation 均未注册。
 - 跨 run 格式保真仅覆盖 parser 可见 OOXML property；不支持边界会显式失败或报告 partial
   coverage。
-- 大文档 retrieval/indexing 与这份有界 decision projection 相互独立，本次 DOCX editor 不新增
+- 大文档 retrieval/indexing 与这份有界编辑 step 证据相互独立，本次 DOCX editor 不新增
   大文档策略。
 
 Owner component 契约见[文档 Workflow](document-workflows.md)，用户可见 operation 见

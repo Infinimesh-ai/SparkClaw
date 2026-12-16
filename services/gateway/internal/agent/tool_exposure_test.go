@@ -73,7 +73,7 @@ func TestToolExposureMaterializesFrozenSupportEntryAlongsideBusinessSelection(t 
 	if len(view.Entries) != 2 || view.Entries[1].Capability.Name != app.ToolCapabilityObservationRead {
 		t.Fatalf("support entry was not appended after business directory entries: %#v", view.Entries)
 	}
-	entryIDs, err := workflowDirectorySelection(run, state, view)
+	entryIDs, err := workflowDirectorySelection(state, view)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,9 +160,9 @@ func TestDynamicToolDirectoryBoundsLargeCatalogAndMaterializesOneSchema(t *testi
 	nodeID := app.WorkflowNodeID("select_external_operation")
 	plan := app.WorkflowPlan{
 		SchemaVersion: 1, ProfileID: app.WorkflowCodingAgentManage, ProfileRevision: 1,
-		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionDecision,
+		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence,
 		Nodes: []app.WorkflowNode{{
-			ID: nodeID, InitialStage: "select", Goal: app.NodeGoal{Summary: "select LocalMind reader", Completion: app.CompletionDecision},
+			ID: nodeID, InitialStage: "select", Goal: app.NodeGoal{Summary: "select LocalMind reader", Completion: app.CompletionEvidence},
 			InitialScope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: app.ToolCapabilityExternalMCPWorkspace, Qualifiers: map[string]string{
 				app.CapabilityQualifierProvider: app.CapabilityProviderLocalMind,
 				app.CapabilityQualifierMode:     "read", app.CapabilityQualifierOperation: string(app.RouteOperationRead),

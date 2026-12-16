@@ -12,9 +12,8 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
-// A browser handoff of a Workflow that asks through the approval box
-// (workflowprofile.ApprovalHandoffProfile) waits on one notify.ask_approval
-// approval instead of the owner's chat reply. Approving it is the typed
+// A browser handoff waits on one notify.ask_approval approval; the owner's
+// chat messages do not answer it. Approving it is the typed
 // signal that the owner did the step: Runtime relocks the page, takes a
 // fresh snapshot and lets the page state decide. Rejecting it cancels the
 // run. The run stays browser_login_blocked while it waits, as before.
@@ -45,25 +44,13 @@ func BrowserHandoffApproval(approval app.Approval) bool {
 	return ok
 }
 
-// approvalHandoffProfile reports a handoff profile that asks through the
-// approval box.
-func approvalHandoffProfile(handoff workflowprofile.LoginHandoffProfile) (workflowprofile.ApprovalHandoffProfile, bool) {
-	byApproval, ok := handoff.(workflowprofile.ApprovalHandoffProfile)
-	return byApproval, ok
-}
-
-// ensureBrowserHandoffApproval gives a waiting handoff of an approval-box
-// Workflow one pending approval: a new one when it has none or its last one
+// ensureBrowserHandoffApproval gives a waiting handoff one pending approval: a new one when it has none or its last one
 // was already decided.
 func (r Runtime) ensureBrowserHandoffApproval(ctx context.Context, run app.AgentRun, block app.BrowserLoginBlock) (app.BrowserLoginBlock, error) {
 	if block.Status != app.BrowserHandoffStatusWaitingOwner || run.Workflow == nil {
 		return block, nil
 	}
 	handoff, _, ok := r.loginHandoffProfile(run.Workflow.Plan.ProfileID, run.Workflow.Plan.ProfileRevision)
-	if !ok {
-		return block, nil
-	}
-	byApproval, ok := approvalHandoffProfile(handoff)
 	if !ok {
 		return block, nil
 	}
@@ -76,7 +63,7 @@ func (r Runtime) ensureBrowserHandoffApproval(ctx context.Context, run app.Agent
 			return block, nil
 		}
 	}
-	summary, reason := byApproval.HandoffApproval(block)
+	summary, reason := handoff.HandoffApproval(block)
 	args := map[string]any{
 		"summary": summary, "reason": reason,
 		"input_context": map[string]any{

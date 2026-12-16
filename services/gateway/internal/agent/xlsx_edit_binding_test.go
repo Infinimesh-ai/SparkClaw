@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,48 +56,28 @@ func TestDocumentEditBindsCurrentXLSXRowEvidenceBeforeApproval(t *testing.T) {
 	storedRun, _ := testGetRun(st, dispatch.Run.ID)
 	assessment := dispatch.Profile.Assess(storedRun.Workflow, outcome)
 	if changed, applyErr := applyWorkflowOutcome(&storedRun, outcome, assessment); applyErr != nil || !changed {
-		t.Fatalf("XLSX localization evidence did not activate operation selection: changed=%t err=%v", changed, applyErr)
+		t.Fatalf("XLSX localization evidence did not activate the edit step: changed=%t err=%v", changed, applyErr)
 	}
 	testSaveRun(st, storedRun)
 
-	editorDefinition, ok := runtime.tools.Definition("xlsx.update_row")
-	if !ok {
-		t.Fatal("xlsx.update_row is not registered")
-	}
-	decisionState := storedRun.Workflow.Nodes["select_edit_operation"]
-	selectedEntry := app.ToolDirectoryEntryID("")
-	for _, capability := range editorDefinition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == "update_row" &&
-			workflowprofile.MatchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
-			selectedEntry = directoryEntryID(editorDefinition, capability)
-			break
-		}
-	}
-	if selectedEntry == "" {
-		t.Fatal("xlsx.update_row is outside the operation-selection scope")
-	}
-	storedRun.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
-	testSaveRun(st, storedRun)
-	if _, changed, resolveErr := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); resolveErr != nil || !changed {
-		t.Fatalf("XLSX update_row operation was not selected: changed=%t err=%v", changed, resolveErr)
-	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
 	editTools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !exactVisibleToolNames(editTools, "xlsx.update_row", "observation.read") {
-		t.Fatalf("operation selection exposed the wrong XLSX editor: %#v", visibleToolNames(editTools))
+	editorIndex := slices.Index(visibleToolNames(editTools), "xlsx.update_row")
+	if editorIndex < 0 {
+		t.Fatalf("edit step did not expose the XLSX row editor: %#v", visibleToolNames(editTools))
 	}
 	for _, runtimeBound := range []string{"path", "output_path", "operation", "source_sha256", "source_row_hash"} {
-		if containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), runtimeBound) ||
-			containsString(toolDefinitionPropertyNames(editTools[0].InputSchema), runtimeBound) {
-			t.Fatalf("model-visible XLSX editor exposes runtime-bound %s: %#v", runtimeBound, editTools[0].InputSchema)
+		if containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[editorIndex].InputSchema), runtimeBound) ||
+			containsString(toolDefinitionPropertyNames(editTools[editorIndex].InputSchema), runtimeBound) {
+			t.Fatalf("model-visible XLSX editor exposes runtime-bound %s: %#v", runtimeBound, editTools[editorIndex].InputSchema)
 		}
 	}
 	for _, semantic := range []string{"sheet", "row", "values"} {
-		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), semantic) {
-			t.Fatalf("model-visible XLSX editor lost semantic argument %s: %#v", semantic, editTools[0].InputSchema)
+		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[editorIndex].InputSchema), semantic) {
+			t.Fatalf("model-visible XLSX editor lost semantic argument %s: %#v", semantic, editTools[editorIndex].InputSchema)
 		}
 	}
 	for _, semantic := range []string{"xlsx.update_row.sheet", "xlsx.update_row.row", "xlsx.update_row.values"} {
@@ -206,8 +187,8 @@ func TestDocumentEditBlocksUnverifiedXLSXPackageFeatureBeforeApproval(t *testing
 		t.Fatal(err)
 	}
 	storedRun, tools := advanceDocumentEditToEditor(t, runtime, st, dispatch, inputRef, "xlsx.update_cell", "update_cell")
-	if !exactVisibleToolNames(tools, "xlsx.update_cell", "observation.read") {
-		t.Fatalf("XLSX table fixture did not reach the selected editor: %#v", visibleToolNames(tools))
+	if !slices.Contains(visibleToolNames(tools), "xlsx.update_cell") {
+		t.Fatalf("XLSX table fixture did not reach the cell editor: %#v", visibleToolNames(tools))
 	}
 	readOutput := replaceAgentXLSXLocateEvidence(t, runtime, st, storedRun, inputRef)
 	documentMap, _ := workflowprofile.AnyMap(readOutput["document"])

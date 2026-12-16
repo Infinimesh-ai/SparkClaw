@@ -91,26 +91,6 @@ func recentBrowserURL(calls []app.ToolCall, currentCallID string) string {
 	return ""
 }
 
-func (loginHandoff) LoginReply(block app.BrowserLoginBlock, reply, replyURL string) (app.BrowserLoginBlock, string, string) {
-	if replyURL != "" {
-		args := workflowprofile.ClonePlanArgs(block.ResumeArgs)
-		args["url"] = replyURL
-		block.ResumeArgs = args
-		block.LoginHandoffURL = replyURL
-	}
-	intent := browserLoginReplyIntent(reply, replyURL)
-	switch intent {
-	case browserLoginReplyCancel:
-		return block, app.BrowserHandoffStatusCanceled, intent
-	case browserLoginReplyWrongPage:
-		return block, app.BrowserHandoffStatusReopeningVisible, intent
-	case browserLoginReplyCompleted:
-		return block, app.BrowserHandoffStatusValidatingVisible, intent
-	default:
-		return block, app.BrowserHandoffStatusWaitingOwner, intent
-	}
-}
-
 func (loginHandoff) LoginPagePlan(block app.BrowserLoginBlock, pageID, reason, goal string, open bool) (string, map[string]any, string) {
 	if open {
 		target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"])
@@ -162,15 +142,6 @@ func (loginHandoff) LoginTarget(state *app.WorkflowState, block app.BrowserLogin
 			// reached, which may lie past the frozen start page.
 			block.HandoffReason() != app.BrowserHandoffReasonLogin && BrowserPresentationURLMatchesRoute(state, url)
 		return expected, safeURL, matches, nil
-	case string(app.TargetKindPublicNamedTarget):
-		expected := ""
-		if state.Browser != nil {
-			expected = NormalizeBrowserURL(state.Browser.Target.CanonicalURL)
-		}
-		if !browserLoginResumeURLUsable(expected) {
-			return expected, safeURL, false, errors.New("browser resume lost the identified public target")
-		}
-		return expected, safeURL, BrowserPresentationURLMatchesRoute(state, url), nil
 	default:
 		return "", safeURL, false, errors.New("browser resume has an unsupported frozen workflow target")
 	}
@@ -213,24 +184,13 @@ func (loginHandoff) LoginVisibleEvidence(state *app.WorkflowState, block app.Bro
 	return event, nil, block
 }
 
+// HandoffApproval words the approval box the owner answers.
+func (loginHandoff) HandoffApproval(block app.BrowserLoginBlock) (string, string) {
+	return BrowserHandoffApprovalSummary(block), BrowserHandoffApprovalReason(block)
+}
+
 func (loginHandoff) LoginMessage(kind string, block app.BrowserLoginBlock, target, current string) string {
-	if block.ApprovalID != "" {
-		return browserHandoffApprovalMessage(kind, block, target, current)
-	}
-	switch kind {
-	case "paused":
-		return browserLoginBlockedMessage(block)
-	case "confirm":
-		return browserLoginExplicitConfirmationMessage(block)
-	case "canceled":
-		return "已取消浏览器登录交接，原任务没有继续执行。可见浏览器页面保持打开。"
-	case "reopened":
-		return browserLoginReopenedMessage(block, target)
-	case "rejected":
-		return browserLoginTargetMismatchMessage(target, current)
-	default:
-		return browserLoginStillWaitingMessage(block)
-	}
+	return browserHandoffApprovalMessage(kind, block, target, current)
 }
 
 // LoginHandoffReset restarts the interrupted node at its tab scan.
@@ -242,14 +202,6 @@ func (loginHandoff) LoginHandoffReset() (string, map[app.TransitionID]bool) {
 func (BrowserPageReadProfile) LoginHandoffReset() (string, map[app.TransitionID]bool) {
 	return BrowserPageReadStageHealth, BrowserHandoffPreservedTransitions
 }
-
-// The owner's reply to a waiting browser login handoff.
-const (
-	browserLoginReplyCompleted = "completed"
-	browserLoginReplyWrongPage = "wrong_page"
-	browserLoginReplyCancel    = "cancel"
-	browserLoginReplyAmbiguous = "ambiguous"
-)
 
 // loginToolResultMessage is the part of a tool call's observation summary
 // (the core's tool result message) that a sign-in assessment reads.
@@ -468,20 +420,6 @@ func browserHandoffVisibleEvidence(state *app.WorkflowState, block app.BrowserLo
 	}, ""
 }
 
-func browserLoginReplyIntent(reply, replyURL string) string {
-	lower := strings.ToLower(strings.TrimSpace(reply))
-	if containsAny(lower, "cancel", "stop", "abort", "取消", "停止", "不继续", "不用了", "终止") {
-		return browserLoginReplyCancel
-	}
-	if replyURL != "" || containsAny(lower, "wrong page", "not this page", "incorrect page", "页面错", "页面不对", "不是这个页面", "不是这个", "打开错", "找错", "链接错") {
-		return browserLoginReplyWrongPage
-	}
-	if containsAny(lower, "logged in", "login completed", "login successful", "signed in", "done", "finished", "登录完成", "登录成功", "已经登录成功", "已登录", "登陆完成", "登陆成功", "已经登陆成功", "已登陆", "登好了", "登录好了", "登陆好了", "好了", "完成了") {
-		return browserLoginReplyCompleted
-	}
-	return browserLoginReplyAmbiguous
-}
-
 func visibleBrowserResumeArgs(block app.BrowserLoginBlock, reason string) map[string]any {
 	args := map[string]any{
 		"browser_mode":    "collaborative",
@@ -531,59 +469,6 @@ func browserListTabsReturnedNoPages(call app.ToolCall) bool {
 		return false
 	}
 	return len(anySlice(pages)) == 0
-}
-
-func browserLoginStillWaitingMessage(block app.BrowserLoginBlock) string {
-	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"], block.SiteOrigin)
-	lines := []string{"我还没有验证到登录后的页面，原任务仍然暂停在浏览器登录步骤。"}
-	if target != "" {
-		lines = append(lines, "当前等待的页面："+target)
-	}
-	if block.LastError != "" {
-		lines = append(lines, "原因："+block.LastError)
-	}
-	lines = append(lines, "请在可见浏览器里确认已经登录完成；如果页面不对，直接把正确链接发给我。")
-	return strings.Join(lines, "\n")
-}
-
-func browserLoginExplicitConfirmationMessage(block app.BrowserLoginBlock) string {
-	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"], block.SiteOrigin)
-	lines := []string{
-		"原浏览器任务仍在等待登录确认，本次回复没有触发任何浏览器检查或后续操作。",
-	}
-	if target != "" {
-		lines = append(lines, "等待确认的页面："+target)
-	}
-	lines = append(lines, "完成登录并确认当前页面符合原任务后，请明确回复“登录完成”；要终止原任务，请回复“取消”。")
-	return strings.Join(lines, "\n")
-}
-
-func browserLoginTargetMismatchMessage(expectedTarget, currentURL string) string {
-	lines := []string{"我已检查登录后的浏览器页面，但当前页面不符合原任务要求，因此没有切回隐藏模式，也没有继续执行后续操作。"}
-	if expectedTarget != "" {
-		lines = append(lines, "原任务目标："+expectedTarget)
-	}
-	if currentURL != "" {
-		lines = append(lines, "当前页面："+currentURL)
-	} else {
-		lines = append(lines, "当前没有唯一可确认的登录后任务页面。")
-	}
-	lines = append(lines, "请在可见浏览器中切换到原任务需要的页面，然后回复“登录完成”；如果原目标本身不对，请直接发送正确链接。")
-	return strings.Join(lines, "\n")
-}
-
-func browserLoginReopenedMessage(block app.BrowserLoginBlock, target string) string {
-	if target == "" {
-		return strings.Join([]string{
-			"原任务仍然暂停在浏览器登录步骤，但我没有可用的登录交接页面可以重新打开。",
-			"请把正确的登录页面链接发给我，或在可见浏览器中打开正确页面后回复“登录完成”。",
-		}, "\n")
-	}
-	return strings.Join([]string{
-		"原任务仍然暂停在浏览器登录步骤，我已经重新打开登录交接页面：",
-		target,
-		"请在可见浏览器里完成登录。完成后回复“登录完成”；如果这仍然不是正确页面，请发正确链接。",
-	}, "\n")
 }
 
 type browserTabTarget struct {
@@ -727,22 +612,6 @@ func ContentText(result map[string]any) string {
 		}
 	}
 	return strings.Join(parts, "\n")
-}
-
-func browserLoginBlockedMessage(block app.BrowserLoginBlock) string {
-	target := firstNonEmptyString(block.LoginHandoffURL, block.ResumeArgs["url"])
-	if target == "" {
-		target = block.SiteOrigin
-	}
-	lines := []string{
-		"任务已暂停在浏览器登录步骤，原任务还没有完成。",
-		"我已经打开了需要登录的页面：" + target,
-	}
-	if block.LastError == "browser_login_profile_continuity_lost" {
-		lines = append(lines, "登录状态没有从可见浏览器连续传递到新的隐藏会话，因此我没有继续原任务。")
-	}
-	lines = append(lines, "请在可见浏览器里完成登录。完成后回复“登录完成”；如果页面不对，告诉我页面错了或直接发正确链接。")
-	return strings.Join(lines, "\n")
 }
 
 func browserLoginResumeURLUsable(raw string) bool {

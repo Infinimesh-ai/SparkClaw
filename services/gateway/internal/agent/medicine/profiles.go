@@ -99,13 +99,13 @@ func (DrugInfoProfile) RoutingSemantics() workflowRoutingSemantics {
 func medicineNode(id app.WorkflowNodeID, capability string, risk app.RiskLevel) app.WorkflowNode {
 	return app.WorkflowNode{ID: id, InitialStage: string(id), Goal: app.NodeGoal{ObjectiveIDs: []string{"objective_1"}, Summary: "Execute the bound medicine operation", Completion: app.CompletionEvidence}, InitialScope: app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: capability}}}, AllowedRisks: []app.RiskLevel{risk}, MaxAttempts: 1}
 }
-func medicinePlan(route app.RouteDecision, turn string, id app.WorkflowID, nodes ...app.WorkflowNode) (app.IntentEnvelope, app.WorkflowPlan, error) {
-	return singleObjectiveIntent(turn, app.IntentDomainMedicine, app.IntentOperation(route.Slots.Operation), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal), app.WorkflowPlan{SchemaVersion: 1, ProfileID: id, ProfileRevision: 1, InitialNodeIDs: []app.WorkflowNodeID{nodes[0].ID}, Completion: app.CompletionEvidence, Nodes: nodes}, nil
+func medicinePlan(route app.RouteDecision, turn string, id app.WorkflowID, revision int, nodes ...app.WorkflowNode) (app.IntentEnvelope, app.WorkflowPlan, error) {
+	return singleObjectiveIntent(turn, app.IntentDomainMedicine, app.IntentOperation(route.Slots.Operation), app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal), app.WorkflowPlan{SchemaVersion: 1, ProfileID: id, ProfileRevision: revision, InitialNodeIDs: []app.WorkflowNodeID{nodes[0].ID}, Completion: app.CompletionEvidence, Nodes: nodes}, nil
 }
 func (p BoxQueryProfile) Resolve(route app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	n := medicineNode("read_box", app.ToolCapabilityMedicineRead, app.RiskRead)
 	n.InvocationMode = app.WorkflowInvocationDirectOnce
-	return medicinePlan(route, turn, p.ID(), n)
+	return medicinePlan(route, turn, p.ID(), p.Revision(), n)
 }
 func (p BoxEditProfile) Resolve(route app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	read := medicineNode("read_box", app.ToolCapabilityMedicineRead, app.RiskRead)
@@ -118,12 +118,12 @@ func (p BoxEditProfile) Resolve(route app.RouteDecision, turn string) (app.Inten
 	edit.AllowedRisks = []app.RiskLevel{app.RiskRead, app.RiskDraft, app.RiskReversible}
 	writeScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: app.ToolCapabilityMedicineWrite}}}
 	edit.Transitions = []app.ScopeTransition{{ID: "medicine_fields_completed", NextStage: "apply_batch", On: app.TransitionPredicate{Assessments: []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence}}, Replace: &writeScope, MaxActivations: 1}}
-	return medicinePlan(route, turn, p.ID(), read, edit)
+	return medicinePlan(route, turn, p.ID(), p.Revision(), read, edit)
 }
 func (p DrugInfoProfile) Resolve(route app.RouteDecision, turn string) (app.IntentEnvelope, app.WorkflowPlan, error) {
 	n := medicineNode("drug_info", app.ToolCapabilityMedicineInfo, app.RiskRead)
 	n.ArgumentBindings = []app.ArgumentBinding{{Capability: app.ToolCapabilityMedicineInfo, Argument: "query", ResourceKind: "query", Source: app.ArgumentBindingRouteSlot, SourceKey: "query"}}
-	return medicinePlan(route, turn, p.ID(), n)
+	return medicinePlan(route, turn, p.ID(), p.Revision(), n)
 }
 func (BoxQueryProfile) Assess(_ *app.WorkflowState, o app.ToolOutcome) app.NodeAssessment {
 	return terminalGenericAssessment(o, "medicine_box_read", "medicine_box_read_failed")

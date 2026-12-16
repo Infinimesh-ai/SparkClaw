@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -17,8 +16,8 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
@@ -150,33 +149,35 @@ func TestXLSXOperationSelectionCorpusCoverage(t *testing.T) {
 	}
 }
 
-func TestXLSXOperationSelectionPromptUsesProductionDirectoryAndEvidence(t *testing.T) {
-	directory := loadXLSXOperationDirectory(t)
-	if len(directory.entries) != len(xlsxEvaluatedOperations) {
-		t.Fatalf("XLSX directory entries=%d want=%d: %#v", len(directory.entries), len(xlsxEvaluatedOperations), directory.entries)
-	}
-	candidateProjection, bindings, err := buildWorkflowDecisionCandidateProjection(directory.entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	run, node := xlsxOperationSelectionPromptFixture("Set Data!B12 to 42.5.", 0)
+// The XLSX edit step offers every XLSX editor, the edit rules and the
+// located evidence in the one production step prompt.
+func TestXLSXEditStepPromptUsesProductionEditorsAndEvidence(t *testing.T) {
+	runtime := newXLSXEditStepRuntime(t, configtest.MustLoadDefault())
 	evidence := xlsxOperationSelectionEvidence(t, "formatted_numbers")
-	system, user := workflowDecisionSelectionPromptWithLimit(run, documentworkflow.EditProfile{}, node, candidateProjection, evidence, 8000)
-
-	for _, entry := range directory.entries {
-		operation := entry.Capability.Qualifiers[app.CapabilityQualifierOperation]
-		candidateID := workflowprofile.DecisionCandidateID(entry.ID)
-		if entry.ID == "" || operation == "" || !strings.Contains(user, candidateID) ||
-			!strings.Contains(user, entry.WhenToUse) || !strings.Contains(user, entry.WhenNotToUse) {
-			t.Fatalf("production prompt omitted XLSX %s directory boundary: %s", operation, user)
-		}
-		if bindings[candidateID] != entry.ID || strings.Contains(user, string(entry.ID)) {
-			t.Fatalf("production prompt leaked or failed to bind XLSX directory identity: %s", user)
+	run, stage, visible, system, user := xlsxEditStepPrompt(t, runtime, "Set Data!B12 to 42.5.", evidence)
+	operations := map[string]bool{}
+	for _, definition := range visible {
+		if operation, format := xlsxEditorOperation(definition); format == app.DocumentFormatXLSX {
+			operations[operation] = true
+			if !strings.Contains(system+"\n"+user, definition.Name) {
+				t.Fatalf("production step prompt omitted the %s editor", definition.Name)
+			}
+		} else if definition.Name != "observation.read" {
+			t.Fatalf("XLSX edit step exposed a %q editor %s", format, definition.Name)
 		}
 	}
-	for _, want := range []string{"named sheet may narrow", "cannot supply a missing target or value", "multiple supplied fields", "complete row", "schema_version", "formatted_numbers", "placement", "preservation_behavior"} {
+	for _, operation := range xlsxEvaluatedOperations {
+		if !operations[operation] {
+			t.Fatalf("XLSX edit step omitted operation %s: %#v", operation, visibleToolNames(visible))
+		}
+	}
+	decoding := workflowStepDecodingStage(run, stage, visible)
+	if !decoding.ActionsOnly || decoding.UnsupportedReasonCode != documentworkflow.NoRegisteredEditorMatches {
+		t.Fatalf("XLSX edit step does not decode actions plus the unsupported outcome: %#v", decoding)
+	}
+	for _, want := range []string{"multiple supplied fields", "complete row", "never invent a missing target or new value", "typed unsupported outcome", "xlsx_sheet_evidence_v1", "formatted_numbers", `{"type":"final","status":"unsupported"}`} {
 		if !strings.Contains(system+"\n"+user, want) {
-			t.Fatalf("production selection prompt omitted %q", want)
+			t.Fatalf("production edit step prompt omitted %q", want)
 		}
 	}
 	if got := len(xlsxOperationSelectionEvidence(t, "near_budget")); got < 7000 || got > 8000 {
@@ -212,17 +213,12 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 		t.Skip("set SPARKCLAW_RUN_REAL_XLSX_OPERATION_EVAL=1 to call the configured Fast model")
 	}
 	corpus := loadXLSXOperationSelectionCorpus(t)
-	directory := loadXLSXOperationDirectory(t)
-	candidateProjection, bindings, err := buildWorkflowDecisionCandidateProjection(directory.entries)
-	if err != nil {
-		t.Fatal(err)
-	}
 	cfg, err := config.Load(filepath.Join("..", "..", "..", "..", "configs", "sparkclaw.default.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.Model.Mock = false
-	models := modelrouter.New(cfg)
+	runtime := newXLSXEditStepRuntime(t, cfg)
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Minute)
 	defer cancel()
 
@@ -234,7 +230,7 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 	crossFormatSelections := 0
 	for _, testCase := range corpus.Cases {
 		evidence := xlsxOperationSelectionEvidence(t, testCase.EvidenceProfile)
-		selectedID := app.ToolDirectoryEntryID("")
+		selectedTool := ""
 		selectedOperation := ""
 		modelName := ""
 		profileName := ""
@@ -244,9 +240,9 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 		crossFormatSelected := false
 
 		for attempt := 0; attempt < 2; attempt++ {
-			run, node := xlsxOperationSelectionPromptFixture(testCase.Prompt, attempt)
-			system, user := workflowDecisionSelectionPromptWithLimit(run, documentworkflow.EditProfile{}, node, candidateProjection, evidence, 8000)
-			chat, callErr := models.ChatWithProfile(ctx, modelcapacity.OperationWorkflowDecision, "fast", system, user)
+			run, stage, visible, system, user := xlsxEditStepPrompt(t, runtime, testCase.Prompt, evidence)
+			stage = workflowStepDecodingStage(run, stage, visible)
+			chat, callErr := runtime.chatWorkflowStepFor(ctx, workflowStepModelTask(run, stage), system, user, visible, stage)
 			if callErr != nil {
 				reason = "model_error: " + callErr.Error()
 				if attempt == 0 {
@@ -259,7 +255,10 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 				t.Fatal("real XLSX operation eval resolved to the mock model")
 			}
 			modelName, profileName = chat.Model, chat.Profile
-			selection, parseErr := parseWorkflowDecisionSelection(chat.Content)
+			parsed, parseErr := parseWorkflowStepOutputForStage(chat.Content, visible, stage)
+			if parseErr == nil && parsed.Kind != "action" && !parsed.Final.Unsupported {
+				parseErr = fmt.Errorf("the edit step returned a free final")
+			}
 			if parseErr != nil {
 				reason = "invalid_json: " + parseErr.Error()
 				if attempt == 0 {
@@ -268,21 +267,27 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 				}
 				break
 			}
-			selectedID = bindings[selection.CandidateID]
-			selectedOperation = directory.operationByID[selectedID]
-			if format := directory.formatByEntryID[selectedID]; selectedID != "" && format != "" && format != app.DocumentFormatXLSX {
-				crossFormatSelected = true
-			}
-			if selectedID != "" && selectedOperation == "" {
-				reason = "entry_outside_active_xlsx_view"
-				if attempt == 0 {
-					retries++
-					continue
+			if parsed.Kind == "action" {
+				selectedTool = parsed.Action.Tool
+				format := ""
+				for _, definition := range visible {
+					if definition.Name == selectedTool {
+						selectedOperation, format = xlsxEditorOperation(definition)
+					}
 				}
-				break
+				if format != app.DocumentFormatXLSX {
+					crossFormatSelected = format != ""
+					reason = "tool_outside_active_xlsx_view"
+					selectedOperation = ""
+					if attempt == 0 {
+						retries++
+						continue
+					}
+					break
+				}
 			}
-			if selectedID == "" && testCase.ExpectedOperation != "" {
-				reason = "empty_entry_for_supported_operation"
+			if selectedOperation == "" && testCase.ExpectedOperation != "" {
+				reason = "unsupported_for_supported_operation"
 				if attempt == 0 {
 					retries++
 					continue
@@ -316,8 +321,8 @@ func TestRealFastXLSXOperationSelection(t *testing.T) {
 				negativeCorrect++
 			}
 		}
-		t.Logf("case=%s model=%q profile=%q entry=%q operation=%q retries=%d reason=%q",
-			testCase.ID, modelName, profileName, selectedID, selectedOperation, retries, reason)
+		t.Logf("case=%s model=%q profile=%q tool=%q operation=%q retries=%d reason=%q",
+			testCase.ID, modelName, profileName, selectedTool, selectedOperation, retries, reason)
 	}
 
 	overallAccuracy := float64(correct) / float64(len(corpus.Cases))
@@ -359,48 +364,44 @@ func loadXLSXOperationSelectionCorpus(t *testing.T) xlsxOperationSelectionCorpus
 	return corpus
 }
 
-func loadXLSXOperationDirectory(t *testing.T) xlsxOperationDirectory {
+func newXLSXEditStepRuntime(t *testing.T, cfg config.Config) Runtime {
 	t.Helper()
-	hub := toolhub.New(configtest.MustLoadDefault(), store.NewMemoryStore())
+	st := store.NewMemoryStore()
+	hub := toolhub.New(cfg, st)
 	t.Cleanup(func() { _ = hub.Close() })
-	wantedOperations := stringSet(xlsxEvaluatedOperations)
-	directory := xlsxOperationDirectory{
-		operationByID:   map[app.ToolDirectoryEntryID]string{},
-		formatByEntryID: map[app.ToolDirectoryEntryID]string{},
-	}
-	for _, definition := range hub.Definitions() {
-		for _, capability := range definition.Capabilities {
-			entryID := directoryEntryID(definition, capability)
-			directory.formatByEntryID[entryID] = capability.Qualifiers[app.CapabilityQualifierFormat]
-			operation := capability.Qualifiers[app.CapabilityQualifierOperation]
-			if capability.Name != app.ToolCapabilityDocumentEdit || capability.Qualifiers[app.CapabilityQualifierFormat] != app.DocumentFormatXLSX || !wantedOperations[operation] {
-				continue
-			}
-			directory.operationByID[entryID] = operation
-			directory.entries = append(directory.entries, app.ToolDirectoryEntry{
-				ID: entryID, Capability: capability, Summary: definition.Directory.Summary,
-				WhenToUse: definition.Directory.WhenToUse, WhenNotToUse: definition.Directory.WhenNotToUse,
-				Effects: append([]app.ToolEffect(nil), definition.Directory.Effects...), Risk: definition.Risk,
-			})
-		}
-	}
-	sort.Slice(directory.entries, func(i, j int) bool { return directory.entries[i].ID < directory.entries[j].ID })
-	return directory
+	return NewRuntime(st, hub, policy.New(cfg), modelrouter.New(cfg), nil)
 }
 
-func xlsxOperationSelectionPromptFixture(query string, attempts int) (app.AgentRun, app.WorkflowNode) {
-	node := app.WorkflowNode{
-		ID: "select_edit_operation",
-		Goal: app.NodeGoal{
-			Summary:    "Select the exact XLSX edit operation supported by the located evidence.",
-			Completion: app.CompletionDecision,
-		},
+// xlsxEditStepPrompt renders the production edit step of document.edit for
+// one XLSX request and its located evidence.
+func xlsxEditStepPrompt(t *testing.T, runtime Runtime, request, evidence string) (app.AgentRun, workflowprofile.StageContext, []app.ToolDefinition, string, string) {
+	t.Helper()
+	run := app.AgentRun{ID: app.NewID("run"), SessionID: "session_xlsx_eval", StartedAt: time.Now().UTC()}
+	stage, visible, provisioned := documentEditStepStage(t, runtime, &run, request, mcDocumentEditInput{
+		Format: app.DocumentFormatXLSX, Target: "report.xlsx", Evidence: evidence,
+	})
+	system, user, _, err := runtime.admitWorkflowStepPromptWithProjection(context.Background(), run.SessionID, run.ID, 1,
+		workflowStepModelTask(run, stage), request, nil, stage, visible, provisioned, agentContextSnapshot{}, "Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
 	}
-	run := app.AgentRun{Workflow: &app.WorkflowState{
-		Route: app.RouteDecision{Slots: app.RouteSlots{Query: query}},
-		Nodes: map[app.WorkflowNodeID]app.WorkflowNodeState{node.ID: {Attempts: attempts}},
-	}}
-	return run, node
+	return run, stage, visible, system, user
+}
+
+// xlsxEditorOperation is the document.edit operation and format of a
+// single-operation editor.
+func xlsxEditorOperation(definition app.ToolDefinition) (string, string) {
+	for _, capability := range definition.Capabilities {
+		if capability.Name == app.ToolCapabilityDocumentEdit && capability.Qualifiers[app.CapabilityQualifierFormat] == app.DocumentFormatXLSX {
+			return capability.Qualifiers[app.CapabilityQualifierOperation], app.DocumentFormatXLSX
+		}
+	}
+	for _, capability := range definition.Capabilities {
+		if capability.Name == app.ToolCapabilityDocumentEdit {
+			return capability.Qualifiers[app.CapabilityQualifierOperation], capability.Qualifiers[app.CapabilityQualifierFormat]
+		}
+	}
+	return "", ""
 }
 
 func xlsxOperationSelectionEvidence(t *testing.T, profile string) string {

@@ -200,13 +200,13 @@ Managed-browser routing keeps meaning selection separate from public target
 identification. An explicit URL or current managed tab is grounded directly,
 while the unchanged destination registry is checked during candidate-independent
 grounding. On a registry miss, Runtime may freeze the owner's named target as
-`public_named_target`; only after a browser leaf that permits public Workflow
-target resolution is selected does that Workflow run one Info-backed search.
-Only ordered structured `results[].url` values can become the bound target, and
-Runtime applies public-HTTPS, DNS/IP, redirect, and final-URL safety checks
-without adding another relevance classifier. This resource-resolution stage
-does not create or rescore semantic candidates, so adding registry entries does
-not increase decision cost.
+`public_named_target`; once a browser leaf is selected, one model read resolves
+the site's address and Runtime applies public-HTTPS, DNS/IP, redirect, and
+final-URL safety checks (an unknown site asks the owner for the address).
+Dispatch accepts only a resolved address, so no browser Workflow carries a
+named target or searches for one. This resource-resolution step does not create
+or rescore semantic candidates, so adding registry entries does not increase
+decision cost.
 
 Only Agent Runtime turns one clear candidate into `RouteDecision`:
 

@@ -6,7 +6,9 @@ const (
 	BrowserWorkflowStateSchemaVersion = 2
 	BrowserHandoffSchemaVersion       = 2
 	BrowserGoalContractSchemaVersion  = 1
-	BrowserWorkflowRevision3          = 3
+	// BrowserWorkflowRevision4 is browser.automation: the acquired page is
+	// handed to the owner by focus, never opened again.
+	BrowserWorkflowRevision4 = 4
 	// BrowserWorkflowRevision5 is the browser.interaction step loop: one
 	// model step per page action on the latest complete snapshot, with the
 	// owner asked through the approval box whenever a step needs a person.
@@ -32,8 +34,6 @@ type BrowserTargetKind string
 const (
 	BrowserTargetExplicitURL           BrowserTargetKind = "explicit_url"
 	BrowserTargetRegisteredDestination BrowserTargetKind = "registered_destination"
-	BrowserTargetInfoSearch            BrowserTargetKind = "info_search"
-	BrowserTargetInfoResolved          BrowserTargetKind = "info_resolved"
 	BrowserTargetCurrentTab            BrowserTargetKind = "current_tab"
 )
 
@@ -100,21 +100,6 @@ type BrowserResultEvidence struct {
 	PresentationAssertionID string                  `json:"presentation_assertion_id,omitempty"`
 	SourceToolCallIDs       []string                `json:"source_tool_call_ids"`
 	VerifiedAt              time.Time               `json:"verified_at,omitempty"`
-}
-
-type BrowserPublicTargetEvidence struct {
-	EvidenceID         string    `json:"evidence_id"`
-	ResolutionSource   string    `json:"resolution_source"`
-	OwnerTargetPhrase  string    `json:"owner_target_phrase"`
-	RequestedSurface   string    `json:"requested_surface_kind"`
-	InfoRequestID      string    `json:"info_request_id,omitempty"`
-	InfoResultIndex    *int      `json:"info_result_index,omitempty"`
-	SourceResultRef    string    `json:"source_result_ref,omitempty"`
-	CanonicalEntryURL  string    `json:"canonical_entry_url"`
-	NormalizedFinalURL string    `json:"normalized_final_url"`
-	ObservedRedirects  []string  `json:"observed_redirect_chain,omitempty"`
-	SafetyGateStatus   string    `json:"safety_gate_status"`
-	CreatedAt          time.Time `json:"created_at"`
 }
 
 type BrowserDraftAction struct {
@@ -189,15 +174,14 @@ type BrowserVisualEvidence struct {
 }
 
 type BrowserWorkflowState struct {
-	SchemaVersion   int                          `json:"schema_version"`
-	Target          BrowserTargetDescriptor      `json:"target"`
-	Goal            *BrowserGoalContract         `json:"goal,omitempty"`
-	Result          *BrowserResultEvidence       `json:"result,omitempty"`
-	PublicTarget    *BrowserPublicTargetEvidence `json:"public_target,omitempty"`
-	DraftActions    []BrowserDraftAction         `json:"draft_actions,omitempty"`
-	VisualEvidence  []BrowserVisualEvidence      `json:"visual_evidence,omitempty"`
-	CompletedClicks int                          `json:"completed_clicks,omitempty"`
-	Actions         []BrowserActionRecord        `json:"actions,omitempty"`
+	SchemaVersion   int                     `json:"schema_version"`
+	Target          BrowserTargetDescriptor `json:"target"`
+	Goal            *BrowserGoalContract    `json:"goal,omitempty"`
+	Result          *BrowserResultEvidence  `json:"result,omitempty"`
+	DraftActions    []BrowserDraftAction    `json:"draft_actions,omitempty"`
+	VisualEvidence  []BrowserVisualEvidence `json:"visual_evidence,omitempty"`
+	CompletedClicks int                     `json:"completed_clicks,omitempty"`
+	Actions         []BrowserActionRecord   `json:"actions,omitempty"`
 	// LastRejection explains the most recent corrected action to the next
 	// action step; it is cleared when an action is dispatched.
 	LastRejection *BrowserActionRejection `json:"last_rejection,omitempty"`

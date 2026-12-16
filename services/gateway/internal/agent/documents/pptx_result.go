@@ -141,20 +141,34 @@ func PPTXDefaultOperationForScope(scope string) string {
 	}
 }
 
+// PPTXSelectedOperation is the PPTX operation of the run's completed edit
+// call, or "" before the edit step has completed one.
 func PPTXSelectedOperation(run app.AgentRun) string {
 	if run.Workflow == nil {
 		return ""
 	}
-	state, ok := run.Workflow.Nodes["select_edit_operation"]
-	if !ok || state.Status != app.WorkflowNodeSucceeded {
+	state, ok := run.Workflow.Nodes["document_edit"]
+	if !ok {
 		return ""
 	}
 	for _, ref := range state.OutcomeRefs {
-		if ref.Kind == "tool_directory_entry" {
-			return strings.TrimSpace(ref.Attributes[app.CapabilityQualifierOperation])
+		if ref.Kind == EditToolRefKind {
+			return PPTXOperationForTool(ref.Ref)
 		}
 	}
 	return ""
+}
+
+// PPTXOperationForTool is the PPTX operation a pptx.* editor implements.
+func PPTXOperationForTool(tool string) string {
+	operation, ok := strings.CutPrefix(strings.TrimSpace(tool), "pptx.")
+	if !ok {
+		return ""
+	}
+	if _, registered := app.DocumentOperationFor(app.DocumentFormatPPTX, operation); !registered {
+		return ""
+	}
+	return operation
 }
 
 func requiredPPTXSlideIndexes(slides []any, targetSlides []int) []int {

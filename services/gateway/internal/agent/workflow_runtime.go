@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,8 +33,11 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 		!containsWorkflowNodeID(run.Workflow.ActiveNodeIDs, plan.WorkflowNodeID) {
 		return errors.New("tool call does not belong to the active workflow scope")
 	}
-	matchedEntry := app.ToolDirectoryEntryID("")
-	matchedCapability := app.CapabilityDescriptor{}
+	// A tool can be materialized for several capabilities of the scope, such
+	// as pdf.transform for each PDF operation; the call matches the one whose
+	// qualifiers its arguments carry.
+	materialized := false
+	qualified := false
 	matchedSupport := false
 	for _, capability := range definition.Capabilities {
 		primary := workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements)
@@ -41,18 +45,20 @@ func (r Runtime) validateWorkflowToolPlan(ctx context.Context, runID string, pla
 		if capability.Name != plan.Capability || !primary && !support {
 			continue
 		}
-		entryID := directoryEntryID(definition, capability)
-		if containsDirectoryEntryID(state.SelectedEntries, entryID) {
-			matchedEntry = entryID
-			matchedCapability = capability
+		if !containsDirectoryEntryID(state.SelectedEntries, directoryEntryID(definition, capability)) {
+			continue
+		}
+		materialized = true
+		if qualifierBoundArgumentsAllowed(definition, capability, plan.Args) {
+			qualified = true
 			matchedSupport = support
 			break
 		}
 	}
-	if matchedEntry == "" {
+	if !materialized {
 		return errors.New("tool call was not materialized for the active workflow scope")
 	}
-	if !qualifierBoundArgumentsAllowed(definition, matchedCapability, plan.Args) {
+	if !qualified {
 		return errors.New("tool arguments contradict the materialized capability qualifiers")
 	}
 
@@ -174,15 +180,13 @@ func (r Runtime) materializeWorkflowBoundArguments(ctx context.Context, runID st
 }
 
 func toolDefinitionDeclaresArgument(definition app.ToolDefinition, argument string) bool {
-	properties, _ := definition.InputSchema["properties"].(map[string]any)
-	_, ok := properties[argument]
-	return ok
+	return slices.Contains(toolSchemaPropertyNames(definition.InputSchema), argument)
 }
 
 func materializedWorkflowResourceKind(kind string) bool {
 	switch kind {
 	case "query", "location", "path", "weather_payload", "url", "browser_tab", "browser_page", "browser_snapshot",
-		"browser_before_snapshot", "browser_after_snapshot", "browser_result_url", "public_target_url", "browser_click", "browser_draft", "schedule", "schedule_patch", "localmind_task", "email_admission", workflowprofile.PageCursorRefKind:
+		"browser_before_snapshot", "browser_after_snapshot", "browser_result_url", "browser_click", "browser_draft", "schedule", "schedule_patch", "localmind_task", "email_admission", workflowprofile.PageCursorRefKind:
 		return true
 	default:
 		return false
@@ -584,6 +588,14 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			latest.Completed = false
 			break
 		}
+		if stageResult.BlockedReason != "" {
+			if err := r.blockActiveWorkflowNode(ctx, &run, stageResult.BlockedReason, "workflow.unsupported_blocked"); err != nil {
+				latest.Fail(workflowprofile.FailureStateInvalid, err)
+				r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.unsupported_block_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
+			}
+			latest.Completed = false
+			break
+		}
 		if stageResult.BrowserLoginBlock != nil || len(stageResult.Approvals) > 0 {
 			break
 		}
@@ -733,23 +745,6 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 			break
 		}
 		run = storedRun
-		if run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked {
-			break
-		}
-		decisionObservation, decisionChanged, decisionErr := r.resolveActiveWorkflowDecisions(ctx, &run, profile)
-		if decisionErr != nil {
-			latest.Fail(workflowprofile.FailureTransitionFailed, decisionErr)
-			latest.Halted = true
-			latest.Cancelled = ctx.Err() != nil
-			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.decision_resolution_failed", latest.FailureCode, latest.FailureDiagnostic, nil)
-			break
-		}
-		if decisionChanged {
-			transitioned = true
-			if strings.TrimSpace(decisionObservation) != "" {
-				allObservations = append(allObservations, workflowprofile.Observation{Text: decisionObservation})
-			}
-		}
 		if run.Workflow.Status == app.WorkflowStatusSucceeded || run.Workflow.Status == app.WorkflowStatusBlocked {
 			break
 		}
@@ -952,17 +947,23 @@ func (r Runtime) runWorkflowDirectTool(ctx context.Context, sessionID string, ru
 }
 
 func (r Runtime) blockActiveWorkflowNodeForProtocolFailure(ctx context.Context, run *app.AgentRun, reason workflowprofile.FailureCode) error {
+	return r.blockActiveWorkflowNode(ctx, run, string(reason), "workflow.protocol_blocked")
+}
+
+// blockActiveWorkflowNode blocks the run's one active node, and the workflow,
+// with reason.
+func (r Runtime) blockActiveWorkflowNode(ctx context.Context, run *app.AgentRun, reason, auditType string) error {
 	if run == nil || run.Workflow == nil || len(run.Workflow.ActiveNodeIDs) != 1 {
-		return errors.New("workflow protocol failure requires one active node")
+		return errors.New("blocking a workflow node requires one active node")
 	}
 	nodeID := run.Workflow.ActiveNodeIDs[0]
 	state, ok := run.Workflow.Nodes[nodeID]
 	if !ok || state.Status != app.WorkflowNodeActive {
-		return errors.New("workflow protocol failure does not belong to an active node")
+		return errors.New("the blocked workflow node is not active")
 	}
 	state.Status = app.WorkflowNodeBlocked
 	state.LastAssessment = &app.NodeAssessment{
-		NodeID: nodeID, Status: app.AssessmentBlocked, ReasonCode: string(reason),
+		NodeID: nodeID, Status: app.AssessmentBlocked, ReasonCode: reason,
 	}
 	run.Workflow.Nodes[nodeID] = state
 	run.Workflow.Status = app.WorkflowStatusBlocked
@@ -975,8 +976,8 @@ func (r Runtime) blockActiveWorkflowNodeForProtocolFailure(ctx context.Context, 
 		SessionID: run.SessionID,
 		RunID:     run.ID,
 		Actor:     "runtime",
-		Type:      "workflow.protocol_blocked",
-		Summary:   string(reason),
+		Type:      auditType,
+		Summary:   reason,
 		Fields: map[string]any{
 			"workflow_id": run.Workflow.Plan.ProfileID,
 			"node_id":     nodeID,

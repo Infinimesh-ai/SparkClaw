@@ -21,8 +21,8 @@ Headers, footers, tables, hyperlinks, images, fields, comments, and unsupported
 OOXML parts are read or inventoried where described below, but they are not
 implicit mutation targets. Table-cell, header/footer, footnote/endnote,
 text-box, tracked-change, field, drawing, image-replacement, and other
-unregistered mutations block at operation selection instead of materializing a
-substitute editor.
+unregistered mutations end the edit step with its typed unsupported outcome
+instead of calling a substitute editor.
 
 SparkClaw does not use keyword routing, a second capability catalog, a generic
 document mutation tool, or a model-owned resource path. The semantic graph,
@@ -35,11 +35,11 @@ Every DOCX edit follows the same staged path:
 
 ```text
 semantic fusion
-  -> document.edit revision 5
+  -> document.edit revision 8
   -> confirm_document_target
   -> document_locate_evidence (direct_once files.read)
-  -> select_edit_operation (one persisted directory entry)
-  -> document_edit (only the selected editor is materialized)
+  -> document_edit (every DOCX editor is materialized; one model step calls one
+     editor or returns the typed unsupported outcome)
   -> Policy and Approval
   -> source and target revalidation
   -> new sibling output copy
@@ -49,8 +49,8 @@ semantic fusion
 
 Runtime freezes the governed input path and the next available sibling output
 path. The model cannot replace either path. The localization reader runs once
-and its archived structured observation is the only evidence source for
-operation selection and mutation binding. The original file remains unchanged.
+and its archived structured observation is the only evidence source for the
+edit step and mutation binding. The original file remains unchanged.
 
 ## Structured Read And Coverage
 
@@ -154,30 +154,15 @@ Successful edits report `high_level_preservation = verified` and
 `original_unchanged = true`. Any unrelated parser-visible change returns
 `preservation_mismatch` and deletes the output copy.
 
-## Target-Aware Decision Evidence
+## Edit-Step Evidence
 
 `Runtime.StageEvidenceMaxBytes`, configured by
 `workflow_stage_evidence_max_bytes`, is the single evidence budget. The default
-is 8,000 bytes. Decision and editor stages do not carry a second DOCX-specific
-byte or rune limit.
-
-For a structured DOCX read, the decision projector ranks complete JSON records
-in this order:
-
-1. source metadata, format, coverage, truncation, and parser statistics;
-2. explicit `document.p[N]`, English `paragraph N`, Chinese `第 N 段`,
-   route-bound location, and quoted-text matches;
-3. the matched block and up to two same-story neighbors on each side;
-4. representative header/footer story blocks and eligible operation context;
-5. deterministic body head/tail samples when no explicit anchor matches;
-6. remaining records in stable document order when budget remains.
-
-The projector ranks existing evidence only. It cannot select an operation or
-authorize a mutation target. Every byte ceiling uses the same ordering and
-packs only complete UTF-8 JSON records. Its first record reports selected and
-omitted counts, omitted body ranges, exact bytes used, and the anchors that
-caused prioritization. Legacy archived observations without a structured DOCX
-map retain the bounded generic evidence fallback.
+is 8,000 bytes. The edit step receives the structured localization read through
+the shared structured evidence slicer and carries no second DOCX-specific byte
+or rune limit. The target-aware DOCX projector that ranked evidence for the
+removed `select_edit_operation` decision node was deleted with that node in
+`document.edit` revision 8.
 
 ## Deterministic Evaluation
 
@@ -188,15 +173,14 @@ The merge-gating suite includes:
   source mutation during approval wait;
 - real DOCX fixtures for bold, italic, underline, font, color, mixed runs,
   hyperlinks, fields, drawings, images, indentation, spacing, and coverage;
-- late-target, Chinese/English anchor, early-reorder, no-anchor head/tail,
-  story-part, UTF-8, and 8K/4K/2K projector cases;
-- Chinese and English route/selection cases for all five operations;
+- Chinese and English route and edit-step exposure cases for all five
+  operations;
 - read-vs-edit, paragraph-delete-vs-file-delete, create-vs-edit, and
   browser-vs-local-document confusion pairs;
-- unsupported header, table-cell, footnote, and tracked-change mutations that
-  block without approval;
+- unsupported header, table-cell, footnote, and tracked-change mutations whose
+  typed unsupported outcome blocks without approval;
 - one real default file-backed owner path covering route, direct read,
-  operation selection, approval pending, approved execution, output reread,
+  edit-step exposure, approval pending, approved execution, output reread,
   preservation, Workflow resume, attachment result, and state reload.
 
 These tests use the deterministic mock model. Live-model calibration is
@@ -216,13 +200,13 @@ go build ./...
 ## Current Boundaries
 
 - DOCX mutations target top-level body paragraphs only.
-- Header/footer content is available to decision evidence but remains read-only.
+- Header/footer content is available to read evidence but remains read-only.
 - Table-cell editing, footnote/endnote editing, tracked-change acceptance,
   image replacement, and arbitrary OOXML mutation are not registered.
 - Cross-run formatting preservation is limited to parser-visible OOXML
   properties; unsupported boundaries are explicit failures or partial coverage.
-- Large-document retrieval/indexing is separate from this bounded decision
-  projection and is not added by the DOCX editor.
+- Large-document retrieval/indexing is separate from this bounded edit-step
+  evidence and is not added by the DOCX editor.
 
 The owning component contracts remain in
 [Document workflows](document-workflows.md); user-visible operations remain in

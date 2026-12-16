@@ -281,7 +281,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 		"full_handoff": func(t *testing.T) loginHandoffSequence {
 			s := newLoginHandoffScenario(t, "login handoff sequence")
 			s.adapter.selectedTabURL = "https://example.com/protected"
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成")
+			result, err := answerBrowserHandoff(t, s.runtime, s.session, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -290,39 +290,35 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 			}
 			return s.record(t, result, map[string]any{"first_message": s.first.Message.Content})
 		},
-		"ambiguous_reply": func(t *testing.T) loginHandoffSequence {
-			s := newLoginHandoffScenario(t, "login handoff ambiguous")
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "我已经看到了")
+		// A chat message does not answer the handoff: it is an ordinary
+		// message, and the handoff keeps waiting on its approval box.
+		"chat_message_is_not_an_answer": func(t *testing.T) loginHandoffSequence {
+			s := newLoginHandoffScenario(t, "login handoff chat message")
+			result, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if result.Run.ID == s.first.Run.ID {
+				t.Fatalf("a chat message resumed the handoff: %#v", result.Run)
+			}
+			block, ok := storetest.MustFindActiveBrowserLoginBlock(t, s.st.MemoryStore, s.session)
+			if !ok || block.Status != app.BrowserHandoffStatusWaitingOwner || block.ApprovalID == "" {
+				t.Fatalf("the handoff stopped waiting on its approval box: %#v", block)
 			}
 			return s.record(t, result, nil)
 		},
 		"cancel": func(t *testing.T) loginHandoffSequence {
 			s := newLoginHandoffScenario(t, "login handoff cancel")
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "取消")
+			result, err := answerBrowserHandoff(t, s.runtime, s.session, false)
 			if err != nil {
 				t.Fatal(err)
 			}
 			return s.record(t, result, nil)
 		},
-		"wrong_page_then_complete": func(t *testing.T) loginHandoffSequence {
-			s := newLoginHandoffScenario(t, "login handoff wrong page")
-			wrong, err := s.runtime.HandleMessage(context.Background(), s.session, "页面不对 https://example.com/protected")
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.adapter.selectedTabURL = "https://example.com/protected"
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成")
-			if err != nil {
-				t.Fatal(err)
-			}
-			return s.record(t, result, map[string]any{"wrong_page_message": wrong.Message.Content, "wrong_page_state": wrong.Run.State})
-		},
 		"target_mismatch": func(t *testing.T) loginHandoffSequence {
 			s := newLoginHandoffScenario(t, "login handoff mismatch")
 			s.adapter.selectedTabURL = "https://other.example/"
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成")
+			result, err := answerBrowserHandoff(t, s.runtime, s.session, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -332,7 +328,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 			s := newLoginHandoffScenario(t, "login handoff visible rejected")
 			s.adapter.selectedTabURL = "https://example.com/protected"
 			s.adapter.visibleAuthReject = true
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成")
+			result, err := answerBrowserHandoff(t, s.runtime, s.session, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -342,7 +338,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 			s := newLoginHandoffScenario(t, "login handoff hidden lost")
 			s.adapter.selectedTabURL = "https://example.com/protected"
 			s.adapter.hiddenAuthReject = true
-			result, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成")
+			result, err := answerBrowserHandoff(t, s.runtime, s.session, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -413,7 +409,7 @@ func TestBrowserLoginHandoffSequence(t *testing.T) {
 		"restart_resuming_workflow": func(t *testing.T) loginHandoffSequence {
 			s := newLoginHandoffScenario(t, "login handoff restart resuming")
 			s.adapter.selectedTabURL = "https://example.com/protected"
-			if _, err := s.runtime.HandleMessage(context.Background(), s.session, "登录完成"); err != nil {
+			if _, err := answerBrowserHandoff(t, s.runtime, s.session, true); err != nil {
 				t.Fatal(err)
 			}
 			// A restart between the completed Workflow and the block's

@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	storedRun, _ := testGetRun(st, dispatch.Run.ID)
 	assessment := dispatch.Profile.Assess(storedRun.Workflow, outcome)
 	if changed, err := applyWorkflowOutcome(&storedRun, outcome, assessment); err != nil || !changed {
-		t.Fatalf("DOCX localization evidence did not activate operation selection: changed=%t err=%v", changed, err)
+		t.Fatalf("DOCX localization evidence did not activate the edit step: changed=%t err=%v", changed, err)
 	}
 	testSaveRun(st, storedRun)
 
@@ -69,40 +70,24 @@ func TestDocumentEditBindsCurrentDOCXParagraphEvidenceBeforeApproval(t *testing.
 	if !ok {
 		t.Fatal("docx.replace_paragraph is not registered")
 	}
-	decisionState := storedRun.Workflow.Nodes["select_edit_operation"]
-	selectedEntry := app.ToolDirectoryEntryID("")
-	for _, capability := range editorDefinition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == "replace_paragraph" &&
-			workflowprofile.MatchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
-			selectedEntry = directoryEntryID(editorDefinition, capability)
-			break
-		}
-	}
-	if selectedEntry == "" {
-		t.Fatal("docx.replace_paragraph is outside the operation-selection scope")
-	}
-	storedRun.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
-	testSaveRun(st, storedRun)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("DOCX paragraph operation was not selected: changed=%t err=%v", changed, err)
-	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
 	editTools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !exactVisibleToolNames(editTools, "docx.replace_paragraph", "observation.read") {
-		t.Fatalf("materialized the wrong DOCX editor: %#v", editTools)
+	editorIndex := slices.Index(visibleToolNames(editTools), "docx.replace_paragraph")
+	if editorIndex < 0 {
+		t.Fatalf("edit step did not expose the DOCX paragraph editor: %#v", visibleToolNames(editTools))
 	}
 	for _, runtimeBound := range []string{"path", "output_path", "source_sha256", "source_evidence", "location", "source_hash", "old_text"} {
-		if containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), runtimeBound) ||
-			containsString(toolDefinitionPropertyNames(editTools[0].InputSchema), runtimeBound) {
-			t.Fatalf("model-visible DOCX editor exposes runtime-bound %s: %#v", runtimeBound, editTools[0].InputSchema)
+		if containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[editorIndex].InputSchema), runtimeBound) ||
+			containsString(toolDefinitionPropertyNames(editTools[editorIndex].InputSchema), runtimeBound) {
+			t.Fatalf("model-visible DOCX editor exposes runtime-bound %s: %#v", runtimeBound, editTools[editorIndex].InputSchema)
 		}
 	}
 	for _, semantic := range []string{"paragraph_index", "text"} {
-		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[0].InputSchema), semantic) {
-			t.Fatalf("model-visible DOCX editor lost semantic argument %s: %#v", semantic, editTools[0].InputSchema)
+		if !containsString(workflowprofile.ToolDefinitionRequiredArgs(editTools[editorIndex].InputSchema), semantic) {
+			t.Fatalf("model-visible DOCX editor lost semantic argument %s: %#v", semantic, editTools[editorIndex].InputSchema)
 		}
 	}
 	for _, semantic := range []string{"docx.replace_paragraph.paragraph_index", "docx.replace_paragraph.text"} {
@@ -433,34 +418,12 @@ func prepareDOCXMutationRun(t *testing.T, root, selectedTool, selectedOperation 
 	assessment := dispatch.Profile.Assess(run.Workflow, outcome)
 	if changed, err := applyWorkflowOutcome(&run, outcome, assessment); err != nil || !changed {
 		closeRuntime()
-		t.Fatalf("DOCX localization evidence did not activate operation selection: changed=%t err=%v", changed, err)
+		t.Fatalf("DOCX localization evidence did not activate the edit step: changed=%t err=%v", changed, err)
 	}
-	selectedDefinition, ok := runtime.tools.Definition(selectedTool)
-	if !ok {
-		closeRuntime()
-		t.Fatalf("DOCX editor %q is unavailable", selectedTool)
-	}
-	state := run.Workflow.Nodes["select_edit_operation"]
-	selectedEntry := app.ToolDirectoryEntryID("")
-	for _, capability := range selectedDefinition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == selectedOperation && workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements) {
-			selectedEntry = directoryEntryID(selectedDefinition, capability)
-			break
-		}
-	}
-	if selectedEntry == "" {
-		closeRuntime()
-		t.Fatalf("DOCX editor %q is outside operation-selection scope", selectedTool)
-	}
-	run.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
 	testSaveRun(st, run)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &run, dispatch.Profile); err != nil || !changed {
-		closeRuntime()
-		t.Fatalf("DOCX operation selection failed: changed=%t err=%v", changed, err)
-	}
 	stageContext := dispatch.Profile.StageContext(run.Workflow)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), run, runtime.workflowActorRef(run), &stageContext)
-	if err != nil || !exactVisibleToolNames(tools, selectedTool, "observation.read") {
+	if err != nil || !slices.Contains(visibleToolNames(tools), selectedTool) {
 		closeRuntime()
 		t.Fatalf("DOCX editor did not materialize: tools=%#v err=%v", visibleToolNames(tools), err)
 	}

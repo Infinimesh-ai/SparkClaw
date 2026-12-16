@@ -43,7 +43,7 @@ func (p OrderProfile) Resolve(_ app.RouteDecision, turn string) (app.IntentEnvel
 		node.Transitions = []app.ScopeTransition{{ID: app.TransitionID("mcd_" + name + "_answer"), NextStage: name, On: app.TransitionPredicate{Assessments: []app.AssessmentStatus{app.AssessmentNeedsMoreEvidence}}, Replace: &scope, MaxActivations: 19}}
 		nodes = append(nodes, node)
 	}
-	return singleObjectiveIntent(turn, app.IntentDomainWeb, app.IntentOperationDraft, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal), app.WorkflowPlan{SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: 1, InitialNodeIDs: []app.WorkflowNodeID{"guard"}, Completion: app.CompletionEvidence, Nodes: nodes}, nil
+	return singleObjectiveIntent(turn, app.IntentDomainWeb, app.IntentOperationDraft, app.TargetRef{Kind: app.TargetKindNone}, app.DataScopeLocal), app.WorkflowPlan{SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(), InitialNodeIDs: []app.WorkflowNodeID{"guard"}, Completion: app.CompletionEvidence, Nodes: nodes}, nil
 }
 func (OrderProfile) Assess(_ *app.WorkflowState, o app.ToolOutcome) app.NodeAssessment {
 	a := baseNodeAssessment(o)

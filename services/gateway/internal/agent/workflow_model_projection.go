@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -51,12 +52,7 @@ func workflowModelSemanticVariables(definitions []app.ToolDefinition) []string {
 		variables = append(variables, "eligible_tool")
 	}
 	for _, definition := range definitions {
-		properties, _ := workflowprofile.AnyMap(definition.InputSchema["properties"])
-		names := make([]string, 0, len(properties))
-		for name := range properties {
-			names = append(names, name)
-		}
-		sort.Strings(names)
+		names := toolSchemaPropertyNames(definition.InputSchema)
 		for _, name := range names {
 			variables = append(variables, definition.Name+"."+name)
 		}
@@ -65,6 +61,24 @@ func workflowModelSemanticVariables(definitions []app.ToolDefinition) []string {
 		variables = append(variables, "tool_invocation")
 	}
 	return uniqueWorkflowArgumentValues(variables)
+}
+
+// toolSchemaPropertyNames are the sorted argument names a tool schema
+// declares, across its variants.
+func toolSchemaPropertyNames(schema map[string]any) []string {
+	names := []string{}
+	properties, _ := workflowprofile.AnyMap(schema["properties"])
+	for name := range properties {
+		names = append(names, name)
+	}
+	variants, _ := toolSchemaVariants(schema)
+	for _, raw := range variants {
+		if variant, ok := workflowprofile.AnyMap(raw); ok {
+			names = append(names, toolSchemaPropertyNames(variant)...)
+		}
+	}
+	sort.Strings(names)
+	return slices.Compact(names)
 }
 
 func modelRequiredWorkflowArguments(selectedEntries []app.ToolDirectoryEntryID, definition app.ToolDefinition) []string {
@@ -93,8 +107,8 @@ func runtimeBoundModelArguments(run app.AgentRun, node app.WorkflowNode, state a
 	}
 	capabilities := selectedWorkflowCapabilities(selectedEntries, definition)
 	for _, capability := range capabilities {
-		for qualifier, value := range capability.Qualifiers {
-			if strings.TrimSpace(value) != "" && toolDefinitionDeclaresArgument(definition, qualifier) {
+		for qualifier := range capability.Qualifiers {
+			if _, unique := uniqueSelectedQualifier(capabilities, capability.Name, qualifier); unique && toolDefinitionDeclaresArgument(definition, qualifier) {
 				bound[qualifier] = true
 			}
 		}
@@ -191,7 +205,45 @@ func browserWorkflowProfile(profileID app.WorkflowID) bool {
 	return profileID == app.WorkflowBrowserAutomation || profileID == app.WorkflowBrowserInteraction
 }
 
+// toolSchemaVariants are the alternative object schemas of a tool whose
+// input is one of several shapes (anyOf), such as pdf.transform with one
+// variant per materialized operation. An anyOf beside top-level properties
+// only constrains those properties and is not a variant union.
+func toolSchemaVariants(schema map[string]any) ([]any, bool) {
+	if _, hasProperties := schema["properties"]; hasProperties {
+		return nil, false
+	}
+	variants, ok := schema["anyOf"].([]any)
+	return variants, ok && len(variants) > 0
+}
+
+// projectToolSchemaVariants applies project to every variant of a
+// variant schema.
+func projectToolSchemaVariants(schema map[string]any, project func(map[string]any) map[string]any) (map[string]any, bool) {
+	variants, ok := toolSchemaVariants(schema)
+	if !ok {
+		return nil, false
+	}
+	projected := workflowprofile.CloneAnyMap(schema)
+	out := make([]any, 0, len(variants))
+	for _, raw := range variants {
+		variant, isMap := workflowprofile.AnyMap(raw)
+		if !isMap {
+			out = append(out, raw)
+			continue
+		}
+		out = append(out, project(variant))
+	}
+	projected["anyOf"] = out
+	return projected, true
+}
+
 func projectToolSchemaWithoutArguments(schema map[string]any, removed map[string]bool) map[string]any {
+	if projected, ok := projectToolSchemaVariants(schema, func(variant map[string]any) map[string]any {
+		return projectToolSchemaWithoutArguments(variant, removed)
+	}); ok {
+		return projected
+	}
 	projected := workflowprofile.CloneAnyMap(schema)
 	properties, ok := workflowprofile.AnyMap(projected["properties"])
 	if !ok {
@@ -216,6 +268,11 @@ func projectToolSchemaWithoutArguments(schema map[string]any, removed map[string
 }
 
 func requireToolSchemaArguments(schema map[string]any, required []string) map[string]any {
+	if projected, ok := projectToolSchemaVariants(schema, func(variant map[string]any) map[string]any {
+		return requireToolSchemaArguments(variant, required)
+	}); ok {
+		return projected
+	}
 	projected := workflowprofile.CloneAnyMap(schema)
 	properties, ok := workflowprofile.AnyMap(projected["properties"])
 	if !ok {
@@ -234,12 +291,14 @@ func requireToolSchemaArguments(schema map[string]any, required []string) map[st
 
 func bindSelectedCapabilityQualifiers(state app.WorkflowNodeState, definition app.ToolDefinition, capabilityName string, args map[string]any) bool {
 	changed := false
-	for _, capability := range selectedWorkflowCapabilities(state.SelectedEntries, definition) {
+	capabilities := selectedWorkflowCapabilities(state.SelectedEntries, definition)
+	for _, capability := range capabilities {
 		if capability.Name != capabilityName {
 			continue
 		}
-		for qualifier, value := range capability.Qualifiers {
-			if strings.TrimSpace(value) == "" || !toolDefinitionDeclaresArgument(definition, qualifier) {
+		for qualifier := range capability.Qualifiers {
+			value, unique := uniqueSelectedQualifier(capabilities, capabilityName, qualifier)
+			if !unique || !toolDefinitionDeclaresArgument(definition, qualifier) {
 				continue
 			}
 			args[qualifier] = value
@@ -247,4 +306,23 @@ func bindSelectedCapabilityQualifiers(state app.WorkflowNodeState, definition ap
 		}
 	}
 	return changed
+}
+
+// uniqueSelectedQualifier is the one value a qualifier takes across the
+// selected capabilities named capabilityName. A qualifier with several
+// values, such as the operation of pdf.transform when every PDF operation is
+// materialized, is the model's to write.
+func uniqueSelectedQualifier(capabilities []app.CapabilityDescriptor, capabilityName, qualifier string) (string, bool) {
+	value := ""
+	for _, capability := range capabilities {
+		if capability.Name != capabilityName {
+			continue
+		}
+		current := strings.TrimSpace(capability.Qualifiers[qualifier])
+		if current == "" || value != "" && current != value {
+			return "", false
+		}
+		value = current
+	}
+	return value, value != ""
 }

@@ -10,12 +10,22 @@ import (
 )
 
 func TestMedicineSourceSchemaRejectsAmbiguousAndInvalidPairs(t *testing.T) {
-	for _, raw := range []string{`{"source":"info","reason_code":"stable_knowledge"}`, `{"source":"model","reason_code":"safety_notice"}`, `{"source":"model","source":"info","reason_code":"safety_notice"}`, `{"source":"info","reason_code":"safety_notice","x":1}`, `{"source":"model","reason_code":"explicit_no_search"} {}`} {
+	for _, raw := range []string{
+		`{"source":"info","reason_code":"stable_knowledge"}`, `{"source":"model","reason_code":"safety_notice","answer":"x"}`,
+		`{"source":"model","source":"info","reason_code":"safety_notice"}`, `{"source":"info","reason_code":"safety_notice","x":1}`,
+		`{"source":"model","reason_code":"explicit_no_search","answer":"x"} {}`,
+		// A model read must carry its answer; an info read must not.
+		`{"source":"model","reason_code":"stable_knowledge"}`, `{"source":"model","reason_code":"stable_knowledge","answer":" "}`,
+		`{"source":"info","reason_code":"safety_notice","answer":"x"}`,
+	} {
 		if _, e := parseMedicineSource(raw); e == nil {
 			t.Fatal(raw)
 		}
 	}
-	if _, e := parseMedicineSource(`{"source":"model","reason_code":"explicit_no_search"}`); e != nil {
+	if source, e := parseMedicineSource(`{"source":"model","reason_code":"explicit_no_search","answer":"布洛芬通过抑制环氧化酶起效。"}`); e != nil || source.Answer == "" {
+		t.Fatal(source, e)
+	}
+	if _, e := parseMedicineSource(`{"source":"info","reason_code":"price_or_purchase"}`); e != nil {
 		t.Fatal(e)
 	}
 }

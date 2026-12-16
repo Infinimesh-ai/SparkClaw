@@ -7,7 +7,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
-const browserWorkflowRevision3 = 3
+const browserWorkflowRevision4 = app.BrowserWorkflowRevision4
 const BrowserResultPresentationReason = "workflow_result_presentation"
 const BrowserSnapshotSettleRetryLimit = 2
 
@@ -17,8 +17,6 @@ const BrowserSnapshotSettleRetryLimit = 2
 // constants; never restate a stage as a string literal.
 const (
 	browserStageHealthCheck         = "health_check"
-	browserStageDiscoverTarget      = "discover_target"
-	browserStageIdentifyTarget      = "identify_target"
 	BrowserStageScanTabs            = "scan_tabs"
 	browserStageFocusExisting       = "focus_existing"
 	browserStageNavigateBlank       = "navigate_blank"
@@ -36,7 +34,7 @@ const (
 type BrowserAutomationProfile struct{ loginHandoff }
 
 func (BrowserAutomationProfile) ID() app.WorkflowID           { return app.WorkflowBrowserAutomation }
-func (BrowserAutomationProfile) Revision() int                { return browserWorkflowRevision3 }
+func (BrowserAutomationProfile) Revision() int                { return browserWorkflowRevision4 }
 func (BrowserAutomationProfile) Capability() app.CapabilityID { return app.CapabilityBrowserAutomation }
 func (BrowserAutomationProfile) RoutingSemantics() workflowRoutingSemantics {
 	return workflowRoutingSemantics{Variants: []workflowRoutingVariant{{
@@ -66,7 +64,11 @@ func (BrowserAutomationProfile) Prepare(state *app.WorkflowState) (workflowPrepa
 	return workflowPreparation{}, nil
 }
 func (BrowserAutomationProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	return assessBrowserAcquisition(state, outcome)
+	assessment := assessBrowserAcquisition(state, outcome)
+	if assessment.Status == app.AssessmentNeedsMoreEvidence && assessment.ReasonCode == browserStagePresentVisible {
+		assessment.SelectedRefs = browserWithResultTab(state, assessment.SelectedRefs)
+	}
+	return assessment
 }
 func (BrowserAutomationProfile) StageContext(state *app.WorkflowState) workflowStageContext {
 	return browserStageContext(state, false)
@@ -83,8 +85,6 @@ func (BrowserAutomationProfile) DirectStageArguments(state *app.WorkflowState) m
 
 func browserRouteIntentTarget(route app.RouteDecision) app.TargetRef {
 	switch route.Slots.TargetKind {
-	case string(app.TargetKindPublicNamedTarget):
-		return app.TargetRef{Kind: app.TargetKindPublicNamedTarget, Ref: route.Slots.TargetRef}
 	case string(app.TargetKindBrowserCurrentTab):
 		return app.TargetRef{Kind: app.TargetKindBrowserCurrentTab, Ref: route.Slots.TargetRef}
 	default:
@@ -99,8 +99,8 @@ func browserAutomationPlan(id app.WorkflowID, revision int) app.WorkflowPlan {
 		browserTransition("reuse_existing", browserStageFocusExisting, app.OutcomeSignalTargetTabExists, 1, scope),
 		browserTransition("reuse_blank", browserStageNavigateBlank, app.OutcomeSignalTargetTabBlank, 1, scope),
 		browserTransition("open_missing", browserStageOpenNew, app.OutcomeSignalTargetTabMissing, 1, scope),
-		// Presentation also uses browser.open, so its assessment-specific signal
-		// must be considered before the generic open outcome.
+		// Presentation also uses browser.focus, so its assessment-specific
+		// signal must be considered before the generic focus outcome.
 		browserTransition("visible_opened", browserStageSettleVisible, app.OutcomeSignalPresentationOpened, 2, scope),
 		browserTransition("focus_acquired", browserStageSettleHidden, app.OutcomeSignalFocusCompleted, 1, scope),
 		browserTransition("open_acquired", browserStageSettleHidden, app.OutcomeSignalOpenCompleted, 2, scope),
@@ -121,14 +121,15 @@ func browserAutomationPlan(id app.WorkflowID, revision int) app.WorkflowPlan {
 		{Stage: browserStageOpenNew, Capabilities: []string{app.ToolCapabilityBrowserOpen}},
 		{Stage: browserStageSettleHidden, Capabilities: []string{app.ToolCapabilityBrowserWait}},
 		{Stage: BrowserStageSnapshotHidden, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
-		{Stage: browserStagePresentVisible, Capabilities: []string{app.ToolCapabilityBrowserOpen}},
+		// Presentation focuses the acquired page; it never opens the URL
+		// again.
+		{Stage: browserStagePresentVisible, Capabilities: []string{app.ToolCapabilityBrowserFocus}},
 		{Stage: browserStageSettleVisible, Capabilities: []string{app.ToolCapabilityBrowserWait}},
 		{Stage: browserStageSnapshotVisible, Capabilities: []string{app.ToolCapabilityBrowserSnapshot}},
 	}
 	bindings := []app.ArgumentBinding{
 		{Capability: app.ToolCapabilityBrowserFocus, Argument: "page_id", ResourceKind: "browser_tab", Source: app.ArgumentBindingOutcomeRef},
 		{Capability: app.ToolCapabilityBrowserOpen, Argument: "url", ResourceKind: "url", Source: app.ArgumentBindingIntentTarget, TargetKinds: []app.TargetKind{app.TargetKindExplicitURL}},
-		{Capability: app.ToolCapabilityBrowserOpen, Argument: "url", ResourceKind: "browser_result_url", Source: app.ArgumentBindingOutcomeRef},
 		{Capability: app.ToolCapabilityBrowserNavigate, Argument: "url", ResourceKind: "url", Source: app.ArgumentBindingIntentTarget, TargetKinds: []app.TargetKind{app.TargetKindExplicitURL}},
 		{Capability: app.ToolCapabilityBrowserNavigate, Argument: "page_id", ResourceKind: "browser_tab", Source: app.ArgumentBindingOutcomeRef},
 		{Capability: app.ToolCapabilityBrowserWait, Argument: "page_id", ResourceKind: "browser_page", Source: app.ArgumentBindingOutcomeRef},
@@ -249,12 +250,6 @@ func browserTargetDescriptor(route app.RouteDecision) app.BrowserTargetDescripto
 	if route.Slots.TargetKind == string(app.TargetKindBrowserCurrentTab) {
 		return app.BrowserTargetDescriptor{TargetKind: app.BrowserTargetCurrentTab}
 	}
-	if route.Slots.TargetKind == string(app.TargetKindPublicNamedTarget) {
-		return app.BrowserTargetDescriptor{
-			TargetKind: app.BrowserTargetInfoSearch, TargetPhrase: strings.TrimSpace(route.Slots.TargetRef),
-			QueryProvenance: app.BrowserQueryOwnerSupplied,
-		}
-	}
 	target := NormalizeBrowserURL(route.Slots.TargetRef)
 	parsed, _ := url.Parse(target)
 	descriptor := app.BrowserTargetDescriptor{
@@ -279,7 +274,7 @@ func browserTargetDescriptor(route app.RouteDecision) app.BrowserTargetDescripto
 func browserDirectStage(state *app.WorkflowState, interaction bool) bool {
 	stage := BrowserActiveStage(state)
 	switch stage {
-	case browserStageDiscoverTarget, browserStageIdentifyTarget, browserStageHealthCheck, BrowserStageScanTabs, browserStageFocusExisting, browserStageNavigateBlank, browserStageOpenNew,
+	case browserStageHealthCheck, BrowserStageScanTabs, browserStageFocusExisting, browserStageNavigateBlank, browserStageOpenNew,
 		browserStageSettleHidden, BrowserStageSnapshotHidden, BrowserStageVisualInspect, browserStagePresentVisible, browserStageSettleVisible, browserStageSnapshotVisible:
 		return true
 	case BrowserStageSettleAfterAction, BrowserStageSnapshotAfterAction:
@@ -293,11 +288,6 @@ func browserDirectArguments(state *app.WorkflowState) map[string]any {
 	stage := BrowserActiveStage(state)
 	args := map[string]any{}
 	switch stage {
-	case browserStageDiscoverTarget:
-		if state != nil {
-			args["query"] = state.Route.Slots.TargetRef
-			args["max_results"] = 5
-		}
 	case browserStageSettleHidden, browserStageSettleVisible, BrowserStageSettleAfterAction:
 		args["mode"] = "stable_state"
 		args["require_url_stable"] = true
@@ -330,7 +320,12 @@ func browserDirectArguments(state *app.WorkflowState) map[string]any {
 			args["interaction_goal"] = state.Route.Slots.Query
 		}
 	case browserStagePresentVisible:
-		args["reason"] = BrowserResultPresentationReason
+		// browser.focus takes the acquired page alone. Name it here: a tab
+		// the opening scan saw is still among the node's refs, so binding
+		// browser_tab alone is ambiguous once another tab was open.
+		if state != nil && state.Browser != nil && state.Browser.Result != nil && state.Browser.Result.HiddenPageID != "" {
+			args["page_id"] = state.Browser.Result.HiddenPageID
+		}
 	case BrowserStageVisualInspect:
 		args["reason"] = browserVisualReason(state.Route)
 		args["question"] = state.Route.Slots.Query

@@ -87,19 +87,11 @@ func (QueryProfile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, er
 }
 
 func (QueryProfile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.NodeAssessment {
-	assessment := workflowprofile.TerminalGenericAssessment(outcome, "email_page_listed", "email_list_failed")
-	if emailQueryGathers(state) {
-		return assessEmailQueryListing(outcome, assessment)
-	}
-	return assessment
+	return assessEmailQueryListing(outcome, workflowprofile.TerminalGenericAssessment(outcome, "email_page_listed", "email_list_failed"))
 }
 
 func (QueryProfile) StageContext(state *app.WorkflowState) workflowprofile.StageContext {
-	instruction := "Call email.list once with query set to the sender address or name, recipient, or subject keyword the request is about; leave query empty when the request covers all mail. Runtime reads the remaining pages and counts the matches."
-	if emailQueryGathers(state) {
-		instruction = emailQueryGatherInstruction
-	}
-	stage := workflowprofile.StageContextForState(state, "email_query", "local_mail_headers", "local", "", instruction)
+	stage := workflowprofile.StageContextForState(state, "email_query", "local_mail_headers", "local", "", emailQueryGatherInstruction)
 	stage.EstimatedRisk = app.RiskRead
 	return stage
 }

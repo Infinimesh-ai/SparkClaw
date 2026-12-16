@@ -5,11 +5,9 @@ import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 const BrowserPageReadRevision1 = 1
 
 const (
-	browserPageReadStageDiscover = "discover_target"
-	browserPageReadStageIdentify = "identify_target"
-	BrowserPageReadStageHealth   = "page_read_health"
-	browserPageReadStageOpen     = "page_read_open"
-	browserPageReadStageRead     = "page_read_content"
+	BrowserPageReadStageHealth = "page_read_health"
+	browserPageReadStageOpen   = "page_read_open"
+	browserPageReadStageRead   = "page_read_content"
 )
 
 type BrowserPageReadProfile struct{ loginHandoff }
@@ -46,9 +44,6 @@ func (BrowserPageReadProfile) AlwaysDirectWorkflowProfile()        {}
 func (BrowserPageReadProfile) DirectStageArguments(state *app.WorkflowState) map[string]any {
 	args := map[string]any{}
 	switch BrowserActiveStage(state) {
-	case browserPageReadStageDiscover:
-		args["query"] = state.Route.Slots.TargetRef
-		args["max_results"] = 5
 	case browserPageReadStageRead:
 		args["require_browser_session"] = true
 		args["reuse_active_page"] = true
@@ -70,16 +65,6 @@ func (BrowserPageReadProfile) Assess(state *app.WorkflowState, outcome app.ToolO
 		return assessment
 	}
 	switch state.Nodes[outcome.NodeID].Stage {
-	case browserPageReadStageDiscover:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalResultsAvailable) {
-			return browserNeedsMore(assessment, app.OutcomeSignalResultsAvailable, browserPageReadStageIdentify, outcome.Refs)
-		}
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_not_found"
-	case browserPageReadStageIdentify:
-		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalPublicTargetResolved) && recordBrowserPublicTarget(state, outcome.Refs) {
-			return browserNeedsMore(assessment, app.OutcomeSignalPublicTargetResolved, BrowserPageReadStageHealth, outcome.Refs)
-		}
-		assessment.Status, assessment.ReasonCode = app.AssessmentBlocked, "public_target_unavailable"
 	case BrowserPageReadStageHealth:
 		if containsOutcomeSignal(outcome.Signals, app.OutcomeSignalBrowserHealthy) {
 			return browserNeedsMore(assessment, app.OutcomeSignalBrowserHealthy, browserPageReadStageOpen, nil)

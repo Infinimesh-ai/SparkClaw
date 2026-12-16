@@ -95,6 +95,14 @@ type StageContext struct {
 	// that must end in one of its tools never decodes a final it would
 	// reject.
 	ActionsOnly bool `json:"-"`
+	// Rules are the stage's fixed prompt rules, such as how the document
+	// edit step chooses among its editors. They render once, in the system
+	// prompt, so every step of the stage shares them.
+	Rules []string `json:"-"`
+	// UnsupportedReasonCode offers the stage one typed outcome besides its
+	// actions: {"type":"final","status":"unsupported"} when no visible tool
+	// implements the request. Runtime blocks the node with this reason code.
+	UnsupportedReasonCode string `json:"-"`
 }
 
 type EvidenceSliceMode string
@@ -205,17 +213,11 @@ type RouteFactsProfile interface {
 	RouteFacts(content string) map[string]string
 }
 
-// ApprovalHandoffProfile is a LoginHandoffProfile that asks the owner
-// through the approval box: the box's decision (approve: the owner did the
-// step; reject: cancel) is the typed resume signal instead of a chat reply.
-// HandoffApproval words the box for one waiting handoff.
-type ApprovalHandoffProfile interface {
-	HandoffApproval(block app.BrowserLoginBlock) (summary, reason string)
-}
-
 // LoginHandoffProfile is a Profile whose tool calls may pause its run for
-// the owner to sign in (a browser login handoff), resumed by the owner's
-// reply. The core keeps the pause and resume lifecycle; the Profile decides
+// the owner to do a browser step (a sign-in, a verification, an owner
+// decision, or a takeover). The owner answers in the approval box: approve
+// means the owner did the step, reject cancels; a chat message is not an
+// answer. The core keeps the pause and resume lifecycle; the Profile decides
 // what a sign-in looks like.
 type LoginHandoffProfile interface {
 	// LoginChallenge assesses a completed tool call: the assessment audit
@@ -224,11 +226,8 @@ type LoginHandoffProfile interface {
 	// run's earlier calls and is read only when the call names no page; a
 	// handoff with no known page has an empty LoginHandoffURL.
 	LoginChallenge(call app.ToolCall, planArgs map[string]any, earlier func() ([]app.ToolCall, error)) (assessment app.AuditEvent, observed app.BrowserLoginBlock, handoff bool, err error)
-	// LoginReply reads the owner's reply: the block with the page the reply
-	// names (replyURL), the handoff status it asks for (validating_visible,
-	// reopening_visible, canceled, or waiting_owner when unclear) and its
-	// intent for the audit trail.
-	LoginReply(block app.BrowserLoginBlock, reply, replyURL string) (replied app.BrowserLoginBlock, status, intent string)
+	// HandoffApproval words the approval box for one waiting handoff.
+	HandoffApproval(block app.BrowserLoginBlock) (summary, reason string)
 	// LoginPagePlan is the visible-page tool call of a resume step: open the
 	// block's sign-in page (target; no tool when it has none), or list the
 	// tabs, or a snapshot of pageID.
@@ -242,9 +241,9 @@ type LoginHandoffProfile interface {
 	// LoginVisibleEvidence validates the visible snapshot: its assessment
 	// audit event, and either the evidence or the block waiting again.
 	LoginVisibleEvidence(state *app.WorkflowState, block app.BrowserLoginBlock, call app.ToolCall, outcome app.ToolOutcome) (assessment app.AuditEvent, evidence *app.BrowserResultEvidence, waiting app.BrowserLoginBlock)
-	// LoginMessage is the owner message of a pause: kind is paused, confirm,
-	// canceled, reopened (target), rejected (target is the expected page,
-	// current the signed-in one) or waiting.
+	// LoginMessage is the owner message of a pause: kind is paused,
+	// canceled, rejected (target is the expected page, current the page the
+	// owner left) or waiting.
 	LoginMessage(kind string, block app.BrowserLoginBlock, target, current string) string
 	// LoginHandoffReset is the stage the interrupted node restarts at and the
 	// transitions whose activations survive the restart.

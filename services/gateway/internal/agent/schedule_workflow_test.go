@@ -122,7 +122,8 @@ func TestScheduleEditWorkflowListsResolvesAndVersionBindsMutation(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !exactVisibleToolNames(dispatch.Tools, "reminders.list", "observation.read") {
+	// Finding the target is a direct stage: only the list tool is exposed.
+	if !exactVisibleToolNames(dispatch.Tools, "reminders.list") {
 		t.Fatalf("edit workflow must expose list first: %#v", visibleToolNames(dispatch.Tools))
 	}
 
@@ -153,7 +154,8 @@ func TestScheduleEditWorkflowListsResolvesAndVersionBindsMutation(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !exactVisibleToolNames(mutationTools, "reminders.update", "observation.read") {
+	// A typed edit carries its new values, so the mutation is direct too.
+	if !exactVisibleToolNames(mutationTools, "reminders.update") {
 		t.Fatalf("edit workflow exposed the wrong mutation: %#v", visibleToolNames(mutationTools))
 	}
 	node := storedRun.Workflow.Nodes["schedule_manage"]

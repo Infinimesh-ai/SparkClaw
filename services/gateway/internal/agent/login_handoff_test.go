@@ -63,7 +63,7 @@ func TestBrowserLoginResumeUsesValidatedRegisteredPostLoginURL(t *testing.T) {
 	frozenTarget := stored.Workflow.Route.Slots.TargetRef
 
 	adapter.selectedTabURL = "https://workspace.example.com/home?session=redacted"
-	second, err := runtime.HandleMessage(context.Background(), session.ID, "登陆成功‘")
+	second, err := answerBrowserHandoff(t, runtime, session.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,12 +79,8 @@ func TestBrowserLoginResumeUsesValidatedRegisteredPostLoginURL(t *testing.T) {
 		adapter.lastSnapshotArgs["page_id"] != "page_2" {
 		t.Fatalf("authentication validation did not use a visible current-page snapshot: %#v", adapter)
 	}
-	if adapter.lastOpenArgs["url"] != "https://workspace.example.com/home" ||
-		adapter.lastOpenArgs["browser_mode"] != "collaborative" ||
-		adapter.lastOpenArgs["presentation"] != "visible" ||
-		!workflowprofile.BoolValue(adapter.lastOpenArgs["surface_visible"]) ||
-		adapter.lastOpenArgs["reason"] != browserworkflow.BrowserResultPresentationReason {
-		t.Fatalf("final presentation did not open the validated post-login page visibly: %#v", adapter.lastOpenArgs)
+	if adapter.focusCalls == 0 || adapter.openCalls != 1 {
+		t.Fatalf("final presentation must focus the validated post-login page, not open it again: %#v", adapter)
 	}
 	if adapter.closeCalls != 0 {
 		t.Fatalf("successful browser completion closed %d production tabs", adapter.closeCalls)
@@ -147,7 +143,7 @@ func TestBrowserLoginResumeRejectsUnrelatedVisiblePageBeforeHiddenRead(t *testin
 		t.Fatalf("expected initial browser login block, got %#v", first.Run)
 	}
 
-	second, err := runtime.HandleMessage(context.Background(), session.ID, "登录完成")
+	second, err := answerBrowserHandoff(t, runtime, session.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,8 +154,8 @@ func TestBrowserLoginResumeRejectsUnrelatedVisiblePageBeforeHiddenRead(t *testin
 		t.Fatalf("unrelated visible page triggered %d hidden reads", adapter.readCalls)
 	}
 	for _, expected := range []string{
-		"当前页面不符合原任务要求",
-		"原任务目标：https://example.com/protected",
+		"当前页面不是原任务的页面",
+		"原任务页面：https://example.com/protected",
 		"当前页面：https://other.example/",
 	} {
 		if !strings.Contains(second.Message.Content, expected) {
@@ -177,25 +173,30 @@ func TestBrowserLoginResumeRejectsUnrelatedVisiblePageBeforeHiddenRead(t *testin
 	}
 }
 
-func TestBrowserLoginAmbiguousReplyDoesNotCallBrowser(t *testing.T) {
-	runtime, st, sessionID, adapter := newBrowserLoginStateMachineTest(t, "ambiguous browser login reply")
+// A chat message is not an answer to a handoff: the owner answers in the
+// approval box. The message runs as an ordinary request and the handoff
+// keeps waiting without touching the browser.
+func TestBrowserLoginChatMessageDoesNotAnswerTheHandoff(t *testing.T) {
+	runtime, st, sessionID, adapter := newBrowserLoginStateMachineTest(t, "chat message during a browser handoff")
 	first := startBrowserLoginStateMachineTest(t, runtime, sessionID)
 	before := browserLoginAdapterCallCounts(adapter)
 
-	second, err := runtime.HandleMessage(context.Background(), sessionID, "我已经看到了")
+	second, err := runtime.HandleMessage(context.Background(), sessionID, "登录完成")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second.Run.ID != first.Run.ID || second.Run.State != "browser_login_blocked" {
-		t.Fatalf("ambiguous reply changed the blocked run: %#v", second.Run)
+	if second.Run.ID == first.Run.ID {
+		t.Fatalf("a chat message resumed the handoff: %#v", second.Run)
 	}
 	if got := browserLoginAdapterCallCounts(adapter); got != before {
-		t.Fatalf("ambiguous reply called browser tools: before=%#v after=%#v", before, got)
+		t.Fatalf("a chat message called browser tools: before=%#v after=%#v", before, got)
 	}
 	block, ok := storetest.MustFindActiveBrowserLoginBlock(t, st, sessionID)
-	if !ok || block.Status != app.BrowserHandoffStatusWaitingOwner ||
-		block.LastError != "browser_login_explicit_confirmation_required" {
-		t.Fatalf("ambiguous reply did not remain waiting: %#v ok=%v", block, ok)
+	if !ok || block.Status != app.BrowserHandoffStatusWaitingOwner || block.ApprovalID == "" {
+		t.Fatalf("the handoff stopped waiting on its approval box: %#v ok=%v", block, ok)
+	}
+	if stored, _ := testGetRun(st, first.Run.ID); stored.State != "browser_login_blocked" {
+		t.Fatalf("the handoff run left its pause: %#v", stored)
 	}
 }
 
@@ -204,7 +205,7 @@ func TestBrowserLoginCancelKeepsVisiblePageOpen(t *testing.T) {
 	first := startBrowserLoginStateMachineTest(t, runtime, sessionID)
 	before := browserLoginAdapterCallCounts(adapter)
 
-	second, err := runtime.HandleMessage(context.Background(), sessionID, "取消")
+	second, err := answerBrowserHandoff(t, runtime, sessionID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +231,7 @@ func TestBrowserLoginVisibleAuthenticationRejectReturnsToWaiting(t *testing.T) {
 	adapter.visibleAuthReject = true
 	before := browserLoginAdapterCallCounts(adapter)
 
-	second, err := runtime.HandleMessage(context.Background(), sessionID, "登录完成")
+	second, err := answerBrowserHandoff(t, runtime, sessionID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +260,7 @@ func TestDeviceLoginConfirmationReopensFrozenTargetOnNewBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	browser.openAuthChallenge = false
-	result, err := runtime.WithBrowser(browser).HandleMessage(t.Context(), sessionID, "登录完成")
+	result, err := answerBrowserHandoff(t, runtime.WithBrowser(browser), sessionID, true)
 	if err != nil || result.Run.ID != first.Run.ID || result.Run.State != "completed" {
 		t.Fatalf("resume got run %s state %s error %v", result.Run.ID, result.Run.State, err)
 	}
@@ -294,7 +295,7 @@ func TestBrowserLoginDuplicateReplyDoesNotReenterOwnedTransition(t *testing.T) {
 	}
 	before := browserLoginAdapterCallCounts(adapter)
 
-	second, err := runtime.HandleMessage(context.Background(), sessionID, "登录完成")
+	second, err := runtime.HandleMessage(context.Background(), sessionID, "继续")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +393,7 @@ func TestBrowserLoginHiddenContinuityLossReturnsToVisibleWaiting(t *testing.T) {
 	adapter.selectedTabURL = "https://example.com/protected"
 	adapter.hiddenAuthReject = true
 
-	second, err := runtime.HandleMessage(context.Background(), sessionID, "登录完成")
+	second, err := answerBrowserHandoff(t, runtime, sessionID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +437,7 @@ func TestPersistedOldRevisionLoginHandoffsFailClosedBeforeBrowserAccess(t *testi
 			}
 			before := browserLoginAdapterCallCounts(adapter)
 
-			result, err := runtime.HandleMessage(context.Background(), sessionID, "登录完成")
+			result, err := answerBrowserHandoff(t, runtime, sessionID, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -488,7 +489,7 @@ func newBrowserLoginStateMachineTest(t *testing.T, title string) (Runtime, *stor
 	cfg.Storage.ArtifactDir = filepath.Join(root, ".sparkclaw", "artifacts")
 	st := store.NewMemoryStore()
 	session := storetest.MustCreateSession(t, st, title)
-	adapter := &loginBlockBrowserAdapter{openAuthChallenge: true}
+	adapter := &loginBlockBrowserAdapter{openAuthChallenge: true, selectedTabURL: "https://other.example/"}
 	tools := toolhub.New(cfg, st).WithBrowserAutomationAdapter(adapter)
 	t.Cleanup(func() { _ = tools.Close() })
 	return NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), nil), st, session.ID, adapter

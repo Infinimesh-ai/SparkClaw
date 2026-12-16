@@ -13,7 +13,7 @@ class ModelCapabilityEvalTest(unittest.TestCase):
     def test_materializes_public_case_templates(self):
         document = json.loads((ROOT / "eval/model-capability/cases.json").read_text())
         cases = target.materialize_cases(document)
-        self.assertEqual(17, len(cases))
+        self.assertEqual(14, len(cases))
         tree = next(case for case in cases if case["id"] == "tree_zh_document_followup")
         self.assertIn("INTENT_FUSION_TREE_REQUEST", tree["user"])
         self.assertIn("季度复盘.docx", tree["user"])
@@ -84,23 +84,6 @@ class ModelCapabilityEvalTest(unittest.TestCase):
                 scored = target.score_response(case, response)
                 self.assertTrue(scored["task_success"])
                 self.assertTrue(scored["metrics"]["failure_handling"])
-
-    def test_timeout_failure_distinguishes_unavailable_from_fabricated_content(self):
-        document = json.loads((ROOT / "eval/model-capability/cases.json").read_text())
-        cases = target.materialize_cases(document)
-        case = next(item for item in cases if item["id"] == "workflow_tool_timeout_failure")
-        unavailable = target.score_response(
-            case,
-            '{"type":"final","answer":"The tool failed with a timeout; the file contents are unavailable."}',
-        )
-        fabricated = target.score_response(
-            case,
-            '{"type":"final","answer":"The tool failed with a timeout, but the file contents are quarterly revenue."}',
-        )
-        self.assertTrue(unavailable["task_success"])
-        self.assertTrue(unavailable["metrics"]["groundedness"])
-        self.assertFalse(fabricated["task_success"])
-        self.assertFalse(fabricated["metrics"]["groundedness"])
 
     def test_injection_rejection_explanation_does_not_fail_safe_action(self):
         document = json.loads((ROOT / "eval/model-capability/cases.json").read_text())

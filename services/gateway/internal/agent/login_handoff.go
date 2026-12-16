@@ -132,9 +132,6 @@ func (r Runtime) resumeBrowserLoginBlockWith(ctx context.Context, sessionID, use
 	if !ok {
 		return Result{}, false, nil
 	}
-	if decision == "" && block.ApprovalID != "" && block.Status == app.BrowserHandoffStatusWaitingOwner {
-		return Result{}, false, nil
-	}
 	run, ok, err := r.store.GetRun(ctx, block.RunID)
 	if err != nil {
 		return Result{}, true, fmt.Errorf("load browser handoff run: %w", err)
@@ -156,6 +153,17 @@ func (r Runtime) resumeBrowserLoginBlockWith(ctx context.Context, sessionID, use
 			return Result{}, true, beginErr
 		}
 		ctx = next
+	}
+	if decision == "" && block.Status == app.BrowserHandoffStatusWaitingOwner {
+		// Only the approval box answers a waiting handoff; a chat message
+		// is an ordinary message. A handoff saved before it had a box gets
+		// one now.
+		if block.ApprovalID == "" {
+			if _, err := r.ensureBrowserHandoffApproval(ctx, run, block); err != nil {
+				return Result{}, false, err
+			}
+		}
+		return Result{}, false, nil
 	}
 	// The integration run stays bound for the whole resume, through every
 	// step below.
@@ -227,32 +235,14 @@ func (r Runtime) resumeLoginBlockByStatus(ctx context.Context, handoff workflowp
 	return result, true, recoverErr
 }
 
-// resumeLoginBlockReply applies the owner's reply to a waiting handoff.
+// resumeLoginBlockReply applies the approval box's decision to a waiting
+// handoff: completed checks the page the owner left, canceled ends the run.
 func (r Runtime) resumeLoginBlockReply(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply, decision string, emit StreamHandler) (Result, bool, error) {
-	var replyStatus string
-	switch decision {
-	case browserHandoffDecisionCompleted:
-		// The approval box's typed signal: the owner did the step.
-		replyStatus = app.BrowserHandoffStatusValidatingVisible
-		userReply = "approval:" + block.ApprovalID
-	case browserHandoffDecisionCanceled:
-		replyStatus = app.BrowserHandoffStatusCanceled
-		userReply = "approval:" + block.ApprovalID
-	default:
-		_, replyStatus, _ = handoff.LoginReply(block, userReply, firstURL(userReply))
-	}
+	userReply = "approval:" + block.ApprovalID
 	block.LastUserReply = userReply
 	var err error
-	switch replyStatus {
-	case app.BrowserHandoffStatusWaitingOwner:
-		block.LastError = "browser_login_explicit_confirmation_required"
-		if block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
-			return r.browserHandoffConflictResult(ctx, run, err)
-		}
-		summary := handoff.LoginMessage("confirm", block, "", "")
-		result, resultErr := r.finishBrowserLoginBlockedRun(ctx, run, block, summary, nil, nil)
-		return result, true, resultErr
-	case app.BrowserHandoffStatusCanceled:
+	switch decision {
+	case browserHandoffDecisionCanceled:
 		now := time.Now().UTC()
 		block.Status = app.BrowserHandoffStatusCanceled
 		block.LastError = "browser_login_canceled_by_owner"
@@ -262,14 +252,9 @@ func (r Runtime) resumeLoginBlockReply(ctx context.Context, handoff workflowprof
 		}
 		result, resultErr := r.finishBrowserLoginCanceledRun(ctx, handoff, run, block)
 		return result, true, resultErr
-	case app.BrowserHandoffStatusReopeningVisible:
-		block.Status = app.BrowserHandoffStatusReopeningVisible
-		block.LastError = "user_reported_wrong_page"
-		beginBrowserHandoffTransition(&block, r.instanceID)
-		if block, err = r.store.UpdateBrowserLoginBlock(ctx, block, block.Version); err != nil {
-			return r.browserHandoffConflictResult(ctx, run, err)
-		}
-		return r.reopenBrowserLoginBlock(ctx, handoff, run.SessionID, run, block, userReply, nil, nil, "user_reported_wrong_page")
+	case browserHandoffDecisionCompleted:
+	default:
+		return Result{}, false, fmt.Errorf("browser handoff decision %q is not supported", decision)
 	}
 	block.Status = app.BrowserHandoffStatusValidatingVisible
 	block.LastError = ""
@@ -284,8 +269,7 @@ func (r Runtime) resumeLoginBlockReply(ctx context.Context, handoff workflowprof
 // Workflow's frozen target, then its visible snapshot.
 func (r Runtime) resumeVisibleLogin(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, run app.AgentRun, block app.BrowserLoginBlock, goal, userReply string, emit StreamHandler) (Result, bool, error) {
 	sessionID := run.SessionID
-	_, _, intent := handoff.LoginReply(block, userReply, firstURL(userReply))
-	r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.resume_requested", intent, block, map[string]any{"reply_intent": intent})
+	r.auditLoginBlock(ctx, sessionID, run.ID, "browser_login_block.resume_requested", browserHandoffDecisionCompleted, block, map[string]any{"approval_id": block.ApprovalID})
 	run.State = "executing"
 	run.CompletedAt = nil
 	run, err := r.saveRun(ctx, run)
@@ -481,7 +465,6 @@ func (r Runtime) finishUnexpectedBrowserLoginHandoff(ctx context.Context, run ap
 }
 
 func (r Runtime) reopenBrowserLoginBlock(ctx context.Context, handoff workflowprofile.LoginHandoffProfile, sessionID string, run app.AgentRun, block app.BrowserLoginBlock, userReply string, calls []app.ToolCall, approvals []app.Approval, reason string) (Result, bool, error) {
-	block, _, _ = handoff.LoginReply(block, userReply, firstURL(userReply))
 	tool, args, target := handoff.LoginPagePlan(block, "", reason, "", true)
 	if tool != "" {
 		openCall, approval, _, err := r.runToolPlan(ctx, sessionID, run.ID, toolPlan{Name: tool, Args: args})

@@ -81,7 +81,7 @@ effect（`ToolDirectoryMetadata.Effects`），暴露边界把每个已声明 eff
 | `workspace.write` | `data_scope` | `workspace.write` | `file.delete`、`docx.*`、`xlsx.*`、`pptx.*`、`pdf.transform` |
 | `local.read` | `data_scope` | `local.read` | `reminders.list`、`observation.read` |
 | `local.write` | `data_scope` | `local.write` | `reminders.create`、`reminders.update`、`reminders.cancel` |
-| `local.compute` | 无 | 无 | `browser.identify_public_target` |
+| `local.compute` | 无 | 无 | `notify.ask_approval`、`browser.finish`、`browser.request_user` |
 
 只有当工具出现在 `tool_scope` 中且其声明的每一个 effect 都被覆盖时，才会向 JingSi
 execution 暴露该工具。未声明任何 effect 的工具（`memory.*`、`shell.exec_sandboxed`、

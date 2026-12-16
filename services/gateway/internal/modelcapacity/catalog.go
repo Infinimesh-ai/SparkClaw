@@ -87,7 +87,7 @@ var operationSpecs = []OperationSpec{
 	{Operation: OperationMedicineEditPlan, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMCDOrderIntent, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMCDOrderRank, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
-	{Operation: OperationMedicineInfoSource, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
+	{Operation: OperationMedicineInfoSource, OutputClass: OutputAnswer, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMedicineParse, OutputClass: OutputCompactStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationBrowserVisualLocate, OutputClass: OutputVisionStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 }

@@ -78,13 +78,9 @@ func TestBrowserVisualStageRetainsFreshSnapshotThroughPresentationTransition(t *
 					t.Errorf("visual stage lost trusted %s: got %v, want %s", key, materialized.Args[key], want)
 				}
 			}
-			// The step loop also names the finished page, so presentation
-			// focuses it instead of opening its URL again.
-			wantRefs := 3
-			if profile.ID() == app.WorkflowBrowserInteraction {
-				wantRefs = 4
-			}
-			if len(assessment.SelectedRefs) != wantRefs {
+			// Presentation also gets the finished page's tab: it focuses
+			// the page instead of opening its URL again.
+			if len(assessment.SelectedRefs) != 4 {
 				t.Errorf("visual handoff should carry only page, snapshot and result URL (and the finished tab): %#v", assessment.SelectedRefs)
 			}
 			if refs := browserworkflow.BrowserPresentationRefs(state, nil); len(refs) != 1 || refs[0].Kind != "browser_result_url" {

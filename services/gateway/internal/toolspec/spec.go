@@ -118,7 +118,6 @@ var specs = []Spec{
 	{Name: WeatherLookup, Risk: app.RiskRead, OperatorControls: controlWeb, OutcomeAdapter: app.OutcomeAdapterWeatherPayload, ResultCategory: ResultWeather},
 	{Name: MediaRenderWeatherCard, Risk: app.RiskDraft, OutcomeAdapter: app.OutcomeAdapterWeatherCard},
 	{Name: BrowserRead, Risk: app.RiskRead, OperatorControls: controlWeb, OutcomeAdapter: app.OutcomeAdapterWebPage, ResultCategory: ResultBrowserRead},
-	browserTool(BrowserIdentifyPublicTarget, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserPublicTarget),
 	browserTool(BrowserVisualInspect, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserVisual),
 	browserTool(BrowserStatus, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserHealth),
 	browserTool(BrowserListTabs, app.RiskRead, controlWeb, app.OutcomeAdapterBrowserTabs),

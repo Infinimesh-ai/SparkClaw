@@ -78,9 +78,8 @@ render integrity failures stop the read. Continuations do not repeat image calls
 See the [location and visual evaluation](reports/document-workflow-evaluation-20261109.md).
 
 See [Unified structure and evaluation evidence](designs/document-structure-and-evaluation-design.md).
-`document.edit` revision 7 reads one exact
-file, resolves one supported
-operation through an explicit Workflow decision node, obtains approval for the
+`document.edit` revision 8 reads one exact
+file, lets one edit step choose and call the supported editor, obtains approval for the
 reversible edit, and writes a new sibling output copy named
 `<name>-2.<ext>`. If that name already exists, preflight selects the first
 available numbered sibling such as `<name>-3.<ext>`. Further edits to one of
@@ -104,14 +103,13 @@ The edit plan is frozen as:
 ```text
 confirm_document_target
   -> document_locate_evidence
-  -> select_edit_operation
   -> document_edit
 ```
 
 `document_locate_evidence` is a `direct_once` node. Runtime invokes its single
 format-qualified reader exactly once with the frozen path; no model
 `action | final` step runs before localization. The resulting structured
-observation is the only evidence passed to operation selection. A failed read
+observation is the only evidence passed to the edit step. A failed read
 blocks instead of falling through to another read.
 
 At a model-driven tool stage, a model `final` response before the materialized
@@ -119,37 +117,33 @@ tool call is a protocol violation, not completion. Runtime returns one
 stage-scoped correction; a repeated premature `final` blocks the active node
 with `required_tool_not_called` without starting a third model call.
 
-`select_edit_operation` never exposes a tool or directory entry identity to the
-step model. Runtime searches its format-qualified `document.edit` scope
-directly and normalizes every eligible entry into a projection-local candidate
-contract describing target kind, change kind, placement, owner-content
-requirements, preservation behavior, and semantic usage boundaries. A single
-candidate is selected deterministically; multiple candidates are resolved by a
-Fast model decision over the owner request, normalized candidates, and
-dependency evidence bounded by the Fast lane's stage evidence budget (30% of
-its input window; see [Workflow execution](workflow-execution.md)). DOCX decisions
-prioritize explicit stable locations, paragraph ordinals, quoted text, bounded
-neighbors, story-part samples, and operation context before a deterministic
-head/tail fallback. XLSX uses the same `xlsx_sheet_evidence_v1` projection as
-editor argument generation. The selected directory entry, capability, format,
-operation, and selection path are persisted in the node's `OutcomeRefs`. The
-edit node can materialize only that entry. The typed model output is either
-`selected` with one projection-local candidate ID or `no_match` with a stable
-reason code. Runtime rejects foreign or stale candidates. One empty, malformed,
-foreign, or incompatible result receives exactly one repair against the same
-candidate payload and archived source evidence; a second invalid result blocks
-the Workflow. The former inline secondary directory router has been removed;
-any other multi-candidate scope must declare its own decision node. See the
-[operation-selection design record](designs/document-edit-operation-selection.md).
+`document_edit` chooses the editor itself. Runtime searches its
+format-qualified `document.edit` scope, applies the format's directory filter
+(for example the PPTX scope below), and materializes every remaining editor
+at once (`MaterializeAll`). The node's single model step sees all of them with
+their per-format schema projections, the common and per-format edit rules, and
+the structured localization evidence bounded by the Fast lane's stage evidence
+budget (30% of its input window; see [Workflow execution](workflow-execution.md)).
+It returns either one action on one visible editor with that editor's
+arguments, or the typed unsupported outcome
+`{"type":"final","status":"unsupported"}`; the step's strict grammar offers no
+other final. The unsupported outcome blocks the node with
+`no_registered_editor_matches` and the generic blocked-workflow reply. When
+several capabilities of one tool are materialized, as for `pdf.transform`, the
+tool's schema becomes one strict `anyOf` variant per operation, and Runtime
+accepts the call only when its arguments match one materialized capability.
+The editor the completed call used is recorded in the node's `OutcomeRefs`
+(`document_edit_tool`); PPTX evidence slicing derives its operation from it.
+The former `select_edit_operation` decision node and its candidate projection
+were removed in revision 8; a persisted revision 7 run no longer resolves a
+registered contract. See the
+[operation-selection design record](designs/document-edit-operation-selection.md)
+for the superseded design.
 
-Operation selection and editor generation use separate minimum projections.
-The decision call returns only a projection-local candidate ID. Runtime maps it
-through the frozen binding manifest to one eligible directory entry. The later
-editor call sees only operation-specific semantic arguments and candidate-local
-content/structure: model schemas omit frozen input/output paths, selected
-qualifiers, document/source/target hashes, and proof locators. Runtime resolves
-the selected candidate against the archived localization read and restores all
-provable execution arguments before ToolHub validation, Policy, and Approval.
+Model schemas omit frozen input/output paths, single-valued qualifiers,
+document/source/target hashes, and proof locators. Runtime resolves the call
+against the archived localization read and restores all provable execution
+arguments before ToolHub validation, Policy, and Approval.
 
 For PPTX edits, deterministic grounding freezes one typed scope before the
 read: `single_slide`, `whole_deck`, `exact_text`, or `structural`. English,
@@ -157,7 +151,7 @@ Arabic-number, and Chinese slide ordinals are normalized to stable 1-based
 slide indexes. A request that does not identify a slide, the whole deck, exact
 replacement text, or a structural action clarifies before mutation. SmartArt,
 animation, chart-data, slide-master, and macro edits block as unsupported targets. The
-scope narrows the decision directory to the corresponding exact operation; it
+scope narrows the edit step's editors to the corresponding exact operations; it
 does not create a second route or let grounding choose the operation.
 
 ## Durable Document Records
@@ -197,9 +191,8 @@ record or resolve durable document identity
   -> promote successful scanned-page OCR into PDF page blocks and content
   -> archive/project replaceable parse evidence as needed
   -> complete document_locate_evidence with structured observations
-  -> resolve select_edit_operation inside the frozen format scope
-  -> persist one exact tool_directory_entry decision
-  -> materialize only the decided format/operation editor
+  -> materialize every editor of the frozen format scope
+  -> one edit step: call one editor, or return the typed unsupported outcome
   -> Policy approval
   -> write a new output
   -> reread and verify intended change plus preservation
@@ -486,8 +479,8 @@ reasons with `coverage_status=partial` or `unavailable` and
 ## Mutation Safety
 
 - Image semantics may locate a target but cannot authorize an edit by itself.
-- Every mutation must match the persisted operation decision, selected
-  format/operation schema, and frozen paths.
+- Every mutation must match one materialized format/operation capability and
+  its schema, and the frozen paths.
 - Every DOCX mutation binds the current input SHA-256 and its exact match,
   paragraph, anchor, boundary, or before-format evidence from the single
   completed `document_locate_evidence` read. Missing, conflicting,

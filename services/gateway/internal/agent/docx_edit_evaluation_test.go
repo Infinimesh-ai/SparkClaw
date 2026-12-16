@@ -2,9 +2,9 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,8 +12,6 @@ import (
 	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -21,7 +19,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
-func TestDOCXEditBilingualRouteAndOperationSelectionMatrix(t *testing.T) {
+func TestDOCXEditBilingualRouteAndEditorExposureMatrix(t *testing.T) {
 	cases := []struct {
 		name, request, tool, operation string
 	}{
@@ -58,22 +56,16 @@ func TestDOCXEditBilingualRouteAndOperationSelectionMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			dispatch.Run = advanceDocumentEditToDecision(t, runtime, st, dispatch, route.Slots.TargetRef)
-			selectedEntry := docxEvaluationEntryID(t, runtime, dispatch.Run, tc.tool, tc.operation)
-			dispatch.Run.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
-			testSaveRun(st, dispatch.Run)
-
-			if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &dispatch.Run, dispatch.Profile); err != nil || !changed {
-				t.Fatalf("operation selection failed: changed=%t err=%v", changed, err)
+			// The edit step sees every DOCX editor at once and picks the
+			// operation itself; no model call happens before that step.
+			dispatch.Run, dispatch.Tools = advanceDocumentEditToEditor(t, runtime, st, dispatch, route.Slots.TargetRef, tc.tool, tc.operation)
+			for _, editor := range []string{"office.replace_text", "docx.replace_paragraph", "docx.insert_paragraph", "docx.delete_paragraph", "docx.set_text_style"} {
+				if !slices.Contains(visibleToolNames(dispatch.Tools), editor) {
+					t.Fatalf("DOCX edit step omitted %s: %#v", editor, visibleToolNames(dispatch.Tools))
+				}
 			}
-			decision := dispatch.Run.Workflow.Nodes["select_edit_operation"]
-			if decision.Status != app.WorkflowNodeSucceeded || len(decision.OutcomeRefs) != 1 ||
-				decision.OutcomeRefs[0].Ref != string(selectedEntry) ||
-				decision.OutcomeRefs[0].Attributes[app.CapabilityQualifierOperation] != tc.operation {
-				t.Fatalf("operation selection did not persist the expected frozen entry: %#v", decision)
-			}
-			if countModelCalls(testListModelCalls(st, session.ID, dispatch.Run.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane) != 1 {
-				t.Fatalf("multi-operation DOCX decision did not use exactly one bounded selection call")
+			if calls := testListModelCalls(st, session.ID, dispatch.Run.ID); len(calls) != 0 {
+				t.Fatalf("DOCX edit made a model call before its edit step: %#v", calls)
 			}
 		})
 	}
@@ -139,100 +131,22 @@ func TestDOCXUnsupportedTargetsBlockWithoutApproval(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			dispatch.Run = advanceDocumentEditToDecision(t, runtime, st, dispatch, route.Slots.TargetRef)
-			dispatch.Run.Workflow.Route.Slots.Query += mockWorkflowDecisionNoMatchResponse()
-			testSaveRun(st, dispatch.Run)
-			if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &dispatch.Run, dispatch.Profile); err != nil || !changed {
-				t.Fatalf("unsupported selection did not reach a terminal block: changed=%t err=%v", changed, err)
+			goal := tc.request + "\nMOCK_STEP_RESPONSE:{\"type\":\"final\",\"status\":\"unsupported\"}"
+			result := runtime.runWorkflow(context.Background(), session.ID, dispatch.Run, goal, dispatch.Profile, dispatch.Context, dispatch.Tools)
+			run, _ := testGetRun(st, dispatch.Run.ID)
+			edit := run.Workflow.Nodes["document_edit"]
+			if run.Workflow.Status != app.WorkflowStatusBlocked || edit.Status != app.WorkflowNodeBlocked ||
+				edit.LastAssessment == nil || edit.LastAssessment.ReasonCode != documentworkflow.NoRegisteredEditorMatches ||
+				len(edit.OutcomeRefs) != 0 {
+				t.Fatalf("unsupported target did not fail closed: %#v", edit)
 			}
-			decision := dispatch.Run.Workflow.Nodes["select_edit_operation"]
-			if dispatch.Run.Workflow.Status != app.WorkflowStatusBlocked || decision.Status != app.WorkflowNodeBlocked ||
-				decision.LastAssessment == nil || decision.LastAssessment.ReasonCode != "no_registered_editor_matches" ||
-				len(decision.OutcomeRefs) != 0 {
-				t.Fatalf("unsupported target did not fail closed: %#v", decision)
+			if result.Completed || !result.BlockedAnswer || result.FinalAnswer != ownerBlockedWorkflowMessage(run.Workflow, goal, result.ToolCalls) {
+				t.Fatalf("unsupported target did not reply with the blocked-workflow message: %#v", result)
 			}
 			if len(storetest.MustListApprovals(t, st, "")) != 0 || len(toolCallsForRun(testListToolCalls(st, session.ID), dispatch.Run.ID)) != 1 {
 				t.Fatalf("unsupported target created mutation state: approvals=%#v calls=%#v", storetest.MustListApprovals(t, st, ""), testListToolCalls(st, session.ID))
 			}
 		})
-	}
-}
-
-func TestRealFastDOCXSectionImprovementSelection(t *testing.T) {
-	if os.Getenv("SPARKCLAW_RUN_REAL_DOCX_OPERATION_EVAL") != "1" {
-		t.Skip("set SPARKCLAW_RUN_REAL_DOCX_OPERATION_EVAL=1 to call the configured Fast model")
-	}
-	runtime, _, _, dispatch := newDocumentDecisionFixture(t, "完善 report.docx 中的心得与体会")
-	node, ok := workflowprofile.PlanNode(dispatch.Run.Workflow.Plan, "select_edit_operation")
-	if !ok {
-		t.Fatal("decision node is missing")
-	}
-	if got := dispatch.Run.Workflow.Route.Slots.Query; got != "完善 report.docx 中的心得与体会" {
-		t.Fatalf("document route lost the owner request before operation selection: %q", got)
-	}
-	state := dispatch.Run.Workflow.Nodes[node.ID]
-	view, err := runtime.exposure.Search(t.Context(), app.ExposureRequest{
-		RunID: dispatch.Run.ID, WorkflowID: dispatch.Run.Workflow.Plan.ProfileID, NodeID: node.ID,
-		ScopeRevision: state.ScopeRevision, ActorRef: runtime.workflowActorRef(dispatch.Run), Limit: 32,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	view.Entries = scopeDocumentDirectoryEntries(dispatch.Run.Workflow.Route, view.Entries)
-	candidateProjection, bindings, err := buildWorkflowDecisionCandidateProjection(view.Entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	output := syntheticDOCXDecisionOutput(25)
-	if observationPath := os.Getenv("SPARKCLAW_DOCX_OBSERVATION_PATH"); observationPath != "" {
-		raw, err := os.ReadFile(observationPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var observation struct {
-			Output map[string]any `json:"output"`
-		}
-		if err := json.Unmarshal(raw, &observation); err != nil {
-			t.Fatal(err)
-		}
-		output = observation.Output
-	} else {
-		document, _ := workflowprofile.AnyMap(output["document"])
-		blocks := workflowprofile.AnySliceFromAny(document["evidence_blocks"])
-		heading, _ := workflowprofile.AnyMap(blocks[23])
-		heading["type"] = "heading"
-		heading["text"] = "五、心得与体会"
-		paragraph, _ := workflowprofile.AnyMap(blocks[24])
-		paragraph["text"] = "本次实验以航空订票系统为对象，完成了 Selenium 自动化测试实践。"
-	}
-	dispatch.Run.Workflow.Route.Slots.Query = "完善心得与体会"
-	evidence := documentworkflow.ProjectDOCXDecisionEvidence(output, dispatch.Run.Workflow.Route, view.Entries, 8000)
-	system, user := workflowDecisionSelectionPromptWithLimit(
-		dispatch.Run, dispatch.Profile, node, candidateProjection, evidence, 8000,
-	)
-	cfg, err := config.Load(filepath.Join("..", "..", "..", "..", "configs", "sparkclaw.default.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Model.Mock = false
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	defer cancel()
-	chat, err := modelrouter.New(cfg).ChatWithProfile(ctx, modelcapacity.OperationWorkflowStep, workflowprofile.DocumentModelLane, system, user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if chat.Mock {
-		t.Fatal("real DOCX operation eval resolved to the mock model")
-	}
-	selection, err := parseWorkflowDecisionSelection(chat.Content)
-	if err != nil {
-		t.Fatalf("Fast returned invalid selection %q: %v", chat.Content, err)
-	}
-	entryID := bindings[selection.CandidateID]
-	entry, ok := directoryViewEntry(view, entryID)
-	if !ok || entry.Capability.Qualifiers[app.CapabilityQualifierOperation] != app.DocumentOperationReplaceParagraph {
-		t.Fatalf("Fast selected %q (%q), want %q; response=%s evidence=%s", entryID,
-			entry.Capability.Qualifiers[app.CapabilityQualifierOperation], app.DocumentOperationReplaceParagraph, chat.Content, evidence)
 	}
 }
 
@@ -298,18 +212,13 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 	run, _ := testGetRun(st, dispatch.Run.ID)
 	assessment := dispatch.Profile.Assess(run.Workflow, outcome)
 	if changed, err := applyWorkflowOutcome(&run, outcome, assessment); err != nil || !changed {
-		t.Fatalf("real DOCX read did not activate selection: changed=%t err=%v", changed, err)
+		t.Fatalf("real DOCX read did not activate the edit step: changed=%t err=%v", changed, err)
 	}
-	selectedEntry := docxEvaluationEntryID(t, runtime, run, "docx.set_text_style", "set_text_style")
-	run.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
 	testSaveRun(st, run)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &run, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("real DOCX operation selection failed: changed=%t err=%v", changed, err)
-	}
 	stageContext := dispatch.Profile.StageContext(run.Workflow)
 	editTools, err := runtime.materializeActiveWorkflowTools(context.Background(), run, runtime.workflowActorRef(run), &stageContext)
-	if err != nil || !exactVisibleToolNames(editTools, "docx.set_text_style", "observation.read") {
-		t.Fatalf("selected DOCX style editor did not materialize: tools=%#v err=%v", visibleToolNames(editTools), err)
+	if err != nil || !slices.Contains(visibleToolNames(editTools), "docx.set_text_style") {
+		t.Fatalf("DOCX style editor did not materialize: tools=%#v err=%v", visibleToolNames(editTools), err)
 	}
 
 	editCall, editApproval, _, _ := runtime.runToolPlan(context.Background(), session.ID, run.ID, toolPlan{
@@ -381,30 +290,10 @@ func TestDOCXEditEndToEndRereadsAndVerifiesPreservation(t *testing.T) {
 		result.Message.Attachments[0].RelPath != "report-2.docx" {
 		t.Fatalf("approved DOCX workflow did not resume with its output copy: resumed=%t result=%#v err=%v", resumed, result, err)
 	}
-	if !hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow.decision_resolved") ||
-		!hasAgentAuditType(mustAgentListAudit(t, st, session.ID), "workflow_step.evidence_provisioned") {
-		t.Fatalf("real DOCX path omitted decision/evidence audit records")
-	}
 	persistedRun, ok := testGetRun(st, run.ID)
 	documentRecords := mustListAgentDocumentRecords(t, st, session.OwnerID, session.ID, 10)
 	if !ok || persistedRun.State != "completed" || len(storetest.MustListApprovals(t, st, app.ApprovalStatusApproved)) != 1 ||
 		len(documentRecords) < 2 {
 		t.Fatalf("repository lost DOCX workflow state: run=%#v approvals=%#v documents=%#v", persistedRun, storetest.MustListApprovals(t, st, app.ApprovalStatusApproved), documentRecords)
 	}
-}
-
-func docxEvaluationEntryID(t *testing.T, runtime Runtime, run app.AgentRun, tool, operation string) app.ToolDirectoryEntryID {
-	t.Helper()
-	definition, ok := runtime.tools.Definition(tool)
-	if !ok {
-		t.Fatalf("DOCX evaluation tool %q is unavailable", tool)
-	}
-	state := run.Workflow.Nodes["select_edit_operation"]
-	for _, capability := range definition.Capabilities {
-		if capability.Qualifiers[app.CapabilityQualifierOperation] == operation && workflowprofile.MatchesAnyRequirement(capability, state.CurrentScope.Requirements) {
-			return directoryEntryID(definition, capability)
-		}
-	}
-	t.Fatalf("DOCX evaluation operation %q is outside the frozen directory scope", operation)
-	return ""
 }

@@ -188,10 +188,19 @@ func (e *Execution) planQueries(ctx context.Context, needs []GoalNeed) GoalFetch
 		"needs": needs, "today": e.today(), "owner_text": e.ownerText()}
 	raw, _ := json.Marshal(request)
 	str := map[string]any{"type": "string"}
+	// A query names one of the listed needs, or "" when it serves the goal
+	// as a whole: the grammar offers only those ids.
+	itemIDs, listed := []any{""}, map[string]bool{"": true}
+	for _, n := range needs {
+		if !listed[n.ItemID] {
+			listed[n.ItemID] = true
+			itemIDs = append(itemIDs, n.ItemID)
+		}
+	}
 	options := modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "goal_search_plan", Schema: strictObject(
 		[]string{"fetch", "reason", "queries"}, map[string]any{
 			"fetch": map[string]any{"type": "boolean"}, "reason": str,
-			"queries": map[string]any{"type": "array", "maxItems": 3, "items": strictObject([]string{"query", "item_id"}, map[string]any{"query": str, "item_id": str})},
+			"queries": map[string]any{"type": "array", "maxItems": 3, "items": strictObject([]string{"query", "item_id"}, map[string]any{"query": str, "item_id": map[string]any{"type": "string", "enum": itemIDs}})},
 		})}}
 	bounded, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()

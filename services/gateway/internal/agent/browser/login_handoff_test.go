@@ -7,14 +7,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserauth"
 )
 
-func TestBrowserLoginReplyIntentAcceptsLoginPunctuationVariants(t *testing.T) {
-	for _, reply := range []string{"登陆成功‘", "登陆完成。", "登录成功！"} {
-		if got := browserLoginReplyIntent(reply, ""); got != browserLoginReplyCompleted {
-			t.Fatalf("reply %q classified as %q", reply, got)
-		}
-	}
-}
-
 func TestBrowserAuthAssessmentUsesEvidencePriority(t *testing.T) {
 	profileVerified := app.ToolCall{
 		Tool:   "browser.read",

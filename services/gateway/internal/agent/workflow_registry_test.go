@@ -53,7 +53,7 @@ func TestWorkflowRegistryResolvesExactlyOneContractPerLeaf(t *testing.T) {
 			wantRevision = 3
 		}
 		if test.want == app.WorkflowBrowserAutomation {
-			wantRevision = app.BrowserWorkflowRevision3
+			wantRevision = app.BrowserWorkflowRevision4
 		}
 		if test.want == app.WorkflowBrowserInteraction {
 			wantRevision = app.BrowserWorkflowRevision5
@@ -68,7 +68,7 @@ func TestWorkflowRegistryResolvesExactlyOneContractPerLeaf(t *testing.T) {
 			wantRevision = 13
 		}
 		if test.want == app.WorkflowDocumentEdit {
-			wantRevision = 7
+			wantRevision = 8
 		}
 		if resolved.Profile.ID() != test.want || resolved.Plan.ProfileID != test.want || resolved.Plan.ProfileRevision != wantRevision {
 			t.Fatalf("leaf %v resolved wrong contract: %#v", test.decision.CapabilityPath, resolved)
@@ -294,7 +294,7 @@ func TestRetiredWorkflowRevisionsFailClosed(t *testing.T) {
 		id      app.WorkflowID
 		current int
 	}{
-		{app.WorkflowBrowserAutomation, app.BrowserWorkflowRevision3},
+		{app.WorkflowBrowserAutomation, app.BrowserWorkflowRevision4},
 		{app.WorkflowBrowserInteraction, browserworkflow.BrowserInteractionRevision5},
 		{app.WorkflowDocumentRead, 13},
 		{app.WorkflowConversationAnswer, 3},

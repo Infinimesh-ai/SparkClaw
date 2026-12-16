@@ -262,7 +262,7 @@ Document format variation is registered independently at three owner boundaries.
 ToolHub format providers own parsers, editors, schemas, invocation validation,
 locators, and result projection. The `document` package owns normalization,
 fixed lifecycle hooks, and exact `(format, operation)` preservation policy.
-Agent format policies own route grounding, directory scope, decision evidence,
+Agent format policies own route grounding, directory scope, edit-step rules,
 argument binding, schema materialization, and result evidence projection. These
 registries join through canonical capability `format` and `operation` qualifiers;
 they do not share implementation types or form a cross-package registry. The
@@ -427,15 +427,15 @@ reassessed. Details and Workflow limits are in
 Documents have durable first-class `DocumentRecord` identities independent of
 their parsed content. Reads and edits use recent-record resolution, deterministic
 format inspection, a traceable `confirm_document_target` Workflow node,
-structured parsing, and an explicit `select_edit_operation` decision node.
+structured parsing, and one `document_edit` step that chooses the editor.
 The edit localization node invokes its single format-qualified reader directly
 and exactly once with the frozen path; no model tool-choice step precedes the
 read.
-All document model calls currently use Fast: this includes read finalization,
-multi-candidate edit decisions, and editor argument generation. Multi-candidate
-decisions use normalized projection-local candidates with typed selected/no-match
-output and one same-projection repair, then persist one exact ToolHub entry
-before the editor can materialize. PPTX semantic generation similarly filters
+All document model calls currently use Fast: this includes read finalization
+and the edit step. The edit step materializes every eligible editor of the
+frozen format and picks the editor and its arguments in one model call, or
+returns the typed unsupported outcome, which blocks with
+`no_registered_editor_matches`. PPTX semantic generation similarly filters
 no-ops and permits one typed repair for invalid mutation output before approval.
 The former inline secondary directory router remains removed. Approval,
 output-copy writes, and post-edit
@@ -443,7 +443,7 @@ preservation checks remain on the shared path. Parsed representations may be
 incomplete, replaced, or regenerated without losing document identity or
 activity lineage.
 XLSX reads additionally project bounded typed sheet/row/cell evidence with
-stable source hashes. Revision 7 binds every spreadsheet edit to that read
+stable source hashes. Revision 8 binds every spreadsheet edit to that read
 before approval and admits a successful output only after OOXML feature gating,
 typed reread checks, and package-part preservation verification; unsupported
 features or undeclared package drift fail closed and leave no output copy.

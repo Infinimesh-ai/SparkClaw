@@ -106,7 +106,6 @@ func TestMigratedRegistrationsOwnExposureMetadata(t *testing.T) {
 		app.ToolCapabilityBrowserNavigate,
 		app.ToolCapabilityBrowserSnapshot,
 		app.ToolCapabilityBrowserPageRead,
-		app.ToolCapabilityBrowserPublicTarget,
 		app.ToolCapabilityBrowserVisualInspect,
 		app.ToolCapabilityBrowserWait,
 		app.ToolCapabilityBrowserClick,
@@ -139,14 +138,8 @@ func TestMigratedRegistrationsOwnExposureMetadata(t *testing.T) {
 	if _, ok := hub.Definition("info.query"); ok {
 		t.Fatal("legacy direct Info query remains registered")
 	}
-	publicTarget, ok := hub.Definition("browser.identify_public_target")
-	if !ok || publicTarget.RequiresApproval || publicTarget.Risk != app.RiskRead ||
-		len(publicTarget.Capabilities) != 1 || publicTarget.Capabilities[0].Name != app.ToolCapabilityBrowserPublicTarget ||
-		publicTarget.OutcomeAdapter != app.OutcomeAdapterBrowserPublicTarget {
-		t.Fatalf("public target identifier is outside its read-only Workflow boundary: %#v", publicTarget)
-	}
-	if err := hub.Validate("browser.identify_public_target", map[string]any{}); err != nil {
-		t.Fatalf("public target identifier rejected its no-model-argument schema: %v", err)
+	if _, ok := hub.Definition("browser.identify_public_target"); ok {
+		t.Fatal("the retired public target identifier remains registered")
 	}
 	visual, ok := hub.Definition("browser.visual_inspect")
 	if !ok || visual.RequiresApproval || visual.Risk != app.RiskRead || len(visual.Capabilities) != 1 ||

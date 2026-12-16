@@ -561,7 +561,7 @@ func TestPostgresStoreBrowserHandoffCASRoundTrip(t *testing.T) {
 	leaseUntil := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	block := mustSaveBrowserLoginBlock(t, st, app.BrowserLoginBlock{
 		SessionID: session.ID, RunID: run.ID,
-		WorkflowID: app.WorkflowBrowserAutomation, WorkflowRevision: app.BrowserWorkflowRevision3,
+		WorkflowID: app.WorkflowBrowserAutomation, WorkflowRevision: app.BrowserWorkflowRevision4,
 		WorkflowNodeID: "browser_result", SessionGeneration: 17,
 		Status:            app.BrowserHandoffStatusValidatingVisible,
 		TransitionOwnerID: "runtime-postgres", TransitionLeaseUntil: &leaseUntil,

@@ -150,11 +150,11 @@ Workflow 负责有序多文档 grounding，merge 继续 unmatched/blocked。这�
 
 托管浏览器路由把语义选择与公网目标识别分开。明确 URL 或当前托管 tab 会直接 grounding，
 不变的 destination registry 则在 candidate-independent grounding 阶段查询。registry miss 时，
-Runtime 可以把 owner 的命名目标冻结成 `public_named_target`；只有允许在 Workflow 内解析公网
-目标的 browser leaf 被选中后，该 Workflow 才会执行一次 Info-backed search。只有有序结构化
-`results[].url` 可以成为绑定目标；Runtime 执行公网 HTTPS、DNS/IP、redirect 和最终 URL
-安全检查，但不增加第二个相关性分类器。该资源解析 stage 不创建或重排 semantic candidate，
-所以增加 registry entry 不会提高决策成本。
+Runtime 可以把 owner 的命名目标冻结成 `public_named_target`；browser leaf 被选中后，由一次
+模型读取解析该网站地址，Runtime 执行公网 HTTPS、DNS/IP、redirect 和最终 URL 安全检查
+（不认识的网站会向 owner 询问网址）。派发只接受已解析的地址，因此浏览器 Workflow 不携带
+命名目标，也不再搜索目标。该资源解析步骤不创建或重排 semantic candidate，所以增加
+registry entry 不会提高决策成本。
 
 只有 Agent Runtime 能把一个 clear 候选转换成 `RouteDecision`：
 

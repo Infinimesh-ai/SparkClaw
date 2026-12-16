@@ -140,15 +140,6 @@ func BrowserPresentationURLMatchesRoute(state *app.WorkflowState, candidateURL s
 		return interaction && (app.BrowserRouteStaysOnSite(targetURL, candidateURL) || browserValidatedActionRouteMatches(state, candidateURL))
 	case string(app.TargetKindBrowserCurrentTab):
 		return interaction
-	case string(app.TargetKindPublicNamedTarget):
-		if state.Browser == nil || state.Browser.Target.TargetKind != app.BrowserTargetInfoResolved {
-			return false
-		}
-		targetURL := state.Browser.Target.CanonicalURL
-		if NormalizeBrowserURL(targetURL) == NormalizeBrowserURL(candidateURL) {
-			return true
-		}
-		return interaction && (app.BrowserRouteStaysOnSite(targetURL, candidateURL) || browserValidatedActionRouteMatches(state, candidateURL))
 	default:
 		return false
 	}
@@ -182,59 +173,6 @@ func browserActionSnapshotRouteAllowed(state *app.WorkflowState, nodeID app.Work
 	}
 	node, ok := state.Nodes[nodeID]
 	return ok && node.Stage == BrowserStageSnapshotAfterAction
-}
-
-func recordBrowserPublicTarget(state *app.WorkflowState, refs []app.ResourceRef) bool {
-	if state == nil || state.Browser == nil {
-		return false
-	}
-	var evidence *app.ResourceRef
-	var targetURL string
-	for index := range refs {
-		switch refs[index].Kind {
-		case "public_target_evidence":
-			evidence = &refs[index]
-		case "public_target_url":
-			targetURL = NormalizeBrowserURL(refs[index].Ref)
-		}
-	}
-	if evidence == nil || strings.TrimSpace(evidence.Ref) == "" || targetURL == "" ||
-		NormalizeBrowserURL(evidence.Attributes["normalized_final_url"]) != targetURL ||
-		evidence.Attributes["safety_gate_status"] != "passed" {
-		return false
-	}
-	resultIndex, err := strconv.Atoi(evidence.Attributes["info_result_index"])
-	if err != nil || resultIndex < 0 {
-		return false
-	}
-	createdAt, err := time.Parse(time.RFC3339Nano, evidence.Attributes["created_at"])
-	if err != nil {
-		return false
-	}
-	state.Browser.PublicTarget = &app.BrowserPublicTargetEvidence{
-		EvidenceID:         evidence.Ref,
-		ResolutionSource:   evidence.Attributes["resolution_source"],
-		OwnerTargetPhrase:  evidence.Attributes["owner_target_phrase"],
-		RequestedSurface:   evidence.Attributes["requested_surface_kind"],
-		InfoRequestID:      evidence.Attributes["info_request_id"],
-		InfoResultIndex:    &resultIndex,
-		SourceResultRef:    evidence.Attributes["source_result_ref"],
-		CanonicalEntryURL:  NormalizeBrowserURL(evidence.Attributes["canonical_entry_url"]),
-		NormalizedFinalURL: targetURL,
-		SafetyGateStatus:   evidence.Attributes["safety_gate_status"],
-		CreatedAt:          createdAt.UTC(),
-	}
-	state.Browser.Target.TargetKind = app.BrowserTargetInfoResolved
-	state.Browser.Target.CanonicalURL = targetURL
-	state.Browser.Target.RoutePath = ""
-	state.Browser.Target.RouteFragment = ""
-	if parsed, parseErr := url.Parse(targetURL); parseErr == nil {
-		state.Browser.Target.RoutePath = parsed.EscapedPath()
-		state.Browser.Target.RouteFragment = parsed.Fragment
-	}
-	state.Browser.Target.QueryProvenance = app.BrowserQueryProviderVolatile
-	state.Browser.Target.RedactedURL = targetURL
-	return true
 }
 
 func sameBrowserOrigin(left, right string) bool {

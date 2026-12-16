@@ -9,6 +9,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // The browser.interaction step loop (revision 5) ends with browser.finish or
@@ -32,6 +33,19 @@ func browserRequestUserReasons() []any {
 // browserLoopRun reports a run of the browser.interaction step loop.
 func browserLoopRun(run app.AgentRun) bool {
 	return run.Workflow != nil && run.Workflow.Plan.ProfileID == app.WorkflowBrowserInteraction
+}
+
+// browserHandoffRun reports a run of a browser Workflow, whose owner steps
+// and takeovers wait in the approval box.
+func browserHandoffRun(run app.AgentRun) bool {
+	if run.Workflow == nil {
+		return false
+	}
+	switch run.Workflow.Plan.ProfileID {
+	case app.WorkflowBrowserInteraction, app.WorkflowBrowserAutomation, app.WorkflowBrowserPageRead:
+		return true
+	}
+	return false
 }
 
 func (h hub) finishBrowserInteraction(ctx context.Context, args map[string]any, sessionID, runID string) (core.Result, error) {
@@ -182,7 +196,7 @@ func browserLoopNeedsOwner(tool string, calls []app.ToolCall, snapshot browserSn
 	}}
 }
 
-// ownerTakeoverAware lets a browser tool of the step loop report the
+// ownerTakeoverAware lets a browser tool of a browser Workflow report the
 // owner's takeover as an owner request. The browser's control swap button
 // gives the page to the owner: the host refuses the run's next command
 // before it reaches the page, and the run waits in the same approval box an
@@ -203,12 +217,12 @@ func ownerTakeoverAware(run core.Executor) core.Executor {
 	}
 }
 
-// browserOwnerTakeover is the owner request of a step-loop run whose page
-// the owner took: it names the run's latest page, or the page the refused
-// command targeted when the run has no snapshot yet.
+// browserOwnerTakeover is the owner request of a browser Workflow run whose
+// page the owner took: it names the run's latest snapshot page, else the
+// page the refused command targeted, else the page the run last opened.
 func (h hub) browserOwnerTakeover(ctx context.Context, tool string, args map[string]any, sessionID, runID string) (core.Result, bool) {
 	run, ok, err := h.Repository().GetRun(ctx, runID)
-	if err != nil || !ok || run.SessionID != sessionID || !browserLoopRun(run) {
+	if err != nil || !ok || run.SessionID != sessionID || !browserHandoffRun(run) {
 		return core.Result{}, false
 	}
 	calls, err := h.Repository().ListToolCalls(ctx, sessionID)
@@ -223,7 +237,56 @@ func (h hub) browserOwnerTakeover(ctx context.Context, tool string, args map[str
 		}
 	}
 	if snapshot.URL == "" {
+		snapshot.PageID, snapshot.URL = latestBrowserRunPage(calls, runID)
+	}
+	if snapshot.URL == "" {
 		return core.Result{}, false
 	}
 	return browserLoopNeedsOwner(tool, calls, snapshot, app.BrowserHandoffReasonOwnerTakeover, ""), true
+}
+
+// latestBrowserRunPage is the page the run's latest completed open, focus or
+// navigation reached.
+func latestBrowserRunPage(calls []app.ToolCall, runID string) (string, string) {
+	for index := len(calls) - 1; index >= 0; index-- {
+		call := calls[index]
+		if call.RunID != runID || call.Status != app.ToolCallStatusCompleted {
+			continue
+		}
+		switch call.Tool {
+		case toolspec.BrowserOpen, toolspec.BrowserFocus, toolspec.BrowserNavigate:
+		default:
+			continue
+		}
+		output, ok := call.Result.(map[string]any)
+		if !ok {
+			continue
+		}
+		if nested, ok := output["output"].(map[string]any); ok {
+			output = nested
+		}
+		candidates := []map[string]any{output}
+		if pages, ok := output["pages"].([]any); ok {
+			for _, page := range pages {
+				if page, ok := page.(map[string]any); ok && page["selected"] == true {
+					candidates = append([]map[string]any{page}, candidates...)
+				}
+			}
+		}
+		for _, page := range candidates {
+			if url := strings.TrimSpace(browserAutomationStringValue(firstPresent(page, "final_url", "url"))); url != "" {
+				return strings.TrimSpace(browserAutomationStringValue(page["page_id"])), url
+			}
+		}
+	}
+	return "", ""
+}
+
+func firstPresent(values map[string]any, keys ...string) any {
+	for _, key := range keys {
+		if value, ok := values[key]; ok && value != nil && browserAutomationStringValue(value) != "" {
+			return value
+		}
+	}
+	return nil
 }

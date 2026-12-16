@@ -47,7 +47,7 @@ func TestBrowserOpenGroundingRunsThroughWorkflowFinalization(t *testing.T) {
 	}
 	if result.Run.State != "completed" || result.Run.Workflow.Status != app.WorkflowStatusSucceeded ||
 		!strings.Contains(result.Message.Content, "conversation's task page") || !strings.Contains(result.Message.Content, "https://example.com/") {
-		t.Fatalf("workflow finalization did not ground its accepted result: state=%s workflow=%s summary=%q", result.Run.State, result.Run.Workflow.Status, result.Message.Content)
+		t.Fatalf("workflow finalization did not ground its accepted result: state=%s workflow=%s summary=%q calls=%s", result.Run.State, result.Run.Workflow.Status, result.Message.Content, workflowCallDebug(result.ToolCalls))
 	}
 	for _, call := range result.ToolCalls {
 		if call.Tool == "browser.assess_goal" {

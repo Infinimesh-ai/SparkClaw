@@ -56,8 +56,8 @@ PPTX 范围读取与总结还会读取选定页的渲染图像，每次最多八
 详见[定位与图形评估](reports/document-workflow-evaluation-20261109.md)。
 
 详见[统一结构与评估证据](designs/document-structure-and-evaluation-design.md)。
-`document.edit` revision 7 读取一个明确文件，通过显式 Workflow 决策节点解析一个受支持
-operation、为 reversible edit 获取 approval，并写入新的同级
+`document.edit` revision 8 读取一个明确文件，由一个编辑 step 选择并调用受支持的编辑器、
+为 reversible edit 获取 approval，并写入新的同级
 `<name>-2.<ext>` 输出副本。如果该名称已存在，preflight 会选择第一个可用的
 带编号同级名称，例如 `<name>-3.<ext>`。继续编辑其中一个副本时，会沿用同一
 编号序列。两个文档 Profile 拥有的所有模型调用当前都使用 Fast；非文档 Workflow 仍默认使用 Deep。
@@ -76,47 +76,42 @@ Plan entry。
 ```text
 confirm_document_target
   -> document_locate_evidence
-  -> select_edit_operation
   -> document_edit
 ```
 
 `document_locate_evidence` 是 `direct_once` 节点。Runtime 使用冻结 path 直接调用唯一一个
 按格式限定的 reader，且只调用一次；定位前不存在模型 `action | final` 步骤。该调用产生的
-结构化 observation 是 operation 选择使用的唯一证据。读取失败会直接 block，不会回退到
+结构化 observation 是编辑 step 使用的唯一证据。读取失败会直接 block，不会回退到
 另一次读取。
 
 在模型驱动的工具 stage 中，模型在调用已 materialize 工具前返回 `final` 属于协议违例，
 不代表完成。Runtime 会返回一次限定在当前 stage 的纠正提示；如果模型再次提前返回
 `final`，则以 `required_tool_not_called` 阻断当前节点，不再发起第三次模型调用。
 
-`select_edit_operation` 不会向步骤模型暴露工具或 directory entry identity。Runtime 直接检索
-它按格式限定的 `document.edit` scope，并把每个 eligible entry 规范化为投影内候选契约；该契约
-描述 target kind、change kind、placement、owner-content requirement、preservation behavior
-和语义使用边界。单候选确定性选中；多候选由 Fast 模型依据 owner 请求、规范化候选以及由
-Fast lane 阶段证据预算（其输入窗口的 30%，见 [Workflow 执行](workflow-execution.md)）限制的
-依赖证据进行选择。DOCX decision 会
-优先选择显式稳定 location、段落序号、引号文本、有界 neighbor、story-part 样本和
-operation context，再使用确定性 head/tail fallback。XLSX 的 operation 选择与 editor
-参数生成使用同一份 `xlsx_sheet_evidence_v1` 投影。选中的 directory entry、capability、
-format、operation 与选择路径写入该节点的 `OutcomeRefs`，编辑节点只能 materialize 这一
-entry。模型类型化输出只能是带一个投影内 candidate ID 的 `selected`，或带稳定 reason code
-的 `no_match`；Runtime 会拒绝外部或过期候选。空、畸形、越界或不兼容结果只会基于同一份
-candidate payload 和归档 source evidence 修复一次，第二次仍无效就阻断 Workflow。原内联目录
-二次路由已经删除；其他多候选 scope 也必须声明自己的决策节点。详见
+`document_edit` 自行选择编辑器。Runtime 检索它按格式限定的 `document.edit` scope，
+应用该格式的目录过滤（例如下文的 PPTX scope），并一次物化剩余全部编辑器
+（`MaterializeAll`）。该节点唯一的模型 step 看到全部编辑器及其按格式投影的 schema、通用与
+按格式的编辑规则，以及受 Fast lane 阶段证据预算（其输入窗口的 30%，见
+[Workflow 执行](workflow-execution.md)）限制的结构化定位证据。它要么对一个可见编辑器返回
+一个带该编辑器参数的 action，要么返回类型化 unsupported 结果
+`{"type":"final","status":"unsupported"}`；该 step 的严格语法不提供其他 final。unsupported
+结果以 `no_registered_editor_matches` 阻断节点，并使用通用的 Workflow 阻断回复。当同一工具的
+多个 capability 被物化时（如 `pdf.transform`），该工具的 schema 变为每个 operation 一个严格
+`anyOf` 变体，Runtime 只接受参数与某个已物化 capability 相符的调用。完成调用所用的编辑器
+记录在节点 `OutcomeRefs`（`document_edit_tool`）中；PPTX 证据切片据此推导 operation。原
+`select_edit_operation` 决策节点及其候选投影已在 revision 8 中删除；持久化的 revision 7 run
+不再解析到已注册契约。被取代的设计见
 [operation 选择设计记录](designs/document-edit-operation-selection.md)。
 
-operation selection 与 editor 生成使用两份不同的最小投影。decision 调用只返回投影内
-candidate ID；Runtime 通过冻结 binding manifest 将其映射到一个 eligible directory entry。
-后续 editor 调用只看到 operation 专属语义参数和 candidate 局部内容/
-结构。模型 schema 不包含冻结输入/输出 path、选中 qualifier、文档/来源/目标 hash 和 proof
-locator。Runtime 根据归档定位读取解析所选 candidate，并在 ToolHub 校验、Policy 与 Approval
+模型 schema 不包含冻结输入/输出 path、单值 qualifier、文档/来源/目标 hash 和 proof
+locator。Runtime 根据归档定位读取解析该调用，并在 ToolHub 校验、Policy 与 Approval
 前回绑全部可证明执行参数。
 
 对于 PPTX 编辑，确定性 grounding 会在读取前冻结一个类型化 scope：`single_slide`、
 `whole_deck`、`exact_text` 或 `structural`。英文、阿拉伯数字及中文页序数都会规范化为
 稳定的 1-based 页码。若请求没有明确指定某一页、整份演示文稿、精确替换文本或结构动作，
 则在 mutation 前要求澄清；SmartArt、动画、图表数据、幻灯片母版和宏编辑会作为不支持的目标阻断。
-该 scope 只把决策目录收窄到对应的精确 operation，不会新建第二条 route，也不会让
+该 scope 只把编辑 step 的编辑器收窄到对应的精确 operation，不会新建第二条 route，也不会让
 grounding 直接选择 operation。
 
 ## 持久文档记录
@@ -150,9 +145,8 @@ representation 刻意不属于 `DocumentRecord`：它们可以不完整、作为
   -> 把成功的扫描页 OCR 提升为 PDF page block 和正文
   -> 按需归档/投影可替换的解析证据
   -> 用结构化 observation 完成 document_locate_evidence
-  -> 在冻结 format scope 内消解 select_edit_operation
-  -> 持久化一个精确 tool_directory_entry 决策
-  -> 只 materialize 已决策的 format/operation editor
+  -> materialize 冻结 format scope 内的全部 editor
+  -> 一个编辑 step：调用一个 editor，或返回类型化 unsupported 结果
   -> Policy approval
   -> 写入新输出
   -> 重新读取并校验目标修改与保真
@@ -365,7 +359,7 @@ package extension 可以作为 partial evidence 读取，但不是隐式 mutatio
 ## Mutation 安全
 
 - Image semantic 可以辅助定位，但不能单独授权 edit。
-- 每次 mutation 都必须匹配持久化 operation 决策、选中的 format/operation schema 和冻结
+- 每次 mutation 都必须匹配一个已物化的 format/operation capability 及其 schema，以及冻结
   path。
 - 每个 DOCX mutation 都会从唯一已完成的 `document_locate_evidence` read 绑定当前输入
   SHA-256，以及精确 match、paragraph、anchor、boundary 或编辑前格式证据。缺失、冲突、

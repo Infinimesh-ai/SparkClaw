@@ -14,6 +14,9 @@ type workflowStepFinal struct {
 	Answer string `json:"answer"`
 	// Verdict is set only in a gathering stage.
 	Verdict *app.GatherVerdict `json:"verdict,omitempty"`
+	// Unsupported is the typed outcome of a stage that offers it: no
+	// visible tool implements the request.
+	Unsupported bool `json:"-"`
 }
 
 type workflowStepOutput struct {

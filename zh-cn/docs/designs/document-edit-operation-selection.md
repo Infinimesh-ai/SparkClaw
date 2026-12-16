@@ -2,6 +2,11 @@
 
 > 语言： [English](../../../docs/designs/document-edit-operation-selection.md) | 简体中文
 
+> 状态：已于 2026-12-15 被 `document.edit` revision 8 取代，该版本删除了
+> `select_edit_operation` 节点。`document_edit` step 现在看到全部合格编辑器，在一次模型调用中
+> 选出编辑器及其参数，或返回以 `no_registered_editor_matches` 阻断的类型化 unsupported 结果。
+> 当前契约见[文档 Workflow](../document-workflows.md)；本记录仅作历史保留。
+
 本设计记录已于 2026-07-27 实施：把文档编辑器 operation 的选择从 fast 二次路由调用中移出，改为放在
 证据定位之后的专用 `select_edit_operation` workflow 节点。它修订
 [文档 Workflow](../document-workflows.md)，把 `document.edit` 从 revision 3 升级到

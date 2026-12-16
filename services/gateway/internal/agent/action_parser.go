@@ -72,6 +72,27 @@ func parseWorkflowStepOutputFor(content string, visible []app.ToolDefinition, an
 	}
 }
 
+// parseWorkflowStepOutputForStage parses one step of stage. A stage that
+// offers the typed unsupported outcome accepts {"type":"final","status":
+// "unsupported"}; any other final status is invalid there.
+func parseWorkflowStepOutputForStage(content string, visible []app.ToolDefinition, stage workflowprofile.StageContext) (workflowStepOutput, error) {
+	if stage.UnsupportedReasonCode != "" {
+		raw := extractJSONObject(content)
+		var envelope struct {
+			Type   string  `json:"type"`
+			Status *string `json:"status"`
+		}
+		if raw != "" && json.Unmarshal([]byte(raw), &envelope) == nil &&
+			strings.ToLower(strings.TrimSpace(envelope.Type)) == "final" && envelope.Status != nil {
+			if strings.TrimSpace(*envelope.Status) != workflowStepUnsupportedStatus {
+				return workflowStepOutput{}, fmt.Errorf("workflow step final status must be %s", workflowStepUnsupportedStatus)
+			}
+			return workflowStepOutput{Kind: "final", Final: workflowStepFinal{Type: "final", Unsupported: true}}, nil
+		}
+	}
+	return parseWorkflowStepOutputFor(content, visible, !stage.FinalizedByModel)
+}
+
 // parseWorkflowGatherStepOutput parses one step of a gathering stage. An
 // action parses as usual; a final must carry a verdict the floor allows.
 func parseWorkflowGatherStepOutput(content string, visible []app.ToolDefinition, gather workflowprofile.GatherStage) (workflowStepOutput, error) {

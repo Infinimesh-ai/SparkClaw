@@ -472,7 +472,7 @@ func TestRuntimeCreatesBrowserLoginBlockFromVisibleBrowserTool(t *testing.T) {
 	}
 
 	adapter.selectedTabURL = "https://example.com/protected"
-	second, err := runtime.HandleMessage(context.Background(), session.ID, "登录完成")
+	second, err := answerBrowserHandoff(t, runtime, session.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2212,17 +2212,17 @@ func TestCompressBrowserSnapshotIncludesElementsFromResultStruct(t *testing.T) {
 func testWorkflowBudgets() (workflowStageBudget, *workflowprofile.RunBudget) {
 	now := time.Now().UTC()
 	return workflowStageBudget{
-		StartedAt:            now,
-		MaxDuration:          time.Minute,
-		MaxNoProgressActions: 3,
-	}, &workflowprofile.RunBudget{
-		StartedAt:                  now,
-		MaxDuration:                time.Hour,
-		MaxToolCalls:               16,
-		ObservationCompactionBytes: 18000,
-		MaxObservationBytes:        24000,
-		MaxRepeatedToolCalls:       3,
-	}
+			StartedAt:            now,
+			MaxDuration:          time.Minute,
+			MaxNoProgressActions: 3,
+		}, &workflowprofile.RunBudget{
+			StartedAt:                  now,
+			MaxDuration:                time.Hour,
+			MaxToolCalls:               16,
+			ObservationCompactionBytes: 18000,
+			MaxObservationBytes:        24000,
+			MaxRepeatedToolCalls:       3,
+		}
 }
 
 func exactVisibleToolNames(definitions []app.ToolDefinition, expected ...string) bool {

@@ -698,10 +698,10 @@ func TestBrowserAutomationRouteDispatchesRealAutomationAdapter(t *testing.T) {
 	assertWorkflowClosure(t, result, st, session.ID, app.CapabilityBrowserAutomation, app.WorkflowBrowserAutomation,
 		[]string{
 			"browser.status", "browser.list_tabs", "browser.open", "browser.wait", "browser.snapshot",
-			"browser.open", "browser.wait", "browser.snapshot",
+			"browser.focus", "browser.wait", "browser.snapshot",
 		}, []string{
 			app.ToolCapabilityBrowserHealth, app.ToolCapabilityBrowserListTabs, app.ToolCapabilityBrowserOpen,
-			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot, app.ToolCapabilityBrowserOpen,
+			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot, app.ToolCapabilityBrowserFocus,
 			app.ToolCapabilityBrowserWait, app.ToolCapabilityBrowserSnapshot,
 		})
 }
@@ -895,7 +895,7 @@ func TestDocumentEditPreflightExposesCompatibleEditorAndReturnsOutputCopy(t *tes
 		t.Fatalf("document edit did not begin with its reader: %#v", visibleToolNames(dispatch.Tools))
 	}
 	dispatch.Run, dispatch.Tools = advanceDocumentEditToEditor(t, runtime, st, dispatch, route.Slots.TargetRef, "docx.replace_paragraph", "replace_paragraph")
-	if !exactVisibleToolNames(dispatch.Tools, "docx.replace_paragraph", "observation.read") {
+	if !exactVisibleToolNames(dispatch.Tools, "office.replace_text", "docx.set_text_style", "docx.delete_paragraph", "docx.insert_paragraph", "docx.replace_paragraph", "observation.read") {
 		t.Fatalf("document edit stage exposed the wrong editor set after reading: %#v", visibleToolNames(dispatch.Tools))
 	}
 	definition, ok := runtime.tools.Definition("docx.replace_paragraph")

@@ -108,7 +108,11 @@ func browserHandoffApprovalMessage(kind string, block app.BrowserLoginBlock, tar
 		lines = append(lines, "请在浏览器中回到原任务页面，然后点“已完成”。")
 		return strings.Join(lines, "\n")
 	case "paused":
-		return "任务已暂停：" + BrowserHandoffApprovalSummary(block) + "。完成后点“已完成”，不继续请点“取消”。"
+		message := "任务已暂停：" + BrowserHandoffApprovalSummary(block) + "。完成后点“已完成”，不继续请点“取消”。"
+		if block.LastError == "browser_login_profile_continuity_lost" {
+			message += "\n登录状态没有从可见浏览器连续传递到新的隐藏会话，因此我没有继续原任务。"
+		}
+		return message
 	default:
 		lines := []string{"任务仍在等待：" + BrowserHandoffApprovalSummary(block) + "。"}
 		if block.HandoffReason() == app.BrowserHandoffReasonLogin && block.LastError != "" {

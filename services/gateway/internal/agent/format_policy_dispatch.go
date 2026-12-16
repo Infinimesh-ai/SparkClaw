@@ -28,41 +28,84 @@ func agentDocumentOperationForPlan(run app.AgentRun, definition app.ToolDefiniti
 		return workflowprofile.DocumentOperationPolicy{}, "", "", false
 	}
 	routeFormat := workflowprofile.CanonicalDocumentKey(workflowprofile.FirstNonEmptyString(run.Workflow.Route.Slots.Format, run.Workflow.Route.Facts["document_format"]))
+	// A tool that implements several operations of the format, such as
+	// pdf.transform, names the one it runs in its operation argument.
+	requested := workflowprofile.CanonicalDocumentKey(workflowprofile.StringValue(plan.Args[app.CapabilityQualifierOperation]))
+	var matched []app.CapabilityDescriptor
 	for _, capability := range definition.Capabilities {
 		format := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierFormat])
 		operation := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierOperation])
 		if capability.Name != plan.Capability || capability.Name != app.ToolCapabilityDocumentEdit || format == "" || operation == "" || format != routeFormat {
 			continue
 		}
+		matched = append(matched, capability)
+	}
+	for _, capability := range matched {
+		operation := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierOperation])
+		if len(matched) > 1 && operation != requested {
+			continue
+		}
+		format := workflowprofile.CanonicalDocumentKey(capability.Qualifiers[app.CapabilityQualifierFormat])
 		policy, ok := registeredAgentDocumentFormatPolicies().Operation(format, operation)
 		return policy, format, operation, ok
 	}
 	return workflowprofile.DocumentOperationPolicy{}, "", "", false
 }
 
-func scopeDocumentDirectoryEntries(route app.RouteDecision, entries []app.ToolDirectoryEntry) []app.ToolDirectoryEntry {
+// scopeDocumentEditDirectoryEntries applies the route's format scope, such as
+// the frozen PPTX edit scope, to the document editors of a directory view.
+// Every other entry is kept.
+func scopeDocumentEditDirectoryEntries(route app.RouteDecision, entries []app.ToolDirectoryEntry) []app.ToolDirectoryEntry {
 	policy, ok := registeredAgentDocumentFormatPolicies().PolicyForRoute(route)
 	if !ok || policy.ScopeDirectory == nil {
 		return entries
 	}
-	return policy.ScopeDirectory(route, entries)
+	editors := []app.ToolDirectoryEntry{}
+	for _, entry := range entries {
+		if entry.Capability.Name == app.ToolCapabilityDocumentEdit {
+			editors = append(editors, entry)
+		}
+	}
+	if len(editors) == 0 {
+		return entries
+	}
+	allowed := map[app.ToolDirectoryEntryID]bool{}
+	for _, entry := range policy.ScopeDirectory(route, editors) {
+		allowed[entry.ID] = true
+	}
+	scoped := make([]app.ToolDirectoryEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Capability.Name != app.ToolCapabilityDocumentEdit || allowed[entry.ID] {
+			scoped = append(scoped, entry)
+		}
+	}
+	return scoped
 }
 
+// materializeDocumentOperationSchemas applies a format's schema projection
+// to the materialized tools: for one selected entry, or for every editor of
+// one format that a document.edit node exposes at once.
 func materializeDocumentOperationSchemas(definitions []app.ToolDefinition, view app.DirectoryView, entryIDs []app.ToolDirectoryEntryID) []app.ToolDefinition {
-	if len(entryIDs) != 1 {
+	if len(entryIDs) == 0 {
 		return definitions
 	}
-	for _, entry := range view.Entries {
-		if entry.ID != entryIDs[0] {
-			continue
-		}
-		policy, ok := registeredAgentDocumentFormatPolicies().Format(entry.Capability.Qualifiers[app.CapabilityQualifierFormat])
-		if !ok || policy.MaterializeSchemas == nil {
+	format := ""
+	for _, entryID := range entryIDs {
+		entry, ok := directoryViewEntry(view, entryID)
+		if !ok {
 			return definitions
 		}
-		return policy.MaterializeSchemas(definitions, view, entryIDs)
+		entryFormat := entry.Capability.Qualifiers[app.CapabilityQualifierFormat]
+		if len(entryIDs) > 1 && (entry.Capability.Name != app.ToolCapabilityDocumentEdit || format != "" && entryFormat != format) {
+			return definitions
+		}
+		format = entryFormat
 	}
-	return definitions
+	policy, ok := registeredAgentDocumentFormatPolicies().Format(format)
+	if !ok || policy.MaterializeSchemas == nil {
+		return definitions
+	}
+	return policy.MaterializeSchemas(definitions, view, entryIDs)
 }
 
 func projectDocumentReadCoverage(call app.ToolCall, output map[string]any) workflowprofile.DocumentReadCoverage {

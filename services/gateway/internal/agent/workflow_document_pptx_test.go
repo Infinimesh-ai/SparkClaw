@@ -618,15 +618,9 @@ func TestPPTXRouteApprovalExecuteAndRereadRealFile(t *testing.T) {
 	storedRun, _ := testGetRun(st, dispatch.Run.ID)
 	assessment := dispatch.Profile.Assess(storedRun.Workflow, readOutcome)
 	if changed, err := applyWorkflowOutcome(&storedRun, readOutcome, assessment); err != nil || !changed {
-		t.Fatalf("real PPTX read did not activate operation selection: changed=%t err=%v", changed, err)
+		t.Fatalf("real PPTX read did not activate the edit step: changed=%t err=%v", changed, err)
 	}
 	testSaveRun(st, storedRun)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &storedRun, dispatch.Profile); err != nil || !changed {
-		t.Fatalf("single-slide PPTX operation selection failed: changed=%t err=%v", changed, err)
-	}
-	if calls := countModelCalls(testListModelCalls(st, session.ID, storedRun.ID), "workflow_operation_selection", workflowprofile.DocumentModelLane); calls != 0 {
-		t.Fatalf("deterministic single-slide operation selection called the model %d times", calls)
-	}
 	stageContext := dispatch.Profile.StageContext(storedRun.Workflow)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), storedRun, runtime.workflowActorRef(storedRun), &stageContext)
 	if err != nil || !exactVisibleToolNames(tools, "pptx.update_slide", "observation.read") {
@@ -944,34 +938,9 @@ func prepareRealPPTXEditorNode(t *testing.T, request, selectedTool, selectedOper
 		t.Fatalf("prepare real PPTX outcome: changed=%t err=%v", changed, err)
 	}
 	testSaveRun(st, run)
-	definition, ok := runtime.tools.Definition(selectedTool)
-	if !ok {
-		closeRuntime()
-		t.Fatalf("prepare real PPTX editor %q is unavailable", selectedTool)
-	}
-	decisionState := run.Workflow.Nodes["select_edit_operation"]
-	selectedEntry := app.ToolDirectoryEntryID("")
-	for _, capability := range definition.Capabilities {
-		if capability.Name == app.ToolCapabilityDocumentEdit &&
-			capability.Qualifiers[app.CapabilityQualifierOperation] == selectedOperation &&
-			workflowprofile.MatchesAnyRequirement(capability, decisionState.CurrentScope.Requirements) {
-			selectedEntry = directoryEntryID(definition, capability)
-			break
-		}
-	}
-	if selectedEntry == "" {
-		closeRuntime()
-		t.Fatalf("prepare real PPTX editor %q operation %q is outside the decision scope", selectedTool, selectedOperation)
-	}
-	run.Workflow.Route.Slots.Query += mockWorkflowDecisionSelectedResponse(selectedEntry)
-	testSaveRun(st, run)
-	if _, changed, err := runtime.resolveActiveWorkflowDecisions(context.Background(), &run, dispatch.Profile); err != nil || !changed {
-		closeRuntime()
-		t.Fatalf("prepare real PPTX decision: changed=%t err=%v", changed, err)
-	}
 	stageContext := dispatch.Profile.StageContext(run.Workflow)
 	tools, err := runtime.materializeActiveWorkflowTools(context.Background(), run, runtime.workflowActorRef(run), &stageContext)
-	if err != nil || !exactVisibleToolNames(tools, selectedTool, "observation.read") {
+	if err != nil || !slices.Contains(visibleToolNames(tools), selectedTool) {
 		closeRuntime()
 		t.Fatalf("prepare real PPTX tool: tools=%#v err=%v", visibleToolNames(tools), err)
 	}

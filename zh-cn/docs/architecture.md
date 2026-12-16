@@ -201,7 +201,7 @@ credential scope，因此刷新会使 stale view 失效。
 文档格式差异在三个 owner boundary 内分别注册。ToolHub format provider 负责 parser、editor、
 schema、调用校验、locator 和结果投影；`document` package 负责 normalization、固定 lifecycle
 hook 和准确 `(format, operation)` preservation policy；Agent format policy 负责 route grounding、
-directory scope、decision evidence、argument binding、schema materialization 和结果 evidence
+directory scope、编辑 step 规则、argument binding、schema materialization 和结果 evidence
 投影。三套 registry 仅通过规范 capability `format`/`operation` qualifier 连接，不共享实现类型，
 也不形成跨 package mega-registry。公共 Workflow、Policy/Approval、inspection、output-copy、
 cleanup 和 audit 路径继续保持格式无关。
@@ -320,15 +320,14 @@ Info 搜索响应以单个版本化 aggregate 进入 ToolHub，不再生成多�
 
 文档拥有独立于解析内容的持久化一等 `DocumentRecord` 身份。读取/编辑使用最近记录解析、
 确定性 format inspection、可追溯的 `confirm_document_target` Workflow 节点、structured
-parsing 和显式 `select_edit_operation` 决策节点。编辑定位节点使用冻结 path 直接且仅调用
+parsing 和一个自行选择编辑器的 `document_edit` step。编辑定位节点使用冻结 path 直接且仅调用
 一次按格式限定的 reader；读取前不存在模型工具选择步骤。当前所有文档模型调用都使用 Fast，
-包括读取终结、多候选编辑决策和 editor 参数生成。多候选决策使用规范化投影内 candidate、
-类型化 selected/no-match 输出和一次同投影修复，然后在 editor materialize 前持久化一个精确
-ToolHub entry。PPTX 语义生成同样会在 approval 前过滤 no-op，并对无效 mutation output 提供
+包括读取终结和编辑 step。编辑 step 物化冻结格式下全部合格编辑器，在一次模型调用中选出编辑器
+及其参数，或返回类型化 unsupported 结果，后者以 `no_registered_editor_matches` block。PPTX 语义生成同样会在 approval 前过滤 no-op，并对无效 mutation output 提供
 一次类型化修复；原内联目录二次路由仍保持删除。
 approval、output-copy write 和 post-edit preservation check 继续走共享路径。解析
 representation 可以不完整、被替换或重新生成，而不会丢失文档身份和活动谱系。
-XLSX 读取还会投影带稳定 source hash 的有界类型化 sheet/row/cell 证据。revision 7 在
+XLSX 读取还会投影带稳定 source hash 的有界类型化 sheet/row/cell 证据。revision 8 在
 approval 前把每次电子表格修改绑定到该读取，并且只有通过 OOXML feature gate、类型化重读和
 package part 保真校验后才接纳成功输出；不支持的特性或未声明 package drift 会失败关闭且不留下
 输出副本。

@@ -11,23 +11,8 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 )
 
-type workflowDecisionSemantics interface {
-	DecisionRules(app.WorkflowNode) []string
-	DecisionResolvedInstruction(app.ToolDirectoryEntry) string
-}
-
 type workflowDirectoryLimitProfile interface {
 	DirectoryLimit() int
-}
-
-type workflowDecisionReasonProfile interface {
-	DecisionReasonCodes() workflowDecisionReasonCodes
-}
-
-type workflowDecisionReasonCodes struct {
-	NoMatch  string
-	Invalid  string
-	Selected string
 }
 
 // Some runtime-owned entry stages deliberately render a disabled capability
@@ -94,18 +79,6 @@ func workflowProfileDirectoryLimit(profile workflowprofile.Profile) int {
 		}
 	}
 	return 32
-}
-
-func workflowProfileDecisionReasonCodes(profile workflowprofile.Profile) workflowDecisionReasonCodes {
-	if semantic, ok := profile.(workflowDecisionReasonProfile); ok {
-		codes := semantic.DecisionReasonCodes()
-		if codes.NoMatch != "" && codes.Invalid != "" && codes.Selected != "" {
-			return codes
-		}
-	}
-	return workflowDecisionReasonCodes{
-		NoMatch: "no_registered_editor_matches", Invalid: "edit_operation_selection_invalid", Selected: "edit_operation_selected",
-	}
 }
 
 func (r workflowProfileRegistry) Get(id app.WorkflowID, revision ...int) (workflowprofile.Profile, error) {

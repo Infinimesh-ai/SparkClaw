@@ -105,6 +105,9 @@ func TestAmbiguousScheduleCancelAsksWhichThenStillNeedsApproval(t *testing.T) {
 	if result.Run.State != "completed" {
 		t.Fatalf("run=%+v", result.Run)
 	}
+	if result.Run.Summary != "已取消提醒：开会带电脑 · 2099-08-02 14:30" {
+		t.Fatalf("the approved cancel has no receipt: %q", result.Run.Summary)
+	}
 	for text, id := range ids {
 		reminder, _, _ := st.GetReminder(t.Context(), id)
 		if (reminder.Status == "pending") == (text == "开会带电脑") {

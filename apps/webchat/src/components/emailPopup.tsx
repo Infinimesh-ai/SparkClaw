@@ -10,6 +10,7 @@ import { useEmailPages } from "../hooks/useEmailPages";
 import { useEmailLoginAlert } from "../hooks/useEmailLoginAlert";
 import { useEmailStatus } from "../hooks/useEmailStatus";
 import { useEmailPresentations } from "../hooks/useEmailPresentations";
+import { useVisibleEmailIds } from "../hooks/useVisibleEmailIds";
 import { useEmailViewing } from "../hooks/useEmailViewing";
 import { EmailEventAssignment, EmailEventRename } from "./emailEventAssignment";
 import { EmailMessageCard } from "./emailMessage";
@@ -111,13 +112,13 @@ export function EmailPopup({ text, language, selection, onSelect, onClose, suspe
     const result = await api.emailConversations({ mailbox_id: mailboxId, q: query, entry: pending ? undefined : entry, cursor, limit: 30 }, signal);
     return { ...result, items: result.conversations ?? [] };
   }, [mailboxId, query, entry, pending]);
-  const conversations = useEmailPages(filters, loadConversations, enabled && !pending);
+  const conversations = useEmailPages(filters, loadConversations, enabled && !pending, `conversations\n${filters}`);
   const loadLoose = useCallback(async (cursor: string, signal: AbortSignal) => {
     const fn = entry === "notification" ? api.emailNotifications : api.emailInteractionMails;
     const result = await fn({ mailbox_id: mailboxId, q: query, cursor, limit: 30, ...(entry === "notification" ? { unassigned_only: true } : {}) }, signal);
     return { ...result, items: result.messages ?? [] };
   }, [mailboxId, query, entry]);
-  const loose = useEmailPages(filters, loadLoose, enabled && !pending);
+  const loose = useEmailPages(filters, loadLoose, enabled && !pending, `loose\n${filters}`);
   const loadMessages = useCallback(async (cursor: string, signal: AbortSignal) => {
     if (singleId) {
       const mail = await api.emailMessage(singleId, signal);
@@ -128,7 +129,7 @@ export function EmailPopup({ text, language, selection, onSelect, onClose, suspe
       : await api.emailMessages(conversationId, { cursor, limit: 30 }, signal);
     return { ...result, items: result.messages ?? [] };
   }, [mailboxId, query, pending, singleId, conversationId]);
-  const mails = useEmailPages<EmailMessage>(mailViewKey, loadMessages, enabled && (pending || Boolean(selection)));
+  const mails = useEmailPages<EmailMessage>(mailViewKey, loadMessages, enabled && (pending || Boolean(selection)), `mails\n${mailViewKey}`);
   const overview = useEmailStatus(conversationId, enabled);
   const refresh = useCallback(async () => { await Promise.all([conversations.refresh(), loose.refresh(), mails.refresh(), overview.refresh()]); }, [conversations.refresh, loose.refresh, mails.refresh, overview.refresh]);
   const viewed = useEmailViewing(enabled ? viewport : null, mails.items.map((mail) => mail.id).join("\n"), () => { void refresh(); }, setActionError);
@@ -146,7 +147,9 @@ export function EmailPopup({ text, language, selection, onSelect, onClose, suspe
   const receivingAddresses = conversationMode ? uniqueAddresses(displayMails.map(receivingLabel)) : [];
   const senderAddresses = conversationMode ? uniqueAddresses(displayMails.map((mail) => mail.from)) : [];
   const addressFallback = mails.loading ? text.email.loading : text.common.notSet;
-  const presentations = useEmailPresentations("mail", conversationMode ? displayMails.map((mail) => mail.id) : [], language, enabled);
+  const presentationIds = conversationMode ? displayMails.map((mail) => mail.id) : [];
+  const visibleMailIds = useVisibleEmailIds(viewport, presentationIds.join("\n"));
+  const presentations = useEmailPresentations("mail", presentationIds, language, enabled, visibleMailIds);
   const latestReplyTarget = conversationMode
     ? [...mails.items].filter((mail) => ["inbound", "received"].includes(mail.direction)).sort((left, right) => Date.parse(right.sent_at || right.arrived_at) - Date.parse(left.sent_at || left.arrived_at))[0]
     : undefined;
@@ -327,7 +330,7 @@ export function EmailPopup({ text, language, selection, onSelect, onClose, suspe
               {selected.historical_mixed && <p className="emailWarning">{text.email.historicalMixed} · {text.email.membershipFixed}</p>}
               {(selected.concerns ?? []).map((concern) => <aside className="emailConcern" key={concern.id}><strong>{concern.kind === "suspected_duplicate" ? text.email.suspectedDuplicate : text.email.pendingCorrection}</strong><p>{text.email.eventCorrectionHelp}</p><small>{text.email.membershipFixed}</small><div>{(concern.related_conversation_ids ?? []).map((id, index) => <button className="emailTextButton" key={id} onClick={() => void openEvent(id).catch(setActionError)}>{text.email.relatedConversation} {index + 1}</button>)}</div></aside>)}
             </header> : singleId ? <header className="emailDetailHeader"><h2 tabIndex={-1}>{sectionLabel}</h2></header> : <p className="emailEmpty">{selection ? text.email.loading : text.email.selectConversation}</p>}
-            {displayMails.map((mail) => <div key={mail.id}><EmailMessageCard mail={mail} receivingAddressLabel={receivingLabel(mail)} viewed={mail.viewed || viewed(mail.id)} text={text} language={language} busy={busyMail === mail.id} onReanalyze={(id) => void reanalyze(id)} onError={setActionError} presentation={conversationMode ? presentations.items[mail.id] : undefined} onRetryPresentation={presentations.retry} onClassify={classify} onOpenMail={(id) => select(`mail:${id}`)} onOpenConversation={singleId ? (id) => void openEvent(id).catch(setActionError) : undefined} onReply={conversationMode ? undefined : (mail, all) => void openComposer({ mode: all ? "reply_all" : "reply", mailId: mail.id, mailboxId: mail.mailbox_id })} conversationMode={conversationMode} />{!conversationMode && <EmailEventAssignment mail={mail} text={text} onError={setActionError} onSaved={async (id) => { await refresh(); await openEvent(id); }} />}</div>)}
+            {displayMails.map((mail) => <div key={mail.id} data-email-id={mail.id}><EmailMessageCard mail={mail} receivingAddressLabel={receivingLabel(mail)} viewed={mail.viewed || viewed(mail.id)} text={text} language={language} busy={busyMail === mail.id} onReanalyze={(id) => void reanalyze(id)} onError={setActionError} presentation={conversationMode ? presentations.items[mail.id] : undefined} onRetryPresentation={presentations.retry} onClassify={classify} onOpenMail={(id) => select(`mail:${id}`)} onOpenConversation={singleId ? (id) => void openEvent(id).catch(setActionError) : undefined} onReply={conversationMode ? undefined : (mail, all) => void openComposer({ mode: all ? "reply_all" : "reply", mailId: mail.id, mailboxId: mail.mailbox_id })} conversationMode={conversationMode} />{!conversationMode && <EmailEventAssignment mail={mail} text={text} onError={setActionError} onSaved={async (id) => { await refresh(); await openEvent(id); }} />}</div>)}
             {pending && mails.items.length === 0 && <p className="emailEmpty">{mails.loading ? text.email.loading : text.email.emptyPending}</p>}
             {mails.nextCursor && <button className="emailLoadMore" disabled={mails.loading} onClick={() => void mails.loadMore()}>{text.email.moreMessages}</button>}
           </div>

@@ -5,12 +5,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { EmailPresentation } from "../api/email";
 import { useEmailPresentations } from "./useEmailPresentations";
+import { resetEmailCacheForTests } from "../api/emailClientCache";
 
 function Probe({ language }: { language: "en" | "zh" }) {
   const p = useEmailPresentations("mail", ["m"], language);
   return <><p>{p.items.m?.summary}</p><button onClick={() => void p.retry()}>retry</button></>;
 }
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); resetEmailCacheForTests(); });
 describe("language presentation identity", () => {
   it("ignores a late English response after switching to Chinese", async () => {
     vi.useFakeTimers();

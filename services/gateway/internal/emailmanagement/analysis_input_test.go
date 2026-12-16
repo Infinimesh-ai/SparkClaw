@@ -47,6 +47,14 @@ func TestLongReplyHistoryLeavesContextUnchangedAndCompletesEvents(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(input.CurrentEvidenceRefs) == 0 || input.CurrentEvidenceRefs[0] != input.Evidence[0].Ref {
+		t.Fatalf("current mail evidence is not marked: %q", input.CurrentEvidenceRefs)
+	}
+	for _, ref := range input.CurrentEvidenceRefs {
+		if !strings.HasPrefix(ref, "representation:long-reply-source:") {
+			t.Fatalf("context evidence marked as current: %s", ref)
+		}
+	}
 	if !slices.Contains(input.MissingContext, "reply_reference_window_limited") {
 		t.Fatal("long reply history was silently truncated")
 	}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readEmailCache, writeEmailCache } from "../api/emailClientCache";
 
 export type EmailPage<T> = { version: number; items: T[]; counts?: { total: number; unseen: number }; server_now?: string; next_cursor?: string };
 type Row = { id: string; version: number };
@@ -20,7 +21,10 @@ export function mergeEmailPages<T extends Row>(pages: Map<string, EmailPage<T>>)
 export function useEmailPages<T extends Row>(
   key: string,
   load: (cursor: string, signal: AbortSignal) => Promise<EmailPage<T>>,
-  enabled = true
+  enabled = true,
+  // When set, the head page is kept in the client cache and shown before the
+  // first response; the live head page always replaces it.
+  cacheKey?: string
 ) {
   const [state, setState] = useState<PageState<T>>({ key, pages: new Map() });
   const [error, setError] = useState<unknown>(null);
@@ -39,6 +43,15 @@ export function useEmailPages<T extends Row>(
     setError(null);
     setLoading(false);
     if (!enabled) return;
+    const storedKey = cacheKey ? `pages:${cacheKey}` : "";
+    let headLoaded = false;
+    if (storedKey) {
+      void readEmailCache<EmailPage<T>>([storedKey]).then((cached) => {
+        const page = cached.get(storedKey);
+        if (!active || headLoaded || !page) return;
+        setState((previous) => previous.key !== key || previous.pages.size ? previous : { key, pages: new Map([["", page]]) });
+      });
+    }
 
     async function refresh(cursor = "") {
       if (pending.has(cursor) || !active) return;
@@ -47,6 +60,10 @@ export function useEmailPages<T extends Row>(
       try {
         const page = await load(cursor, controller.signal);
         if (!active) return;
+        if (cursor === "") {
+          headLoaded = true;
+          if (storedKey) void writeEmailCache([[storedKey, page]]);
+        }
         setState((previous) => {
           if (previous.key !== key) return previous;
           const old = previous.pages.get(cursor);
@@ -80,7 +97,7 @@ export function useEmailPages<T extends Row>(
       controller.abort();
       refreshRef.current = async () => {};
     };
-  }, [key, load, enabled]);
+  }, [key, load, enabled, cacheKey]);
 
   const pages = state.key === key ? state.pages : new Map<string, EmailPage<T>>();
   const last = [...pages.values()].at(-1);

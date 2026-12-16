@@ -56,6 +56,8 @@ export function EmailMessageCard({ mail, viewed, text, language, busy, onReanaly
       {!conversationMode && mail.summary_partial && <p className="emailWarning">{text.email.summaryPartial}</p>}
       {conversationMode && presentation?.state === "ready" && presentation.summary
         ? <p className="emailConversationSummary">{presentation.summary}</p>
+        : conversationMode && presentation?.state !== "failed" && mail.summary
+        ? <p className="emailConversationSummary">{mail.summary}</p>
         : conversationMode && <div className="emailConversationSummaryState" role="status"><EmailProgress state={presentation?.state ?? "waiting"} text={text} />{presentation?.state === "failed" && onRetryPresentation && <button className="emailTextButton" onClick={onRetryPresentation}>{text.common.refresh}</button>}</div>}
       {!conversationMode && (mail.body_available || mail.body_text) && <EmailRenderPreview key={`${mail.id}:${mail.body_revision ?? "source"}`} mail={mail} text={text} />}
       {conversationMode && (mail.body_available || mail.body_text) && <EmailRenderPreview key={`${mail.id}:${mail.body_revision ?? "source"}`} mail={mail} text={text} />}

@@ -341,6 +341,9 @@ func (s *Service) buildEventAnalysis(ctx context.Context, job app.EmailJob) (Ana
 	if err := s.addMailEvidence(ctx, job.OwnerID, mail, &input, 1200); err != nil {
 		return input, nil, 0, err
 	}
+	for _, e := range input.Evidence {
+		input.CurrentEvidenceRefs = append(input.CurrentEvidenceRefs, e.Ref)
+	}
 	if job.Kind == app.EmailJobClassification {
 		input.ClassificationStage = "body"
 		// Single-mail classification must never observe generated fields, reply

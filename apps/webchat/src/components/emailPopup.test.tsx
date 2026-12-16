@@ -2,6 +2,8 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetEmailCacheForTests, writeEmailCache } from "../api/emailClientCache";
+import { emailPresentationCacheKey } from "../hooks/useEmailPresentations";
 import { api } from "../api/client";
 import type { EmailConversation, EmailDraft, EmailMessage, EmailSyncStatus } from "../api/email";
 import { dictionaries } from "../i18n";
@@ -37,7 +39,7 @@ describe("email popup owner flow", () => {
     vi.spyOn(api, "updateEmailIntake").mockResolvedValue({ mailbox: { ...status.mailboxes[0], version: 4, intake_enabled: false } });
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   });
-  afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); resetEmailCacheForTests(); });
   function button(label: string) {
     const match = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.getAttribute("aria-label") === label || element.textContent?.trim() === label);
     if (!match) throw new Error(`Missing button ${label}`);
@@ -507,14 +509,25 @@ describe("email popup owner flow", () => {
     expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
   });
 
-  it("queues a selected-language summary for already-synced mail", async () => {
+  it("never asks the gateway to generate a summary when a mail is opened", async () => {
     vi.mocked(api.emailPresentations).mockImplementation(async (kind, ids, language) => ({ items: ids.map((id) => ({ target_kind: kind, target_id: id, presentation_language: language, state: "missing" as const, revision: 0, analysis_revision: "historical-source" })) }));
-    vi.mocked(api.ensureEmailPresentations).mockImplementation(async (kind, ids, language) => ({ items: ids.map((id) => ({ target_kind: kind, target_id: id, presentation_language: language, state: "ready" as const, revision: 1, analysis_revision: "historical-source", summary: language === "zh" ? "历史邮件摘要" : "Historical mail summary" })) }));
+    vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [{ ...mail("102"), summary: "后台已生成的邮件摘要", summary_state: "current" }] });
     await act(async () => root.render(<EmailPopupEntry text={dictionaries.zh} language="zh" />));
     await act(async () => button(dictionaries.zh.email.title).click());
     await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    expect(api.ensureEmailPresentations).toHaveBeenCalledWith("mail", ["102"], "zh", false, expect.any(AbortSignal));
-    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("历史邮件摘要");
+    expect(api.emailPresentations).toHaveBeenCalledWith("mail", ["102"], "zh", expect.any(AbortSignal));
+    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
+    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("后台已生成的邮件摘要");
+  });
+
+  it("shows a cached presentation before the gateway answers", async () => {
+    await writeEmailCache([[emailPresentationCacheKey("mail", "zh", "102"), { target_kind: "mail", target_id: "102", presentation_language: "zh", state: "ready", revision: 1, analysis_revision: "r", summary: "缓存的摘要" }]]);
+    vi.mocked(api.emailPresentations).mockImplementation(() => new Promise(() => {}));
+    await act(async () => root.render(<EmailPopupEntry text={dictionaries.zh} language="zh" />));
+    await act(async () => button(dictionaries.zh.email.title).click());
+    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
+    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("缓存的摘要");
+    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
   });
 
   it("distinguishes a failed classification job from a semantic uncertainty", async () => {

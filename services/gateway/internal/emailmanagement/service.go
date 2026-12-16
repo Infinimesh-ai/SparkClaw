@@ -110,6 +110,8 @@ type Service struct {
 	// plan reaches a worker immediately instead of after its idle sleep.
 	wakeMu   sync.Mutex
 	workWake chan struct{}
+	// Last presentation sweep per owner, guarded by mu.
+	presentationSwept map[string]time.Time
 }
 
 func New(repository Repository, browser Browser, registry emailautomation.Registry, analyzer Analyzer, extractor DocumentExtractor, opts Options) (*Service, error) {
@@ -276,6 +278,9 @@ func (s *Service) plan(ctx context.Context) error {
 				return err
 			}
 		}
+		if err := s.sweepPresentations(ctx, owner.ID); err != nil && ctx.Err() == nil {
+			slog.Warn("email presentation sweep failed", "code", safeCode(err))
+		}
 		refresh, refreshErr := s.repository.ExpandEmailRefresh(ctx, store.EmailRefreshCommand{EmailCommand: command(owner.ID, app.NewID("refresh")), Limit: 50})
 		err = refreshErr
 		if refresh.Remaining {
@@ -406,8 +411,12 @@ func (s *Service) execute(parent context.Context, job app.EmailJob) {
 		}
 		finish.RetryAt = s.now().Add(delay)
 	}
-	if _, finishErr := s.repository.FinishEmailJob(finishCtx, finish); finishErr != nil && store.StoreErrorCodeOf(finishErr) != store.StoreErrorConflict {
+	_, finishErr := s.repository.FinishEmailJob(finishCtx, finish)
+	if finishErr != nil && store.StoreErrorCodeOf(finishErr) != store.StoreErrorConflict {
 		slog.Warn("email job completion unavailable", "job_id", job.ID, "code", safeCode(finishErr))
+	}
+	if err == nil && finishErr == nil {
+		s.afterAnalysis(finishCtx, job)
 	}
 	s.signal()
 }

@@ -1,6 +1,6 @@
 import type { ApprovalInputValues } from "../components/approvalInputForm";
 import { ComposerApproval } from "../components/composerApproval";
-import type { ApprovalChoice } from "../components/composerApproval";
+import type { ApprovalChoice, ApprovalDecisionResult } from "../components/composerApproval";
 import type { LocalApproval, LocalTask } from "./clientStore";
 import type { Copy } from "../i18n";
 import { stripSystemArgs } from "../lib/format";
@@ -15,7 +15,7 @@ export function LocalComposerApprovals({ tasks, text, enabled, onDecide }: {
   tasks: LocalTask[];
   text: Copy;
   enabled: boolean;
-  onDecide: (task: LocalTask, approval: LocalApproval, decision: ApprovalChoice, inputs?: ApprovalInputValues) => Promise<void>;
+  onDecide: (task: LocalTask, approval: LocalApproval, decision: ApprovalChoice, inputs?: ApprovalInputValues) => Promise<ApprovalDecisionResult>;
 }) {
   const copy = text.approval.composer;
   const rows = pendingLocalApprovals(tasks);

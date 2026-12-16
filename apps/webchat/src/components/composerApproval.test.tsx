@@ -208,3 +208,22 @@ it("labels a browser handoff as a step the owner does, with 已完成 and 取消
   await choose("approve"); await submit();
   expect(decide).toHaveBeenCalledExactlyOnceWith("approve");
 });
+
+it("lets the owner correct or reject a form only after a confirmed pre-decision refusal", async () => {
+  const decide = vi.fn().mockResolvedValueOnce({ resolved: false, not_sent: true }).mockResolvedValue(undefined);
+  const task: LocalTask = { id: "t", request_id: "r", status: "approval_pending", created_at: "", approvals: [{
+    approval_id: "a", digest: "d", state: "pending", tool: "notify.ask_approval", summary: "补全药品", arguments: {},
+    input_form: completion, actionable: true,
+  }] };
+  await act(async () => root.render(<LocalComposerApprovals tasks={[task]} text={dictionaries.zh} enabled onDecide={decide} />));
+  await choose("approve");
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await submit();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(dictionaries.zh.approval.composer.notSent);
+  expect(host.querySelector<HTMLFieldSetElement>(".approvalInputForm fieldset")!.disabled).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('input[value="reject"]')!.disabled).toBe(false);
+  await choose("reject");
+  await submit();
+  expect(decide).toHaveBeenLastCalledWith(task, task.approvals![0], "reject");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(dictionaries.zh.approval.composer.received);
+});

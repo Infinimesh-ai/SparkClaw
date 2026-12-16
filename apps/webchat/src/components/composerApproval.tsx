@@ -5,6 +5,7 @@ import type { Copy } from "../i18n";
 import { ApprovalFields, approvalFormValid, supportedApprovalForm, type ApprovalInputForm, type ApprovalInputValues } from "./approvalInputForm";
 
 export type ApprovalChoice = "approve" | "reject";
+export type ApprovalDecisionResult = void | { resolved: false; not_sent: true };
 
 // The caller keys this component by the original approval and its immutable
 // content identity. Choosing an answer never submits a message or grants a task.
@@ -24,7 +25,7 @@ export function ComposerApproval({ text, summary, details, unavailable, approveU
   lockOnAttempt?: boolean;
   inputForm?: ApprovalInputForm;
   inputValues?: ApprovalInputValues;
-  onDecide: (choice: ApprovalChoice, inputs?: ApprovalInputValues) => Promise<void>;
+  onDecide: (choice: ApprovalChoice, inputs?: ApprovalInputValues) => Promise<ApprovalDecisionResult>;
 }) {
   const copy = text.approval.composer;
   const handoff = kind === "browser_handoff";
@@ -60,8 +61,16 @@ export function ComposerApproval({ text, summary, details, unavailable, approveU
       setNow(Date.now()); return;
     }
     inFlight.current = true; setSending(true); setAttempted(selected); setError("");
-    try { if (inputForm && selected === "approve") await onDecide(selected, structuredClone(values)); else await onDecide(selected); setReceived(true); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : copy.submitFailed); }
+    try {
+      const result = inputForm && selected === "approve"
+        ? await onDecide(selected, structuredClone(values)) : await onDecide(selected);
+      if (result?.not_sent) {
+        setAttempted(null);
+        setError(copy.notSent);
+        return;
+      }
+      setReceived(true);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : copy.submitFailed); }
     finally { inFlight.current = false; setSending(false); }
   }
 

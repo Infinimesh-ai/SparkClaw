@@ -235,17 +235,25 @@ test("form answers go to the backend with the form's digest and schema version",
   const runID = f.store.linkTask(scope, task.request_id).run_id;
   const form = { schema_version: 1, entries: [{ id: "schedule", label: "Which reminder?", fields: [{ name: "target", type: "select", label: "Reminder", required: true,
     options: [{ label: "9:00", value: "rem_a" }, { label: "15:00", value: "rem_b" }] }] }] };
-  const approval = { id: "ap_form", session_id: remote, run_id: runID, title: "Which reminder?", status: "pending", tool_name: "notify.ask_approval", created_at: new Date().toISOString(),
+  const approval = { id: "ap_form", session_id: remote, run_id: runID, title: "Which reminder?", status: "pending", tool_name: "notify.ask_approval", created_at: new Date(Date.now() - 3600000).toISOString(),
     detail: { arguments: {}, input_form: form, input_form_digest: "f".repeat(64) } };
   f.run(remote, runID, "final", { status: { session_id: remote, run_id: runID, state: "approval_pending", pending_approvals: [approval] } });
   await until(() => f.store.linkTask(scope, task.request_id).status === "approval_pending");
   const [local] = f.conversations.approvals(scope, task.request_id);
   assert.deepEqual(local.input_form, form);
+  assert.equal(local.expires_at, undefined, "the gateway did not give this form a deadline");
   const resolves = [];
+  f.backend.handlers["approval.resolve"] = (p) => { resolves.push(p); throw new LinkError("conflict", "invalid form", false, true); };
+  const refused = await f.conversations.decideApproval(scope, task.request_id, "ap_form", local.digest, "approve", { schedule: { target: "rem_a" } });
+  assert.deepEqual(refused, { resolved: false, not_sent: true });
+  const [retry] = f.conversations.approvals(scope, task.request_id);
+  assert.equal(retry.actionable, true);
+  assert.equal(retry.decision, null);
   f.backend.handlers["approval.resolve"] = (p) => { resolves.push(p); return { approval: { ...approval, status: "approved" } }; };
   f.backend.runStatus = () => ({ session_id: remote, run_id: runID, state: "running" });
   await f.conversations.decideApproval(scope, task.request_id, "ap_form", local.digest, "approve", { schedule: { target: "rem_b" } });
-  assert.deepEqual(resolves[0].inputs, { digest: "f".repeat(64), input_schema_version: 1, inputs: { schedule: { target: "rem_b" } } });
+  assert.equal(resolves[0].idempotency_key, resolves[1].idempotency_key);
+  assert.deepEqual(resolves[1].inputs, { digest: "f".repeat(64), input_schema_version: 1, inputs: { schedule: { target: "rem_b" } } });
   f.store.close();
 });
 
@@ -500,5 +508,36 @@ test("the browser's control swap button hands back the pages of a run that waits
   assert.equal(resolved.decision, "approve", "handing control back is the approval box's 已完成");
   assert.equal(returned.at(-1).taskID, "ap_takeover", "the pages go back to the run under the handoff's binding");
   assert.equal(f.conversations.pendingBrowserHandoff(scope, pageBinding), null);
+  f.store.close();
+});
+
+test("a lost form receipt stays uncertain until the run reaches a terminal state", async () => {
+  const f = await fixture();
+  const created = await f.conversations.create(scope, "Form", false);
+  const task = f.store.enqueue(scope, created.id, "Pick");
+  await f.conversations.submit(scope, task.request_id);
+  const remote = f.store.linkConversation(scope, created.id).remote_id;
+  const runID = f.store.linkTask(scope, task.request_id).run_id;
+  const expires = new Date(Date.now() + 60000).toISOString();
+  const approval = { id: "ap_form", run_id: runID, status: "pending", expires_at: expires,
+    detail: { input_form: { schema_version: 1 }, input_form_digest: "a".repeat(64) } };
+  const status = { session_id: remote, run_id: runID, state: "approval_pending", pending_approvals: [approval] };
+  f.run(remote, runID, "final", { status });
+  const approvals = () => f.conversations.approvals(scope, task.request_id);
+  await until(() => approvals().length === 1);
+  const [local] = approvals();
+  assert.equal(local.expires_at, expires);
+  approval.detail.input_form_digest = "b".repeat(64);
+  f.run(remote, runID, "final", { status });
+  await until(() => approvals()[0].digest !== local.digest);
+  await assert.rejects(f.conversations.decideApproval(scope, task.request_id, approval.id, local.digest, "approve", {}), /digest mismatch/);
+  f.backend.handlers["approval.resolve"] = () => { throw new LinkError("backend_unavailable", "reply lost", true); };
+  const [current] = approvals();
+  await assert.rejects(f.conversations.decideApproval(scope, task.request_id, approval.id, current.digest, "approve", {}));
+  assert.equal(approvals()[0].state, "decision_unknown");
+  assert.equal(approvals()[0].actionable, false);
+  await assert.rejects(f.conversations.decideApproval(scope, task.request_id, approval.id, current.digest, "reject"), /cannot be changed/);
+  f.run(remote, runID, "final", { status: { session_id: remote, run_id: runID, state: "blocked" } });
+  await until(() => approvals().length === 0);
   f.store.close();
 });

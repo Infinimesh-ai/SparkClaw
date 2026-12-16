@@ -454,6 +454,7 @@ export const zh = {
         retry: "重试原决定",
         received: "决定已接收。",
         expired: "审批已过期，无法继续操作。",
+        notSent: "决定未提交，可修改后重试或拒绝本次操作。",
         submitFailed: "提交失败，请重试原决定。",
         offline: "审批暂时不可用，连接恢复后可继续。",
         uncertain: "决定接收结果不确定，当前不能继续操作。",

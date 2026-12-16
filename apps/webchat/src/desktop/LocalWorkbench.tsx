@@ -468,8 +468,10 @@ export function LocalWorkbench() {
   async function decideApproval(task: LocalTask, approval: LocalApproval, decision: "approve" | "reject", inputs?: ApprovalInputValues) {
     const id = selected;
     try {
-      if (inputs) await store.decideApproval(task.request_id, approval.approval_id, approval.digest, decision, inputs);
-      else await store.decideApproval(task.request_id, approval.approval_id, approval.digest, decision);
+      const result = inputs
+        ? await store.decideApproval(task.request_id, approval.approval_id, approval.digest, decision, inputs)
+        : await store.decideApproval(task.request_id, approval.approval_id, approval.digest, decision);
+      if (result?.resolved === false) return result;
     } finally { if (selectedRef.current === id) await readContent(id); await reload(); }
   }
   async function renameConversation(id: string) {

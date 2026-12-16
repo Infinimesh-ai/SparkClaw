@@ -452,6 +452,7 @@ export const en = {
         retry: "Retry same decision",
         received: "Decision received.",
         expired: "Approval expired. It can no longer be acted on.",
+        notSent: "The decision was not submitted. Check the form and try again or reject the action.",
         submitFailed: "Could not submit. Retry the same decision.",
         offline: "Approval is unavailable. Continue when the connection recovers.",
         uncertain: "Decision receipt is uncertain. No further action is currently available.",

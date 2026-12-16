@@ -41,15 +41,21 @@ function localApproval(approval, decided) {
   const args = detail.arguments && typeof detail.arguments === "object" && !Array.isArray(detail.arguments) ? detail.arguments : {};
   const status = decided?.state || ({ pending: "pending", approved: "approved", rejected: "rejected" }[approval.status] ?? "resolved");
   const created = Date.parse(approval.created_at || detail.created_at || "");
+  // The gateway keeps input forms pending until a decision. A manufactured
+  // deadline would leave even rejection disabled after reopening the task.
+  const expires = approval.expires_at || (detail.input_form ? undefined
+    : new Date((Number.isFinite(created) ? created : Date.now()) + 15 * 60000).toISOString());
+  const identity = [approval.id, approval.tool_name || detail.tool || "", args];
+  if (detail.input_form) identity.push(detail.input_form_digest);
   return {
     approval_id: approval.id,
-    digest: sha256(JSON.stringify([approval.id, approval.tool_name || detail.tool || "", args])),
+    digest: sha256(JSON.stringify(identity)),
     tool: approval.tool_name || detail.tool || "",
     summary: approval.title || approval.summary || detail.summary || "",
     arguments: args,
     state: status,
     decision: decided?.decision ?? (approval.status === "approved" ? "approve" : approval.status === "rejected" ? "reject" : null),
-    expires_at: approval.expires_at || new Date((Number.isFinite(created) ? created : Date.now()) + 15 * 60000).toISOString(),
+    expires_at: expires,
     actionable: status === "pending",
     ...(detail.input_form ? { input_form: detail.input_form } : {}),
     ...(typeof detail.input_form_digest === "string" ? { input_form_digest: detail.input_form_digest } : {}),
@@ -569,7 +575,7 @@ export class LinkConversations {
       }
     }
     if (!["running", "approval_pending"].includes(state)) {
-      if (state === "completed" || state === "failed" || state === "cancelled") this.approvalCache.delete(requestID);
+      this.approvalCache.delete(requestID);
       this.#terminal(scope, requestID);
       const task = this.store.linkTask(scope, requestID);
       void this.refreshMessages(scope, task.conversation_id).catch(ignoreError("link-conversations:refreshMessages"));
@@ -657,13 +663,18 @@ export class LinkConversations {
         // The backend takes the answers with the digest of the form they
         // answer, so a form that changed meanwhile is refused.
         const submission = inputs && decision === "approve" ? { digest: approval.input_form_digest || "", input_schema_version: 1, inputs } : null;
+        // A corrected submission must not replay a refusal cached for the
+        // legacy unwrapped payload. Keep the same key for this form's retries.
+        const formKey = submission ? `\u0000form-v1\u0000${submission.digest}` : "";
         await this.#request("approval.resolve", { approval_id: approvalID, decision, ...(submission ? { inputs: submission } : {}),
-          idempotency_key: stableUUID(`sparkx-approval\u0000${requestID}\u0000${approvalID}\u0000${decision}`) }, { timeoutMS: 120000 });
+          idempotency_key: stableUUID(`sparkx-approval\u0000${requestID}\u0000${approvalID}\u0000${decision}${formKey}`) }, { timeoutMS: 120000 });
       } catch (error) {
         if (handoff && linkNotSent(error)) this.#endHandoffTasks(requestID, "browser_handoff_not_sent", { keep: true });
-        if (linkNotSent(error)) this.decisions.delete(key);
+        const refused = linkNotSent(error) && !prior;
+        if (refused) this.decisions.delete(key);
         else this.decisions.set(key, { state: "decision_unknown", decision });
         this.onChange();
+        if (refused && approval.input_form) return { resolved: false, not_sent: true };
         throw userError(error, "The approval decision could not be recorded.");
       }
       if (handoff && this.handoffTasks.get(requestID)?.binding.local_task_id === approvalID) this.handoffTasks.get(requestID).pending = false;

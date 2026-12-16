@@ -52,6 +52,7 @@ function localApproval(approval, decided) {
     expires_at: approval.expires_at || new Date((Number.isFinite(created) ? created : Date.now()) + 15 * 60000).toISOString(),
     actionable: status === "pending",
     ...(detail.input_form ? { input_form: detail.input_form } : {}),
+    ...(typeof detail.input_form_digest === "string" ? { input_form_digest: detail.input_form_digest } : {}),
     ...(detail.input_values ? { input_values: detail.input_values } : {}),
     ...(typeof detail.presentation?.kind === "string" ? { presentation_kind: detail.presentation.kind } : {}),
   };
@@ -653,7 +654,10 @@ export class LinkConversations {
       // run, under the approval's own binding, before the backend resumes.
       const handoff = approval.presentation_kind === "browser_handoff" && decision === "approve" ? this.#returnHandoffPages(scope, requestID, approvalID) : null;
       try {
-        await this.#request("approval.resolve", { approval_id: approvalID, decision, ...(inputs ? { inputs } : {}),
+        // The backend takes the answers with the digest of the form they
+        // answer, so a form that changed meanwhile is refused.
+        const submission = inputs && decision === "approve" ? { digest: approval.input_form_digest || "", input_schema_version: 1, inputs } : null;
+        await this.#request("approval.resolve", { approval_id: approvalID, decision, ...(submission ? { inputs: submission } : {}),
           idempotency_key: stableUUID(`sparkx-approval\u0000${requestID}\u0000${approvalID}\u0000${decision}`) }, { timeoutMS: 120000 });
       } catch (error) {
         if (handoff && linkNotSent(error)) this.#endHandoffTasks(requestID, "browser_handoff_not_sent", { keep: true });

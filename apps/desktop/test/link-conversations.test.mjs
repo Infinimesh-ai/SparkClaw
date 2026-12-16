@@ -226,6 +226,29 @@ test("approvals map onto the original decision contract and resolve on the backe
   f.store.close();
 });
 
+test("form answers go to the backend with the form's digest and schema version", async () => {
+  const f = await fixture();
+  const created = await f.conversations.create(scope, "Form", false);
+  const task = f.store.enqueue(scope, created.id, "Cancel the water reminder");
+  await f.conversations.submit(scope, task.request_id);
+  const remote = f.store.linkConversation(scope, created.id).remote_id;
+  const runID = f.store.linkTask(scope, task.request_id).run_id;
+  const form = { schema_version: 1, entries: [{ id: "schedule", label: "Which reminder?", fields: [{ name: "target", type: "select", label: "Reminder", required: true,
+    options: [{ label: "9:00", value: "rem_a" }, { label: "15:00", value: "rem_b" }] }] }] };
+  const approval = { id: "ap_form", session_id: remote, run_id: runID, title: "Which reminder?", status: "pending", tool_name: "notify.ask_approval", created_at: new Date().toISOString(),
+    detail: { arguments: {}, input_form: form, input_form_digest: "f".repeat(64) } };
+  f.run(remote, runID, "final", { status: { session_id: remote, run_id: runID, state: "approval_pending", pending_approvals: [approval] } });
+  await until(() => f.store.linkTask(scope, task.request_id).status === "approval_pending");
+  const [local] = f.conversations.approvals(scope, task.request_id);
+  assert.deepEqual(local.input_form, form);
+  const resolves = [];
+  f.backend.handlers["approval.resolve"] = (p) => { resolves.push(p); return { approval: { ...approval, status: "approved" } }; };
+  f.backend.runStatus = () => ({ session_id: remote, run_id: runID, state: "running" });
+  await f.conversations.decideApproval(scope, task.request_id, "ap_form", local.digest, "approve", { schedule: { target: "rem_b" } });
+  assert.deepEqual(resolves[0].inputs, { digest: "f".repeat(64), input_schema_version: 1, inputs: { schedule: { target: "rem_b" } } });
+  f.store.close();
+});
+
 test("reconnecting reconciles runs in progress through run.status and the stored reply", async () => {
   const f = await fixture();
   const created = await f.conversations.create(scope, "Reconnect", false);

@@ -407,7 +407,7 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 		var input approvalDecisionInput
 		if len(p.Inputs) > 0 {
 			if err := json.Unmarshal(p.Inputs, &input.ApprovalInputSubmission); err != nil {
-				return nil, link.Errorf(contract.CodeInvalidRequest, "inputs: %v", err)
+				return nil, &contract.Error{Code: contract.CodeInvalidRequest, NotSent: true, Message: "invalid approval inputs"}
 			}
 		}
 		resolveCtx := ctx

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/link"
 	"github.com/Chiiz0/SparkClaw/services/link/contract"
 )
 
@@ -184,5 +185,43 @@ func TestLinkBridgeRefusesTheReplacedGroupsAndAnnouncesDomainChanges(t *testing.
 		case <-deadline:
 			t.Fatal("no domain event for the settings change")
 		}
+	}
+}
+
+// Old SparkX clients sent the field values without the enclosing submission.
+// The validation failure must not consume the key or the owner's choice.
+func TestLinkFormRefusedBeforeDecisionAllowsCorrection(t *testing.T) {
+	ctx := t.Context()
+	s, st := linkGatewayFixture(t)
+	const device = "form-desktop"
+	session, err := st.CreateDeviceSession(ctx, "forms", linkTestOwner, "", device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := st.SaveApproval(ctx, app.Approval{
+		ID: "ap_form", SessionID: session.ID, Tool: "notify.ask_approval", Status: app.ApprovalStatusPending, CreatedAt: time.Now().UTC(),
+		InputForm: &app.ApprovalInputForm{SchemaVersion: 1, Entries: []app.ApprovalInputEntry{
+			{ID: "schedule", Label: "Which reminder?", Fields: []app.ApprovalInputField{{Name: "target", Label: "Reminder", Type: app.ApprovalInputText, Required: true}}},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := device + "\x00approval.resolve\x00choose"
+	for _, inputs := range []string{`{"schedule":{"target":"a"}}`, `{"input_schema_version":1,"digest":"` + a.InputFormDigest + `","inputs":{}}`, `[]`} {
+		params, err := json.Marshal(contract.ApprovalResolveParams{ApprovalID: a.ID, Decision: "approve", Inputs: json.RawMessage(inputs), IdempotencyKey: "choose"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.linkApprovalResolve(ctx, &link.Request{Principal: link.Principal{Principal: contract.Principal{OwnerID: linkTestOwner, DeviceID: device, Class: contract.ClassDesktop}, ClientID: "link-desktop-client"}, Params: params})
+		if err == nil || !contract.AsError(err).NotSent {
+			t.Fatalf("expected pre-decision refusal, got %v", err)
+		}
+		if _, recorded := s.link.receipts.state.Entries[key]; recorded {
+			t.Fatal("validation error consumed approval key")
+		}
+	}
+	if saved, ok, err := st.GetApproval(ctx, a.ID); err != nil || !ok || saved.Status != app.ApprovalStatusPending {
+		t.Fatalf("form is no longer pending: %v %v", saved.Status, err)
 	}
 }

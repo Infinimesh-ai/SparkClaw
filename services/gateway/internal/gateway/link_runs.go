@@ -261,7 +261,7 @@ func linkConversationError(err error) error {
 	}
 	var failure *approvalFailure
 	if errors.As(err, &failure) {
-		return &contract.Error{Code: linkCodeForStatus(failure.status), Message: publicConversationError(failure.cause).Error()}
+		return &contract.Error{Code: linkCodeForStatus(failure.status), NotSent: failure.notSent, Message: publicConversationError(failure.cause).Error()}
 	}
 	return &contract.Error{Code: contract.CodeInternal, Message: publicConversationError(err).Error()}
 }

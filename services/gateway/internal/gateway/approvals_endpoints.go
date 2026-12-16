@@ -261,9 +261,10 @@ type approvalOutcome struct {
 // approvalFailure carries the exact HTTP failure of the original handler so
 // the HTTP entry stays unchanged, plus a status the link entry maps.
 type approvalFailure struct {
-	status int
-	cause  error
-	write  func(http.ResponseWriter)
+	notSent bool
+	status  int
+	cause   error
+	write   func(http.ResponseWriter)
 }
 
 func (e *approvalFailure) Error() string { return e.cause.Error() }
@@ -290,7 +291,7 @@ func writeApprovalFailure(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, err)
 }
 
-func approvalFail(status int, cause error, write func(http.ResponseWriter)) error {
+func approvalFail(status int, cause error, write func(http.ResponseWriter)) *approvalFailure {
 	return &approvalFailure{status: status, cause: cause, write: write}
 }
 
@@ -321,7 +322,11 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 		return nil, approvalDecisionFailure(approval.ErrNotFound)
 	}
 	if err := approvals.CheckInputs(current, decision); err != nil {
-		return nil, approvalDecisionFailure(err)
+		// No decision was recorded. A pending form may be corrected or
+		// rejected. Never release the key on a replay of a resolved form.
+		failure := approvalDecisionFailure(err)
+		failure.notSent = current.Status == app.ApprovalStatusPending
+		return nil, failure
 	}
 	if current.InputForm != nil && current.Status != app.ApprovalStatusPending {
 		// Reconcile identical submitted values without executing the continuation twice.
@@ -471,7 +476,7 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 
 // approvalDecisionFailure maps the approval service's typed errors onto the
 // HTTP failures the host WebChat has always received.
-func approvalDecisionFailure(err error) error {
+func approvalDecisionFailure(err error) *approvalFailure {
 	status := http.StatusInternalServerError
 	var invalid *approval.InvalidInputError
 	switch {

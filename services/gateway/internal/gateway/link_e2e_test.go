@@ -336,6 +336,16 @@ func TestLinkRunsKnowWhetherTheDeviceShowsForms(t *testing.T) {
 		if err := device.Request(ctx, contract.OpSessionCreate, contract.SessionCreateParams{Title: "forms", ClientRequestID: "forms-create"}, &header); err != nil {
 			t.Fatal(err)
 		}
+		// Watches reuse one conversation. The first request after a full
+		// history window must still reach the workflow.
+		if class == contract.ClassWatch {
+			for i := range app.WorkbenchSelectedMessages {
+				role := []string{"user", "assistant"}[i%2]
+				if _, err := b.server.store.AddMessage(ctx, app.Message{SessionID: header.ID, Role: role, Content: "历史消息", CreatedAt: time.Now().UTC()}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		var sent contract.MessageSendResult
 		if err := device.Request(ctx, contract.OpMessageSend, contract.MessageSendParams{SessionID: header.ID, ClientMessageID: "forms-1", Content: "你好"}, &sent); err != nil {
 			t.Fatal(err)

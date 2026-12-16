@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 )
 
@@ -177,7 +178,10 @@ type SnapshotMessage struct {
 // ContextDigest hashes only admitted input. It excludes clarification metadata
 // and normalizes original current files to their message's attachment source.
 func ContextDigest(messages []SnapshotMessage, source string) (string, error) {
-	if len(messages) == 0 || len(messages) > 32 || source == "" {
+	// Host admission and verification include the current input after the
+	// entire selected history. A client envelope already includes that input.
+	const limit = max(app.WorkbenchContextMessages, app.WorkbenchSelectedMessages+1)
+	if len(messages) == 0 || len(messages) > limit || source == "" {
 		return "", ErrInvalid
 	}
 	type message struct {

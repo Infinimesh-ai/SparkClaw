@@ -219,3 +219,13 @@ func mockOr(v, fallback string) string {
 	}
 	return v
 }
+
+// mockGoalMailKeywords returns the watch item's name as the one keyword.
+func mockGoalMailKeywords(user string) string {
+	var request struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal([]byte(user), &request)
+	raw, _ := json.Marshal(map[string]any{"keywords": []string{request.Name}})
+	return string(raw)
+}

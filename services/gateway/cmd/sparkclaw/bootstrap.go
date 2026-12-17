@@ -111,6 +111,13 @@ func newGatewayServices(
 	tools.WithEmailSender(emailController)
 	tools.WithEmailReader(emailController)
 	tools.WithEmailLister(emailManagement)
+	// Goal watch items can also be fed from the owner's synchronized mail
+	// and, through the JD/Taobao product search scripts in the backend
+	// browser, from product prices (agent/goals sources).
+	goalBackend.WithMail(emailManagement)
+	if shops := newProductSearch(cfg); shops != nil {
+		goalBackend.WithShopping(shops)
+	}
 	tools.WithAIChatExporter(&aichatexport.Exporter{Controller: browserControl})
 	runtime = runtime.WithEmailAdmission(emailController)
 	endpoints := messagecontrol.NewEndpointRegistry(st)

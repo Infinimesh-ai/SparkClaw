@@ -18,6 +18,10 @@ type AgentBackend struct {
 	store.GoalRepository
 	search  func(context.Context, string) (websearch.Result, error)
 	service atomic.Pointer[Service]
+	// mail and shops are the goal sources beyond Info (agent/goals
+	// sources_mail.go, sources_shopping.go); bound once they exist.
+	mail  atomic.Pointer[MailStore]
+	shops atomic.Pointer[ProductSearcher]
 }
 
 // NewAgentBackend returns the goal workflow backend over repo and an Info

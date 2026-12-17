@@ -309,3 +309,53 @@ func TestGoalRepositoryPurgesExpiredGoals(t *testing.T) {
 		})
 	}
 }
+
+// A watch item's source spec (mail keywords, product and tracked listing) survives a
+// round trip; nil stays nil.
+func TestGoalRepositoryWatchSourceSpec(t *testing.T) {
+	for name, repo := range goalRepositoryCases(t) {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			now := time.Now().UTC().Truncate(time.Second)
+			g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: "owner-spec", Category: goal.CategoryLife, Request: "盯着鼠标价格和面试邮件"}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc, err := repo.ApplyGoalChange(ctx, "owner-spec", goal.Change{Create: true, Goal: g})
+			if err != nil {
+				t.Fatal(err)
+			}
+			setup, _, err := goal.ApplyUpdate(doc, goal.UpdateContext{Operation: goal.OperationCreate, Trigger: goal.TriggerSetup}, goal.Update{WatchItems: []goal.WatchItemOp{
+				{Op: goal.WatchUpsert, Name: "面试", Need: "面试通知", Source: goal.SourceExternal, Spec: &goal.SourceSpec{Channel: goal.ChannelMail, Keywords: []string{"Acme"}}},
+				{Op: goal.WatchUpsert, Name: "鼠标", Need: "罗技 G304 价格", Source: goal.SourceExternal, Spec: &goal.SourceSpec{Channel: goal.ChannelShopping, Product: &goal.ProductQuery{Brand: "罗技", Model: "G304"}}},
+				{Op: goal.WatchUpsert, Name: "新闻", Need: "新闻", Source: goal.SourceExternal},
+			}}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc, err = repo.ApplyGoalChange(ctx, "owner-spec", setup); err != nil {
+				t.Fatal(err)
+			}
+			items := doc.LiveWatchItems()
+			shop := items[1]
+			specs := map[string]goal.SourceSpec{shop.ID: {Channel: goal.ChannelShopping, Product: shop.SourceSpec.Product, Tracked: map[string]string{goal.PlatformJD: "7571300"}}}
+			change, ok := goal.SetSourceSpecs(doc, specs, now)
+			if !ok {
+				t.Fatal("spec change empty")
+			}
+			if _, err = repo.ApplyGoalChange(ctx, "owner-spec", change); err != nil {
+				t.Fatal(err)
+			}
+			doc, _, err = repo.GetGoal(ctx, "owner-spec", doc.Goal.ID, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			items = doc.LiveWatchItems()
+			if len(items) != 3 || items[0].SourceSpec == nil || items[0].SourceSpec.Keywords[0] != "Acme" ||
+				items[1].SourceSpec == nil || items[1].SourceSpec.Product.Model != "G304" || items[1].SourceSpec.Tracked[goal.PlatformJD] != "7571300" ||
+				items[2].SourceSpec != nil {
+				t.Fatalf("items = %#v", items)
+			}
+		})
+	}
+}

@@ -28,6 +28,9 @@ func mockResponse(lane, user string) string {
 	if strings.Contains(user, `"request":"GOAL_SEARCH_PLAN_REQUEST"`) {
 		return mockGoalSearchPlan(user)
 	}
+	if strings.Contains(user, `"request":"GOAL_MAIL_KEYWORDS_REQUEST"`) {
+		return mockGoalMailKeywords(user)
+	}
 	if strings.Contains(user, `"request":"GOAL_WORKFLOW_REQUEST"`) {
 		return mockGoalWorkflow(user)
 	}

@@ -44,7 +44,9 @@ type Execution struct {
 	// provenance is the outside data this run fetched.
 	provenance []goal.Provenance
 	itemProv   map[string][]goal.Provenance
-	wrote      bool
+	// specs are source specs learned while fetching, saved after it.
+	specs map[string]goal.SourceSpec
+	wrote bool
 	// setupDecisions are asked in the first check of a goal started
 	// before setup settled them (its done criteria).
 	setupDecisions []goal.DecisionDraft
@@ -96,18 +98,18 @@ func (e *Execution) fetchNeeds() ([]GoalNeed, bool) {
 	case goal.OperationUpdate:
 		manual := e.trigger == goal.TriggerManual || e.trigger == goal.TriggerSetup
 		for _, w := range e.doc.StaleItems(goal.SourceExternal, manual, time.Now()) {
-			needs = append(needs, GoalNeed{ItemID: w.ID, Name: w.Name, Need: w.Need})
+			needs = append(needs, needOf(w))
 		}
 		if len(e.doc.LiveWatchItems()) == 0 {
 			// A goal confirmed before setup named its watch items: its
 			// brief is what it watches.
-			needs = append(needs, GoalNeed{Name: e.doc.Goal.Title, Need: goal.Truncate(firstNonEmpty(e.doc.Goal.Brief, e.doc.Goal.Title), 300)})
+			needs = append(needs, GoalNeed{Name: e.doc.Goal.Title, Need: goal.Truncate(firstNonEmpty(e.doc.Goal.Brief, e.doc.Goal.Title), 300), Channel: goal.ChannelSearch})
 		}
 		return needs, len(needs) > 0
 	case goal.OperationDiscuss:
 		for _, w := range e.doc.LiveWatchItems() {
 			if w.Source == goal.SourceExternal {
-				needs = append(needs, GoalNeed{ItemID: w.ID, Name: w.Name, Need: w.Need})
+				needs = append(needs, needOf(w))
 			}
 		}
 		return needs, true
@@ -115,31 +117,104 @@ func (e *Execution) fetchNeeds() ([]GoalNeed, bool) {
 	return nil, false
 }
 
-// fetch runs the information-source layer. It returns the evidence and
-// whether the Info quota ran out.
+func needOf(w goal.WatchItem) GoalNeed {
+	return GoalNeed{ItemID: w.ID, Name: w.Name, Need: w.Need, Channel: w.ChannelOf(), Spec: w.SourceSpec, Since: w.ValueAt}
+}
+
+// fetch runs the information-source layer: each need goes to the source of
+// its channel, and a discussion decides once for all of them whether to
+// fetch. It returns the evidence and whether the Info quota ran out.
 func (e *Execution) fetch(ctx context.Context) ([]GoalEvidence, bool, error) {
 	needs, ok := e.fetchNeeds()
 	if !ok {
 		return nil, false, nil
 	}
 	mustFetch := e.op == goal.OperationUpdate
-	source := newGoalSourceRegistry().Select("", "")
-	plan, evidence, err := source.fetch(ctx, e, needs, mustFetch)
-	e.rt.Audit(ctx, app.AuditEvent{SessionID: e.in.Run.SessionID, RunID: e.in.Run.ID, Actor: "goal_workflow", Type: "goal.fetch.decision",
-		Summary: plan.Reason, Fields: map[string]any{"goal_id": e.doc.Goal.ID, "operation": e.op, "source": source.ID(), "fetch": plan.Fetch, "queries": len(plan.Queries), "needs": len(needs)}})
-	quota := err != nil && IsInfoQuotaError(err)
-	if err != nil && !quota {
-		return evidence, false, err
+	registry := newGoalSourceRegistry(e.goals)
+	var planned *GoalFetchPlan
+	if !mustFetch {
+		plan := e.planQueries(ctx, needs)
+		planned = &plan
+		if !plan.Fetch {
+			e.auditFetch(ctx, infoSourceID, plan, len(needs))
+			return nil, false, nil
+		}
 	}
+	order := []goalFetcher{}
+	groups := map[string][]GoalNeed{}
+	for _, n := range needs {
+		preferred := ""
+		if w, ok := e.doc.WatchItem(n.ItemID); ok {
+			preferred = w.SourceID
+		}
+		source := registry.Select(preferred, n.Channel)
+		if n.Channel == goal.ChannelMail && source.ID() != mailSourceID {
+			// The owner's mail is never searched on the web.
+			source = unavailableMailSource{}
+		}
+		if _, seen := groups[source.ID()]; !seen {
+			order = append(order, source)
+		}
+		groups[source.ID()] = append(groups[source.ID()], n)
+	}
+	evidence := []GoalEvidence{}
+	quota := false
 	e.itemProv = map[string][]goal.Provenance{}
+	for _, source := range order {
+		group := groups[source.ID()]
+		if planned != nil && source.ID() != infoSourceID {
+			if group = plannedNeeds(*planned, group); len(group) == 0 {
+				continue
+			}
+		}
+		plan, got, err := source.fetch(ctx, e, group, mustFetch, planned)
+		e.auditFetch(ctx, source.ID(), plan, len(group))
+		evidence = append(evidence, got...)
+		if err != nil {
+			if !IsInfoQuotaError(err) {
+				return evidence, false, err
+			}
+			quota = true
+		}
+	}
 	for _, ev := range evidence {
 		e.provenance = append(e.provenance, ev.Provenance...)
 		for _, id := range ev.ItemIDs {
 			e.itemProv[id] = append(e.itemProv[id], ev.Provenance...)
 		}
 	}
+	e.saveSourceSpecs(ctx)
 	return evidence, quota, nil
 }
+
+func (e *Execution) auditFetch(ctx context.Context, source string, plan GoalFetchPlan, needs int) {
+	e.rt.Audit(ctx, app.AuditEvent{SessionID: e.in.Run.SessionID, RunID: e.in.Run.ID, Actor: "goal_workflow", Type: "goal.fetch.decision",
+		Summary: plan.Reason, Fields: map[string]any{"goal_id": e.doc.Goal.ID, "operation": e.op, "source": source, "fetch": plan.Fetch, "queries": len(plan.Queries), "needs": needs}})
+}
+
+// saveSourceSpecs keeps what the sources learned (mail keywords they chose,
+// the listings they track) for the next check.
+func (e *Execution) saveSourceSpecs(ctx context.Context) {
+	if len(e.specs) == 0 {
+		return
+	}
+	specs := e.specs
+	e.specs = nil
+	err := e.applyGoalChange(ctx, e.in.OwnerID, e.doc.Goal.ID, func(doc goal.Doc) (goal.Change, error) {
+		change, changed := goal.SetSourceSpecs(doc, specs, time.Now())
+		if !changed {
+			return goal.Change{}, errNoSpecChange
+		}
+		return change, nil
+	})
+	if err != nil && !errors.Is(err, errNoSpecChange) {
+		slog.Warn("goal source spec not saved", "goal_id", e.doc.Goal.ID, "error", err)
+		return
+	}
+	e.Reload(ctx)
+}
+
+var errNoSpecChange = errors.New("no source spec change")
 
 // Run executes the operation and returns the reply, an optional goal card
 // and the run state.

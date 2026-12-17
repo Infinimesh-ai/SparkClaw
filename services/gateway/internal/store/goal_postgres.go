@@ -14,7 +14,7 @@ import (
 
 const goalColumns = `id,owner_id,workspace,created_device_id,device_id,kind,category,title,brief,state,daily_time,timezone,language,reminder_id,focus_rules,status,flags,current_session_id,unread_record_id,parent_id,revision,created_at,updated_at,completed_at,deleted_at,done_criteria,boundaries,cadence,report_style,plan,unread_digest_id,last_review_seq`
 const goalRecordColumns = `id,goal_id,seq,trigger,outcome,headline,summary,body,metrics,object_ids,session_id,run_id,error,started_at,finished_at,provenance,completed_at`
-const goalWatchItemColumns = `id,goal_id,position,name,need,source,source_id,freshness,value,value_at,provenance,target,focus_rule,removed_at`
+const goalWatchItemColumns = `id,goal_id,position,name,need,source,source_id,freshness,value,value_at,provenance,target,focus_rule,removed_at,source_spec`
 const goalQuestionColumns = `id,goal_id,kind,text,options,item_id,record_id,origin,proposal,state,answer,created_at,closed_at`
 const goalDigestColumns = `id,goal_id,record_id,from_seq,to_seq,period_from,period_to,summary,progress,patterns,body,created_at`
 
@@ -49,9 +49,16 @@ func scanGoalRecord(row onboardingPostgresRow) (goal.Record, error) {
 
 func scanGoalWatchItem(row onboardingPostgresRow) (goal.WatchItem, error) {
 	var w goal.WatchItem
-	var value, provenance, target []byte
-	if err := row.Scan(&w.ID, &w.GoalID, &w.Position, &w.Name, &w.Need, &w.Source, &w.SourceID, &w.Freshness, &value, &w.ValueAt, &provenance, &target, &w.FocusRule, &w.RemovedAt); err != nil {
+	var value, provenance, target, spec []byte
+	if err := row.Scan(&w.ID, &w.GoalID, &w.Position, &w.Name, &w.Need, &w.Source, &w.SourceID, &w.Freshness, &value, &w.ValueAt, &provenance, &target, &w.FocusRule, &w.RemovedAt, &spec); err != nil {
 		return w, err
+	}
+	if len(spec) > 0 && string(spec) != "null" {
+		var s goal.SourceSpec
+		if err := json.Unmarshal(spec, &s); err != nil {
+			return w, fmt.Errorf("decode goal watch item source spec: %w", err)
+		}
+		w.SourceSpec = &s
 	}
 	if err := errors.Join(json.Unmarshal(value, &w.Value), json.Unmarshal(provenance, &w.Provenance)); err != nil {
 		return w, fmt.Errorf("decode goal watch item: %w", err)
@@ -415,15 +422,18 @@ func persistGoalParts(ctx context.Context, tx onboardingPostgresTx, goalID strin
 		}
 	}
 	for _, w := range change.PutWatchItems {
-		var target any
+		var target, spec any
 		if w.Target != nil {
 			target = mustJSON(w.Target)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO goal_watch_items(`+goalWatchItemColumns+`) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		if w.SourceSpec != nil {
+			spec = mustJSON(w.SourceSpec)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO goal_watch_items(`+goalWatchItemColumns+`) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 			ON CONFLICT (id) DO UPDATE SET position=EXCLUDED.position,name=EXCLUDED.name,need=EXCLUDED.need,source=EXCLUDED.source,source_id=EXCLUDED.source_id,
 			freshness=EXCLUDED.freshness,value=EXCLUDED.value,value_at=EXCLUDED.value_at,provenance=EXCLUDED.provenance,target=EXCLUDED.target,
-			focus_rule=EXCLUDED.focus_rule,removed_at=EXCLUDED.removed_at WHERE goal_watch_items.goal_id=EXCLUDED.goal_id`,
-			w.ID, goalID, w.Position, w.Name, w.Need, w.Source, w.SourceID, w.Freshness, mustJSON(w.Value), w.ValueAt, mustJSON(nonNil(w.Provenance)), target, w.FocusRule, w.RemovedAt); err != nil {
+			focus_rule=EXCLUDED.focus_rule,removed_at=EXCLUDED.removed_at,source_spec=EXCLUDED.source_spec WHERE goal_watch_items.goal_id=EXCLUDED.goal_id`,
+			w.ID, goalID, w.Position, w.Name, w.Need, w.Source, w.SourceID, w.Freshness, mustJSON(w.Value), w.ValueAt, mustJSON(nonNil(w.Provenance)), target, w.FocusRule, w.RemovedAt, spec); err != nil {
 			return err
 		}
 	}

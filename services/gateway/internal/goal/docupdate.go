@@ -219,6 +219,9 @@ type WatchItemOp struct {
 	Target     *Target      `json:"target,omitempty"`
 	FocusRule  *string      `json:"focus_rule,omitempty"`
 	Provenance []Provenance `json:"provenance,omitempty"`
+	// Spec is the item's channel and its mail keywords or product; nil
+	// keeps the current one.
+	Spec *SourceSpec `json:"source_spec,omitempty"`
 }
 
 const (
@@ -374,6 +377,15 @@ func (b *builder) applyWatchOps(ops []WatchItemOp, valuesOnly bool, allowed map[
 		}
 		if op.SourceID != "" {
 			w.SourceID = op.SourceID
+		}
+		if w.Source != SourceExternal {
+			w.SourceSpec = nil
+		} else if op.Spec != nil {
+			next := mergeSourceSpec(w.SourceSpec, op.Spec)
+			if next.ChannelOrSearch() != w.ChannelOf() {
+				w.SourceID = ""
+			}
+			w.SourceSpec = next
 		}
 		w.Freshness = strings.TrimSpace(strings.ToLower(op.Freshness))
 		if op.Target != nil {

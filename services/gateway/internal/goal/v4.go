@@ -106,6 +106,9 @@ type WatchItem struct {
 	Target     *Target      `json:"target,omitempty"`
 	FocusRule  string       `json:"focus_rule,omitempty"`
 	RemovedAt  *time.Time   `json:"removed_at,omitempty"`
+	// SourceSpec says how an external item is fetched from mail or the
+	// shopping platforms; nil for search (source_spec.go).
+	SourceSpec *SourceSpec `json:"source_spec,omitempty"`
 }
 
 // Stage is one stage or milestone of a plan.

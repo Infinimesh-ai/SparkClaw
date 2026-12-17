@@ -37,8 +37,15 @@ RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 
 MCP_PORT = 5678
 ATTACHMENT_PORT = 5679
 # Sites besides mail whose page scripts Gateway calls: the X 推荐 feed
-# (services/gateway/internal/xfeed) reads the owner's signed-in X home.
-FEED_SITES = [{'origins': ['https://x.com'], 'url': 'https://x.com/home'}]
+# (services/gateway/internal/xfeed) reads the owner's signed-in X home; goals
+# look product prices up from the JD and Taobao home tabs, whose product
+# search scripts open the search pages in the background
+# (services/gateway/internal/productsearch).
+FEED_SITES = [
+    {'origins': ['https://x.com'], 'url': 'https://x.com/home'},
+    {'origins': ['https://www.jd.com', 'https://search.jd.com'], 'url': 'https://www.jd.com/'},
+    {'origins': ['https://www.taobao.com', 'https://s.taobao.com'], 'url': 'https://www.taobao.com/'},
+]
 
 
 def digest(data):

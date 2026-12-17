@@ -110,6 +110,7 @@ func (e *Execution) watchOps(items []goalWatchOut, valuesOnly bool) []goal.Watch
 			f = goal.Truncate(f, 200)
 			op.FocusRule = &f
 		}
+		op.Spec = watchSpec(w)
 		ops = append(ops, op)
 	}
 	return ops
@@ -222,13 +223,13 @@ func (e *Execution) sanitize(out goalModelOutput) goal.Update {
 			e.keepGoalLanguage(&p)
 			u.Requirements = &p
 		}
-		u.WatchItems = e.watchOps(out.WatchItems, false)
 		if c := strings.TrimSpace(out.Category); e.doc.Goal.Flags.CategoryAuto && goal.ValidCategory(c) {
 			if u.Requirements == nil {
 				u.Requirements = &goal.RequirementsPatch{}
 			}
 			u.Requirements.Category = &c
 		}
+		u.WatchItems = e.watchOps(out.WatchItems, false)
 		u.Plan = e.planPatch(out)
 		u.Notes.Add = noteDrafts(out.Notes.Add)
 	case goal.OperationDiscuss:
@@ -372,4 +373,18 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// watchSpec is the channel the model gave an external item: nil keeps the
+// current one (no channel written), search clears it.
+func watchSpec(w goalWatchOut) *goal.SourceSpec {
+	channel := strings.TrimSpace(w.Channel)
+	if !goal.ValidChannel(channel) {
+		return nil
+	}
+	if channel == goal.ChannelSearch {
+		return &goal.SourceSpec{Channel: goal.ChannelSearch}
+	}
+	product := w.Product
+	return &goal.SourceSpec{Channel: channel, Keywords: w.MailKeywords, Product: &product, Platforms: w.Platforms}
 }

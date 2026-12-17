@@ -3,9 +3,9 @@
 > Language: English | [简体中文](../zh-cn/benchmarks/model_baseline.md)
 
 This file records DGX Spark hardware validation and repeatable endpoint
-benchmarks for the current fast, deep, embedding, and guard services. Reranker
+benchmarks for the current fast, deep, and guard services. Embedding and reranker
 entries below are retained only as historical measurements from the model stack
-that preceded its 2026-07-24 removal.
+that preceded their removal (2026-12-08 and 2026-07-24).
 
 ## Serving Commands
 
@@ -23,7 +23,6 @@ scripts/serve_models_compose.sh fast
 scripts/serve_models_compose.sh deep
 scripts/serve_models_compose.sh dual-light
 scripts/serve_models_compose.sh dual-light-chat
-scripts/serve_models_compose.sh embedding
 scripts/serve_models_compose.sh guard
 ```
 
@@ -31,12 +30,11 @@ Defaults:
 
 | Lane | Model | Served name | Port | Context | MTP |
 |---|---|---|---:|---:|---:|
-| fast | nvidia/Qwen3.6-35B-A3B-NVFP4 | sparkclaw-fast | 8001 | 32768 | off |
-| deep | nvidia/Qwen3.6-35B-A3B-NVFP4 | sparkclaw-deep | 8002 | 65536 | off |
-| embedding | Qwen/Qwen3-Embedding-0.6B | sparkclaw-embedding | 8003 | 32768 | off |
-| guard | Qwen/Qwen3Guard-Gen-0.6B | Qwen/Qwen3Guard-Gen-0.6B | 8005 | 32768 | off |
+| fast | Qwen/Qwen4-35B-A3B-FP8 | sparkclaw-fast | 8001 | 262144 | off |
+| deep | Qwen/Qwen4-35B-A3B-FP8 | sparkclaw-deep | 8002 | 262144 | off |
+| guard | Qwen/Qwen3Guard-Gen-0.6B | sparkclaw-guard | 8005 | 8192 | off |
 
-Set `SPARKCLAW_FAST_*`, `SPARKCLAW_DEEP_*`, `SPARKCLAW_EMBEDDING_*`, or
+Set `SPARKCLAW_FAST_*`, `SPARKCLAW_DEEP_*`, or
 `SPARKCLAW_GUARD_*` environment variables to adjust checkpoint, served name,
 context length, generation limits, GPU memory utilization, or vLLM image. Use
 `*_MODEL_ID` for the Hugging Face checkpoint and `*_MODEL` for the

@@ -61,7 +61,7 @@
           "vision_point_space": { "kind": "normalized", "scale": 1000 },
           "serving": {
             "checkpoint": "Qwen/Qwen4-35B-A3B-FP8",
-            "image": "vllm/vllm-openai:qwen4-arm64-cu132",
+            "image": "vllm/vllm-openai:qwen4-arm64-cu132@sha256:d835af2c76ac370346ada7d8e8e61152fbf0a401b03f7732be3039fb49951d67",
             "reasoning_parser": "qwen4",
             "tool_call_parser": "qwen4",
             "model_args": ["--attention-config.indexer_kv_dtype", "fp8"],

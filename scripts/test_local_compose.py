@@ -301,7 +301,7 @@ class LocalComposeTest(unittest.TestCase):
         values = product_values | local_values
 
         self.assertEqual(values["SPARKCLAW_DEPLOYMENT_PROFILE"], "local")
-        self.assertEqual(product_values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-v1")
+        self.assertEqual(product_values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-qwen4-v1")
         self.assertEqual(product_values["SPARKCLAW_API_TOKEN"], "")
         self.assertEqual(product_values["SPARKCLAW_PAIRING_REQUIRED"], "true")
         self.assertEqual(product_values["SPARKCLAW_WORKFLOW_STAGE_EVIDENCE_MAX_BYTES"], "0")
@@ -323,6 +323,15 @@ class LocalComposeTest(unittest.TestCase):
             "SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES",
         ):
             self.assertNotIn(shared_key, local_values)
+
+    def test_local_model_wiring_matches_the_product_capacity_profile(self) -> None:
+        values = profile_values(PRODUCT_PROFILE, LOCAL_PROFILE)
+        catalog = json.loads((ROOT / "configs" / "model.profiles.json").read_text(encoding="utf-8"))
+        profile = catalog["profiles"][values["SPARKCLAW_MODEL_CAPACITY_PROFILE"]]
+        for lane in ("fast", "deep"):
+            serving = profile["physical_models"][profile["lanes"][lane]["physical_model"]]["serving"]
+            self.assertEqual(values[f"SPARKCLAW_{lane.upper()}_MODEL_ID"], serving["checkpoint"])
+            self.assertEqual(values["SPARKCLAW_CHAT_VLLM_IMAGE"], serving["image"])
 
     def test_local_compose_keeps_models_separate_and_gotenberg_required(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -419,9 +428,9 @@ class LocalComposeTest(unittest.TestCase):
 
     def test_shared_capacity_contract_uses_remote_context_and_output_budgets(self) -> None:
         catalog = json.loads((ROOT / "configs" / "model.profiles.json").read_text(encoding="utf-8"))
-        profile = catalog["profiles"]["sparkclaw-product-v1"]
+        profile = catalog["profiles"]["sparkclaw-product-qwen4-v1"]
 
-        self.assertEqual(profile["physical_models"]["product-fast"]["context_tokens"], 262144)
+        self.assertEqual(profile["physical_models"]["product-qwen4"]["context_tokens"], 262144)
         self.assertNotIn("embedding", profile["lanes"])
         self.assertEqual(profile["physical_models"]["product-guard"]["context_tokens"], 8192)
         self.assertEqual(profile["physical_models"]["product-ocr"]["context_tokens"], 32768)

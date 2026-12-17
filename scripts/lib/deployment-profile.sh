@@ -338,8 +338,8 @@ sparkclaw_validate_product_profile() {
     printf 'SPARKCLAW_STATE_BACKEND must be postgres\n' >&2
     return 1
   }
-  [[ "$(sparkclaw_profile_value "$product_file" "$mode_file" "$private_file" SPARKCLAW_MODEL_CAPACITY_PROFILE '')" == "sparkclaw-product-v1" ]] || {
-    printf 'SPARKCLAW_MODEL_CAPACITY_PROFILE must be sparkclaw-product-v1\n' >&2
+  [[ "$(sparkclaw_profile_value "$product_file" "$mode_file" "$private_file" SPARKCLAW_MODEL_CAPACITY_PROFILE '')" == "sparkclaw-product-qwen4-v1" ]] || {
+    printf 'SPARKCLAW_MODEL_CAPACITY_PROFILE must be sparkclaw-product-qwen4-v1\n' >&2
     return 1
   }
   [[ "$(sparkclaw_profile_value "$product_file" "$mode_file" "$private_file" SPARKCLAW_FAST_BASE_URL '')" == \

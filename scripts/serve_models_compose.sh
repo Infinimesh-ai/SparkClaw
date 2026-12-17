@@ -103,6 +103,9 @@ compose_args=(compose --env-file "$EFFECTIVE_ENV_FILE" -f docker/compose.models.
 if [[ "$MODEL_PROFILE" == "single-fast" ]]; then
   :
 elif [[ "$MODEL_PROFILE" == "dual-light" ]]; then
+  # Compose prefers exported variables over --env-file, so the dual-light
+  # checkpoint, image and capacity profile must replace the product exports.
+  sparkclaw_export_profile_env docker/env/sparkclaw.dual-light.env
   compose_args+=(--env-file docker/env/sparkclaw.dual-light.env)
   compose_args+=(-f docker/compose.dual-light.yaml)
 fi

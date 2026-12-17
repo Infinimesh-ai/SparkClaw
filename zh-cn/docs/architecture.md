@@ -266,7 +266,7 @@ projection store 或各自独立的 audit 格式。
 
 原 `embedding` lane 已于 2026-12-08 退役。
 
-Gateway 选择逻辑 lane，模型输出不能自选。当前使用 `sparkclaw-product-v1` 的 Local 部署把两个逻辑 chat
+Gateway 选择逻辑 lane，模型输出不能自选。当前使用 `sparkclaw-product-qwen4-v1` 的 Local 部署把两个逻辑 chat
 profiles 都解析到 Fast endpoint，因此不会加载 Deep 模型进程；为保持 Workflow 兼容，
 trace 中仍保留 lane 标签。`configs/model.profiles.json` 是唯一容量事实源：它把每条 lane
 映射到一个物理模型窗口与正数 output-class budget。容量缺失、为零、未知或关系非法时，

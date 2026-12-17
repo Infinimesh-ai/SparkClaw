@@ -2,8 +2,9 @@
 
 > 语言： [English](../../benchmarks/model_baseline.md) | 简体中文
 
-本文记录 DGX Spark 上当前 fast、deep、embedding、guard 模型服务的硬件验证与
-可复现实测基准。下文 reranker 条目仅保留为 2026-07-24 移除该 lane 之前的历史测量。
+本文记录 DGX Spark 上当前 fast、deep、guard 模型服务的硬件验证与
+可复现实测基准。下文 embedding 与 reranker 条目仅保留为移除这两个 lane
+（2026-12-08 与 2026-07-24）之前的历史测量。
 
 ## 启动命令
 
@@ -21,7 +22,6 @@ scripts/serve_models_compose.sh fast
 scripts/serve_models_compose.sh deep
 scripts/serve_models_compose.sh dual-light
 scripts/serve_models_compose.sh dual-light-chat
-scripts/serve_models_compose.sh embedding
 scripts/serve_models_compose.sh guard
 ```
 
@@ -29,12 +29,11 @@ scripts/serve_models_compose.sh guard
 
 | Lane | Model | Served name | Port | Context | MTP |
 |---|---|---|---:|---:|---:|
-| fast | nvidia/Qwen3.6-35B-A3B-NVFP4 | sparkclaw-fast | 8001 | 32768 | off |
-| deep | nvidia/Qwen3.6-35B-A3B-NVFP4 | sparkclaw-deep | 8002 | 65536 | off |
-| embedding | Qwen/Qwen3-Embedding-0.6B | sparkclaw-embedding | 8003 | 32768 | off |
-| guard | Qwen/Qwen3Guard-Gen-0.6B | Qwen/Qwen3Guard-Gen-0.6B | 8005 | 32768 | off |
+| fast | Qwen/Qwen4-35B-A3B-FP8 | sparkclaw-fast | 8001 | 262144 | off |
+| deep | Qwen/Qwen4-35B-A3B-FP8 | sparkclaw-deep | 8002 | 262144 | off |
+| guard | Qwen/Qwen3Guard-Gen-0.6B | sparkclaw-guard | 8005 | 8192 | off |
 
-通过 `SPARKCLAW_FAST_*`、`SPARKCLAW_DEEP_*`、`SPARKCLAW_EMBEDDING_*`、
+通过 `SPARKCLAW_FAST_*`、`SPARKCLAW_DEEP_*`、
 `SPARKCLAW_GUARD_*` 可以调整 checkpoint、served name、context length、
 generation limits、GPU memory utilization 或 vLLM image。`*_MODEL_ID` 用于
 Hugging Face checkpoint，`*_MODEL` 用于 Gateway 请求 OpenAI-compatible

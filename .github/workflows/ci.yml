@@ -354,7 +354,7 @@ jobs:
           assert environment["SPARKCLAW_OCR_ENABLED"] == "true"
           assert environment["SPARKCLAW_DEEP_BASE_URL"] == environment["SPARKCLAW_FAST_BASE_URL"]
           assert environment["SPARKCLAW_DEEP_MODEL"] == environment["SPARKCLAW_FAST_MODEL"]
-          assert environment["SPARKCLAW_MODEL_CAPACITY_PROFILE"] == "sparkclaw-product-v1"
+          assert environment["SPARKCLAW_MODEL_CAPACITY_PROFILE"] == "sparkclaw-product-qwen4-v1"
           assert environment["SPARKCLAW_API_TOKEN"] == ""
           assert environment["SPARKCLAW_PAIRING_REQUIRED"] == "true"
           # Credential-required access must not revive the retired shared proxy
@@ -378,14 +378,14 @@ jobs:
           fast = config["services"]["sparkclaw-fast"]
           assert fast["image"] == "sparkclaw-chat-vllm-readiness:local"
           assert fast["build"]["dockerfile"] == "docker/images/vllm.Dockerfile"
-          chat_image = "vllm/vllm-openai:nightly@sha256:c4392d76e3eec8983fa152651365158cb062e348fd40398963f499d5867b9e28"
+          chat_image = "vllm/vllm-openai:qwen4-arm64-cu132@sha256:d835af2c76ac370346ada7d8e8e61152fbf0a401b03f7732be3039fb49951d67"
           assert fast["build"]["args"]["SPARKCLAW_VLLM_IMAGE"] == chat_image
           assert "SPARKCLAW_VLLM_NATIVE_NVFP4_W4A4" not in fast["build"]["args"]
-          assert fast["command"][0] == "nvidia/Qwen3.6-35B-A3B-NVFP4"
+          assert fast["command"][0] == "Qwen/Qwen4-35B-A3B-FP8"
           assert "--max-model-len" not in fast["command"]
           assert fast["entrypoint"] == ["python3", "/opt/sparkclaw/model_capacity_entrypoint.py"]
           assert fast["environment"]["SPARKCLAW_MODEL_CAPACITY_LANE"] == "fast"
-          assert fast["environment"]["SPARKCLAW_MODEL_CAPACITY_PROFILE"] == "sparkclaw-product-v1"
+          assert fast["environment"]["SPARKCLAW_MODEL_CAPACITY_PROFILE"] == "sparkclaw-product-qwen4-v1"
           assert "--kv-cache-memory-bytes" not in fast["command"]
           assert fast["command"][fast["command"].index("--gpu-memory-utilization") + 1] == "0.42"
           assert fast["command"][fast["command"].index("--max-num-seqs") + 1] == "4"
@@ -398,7 +398,7 @@ jobs:
           deep = config["services"]["sparkclaw-deep"]
           assert deep["image"] == "sparkclaw-chat-vllm-readiness:local"
           assert deep["build"]["args"]["SPARKCLAW_VLLM_IMAGE"] == chat_image
-          assert deep["command"][0] == "nvidia/Qwen3.6-35B-A3B-NVFP4"
+          assert deep["command"][0] == "Qwen/Qwen4-35B-A3B-FP8"
           assert "--max-model-len" not in deep["command"]
           assert deep["environment"]["SPARKCLAW_MODEL_CAPACITY_LANE"] == "deep"
           assert "--kv-cache-memory-bytes" not in deep["command"]
@@ -439,6 +439,11 @@ jobs:
           with open("/tmp/sparkclaw-dual-light-compose.json", encoding="utf-8") as source:
               config = json.load(source)
           assert config["services"]["sparkclaw-deep"]["environment"]["SPARKCLAW_MODEL_CAPACITY_PROFILE"] == "dgx-spark-dual-light-v1"
+          # The dual-light control keeps its own checkpoint and chat image.
+          for name in ("sparkclaw-fast", "sparkclaw-deep"):
+              service = config["services"][name]
+              assert service["command"][0] == "nvidia/Qwen3.6-35B-A3B-NVFP4"
+              assert service["build"]["args"]["SPARKCLAW_VLLM_IMAGE"] == "vllm/vllm-openai:nightly@sha256:c4392d76e3eec8983fa152651365158cb062e348fd40398963f499d5867b9e28"
           PY
       - name: Verify custom WebChat host port
         run: |

@@ -126,6 +126,13 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Changed
 
+- Product deployment defaults moved to Qwen4. Local and Remote select
+  `sparkclaw-product-qwen4-v1`, and the deployment check accepts only that
+  profile. Local loads `Qwen/Qwen4-35B-A3B-FP8` on a digest-pinned ARM64
+  image. Host serve scripts take the default checkpoint from the profile.
+  `dual-light` keeps its Qwen3.6 checkpoint, image and capacity profile, which
+  exported product values used to override. Local residency on Qwen4 has not
+  been measured.
 - Architecture refactor (2026-12-09/10), behavior visible to operators and
   clients: approvals from every entry point (HTTP, link, Telegram, WeChat)
   go through one decision service with the same checks; a chat that has no

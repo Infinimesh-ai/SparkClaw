@@ -4,9 +4,18 @@
 
 本文记录 SparkClaw 在 DGX Spark 级硬件上的模型加载策略。它补充 [模型基线](../benchmarks/model_baseline.md) 中的实测证据，以及 [部署文档](deployment.md) 中的运行步骤。
 
-简短结论：当前单机产品 runtime 会把 `nvidia/Qwen3.6-35B-A3B-NVFP4` 作为 `fast` MoE chat 模型，并同时加载 guard、Qwen3-ASR 语音转写与 OvisOCR2 文档适配器。逻辑 Deep Workflow profile 别名到同一个 Fast endpoint，因此不会启动 Deep 模型进程。所有可执行 chat 加载默认值现已统一为该 NVFP4 checkpoint；原 FP8 实测只作为历史证据保留。
+简短结论：当前单机产品 runtime 会把 `Qwen/Qwen4-35B-A3B-FP8` 作为 `fast` MoE chat 模型，并同时加载 guard、Qwen3-ASR 语音转写与 OvisOCR2 文档适配器。逻辑 Deep Workflow profile 别名到同一个 Fast endpoint，因此不会启动 Deep 模型进程。可选的 dual-light 对照保留 `nvidia/Qwen3.6-35B-A3B-NVFP4`；原 Qwen3.6 实测只作为历史证据保留。
 
-## 当前 NVFP4 基线
+## 当前 Qwen4 基线
+
+产品默认使用 `Qwen/Qwen4-35B-A3B-FP8` 与固定 digest 的
+`vllm/vllm-openai:qwen4-arm64-cu132` 镜像（仅支持 ARM64）。在 GB10 上（2026-12-08，32K context、
+8 GiB KV cache、4 条 sequence、关闭 MTP），模型加载占用 36.5 GiB，引擎进程约占 46 GiB。
+产品形态的请求也在 262K context、8 GiB KV cache 下实测过。Compose 默认值
+（`SPARKCLAW_FAST_GPU_MEMORY_UTILIZATION=0.42`，不固定 KV 大小），以及与 guard、ASR、OCR
+同机常驻，尚未在 Qwen4 上实测；Local 部署前需要先核对这两项。
+
+## 此前的 NVFP4 基线
 
 上一次通过资格验证的 GB10 residency 基线使用 vLLM 0.24.0、32K context、8 GiB KV cache、
 4 条 sequence，并关闭 MTP。当前产品契约已经要求 262K context 与 Remote 对齐；本地物理模型
@@ -36,12 +45,12 @@ Gateway 与模型启动。
 `sparkclaw-product-qwen4-v1` 是基于 Qwen4-35B-A3B-FP8、thinking 关闭的产品契约
 （见 [Qwen4 模型项目调整](qwen4-model-adjustment.md)）。
 
-checkpoint 声明 130 个 FP8 层和 161 个 `W4A16_NVFP4` 层；这些标签会原样交给 vLLM。
+Qwen3.6 NVFP4 checkpoint 声明 130 个 FP8 层和 161 个 `W4A16_NVFP4` 层；这些标签会原样交给 vLLM。
 此前标准加载中，vLLM 对 W4A16 linear 使用其支持的 weight-only FP4 回退。该行为是可接受的：
 模型 ID 包含 NVFP4，并不代表 SparkClaw 有权重新解释 activation precision。
 
-chat 服务具有独立的 `SPARKCLAW_CHAT_VLLM_IMAGE` 默认值，因为原共享 vLLM 0.19.2
-image 无法加载官方 NVFP4 checkpoint。Guard、ASR 与 OCR 继续使用各自已验证的 runtime。
+chat 服务具有独立的 `SPARKCLAW_CHAT_VLLM_IMAGE` 默认值，因为 Qwen4
+需要包含其模型类与 parser 的镜像，共享 image 不具备；dual-light NVFP4 对照另行设置 chat image。Guard、ASR 与 OCR 继续使用各自已验证的 runtime。
 该派生 image 只增加 SparkClaw readiness helper，不包含 quantization compatibility hook
 或 activation 处理代码。
 
@@ -60,7 +69,7 @@ image 无法加载官方 NVFP4 checkpoint。Guard、ASR 与 OCR 继续使用各�
 
 ## 单机策略
 
-单机默认使用 Local 拓扑与共享的 `sparkclaw-product-v1` 容量 profile：
+单机默认使用 Local 拓扑与共享的 `sparkclaw-product-qwen4-v1` 容量 profile：
 
 - 所有 Workflow 模型调用只运行一个 Fast chat endpoint。
 - trace 保留逻辑 fast/deep profile 选择，但两个 profiles 都通过 `SPARKCLAW_DEEP_BASE_URL=http://sparkclaw-fast:8001/v1` 与 `SPARKCLAW_DEEP_MODEL=sparkclaw-fast` 指向 Fast。
@@ -76,14 +85,14 @@ image 无法加载官方 NVFP4 checkpoint。Guard、ASR 与 OCR 继续使用各�
 
 - 不修改 quantization metadata 或 activation scale；checkpoint 的 mixed-precision 解释与
   kernel 选择完全由 vLLM 负责。
-- NVFP4 chat endpoint 保持关闭 MTP。
+- chat endpoint 保持关闭 MTP；Qwen4 profile 未声明 MTP 方法。
 - 单机方案不依赖 DFlash 或类似 attention/runtime 加速。
 - 加速项放在 residency 稳定之后再评估。
 - 每次修改 context、KV budget、MTP、serving image 或 model checkpoint 后，都重新跑 endpoint benchmark 和 golden eval。
 
 ## 当前产品容量 Profile
 
-Local 与 Remote 统一使用 `sparkclaw-product-v1` 容量契约：
+Local 与 Remote 统一使用 `sparkclaw-product-qwen4-v1` 容量契约：
 
 - 共享产品契约：`docker/env/sparkclaw.product.env`
 - Local 模型连接与资源：`docker/env/sparkclaw.local.env`
@@ -108,8 +117,8 @@ vLLM/TorchInductor AOT 产物、Triton kernel、FlashInfer cache 与 NVIDIA runt
 output-class budget；guard、OCR 分别使用 8K、32K 契约。本地模型 entrypoint
 接收同一 profile 并必须满足它。历史 32K/64K 双常驻测量只保留为 benchmark 证据，不构成
 静默 fallback；本地 KV cache 与 residency 数值仍属于基础设施配置。模型启动会等待 Docker health。Fast health 会为每个模型进程
-执行一次贴近生产负载的 chat completion：当前合成输入在 Qwen3.6 上约为 3.4K token，并强制
-解码 480 token，在接收用户流量前覆盖 Tree routing 的冷路径。Guard health 保留较小的有界
+执行一次贴近生产负载的 chat completion：合成输入在 Qwen3.6 上约为 3.4K token（Qwen4 未重新计数），并强制
+解码 480 token，在接收用户流量前覆盖长 prompt 的冷路径。Guard health 保留较小的有界
 chat completion。readiness helper 被复制进配置的 vLLM 镜像派生出的本地镜像，因此
 healthcheck 不依赖 checkout source file 的 bind mount。两个 probe 都把完成 marker 存放在
 专用的容器本地 tmpfs，并绑定到模型、预热形状和当前服务进程启动时刻。成功 warmup 后 marker
@@ -349,7 +358,7 @@ calibration budget 为 `0/5`，held-out 未触碰，E3/GB10 仍未验收。
 
 ## 可选双 NVFP4 endpoint 对照
 
-如果单台 DGX Spark 需要独立的 Fast 与 Deep endpoint，两者现在都会加载同一个 NVFP4
+如果单台 DGX Spark 需要独立的 Fast 与 Deep endpoint，两者会加载同一个（而非 Qwen4 产品默认的）NVFP4
 checkpoint。应从 reduced residency settings 开始，而不是沿用原 full 128K/MTP profile。
 
 建议第一轮目标：

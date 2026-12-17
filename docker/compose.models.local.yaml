@@ -33,7 +33,7 @@ x-chat-vllm-common: &chat-vllm-common
     context: ..
     dockerfile: docker/images/vllm.Dockerfile
     args:
-      SPARKCLAW_VLLM_IMAGE: ${SPARKCLAW_CHAT_VLLM_IMAGE:-vllm/vllm-openai:nightly@sha256:c4392d76e3eec8983fa152651365158cb062e348fd40398963f499d5867b9e28}
+      SPARKCLAW_VLLM_IMAGE: ${SPARKCLAW_CHAT_VLLM_IMAGE:-vllm/vllm-openai:qwen4-arm64-cu132@sha256:d835af2c76ac370346ada7d8e8e61152fbf0a401b03f7732be3039fb49951d67}
   environment: &chat-vllm-environment
     <<: *vllm-environment
     # Model-specific launch flags (quantization, attention backend, parsers)
@@ -50,7 +50,7 @@ services:
       <<: *chat-vllm-environment
       SPARKCLAW_MODEL_CAPACITY_LANE: fast
     command:
-      - ${SPARKCLAW_FAST_MODEL_ID:-nvidia/Qwen3.6-35B-A3B-NVFP4}
+      - ${SPARKCLAW_FAST_MODEL_ID:-Qwen/Qwen4-35B-A3B-FP8}
       - --host
       - 0.0.0.0
       - --port
@@ -105,7 +105,7 @@ services:
       <<: *chat-vllm-environment
       SPARKCLAW_MODEL_CAPACITY_LANE: deep
     command:
-      - ${SPARKCLAW_DEEP_MODEL_ID:-nvidia/Qwen3.6-35B-A3B-NVFP4}
+      - ${SPARKCLAW_DEEP_MODEL_ID:-Qwen/Qwen4-35B-A3B-FP8}
       - --host
       - 0.0.0.0
       - --port

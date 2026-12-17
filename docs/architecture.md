@@ -352,7 +352,7 @@ The current model lanes are:
 The former `embedding` lane was retired on 2026-12-08.
 
 Gateway selects logical lanes. Model output never chooses its own lane. In the
-current Local deployment with `sparkclaw-product-v1`, both logical chat profiles resolve to the
+current Local deployment with `sparkclaw-product-qwen4-v1`, both logical chat profiles resolve to the
 Fast endpoint, so no Deep model process is loaded; the lane labels remain in
 traces for Workflow compatibility. `configs/model.profiles.json` is the only
 capacity source: it maps each lane to a physical model window and positive

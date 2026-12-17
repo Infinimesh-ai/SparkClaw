@@ -58,10 +58,12 @@ class ModelCapacityEntrypointTests(unittest.TestCase):
              "--tool-call-parser", "qwen3_xml"],
         )
         self.assertEqual(MODULE.speculative_method(qwen36), "qwen3_next_mtp")
+        self.assertEqual(MODULE.serving_checkpoint(qwen36), "nvidia/Qwen3.6-35B-A3B-NVFP4")
         self.assertEqual(MODULE.serving_env(qwen36), {})
         for lane in ("fast", "deep"):
             qwen4 = MODULE.resolve_physical_model(catalog, "sparkclaw-product-qwen4-v1", lane)
             self.assertEqual(qwen4["context_tokens"], 262144)
+            self.assertEqual(MODULE.serving_checkpoint(qwen4), "Qwen/Qwen4-35B-A3B-FP8")
             self.assertEqual(
                 MODULE.serving_args(qwen4),
                 ["--attention-config.indexer_kv_dtype", "fp8", "--reasoning-parser", "qwen4",

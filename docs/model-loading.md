@@ -4,9 +4,20 @@
 
 This document records the current model-loading strategy for SparkClaw on DGX Spark-class hardware. It complements the measured endpoint evidence in [Model baseline](../benchmarks/model_baseline.md) and the operational steps in [Deployment](deployment.md).
 
-The short version: the current single-machine product runtime loads `nvidia/Qwen3.6-35B-A3B-NVFP4` as the `fast` MoE chat model together with guard, Qwen3-ASR speech, and the OvisOCR2 document adapter. The logical Deep Workflow profile is aliased to that Fast endpoint, so no Deep model process starts. All executable chat-loading defaults now use the same NVFP4 checkpoint; the former FP8 measurements remain below only as historical evidence.
+The short version: the current single-machine product runtime loads `Qwen/Qwen4-35B-A3B-FP8` as the `fast` MoE chat model together with guard, Qwen3-ASR speech, and the OvisOCR2 document adapter. The logical Deep Workflow profile is aliased to that Fast endpoint, so no Deep model process starts. The optional dual-light control keeps `nvidia/Qwen3.6-35B-A3B-NVFP4`; the former Qwen3.6 measurements remain below only as historical evidence.
 
-## Current NVFP4 Baseline
+## Current Qwen4 Baseline
+
+The product default is `Qwen/Qwen4-35B-A3B-FP8` on the digest-pinned
+`vllm/vllm-openai:qwen4-arm64-cu132` image (ARM64 only). On GB10 (2026-12-08,
+32K context, 8 GiB KV cache, four sequences, no MTP) loading took 36.5 GiB and
+the engine process held about 46 GiB. Product-shaped requests were also
+measured at 262K context with an 8 GiB KV cache. The Compose defaults
+(`SPARKCLAW_FAST_GPU_MEMORY_UTILIZATION=0.42`, no fixed KV size) and residency
+together with guard, ASR, and OCR have not been measured on Qwen4; check both
+before a Local deployment.
+
+## Previous NVFP4 Baseline
 
 The last qualified GB10 residency baseline used vLLM 0.24.0, 32K context, an
 8 GiB KV cache, four sequences, and no MTP. The current product contract now
@@ -47,14 +58,15 @@ switching models changes the profile and not code:
 `sparkclaw-product-qwen4-v1` is the product contract on Qwen4-35B-A3B-FP8 with
 thinking off (see [Qwen4 model adjustment](qwen4-model-adjustment.md)).
 
-The checkpoint declares a mixed layout with 130 FP8 layers and 161
+The Qwen3.6 NVFP4 checkpoint declares a mixed layout with 130 FP8 layers and 161
 `W4A16_NVFP4` layers. Those labels are passed to vLLM unchanged. In the earlier
 standard bring-up, vLLM used its supported weight-only FP4 fallback for the
 W4A16 linear layers. That behavior is accepted: a model ID containing NVFP4
 does not give SparkClaw authority to reinterpret activation precision.
 
 The chat service has a dedicated `SPARKCLAW_CHAT_VLLM_IMAGE` default because
-the former shared vLLM 0.19.2 image cannot load the official NVFP4 checkpoint.
+Qwen4 needs an image with its model class and parsers, which the shared image
+lacks; the dual-light NVFP4 control sets its own chat image.
 Guard, ASR, and OCR keep their independently validated runtimes.
 The derivative image adds only SparkClaw's readiness helper; it carries no
 quantization compatibility hook or activation-handling code.
@@ -75,7 +87,7 @@ The failed dual-residency attempt was close only because it failed during an inc
 ## Single-Machine Policy
 
 Default single-machine operation uses the Local topology with the shared
-`sparkclaw-product-v1` capacity profile:
+`sparkclaw-product-qwen4-v1` capacity profile:
 
 - Run one Fast chat endpoint for all Workflow model calls.
 - Preserve the logical fast/deep profile choice in traces, but configure both profiles with `SPARKCLAW_DEEP_BASE_URL=http://sparkclaw-fast:8001/v1` and `SPARKCLAW_DEEP_MODEL=sparkclaw-fast`.
@@ -93,14 +105,14 @@ Single-machine performance features are intentionally conservative:
 
 - Do not patch quantization metadata or activation scales. vLLM owns the
   checkpoint's mixed-precision interpretation and kernel selection.
-- Keep MTP off for NVFP4 chat endpoints.
+- Keep MTP off for chat endpoints; the Qwen4 profile declares no MTP method.
 - Do not rely on DFlash or similar attention/runtime acceleration for the single-machine plan.
 - Treat acceleration features as second-order tuning after the residency plan is stable.
 - Re-run endpoint benchmarks and the golden eval after any change to context, KV budget, MTP, serving image or model checkpoint.
 
 ## Active Product Capacity Profile
 
-Both Local and Remote use the `sparkclaw-product-v1` capacity contract:
+Both Local and Remote use the `sparkclaw-product-qwen4-v1` capacity contract:
 
 - Shared product contract: `docker/env/sparkclaw.product.env`
 - Local model wiring and resources: `docker/env/sparkclaw.local.env`
@@ -133,8 +145,8 @@ entrypoint receives that same profile and must satisfy it. Historical 32K/64K
 dual-residency measurements remain benchmark evidence and are not a silent
 fallback. Local KV cache and residency values remain infrastructure settings. Model
 startup waits for Docker health. Fast health includes one production-shaped
-chat completion per model process: the current synthetic input is about 3.4K
-tokens on Qwen3.6 and forces a 480-token decode, covering the Tree-routing cold
+chat completion per model process: the synthetic input is about 3.4K
+tokens on Qwen3.6 (not re-counted on Qwen4) and forces a 480-token decode, covering the long-prompt cold
 path before user traffic is admitted. Guard health retains its smaller bounded
 chat completion. The readiness helper is copied into a local derivative of the
 configured vLLM image, so health checks do not depend on a source-file bind
@@ -435,8 +447,8 @@ calibration budget `0/5`, held-out untouched, and E3/GB10 unverified.
 
 ## Optional Dual NVFP4 Residency Control
 
-If a single DGX Spark needs separate Fast and Deep endpoints, both now load the
-same NVFP4 checkpoint. Start from reduced residency settings rather than the
+If a single DGX Spark needs separate Fast and Deep endpoints, both load the
+same NVFP4 checkpoint, not the Qwen4 product default. Start from reduced residency settings rather than the
 former full 128K/MTP profiles.
 
 Recommended first target:

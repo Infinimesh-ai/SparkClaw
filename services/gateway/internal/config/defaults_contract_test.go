@@ -340,7 +340,7 @@ func TestProductEnvOverridesAreExplicit(t *testing.T) {
 		"Adapters.PPTXVisualQA.Phase":        "disabled -> shadow",
 		"Gateway.Bind":                       "127.0.0.1 -> 0.0.0.0",
 		"Gateway.PairingRequired":            "false -> true",
-		"Model.CapacityProfile":              "dgx-spark-dual-light-v1 -> sparkclaw-product-v1",
+		"Model.CapacityProfile":              "dgx-spark-dual-light-v1 -> sparkclaw-product-qwen4-v1",
 		"Model.Fast.Model":                   "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
 		"Model.Deep.Model":                   "nvidia/Qwen3.6-35B-A3B-NVFP4 -> sparkclaw-fast",
 		"Model.Guard.Model":                  "Qwen/Qwen3Guard-Gen-0.6B -> sparkclaw-guard",

@@ -27,7 +27,7 @@ Implemented and validated:
 
 - Go Gateway API with health, readiness, direct chat, sessions, messages, events, tools, approvals, memories, traces, artifacts, eval reports, feedback, per-client token auth and rate limiting.
 - Agent Runtime with a Catalog-derived semantic graph, one direct Fast intent decision over all eligible candidates, one-leaf Workflow dispatch, grounded execution, repair, and trace snapshots.
-- Shared `sparkclaw-product-v1` capacity contract for Local and Remote, with one Local `fast` chat process plus guard, Qwen3-ASR, and OvisOCR2; logical Deep routes to the same Fast endpoint. Local 262K physical-model qualification remains follow-up work.
+- Shared `sparkclaw-product-qwen4-v1` capacity contract for Local and Remote, with one Local `fast` chat process plus guard, Qwen3-ASR, and OvisOCR2; logical Deep routes to the same Fast endpoint. Local 262K physical-model qualification remains follow-up work.
 - ToolHub with JSON-schema-validated tools for files, memory, browser access, sandbox shell, code patching, notification and approvals.
 - Approval-first policy for reversible and dangerous actions such as file deletion, shell execution, patch application and sensitive memory writes.
 - File, browser and external adapter observations are treated as untrusted data and are summarized before being used for answers.
@@ -41,7 +41,7 @@ Implemented and validated:
 Known operating boundary:
 
 - On the validated GB10 machine, full 128K-context fast and deep chat lanes with MTP enabled should be treated as mutually exclusive unless context, MTP or GPU memory utilization is reduced and re-measured.
-- Both product modes select `sparkclaw-product-v1`: Fast and logical Deep share a 262K context contract and the Remote output budgets; guard and OCR use 8K and 32K contracts. Local serving must satisfy that contract rather than silently selecting a smaller profile. The historical `dual-light-v1` measurements remain benchmark evidence, not a product mode.
+- Both product modes select `sparkclaw-product-qwen4-v1`: Fast and logical Deep share a 262K context contract and the Remote output budgets; guard and OCR use 8K and 32K contracts. Local serving must satisfy that contract rather than silently selecting a smaller profile. The historical `dual-light-v1` measurements remain benchmark evidence, not a product mode.
 - Gateway still records its logical fast/deep Workflow choice, but both chat profiles resolve to `sparkclaw-fast` in the current deployment configuration. No `sparkclaw-deep` model process is started.
 - Workflow capabilities are the only execution path; see the [Workflow capability matrix](docs/workflow-capabilities.md) for the current capability surface.
 - A development-host gate now runs PostgreSQL 18, real IMMS/SparkClaw/JingSi services and a real JingSi-Node process independently through Task Intake, Memory Context, successful Runtime result, IMMS Observation and origin notification/ACK. Production service credentials, power-loss/backup recovery, real networking and GB10 physical validation remain pending.
@@ -189,10 +189,10 @@ Default served lanes:
 
 | Lane | Served name | Port | Default checkpoint |
 |---|---|---:|---|
-| fast | `sparkclaw-fast` | 8001 | `nvidia/Qwen3.6-35B-A3B-NVFP4` |
-| deep | `sparkclaw-deep` | 8002 | `nvidia/Qwen3.6-35B-A3B-NVFP4` |
+| fast | `sparkclaw-fast` | 8001 | `Qwen/Qwen4-35B-A3B-FP8` |
+| deep | `sparkclaw-deep` | 8002 | `Qwen/Qwen4-35B-A3B-FP8` |
 
-The current single-machine product profile is intentionally conservative: only `fast` serves chat, both logical chat profiles use that NVFP4 endpoint, MTP is off, and guard uses a small explicit KV budget. The Embedding lane (`sparkclaw-embedding`, port 8003) was retired on 2026-12-08; intent routing uses the direct Fast decision. The dedicated vLLM 0.24.0 chat image interprets the checkpoint's quantization metadata and owns activation and kernel selection; SparkClaw supplies no quantization override. Deep and dual-light commands remain available for targeted controls but no longer load an FP8 chat checkpoint.
+The current single-machine product profile is intentionally conservative: only `fast` serves chat, both logical chat profiles use that Qwen4 endpoint, MTP is off, and guard uses a small explicit KV budget. The Embedding lane (`sparkclaw-embedding`, port 8003) was retired on 2026-12-08; intent routing uses the direct Fast decision. The dedicated Qwen4 vLLM chat image interprets the checkpoint's quantization metadata and owns activation and kernel selection; SparkClaw supplies no quantization override. Deep and dual-light commands remain available for targeted controls; dual-light keeps `nvidia/Qwen3.6-35B-A3B-NVFP4` and its own image.
 
 Loading strategy lives in [docs/model-loading.md](docs/model-loading.md). Benchmark evidence, endpoint snapshots and operating notes live in [benchmarks/model_baseline.md](benchmarks/model_baseline.md).
 

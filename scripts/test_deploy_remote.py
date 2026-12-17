@@ -150,7 +150,7 @@ class DeployRemoteTest(unittest.TestCase):
 
         # The thinking switch is a trait of the capacity profile's physical model.
         self.assertNotIn("SPARKCLAW_MODEL_DISABLE_THINKING", values)
-        self.assertEqual(values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-v1")
+        self.assertEqual(values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-qwen4-v1")
         self.assertEqual(values["SPARKCLAW_WORKFLOW_STAGE_EVIDENCE_MAX_BYTES"], "0")
         self.assertEqual(values["SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES"], "0")
         self.assertEqual(values["SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES"], "0")

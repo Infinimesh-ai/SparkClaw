@@ -366,7 +366,7 @@ profile, stops every local model container in the shared Compose project, and
 starts the same five application services. It never infers Fast or Deep from
 which containers happen to be running.
 
-Both modes select `sparkclaw-product-v1`: Fast and logical Deep share the
+Both modes select `sparkclaw-product-qwen4-v1`: Fast and logical Deep share the
 262,144-token Remote context and output budgets, while guard and OCR use 8K
 and 32K context contracts. Local model serving receives the
 same profile and cannot select a smaller capacity contract through private or
@@ -738,9 +738,9 @@ and starts Fast, guard, ASR, and OCR together from
 test/benchmark entrypoints. The command waits for every selected service to
 become healthy.
 Fast is not healthy until a bounded production-shaped `/chat/completions`
-request succeeds. On the current Qwen3.6 tokenizer it carries about 3.4K input
-tokens and forces a 480-token decode, so startup absorbs the long-prompt and
-generation cold path seen by Tree routing. Guard separately requires its small
+request succeeds. It carries a synthetic prompt (about 3.4K tokens on the Qwen3.6
+tokenizer; not re-counted on Qwen4) and forces a 480-token decode, so startup absorbs the long-prompt and
+generation cold path. Guard separately requires its small
 bounded completion. The readiness helper is copied into a local derivative of
 `SPARKCLAW_VLLM_IMAGE`; health checks have no source-file bind mount back to the
 checkout. Each marker lives on a dedicated container-local tmpfs and includes
@@ -787,10 +787,10 @@ startup and is not part of the current single-Fast readiness check.
 
 Important environment variables:
 
-- `SPARKCLAW_MODEL_CAPACITY_PROFILE` (fixed to `sparkclaw-product-v1` by both product modes; targeted benchmark helpers may select a separate measured profile)
+- `SPARKCLAW_MODEL_CAPACITY_PROFILE` (fixed to `sparkclaw-product-qwen4-v1` by both product modes; targeted benchmark helpers may select a separate measured profile)
 - `SPARKCLAW_MODEL_CAPACITY_CATALOG` (advanced host-script/catalog path override; product containers use the mounted versioned catalog. Without it, `model.capacity_catalog` resolves relative to the config file, and the built-in `configs/model.profiles.json` default resolves relative to the working directory; the gateway binary carries no baked-in path)
 - `SPARKCLAW_VLLM_IMAGE` (guard and ASR base image)
-- `SPARKCLAW_CHAT_VLLM_IMAGE` (Fast/Deep chat image; defaults to vLLM 0.24.0 for NVFP4)
+- `SPARKCLAW_CHAT_VLLM_IMAGE` (Fast/Deep chat image; defaults to the digest-pinned `qwen4-arm64-cu132` image, which is ARM64 only)
 - `SPARKCLAW_FORCE_MODEL_RECREATE` (`false` by default; set `true` for one explicit full model-group refresh)
 - `SPARKCLAW_FAST_MODEL_ID`, `SPARKCLAW_FAST_MODEL`, `SPARKCLAW_FAST_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_FAST_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_FAST_MAX_NUM_SEQS`, `SPARKCLAW_FAST_SPECULATIVE_CONFIG`
 - `SPARKCLAW_DEEP_MODEL_ID`, `SPARKCLAW_DEEP_MODEL`, `SPARKCLAW_DEEP_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_DEEP_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_DEEP_MAX_NUM_SEQS`, `SPARKCLAW_DEEP_SPECULATIVE_CONFIG`
@@ -956,11 +956,11 @@ services in `docker/compose.models.local.yaml`. Fast, guard, ASR,
 and OCR start together.
 Gateway sends both logical chat profiles to `sparkclaw-fast`, uses
 `sparkclaw-asr` for speech transcription, and uses `sparkclaw-ocr` for document
-OCR. The chat endpoint loads `nvidia/Qwen3.6-35B-A3B-NVFP4` through the
-dedicated vLLM 0.24.0 image. SparkClaw supplies the checkpoint ID and capacity
-budgets only; vLLM reads the ModelOpt metadata and owns activation precision,
-quantization dispatch, and kernel/backend selection. No product or targeted
-chat-loading default retains an FP8 chat checkpoint.
+OCR. The chat endpoint loads `Qwen/Qwen4-35B-A3B-FP8` through the
+dedicated Qwen4 vLLM image. SparkClaw supplies the checkpoint ID and capacity
+budgets only; vLLM reads the checkpoint metadata and owns activation precision,
+quantization dispatch, and kernel/backend selection. The targeted dual-light
+control below keeps `nvidia/Qwen3.6-35B-A3B-NVFP4` and its own image.
 
 Historical light dual-residency experiment:
 

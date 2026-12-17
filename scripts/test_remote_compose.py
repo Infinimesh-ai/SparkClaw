@@ -252,7 +252,7 @@ class RemoteComposeTest(unittest.TestCase):
         values = product_values | remote_values
 
         self.assertEqual(values["SPARKCLAW_DEPLOYMENT_PROFILE"], "remote")
-        self.assertEqual(values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-v1")
+        self.assertEqual(values["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-qwen4-v1")
         self.assertEqual(values["SPARKCLAW_PAIRING_REQUIRED"], "true")
         self.assertEqual(values["SPARKCLAW_FAST_BASE_URL"], "https://sparkclaw.infinimesh.cloud/fast/v1")
         self.assertEqual(values["SPARKCLAW_DEEP_BASE_URL"], values["SPARKCLAW_FAST_BASE_URL"])
@@ -303,7 +303,7 @@ class RemoteComposeTest(unittest.TestCase):
             effective = profile_values(merged)
             for key, value in overrides.items():
                 self.assertEqual(effective[key], value)
-            self.assertEqual(effective["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-v1")
+            self.assertEqual(effective["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-qwen4-v1")
             self.assertEqual(effective["SPARKCLAW_PAIRING_REQUIRED"], "true")
 
     def test_private_model_overrides_still_enforce_url_and_model_validation(self) -> None:
@@ -428,7 +428,7 @@ class RemoteComposeTest(unittest.TestCase):
                 self.assertEqual(local_environment["SPARKCLAW_API_TOKEN"], "")
                 self.assertEqual(local_environment["SPARKCLAW_PAIRING_REQUIRED"], "true")
                 self.assertNotIn("SPARKCLAW_WEBCHAT_PROXY_TOKEN", local_environment)
-                self.assertEqual(local_environment["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-v1")
+                self.assertEqual(local_environment["SPARKCLAW_MODEL_CAPACITY_PROFILE"], "sparkclaw-product-qwen4-v1")
                 self.assertEqual(local_environment["SPARKCLAW_WORKFLOW_STAGE_EVIDENCE_MAX_BYTES"], "0")
                 self.assertEqual(local_environment["SPARKCLAW_WORKFLOW_RUN_OBSERVATION_COMPACTION_BYTES"], "0")
                 self.assertEqual(local_environment["SPARKCLAW_WORKFLOW_RUN_MAX_OBSERVATION_BYTES"], "0")

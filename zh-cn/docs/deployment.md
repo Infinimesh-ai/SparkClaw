@@ -290,7 +290,7 @@ state 和 external model adapter 下 ready。
 remote 启动按全远端 profile 校验五个逻辑 adapter URL，停止共享 Compose project 中的全部
 本地模型容器，再启动同样的五个应用服务。它不会根据当前运行的容器推断 Fast 或 Deep。
 
-两种模式都选择 `sparkclaw-product-v1`：Fast 与逻辑 Deep 共享 262,144-token Remote context
+两种模式都选择 `sparkclaw-product-qwen4-v1`：Fast 与逻辑 Deep 共享 262,144-token Remote context
 与 output budget；guard、OCR 分别使用 8K、32K context 契约。本地模型 serving
 接收同一 profile，私有文件或环境变量不能让它选择更小的容量契约。
 
@@ -616,8 +616,8 @@ scripts/serve_models_compose.sh all-with-asr
 guard、ASR 和 OCR。Deep 与 dual-light 命令仅作为显式测试/benchmark 入口。命令会等待
 所有选中服务进入 healthy。
 Fast 必须先成功完成一次贴近生产负载的有界 `/chat/completions` 请求才会变为 healthy。
-当前合成输入在 Qwen3.6 tokenizer 上约为 3.4K token，并强制解码 480 token，让启动阶段承担
-Tree routing 会遇到的长 prompt 与生成冷路径。Guard 另行执行较小的有界 completion。
+合成输入在 Qwen3.6 tokenizer 上约为 3.4K token（Qwen4 未重新计数），并强制解码 480 token，让启动阶段承担
+长 prompt 与生成冷路径。Guard 另行执行较小的有界 completion。
 readiness helper 会复制进以 `SPARKCLAW_VLLM_IMAGE` 为 base 的本地派生镜像，healthcheck 不再
 bind-mount checkout 中的 source file。每个 marker 都存放在专用的容器本地 tmpfs，并包含
 当前模型服务进程的启动时刻，因此新进程不能复用上一个进程的 readiness。成功 warmup 后即使
@@ -658,10 +658,10 @@ ready 检查不包含该端口。
 
 重要环境变量：
 
-- `SPARKCLAW_MODEL_CAPACITY_PROFILE`（两个产品模式固定为 `sparkclaw-product-v1`；定向 benchmark helper 可选择另一个已测 profile）
+- `SPARKCLAW_MODEL_CAPACITY_PROFILE`（两个产品模式固定为 `sparkclaw-product-qwen4-v1`；定向 benchmark helper 可选择另一个已测 profile）
 - `SPARKCLAW_MODEL_CAPACITY_CATALOG`（高级 host script/catalog 路径 override；产品容器使用已挂载的版本化 catalog。未设置时，`model.capacity_catalog` 相对配置文件解析，内置默认值 `configs/model.profiles.json` 相对工作目录解析；gateway 二进制不再内置任何路径）
 - `SPARKCLAW_VLLM_IMAGE`（guard 与 ASR 的基础 image）
-- `SPARKCLAW_CHAT_VLLM_IMAGE`（Fast/Deep chat image；NVFP4 默认使用 vLLM 0.24.0）
+- `SPARKCLAW_CHAT_VLLM_IMAGE`（Fast/Deep chat image；默认使用固定 digest 的 `qwen4-arm64-cu132` 镜像，仅支持 ARM64）
 - `SPARKCLAW_FORCE_MODEL_RECREATE`（默认 `false`；一次显式完整模型组刷新时设为 `true`）
 - `SPARKCLAW_FAST_MODEL_ID`, `SPARKCLAW_FAST_MODEL`, `SPARKCLAW_FAST_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_FAST_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_FAST_MAX_NUM_SEQS`, `SPARKCLAW_FAST_SPECULATIVE_CONFIG`
 - `SPARKCLAW_DEEP_MODEL_ID`, `SPARKCLAW_DEEP_MODEL`, `SPARKCLAW_DEEP_GPU_MEMORY_UTILIZATION`, `SPARKCLAW_DEEP_KV_CACHE_MEMORY_BYTES`, `SPARKCLAW_DEEP_MAX_NUM_SEQS`, `SPARKCLAW_DEEP_SPECULATIVE_CONFIG`
@@ -811,10 +811,10 @@ npm run start:local
 该命令把共享产品契约与 Local 模型连接应用到 `docker/compose.models.local.yaml` 中的
 有界服务；Fast、guard、ASR 与 OCR 一起启动。Gateway 的两个逻辑 chat profiles 都发送到
 `sparkclaw-fast`，语音转写使用 `sparkclaw-asr`，文档 OCR 使用 `sparkclaw-ocr`。chat endpoint
-通过独立 vLLM 0.24.0 image 加载 `nvidia/Qwen3.6-35B-A3B-NVFP4`。SparkClaw 只提供
-checkpoint ID 与容量预算；vLLM 读取 ModelOpt metadata，并负责 activation precision、
-quantization dispatch 与 kernel/backend 选择。产品与定向 chat 加载默认值均不再保留
-FP8 chat checkpoint。
+通过独立的 Qwen4 vLLM image 加载 `Qwen/Qwen4-35B-A3B-FP8`。SparkClaw 只提供
+checkpoint ID 与容量预算；vLLM 读取 checkpoint metadata，并负责 activation precision、
+quantization dispatch 与 kernel/backend 选择。下文的定向
+dual-light 对照保留 `nvidia/Qwen3.6-35B-A3B-NVFP4` 及其独立镜像。
 
 历史轻量双常驻实验：
 

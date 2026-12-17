@@ -95,6 +95,10 @@
 
 ### Changed
 
+- 产品部署默认值切换到 Qwen4。Local 与 Remote 选择 `sparkclaw-product-qwen4-v1`，部署检查也
+  只接受该 profile。Local 使用固定 digest 的 ARM64 镜像加载 `Qwen/Qwen4-35B-A3B-FP8`。宿主机
+  serve 脚本从 profile 读取默认 checkpoint。`dual-light` 保留自己的 Qwen3.6 checkpoint、镜像与
+  容量 profile；此前导出的产品值会覆盖它们。Qwen4 的 Local 常驻资源尚未实测。
 - 架构重构（2026-12-09/10）中运维和客户端可见的行为变化：所有入口（HTTP、
   链路、Telegram、微信）的审批都经同一个决定服务，检查一致；没有关联会话的
   聊天不能决定审批。运行是否受阻由类型化标志决定，不再看“无法完成”之类的

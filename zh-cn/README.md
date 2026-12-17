@@ -26,7 +26,7 @@ SparkClaw 将本地模型变成一个有边界、可审计的个人工作流系�
 
 - Go Gateway API：健康检查、ready 检查、direct chat、sessions、messages、events、tools、approvals、memories、traces、artifacts、eval reports、feedback、逐客户端 token auth 和 rate limiting。
 - Agent Runtime：Catalog 派生语义图、对全部 eligible 候选做一次 Fast 直接意图决策、单叶子 Workflow 分发、grounded execution、repair 和 trace snapshot。
-- Local 与 Remote 统一使用 `sparkclaw-product-v1` 容量契约；Local 运行一个 `fast` chat 进程，加 guard、Qwen3-ASR 与 OvisOCR2，逻辑 Deep 路由到同一个 Fast endpoint。本地 262K 物理模型资格验证仍是后续工作。
+- Local 与 Remote 统一使用 `sparkclaw-product-qwen4-v1` 容量契约；Local 运行一个 `fast` chat 进程，加 guard、Qwen3-ASR 与 OvisOCR2，逻辑 Deep 路由到同一个 Fast endpoint。本地 262K 物理模型资格验证仍是后续工作。
 - ToolHub：为文件、memory、browser access、sandbox shell、code patch、notification 和 approval 提供 JSON Schema 校验工具。
 - approval-first policy：file deletion、shell execution、patch application 和 sensitive memory write 等 reversible/dangerous action 都需要审批。
 - file、browser 和 external adapter observation 都被当作 untrusted data，并在进入回答前被摘要。
@@ -40,7 +40,7 @@ SparkClaw 将本地模型变成一个有边界、可审计的个人工作流系�
 已知运行边界：
 
 - 在已验证的 GB10 机器上，full 128K context 且启用 MTP 时，fast 和 deep chat lanes 应视为不能同时常驻，除非降低 context、MTP 或 GPU memory utilization 后重新测量。
-- 两种产品模式统一选择 `sparkclaw-product-v1`：Fast 与逻辑 Deep 共享 262K context 契约和 Remote output budget；guard、OCR 分别使用 8K、32K 契约。Local serving 必须满足该契约，不能静默选择更小 profile。历史 `dual-light-v1` 实测只保留为 benchmark 证据，不构成产品模式。
+- 两种产品模式统一选择 `sparkclaw-product-qwen4-v1`：Fast 与逻辑 Deep 共享 262K context 契约和 Remote output budget；guard、OCR 分别使用 8K、32K 契约。Local serving 必须满足该契约，不能静默选择更小 profile。历史 `dual-light-v1` 实测只保留为 benchmark 证据，不构成产品模式。
 - Gateway 仍记录逻辑 fast/deep Workflow 选择，但当前部署配置把两个 chat profiles 都解析到 `sparkclaw-fast`，不会启动 `sparkclaw-deep` 模型进程。
 - Workflow capability 是唯一执行路径；当前能力面以 [Workflow 能力矩阵](docs/workflow-capabilities.md)为准。
 - 开发机门禁现以彼此独立的 PostgreSQL 18、真实 IMMS/SparkClaw/JingSi 服务与真实 JingSi-Node 进程贯通 Task Intake、Memory Context、Runtime 成功结果、IMMS Observation 及 origin notification/ACK。生产 service credential、断电/备份恢复、真实网络与 GB10 物理验收仍待完成。
@@ -174,10 +174,10 @@ scripts/serve_models_compose.sh dual-light-chat
 
 | Lane | Served name | Port | Default checkpoint |
 |---|---|---:|---|
-| fast | `sparkclaw-fast` | 8001 | `nvidia/Qwen3.6-35B-A3B-NVFP4` |
-| deep | `sparkclaw-deep` | 8002 | `nvidia/Qwen3.6-35B-A3B-NVFP4` |
+| fast | `sparkclaw-fast` | 8001 | `Qwen/Qwen4-35B-A3B-FP8` |
+| deep | `sparkclaw-deep` | 8002 | `Qwen/Qwen4-35B-A3B-FP8` |
 
-当前单机产品 profile 保持保守：chat 只由 `fast` 提供，两个逻辑 chat profile 都使用该 NVFP4 endpoint，MTP 关闭，guard 使用较小的显式 KV budget。Embedding lane（`sparkclaw-embedding`，端口 8003）已于 2026-12-08 退役，意图路由使用 Fast 直接决策。独立 vLLM 0.24.0 chat image 负责解释 checkpoint quantization metadata，并自主选择 activation 与 kernel；SparkClaw 不提供 quantization override。Deep 和 dual-light 命令仍可用于定向对照，但不再加载 FP8 chat checkpoint。
+当前单机产品 profile 保持保守：chat 只由 `fast` 提供，两个逻辑 chat profile 都使用该 Qwen4 endpoint，MTP 关闭，guard 使用较小的显式 KV budget。Embedding lane（`sparkclaw-embedding`，端口 8003）已于 2026-12-08 退役，意图路由使用 Fast 直接决策。独立的 Qwen4 vLLM chat image 负责解释 checkpoint quantization metadata，并自主选择 activation 与 kernel；SparkClaw 不提供 quantization override。Deep 和 dual-light 命令仍可用于定向对照；dual-light 保留 `nvidia/Qwen3.6-35B-A3B-NVFP4` 及其独立镜像。
 
 加载策略见 [docs/model-loading.md](docs/model-loading.md)。Benchmark 证据、endpoint 快照和运行说明见 [benchmarks/model_baseline.md](benchmarks/model_baseline.md)。
 

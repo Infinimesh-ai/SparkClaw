@@ -89,6 +89,11 @@ def serving_env(physical: dict[str, Any]) -> dict[str, str]:
     return dict(env)
 
 
+def serving_checkpoint(physical: dict[str, Any]) -> str:
+    serving = _required_object(physical.get("serving") or {}, "serving")
+    return _string(serving.get("checkpoint"), "serving.checkpoint")
+
+
 def speculative_method(physical: dict[str, Any]) -> str:
     serving = _required_object(physical.get("serving") or {}, "serving")
     method = serving.get("speculative_method", "")
@@ -114,10 +119,11 @@ def vllm_command(arguments: list[str], context_tokens: int, profile_args: list[s
 
 def main() -> int:
     # Helpers for scripts/serve_*.sh: --resolve-context | --resolve-serving-args |
-    # --resolve-speculative-method CATALOG --lane LANE.
+    # --resolve-speculative-method | --resolve-checkpoint CATALOG --lane LANE.
     queries = {
         "--resolve-context": lambda physical: [str(physical["context_tokens"])],
         "--resolve-serving-args": serving_args,
+        "--resolve-checkpoint": lambda physical: [serving_checkpoint(physical)],
         "--resolve-speculative-method": lambda physical: [speculative_method(physical)],
     }
     if len(sys.argv) == 5 and sys.argv[1] in queries and sys.argv[3] == "--lane":

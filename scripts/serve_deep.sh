@@ -2,12 +2,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MODEL="${SPARKCLAW_DEEP_MODEL_ID:-${SPARKCLAW_DEEP_CHECKPOINT:-nvidia/Qwen3.6-35B-A3B-NVFP4}}"
+MODEL="${SPARKCLAW_DEEP_MODEL_ID:-${SPARKCLAW_DEEP_CHECKPOINT:-}}"
 SERVED_NAME="${SPARKCLAW_DEEP_SERVED_NAME:-sparkclaw-deep}"
 HOST="${SPARKCLAW_DEEP_HOST:-127.0.0.1}"
 PORT="${SPARKCLAW_DEEP_PORT:-8002}"
 TENSOR_PARALLEL_SIZE="${SPARKCLAW_DEEP_TENSOR_PARALLEL_SIZE:-1}"
 CAPACITY_CATALOG="${SPARKCLAW_MODEL_CAPACITY_CATALOG:-$ROOT/configs/model.profiles.json}"
+if [[ -z "$MODEL" ]]; then
+  MODEL="$(python3 "$ROOT/scripts/model_capacity_entrypoint.py" --resolve-checkpoint "$CAPACITY_CATALOG" --lane deep)"
+fi
 MAX_MODEL_LEN="$(python3 "$ROOT/scripts/model_capacity_entrypoint.py" --resolve-context "$CAPACITY_CATALOG" --lane deep)"
 # Model-specific flags (quantization, parsers, ...) and the MTP method come
 # from the capacity profile's serving block.

@@ -93,6 +93,17 @@ type tokenUsage struct {
 	TotalTokens    int
 }
 
+// modelTransport drops idle connections before the server does. vLLM closes
+// them after 5 seconds, and a POST sent on a connection that is just closing
+// fails with EOF, which Go does not retry.
+var modelTransport = newModelTransport()
+
+func newModelTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.IdleConnTimeout = 3 * time.Second
+	return transport
+}
+
 func New(cfg config.Config) Router {
 	timeout := time.Duration(cfg.Model.HTTPTimeoutSeconds) * time.Second
 	if timeout <= 0 {
@@ -100,7 +111,7 @@ func New(cfg config.Config) Router {
 	}
 	return Router{
 		cfg:    cfg,
-		client: &http.Client{Timeout: timeout, Transport: NewCaptureTransport(nil)},
+		client: &http.Client{Timeout: timeout, Transport: NewCaptureTransport(modelTransport)},
 	}
 }
 

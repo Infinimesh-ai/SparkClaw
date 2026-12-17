@@ -157,7 +157,7 @@ func (s *Service) presentationInput(ctx context.Context, owner string, p app.Ema
 			return input, err
 		}
 		for _, c := range concerns {
-			text, _ := boundedUTF8(c.Reason, min(1000, 8000/max(1, len(concerns))))
+			text, _ := boundedUTF8(c.Reason, min(1000, s.analysisInputBytes()/6/max(1, len(concerns))))
 			input.Concerns = append(input.Concerns, PresentationConcern{ID: c.ID, Text: text})
 		}
 	}
@@ -187,7 +187,9 @@ func (s *Service) presentationInput(ctx context.Context, owner string, p app.Ema
 		contextIDs[original.ID] = true
 		mails = append(mails, original)
 	}
-	bodyBudget := 18000 / max(1, len(mails))
+	// Bodies share three eighths of the request bound and concerns a sixth;
+	// the rest covers classifications, subjects and JSON escaping.
+	bodyBudget := s.analysisInputBytes() * 3 / 8 / max(1, len(mails))
 	for _, m := range mails {
 		message := PresentationMessage{ContextOnly: contextIDs[m.ID]}
 		if c := m.Classification; c != nil {

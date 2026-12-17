@@ -164,6 +164,9 @@ func (infoGoalSource) fetch(ctx context.Context, e *Execution, needs []GoalNeed,
 		plan.Fetch, plan.Reason = true, "stale external watch items"
 	}
 	evidence := []GoalEvidence{}
+	// One query's result is a tenth of the step's evidence: three queries and
+	// the goal document fit the window with room to spare.
+	infoBytes := e.rt.Tools().Config().StageEvidenceShareBytes(10, 6000)
 	for _, q := range plan.Queries {
 		items := []string{}
 		if q.ItemID != "" {
@@ -207,7 +210,7 @@ func (infoGoalSource) fetch(ctx context.Context, e *Execution, needs []GoalNeed,
 		if len(prov) == 0 {
 			prov = append(prov, goal.Provenance{Source: infoSourceID, Need: goal.Truncate(need, 300), FetchedAt: fetched})
 		}
-		evidence = append(evidence, GoalEvidence{Query: q.Query, ItemIDs: items, Result: websearch.ProjectInfoEvidence(result, q.Query, 6000), Provenance: prov})
+		evidence = append(evidence, GoalEvidence{Query: q.Query, ItemIDs: items, Result: websearch.ProjectInfoEvidence(result, q.Query, infoBytes), Provenance: prov})
 	}
 	return plan, evidence, nil
 }

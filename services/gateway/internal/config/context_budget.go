@@ -101,6 +101,14 @@ func (c Config) RunObservationBudget() (compaction, maximum int) {
 	return compaction, maximum
 }
 
+// StageEvidenceShareBytes is percent of the smaller chat lane's stage
+// evidence budget, never below floor: the bound of one kind of evidence that
+// shares a step with others. The floor is what a short window always kept.
+func (c Config) StageEvidenceShareBytes(percent, floor int) int {
+	stage := min(c.StageEvidenceBytes(c.Model.Fast), c.StageEvidenceBytes(c.Model.Deep))
+	return max(floor, stage*percent/100)
+}
+
 // EmailAnalysisInputBytes bounds one mail analysis or presentation request
 // on the Fast lane: the stage evidence share, never below the historical
 // 48000-byte bound.

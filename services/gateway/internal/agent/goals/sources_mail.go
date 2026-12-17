@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -47,7 +48,8 @@ const (
 	mailPerKeyword       = 10
 	mailMaxShown         = 5
 	mailMaxBodies        = 3
-	mailBodyRunes        = 1500
+	mailMinBodyRunes     = 1500
+	mailBodySharePercent = 5
 	mailFirstLookBack    = 30 * 24 * time.Hour
 	mailKeywordsMaxNeeds = 4
 )
@@ -62,6 +64,9 @@ func (s mailGoalSource) Available() bool        { return s.reader != nil && s.re
 func (s mailGoalSource) fetch(ctx context.Context, e *Execution, needs []GoalNeed, _ bool, _ *GoalFetchPlan) (GoalFetchPlan, []GoalEvidence, error) {
 	plan := GoalFetchPlan{Fetch: true, Reason: "mail watch items read from synchronized mail"}
 	evidence := []GoalEvidence{}
+	// One body is a share of the step's evidence: a long window reads a mail
+	// far enough to find its dates and amounts.
+	bodyRunes := e.rt.Tools().Config().StageEvidenceShareBytes(mailBodySharePercent, mailMinBodyRunes*config.ContentBytesPerToken) / config.ContentBytesPerToken
 	for _, n := range needs {
 		if ctx.Err() != nil {
 			return plan, evidence, ctx.Err()
@@ -78,7 +83,7 @@ func (s mailGoalSource) fetch(ctx context.Context, e *Execution, needs []GoalNee
 		}
 		query := "mail: " + strings.Join(keywords, ", ")
 		plan.Queries = append(plan.Queries, goalQuery{Query: query, ItemID: n.ItemID})
-		ev := s.read(ctx, e.in.OwnerID, n, keywords)
+		ev := s.read(ctx, e.in.OwnerID, n, keywords, bodyRunes)
 		ev.Query = query
 		if n.ItemID != "" {
 			ev.ItemIDs = []string{n.ItemID}
@@ -89,7 +94,7 @@ func (s mailGoalSource) fetch(ctx context.Context, e *Execution, needs []GoalNee
 }
 
 // read finds and reads the mail of one need.
-func (s mailGoalSource) read(ctx context.Context, ownerID string, n GoalNeed, keywords []string) GoalEvidence {
+func (s mailGoalSource) read(ctx context.Context, ownerID string, n GoalNeed, keywords []string, bodyRunes int) GoalEvidence {
 	now := time.Now().UTC()
 	prov := []goal.Provenance{{Source: mailSourceID, Need: goal.Truncate(n.Need, 300), FetchedAt: now.Format(time.RFC3339)}}
 	if len(keywords) == 0 {
@@ -141,7 +146,7 @@ func (s mailGoalSource) read(ctx context.Context, ownerID string, n GoalNeed, ke
 			entry["summary"] = goal.Truncate(m.Summary, 600)
 		}
 		if m.Body != "" {
-			entry["body_excerpt"] = goal.Truncate(strings.TrimSpace(m.Body), mailBodyRunes)
+			entry["body_excerpt"] = goal.Truncate(strings.TrimSpace(m.Body), bodyRunes)
 		}
 		mails = append(mails, entry)
 	}

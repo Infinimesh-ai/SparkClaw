@@ -7,10 +7,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
-func attachSmallDocumentPipeline(document map[string]any, relPath, format, content string, maxBytes int) {
+func attachSmallDocumentPipeline(document map[string]any, relPath, format, content string, maxBytes int, images imageEvidenceRunes) {
 	if document == nil {
 		return
 	}
@@ -48,9 +49,9 @@ func attachSmallDocumentPipeline(document map[string]any, relPath, format, conte
 	}
 	context := map[string]any{
 		"mode":             string(app.DocumentContextFullText),
-		"items":            smallDocumentContextItems(relPath, format, content, document),
+		"items":            smallDocumentContextItems(relPath, format, content, document, images),
 		"citations":        smallDocumentCitations(document),
-		"context_segments": smallDocumentContextSegments(relPath, content, document),
+		"context_segments": smallDocumentContextSegments(relPath, content, document, images),
 		"token_estimate":   tokenEstimate,
 		"warnings":         []string{},
 	}
@@ -134,7 +135,7 @@ func complexityForTokenEstimate(tokens int) string {
 	}
 }
 
-func smallDocumentContextItems(relPath, format, content string, document map[string]any) []map[string]any {
+func smallDocumentContextItems(relPath, format, content string, document map[string]any, images imageEvidenceRunes) []map[string]any {
 	items := []map[string]any{{
 		"type": "document_metadata",
 		"text": "document=" + relPath + " format=" + format,
@@ -146,7 +147,7 @@ func smallDocumentContextItems(relPath, format, content string, document map[str
 			"score": 1,
 		})
 	}
-	for _, segment := range smallDocumentContextSegments(relPath, "", document) {
+	for _, segment := range smallDocumentContextSegments(relPath, "", document, images) {
 		if segment["category"] == "content" {
 			continue
 		}
@@ -158,7 +159,23 @@ func smallDocumentContextItems(relPath, format, content string, document map[str
 	return items
 }
 
-func smallDocumentContextSegments(relPath, content string, document map[string]any) []map[string]any {
+// imageEvidenceRunes bounds the text all images of one document add to its
+// context: what the model saw in them and what OCR read.
+type imageEvidenceRunes struct {
+	Semantic int
+	OCR      int
+}
+
+// documentImageEvidenceRunes sizes them as shares of the step's evidence, so
+// a long window keeps every analyzed image and a short one the first few.
+func documentImageEvidenceRunes(cfg config.Config) imageEvidenceRunes {
+	return imageEvidenceRunes{
+		Semantic: cfg.StageEvidenceShareBytes(10, 4000*config.ContentBytesPerToken) / config.ContentBytesPerToken,
+		OCR:      cfg.StageEvidenceShareBytes(25, 8000*config.ContentBytesPerToken) / config.ContentBytesPerToken,
+	}
+}
+
+func smallDocumentContextSegments(relPath, content string, document map[string]any, images imageEvidenceRunes) []map[string]any {
 	segments := []map[string]any{}
 	if strings.TrimSpace(content) != "" {
 		segments = append(segments, map[string]any{
@@ -170,8 +187,8 @@ func smallDocumentContextSegments(relPath, content string, document map[string]a
 		return segments
 	}
 	assets, _ := documentAnyMap(enrichment["assets"])
-	imageBudget := 4000
-	ocrBudget := 8000
+	imageBudget := images.Semantic
+	ocrBudget := images.OCR
 	seenSemanticHashes := map[string]struct{}{}
 	seenOCRHashes := map[string]struct{}{}
 	for _, value := range documentAnySlice(assets["images"]) {

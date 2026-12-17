@@ -3,6 +3,7 @@ package emailmanagement
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,5 +182,30 @@ func TestPresentationChineseEnumGlossCleanup(t *testing.T) {
 	}
 	if got := normalizePresentation(PresentationInput{OutputLanguage: "en"}, original); got.Explanation != original.Explanation {
 		t.Fatal("English presentation changed")
+	}
+}
+
+type longPresentationSources struct{ *presentationSources }
+
+func (r *longPresentationSources) GetEmailRepresentation(context.Context, string, string) (app.EmailRepresentation, bool, error) {
+	return app.EmailRepresentation{BodyText: strings.Repeat("Agenda item. ", 4000) + "The deadline is May 9."}, true, nil
+}
+
+// A mail longer than the default bound is presented whole on a model whose
+// window holds it, and cut with a note on one whose window does not.
+func TestPresentationBodyFollowsTheInputBound(t *testing.T) {
+	for _, c := range []struct {
+		bound int
+		whole bool
+	}{{0, false}, {200000, true}} {
+		s := &Service{repository: &longPresentationSources{&presentationSources{store.NewMemoryStore()}}, opts: Options{AnalysisInputBytes: c.bound}}
+		input, err := s.presentationInput(t.Context(), "owner", app.EmailLocalizedPresentation{TargetKind: "mail", TargetID: "m", Language: "en"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		whole := strings.Contains(input.Messages[0].Body, "May 9")
+		if whole != c.whole || slices.Contains(input.MissingContext, "body_window_limited") == whole {
+			t.Fatalf("bound %d: whole=%v missing=%v", c.bound, whole, input.MissingContext)
+		}
 	}
 }

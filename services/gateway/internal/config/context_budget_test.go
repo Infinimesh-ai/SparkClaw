@@ -88,3 +88,23 @@ func TestDocumentStructureShareDefaultsAndNormalizes(t *testing.T) {
 		}
 	}
 }
+
+// One kind of evidence grows with the window, keeps its floor on a short
+// one, and follows the operator ceiling down.
+func TestStageEvidenceShareBytes(t *testing.T) {
+	cfg := Default()
+	long, short := contextBudgetProfile(262144, 8192, 8192), contextBudgetProfile(32768, 4096, 4096)
+	cfg.Model.Fast, cfg.Model.Deep = long, long
+	if got := cfg.StageEvidenceShareBytes(10, 6000); got != 22855 {
+		t.Fatalf("long window share = %d", got)
+	}
+	cfg.Runtime.StageEvidenceMaxBytes = 200000
+	if got := cfg.StageEvidenceShareBytes(10, 6000); got != 20000 {
+		t.Fatalf("capped share = %d", got)
+	}
+	cfg.Runtime.StageEvidenceMaxBytes = 0
+	cfg.Model.Fast = short
+	if got := cfg.StageEvidenceShareBytes(10, 6000); got != 6000 {
+		t.Fatalf("short window share = %d, want the floor", got)
+	}
+}

@@ -29,7 +29,7 @@ func (h hub) filesRead(ctx context.Context, args map[string]any, sessionID, runI
 		}
 		return Result{Output: output}, nil
 	}
-	output, err := documentReadOutput(read, maxBytes)
+	output, err := documentReadOutput(read, maxBytes, documentImageEvidenceRunes(h.Config()))
 	return Result{Output: output}, err
 }
 

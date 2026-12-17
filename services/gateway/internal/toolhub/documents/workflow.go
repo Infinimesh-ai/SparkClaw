@@ -162,13 +162,13 @@ func (h hub) editDocumentWorkflow(ctx context.Context, request document.EditRequ
 	return h.Documents().pipeline.Edit(ctx, request)
 }
 
-func documentReadOutput(read document.ReadResult, maxBytes int) (map[string]any, error) {
+func documentReadOutput(read document.ReadResult, maxBytes int, images imageEvidenceRunes) (map[string]any, error) {
 	structured, err := read.Document.Map()
 	if err != nil {
 		return nil, err
 	}
 	attachEvidenceBlocks(structured, read.Metadata.Relative, read.Metadata.Format)
-	attachSmallDocumentPipeline(structured, read.Metadata.Relative, read.Metadata.Format, read.Content, maxBytes)
+	attachSmallDocumentPipeline(structured, read.Metadata.Relative, read.Metadata.Format, read.Content, maxBytes, images)
 	return map[string]any{
 		"path": read.Metadata.Path, "rel_path": read.Metadata.Relative, "already_read": true,
 		"kind": read.Metadata.Format, "content": read.Content, "bytes": len([]byte(read.Content)),

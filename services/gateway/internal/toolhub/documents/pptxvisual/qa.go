@@ -696,7 +696,7 @@ func (s *pptxVisualQAService) assessPage(ctx context.Context, operation string, 
 	for _, fact := range reviewFacts {
 		if review, ok := reply.FactReviews[fact.DiagnosticID]; ok {
 			assessment.FactReviews = append(assessment.FactReviews, PPTXVisualFactReview{
-				DiagnosticID: fact.DiagnosticID, SemanticEffect: review.SemanticEffect, ConfidenceMilli: review.ConfidenceMilli, Evidence: review.Evidence,
+				DiagnosticID: fact.DiagnosticID, SemanticEffect: review.SemanticEffect, ConfidenceMilli: review.ConfidenceMilli, Evidence: boundedPPTXVisualEvidence(review.Evidence),
 			})
 		}
 	}
@@ -705,11 +705,21 @@ func (s *pptxVisualQAService) assessPage(ctx context.Context, operation string, 
 	}
 	for index := range assessment.SubjectiveIssues {
 		clampPPTXVisualRegionToPage(assessment.SubjectiveIssues[index].RegionMilli)
+		assessment.SubjectiveIssues[index].Evidence = boundedPPTXVisualEvidence(assessment.SubjectiveIssues[index].Evidence)
 	}
 	if err := ValidatePPTXVisualAssessment(assessment, page.SlideIndex, reviewFacts, shapeRefs); err != nil {
 		return PPTXVisualAssessment{}, modelrouter.ChatResult{}, newPPTXVisualQAError(PPTXVisualQAModelError, app.ToolErrorPPTXRenderModelInvalid, err)
 	}
 	return assessment, modelResult, nil
+}
+
+// boundedPPTXVisualEvidence cuts an explanation to its limit. The decoder does
+// not enforce lengths, and a long explanation does not make the review wrong.
+func boundedPPTXVisualEvidence(text string) string {
+	if runes := []rune(text); len(runes) > pptxVisualAssessmentMaxEvidence {
+		return string(runes[:pptxVisualAssessmentMaxEvidence])
+	}
+	return text
 }
 
 // pptxVisualModelCallError types a failed Fast call: cancellation and

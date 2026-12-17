@@ -170,7 +170,7 @@ func strictJSONSchemaTokenEnvelope(options ChatOptions) int {
 	jsonSchema := map[string]any{
 		"name":   strings.TrimSpace(options.StrictJSONSchema.Name),
 		"strict": true,
-		"schema": options.StrictJSONSchema.Schema,
+		"schema": decodingSchema(options.StrictJSONSchema.Schema),
 	}
 	if description := strings.TrimSpace(options.StrictJSONSchema.Description); description != "" {
 		jsonSchema["description"] = description

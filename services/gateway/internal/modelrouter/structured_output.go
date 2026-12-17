@@ -53,7 +53,7 @@ func (options ChatOptions) applyToRequest(body map[string]any, profile config.Mo
 	jsonSchema := map[string]any{
 		"name":   strings.TrimSpace(options.StrictJSONSchema.Name),
 		"strict": true,
-		"schema": options.StrictJSONSchema.Schema,
+		"schema": decodingSchema(options.StrictJSONSchema.Schema),
 	}
 	if description := strings.TrimSpace(options.StrictJSONSchema.Description); description != "" {
 		jsonSchema["description"] = description
@@ -63,6 +63,62 @@ func (options ChatOptions) applyToRequest(body map[string]any, profile config.Mo
 		"json_schema": jsonSchema,
 	}
 	return nil
+}
+
+// decodingSchema is the copy of a schema the decoder enforces, without string
+// length bounds. Guided decoders compile a bounded string to a character run
+// that has no escapes, so the model cannot write a line break, a double quote
+// or a backslash in it: a mail body loses its paragraphs and a quotation is
+// cut off. The caller checks lengths on the finished value.
+func decodingSchema(schema map[string]any) map[string]any {
+	out := make(map[string]any, len(schema))
+	for key, value := range schema {
+		switch key {
+		case "minLength", "maxLength":
+			continue
+		case "properties", "$defs", "definitions":
+			if named, ok := value.(map[string]any); ok {
+				// The keys are names, not keywords.
+				properties := make(map[string]any, len(named))
+				for name, property := range named {
+					properties[name] = decodingSchemaValue(property)
+				}
+				out[key] = properties
+				continue
+			}
+		case "enum", "const", "default", "examples":
+			out[key] = value
+			continue
+		}
+		out[key] = decodingSchemaValue(value)
+	}
+	return out
+}
+
+func decodingSchemaValue(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		return decodingSchema(typed)
+	case OrderedProperties:
+		out := make(OrderedProperties, len(typed))
+		for i, property := range typed {
+			out[i] = SchemaProperty{Name: property.Name, Schema: decodingSchemaValue(property.Schema)}
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, item := range typed {
+			out[i] = decodingSchemaValue(item)
+		}
+		return out
+	case []map[string]any:
+		out := make([]map[string]any, len(typed))
+		for i, item := range typed {
+			out[i] = decodingSchema(item)
+		}
+		return out
+	}
+	return value
 }
 
 func validateStrictJSONSchema(schema StrictJSONSchema) error {

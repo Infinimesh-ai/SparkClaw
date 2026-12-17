@@ -3,7 +3,7 @@
 > 语言： [English](../../docs/intent-routing.md) | 简体中文
 
 本文定义当前源码路由契约，包含 2026-10-30 接入的[会话文件、请求拆分与澄清](designs/conversation-file-context-and-clarification-design.md)。
-源码现已连接经过校验的请求拆分、确定性发布与签名选择续接。最终校准、配套原生端验收和
+源码现已连接经过校验的请求拆分、确定性发布与澄清卡片。最终校准、配套原生端验收和
 发布状态分别记录在主设计中；源码实施不等同于已安装应用或已部署服务的版本。
 
 ## Runtime 契约
@@ -11,7 +11,7 @@
 ```text
 用户原话 + 已准入会话／资源快照
   -> 输入 guard 与完整原话容量检查
-  -> 可选的紧邻签名澄清选择校验
+  -> 可选的澄清卡片选择（同一运行，原始请求）
   -> 一次请求拆分调用（无修复，不改写）
   -> 确定性外发与定时检查
       -> deferred：完整原话 -> 调度校验
@@ -38,7 +38,7 @@ Guard、风险判断、LocalMind 显式指派和 Workflow 目标保留完整原�
 使用业务片段，对象 grounding 使用对象片段。主设计 4.5 节是各消费者文本映射的唯一依据。
 
 语义图仍是 `capability.Catalog` 与 Workflow 样例、描述、区分和来源范围的不可变投影，
-不是第二套 taxonomy 或向量数据库。非法 calibration 或非法注册时启动失败；启动不调用任何模型。签名选择的 graph、catalog 或 calibration revision 过期时拒绝续接。删除 `conversation.answer#publish` 的评分资格不删除 Catalog 的
+不是第二套 taxonomy 或向量数据库。非法 calibration 或非法注册时启动失败；启动不调用任何模型。卡片作答时，所选候选仍须可执行。删除 `conversation.answer#publish` 的评分资格不删除 Catalog 的
 publish operation、Workflow、内容治理或外部 MCP 审批。
 
 ## 候选与决策
@@ -196,10 +196,12 @@ mutation 不再由路由门槛把关，而是由每类操作的 owner 审批兜�
 fingerprint、模型给出的候选、verdict、reason code 和失败码。这些候选用于澄清和诊断，永远不授权
 两个 Workflow。
 
-只过滤模型给出的两个候选，重新校验来源、grounding 和策略，不补选其他候选。桌面与主机 WebChat
-保存签名问题，紧邻选择作为新请求处理；文件选择只确定资源，仍需正常决策。第三方要求重新描述，
-外部 MCP 返回既有 clarify 结果，timer 终止而不交互等待。绑定、有效期与原子一次消费遵循主设计
-5.4–5.6 节。
+只过滤模型给出的两个候选，重新校验来源、grounding 和策略，不补选其他候选。主人能填写表单时，
+问题是同一运行上的 owner form（`notify.ask_approval`，`input_context.question` 为 `clarification`），
+运行停在 `approval_pending`。卡片保存来源消息 ID 和所列选项；主人以卡片的审批 ID 和选项号作答，
+运行带着所选候选或文件重新处理原始消息。只有卡片仍是该会话最新的问题（主人发出新消息即以
+`resolved_elsewhere` 撤回卡片并取消该运行）且在 24 小时内才接受作答；审批本身的待处理状态保证只能
+使用一次。第三方要求重新描述，外部 MCP 返回既有 clarify 结果，timer 终止而不交互等待。
 
 ## 定时与 Delivery 语义
 
@@ -232,7 +234,7 @@ Catalog 只允许该 `publish` operation 的 query 为空；普通对话 `answer
 
 - 拆分调用使用 `split_timeout_ms`（15000 ms），决策调用使用 `decision_timeout_ms`（10000 ms），两者都在 `routing_timeout_ms`（45000 ms）和执行总时限之内。拆分的逐字检查把中文弯引号与 ASCII `"` 视为同一字符，并从原文取片段。
 - 决策失败或输出无效时阻止路由并回复“模型暂时不可用”。没有 Embedding 兜底；Embedding lane 已于 2026-12-08 退役。
-- `clarify`、`blocked` 和 `unmatched` 都是终态，不回退到关键词路由或通用循环。签名选择是重新校验的新请求，不恢复旧执行。
+- `clarify`、`blocked` 和 `unmatched` 都是终态，不回退到关键词路由或通用循环。卡片选择在同一运行中重新校验后继续；文字回复是普通的新请求。
 - 纯交付不依赖决策调用，但仍检查资源可读、来源、治理、交付健康及权限；上传、选择或交付 unknown 不授权新 ID 或重放。
 
 ## 扩展路由

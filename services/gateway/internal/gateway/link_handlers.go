@@ -63,11 +63,6 @@ func linkMessage(m app.Message) contract.Message {
 	for _, a := range m.Attachments {
 		out.Attachments = append(out.Attachments, contract.AttachmentRef{ObjectID: linkAttachmentObjectID(m.SessionID, a), Name: a.Name, Size: int64(a.Bytes), ContentType: a.ContentType, SHA256: a.SHA256})
 	}
-	if m.Clarification != nil {
-		if raw, err := json.Marshal(map[string]any{"clarification": m.Clarification}); err == nil {
-			out.Extra = raw
-		}
-	}
 	return out
 }
 

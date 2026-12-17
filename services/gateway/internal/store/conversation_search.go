@@ -86,7 +86,7 @@ func likeContainsPattern(query string) string {
 
 const searchSessionColumns = `s.id, s.owner_id, s.workspace_root, s.title, s.source, s.hidden, s.created_at, s.updated_at, s.revision, s.last_seq, s.preview, s.archived, s.origin_device_id`
 
-const searchMessageColumns = `m.id, m.session_id, coalesce(m.run_id, ''), m.role, m.content, m.attachments, m.requested_media, m.created_at, m.clarification, m.files_unavailable, m.seq, coalesce(m.client_message_id, '')`
+const searchMessageColumns = `m.id, m.session_id, coalesce(m.run_id, ''), m.role, m.content, m.attachments, m.requested_media, m.created_at, m.files_unavailable, m.seq, coalesce(m.client_message_id, '')`
 
 // sessionThenMessage scans one row holding the session columns followed by
 // the sync message columns.

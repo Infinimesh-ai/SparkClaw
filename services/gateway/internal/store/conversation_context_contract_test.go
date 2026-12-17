@@ -1,32 +1,12 @@
 package store
 
 import (
-	"bytes"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 )
-
-func persistedClarification(t *testing.T) *clarification.Record {
-	t.Helper()
-	record, err := clarification.Sign(bytes.Repeat([]byte{42}, 32), clarification.Binding{
-		OwnerID: "owner", ClientID: "client", InstallationID: "installation", ConversationID: "conversation",
-	}, clarification.Record{
-		SchemaVersion: 2, ID: "clarification-original", RequestID: "request-original", SourceMessageID: "message-original",
-		SourceTextSHA256: strings.Repeat("a", 64), PromptSHA256: strings.Repeat("c", 64),
-		IssuedAt: "2026-10-30T00:00:00Z", ExpiresAt: "2026-10-31T00:00:00Z",
-		GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1",
-		Options: []clarification.Option{{Number: 1, Kind: "file", FileID: "file-original", BindingSHA256: strings.Repeat("d", 64)}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &record
-}
 
 func TestConversationContextBackendParity(t *testing.T) {
 	for _, backend := range []string{"memory", "postgres"} {
@@ -48,36 +28,28 @@ func TestConversationContextBackendParity(t *testing.T) {
 				harness = newConversationRepositoryHarness(t, backend)
 			}
 			session := mustCreateSession(t, harness.store, "context persistence")
-			input := app.Message{ID: "question-original", SessionID: session.ID, Role: "assistant", Content: "1. Read the original file",
-				FilesUnavailable: true, Clarification: persistedClarification(t)}
+			input := app.Message{ID: "question-original", SessionID: session.ID, Role: "assistant", Content: "Read the original file",
+				FilesUnavailable: true}
 			stored := mustAddMessage(t, harness.store, input)
 			want := cloneMessage(stored)
-			input.Clarification.Options[0].FileID = "input-alias"
-			stored.Clarification.PromptSHA256 = strings.Repeat("0", 64)
-			stored.Clarification.Options[0].FileID = "output-alias"
 			assertState := func(repository testBackend) {
 				t.Helper()
 				messages := mustListMessages(t, repository, session.ID)
 				if len(messages) != 1 || !reflect.DeepEqual(messages[0], want) {
 					t.Fatalf("context changed: %#v", messages)
 				}
-				messages[0].Clarification.Options[0].FileID = "list-alias"
 				recent, err := repository.ListRecentMessages(t.Context(), session.ID, time.Now().Add(time.Hour), "", 32)
 				if err != nil || len(recent) != 1 || !reflect.DeepEqual(recent[0], want) {
 					t.Fatalf("recent context: %#v %v", recent, err)
 				}
-				recent[0].Clarification.Options[0].FileID = "recent-alias"
 				page := mustMessageEventsAfter(t, repository, session.ID, "", 10)
 				if len(page.Events) != 1 || !reflect.DeepEqual(messageFromEvent(t, page.Events[0]), want) {
 					t.Fatalf("event context changed: %#v", page.Events)
 				}
-				payload := messageFromEvent(t, page.Events[0])
-				payload.Clarification.Options[0].FileID = "event-alias"
 				duplicate := mustAddMessage(t, repository, app.Message{ID: want.ID, SessionID: session.ID, Content: "replacement"})
 				if !reflect.DeepEqual(duplicate, want) {
 					t.Fatalf("duplicate changed binding: %#v", duplicate)
 				}
-				duplicate.Clarification.Options[0].FileID = "duplicate-alias"
 			}
 			assertState(harness.store)
 			assertState(harness.store)
@@ -138,8 +110,11 @@ func TestPostgresConversationContextMigrationPreservesOriginalAndRollsBack(t *te
 		t.Fatal(err)
 	}
 	defer st.Close()
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='messages' AND column_name='clarification'`).Scan(&newColumns); err != nil || newColumns != 0 {
+		t.Fatalf("clarification column remains: %d %v", newColumns, err)
+	}
 	got := mustListMessages(t, st, "original-session")
-	if len(got) != 1 || got[0].Content != "original text" || got[0].Attachments[0].Name != "original.txt" || got[0].Clarification != nil || got[0].FilesUnavailable {
+	if len(got) != 1 || got[0].Content != "original text" || got[0].Attachments[0].Name != "original.txt" || got[0].FilesUnavailable {
 		t.Fatalf("migrated message changed: %#v", got)
 	}
 }

@@ -5,7 +5,7 @@
 This document defines the current source routing contract, including the
 2026-10-30 integration of [conversation files, request splitting and clarification](designs/conversation-file-context-and-clarification-design.md).
 The source now connects validated request splitting, deterministic publication,
-and signed selection dispatch. The linked design records final calibration,
+and clarification cards. The linked design records final calibration,
 paired native acceptance and release status separately; source implementation
 does not establish the installed application or deployed service version.
 
@@ -14,7 +14,7 @@ does not establish the installed application or deployed service version.
 ```text
 original owner text + admitted conversation/resource snapshot
   -> input guard and full-original-question capacity gate
-  -> optional verified adjacent clarification selection
+  -> optional clarification card choice (same run, original request)
   -> one request split call (no repair, no rewriting)
   -> deterministic external-send and deferred checks
       -> deferred: whole original request -> schedule validation
@@ -51,8 +51,8 @@ object span. The main design's section 4.5 is the consumer mapping authority.
 The semantic graph remains an immutable projection of `capability.Catalog` and
 Workflow-owned examples, descriptions, distinctions and eligible sources, not a
 second taxonomy or vector database. Invalid calibration or invalid
-registration fails startup; startup calls no model. Signed
-choices with stale graph, catalog or calibration revisions are rejected. Removing
+registration fails startup; startup calls no model. A chosen candidate must
+still be executable when the card is answered. Removing
 `conversation.answer#publish` from scoring does not remove the Catalog publish
 operation, its Workflow, content governance or external-MCP approvals.
 
@@ -254,7 +254,7 @@ calibration revisions, the model fingerprint, the candidates the model named,
 the verdict, the reason code and any failure code. The candidates support
 clarification and diagnostics; they never authorize two Workflows.
 
-Filter only the two candidates the model named against current source, grounding and policy; do not backfill other choices. Desktop and host WebChat save signed questions and accept a verified adjacent selection as a new request. File choices resolve a resource and still require an ordinary decision. Third-party sources use plain restatement prompts, external MCP returns its existing clarify result, and timers terminate without interaction. Record binding, expiry and atomic single-use consumption follow sections 5.4–5.6 of the main design.
+Filter only the two candidates the model named against current source, grounding and policy; do not backfill other choices. Where the owner can fill in forms, the question is an owner form (`notify.ask_approval` with `input_context.question` `clarification`) on the same run, which waits in `approval_pending`. The card stores the source message ID and the offered choices; the owner answers with the card's approval ID and option number, and the run handles the original message again with that candidate or file. An answer is accepted only while the card is the conversation's latest question (a newer owner message withdraws it as `resolved_elsewhere` and cancels the run) and within 24 hours; the approval's own pending state makes it single-use. Third-party sources use plain restatement prompts, external MCP returns its existing clarify result, and timers terminate without interaction.
 
 ## Scheduling And Delivery Semantics
 
@@ -305,7 +305,7 @@ conversation `answer` still requires the untouched owner query.
 - A failed or invalid decision blocks routing and replies "模型暂时不可用".
   There is no Embedding fallback; the Embedding lane was retired on 2026-12-08.
 - `clarify`, `blocked`, and `unmatched` are terminal. They do not fall through to
-  keyword routing or a generic fallback loop. A signed choice is a new request with fresh checks, not a resumed old execution.
+  keyword routing or a generic fallback loop. A card choice continues the same run with fresh routing checks; typed replies are ordinary new requests.
 - Pure delivery does not depend on the decision call, but still requires readable resources, source eligibility, governance, delivery health and permission. Unknown upload, claim or delivery outcomes never authorize a new ID or replay.
 
 ## Extending Routing

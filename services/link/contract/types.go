@@ -42,7 +42,7 @@ type Message struct {
 	Attachments     []AttachmentRef `json:"attachments,omitempty"`
 	CreatedAt       string          `json:"created_at"`
 	// Extra carries presentation data the original client already renders
-	// (clarification, client actions). Opaque to the link layer.
+	// (client actions). Opaque to the link layer.
 	Extra json.RawMessage `json:"extra,omitempty"`
 	// GoalCard is a goal setup card (survey or confirm) shown under this
 	// message in a goal conversation.

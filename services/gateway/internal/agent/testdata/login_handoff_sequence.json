@@ -729,16 +729,35 @@
       "run.save state=browser_login_blocked workflow=running node=browser_result/open_new",
       "run.save state=received",
       "run.save state=received",
-      "run.save state=clarification_required"
+      "run.save state=approval_pending"
     ],
     "audit": [
       {
         "type": "episode_summary.saved",
         "actor": "runtime",
-        "summary": "clarification_required",
+        "summary": "approval_pending",
         "fields": {
           "repair_performed": false,
           "tools": []
+        }
+      },
+      {
+        "type": "approval.pending",
+        "actor": "policy",
+        "summary": "你希望我怎样处理？",
+        "fields": {
+          "note": "",
+          "risk": "draft",
+          "tool": "notify.ask_approval"
+        }
+      },
+      {
+        "type": "tool_call.approval_pending",
+        "actor": "agent",
+        "summary": "notify.ask_approval",
+        "fields": {
+          "id": "<tc#1>",
+          "risk": "draft"
         }
       },
       {
@@ -847,7 +866,7 @@
           "account_hint": "",
           "block_id": "<blogin#1>",
           "browser_profile_id": "default",
-          "last_tool_call_id": "<tc#1>",
+          "last_tool_call_id": "<tc#2>",
           "last_visible_page_id": "",
           "login_handoff_page_id": "",
           "owner_id": "owner",
@@ -873,7 +892,7 @@
         "actor": "agent",
         "summary": "notify.ask_approval",
         "fields": {
-          "id": "<tc#2>",
+          "id": "<tc#3>",
           "risk": "read"
         }
       },
@@ -894,7 +913,7 @@
           "site_origin": "https://example.com",
           "site_realm": "",
           "status": "waiting_owner",
-          "tool_call_id": "<tc#1>"
+          "tool_call_id": "<tc#2>"
         }
       },
       {
@@ -905,7 +924,7 @@
           "account_hint": "",
           "block_id": "<blogin#1>",
           "browser_profile_id": "default",
-          "last_tool_call_id": "<tc#1>",
+          "last_tool_call_id": "<tc#2>",
           "last_visible_page_id": "",
           "login_handoff_page_id": "",
           "owner_id": "owner",
@@ -927,7 +946,7 @@
           ],
           "state": "challenged",
           "tool": "browser.open",
-          "tool_call_id": "<tc#1>"
+          "tool_call_id": "<tc#2>"
         }
       },
       {
@@ -935,19 +954,19 @@
         "actor": "agent",
         "summary": "browser.open",
         "fields": {
-          "id": "<tc#1>",
+          "id": "<tc#2>",
           "risk": "read"
         }
       },
       {
         "type": "artifact.saved",
         "actor": "artifact-store",
-        "summary": "artifact://sparkclaw/observations/<run#1>/<tc#1>.json",
+        "summary": "artifact://sparkclaw/observations/<run#1>/<tc#2>.json",
         "fields": {
           "backend": "filesystem",
           "bytes": "<n>",
           "eval_id": "",
-          "key": "observations/<run#1>/<tc#1>.json",
+          "key": "observations/<run#1>/<tc#2>.json",
           "kind": "tool_observation"
         }
       },
@@ -1030,7 +1049,7 @@
           "signals": [
             "tabs_scanned"
           ],
-          "tool_call_id": "<tc#3>",
+          "tool_call_id": "<tc#4>",
           "transitioned": true,
           "workflow_id": "browser.automation"
         }
@@ -1056,7 +1075,7 @@
           "signals": null,
           "state": null,
           "tool": "browser.list_tabs",
-          "tool_call_id": "<tc#3>"
+          "tool_call_id": "<tc#4>"
         }
       },
       {
@@ -1064,19 +1083,19 @@
         "actor": "agent",
         "summary": "browser.list_tabs",
         "fields": {
-          "id": "<tc#3>",
+          "id": "<tc#4>",
           "risk": "read"
         }
       },
       {
         "type": "artifact.saved",
         "actor": "artifact-store",
-        "summary": "artifact://sparkclaw/observations/<run#1>/<tc#3>.json",
+        "summary": "artifact://sparkclaw/observations/<run#1>/<tc#4>.json",
         "fields": {
           "backend": "filesystem",
           "bytes": "<n>",
           "eval_id": "",
-          "key": "observations/<run#1>/<tc#3>.json",
+          "key": "observations/<run#1>/<tc#4>.json",
           "kind": "tool_observation"
         }
       },
@@ -1159,7 +1178,7 @@
           "signals": [
             "browser_healthy"
           ],
-          "tool_call_id": "<tc#4>",
+          "tool_call_id": "<tc#5>",
           "transitioned": true,
           "workflow_id": "browser.automation"
         }
@@ -1185,7 +1204,7 @@
           "signals": null,
           "state": null,
           "tool": "browser.status",
-          "tool_call_id": "<tc#4>"
+          "tool_call_id": "<tc#5>"
         }
       },
       {
@@ -1193,19 +1212,19 @@
         "actor": "agent",
         "summary": "browser.status",
         "fields": {
-          "id": "<tc#4>",
+          "id": "<tc#5>",
           "risk": "read"
         }
       },
       {
         "type": "artifact.saved",
         "actor": "artifact-store",
-        "summary": "artifact://sparkclaw/observations/<run#1>/<tc#4>.json",
+        "summary": "artifact://sparkclaw/observations/<run#1>/<tc#5>.json",
         "fields": {
           "backend": "filesystem",
           "bytes": "<n>",
           "eval_id": "",
-          "key": "observations/<run#1>/<tc#4>.json",
+          "key": "observations/<run#1>/<tc#5>.json",
           "kind": "tool_observation"
         }
       },
@@ -1430,11 +1449,11 @@
       }
     ],
     "result": {
-      "approvals": 0,
-      "completed": true,
-      "message": "这条请求有几种可能的理解，请具体说明你想让我做什么。",
-      "run_state": "clarification_required",
-      "tool_calls": 0,
+      "approvals": 1,
+      "completed": false,
+      "message": "你希望我怎样处理？",
+      "run_state": "approval_pending",
+      "tool_calls": 1,
       "workflow_result_status": "waiting"
     }
   },

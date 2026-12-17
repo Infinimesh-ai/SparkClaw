@@ -16,7 +16,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserhost"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -104,15 +103,6 @@ func (s *Server) executeWorkbenchWorkflow(ctx context.Context, e execution.Envel
 	if err != nil {
 		return execution.Output{}, err
 	}
-	var clarificationHistory []clarification.Record
-	if len(e.Messages) > 1 {
-		message := e.Messages[len(e.Messages)-2]
-		if message.Role == "assistant" && message.Clarification != nil {
-			clarificationHistory = append(clarificationHistory, *message.Clarification)
-		}
-	}
-	runtime = runtime.WithClarificationScope(service, clarification.Binding{OwnerID: e.OwnerID, ClientID: e.ClientID, InstallationID: e.InstallationID, ConversationID: e.ConversationID}, e.RequestID, clarificationHistory).
-		WithClarificationSource(e.Messages[len(e.Messages)-1].ID)
 	defer func() {
 		if err := releaseRuntime(ctx); err != nil {
 			answer = execution.Output{}
@@ -136,7 +126,7 @@ func (s *Server) executeWorkbenchWorkflow(ctx context.Context, e execution.Envel
 			}
 			historyAttachments = append(historyAttachments, app.MessageAttachment{ArtifactID: file.ID, Name: file.Name, RelPath: filepath.ToSlash(filepath.Join("conversation-files", file.ID, file.Name)), Bytes: file.Size, SHA256: file.SHA256, Source: source})
 		}
-		if _, err = local.AddMessage(ctx, app.Message{ID: m.ID, SessionID: session.ID, Role: m.Role, Content: m.Content, Attachments: historyAttachments, FilesUnavailable: m.FilesUnavailable, Clarification: m.Clarification, CreatedAt: time.Now().UTC()}); err != nil {
+		if _, err = local.AddMessage(ctx, app.Message{ID: m.ID, SessionID: session.ID, Role: m.Role, Content: m.Content, Attachments: historyAttachments, FilesUnavailable: m.FilesUnavailable, CreatedAt: time.Now().UTC()}); err != nil {
 			return execution.Output{}, err
 		}
 	}
@@ -191,7 +181,7 @@ func (s *Server) executeWorkbenchWorkflow(ctx context.Context, e execution.Envel
 	if err != nil {
 		return execution.Output{}, err
 	}
-	out := execution.Output{Content: result.Message.Content, ClientAction: result.ClientAction, Clarification: result.Clarification, Files: map[string][]byte{}}
+	out := execution.Output{Content: result.Message.Content, ClientAction: result.ClientAction, Files: map[string][]byte{}}
 	size := len(out.Content)
 	entries := 0
 	err = filepath.WalkDir(workspace, func(path string, entry fs.DirEntry, walkErr error) error {

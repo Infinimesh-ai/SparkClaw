@@ -26,6 +26,9 @@ type OwnerForm struct {
 	Summary string
 	Reason  string
 	Form    app.ApprovalInputForm
+	// Context is what the asking side needs to read the answer back. It is
+	// stored with the form and never shown to the owner.
+	Context map[string]any
 }
 
 // OwnerFormProfile is a Profile with stages that ask the owner through a
@@ -54,10 +57,12 @@ func QueueOwnerForm(ctx context.Context, r StageRuntime, run app.AgentRun, stage
 	if !ok || !r.MayExpose(def).Allowed {
 		return fail(errors.New("owner input form is unavailable"))
 	}
-	args := map[string]any{
-		"summary": ask.Summary, "reason": ask.Reason,
-		"input_context": map[string]any{"kind": ownerFormContextKind, "question": ask.Kind},
+	inputContext := map[string]any{}
+	for key, value := range ask.Context {
+		inputContext[key] = value
 	}
+	inputContext["kind"], inputContext["question"] = ownerFormContextKind, ask.Kind
+	args := map[string]any{"summary": ask.Summary, "reason": ask.Reason, "input_context": inputContext}
 	if err := r.Tools().Validate(def.Name, args); err != nil {
 		return fail(err)
 	}

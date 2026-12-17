@@ -21,7 +21,7 @@ func scanSyncSession(row scanner) (app.Session, error) {
 	return session, err
 }
 
-const syncMessageColumns = `id, session_id, coalesce(run_id, ''), role, content, attachments, requested_media, created_at, clarification, files_unavailable, seq, coalesce(client_message_id, '')`
+const syncMessageColumns = `id, session_id, coalesce(run_id, ''), role, content, attachments, requested_media, created_at, files_unavailable, seq, coalesce(client_message_id, '')`
 
 func scanSyncMessage(row scanner) (app.Message, error) {
 	var seq int64

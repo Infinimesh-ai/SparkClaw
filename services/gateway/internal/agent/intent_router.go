@@ -106,7 +106,7 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	promptContext := newTreeRoutingPromptContext(resources, history.Selected, documents)
 	externalMCP := hasRun && run.MessageContext != nil && isExternalMCPInvocation(run.MessageContext.MCP)
 	split, splitErr := r.splitIntentRequest(ctx, sessionID, runID, content, sourceKind, promptContext, externalMCP, time.Duration(r.semanticRouter.calibration.SplitTimeoutMS)*time.Millisecond)
-	selected, _ := ctx.Value(clarificationSelectionKey{}).(*clarificationSelection)
+	selected := selectedClarification(ctx)
 	if errors.Is(splitErr, errExternalRequestIncomplete) {
 		return r.terminalRouting(app.RouteClarify, "delivery_split_unavailable"), nil
 	}
@@ -123,9 +123,6 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 			return r.terminalRouting(deliveryEndpointRouting(err)), nil
 		}
 	}
-	if selected != nil && selected.endpoint != "" && selected.endpoint != expectedEndpoint {
-		return r.terminalRouting(app.RouteClarify, "clarification_binding_changed"), nil
-	}
 	if split.Deferred {
 		if sourceKind == app.MessageSourceTimer {
 			return r.terminalRouting(app.RouteBlocked, "deferred_request_requires_schedule"), nil
@@ -138,10 +135,6 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	}
 	if splitErr == nil {
 		businessContent = strings.TrimSpace(split.BusinessSpan)
-		// Delivery choices are no longer offered; an outstanding one is stale.
-		if selected != nil && selected.option.Kind == "delivery" {
-			return r.terminalRouting(app.RouteClarify, "clarification_binding_changed"), nil
-		}
 		if businessContent == "" {
 			return r.routePureDelivery(ctx, run, content, split, delivery, resources, locators, sourceKind, history, documents, selected, expectedEndpoint)
 		}
@@ -171,9 +164,9 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 			return IntentRoutingOutput{Route: route, Delivery: delivery, ExpectedEndpoint: expectedEndpoint}, nil
 		}
 	}
-	if selected != nil && selected.option.Kind == "file" {
+	if selected != nil && selected.choice.Kind == "file" {
 		var valid bool
-		documents, valid = selectClarificationDocument(documents, selected.option)
+		documents, valid = selectClarificationDocument(documents, selected.choice)
 		if !valid {
 			return r.terminalRouting(app.RouteClarify, "clarification_binding_changed"), nil
 		}
@@ -201,9 +194,9 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	decided := r.decideIntent(routingCtx, sessionID, runID, strings.TrimSpace(businessContent), treePromptContext, sourceKind, eligible)
 	decision := decided.decision
 	persisted := persistedIntentDecision(r.semanticRouter, decided)
-	if selected != nil && selected.option.Kind == "route" {
-		decision, err = r.applySelectedRoute(ctx, selected, decision, grounding, sourceKind, delivery)
-		if err != nil {
+	if selected != nil && selected.choice.Kind == "route" {
+		var valid bool
+		if decision, valid = r.applySelectedRoute(selected, decision, grounding, sourceKind); !valid {
 			return r.terminalRouting(app.RouteClarify, "clarification_binding_changed"), nil
 		}
 	}
@@ -216,11 +209,6 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	}
 	if split.Deferred && (len(decision.Candidates) == 0 || !isScheduleCreateCandidate(decision.Candidates[0])) {
 		return r.terminalRouting(app.RouteClarify, "deferred_request_requires_schedule"), nil
-	}
-	if selected != nil && selected.option.Kind == "file" && decision.Verdict == semanticrouting.VerdictClear {
-		if err := r.claimClarification(selected); err != nil {
-			return r.terminalRouting(app.RouteBlocked, "clarification_already_used"), nil
-		}
 	}
 	route, err := r.routeFromIntentDecision(ctx, businessContent, grounding, decision, clientTimezone)
 	if err != nil {
@@ -239,13 +227,12 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 		},
 	})
 
-	if selected != nil && selected.endpoint != "" {
-		expectedEndpoint = selected.endpoint
-	}
 	output := IntentRoutingOutput{Route: route, Delivery: delivery, Decision: &persisted, ExpectedEndpoint: expectedEndpoint}
 	if route.Status != app.RouteMatched {
 		output.Delivery = DeliveryDirective{}
-		output.Proposal = r.routingClarification(ctx, ownerText, sourceKind, decision, grounding, documents, route, delivery)
+		if selected == nil {
+			output.Proposal = r.routingClarification(ownerText, sourceKind, decision, grounding, documents, route)
+		}
 	}
 	return output, nil
 }

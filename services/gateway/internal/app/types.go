@@ -655,7 +655,6 @@ type Message struct {
 	Attachments      []MessageAttachment   `json:"attachments,omitempty"`
 	RequestedMedia   []MessageMediaLocator `json:"requested_media,omitempty"`
 	FilesUnavailable bool                  `json:"files_unavailable,omitempty"`
-	Clarification    *ClarificationRecord  `json:"clarification,omitempty"`
 	// Seq is monotonic within a conversation (link-layer paging).
 	Seq int64 `json:"seq,omitempty"`
 	// ClientMessageID is the sending client's idempotency key.

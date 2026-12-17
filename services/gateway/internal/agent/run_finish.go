@@ -8,7 +8,6 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
@@ -107,8 +106,7 @@ type runFinishMessage int
 const (
 	// runMessageNone persists no assistant message.
 	runMessageNone runFinishMessage = iota
-	// runMessageText persists the summary as plain text, with
-	// runFinish.Clarification attached.
+	// runMessageText persists the summary as plain text.
 	runMessageText
 	// runMessageProjected projects the summary through the workflow result.
 	runMessageProjected
@@ -139,10 +137,9 @@ type runFinish struct {
 	// the rest of the sequence.
 	AfterSave func(context.Context, app.AgentRun) context.Context
 	// Result builds the workflow result; nil leaves the run without one.
-	Result        func(context.Context, app.AgentRun) (*app.WorkflowResult, error)
-	Message       runFinishMessage
-	Clarification *clarification.Record
-	Presentation  func(context.Context, app.AgentRun) (*app.WorkflowResult, error)
+	Result       func(context.Context, app.AgentRun) (*app.WorkflowResult, error)
+	Message      runFinishMessage
+	Presentation func(context.Context, app.AgentRun) (*app.WorkflowResult, error)
 	// AfterMessage runs after the message step, before the trace.
 	AfterMessage func(context.Context, app.AgentRun)
 }
@@ -226,7 +223,6 @@ func (r Runtime) persistFinishedRunMessage(ctx context.Context, run app.AgentRun
 	message := app.Message{SessionID: run.SessionID, RunID: run.ID, Role: "assistant", Content: run.Summary, CreatedAt: now}
 	switch finish.Message {
 	case runMessageText:
-		message.Clarification = finish.Clarification
 	case runMessageProjected:
 		message = r.messageWithWorkflowResult(message, result)
 	case runMessageProjectedUnlessEndpointMedia:

@@ -275,17 +275,29 @@ func (r Runtime) completeTerminalRoute(ctx context.Context, run app.AgentRun, go
 		},
 		Message: runMessageText,
 	}
+	var calls []app.ToolCall
+	var approvals []app.Approval
 	if proposal, _ := ctx.Value(clarificationProposalKey{}).(*clarificationProposal); proposal != nil {
+		call, approval, asked, err := r.askClarification(ctx, run, proposal)
+		if err != nil {
+			return Result{}, err
+		}
 		finish.Summary = proposal.Text
-		finish.Clarification = proposal.Record
+		if asked {
+			finish.State = "approval_pending"
+			calls, approvals = []app.ToolCall{call}, []app.Approval{approval}
+		}
 	}
 	finished, err := r.finishRun(ctx, run, finish)
 	if err != nil {
 		return Result{}, err
 	}
+	if calls == nil {
+		calls, approvals = []app.ToolCall{}, []app.Approval{}
+	}
 	return Result{
-		Run: finished.Run, Message: finished.Message, Clarification: finished.Message.Clarification, RouteDecision: &route,
-		WorkflowResult: finished.WorkflowResult, ToolCalls: []app.ToolCall{}, Approvals: []app.Approval{},
+		Run: finished.Run, Message: finished.Message, RouteDecision: &route,
+		WorkflowResult: finished.WorkflowResult, ToolCalls: calls, Approvals: approvals,
 	}, nil
 }
 

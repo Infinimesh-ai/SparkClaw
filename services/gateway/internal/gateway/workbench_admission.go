@@ -12,13 +12,12 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
 
 type admittedWorkbenchKey struct{}
-type workbenchClarificationRuntimeKey struct{}
+type workbenchRuntimeKey struct{}
 type workbenchAdmission struct {
 	lease         *execution.WorkbenchLease
 	binding       execution.WorkbenchBinding
@@ -32,7 +31,7 @@ type workbenchAdmission struct {
 func (a *workbenchAdmission) context() context.Context {
 	ctx := agent.WithWorkbenchContext(context.WithValue(a.lease.Context, admittedWorkbenchKey{}, a.lease), a.snapshot)
 	if a.runtime != nil {
-		ctx = context.WithValue(ctx, workbenchClarificationRuntimeKey{}, *a.runtime)
+		ctx = context.WithValue(ctx, workbenchRuntimeKey{}, *a.runtime)
 	}
 	return ctx
 }
@@ -171,16 +170,7 @@ func (s *Server) admitWorkbenchMessageFor(requestCtx context.Context, principal 
 		}
 		return nil, nil, err
 	}
-	priorMessages := snapshot.ClarificationMessages()
-	var clarificationHistory []clarification.Record
-	if len(priorMessages) > 0 {
-		previous := priorMessages[len(priorMessages)-1]
-		if previous.Role == "assistant" && previous.Clarification != nil {
-			clarificationHistory = append(clarificationHistory, *previous.Clarification)
-		}
-	}
-	boundRuntime := s.runtime.WithClarificationScope(service.WorkbenchClarifications(binding), execution.ClarificationBindingForWorkbench(binding), binding.RequestID, clarificationHistory).
-		WithClarificationSource(message.ID)
+	boundRuntime := s.runtime
 	admission.runtime = &boundRuntime
 	if input.DraftRevision != nil {
 		cleared, err := s.store.SaveWorkbenchDraft(lease.Context, binding.OwnerID, binding.SessionID, app.WorkbenchDraft{Revision: *input.DraftRevision})
@@ -425,7 +415,7 @@ func (s *Server) workbenchBrowserContinuation(ctx context.Context, scope executi
 // The signed selection scope follows this admission through streaming and
 // ordinary JSON entry points; the shared runtime remains immutable.
 func (s *Server) workbenchRuntime(ctx context.Context) agent.Runtime {
-	if runtime, ok := ctx.Value(workbenchClarificationRuntimeKey{}).(agent.Runtime); ok {
+	if runtime, ok := ctx.Value(workbenchRuntimeKey{}).(agent.Runtime); ok {
 		return runtime
 	}
 	return s.runtime

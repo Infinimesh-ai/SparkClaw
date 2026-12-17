@@ -1,78 +1,64 @@
 package agent
 
 import (
-	"context"
 	"fmt"
 	"slices"
-	"strings"
+	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 )
 
+// A clarification is an owner form on the run that could not choose: the
+// owner picks one of at most two choices on the card, and the same run goes
+// on with the original request and that choice.
+const (
+	clarificationQuestion  = "clarification"
+	clarificationFormEntry = "clarification"
+	clarificationFormField = "choice"
+	// clarificationLifetime bounds how long a card may still be answered.
+	clarificationLifetime = 24 * time.Hour
+)
+
+// clarificationChoice is one offered choice: a routing candidate or one of
+// the grounded conversation files.
+type clarificationChoice struct {
+	Kind        string
+	CandidateID string
+	FileID      string
+	Label       string
+}
 type clarificationProposal struct {
-	Text   string
-	Record *clarification.Record
+	Text    string
+	Choices []clarificationChoice
+	// SourceMessageID is the owner message the question is about.
+	SourceMessageID string
 }
 type clarificationProposalKey struct{}
 
 func (r Runtime) terminalRouting(status app.RouteStatus, reason string) IntentRoutingOutput {
 	return IntentRoutingOutput{Route: app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: status, CatalogRevision: r.capabilities.Revision(), Reason: reason}}
 }
-func (r Runtime) signProposal(text, ownerText string, options []clarification.Option) *clarificationProposal {
-	if r.clarification == nil || r.clarification.signer == nil || r.clarification.sourceMessageID == "" || len(options) == 0 {
+func newClarificationProposal(text string, choices []clarificationChoice) *clarificationProposal {
+	if len(choices) == 0 {
 		return nil
 	}
-	if r.clarification.sourceText != nil {
-		ownerText = *r.clarification.sourceText
-	}
-	revisions := r.clarificationRevisions()
-	record, err := r.clarification.signer.SignClarification(r.clarification.binding, clarification.Record{
-		SchemaVersion: clarification.SchemaVersion, ID: app.NewID("clarify"), RequestID: r.clarification.requestID,
-		SourceMessageID: r.clarification.sourceMessageID, SourceTextSHA256: clarification.TextDigest(ownerText), PromptSHA256: clarification.TextDigest(text),
-		GraphRevision: revisions.Graph, CatalogRevision: revisions.Catalog, CalibrationRevision: revisions.Calibration, Options: options,
-	})
-	if err != nil {
-		return nil
-	}
-	return &clarificationProposal{Text: text, Record: &record}
+	return &clarificationProposal{Text: text, Choices: choices}
 }
-func stableDocumentReference(d workflowprofile.DocumentContextReference) string {
-	if d.HandleID != "" && d.SHA256 != "" {
-		return "handle:" + d.HandleID
-	}
-	return d.Ref
-}
-func fileBinding(d workflowprofile.DocumentContextReference) string {
-	source := d.SourceID
-	if at := strings.LastIndex(source, ":part:"); at >= 0 {
-		source = source[:at]
-	}
-	digest, _ := clarification.BindingDigest(struct {
-		ID            string `json:"id"`
-		SourceMessage string `json:"source_message_id"`
-		Ref           string `json:"ref"`
-		Name          string `json:"name"`
-		SHA           string `json:"sha256"`
-		Size          int    `json:"size"`
-	}{d.HandleID, source, stableDocumentReference(d), d.Name, d.SHA256, d.Size})
-	return digest
-}
-func selectClarificationDocument(documents workflowprofile.DocumentContextResolution, option clarification.Option) (workflowprofile.DocumentContextResolution, bool) {
+func selectClarificationDocument(documents workflowprofile.DocumentContextResolution, choice clarificationChoice) (workflowprofile.DocumentContextResolution, bool) {
 	if documents.Unavailable {
 		return documents, false
 	}
 	for _, d := range documents.References {
-		if d.HandleID != "" && d.HandleID == option.FileID && fileBinding(d) == option.BindingSHA256 {
+		if d.HandleID != "" && d.HandleID == choice.FileID {
 			return workflowprofile.DocumentContextResolution{References: []workflowprofile.DocumentContextReference{d}}, true
 		}
 	}
 	return documents, false
 }
-func (r Runtime) fileClarification(ownerText string, documents workflowprofile.DocumentContextResolution) *clarificationProposal {
+func fileClarification(ownerText string, documents workflowprofile.DocumentContextResolution) *clarificationProposal {
 	if documents.Unavailable || len(documents.References) < 2 || len(documents.References) > 2 {
 		return nil
 	}
@@ -80,21 +66,19 @@ func (r Runtime) fileClarification(ownerText string, documents workflowprofile.D
 	if textlang.IsChinese(ownerText) {
 		text = "你希望处理哪一个文件？"
 	}
-	options := make([]clarification.Option, 0, 2)
+	choices := make([]clarificationChoice, 0, 2)
 	for _, d := range documents.References {
 		if d.HandleID == "" || d.SHA256 == "" {
 			return nil
 		}
-		n := len(options) + 1
 		label := d.Name
 		// Same-name files remain distinguishable without exposing local paths.
 		if documents.References[0].Name == documents.References[1].Name {
 			label = fmt.Sprintf("%s (%s)", label, d.HandleID[max(0, len(d.HandleID)-8):])
 		}
-		text += fmt.Sprintf("\n%d. %s", n, label)
-		options = append(options, clarification.Option{Number: n, Kind: "file", FileID: d.HandleID, BindingSHA256: fileBinding(d)})
+		choices = append(choices, clarificationChoice{Kind: "file", FileID: d.HandleID, Label: label})
 	}
-	return r.signProposal(text, ownerText, options)
+	return newClarificationProposal(text, choices)
 }
 func (r Runtime) candidateExecutable(candidate semanticrouting.Candidate, grounding intentGroundingProjection, source app.MessageSourceKind) bool {
 	node, ok := r.capabilities.Node(candidate.Capability)
@@ -131,46 +115,12 @@ func compatibleClarificationTargets(g intentGroundingProjection, kinds []string)
 	return out
 }
 
-func (r Runtime) routeBinding(ctx context.Context, candidate semanticrouting.Candidate, g intentGroundingProjection, delivery DeliveryDirective) (string, string, error) {
-	type targetBinding struct {
-		Kind    string `json:"kind"`
-		Ref     string `json:"ref"`
-		FileSHA string `json:"file_binding"`
-	}
-	targets := make([]targetBinding, 0, len(g.Targets))
-	for _, t := range g.Targets {
-		ref := t.Ref
-		if t.Kind == "workspace_path" {
-			if t.Document.SHA256 == "" || t.Document.HandleID == "" {
-				return "", "", clarification.ErrInvalid
-			}
-			ref = stableDocumentReference(t.Document)
-		}
-		targets = append(targets, targetBinding{t.Kind, ref, fileBinding(t.Document)})
-	}
-	endpoint := ""
-	if delivery.ExplicitExternal {
-		var err error
-		endpoint, err = r.deliveryEndpoint(ctx, g.Run, delivery)
-		if err != nil {
-			return "", "", err
-		}
-	}
-	digest, err := clarification.BindingDigest(struct {
-		Candidate string          `json:"candidate_id"`
-		Targets   []targetBinding `json:"targets"`
-		Endpoint  string          `json:"endpoint_id"`
-		Provider  string          `json:"provider"`
-		Recipient string          `json:"recipient"`
-	}{candidate.ID, targets, endpoint, delivery.RequestedProviderKey, delivery.RequestedRecipientText})
-	return digest, endpoint, err
-}
-func (r Runtime) routingClarification(ctx context.Context, ownerText string, source app.MessageSourceKind, decision semanticrouting.Decision, g intentGroundingProjection, documents workflowprofile.DocumentContextResolution, route app.RouteDecision, delivery DeliveryDirective) *clarificationProposal {
+func (r Runtime) routingClarification(ownerText string, source app.MessageSourceKind, decision semanticrouting.Decision, g intentGroundingProjection, documents workflowprofile.DocumentContextResolution, route app.RouteDecision) *clarificationProposal {
 	if source != app.MessageSourceWeb || g.ExternalMCP || route.Status == app.RouteBlocked {
 		return nil
 	}
 	if routeReasonCode(route.Reason) == "required_grounded_target_ambiguous" {
-		return r.fileClarification(ownerText, documents)
+		return fileClarification(ownerText, documents)
 	}
 	// Only clarify offers choices. no_route means no candidate can serve the
 	// request, so it is answered directly without options.
@@ -181,43 +131,32 @@ func (r Runtime) routingClarification(ctx context.Context, ownerText string, sou
 	if textlang.IsChinese(ownerText) {
 		text = "你希望我怎样处理？"
 	}
-	options := make([]clarification.Option, 0, 2)
+	choices := make([]clarificationChoice, 0, 2)
 	// Filter only the two candidates the model named. Never backfill another.
 	for _, c := range decision.Candidates[:min(2, len(decision.Candidates))] {
 		if !r.candidateExecutable(c, g, source) {
-			continue
-		}
-		binding, _, err := r.routeBinding(ctx, c, g, delivery)
-		if err != nil {
 			continue
 		}
 		label := c.ClarifyLabel.EN
 		if textlang.IsChinese(ownerText) {
 			label = c.ClarifyLabel.ZH
 		}
-		n := len(options) + 1
-		text += fmt.Sprintf("\n%d. %s", n, label)
-		options = append(options, clarification.Option{Number: n, Kind: "route", CandidateID: c.ID, BindingSHA256: binding})
+		choices = append(choices, clarificationChoice{Kind: "route", CandidateID: c.ID, Label: label})
 	}
-	return r.signProposal(text, ownerText, options)
+	return newClarificationProposal(text, choices)
 }
-func (r Runtime) applySelectedRoute(ctx context.Context, s *clarificationSelection, d semanticrouting.Decision, g intentGroundingProjection, source app.MessageSourceKind, delivery DeliveryDirective) (semanticrouting.Decision, error) {
-	candidate, ok := r.semanticRouter.graph.Candidate(s.option.CandidateID)
+
+// applySelectedRoute routes the request to the candidate the owner chose,
+// provided it can still serve the request.
+func (r Runtime) applySelectedRoute(s *clarificationSelection, d semanticrouting.Decision, g intentGroundingProjection, source app.MessageSourceKind) (semanticrouting.Decision, bool) {
+	candidate, ok := r.semanticRouter.graph.Candidate(s.choice.CandidateID)
 	if !ok || d.Verdict == semanticrouting.VerdictBlocked || !r.candidateExecutable(candidate, g, source) {
-		return d, clarification.ErrInvalid
-	}
-	digest, endpoint, err := r.routeBinding(ctx, candidate, g, delivery)
-	if err != nil || digest != s.option.BindingSHA256 {
-		return d, clarification.ErrInvalid
-	}
-	s.endpoint = endpoint
-	if err = r.claimClarification(s); err != nil {
-		return d, err
+		return d, false
 	}
 	d.Verdict = semanticrouting.VerdictClear
 	d.ReasonCode = "owner_selected_candidate"
 	d.Candidates = []semanticrouting.Candidate{candidate}
-	return d, nil
+	return d, true
 }
 func isScheduleCreateCandidate(c semanticrouting.Candidate) bool {
 	return c.Capability == app.CapabilityScheduleManage && c.Route.Operation == app.RouteOperationCreate

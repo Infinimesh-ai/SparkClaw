@@ -7,7 +7,6 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 )
 
 func (r Runtime) publicationRoute(source app.MessageSourceKind, reason string) (app.RouteDecision, error) {
@@ -27,7 +26,7 @@ func (r Runtime) publicationRoute(source app.MessageSourceKind, reason string) (
 }
 func (r Runtime) deliveryEndpoint(ctx context.Context, run app.AgentRun, delivery DeliveryDirective) (string, error) {
 	if run.MessageContext == nil {
-		return "", clarification.ErrInvalid
+		return "", errors.New("delivery needs the run's message context")
 	}
 	m := run.MessageContext
 	envelope := app.MessageEnvelope{OwnerID: m.OwnerID, ActorID: m.Authorization.PrincipalID, Authorization: m.Authorization, Source: m.Source, ReturnRoute: m.ReturnRoute}
@@ -53,7 +52,6 @@ type deliveryEndpointError struct {
 }
 
 func (e deliveryEndpointError) Error() string { return e.reason }
-func (e deliveryEndpointError) Unwrap() error { return clarification.ErrInvalid }
 
 func deliveryEndpointRouting(err error) (app.RouteStatus, string) {
 	var endpointErr deliveryEndpointError
@@ -85,9 +83,9 @@ func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text s
 		if documents.Unavailable {
 			return r.terminalRouting(app.RouteClarify, "conversation_file_unavailable"), nil
 		}
-		if selected != nil && selected.option.Kind == "file" {
+		if selected != nil && selected.choice.Kind == "file" {
 			var valid bool
-			documents, valid = selectClarificationDocument(documents, selected.option)
+			documents, valid = selectClarificationDocument(documents, selected.choice)
 			if !valid {
 				return r.terminalRouting(app.RouteClarify, "clarification_binding_changed"), nil
 			}
@@ -97,8 +95,8 @@ func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text s
 			if len(documents.References) == 0 {
 				failed.Route.Reason = "conversation_file_unavailable"
 			}
-			if source == app.MessageSourceWeb {
-				failed.Proposal = r.fileClarification(text, documents)
+			if source == app.MessageSourceWeb && selected == nil {
+				failed.Proposal = fileClarification(text, documents)
 			}
 			return failed, nil
 		}
@@ -108,7 +106,7 @@ func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text s
 		for i := len(history.Selected.Messages) - 1; i >= 0; i-- {
 			m := history.Selected.Messages[i]
 			if m.Role == "assistant" {
-				if m.Clarification != nil || strings.TrimSpace(m.Content) == "" {
+				if strings.TrimSpace(m.Content) == "" || r.askedClarification(ctx, m) {
 					break
 				}
 				content.Parts = append(content.Parts, deliveryTextPart(m.Content))
@@ -143,13 +141,18 @@ func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text s
 	default:
 		return r.terminalRouting(app.RouteClarify, "delivery_object_missing"), nil
 	}
-	if selected != nil && selected.option.Kind == "file" {
-		if err = r.claimClarification(selected); err != nil {
-			return r.terminalRouting(app.RouteBlocked, "clarification_already_used"), nil
-		}
-	}
 	output.Publication = &content
 	return output, nil
+}
+
+// askedClarification reports whether an assistant message is a clarifying
+// question rather than an answer that could be delivered.
+func (r Runtime) askedClarification(ctx context.Context, m app.Message) bool {
+	if m.RunID == "" {
+		return false
+	}
+	run, ok, err := r.store.GetRun(ctx, m.RunID)
+	return err != nil || ok && run.MessageContext != nil && run.MessageContext.Route.Status == app.RouteClarify
 }
 func deliveryTextPart(text string) app.MessagePart {
 	return app.MessagePart{ID: "delivery_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: text}

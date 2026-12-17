@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,7 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"golang.org/x/sys/unix"
+
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/latencytrace"
 )
 
@@ -24,24 +24,22 @@ type staged struct {
 	files   map[string][]byte
 }
 type Service struct {
-	lock               *os.File
-	closeOnce          sync.Once
-	closed             bool
-	mu                 sync.Mutex
-	root               string
-	key                []byte
-	clarificationKey   []byte
-	clarificationDirty bool
-	control            control
-	execute            Executor
-	approvals          map[string]map[string]*approvalWait
-	active             map[string]context.CancelFunc
-	inputs             map[string]*staged
-	handles            map[string]*handleStage
-	now                func() time.Time
-	start              sync.Once
-	lifecycle          context.Context
-	wg                 sync.WaitGroup
+	lock      *os.File
+	closeOnce sync.Once
+	closed    bool
+	mu        sync.Mutex
+	root      string
+	key       []byte
+	control   control
+	execute   Executor
+	approvals map[string]map[string]*approvalWait
+	active    map[string]context.CancelFunc
+	inputs    map[string]*staged
+	handles   map[string]*handleStage
+	now       func() time.Time
+	start     sync.Once
+	lifecycle context.Context
+	wg        sync.WaitGroup
 	// In-process admission fence; persistent issuer revocation is checked at
 	// the Gateway boundary after a restart. Existing execution fences remain.
 	revokedClients  map[string]bool
@@ -94,19 +92,6 @@ func New(root string, execute Executor) (*Service, error) {
 		return nil, errors.New("workbench spool key unavailable")
 	}
 	s.key = key
-	clarificationKeyPath := filepath.Join(root, "clarification.key")
-	clarificationKey, err := readPrivate(clarificationKeyPath, 32)
-	if errors.Is(err, os.ErrNotExist) {
-		clarificationKey = make([]byte, 32)
-		_, err = rand.Read(clarificationKey)
-		if err == nil {
-			err = atomicFile(clarificationKeyPath, clarificationKey)
-		}
-	}
-	if err != nil || len(clarificationKey) != 32 {
-		return nil, errors.New("clarification key unavailable")
-	}
-	s.clarificationKey = clarificationKey
 	s.progressEpoch = newUUID()
 	s.progress = map[string]*progressEntry{}
 	s.answers = map[string]*answerEntry{}
@@ -360,14 +345,6 @@ func (s *Service) run(ctx context.Context, key string, e Envelope, files map[str
 		out = Output{}
 		err = errors.New("invalid client action execution binding")
 	}
-	if record := out.Clarification; record != nil {
-		binding := clarification.Binding{OwnerID: e.OwnerID, ClientID: e.ClientID, InstallationID: e.InstallationID, ConversationID: e.ConversationID}
-		revisions := clarification.Revisions{Graph: record.GraphRevision, Catalog: record.CatalogRevision, Calibration: record.CalibrationRevision}
-		if record.RequestID != e.RequestID || record.PromptSHA256 != clarification.TextDigest(out.Content) || s.VerifyClarification(binding, *record, revisions) != nil {
-			out = Output{}
-			err = errors.New("invalid clarification execution binding")
-		}
-	}
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -412,7 +389,7 @@ func (s *Service) finish(key string, out Output, executionErr error) {
 		return
 	}
 
-	payload := Payload{Content: out.Content, Files: []File{}, ClientAction: out.ClientAction, Clarification: out.Clarification}
+	payload := Payload{Content: out.Content, Files: []File{}, ClientAction: out.ClientAction}
 	content := bundle{Files: map[string][]byte{}}
 	names := make([]string, 0, len(out.Files))
 	for name := range out.Files {

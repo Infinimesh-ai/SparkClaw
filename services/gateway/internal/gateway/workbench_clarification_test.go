@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,13 +11,15 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
 
-func TestWorkbenchSignedFileChoiceSurvivesRestartAndPublishesOnce(t *testing.T) {
+// An ambiguous request waits on a clarification card. Choosing on the card
+// runs the original request once, in the same run, with the chosen file.
+func TestWorkbenchClarificationCardChoiceRunsTheOriginalRequestOnce(t *testing.T) {
 	root := t.TempDir()
 	s, st := admissionServer(t, root)
-	session, err := st.CreateSessionWithScope(t.Context(), "signed selection", app.DefaultOwnerID, root, "webchat", false)
+	session, err := st.CreateSessionWithScope(t.Context(), "clarification card", app.DefaultOwnerID, root, "webchat", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,63 +32,57 @@ func TestWorkbenchSignedFileChoiceSurvivesRestartAndPublishesOnce(t *testing.T) 
 		if err := os.WriteFile(filepath.Join(root, rel), []byte(id), 0400); err != nil {
 			t.Fatal(err)
 		}
-		attachments = append(attachments, app.MessageAttachment{ArtifactID: id, Name: "report.md", RelPath: rel, Source: "conversation_result", SHA256: clarification.TextDigest(id), Bytes: len(id), ContentType: "text/markdown"})
+		sum := sha256.Sum256([]byte(id))
+		attachments = append(attachments, app.MessageAttachment{ArtifactID: id, Name: "report.md", RelPath: rel, Source: "conversation_result", SHA256: hex.EncodeToString(sum[:]), Bytes: len(id), ContentType: "text/markdown"})
 	}
-	_, err = st.AddMessage(t.Context(), app.Message{ID: "source_files", SessionID: session.ID, Role: "assistant", Content: "两个文件。", CreatedAt: time.Now().Add(-time.Minute), Attachments: attachments})
-	if err != nil {
+	if _, err = st.AddMessage(t.Context(), app.Message{ID: "source_files", SessionID: session.ID, Role: "assistant", Content: "两个文件。", CreatedAt: time.Now().Add(-time.Minute), Attachments: attachments}); err != nil {
 		t.Fatal(err)
 	}
-	route := "/api/sessions/" + session.ID + "/messages"
-	firstID := testWorkbenchRequestID()
-	first := admissionHTTP(s, "POST", route, admissionToken, `{"request_id":"`+firstID+`","content":"把刚才的文件发给我"}`)
+	asked := admissionHTTP(s, "POST", "/api/sessions/"+session.ID+"/messages", admissionToken, `{"request_id":"`+testWorkbenchRequestID()+`","content":"把刚才的文件发给我"}`)
 	var question agent.Result
-	if first.Code != 201 || json.Unmarshal(first.Body.Bytes(), &question) != nil || question.Clarification == nil || len(question.Clarification.Options) != 2 {
-		t.Fatalf("question=%d %s", first.Code, first.Body.String())
+	if asked.Code != 201 || json.Unmarshal(asked.Body.Bytes(), &question) != nil || question.Run.State != "approval_pending" || len(question.Approvals) != 1 {
+		t.Fatalf("question=%d %s", asked.Code, asked.Body.String())
 	}
-	if question.Clarification.SchemaVersion != 2 || question.Message.Clarification == nil || question.Clarification.RequestID != firstID || question.Clarification.PromptSHA256 != clarification.TextDigest(question.Message.Content) {
-		t.Fatalf("question binding missing: %+v", question.Clarification)
+	card := question.Approvals[0]
+	if card.InputForm == nil || len(card.InputForm.Entries[0].Fields[0].Options) != 2 {
+		t.Fatalf("card=%+v", card)
 	}
 	if _, err := os.Stat(filepath.Join(root, "report.md")); !os.IsNotExist(err) {
-		t.Fatal("clarification performed publication")
+		t.Fatal("the question published a file")
 	}
-	s.executions.Close()
-	restarted, _ := admissionServerOver(t, root, st)
-	secondID := testWorkbenchRequestID()
-	body := `{"request_id":"` + secondID + `","content":"2"}`
-	second := admissionHTTP(restarted, "POST", route, admissionToken, body)
-	var result agent.Result
-	if second.Code != 201 || json.Unmarshal(second.Body.Bytes(), &result) != nil || result.Run.State != "completed" || len(result.Message.Attachments) != 1 {
-		t.Fatalf("selection after %s=%d %s", question.Run.State, second.Code, second.Body.String())
+	body := `{"digest":"` + card.InputFormDigest + `","input_schema_version":1,"inputs":{"clarification":{"choice":"2"}}}`
+	answered := admissionHTTP(s, "POST", "/api/approvals/"+card.ID+"/approve", admissionToken, body)
+	if answered.Code != 200 {
+		t.Fatalf("answer=%d %s", answered.Code, answered.Body.String())
 	}
-	got, err := os.ReadFile(filepath.Join(root, result.Message.Attachments[0].RelPath))
+	run, _, _ := st.GetRun(t.Context(), question.Run.ID)
+	if run.State != "completed" {
+		t.Fatalf("run state=%s", run.State)
+	}
+	var published []app.Message
+	for _, m := range storetest.MustListMessages(t, st, session.ID) {
+		if m.RunID == run.ID && len(m.Attachments) == 1 {
+			published = append(published, m)
+		}
+	}
+	if len(published) != 1 {
+		t.Fatalf("published %d messages", len(published))
+	}
+	got, err := os.ReadFile(filepath.Join(root, published[0].Attachments[0].RelPath))
 	if err != nil || string(got) != "file_b" {
-		t.Fatalf("selected bytes=%q %v", got, err)
+		t.Fatalf("published %q %v, want the chosen file_b", got, err)
 	}
-	replay := readAdmissionStatus(t, admissionHTTP(restarted, "POST", route, admissionToken, body))
-	if replay.Result == nil || replay.Result.Message.ID != result.Message.ID {
-		t.Fatalf("selection replay changed result: %+v", replay)
+	again := admissionHTTP(s, "POST", "/api/approvals/"+card.ID+"/approve", admissionToken, body)
+	if again.Code != 200 {
+		t.Fatalf("replayed answer=%d %s", again.Code, again.Body.String())
 	}
-	for _, id := range []string{"file_a", "file_b"} {
-		raw, err := os.ReadFile(filepath.Join(root, "conversation-files", id, "report.md"))
-		if err != nil || string(raw) != id {
-			t.Fatalf("original mutated: %q %v", raw, err)
+	count := 0
+	for _, m := range storetest.MustListMessages(t, st, session.ID) {
+		if m.RunID == run.ID && len(m.Attachments) == 1 {
+			count++
 		}
 	}
-	control, err := os.ReadFile(filepath.Join(restarted.executions.Root(), "control.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ledger struct {
-		Claims map[string]struct {
-			Successor string `json:"successor_request_id"`
-		} `json:"clarification_claims"`
-	}
-	if err := json.Unmarshal(control, &ledger); err != nil || len(ledger.Claims) != 1 {
-		t.Fatalf("claim not persisted: %d %v", len(ledger.Claims), err)
-	}
-	for _, claim := range ledger.Claims {
-		if claim.Successor != secondID {
-			t.Fatalf("claim successor=%s", claim.Successor)
-		}
+	if count != 1 {
+		t.Fatalf("a replayed answer published again: %d", count)
 	}
 }

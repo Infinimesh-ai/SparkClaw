@@ -14,7 +14,6 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 )
 
 const (
@@ -39,12 +38,11 @@ var ErrUnavailable = errors.New("workbench control persistence unavailable")
 var ErrExpired = errors.New("workbench delivery content unavailable")
 
 type Message struct {
-	ID               string                `json:"id"`
-	FilesUnavailable bool                  `json:"files_unavailable,omitempty"`
-	Role             string                `json:"role"`
-	Content          string                `json:"content"`
-	Files            []File                `json:"files,omitempty"`
-	Clarification    *clarification.Record `json:"clarification,omitempty"`
+	ID               string `json:"id"`
+	FilesUnavailable bool   `json:"files_unavailable,omitempty"`
+	Role             string `json:"role"`
+	Content          string `json:"content"`
+	Files            []File `json:"files,omitempty"`
 }
 type Envelope struct {
 	SchemaVersion      int                     `json:"schema_version"`
@@ -66,16 +64,14 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 type Payload struct {
-	ClientAction  *app.ClientAction     `json:"client_action,omitempty"`
-	Clarification *clarification.Record `json:"clarification,omitempty"`
-	Content       string                `json:"content"`
-	Files         []File                `json:"files"`
+	ClientAction *app.ClientAction `json:"client_action,omitempty"`
+	Content      string            `json:"content"`
+	Files        []File            `json:"files"`
 }
 type Output struct {
-	ClientAction  *app.ClientAction
-	Clarification *clarification.Record
-	Content       string
-	Files         map[string][]byte
+	ClientAction *app.ClientAction
+	Content      string
+	Files        map[string][]byte
 }
 type Result struct {
 	Sequence int    `json:"sequence"`
@@ -202,9 +198,6 @@ func Decode(raw []byte, digest string) (Envelope, error) {
 			return e, errors.New("invalid or duplicate workbench message identity")
 		}
 		messageIDs[m.ID] = true
-		if m.Clarification != nil && m.Role != "assistant" {
-			return e, errors.New("clarification must be attached to an assistant message")
-		}
 		if len(m.Files) > app.WorkbenchResultFiles {
 			return e, errors.New("too many message file handles")
 		}

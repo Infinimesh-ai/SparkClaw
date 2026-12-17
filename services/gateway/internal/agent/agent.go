@@ -14,7 +14,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/capability"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/clarification"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/executionevidence"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messageplane"
@@ -55,21 +54,19 @@ type Runtime struct {
 	messageControl  MessageControlRouter
 	integrationRuns *integrationrun.Registry
 	emailAdmission  workflowprofile.EmailAdmission
-	clarification   *clarificationScope
 	goals           GoalBackend
 
 	deviceBrowserBound bool
 }
 
 type Result struct {
-	ClientAction   *app.ClientAction     `json:"client_action,omitempty"`
-	Clarification  *clarification.Record `json:"clarification,omitempty"`
-	Run            app.AgentRun          `json:"run"`
-	Message        app.Message           `json:"message"`
-	ToolCalls      []app.ToolCall        `json:"tool_calls"`
-	Approvals      []app.Approval        `json:"approvals"`
-	RouteDecision  *app.RouteDecision    `json:"route_decision,omitempty"`
-	WorkflowResult *app.WorkflowResult   `json:"workflow_result,omitempty"`
+	ClientAction   *app.ClientAction   `json:"client_action,omitempty"`
+	Run            app.AgentRun        `json:"run"`
+	Message        app.Message         `json:"message"`
+	ToolCalls      []app.ToolCall      `json:"tool_calls"`
+	Approvals      []app.Approval      `json:"approvals"`
+	RouteDecision  *app.RouteDecision  `json:"route_decision,omitempty"`
+	WorkflowResult *app.WorkflowResult `json:"workflow_result,omitempty"`
 }
 
 type StreamEvent = modelrouter.ModelStreamEvent
@@ -241,7 +238,12 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	if err != nil {
 		return Result{}, fmt.Errorf("persist owner message: %w", err)
 	}
-	r = r.withClarificationSourceText(userMessage.Content)
+	selected := selectedClarification(ctx)
+	if selected == nil {
+		if err := r.supersedeClarificationCards(ctx, sessionID); err != nil {
+			return Result{}, err
+		}
+	}
 	if admissionErr := r.models.AdmitOwnerQuestion(ctx, agentContent); admissionErr != nil {
 		var tooLong *modelrouter.InputTooLongError
 		if !errors.As(admissionErr, &tooLong) && !modelrouter.IsUnavailable(admissionErr) {
@@ -252,8 +254,10 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	if err := r.recordMessageDocuments(ctx, session, userMessage); err != nil {
 		return Result{}, fmt.Errorf("persist message documents: %w", err)
 	}
-	if result, handled, err := r.resumeBrowserLoginBlock(ctx, sessionID, visibleContent, emit); handled || err != nil {
-		return result, err
+	if selected == nil {
+		if result, handled, err := r.resumeBrowserLoginBlock(ctx, sessionID, visibleContent, emit); handled || err != nil {
+			return result, err
+		}
 	}
 
 	run := app.AgentRun{
@@ -271,6 +275,10 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	}
 	if snapshot, ok := ctx.Value(workbenchContextKey{}).(WorkbenchContext); ok && snapshot.sessionID == sessionID {
 		run.StartedAt = snapshot.Before
+	}
+	if selected != nil {
+		// The answered run keeps the history it was asked with.
+		run.StartedAt = selected.startedAt
 	}
 	if run.ID == "" {
 		run.ID = app.NewID("run")
@@ -304,22 +312,6 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		return Result{}, fmt.Errorf("build invocation history: %w", err)
 	}
 
-	originalContent := agentContent
-	var restoredResources []app.MessagePart
-	r, ctx, agentContent, restoredResources, history, err = r.restoreClarification(ctx, agentContent, history, envelope)
-	if err != nil {
-		route := r.terminalRouting(app.RouteClarify, "clarification_binding_changed").Route
-		run.MessageContext.Route = route
-		return r.completeTerminalRoute(ctx, run, visibleContent, envelope.ReturnRoute, route)
-	}
-	if originalContent != agentContent {
-		if err := r.models.AdmitOwnerQuestion(ctx, agentContent); err != nil {
-			return r.rejectOwnerQuestion(ctx, sessionID, run.ID, agentContent, envelope, invocation, clientTimezone, err)
-		}
-		projection.Resources = restoredResources
-		resourceContext = messageplane.ResourceProjection(restoredResources)
-		run.MessageContext.RequestContent = app.MessageContent{Parts: append([]app.MessagePart{deliveryTextPart(agentContent)}, restoredResources...)}
-	}
 	run.Risk = classifyRisk(workflowprofile.SemanticRoutingContent(agentContent))
 	if run, err = r.saveRun(ctx, run); err != nil {
 		return Result{}, fmt.Errorf("persist classified run: %w", err)
@@ -381,6 +373,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	}
 	route := routing.Route
 	if routing.Proposal != nil {
+		routing.Proposal.SourceMessageID = userMessage.ID
 		ctx = context.WithValue(ctx, clarificationProposalKey{}, routing.Proposal)
 		route.Status = app.RouteClarify
 	}
@@ -698,11 +691,10 @@ func (r Runtime) resultForExistingRun(ctx context.Context, run app.AgentRun) (Re
 		return Result{}, fmt.Errorf("load existing run approvals: %w", err)
 	}
 	result := Result{
-		Run:           run,
-		Message:       message,
-		Clarification: message.Clarification,
-		ToolCalls:     toolCallsForRun(storedToolCalls, run.ID),
-		Approvals:     approvalsForRun(storedApprovals, run.ID),
+		Run:       run,
+		Message:   message,
+		ToolCalls: toolCallsForRun(storedToolCalls, run.ID),
+		Approvals: approvalsForRun(storedApprovals, run.ID),
 	}
 	if run.Workflow != nil {
 		route := run.Workflow.Route
@@ -772,6 +764,9 @@ func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID st
 	}
 	content := requestContentForRun(messages, run)
 	if result, handled, err := r.resumeMCPWorkspaceDataApproval(ctx, run, content); handled || err != nil {
+		return result, handled, err
+	}
+	if result, handled, err := r.resumeClarificationChoice(ctx, run, storedApprovals, messages); handled || err != nil {
 		return result, handled, err
 	}
 	if strings.TrimSpace(content) == "" {

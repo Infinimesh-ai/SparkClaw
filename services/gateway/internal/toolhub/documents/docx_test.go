@@ -260,6 +260,27 @@ func TestDOCXTextReplacementPreservesRunsRelationshipsAndUnsupportedSiblings(t *
 		}
 	})
 
+	t.Run("repeated_in_one_run", func(t *testing.T) {
+		outputRef := "outputs/repeated.docx"
+		// "a" occurs several times in the same run ("Alpha ", "solo-target").
+		result, err := hub.Execute(context.Background(), "office.replace_text", map[string]any{
+			"path": "runs.docx", "source_sha256": docxSourceSHA256ForTest(t, root, "runs.docx"),
+			"output_path": outputRef, "all_occurrences": true,
+			"replacements": []any{map[string]any{"find": "a", "replace": "<longer>"}},
+		}, "session", "run")
+		if err != nil {
+			t.Fatalf("repeated replacement failed: %v", err)
+		}
+		written := result.Output.(map[string]any)["output_path"].(string)
+		for index := 1; index <= 6; index++ {
+			before := docxParagraphForTest(t, readDOCXDocument(t, root, "runs.docx"), index)["text"].(string)
+			after := docxParagraphForTest(t, readDOCXDocument(t, root, written), index)["text"].(string)
+			if after != strings.ReplaceAll(before, "a", "<longer>") {
+				t.Fatalf("paragraph %d lost a replacement: %q -> %q", index, before, after)
+			}
+		}
+	})
+
 	t.Run("mixed_format_rejected", func(t *testing.T) {
 		outputRef := "outputs/mixed.docx"
 		_, err := hub.Execute(context.Background(), "office.replace_text", map[string]any{

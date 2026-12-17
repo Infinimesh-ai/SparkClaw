@@ -332,11 +332,15 @@ func exactTextTargets(args map[string]any) ([]document.LocatorRequest, int, erro
 	if err != nil {
 		return nil, 0, err
 	}
+	all, _ := args["all_occurrences"].(bool)
 	expected := intArg(args, "expected_replacements", 0)
+	if all {
+		expected = 0
+	}
 	targets := make([]document.LocatorRequest, 0, len(replacements))
 	for _, replacement := range replacements {
 		targets = append(targets, document.LocatorRequest{
-			Kind: document.LocatorExactText, Text: replacement.Find, AllowMultiple: expected > 0,
+			Kind: document.LocatorExactText, Text: replacement.Find, AllowMultiple: all || expected > 0,
 		})
 	}
 	return targets, expected, nil

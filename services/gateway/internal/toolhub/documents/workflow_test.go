@@ -281,6 +281,14 @@ func TestDocumentWorkflowRejectsMissingAmbiguousAndUnsupportedInputs(t *testing.
 	if err != nil || result.Output.(map[string]any)["replacements"] != 2 {
 		t.Fatalf("explicit multi-match edit failed: result=%#v err=%v", result, err)
 	}
+	every := cloneTestMap(baseArgs)
+	every["output_path"] = "outputs/every.docx"
+	every["all_occurrences"] = true
+	every["expected_replacements"] = 7 // a miscount does not matter
+	result, err = hub.Execute(context.Background(), "office.replace_text", every, "session", "run")
+	if err != nil || result.Output.(map[string]any)["replacements"] != 2 {
+		t.Fatalf("every-occurrence edit failed: result=%#v err=%v", result, err)
+	}
 	if _, err := hub.Execute(context.Background(), "files.read", map[string]any{"path": "binary.bin"}, "session", "run"); !document.IsErrorCode(err, document.CodeFormatUnsupported) {
 		t.Fatalf("unsupported format did not fail explicitly: %v", err)
 	}

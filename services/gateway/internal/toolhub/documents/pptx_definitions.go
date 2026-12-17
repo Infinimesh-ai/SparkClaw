@@ -16,6 +16,7 @@ func pptxToolDefinitions() []app.ToolDefinition {
 				"find": stringSchema(), "replace": stringSchema(),
 			})),
 			"expected_replacements": integerSchema(),
+			"all_occurrences":       allOccurrencesSchema(),
 			"output_path":           stringSchema(),
 		}),
 		pptxToolDefinition("pptx.add_slide", "Add one PPTX slide from a current-read layout_ref or template_slide_ref at an evidence-bound position, optionally applying template text updates atomically.", []string{"path", app.DocumentSourceSHA256Argument, "output_path"}, map[string]any{

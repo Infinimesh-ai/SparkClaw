@@ -289,7 +289,7 @@ func DOCXReplacementEvidence(blocks []any, args map[string]any) []any {
 			total += occurrences
 		}
 	}
-	if expected := intLikeValue(args["expected_replacements"]); expected > 0 && total != expected {
+	if expected := intLikeValue(args["expected_replacements"]); expected > 0 && !boolValue(args["all_occurrences"]) && total != expected {
 		return nil
 	}
 	return targets

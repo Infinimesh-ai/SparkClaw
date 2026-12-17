@@ -54,9 +54,13 @@ func FormatPolicies() []workflowprofile.DocumentFormatPolicy {
 func textAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 	return workflowprofile.DocumentFormatPolicy{
 		Format: app.DocumentFormatText, RouteOperations: []app.RouteOperation{app.RouteOperationEdit},
-		Operations: map[string]workflowprofile.DocumentOperationPolicy{app.DocumentOperationReplaceText: {}},
+		Operations: map[string]workflowprofile.DocumentOperationPolicy{app.DocumentOperationReplaceText: {ModelRequiredArguments: replaceTextModelRequired}},
 	}
 }
+
+// The model must say whether every occurrence is meant: an optional flag is
+// left out, and the edit then fails on the second match.
+var replaceTextModelRequired = []string{"all_occurrences"}
 
 func docxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 	operations := map[string]workflowprofile.DocumentOperationPolicy{}
@@ -82,6 +86,9 @@ func docxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 			runtimeBound = append(runtimeBound, "before_format_sha256")
 		}
 		modelRequired := []string{}
+		if operation == app.DocumentOperationReplaceText {
+			modelRequired = replaceTextModelRequired
+		}
 		if operation == app.DocumentOperationReplaceParagraph || operation == app.DocumentOperationDeleteParagraph || operation == app.DocumentOperationSetTextStyle {
 			modelRequired = append(modelRequired, "paragraph_index")
 		}
@@ -122,8 +129,13 @@ func xlsxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 		if targetHash := XLSXTargetHashArgument(operation); targetHash != "" {
 			runtimeBound = append(runtimeBound, targetHash)
 		}
+		var modelRequired []string
+		if operation == app.DocumentOperationReplaceText {
+			modelRequired = replaceTextModelRequired
+		}
 		operations[operation] = workflowprofile.DocumentOperationPolicy{
-			RuntimeBoundArguments: runtimeBound,
+			RuntimeBoundArguments:  runtimeBound,
+			ModelRequiredArguments: modelRequired,
 			BindArguments: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (map[string]any, error) {
 				return bindXLSXEditEvidence(ctx, host, run, operation, args)
 			},
@@ -166,8 +178,13 @@ func pptxAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 		app.DocumentOperationDeleteSlide,
 	} {
 		operation := operation
+		var modelRequired []string
+		if operation == app.DocumentOperationReplaceText {
+			modelRequired = replaceTextModelRequired
+		}
 		operations[operation] = workflowprofile.DocumentOperationPolicy{
-			RuntimeBoundArguments: []string{app.DocumentSourceSHA256Argument},
+			RuntimeBoundArguments:  []string{app.DocumentSourceSHA256Argument},
+			ModelRequiredArguments: modelRequired,
 			BindArguments: func(ctx context.Context, host workflowprofile.DocumentPolicyHost, run app.AgentRun, args map[string]any) (map[string]any, error) {
 				return BindPPTXEditArguments(ctx, host, run, operation, args)
 			},

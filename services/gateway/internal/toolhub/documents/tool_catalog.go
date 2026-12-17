@@ -250,7 +250,7 @@ func textReplaceTextDefinition() app.ToolDefinition {
 				"type": "object", "required": []string{"find", "replace"},
 				"properties": map[string]any{"find": stringSchema(), "replace": stringSchema()},
 			}),
-			"expected_replacements": integerSchema(),
+			"expected_replacements": integerSchema(), "all_occurrences": allOccurrencesSchema(),
 		}),
 		OutputSchema: objectSchema([]string{"status", "path", "output_path", "replacements", "bytes", "change_summary", "untrusted"}, map[string]any{
 			"status": stringSchema(), "path": stringSchema(), "output_path": stringSchema(), "replacements": integerSchema(),
@@ -258,6 +258,12 @@ func textReplaceTextDefinition() app.ToolDefinition {
 		}),
 		Idempotent: false, TimeoutMS: 5000, Sandbox: "optional", Audit: "always",
 	}
+}
+
+// allOccurrencesSchema lets the caller say that every match is meant, so it
+// does not have to count them. Without it, several matches are ambiguous.
+func allOccurrencesSchema() map[string]any {
+	return map[string]any{"type": "boolean", "description": "true when the owner asks to change every occurrence (all, every, 所有, 全部); false otherwise"}
 }
 
 func officeReplaceTextDefinition() app.ToolDefinition {
@@ -270,7 +276,7 @@ func officeReplaceTextDefinition() app.ToolDefinition {
 				"type": "object", "required": []string{"find", "replace"},
 				"properties": map[string]any{"find": stringSchema(), "replace": stringSchema()},
 			}),
-			"expected_replacements": map[string]any{"type": "number"},
+			"expected_replacements": map[string]any{"type": "number"}, "all_occurrences": allOccurrencesSchema(),
 		}),
 		OutputSchema: objectSchema([]string{"status", "path", "output_path", "replacements", "bytes", "change_summary", "untrusted"}, map[string]any{
 			"status": stringSchema(), "path": stringSchema(), "output_path": stringSchema(), "replacements": integerSchema(),

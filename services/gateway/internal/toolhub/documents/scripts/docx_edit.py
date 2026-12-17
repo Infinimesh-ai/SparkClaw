@@ -97,6 +97,12 @@ def validate_run_span(spans, indexes):
     if len(relationships) != 1:
         raise ValueError("DOCX replacement crosses a hyperlink relationship boundary")
 
+def set_span_text(span, text):
+    span["run"].text = text
+    span["text"] = text
+
+# Matches are applied from the last to the first. A run can hold several, so
+# each one starts from the run's current text; offsets left of it still hold.
 def apply_run_replacement(spans, indexes, match):
     first_index = indexes[0]
     last_index = indexes[-1]
@@ -105,12 +111,12 @@ def apply_run_replacement(spans, indexes, match):
     first_start = match["start"] - first["start"]
     last_end = match["end"] - last["start"]
     if first_index == last_index:
-        first["run"].text = first["text"][:first_start] + match["replace"] + first["text"][last_end:]
+        set_span_text(first, first["text"][:first_start] + match["replace"] + first["text"][last_end:])
         return
-    first["run"].text = first["text"][:first_start] + match["replace"]
+    set_span_text(first, first["text"][:first_start] + match["replace"])
     for index in indexes[1:-1]:
-        spans[index]["run"].text = ""
-    last["run"].text = last["text"][last_end:]
+        set_span_text(spans[index], "")
+    set_span_text(last, last["text"][last_end:])
 
 def replace_in_paragraph(paragraph):
     spans = paragraph_run_spans(paragraph)

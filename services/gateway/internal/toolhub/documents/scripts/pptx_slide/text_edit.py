@@ -3,6 +3,7 @@ import re
 
 from pptx.oxml.ns import qn
 
+from .errors import PPTXParagraphCountError
 from .text import normalized_text
 
 
@@ -98,8 +99,10 @@ def rewrite_shape_text(shape, text, break_mode):
         raise ValueError("PPTX text fields are not editable without loss")
     lines = text.split("\n")
     if len(paragraphs) > 1:
-        if break_mode != "paragraph" or len(lines) != len(paragraphs):
-            raise ValueError("multi-paragraph shapes require break_mode=paragraph and one line per existing paragraph")
+        if break_mode != "paragraph":
+            raise ValueError("multi-paragraph shapes require break_mode=paragraph")
+        if len(lines) != len(paragraphs):
+            raise PPTXParagraphCountError("a shape with %d paragraphs needs %d lines, got %d" % (len(paragraphs), len(paragraphs), len(lines)))
         for paragraph, line in zip(paragraphs, lines):
             distribute_text_across_runs(paragraph, line)
         return

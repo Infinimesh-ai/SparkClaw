@@ -100,9 +100,10 @@ func (r Runtime) prepareWorkflowSemanticPlan(ctx context.Context, runID string, 
 	}
 	binding, err := r.tools.PreparePPTXCandidate(ctx, prepared.Name, prepared.Args, run.SessionID, run.ID)
 	if err != nil {
-		if app.ToolErrorCodeFrom(err) == app.ToolErrorPPTXLayoutFitConflict {
+		switch code := app.ToolErrorCodeFrom(err); code {
+		case app.ToolErrorPPTXLayoutFitConflict, app.ToolErrorPPTXParagraphCountConflict:
 			return prepared, &workflowSemanticValidationError{
-				Codes:  []string{string(app.ToolErrorPPTXLayoutFitConflict)},
+				Codes:  []string{string(code)},
 				Digest: workflowSemanticOutputDigest(plan.Args),
 			}, nil
 		}

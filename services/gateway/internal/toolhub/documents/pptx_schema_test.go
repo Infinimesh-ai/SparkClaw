@@ -704,3 +704,38 @@ prs.save(root / name)
 		t.Fatalf("create single pptx fixture: %v\n%s", err, out)
 	}
 }
+
+// A text that does not keep one line per paragraph is a typed conflict, so
+// Runtime can ask the model once more.
+func TestPptxUpdateSlideTypesAParagraphCountConflict(t *testing.T) {
+	root := t.TempDir()
+	const script = `
+import sys
+from pptx import Presentation
+prs = Presentation()
+frame = prs.slides.add_slide(prs.slide_layouts[1]).placeholders[1].text_frame
+frame.text = "First point"
+frame.add_paragraph().text = "Second point"
+prs.save(sys.argv[1])
+`
+	if out, err := exec.Command("python3", "-c", script, filepath.Join(root, "two.pptx")).CombinedOutput(); err != nil {
+		t.Fatalf("create deck: %v\n%s", err, out)
+	}
+	cfg := config.Default()
+	cfg.Workspaces.DefaultRoot = root
+	cfg.Workspaces.Allowlist = []string{root}
+	hub := New(cfg, store.NewMemoryStore())
+	update := func(text string) error {
+		_, err := hub.Execute(context.Background(), "pptx.update_slide", map[string]any{
+			"path": "two.pptx", "source_sha256": docxSourceSHA256ForTest(t, root, "two.pptx"), "slide_index": 1, "output_path": "outputs/two.pptx",
+			"updates": []any{map[string]any{"shape_index": 2, "old_text": "First point Second point", "text": text, "break_mode": "paragraph"}},
+		}, "s", "run")
+		return err
+	}
+	if err := update("Both points in one line"); app.ToolErrorCodeFrom(err) != app.ToolErrorPPTXParagraphCountConflict {
+		t.Fatalf("merged paragraphs: %v", err)
+	}
+	if err := update("New first\nNew second"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -29,7 +29,10 @@ const (
 	ToolErrorDocumentOperationTimeout ToolErrorCode = "document_operation_timeout"
 	// ToolErrorPPTXLayoutFitConflict: a PPTX replacement is valid but cannot
 	// fit the current slide geometry without overlap or unreadable overflow.
-	ToolErrorPPTXLayoutFitConflict           ToolErrorCode = "pptx_layout_fit_conflict"
+	ToolErrorPPTXLayoutFitConflict ToolErrorCode = "pptx_layout_fit_conflict"
+	// ToolErrorPPTXParagraphCountConflict: a rewritten text shape does not
+	// keep one line per existing paragraph.
+	ToolErrorPPTXParagraphCountConflict      ToolErrorCode = "pptx_paragraph_count_conflict"
 	ToolErrorPPTXRenderInvalidInput          ToolErrorCode = "pptx_render_invalid_input"
 	ToolErrorPPTXRenderBackendUnavailable    ToolErrorCode = "pptx_render_backend_unavailable"
 	ToolErrorPPTXRenderTimeout               ToolErrorCode = "pptx_render_timeout"

@@ -37,6 +37,14 @@ def shape_font_size(shape):
     explicit_sizes = [run.font.size.pt for run in runs if run.font.size is not None]
     return max(explicit_sizes) if explicit_sizes else 18.0
 
+def reported_font_size(shape):
+    """The first text run's own size, as the read reports it; None when inherited."""
+    for paragraph in shape.text_frame.paragraphs:
+        for run in paragraph.runs:
+            if str(run.text or "").strip():
+                return round(run.font.size.pt, 2) if run.font.size is not None else None
+    return None
+
 def text_fits_single_line(shape, size_pt=None):
     if size_pt is None:
         size_pt = shape_font_size(shape)

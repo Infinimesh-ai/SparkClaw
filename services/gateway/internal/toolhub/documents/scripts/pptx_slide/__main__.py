@@ -9,7 +9,7 @@ except Exception:
     sys.exit(0)
 
 from .clone import duplicate_slide, layout_for_ref, move_last_slide_after, slide_index_for_ref
-from .errors import PPTXLayoutFitError
+from .errors import PPTXLayoutFitError, PPTXParagraphCountError
 from .layout import page_marker_warnings
 from .slides import delete_slide, fill_text_placeholders, positive_index, slide_at
 from .update import update_slide
@@ -116,4 +116,6 @@ except Exception as e:
     error = {"error":str(e)}
     if isinstance(e, PPTXLayoutFitError):
         error["error_code"] = "pptx_layout_fit_conflict"
+    elif isinstance(e, PPTXParagraphCountError):
+        error["error_code"] = "pptx_paragraph_count_conflict"
     print(json.dumps(error, ensure_ascii=False))

@@ -7,6 +7,7 @@ from .text import (
     logical_text_lines,
     measured_text_flow,
     normalized_text,
+    reported_font_size,
     required_text_height,
     shape_font_size,
     shape_uses_multiple_lines,
@@ -24,7 +25,7 @@ def shape_bounds(shape):
         "y": int(shape.top),
         "width": int(shape.width),
         "height": int(shape.height),
-        "font_size_pt": round(shape_font_size(shape), 2) if getattr(shape, "has_text_frame", False) and normalized_text(shape.text) else None,
+        "font_size_pt": reported_font_size(shape) if getattr(shape, "has_text_frame", False) else None,
         "word_wrap": bool(word_wrap) if word_wrap is not None else None,
     }
 
@@ -373,7 +374,7 @@ def validate_slide_layout(prs, slide, updated_indexes, band_groups, card_groups,
             peer_font_uniform = False
         for group in family:
             body_index = group["body_index"]
-            if round(shape_font_size(group["body"]), 2) != before[body_index]["font_size_pt"]:
+            if reported_font_size(group["body"]) != before[body_index]["font_size_pt"]:
                 raise ValueError("coordinated peer body font size changed")
     return {
         "updated_text_fits": True,

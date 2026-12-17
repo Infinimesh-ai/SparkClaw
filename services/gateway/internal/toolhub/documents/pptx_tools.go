@@ -22,8 +22,9 @@ const (
 
 func runPptxSlideAdapter(ctx context.Context, request map[string]any) (map[string]any, error) {
 	result, err := runPythonPackageAdapter(ctx, pptxSlideAdapterPackage, pptxSlideAdapterPackageRoot, pptxSlideAdapterPackageName, request)
-	if documentAdapterErrorCode(err) == "pptx_layout_fit_conflict" {
-		return nil, &app.CodedToolError{Code: app.ToolErrorPPTXLayoutFitConflict, Err: err}
+	switch code := app.ToolErrorCode(documentAdapterErrorCode(err)); code {
+	case app.ToolErrorPPTXLayoutFitConflict, app.ToolErrorPPTXParagraphCountConflict:
+		return nil, &app.CodedToolError{Code: code, Err: err}
 	}
 	return result, err
 }

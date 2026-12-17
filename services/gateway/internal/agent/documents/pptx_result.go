@@ -203,6 +203,7 @@ func pptxScopedOperationContext(blocks, layoutShapes, slideLayouts []any, scope,
 		"- For PPTX text updates, return the exact JSON keys shape_index and text (plus optional mode/find); replacement_text is not a schema key, and Runtime binds old_text and newline behavior from current evidence.",
 		"- Return at most 16 selected text updates, and only include shapes whose replacement text differs from current_text; Runtime coordinates layout for those effective changes.",
 		"- For a broad improve or polish request, make at least one substantive clarity, accuracy, concision, or hierarchy improvement. Runtime rejects changes limited to punctuation, symbols, spacing, or letter case; use an exact text replacement operation when the owner explicitly requests that kind of copy edit.",
+		"- A shape_record with paragraph_count keeps its paragraphs: its text has exactly that many lines separated by \\n, one per paragraph in order. Never merge, drop, or add lines.",
 		"- Update only listed text shapes; do not merge multiple shapes or return Runtime-owned path, output_path, source hash, or single-slide index fields.",
 		"- Use layout_policy=coordinated for slide improvement; use preserve only for exact copy edits that must keep geometry.",
 		"- Blocks marked editable=false or group_child_index>0 are read-only and must never enter editor arguments.",
@@ -276,6 +277,11 @@ func pptxScopedOperationContext(blocks, layoutShapes, slideLayouts []any, scope,
 			continue
 		}
 		record := map[string]any{"slide_index": slideIndex, "shape_index": shapeIndex, "current_text": text, "editable": true}
+		if count := intLikeValue(format["paragraph_count"]); count > 1 {
+			record["paragraph_count"] = count
+		} else if lines, count := pptxParagraphLines(format, text); count > 1 {
+			record["current_text"], record["paragraph_count"] = lines, count
+		}
 		includeShapeLayout := operation == "update_slide" || operation == "update_deck" || operation == "add_slide" || operation == "structural" || operation == ""
 		if shape := layoutByShape[fmt.Sprintf("%d:%d", slideIndex, shapeIndex)]; includeShapeLayout && shape != nil {
 			style, _ := anyMap(shape["text_style"])
@@ -310,6 +316,27 @@ func pptxScopedOperationContext(blocks, layoutShapes, slideLayouts []any, scope,
 		return ""
 	}
 	return strings.Join(lines, "\n")
+}
+
+// pptxParagraphLines is a shape's text with one line per paragraph, and how
+// many paragraphs it has. The read joins paragraphs with spaces, which hides
+// from the model the lines a rewrite has to keep.
+func pptxParagraphLines(format map[string]any, text string) (string, int) {
+	structure, _ := anyMap(format["text_structure"])
+	paragraphs := documentAnySliceFromAny(structure["paragraphs"])
+	if len(paragraphs) < 2 {
+		return text, len(paragraphs)
+	}
+	lines := make([]string, 0, len(paragraphs))
+	for _, value := range paragraphs {
+		paragraph, _ := anyMap(value)
+		lines = append(lines, NormalizePPTXEvidenceText(stringValue(paragraph["text"])))
+	}
+	joined := strings.Join(lines, "\n")
+	if NormalizePPTXEvidenceText(joined) != NormalizePPTXEvidenceText(text) {
+		return text, len(paragraphs)
+	}
+	return joined, len(paragraphs)
 }
 
 func PPTXBusinessProjectionResult(output map[string]any, scope string, targetSlides []int) (map[string]any, bool) {
@@ -387,9 +414,14 @@ func PPTXBusinessProjectionResult(output map[string]any, scope string, targetSli
 				projectedLocation[key] = location[key]
 			}
 		}
+		lines, paragraphs := pptxParagraphLines(format, text)
+		projectedFormat := map[string]any{"editable": editable}
+		if paragraphs > 1 {
+			projectedFormat["paragraph_count"] = paragraphs
+		}
 		record := map[string]any{
-			"kind": "shape_text", "text": text, "location": projectedLocation,
-			"format_metadata": map[string]any{"editable": editable},
+			"kind": "shape_text", "text": lines, "location": projectedLocation,
+			"format_metadata": projectedFormat,
 			"target_hash":     pptxTargetHash(slideIndex, shapeIndex, text, fmt.Sprint(editable)),
 		}
 		projectedBlocks = append(projectedBlocks, record)

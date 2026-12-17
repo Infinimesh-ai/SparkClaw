@@ -126,6 +126,16 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Changed
 
+- Follow-up to the Qwen4 switch. String length bounds no longer reach the
+  decoder, where they removed line breaks and cut text at the first double
+  quote; callers still check lengths. Whole-deck PPTX rewrites keep each
+  shape's paragraphs, and slides whose text inherits its font size can be
+  edited again when the line wrapping changes. Email, document-image and goal evidence limits follow the
+  model window. McDonald's orders keep the food's name apart from its changes,
+  goals that wait for an email read it from the owner's mail, and "next year"
+  in a medicine's expiry date gets the right year. New gated real-model tests
+  cover these paths ([results](docs/qwen4-model-adjustment.md)).
+
 - Product deployment defaults moved to Qwen4. Local and Remote select
   `sparkclaw-product-qwen4-v1`, and the deployment check accepts only that
   profile. Local loads `Qwen/Qwen4-35B-A3B-FP8` on a digest-pinned ARM64

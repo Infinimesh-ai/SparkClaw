@@ -27,7 +27,7 @@ import (
 // isolated file repository. It neither reads personal inventory nor calls Info.
 func TestRealMedicineRoutingAndPlans(t *testing.T) {
 	if os.Getenv("SPARKCLAW_RUN_REAL_MEDICINE") != "1" {
-		t.Skip("set SPARKCLAW_RUN_REAL_MEDICINE=1 and SPARKCLAW_MODEL_CAPACITY_PROFILE=sparkclaw-product-v1 to call the configured real Fast model")
+		t.Skip("set SPARKCLAW_RUN_REAL_MEDICINE=1 and SPARKCLAW_MODEL_CAPACITY_PROFILE to the deployed capacity profile to call the configured real Fast model")
 	}
 	cfg, err := config.Load(filepath.Join("..", "..", "..", "..", "configs", "sparkclaw.default.json"))
 	if err != nil {

@@ -95,6 +95,13 @@
 
 ### Changed
 
+- Qwen4 切换的后续适配。字符串长度限制不再传给解码器：它会去掉换行，并在第一个双引号处截断
+  文本；各调用方仍会检查长度。PPTX 整份改写会保留每个形状的段落；文字沿用模板字号的页面，
+  在换行变化时也能正常修改。邮件、文档图片和目标证据的
+  上限随模型窗口变化。麦当劳点餐会把餐品名称与做法要求分开，等待邮件的目标直接从用户邮箱
+  读取，药品有效期中的“明年”会得到正确年份。新增带开关的真实模型测试覆盖这些路径
+  （[结果](docs/qwen4-model-adjustment.md)）。
+
 - 产品部署默认值切换到 Qwen4。Local 与 Remote 选择 `sparkclaw-product-qwen4-v1`，部署检查也
   只接受该 profile。Local 使用固定 digest 的 ARM64 镜像加载 `Qwen/Qwen4-35B-A3B-FP8`。宿主机
   serve 脚本从 profile 读取默认 checkpoint。`dual-light` 保留自己的 Qwen3.6 checkpoint、镜像与

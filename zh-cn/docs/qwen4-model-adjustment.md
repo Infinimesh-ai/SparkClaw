@@ -299,3 +299,35 @@ P3 实施说明（2026-12-08）：
   - 252 `~/qwen-eval/adjust/`：用例生成 `cases2.py`（复用 `cases.py` 的生产形态构造；含定稿决策提示词 `REWRITE` / `DIRECT_TAIL`），执行 `run2.py`，评分 `score2.py`，原始输出 `raw2-G1..G4.jsonl`，带会话历史的 Tree 请求 `tree_bodies_hist.jsonl`；
   - 容器切换脚本 `~/qwen-eval/ctx/relaunch.py eval|restore`；
   - G5 拆分与 G6 goal 用临时 Go 测试经生产代码跑出，测试已删除。结果 `split.jsonl` / `splitraw.jsonl` / `goal.jsonl` / `goalupdate.jsonl` 已复制到 252 的 `~/qwen-eval/adjust/g56/`。
+
+## 9. 2026-12-17 补充覆盖
+
+本轮使用托管的 `/fast` 端点和 profile `sparkclaw-product-qwen4-v1`，全部经生产代码执行。
+
+### 9.1 字符串长度限制会破坏受约束的文本
+
+- 在该端点上，字符串 schema 只要带 `minLength`、`maxLength` 或宽泛的 `pattern`，就无法输出换行、双引号和反斜杠。让模型照抄 `He said "yes"`，只得到 `He said `；三行文字变成一行。不带限制时可以原样抄写。
+- `modelrouter` 现在会从发出的 schema 中去掉 `minLength` 和 `maxLength`，各调用方仍会检查或截短最终结果。`pattern` 保留，因为只有颜色值和一个 ID 使用它。
+- F 组的引号截断可能有一部分由此造成，因为当时的最终回答带有 `minLength: 1`。F 组没有重跑，由它得出的规则不变。
+
+### 9.2 结果
+
+| 范围 | 结果 | 开关 |
+|---|---|---|
+| 12 页 PPTX 整份改写 | 修复前每次都失败，修复后 4/4；单步输出约 900 token，耗时 4 s | `SPARKCLAW_RUN_REAL_PPTX_DECK` |
+| XLSX 操作选择 | 58/60 和 57/60（门槛 0.95），删除 8/8，困难负例 12/12 | `SPARKCLAW_RUN_REAL_XLSX_OPERATION_EVAL` |
+| 麦当劳点餐意图与排序 | 8 条意图和 9 条排序通过；修正 schema 顺序和字段说明前，5 条意图失败 4 条 | `SPARKCLAW_RUN_REAL_MCD` |
+| 目标设置、长邮件检查、复盘 | 6 个请求的设置 5 轮全过；检查和复盘 3/3 | `SPARKCLAW_RUN_REAL_GOALS` |
+| 文档图片描述 | 8/8 张，全部进入上下文 | `SPARKCLAW_RUN_REAL_DOCUMENT_IMAGES` |
+| 药品文字录入 | 48/48；把年份直接提供给模型之前，“明年六月”12 次中有 5 次被读成今年 | `SPARKCLAW_MEDICINE_REAL_MODEL_URL` |
+
+- XLSX 语料有改动：原先没给新值、目标不存在或要求改成现值的正例，改成了可以执行的请求。操作类型、门槛和负例不变。改动前后的结果不可直接比较。
+- XLSX 仍不一致的两条用例只匹配一个单元格，`update_cell` 与 `replace_text` 的效果相同。
+
+### 9.3 速度
+
+托管端点的生成速度约为 117 token/s，高于在 252 上测得的 30 token/s；它报告的窗口为 792064 token，profile 使用 262144。超时设置没有改动。单台 GB10 的本地部署没有重测，30 token/s 的估计在那里仍然适用。
+
+### 9.4 仍未覆盖
+
+PPTX 视觉检查与修复、DOCX 端到端编辑、药品包装照片没有在 Qwen4 上跑过。

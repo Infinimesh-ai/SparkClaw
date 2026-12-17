@@ -299,3 +299,35 @@ Every phase must satisfy the UI constraints in `CLAUDE.md`: existing pages, entr
   - 252 `~/qwen-eval/adjust/`: case builder `cases2.py` (reuses the production-shape builders of `cases.py`; holds the final decision prompt `REWRITE` / `DIRECT_TAIL`), runner `run2.py`, scoring `score2.py`, raw output `raw2-G1..G4.jsonl`, Tree requests with conversation history `tree_bodies_hist.jsonl`;
   - container switch script `~/qwen-eval/ctx/relaunch.py eval|restore`;
   - G5 splitting and G6 goals ran through production code in temporary Go tests, since deleted. Results `split.jsonl` / `splitraw.jsonl` / `goal.jsonl` / `goalupdate.jsonl` are copied to 252 `~/qwen-eval/adjust/g56/`.
+
+## 9. Coverage Added on 2026-12-17
+
+This run used the hosted `/fast` endpoint with profile `sparkclaw-product-qwen4-v1`, through production code.
+
+### 9.1 String length bounds break constrained text
+
+- On this endpoint a string schema with `minLength`, `maxLength` or a broad `pattern` cannot contain a line break, a double quote or a backslash. Asked to copy `He said "yes"`, the model returned `He said `; three lines came back as one. The same string without a bound was copied exactly.
+- `modelrouter` now removes `minLength` and `maxLength` from the schema it sends. Every caller still checks or trims the finished value. `pattern` stays, because only a color value and an ID use it.
+- This probably explains part of the quote truncation seen in group F, since the final answer carried `minLength: 1`. Group F was not rerun, so the rules derived from it are unchanged.
+
+### 9.2 Results
+
+| Area | Result | Gate |
+|---|---|---|
+| Whole-deck PPTX rewrite, 12 slides | Failed every run before the fixes, 4/4 after; one step of about 900 output tokens, 4 s | `SPARKCLAW_RUN_REAL_PPTX_DECK` |
+| XLSX operation selection | 58/60 and 57/60 (threshold 0.95), delete 8/8, hard negatives 12/12 | `SPARKCLAW_RUN_REAL_XLSX_OPERATION_EVAL` |
+| McDonald's order intent and ranking | 8 intents and 9 rankings pass; 4 of 5 intents failed before the schema order and field text were fixed | `SPARKCLAW_RUN_REAL_MCD` |
+| Goal setup, long-mail check, review | Setup 5/5 rounds of 6 requests; check and review 3/3 | `SPARKCLAW_RUN_REAL_GOALS` |
+| Document image descriptions | 8/8 images, all reach the context | `SPARKCLAW_RUN_REAL_DOCUMENT_IMAGES` |
+| Medicine text entry | 48/48; "明年六月" was read as this year in 5 of 12 tries before the years were given to the model | `SPARKCLAW_MEDICINE_REAL_MODEL_URL` |
+
+- The XLSX corpus changed: positive cases that gave no new value, named a missing target, or asked for the value already present now state an executable request. The operations, thresholds and negative cases are unchanged. Results from before this change are not comparable.
+- In the two XLSX cases that still differ, only one cell matches, so `update_cell` and `replace_text` have the same effect.
+
+### 9.3 Speed
+
+The hosted endpoint generated about 117 token/s, not the 30 token/s measured on 252, and reports a 792064-token window while the profile uses 262144. Timeouts were not changed. A local deployment on one GB10 was not remeasured, so the 30 token/s estimate still applies there.
+
+### 9.4 Still not covered
+
+PPTX visual assessment and repair, end-to-end DOCX edits, and medicine package photos have no Qwen4 run.

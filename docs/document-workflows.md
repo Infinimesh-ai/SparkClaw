@@ -530,7 +530,8 @@ checks against an ephemeral output. The candidate is eligible for approval only
 after that output is removed and the preflight succeeds. A typed
 `pptx_layout_fit_conflict` gets one semantic repair against the same evidence
 projection so Runtime can shorten the proposed text; the repair creates no tool
-call or approval of its own. A second layout failure or any non-semantic
+call or approval of its own. `pptx_paragraph_count_conflict`, a text whose line
+count differs from its shape's paragraphs, gets the same single repair. A second layout failure or any non-semantic
 preflight failure blocks without presenting an unexecutable approval. Source
 and target freshness are still revalidated after approval.
 

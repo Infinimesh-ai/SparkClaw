@@ -23,8 +23,15 @@ import (
 // routing, the iteration node and final synthesis on the configured model.
 func newRealIterationRuntime(t *testing.T) (Runtime, *store.MemoryStore, app.Session, *toolhub.ToolHub) {
 	t.Helper()
-	if os.Getenv("SPARKCLAW_RUN_REAL_ITERATION") != "1" {
-		t.Skip("set SPARKCLAW_RUN_REAL_ITERATION=1 with SPARKCLAW_MODEL_CAPACITY_PROFILE, SPARKCLAW_FAST_BASE_URL and SPARKCLAW_FAST_MODEL")
+	return newRealModelRuntime(t, "SPARKCLAW_RUN_REAL_ITERATION")
+}
+
+// newRealModelRuntime is an isolated runtime on the configured real model;
+// the test is skipped unless gate is 1.
+func newRealModelRuntime(t *testing.T, gate string) (Runtime, *store.MemoryStore, app.Session, *toolhub.ToolHub) {
+	t.Helper()
+	if os.Getenv(gate) != "1" {
+		t.Skipf("set %s=1 with SPARKCLAW_MODEL_CAPACITY_PROFILE, SPARKCLAW_FAST_BASE_URL and SPARKCLAW_FAST_MODEL", gate)
 	}
 	cfg := configtest.MustLoadProfile(os.Getenv("SPARKCLAW_MODEL_CAPACITY_PROFILE"))
 	cfg.Model.Mock = false

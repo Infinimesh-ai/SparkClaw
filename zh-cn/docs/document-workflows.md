@@ -394,7 +394,8 @@ PPTX adapter 之外的 parent deadline 当前会保守地报告为 read-stage op
 相同的 edit、重读、layout 与 preservation 校验。只有临时输出已删除且预检通过的候选才可
 进入 approval。类型化的
 `pptx_layout_fit_conflict` 会基于同一 evidence projection 触发一次语义修复，让 Runtime
-缩短候选文案；修复本身不会创建 tool call 或 approval。第二次 layout 失败或任何非语义预检
+缩短候选文案；修复本身不会创建 tool call 或 approval。文本行数与形状段落数不一致时返回
+`pptx_paragraph_count_conflict`，同样只修复一次。第二次 layout 失败或任何非语义预检
 失败都会直接阻断，不向用户展示无法执行的 approval。Approval 后仍会重新校验 source 与
 target freshness。
 

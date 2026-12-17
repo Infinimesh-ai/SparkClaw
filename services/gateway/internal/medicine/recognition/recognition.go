@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -169,7 +170,7 @@ const textSystem = `你是 SparkClaw 家庭药箱的录入助手。用户用一�
 只提取文字里明确写出的内容，没写的字段一律留空：quantity 为 null，expires_on、location、usage 为空字符串。不要补充或推测剩余数量、有效期、存放位置或用途。
 name 是药品通用名或商品名；quantity 是剩余数量（数字）；unit 是剩余数量的单位；location 是存放位置；usage 是文字中写出的用途或适应症（40 字以内）。
 “有一瓶”“还剩七片”“两盒”这类说法都是剩余数量，中文数字写成阿拉伯数字；“一盒十片”里的“十片”是包装规格，不是剩余数量。
-expires_on 是有效期，格式 YYYY-MM-DD。只写到年月时取该月最后一天；“明年六月”这类相对说法按 today 换算；没写有效期就填空字符串。
+expires_on 是有效期，格式 YYYY-MM-DD。写明了哪一天就照写那一天；只写到年月、没写日时才取该月最后一天；“明年六月”这类相对说法的年份直接取输入里的“今年”“明年”“后年”；没写有效期就填空字符串。
 ` + categoryGuide + `
 category 根据药名和用途判断。文字没写单位时按药品剂型选最常见的 unit。
 如果文字提到不止一种药品，multiple_medicines 为 true，不要从中挑一种，其余字段留空。
@@ -289,7 +290,14 @@ type TextInput struct {
 // date that does not exist or a quantity out of range is dropped rather than
 // shown to the owner as if the text had said it.
 func parseText(ctx context.Context, model TextModel, text, today string) (TextParse, modelrouter.ChatResult, error) {
-	user, _ := json.Marshal(map[string]string{"today": today, "text": text})
+	input := map[string]string{"today": today, "text": text}
+	// The model reads a relative year off these instead of adding to today.
+	if day, err := time.Parse(time.DateOnly, today); err == nil {
+		for i, name := range []string{"今年", "明年", "后年"} {
+			input[name] = strconv.Itoa(day.Year() + i)
+		}
+	}
+	user, _ := json.Marshal(input)
 	chat, err := model.ChatWithProfileOptions(ctx, modelcapacity.OperationMedicineParse, "fast", textSystem, string(user),
 		modelrouter.ChatOptions{StrictJSONSchema: &modelrouter.StrictJSONSchema{Name: "medicine_text_parse_v1", Schema: textSchema}})
 	if err != nil {

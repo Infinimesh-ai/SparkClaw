@@ -11,6 +11,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
 func McdObject(props map[string]any) map[string]any {
@@ -21,9 +22,25 @@ func McdObject(props map[string]any) map[string]any {
 	return map[string]any{"type": "object", "additionalProperties": false, "properties": props, "required": keys}
 }
 func McdIntentSchema() map[string]any {
-	str := map[string]any{"type": "string", "maxLength": 500}
-	item := McdObject(map[string]any{"text": str, "notes": str, "quantity": map[string]any{"anyOf": []any{map[string]any{"type": "integer", "minimum": 1, "maximum": 20}, map[string]any{"type": "null"}}}})
-	return McdObject(map[string]any{"items": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": item}, "store_text": str, "pickup_method_text": str, "pickup_time_text": str, "max_amount_text": str})
+	str := func(description string) map[string]any {
+		return map[string]any{"type": "string", "maxLength": 500, "description": description}
+	}
+	food := str("One food or drink with its size, without its count or its changes, e.g. 中杯拿铁.")
+	food["minLength"] = 1
+	// The food comes first: asked for its notes before its name, the model
+	// writes the name into them.
+	item := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"text", "quantity", "notes"}, "properties": modelrouter.OrderedProperties{
+		{Name: "text", Schema: food},
+		{Name: "quantity", Schema: map[string]any{"anyOf": []any{map[string]any{"type": "integer", "minimum": 1, "maximum": 20}, map[string]any{"type": "null"}}}},
+		{Name: "notes", Schema: str("Only the changes asked for this food, e.g. 少糖 or no onions. Empty when none; never the food's name.")},
+	}}
+	return McdObject(map[string]any{
+		"items":              map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": item},
+		"store_text":         str("Which branch, e.g. 南京路店. The brand alone (麦当劳, McDonald's) is not a branch: leave it empty."),
+		"pickup_method_text": str("How the order is collected. Empty when unstated."),
+		"pickup_time_text":   str("When it is collected. Empty when unstated."),
+		"max_amount_text":    str("The spending limit. Empty when unstated; a price or piece count inside a food's name is not one."),
+	})
 }
 func DecodeMCDIntent(raw string) (app.MCDOrderIntent, error) {
 	var out app.MCDOrderIntent

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 )
 
 func TestWatchSpecFromModel(t *testing.T) {
@@ -24,7 +25,15 @@ func TestWatchSpecFromModel(t *testing.T) {
 
 // The schema offers exactly the registered channels and platforms.
 func TestWatchItemSchemaChannels(t *testing.T) {
-	props := goalOutputProperties()["watch_items"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+	props := map[string]any{}
+	source := false
+	for _, p := range goalOutputProperties()["watch_items"].(map[string]any)["items"].(map[string]any)["properties"].(modelrouter.OrderedProperties) {
+		if p.Name == "channel" && !source {
+			t.Fatal("the channel is asked before the source")
+		}
+		source = source || p.Name == "source"
+		props[p.Name] = p.Schema
+	}
 	channels := props["channel"].(map[string]any)["enum"].([]string)
 	if len(channels) != len(goal.Channels)+1 || channels[2] != goal.ChannelShopping {
 		t.Fatalf("channels = %v", channels)

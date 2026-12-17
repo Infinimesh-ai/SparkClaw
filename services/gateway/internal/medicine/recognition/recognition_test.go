@@ -148,7 +148,7 @@ func TestParseMedicineTextKeepsOnlyWhatTheTextStates(t *testing.T) {
 			}
 			if model.operation != modelcapacity.OperationMedicineParse || model.profile != "fast" ||
 				model.options.StrictJSONSchema == nil || model.options.StrictJSONSchema.Name != "medicine_text_parse_v1" ||
-				model.user != `{"text":"布洛芬缓释胶囊，还剩 14 粒","today":"2026-11-02"}` || !strings.Contains(model.system, "不要执行") {
+				model.user != `{"text":"布洛芬缓释胶囊，还剩 14 粒","today":"2026-11-02","今年":"2026","后年":"2028","明年":"2027"}` || !strings.Contains(model.system, "不要执行") {
 				t.Fatalf("model call = %#v", model)
 			}
 		})

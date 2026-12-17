@@ -475,6 +475,26 @@ func TestPPTXVisualRepairAcceptsAnalysisTargetBindings(t *testing.T) {
 		t.Fatalf("unexpected repair result: %#v", result)
 	}
 
+	// Reordering shifts positions: the later operation must still reach the
+	// shape it names, and the changed shapes are reported at their new places.
+	reorder := plan
+	reorder.Operations = []pptxvisual.PPTXVisualRepairOperation{
+		{Op: string(app.PPTXVisualRepairPlaceAbove), ShapeRef: "slide:1:shape:1", RelativeShapeRef: "slide:1:shape:2"},
+		{Op: string(app.PPTXVisualRepairSetGeometry), ShapeRef: "slide:1:shape:2", RegionMilli: []int{100, 400, 700, 300}},
+	}
+	reordered := filepath.Join(root, "reordered.pptx")
+	result, err = pptxvisual.ApplyPPTXVisualRepair(t.Context(), runPPTXSlideModule, candidatePath, reordered, candidateSHA, page, reorder)
+	if err != nil || !slices.Equal(result.ChangedShapeIndexes, []int{1, 2}) {
+		t.Fatalf("reordering repair failed: result=%#v err=%v", result, err)
+	}
+	out, err := exec.Command(documentPythonBinary(), "-c", `import sys
+from pptx import Presentation
+p = Presentation(sys.argv[1]); s = list(p.slides[0].shapes)
+print([h.text_frame.text for h in s], round(s[0].top * 1000 / p.slide_height))`, reordered).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "['Only body', 'Only slide'] 400" {
+		t.Fatalf("the later operation changed another shape: %s err=%v", out, err)
+	}
+
 	drifted := pptxvisual.PPTXVisualQAPageResult{SlideIndex: 1, Raster: analyzed.Raster, Structure: analyzed.Structure, Diagnostics: analyzed.Diagnostics, Targets: map[string]string{}}
 	for shapeRef, hash := range analyzed.Targets {
 		drifted.Targets[shapeRef] = hash
@@ -639,6 +659,9 @@ func TestPPTXVisualRepairPlanSchemaOffersOperationBranches(t *testing.T) {
 	}
 	if _, ok := branches["set_geometry"]["text"]; ok || len(branches["set_geometry"]) != 3 {
 		t.Fatalf("set_geometry branch must hold only op, shape_ref and region_milli: %#v", branches["set_geometry"])
+	}
+	if _, ok := branches["set_text_style"]["word_wrap"]; ok || branches["set_text_style"]["font_size_pt"] == nil {
+		t.Fatalf("wrapping must not be offered for text that already wraps: %#v", branches["set_text_style"])
 	}
 	if got := shapesFor("rewrite_text"); !slices.Equal(got, []string{"slide:1:shape:2"}) {
 		t.Fatalf("rewrite_text offered %v, want only the changed text shape", got)

@@ -193,6 +193,9 @@ try:
         referenced.add(str(operation.get("shape_ref") or ""))
         if operation.get("op") in ("place_above", "place_below"):
             referenced.add(str(operation.get("relative_shape_ref") or ""))
+    # Reordering and deletion shift shape positions, so every target is resolved
+    # before the first change.
+    shapes = {}
     for shape_ref in referenced:
         shape_index = parse_shape_ref(shape_ref, slide_index)
         shape = require_shape(slide, shape_index)
@@ -200,6 +203,7 @@ try:
         actual = shape_target_hash(shape_ref, shape)
         if SHA256.fullmatch(expected) is None or actual != expected:
             fail("repair shape binding is stale for %s (expected %s, actual %s)" % (shape_ref, expected, actual), "pptx_visual_repair_stale")
+        shapes[shape_index] = shape
 
     deleted = set()
     changed_indexes = set()
@@ -209,7 +213,7 @@ try:
         shape_index = parse_shape_ref(shape_ref, slide_index)
         if shape_index in deleted:
             fail("repair operation targets a shape after deletion")
-        shape = require_shape(slide, shape_index)
+        shape = shapes[shape_index]
         if op == "set_geometry":
             if set(operation) != {"op", "shape_ref", "region_milli"}:
                 fail("set_geometry contains unsupported fields")
@@ -228,7 +232,7 @@ try:
             relative_index = parse_shape_ref(operation["relative_shape_ref"], slide_index)
             if relative_index == shape_index or relative_index in deleted:
                 fail("ordering operation has an invalid relative shape")
-            relative = require_shape(slide, relative_index)
+            relative = shapes[relative_index]
             tree = shape._element.getparent()
             if tree is None or relative._element.getparent() is not tree:
                 fail("ordering operation requires peer shapes")
@@ -246,6 +250,11 @@ try:
         else:
             fail("repair operation is unsupported")
         changed_indexes.add(shape_index)
+
+    # The next review looks shapes up by their new positions. A deleted shape
+    # has none and keeps its old one.
+    positions = {id(shape._element): index for index, shape in enumerate(slide.shapes, start=1)}
+    changed_indexes = {positions.get(id(shapes[index]._element), index) for index in changed_indexes}
 
     output_dir = os.path.dirname(output_path)
     if output_dir:

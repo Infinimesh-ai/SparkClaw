@@ -36,6 +36,25 @@ func (p RequirementsPatch) empty() bool {
 // Empty reports a patch that changes nothing.
 func (p RequirementsPatch) Empty() bool { return p.empty() }
 
+// setupCategory is setup's patch with the category only when the owner left
+// it open. A new category brings its recommended cadence while the goal
+// still has the recommended one of the first guess.
+func setupCategory(g Goal, p RequirementsPatch) RequirementsPatch {
+	if p.Category == nil {
+		return p
+	}
+	if !g.Flags.CategoryAuto {
+		p.Category = nil
+		return p
+	}
+	c := strings.TrimSpace(*p.Category)
+	if c != g.Category && ValidCategory(c) && p.Cadence == nil && p.DailyTime == nil && g.Cadence.Same(RecommendedCadence(g.Category)) {
+		cadence := RecommendedCadence(c)
+		p.Cadence = &cadence
+	}
+	return p
+}
+
 func quoted(zh bool, s string) string {
 	if s == "" {
 		return pick(zh, "空", "empty")
@@ -995,7 +1014,11 @@ func ApplyUpdate(doc Doc, uc UpdateContext, u Update, now time.Time) (Change, *R
 	started := orNow(uc.StartedAt, b.now)
 	var lines []string
 	if r := u.Requirements; r != nil && !r.empty() {
-		changes, err := applyRequirements(&b.change.Goal, *r)
+		patch := *r
+		if scope == OperationCreate {
+			patch = setupCategory(b.change.Goal, patch)
+		}
+		changes, err := applyRequirements(&b.change.Goal, patch)
 		if err != nil {
 			return Change{}, nil, err
 		}

@@ -499,8 +499,22 @@ func runReply(run goals.Run, err error) domainReply {
 type goalCreateArgs struct {
 	Kind     string `json:"kind"`
 	Category string `json:"category"`
-	Request  string `json:"request"`
-	ParentID string `json:"parent_id"`
+	// CategoryChosen: the owner picked the category capsule. Phones that do
+	// not send it sent "other" when no capsule was picked.
+	CategoryChosen *bool  `json:"category_chosen"`
+	Request        string `json:"request"`
+	ParentID       string `json:"parent_id"`
+}
+
+// categoryAuto reports whether setup should classify the goal.
+func (a goalCreateArgs) categoryAuto() bool {
+	if a.Category == "" {
+		return true
+	}
+	if a.CategoryChosen != nil {
+		return !*a.CategoryChosen
+	}
+	return a.Category == goal.CategoryOther
 }
 
 type goalPatchArgs struct {
@@ -664,7 +678,7 @@ func init() {
 			return reply(http.StatusOK, map[string]any{"series": series})
 		}),
 		"goals.create": goalMethod(true, func(ctx context.Context, c goalCall, a goalCreateArgs) domainReply {
-			doc, run, err := c.service.Create(ctx, c.caller(), goals.CreateInput{Category: a.Category, Request: a.Request, ParentID: a.ParentID})
+			doc, run, err := c.service.Create(ctx, c.caller(), goals.CreateInput{Category: a.Category, CategoryAuto: a.categoryAuto(), Request: a.Request, ParentID: a.ParentID})
 			if err != nil {
 				return goalReply(err)
 			}

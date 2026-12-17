@@ -47,15 +47,6 @@ func MatchGoal(candidates []goal.Doc, text, ref string) (*goal.Doc, []goal.Doc) 
 	return nil, candidates
 }
 
-var goalCategoryWords = map[string][]string{
-	goal.CategoryFinance: {"股票", "股市", "大盘", "a股", "基金", "理财", "存钱", "黄金", "stock", "fund", "saving", "gold"},
-	goal.CategoryNews:    {"新闻", "资讯", "要闻", "news"},
-	goal.CategorySport:   {"跑步", "运动", "健身", "跑", "球", "run", "sport", "workout"},
-	goal.CategoryHealth:  {"减重", "减肥", "体重", "喝水", "睡眠", "健康", "weight", "health", "sleep"},
-	goal.CategoryStudy:   {"学习", "单词", "论文", "考试", "study", "word", "paper"},
-	goal.CategoryLife:    {"门票", "习惯", "生活", "ticket", "habit"},
-}
-
 func goalMatchScore(g goal.Goal, text string) int {
 	score := 0
 	title := strings.ToLower(g.Title)
@@ -73,27 +64,13 @@ func goalMatchScore(g goal.Goal, text string) int {
 			score += 2
 		}
 	}
-	for _, word := range goalCategoryWords[g.Category] {
+	for _, word := range goal.CategoryWords[g.Category] {
 		if strings.Contains(text, word) {
 			score += 2
 			break
 		}
 	}
 	return score
-}
-
-// GuessGoalCategory reads the category of a main-chat creation request;
-// setup refines everything else. Version 4 goals have no kind.
-func GuessGoalCategory(text string) string {
-	lower := strings.ToLower(text)
-	for _, c := range []string{goal.CategoryFinance, goal.CategoryNews, goal.CategoryHealth, goal.CategorySport, goal.CategoryStudy, goal.CategoryLife} {
-		for _, word := range goalCategoryWords[c] {
-			if strings.Contains(lower, word) {
-				return c
-			}
-		}
-	}
-	return goal.CategoryOther
 }
 
 // WriteGoalFiles writes a record's 产出物 under the owner's workspace. Paths

@@ -70,6 +70,7 @@ type mockGoalRequest struct {
 		Title      string `json:"title"`
 		Brief      string `json:"brief"`
 		Kind       string `json:"kind"`
+		Category   string `json:"category"`
 		WatchItems []struct {
 			ID     string `json:"id"`
 			Name   string `json:"name"`
@@ -93,7 +94,7 @@ func mockGoalEmpty(zh bool) map[string]any {
 			"change_focus_rules": false, "focus_rules": []any{}, "change_cadence": false, "cadence": map[string]any{"kind": "", "n": 0, "weekdays": []any{}, "time": ""}}
 	}
 	return map[string]any{
-		"goal_name": "", "reply": pick("好的。", "OK."),
+		"goal_name": "", "category": "", "reply": pick("好的。", "OK."),
 		"requirements": requirements(), "watch_items": []any{},
 		"plan":          map[string]any{"change": false, "stages": []any{}, "current_actions": []any{}},
 		"status":        map[string]any{"headline": "", "summary": "", "metrics": []any{}, "has_progress": false, "progress": map[string]any{"current": 0, "target": 0, "unit": "", "label": ""}, "focus_hits": []any{}},
@@ -161,6 +162,7 @@ func mockGoalWorkflow(user string) string {
 		files := []any{map[string]any{"title": pick("今日数据", "Today's figures"), "media_type": "text/csv", "content": "label,value\n" + pick("指数", "Index") + ",3200\n"}}
 		out["record"] = map[string]any{"outcome": outcome, "headline": headline, "summary": "", "body": "## " + headline, "metrics": []any{map[string]any{"label": pick("指数", "Index"), "value": "3,200", "trend": "up"}}, "files": files}
 	case "create":
+		out["category"] = request.Goal.Category
 		answered := len(request.Conversation) > 1
 		if !answered {
 			out["reply"] = pick("先确认几件事：\n1. 关注范围？\n2. 多久跟进一次？", "A few questions:\n1. Scope?\n2. How often?")

@@ -55,7 +55,7 @@ func (b *AgentBackend) CreateGoalFromChat(ctx context.Context, ownerID, sessionI
 		deviceID = header.OriginDeviceID
 	}
 	workspace := s.Workspace(ctx, ownerID)
-	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Workspace: workspace, DeviceID: deviceID, Category: category, Request: request}, time.Now())
+	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: ownerID, Workspace: workspace, DeviceID: deviceID, Category: category, CategoryAuto: true, Request: request}, time.Now())
 	if err != nil {
 		return goal.Doc{}, err
 	}

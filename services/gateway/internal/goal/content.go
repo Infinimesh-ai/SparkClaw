@@ -76,6 +76,36 @@ func WithDisclaimer(body, category, language string) string {
 	return body + "\n\n---\n" + d
 }
 
+// CategoryWords are the words that point at a category. They give a first
+// guess before setup classifies the goal, and help match a chat sentence to
+// a goal.
+var CategoryWords = map[string][]string{
+	CategoryFinance: {"股票", "股市", "股价", "大盘", "a股", "港股", "美股", "自选股", "持仓", "基金", "理财", "存钱", "黄金", "债券", "汇率", "比特币", "stock", "fund", "saving", "gold", "invest"},
+	CategoryHealth:  {"减重", "减肥", "体重", "喝水", "睡眠", "健康", "血压", "血糖", "用药", "吃药", "体检", "饮食", "卡路里", "weight", "health", "sleep", "diet", "blood"},
+	CategoryNews:    {"新闻", "资讯", "要闻", "news"},
+	CategorySport:   {"跑步", "运动", "健身", "跑", "球", "游泳", "骑行", "run", "sport", "workout", "gym"},
+	CategoryStudy:   {"学习", "单词", "论文", "考试", "课程", "study", "vocabulary", "paper", "exam"},
+	CategoryLife:    {"门票", "习惯", "生活", "ticket", "habit"},
+}
+
+// categoryOrder is the order CategoryWords are tried in: finance and health
+// first, so a request that touches them gets their disclaimer.
+var categoryOrder = []string{CategoryFinance, CategoryHealth, CategoryNews, CategorySport, CategoryStudy, CategoryLife}
+
+// GuessCategory is the first guess at a request's category from its words;
+// "other" when none match.
+func GuessCategory(text string) string {
+	lower := strings.ToLower(text)
+	for _, c := range categoryOrder {
+		for _, word := range CategoryWords[c] {
+			if strings.Contains(lower, word) {
+				return c
+			}
+		}
+	}
+	return CategoryOther
+}
+
 // Template is one starter card on the goals list (P1).
 type Template struct {
 	Category string `json:"category"`

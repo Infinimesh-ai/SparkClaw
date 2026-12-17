@@ -194,8 +194,10 @@ func (s *Service) Metrics(ctx context.Context, ownerID, id string, recordLimit i
 // CreateInput is a new goal asked for by the owner.
 type CreateInput struct {
 	Category string
-	Request  string
-	ParentID string
+	// CategoryAuto: the owner did not choose the category; setup does.
+	CategoryAuto bool
+	Request      string
+	ParentID     string
 }
 
 // Create creates a goal in setup on the caller's device. Setup starts at
@@ -208,7 +210,7 @@ func (s *Service) Create(ctx context.Context, caller Caller, input CreateInput) 
 		}
 	}
 	workspace := s.Workspace(ctx, caller.OwnerID)
-	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: caller.OwnerID, Workspace: workspace, DeviceID: caller.DeviceID, Category: input.Category, Request: input.Request, ParentID: input.ParentID}, time.Now())
+	g, err := goal.NewGoal(goal.NewGoalInput{OwnerID: caller.OwnerID, Workspace: workspace, DeviceID: caller.DeviceID, Category: input.Category, CategoryAuto: input.CategoryAuto, Request: input.Request, ParentID: input.ParentID}, time.Now())
 	if err != nil {
 		return goal.Doc{}, Run{}, err
 	}

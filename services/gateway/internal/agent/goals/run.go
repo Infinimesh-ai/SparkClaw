@@ -181,7 +181,7 @@ func RunFromMainChat(ctx context.Context, host RunHost, backend Backend, in Run,
 	in.MainChat = true
 	ownerID := in.OwnerID
 	if op == goal.OperationCreate {
-		doc, err := backend.CreateGoalFromChat(ctx, ownerID, in.Run.SessionID, GuessGoalCategory(in.Content), in.Content)
+		doc, err := backend.CreateGoalFromChat(ctx, ownerID, in.Run.SessionID, goal.GuessCategory(in.Content), in.Content)
 		in.Action = Action{GoalID: doc.Goal.ID, Operation: goal.OperationCreate, Trigger: goal.TriggerMainChat}
 		if err != nil {
 			return finishRun(ctx, host, backend, in, route, "failed", PickText(zh, "目标暂时无法新建，请稍后在「目标」里再试。", "The goal could not be created. Try again later from Goals."), nil)

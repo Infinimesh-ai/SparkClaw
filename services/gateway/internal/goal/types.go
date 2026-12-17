@@ -170,6 +170,10 @@ type Flags struct {
 	// DigestMissing is set when the closing review failed; goals.review
 	// regenerates it.
 	DigestMissing bool `json:"digest_missing,omitempty"`
+	// CategoryAuto: the owner did not pick the category (no capsule chosen,
+	// or created from a chat), so setup classifies the goal. It ends when
+	// the owner sets the category.
+	CategoryAuto bool `json:"category_auto,omitempty"`
 }
 
 // Goal is the goals row: the summary (概要) and the current status.

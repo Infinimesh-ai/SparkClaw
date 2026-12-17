@@ -89,15 +89,21 @@ type NewGoalInput struct {
 	// Kind is ignored: version 4 has no kinds (old phones still send it).
 	Kind     string
 	Category string
-	Request  string
-	ParentID string
-	Language string
-	Timezone string
+	// CategoryAuto marks a category the owner did not choose: setup
+	// classifies the goal, starting from a guess by its words.
+	CategoryAuto bool
+	Request      string
+	ParentID     string
+	Language     string
+	Timezone     string
 }
 
 // NewGoal builds a goal in setup. The setup questionnaire fills the summary.
 func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 	request := strings.TrimSpace(in.Request)
+	if in.CategoryAuto && (in.Category == "" || in.Category == CategoryOther) {
+		in.Category = GuessCategory(request)
+	}
 	if in.Category == "" {
 		in.Category = CategoryOther
 	}
@@ -126,6 +132,7 @@ func NewGoal(in NewGoalInput, now time.Time) (Goal, error) {
 		DailyTime: RecommendedTime(in.Category), Cadence: RecommendedCadence(in.Category), Timezone: tz, Language: lang, FocusRules: []FocusRule{},
 		Boundaries: []string{}, Plan: Plan{Stages: []Stage{}, CurrentActions: []PlanAction{}},
 		Status:   Status{Metrics: []Metric{}, NextSteps: []string{}, Actions: []Action{}, FocusHits: []string{}},
+		Flags:    Flags{CategoryAuto: in.CategoryAuto},
 		ParentID: strings.TrimSpace(in.ParentID), CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -170,6 +177,9 @@ func Patch(doc Doc, in PatchInput, sessionID string, now time.Time) (Change, err
 	changes, err := applyRequirements(&b.change.Goal, in)
 	if err != nil {
 		return Change{}, err
+	}
+	if in.Category != nil {
+		b.change.Goal.Flags.CategoryAuto = false
 	}
 	if len(changes) == 0 {
 		return b.change, nil

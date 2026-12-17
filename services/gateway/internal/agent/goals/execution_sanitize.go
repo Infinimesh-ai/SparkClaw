@@ -223,6 +223,12 @@ func (e *Execution) sanitize(out goalModelOutput) goal.Update {
 			u.Requirements = &p
 		}
 		u.WatchItems = e.watchOps(out.WatchItems, false)
+		if c := strings.TrimSpace(out.Category); e.doc.Goal.Flags.CategoryAuto && goal.ValidCategory(c) {
+			if u.Requirements == nil {
+				u.Requirements = &goal.RequirementsPatch{}
+			}
+			u.Requirements.Category = &c
+		}
 		u.Plan = e.planPatch(out)
 		u.Notes.Add = noteDrafts(out.Notes.Add)
 	case goal.OperationDiscuss:

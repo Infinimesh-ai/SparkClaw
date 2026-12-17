@@ -36,7 +36,7 @@ func ValidBinding(binding Binding) bool {
 	return idPattern.MatchString(binding.OwnerID) && idPattern.MatchString(binding.ClientID) && idPattern.MatchString(binding.InstallationID) && idPattern.MatchString(binding.ConversationID)
 }
 func Valid(record Record) bool {
-	if record.SchemaVersion != SchemaVersion || !idPattern.MatchString(record.ID) || !idPattern.MatchString(record.RequestID) || !idPattern.MatchString(record.SourceMessageID) || !digestPattern.MatchString(record.SourceTextSHA256) || !digestPattern.MatchString(record.ContextSHA256) || !digestPattern.MatchString(record.PromptSHA256) || !idPattern.MatchString(record.GraphRevision) || !idPattern.MatchString(record.CatalogRevision) || !idPattern.MatchString(record.CalibrationRevision) || len(record.Options) < 1 || len(record.Options) > 2 {
+	if record.SchemaVersion != SchemaVersion || !idPattern.MatchString(record.ID) || !idPattern.MatchString(record.RequestID) || !idPattern.MatchString(record.SourceMessageID) || !digestPattern.MatchString(record.SourceTextSHA256) || !digestPattern.MatchString(record.PromptSHA256) || !idPattern.MatchString(record.GraphRevision) || !idPattern.MatchString(record.CatalogRevision) || !idPattern.MatchString(record.CalibrationRevision) || len(record.Options) < 1 || len(record.Options) > 2 {
 		return false
 	}
 	issued, err := time.Parse(time.RFC3339, record.IssuedAt)

@@ -10,10 +10,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/appstream"
 )
 
@@ -159,59 +157,3 @@ func Digest(value any) (string, error) {
 	return TextDigest(string(raw)), nil
 }
 func BindingDigest(value any) (string, error) { return Digest(value) }
-
-type SnapshotFile struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Size   int    `json:"size"`
-	SHA256 string `json:"sha256"`
-	Source string `json:"source"`
-}
-type SnapshotMessage struct {
-	ID               string
-	Role             string
-	Content          string
-	Files            []SnapshotFile
-	FilesUnavailable bool
-}
-
-// ContextDigest hashes only admitted input. It excludes clarification metadata
-// and normalizes original current files to their message's attachment source.
-func ContextDigest(messages []SnapshotMessage, source string) (string, error) {
-	// Host admission and verification include the current input after the
-	// entire selected history. A client envelope already includes that input.
-	const limit = max(app.WorkbenchContextMessages, app.WorkbenchSelectedMessages+1)
-	if len(messages) == 0 || len(messages) > limit || source == "" {
-		return "", ErrInvalid
-	}
-	type message struct {
-		ID               string         `json:"id"`
-		Role             string         `json:"role"`
-		TextSHA256       string         `json:"text_sha256"`
-		Files            []SnapshotFile `json:"files"`
-		FilesUnavailable bool           `json:"files_unavailable"`
-	}
-	normalized := make([]message, 0, len(messages))
-	seen := map[string]bool{}
-	for _, m := range messages {
-		if !idPattern.MatchString(m.ID) || seen[m.ID] || (m.Role != "user" && m.Role != "assistant") || !utf8.ValidString(m.Content) || len(m.Files) > 32 {
-			return "", ErrInvalid
-		}
-		seen[m.ID] = true
-		files := make([]SnapshotFile, 0, len(m.Files))
-		ids := map[string]bool{}
-		for _, f := range m.Files {
-			if !idPattern.MatchString(f.ID) || ids[f.ID] || f.Name == "" || strings.ContainsAny(f.Name, "/\\\x00") || f.Size < 0 || !digestPattern.MatchString(f.SHA256) || (f.Source != "conversation_attachment" && f.Source != "conversation_result") {
-				return "", ErrInvalid
-			}
-			ids[f.ID] = true
-			files = append(files, f)
-		}
-		sort.Slice(files, func(i, j int) bool { return files[i].ID < files[j].ID })
-		normalized = append(normalized, message{m.ID, m.Role, TextDigest(m.Content), files, m.FilesUnavailable})
-	}
-	return Digest(struct {
-		Source   string    `json:"source_kind"`
-		Messages []message `json:"messages"`
-	}{source, normalized})
-}

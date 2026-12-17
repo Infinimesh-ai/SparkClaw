@@ -179,18 +179,8 @@ func (s *Server) admitWorkbenchMessageFor(requestCtx context.Context, principal 
 			clarificationHistory = append(clarificationHistory, *previous.Clarification)
 		}
 	}
-	clarificationMessages := agent.ClarificationSnapshot(append(priorMessages, message))
-	source := string(ingress.Source.Kind)
-	if source == "" {
-		source = string(app.MessageSourceWeb)
-	}
-	digest, err := clarification.ContextDigest(clarificationMessages, source)
-	if err != nil {
-		admission.close()
-		return nil, nil, err
-	}
 	boundRuntime := s.runtime.WithClarificationScope(service.WorkbenchClarifications(binding), execution.ClarificationBindingForWorkbench(binding), binding.RequestID, clarificationHistory).
-		WithClarificationContext(message.ID, digest).WithClarificationSnapshot(nil, source)
+		WithClarificationSource(message.ID)
 	admission.runtime = &boundRuntime
 	if input.DraftRevision != nil {
 		cleared, err := s.store.SaveWorkbenchDraft(lease.Context, binding.OwnerID, binding.SessionID, app.WorkbenchDraft{Revision: *input.DraftRevision})

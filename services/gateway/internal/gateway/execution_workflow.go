@@ -111,20 +111,8 @@ func (s *Server) executeWorkbenchWorkflow(ctx context.Context, e execution.Envel
 			clarificationHistory = append(clarificationHistory, *message.Clarification)
 		}
 	}
-	snapshot, err := executionClarificationSnapshot(e)
-	if err != nil {
-		_ = releaseRuntime(ctx)
-		return execution.Output{}, err
-	}
-	source := string(app.MessageSourceWeb)
-	contextDigest, err := clarification.ContextDigest(snapshot, source)
-	if err != nil {
-		_ = releaseRuntime(ctx)
-		return execution.Output{}, err
-	}
 	runtime = runtime.WithClarificationScope(service, clarification.Binding{OwnerID: e.OwnerID, ClientID: e.ClientID, InstallationID: e.InstallationID, ConversationID: e.ConversationID}, e.RequestID, clarificationHistory).
-		WithClarificationContext(e.Messages[len(e.Messages)-1].ID, contextDigest).
-		WithClarificationSnapshot(snapshot, source)
+		WithClarificationSource(e.Messages[len(e.Messages)-1].ID)
 	defer func() {
 		if err := releaseRuntime(ctx); err != nil {
 			answer = execution.Output{}

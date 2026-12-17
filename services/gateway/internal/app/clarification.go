@@ -26,7 +26,6 @@ type ClarificationRecord struct {
 	RequestID           string                `json:"request_id"`
 	SourceMessageID     string                `json:"source_message_id"`
 	SourceTextSHA256    string                `json:"source_text_sha256"`
-	ContextSHA256       string                `json:"context_sha256"`
 	PromptSHA256        string                `json:"prompt_sha256"`
 	IssuedAt            string                `json:"issued_at"`
 	ExpiresAt           string                `json:"expires_at"`

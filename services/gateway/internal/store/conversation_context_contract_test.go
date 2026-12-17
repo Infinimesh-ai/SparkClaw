@@ -17,7 +17,7 @@ func persistedClarification(t *testing.T) *clarification.Record {
 		OwnerID: "owner", ClientID: "client", InstallationID: "installation", ConversationID: "conversation",
 	}, clarification.Record{
 		SchemaVersion: 2, ID: "clarification-original", RequestID: "request-original", SourceMessageID: "message-original",
-		SourceTextSHA256: strings.Repeat("a", 64), ContextSHA256: strings.Repeat("b", 64), PromptSHA256: strings.Repeat("c", 64),
+		SourceTextSHA256: strings.Repeat("a", 64), PromptSHA256: strings.Repeat("c", 64),
 		IssuedAt: "2026-10-30T00:00:00Z", ExpiresAt: "2026-10-31T00:00:00Z",
 		GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1",
 		Options: []clarification.Option{{Number: 1, Kind: "file", FileID: "file-original", BindingSHA256: strings.Repeat("d", 64)}},
@@ -53,7 +53,7 @@ func TestConversationContextBackendParity(t *testing.T) {
 			stored := mustAddMessage(t, harness.store, input)
 			want := cloneMessage(stored)
 			input.Clarification.Options[0].FileID = "input-alias"
-			stored.Clarification.ContextSHA256 = strings.Repeat("0", 64)
+			stored.Clarification.PromptSHA256 = strings.Repeat("0", 64)
 			stored.Clarification.Options[0].FileID = "output-alias"
 			assertState := func(repository testBackend) {
 				t.Helper()

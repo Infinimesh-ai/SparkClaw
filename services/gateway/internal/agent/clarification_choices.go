@@ -23,7 +23,7 @@ func (r Runtime) terminalRouting(status app.RouteStatus, reason string) IntentRo
 	return IntentRoutingOutput{Route: app.RouteDecision{SchemaVersion: app.RouteDecisionSchemaVersion, Status: status, CatalogRevision: r.capabilities.Revision(), Reason: reason}}
 }
 func (r Runtime) signProposal(text, ownerText string, options []clarification.Option) *clarificationProposal {
-	if r.clarification == nil || r.clarification.signer == nil || r.clarification.sourceMessageID == "" || r.clarification.contextDigest == "" || len(options) == 0 {
+	if r.clarification == nil || r.clarification.signer == nil || r.clarification.sourceMessageID == "" || len(options) == 0 {
 		return nil
 	}
 	if r.clarification.sourceText != nil {
@@ -32,7 +32,7 @@ func (r Runtime) signProposal(text, ownerText string, options []clarification.Op
 	revisions := r.clarificationRevisions()
 	record, err := r.clarification.signer.SignClarification(r.clarification.binding, clarification.Record{
 		SchemaVersion: clarification.SchemaVersion, ID: app.NewID("clarify"), RequestID: r.clarification.requestID,
-		SourceMessageID: r.clarification.sourceMessageID, SourceTextSHA256: clarification.TextDigest(ownerText), ContextSHA256: r.clarification.contextDigest, PromptSHA256: clarification.TextDigest(text),
+		SourceMessageID: r.clarification.sourceMessageID, SourceTextSHA256: clarification.TextDigest(ownerText), PromptSHA256: clarification.TextDigest(text),
 		GraphRevision: revisions.Graph, CatalogRevision: revisions.Catalog, CalibrationRevision: revisions.Calibration, Options: options,
 	})
 	if err != nil {

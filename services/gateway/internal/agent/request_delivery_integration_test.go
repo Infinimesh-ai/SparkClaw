@@ -20,16 +20,11 @@ func scopeClarificationTest(t *testing.T, r Runtime, st *store.MemoryStore, sess
 	t.Helper()
 	messages := storetest.MustListMessages(t, st, session.ID)
 	messages = append(messages, app.Message{ID: id, SessionID: session.ID, Role: "user", Content: text, CreatedAt: time.Now()})
-	snapshot := ClarificationSnapshot(messages)
-	digest, err := clarification.ContextDigest(snapshot, "web")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var records []clarification.Record
 	if record != nil {
 		records = []clarification.Record{*record}
 	}
-	return r.WithClarificationScope(signer, clarification.Binding{OwnerID: session.OwnerID, ClientID: "desktop", InstallationID: "installation", ConversationID: session.ID}, request, records).WithClarificationContext(id, digest).WithClarificationSnapshot(snapshot, "web")
+	return r.WithClarificationScope(signer, clarification.Binding{OwnerID: session.OwnerID, ClientID: "desktop", InstallationID: "installation", ConversationID: session.ID}, request, records).WithClarificationSource(id)
 }
 func TestPureDeliveryHistoricalFileBypassesScoringAndVersionsOutput(t *testing.T) {
 	root := t.TempDir()

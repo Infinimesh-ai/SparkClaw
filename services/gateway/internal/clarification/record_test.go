@@ -3,7 +3,6 @@ package clarification
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 )
@@ -11,7 +10,7 @@ import (
 func recordFixture() (Binding, Record, Revisions, time.Time) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	binding := Binding{OwnerID: "owner", ClientID: "client", InstallationID: "installation", ConversationID: "conversation"}
-	record := Record{SchemaVersion: SchemaVersion, ID: "question", RequestID: "request", SourceMessageID: "owner-message", SourceTextSHA256: TextDigest("private owner request"), ContextSHA256: TextDigest("context"), PromptSHA256: TextDigest("choose"), IssuedAt: now.Format(time.RFC3339), ExpiresAt: now.Add(Lifetime).Format(time.RFC3339), GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1", Options: []Option{{Number: 1, Kind: "route", CandidateID: "document.edit#edit", FileID: "file", BindingSHA256: TextDigest("target")}, {Number: 2, Kind: "route", CandidateID: "document.read#read", BindingSHA256: TextDigest("target2")}}}
+	record := Record{SchemaVersion: SchemaVersion, ID: "question", RequestID: "request", SourceMessageID: "owner-message", SourceTextSHA256: TextDigest("private owner request"), PromptSHA256: TextDigest("choose"), IssuedAt: now.Format(time.RFC3339), ExpiresAt: now.Add(Lifetime).Format(time.RFC3339), GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1", Options: []Option{{Number: 1, Kind: "route", CandidateID: "document.edit#edit", FileID: "file", BindingSHA256: TextDigest("target")}, {Number: 2, Kind: "route", CandidateID: "document.read#read", BindingSHA256: TextDigest("target2")}}}
 	return binding, record, Revisions{Graph: record.GraphRevision, Catalog: record.CatalogRevision, Calibration: record.CalibrationRevision}, now
 }
 
@@ -32,7 +31,6 @@ func TestSignedRecordBindsIdentityOptionsAndRevisions(t *testing.T) {
 	}
 	mutations := map[string]func(*Record){
 		"source id":      func(r *Record) { r.SourceMessageID = "another" },
-		"context":        func(r *Record) { r.ContextSHA256 = TextDigest("changed") },
 		"prompt":         func(r *Record) { r.PromptSHA256 = TextDigest("changed") },
 		"source text":    func(r *Record) { r.SourceTextSHA256 = TextDigest("changed") },
 		"file":           func(r *Record) { r.Options[0].FileID = "another" },
@@ -107,27 +105,5 @@ func TestCanonicalJSONVectorsAndInvalidForms(t *testing.T) {
 	}
 	if TextDigest("é") == TextDigest("e\u0301") || TextDigest("line\n") == TextDigest("line\r\n") {
 		t.Fatal("owner bytes normalized")
-	}
-}
-
-func TestContextDigestBindsMessagesFilesAndMissingMarker(t *testing.T) {
-	files := []SnapshotFile{{ID: "b", Name: "b.txt", Size: 0, SHA256: TextDigest(""), Source: "conversation_attachment"}, {ID: "a", Name: "a.txt", Size: 1, SHA256: TextDigest("a"), Source: "conversation_attachment"}}
-	messages := []SnapshotMessage{{ID: "m1", Role: "user", Content: "中文\n", Files: files}}
-	original, err := ContextDigest(messages, "web")
-	if original != "6e7a95c5cc4b78adc0990cd995fffe4b280b2352ae892eea5f6c8f9278afe1c3" {
-		t.Fatalf("shared desktop context vector changed: %s", original)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	messages[0].Files = []SnapshotFile{files[1], files[0]}
-	if got, _ := ContextDigest(messages, "web"); got != original {
-		t.Fatal("file order changed digest")
-	}
-	for _, mutate := range []func(){func() { messages[0].FilesUnavailable = true }, func() { messages[0].ID = "m2" }, func() { messages[0].Content = "中文\r\n" }, func() { messages[0].Files[0].SHA256 = strings.Repeat("0", 64) }} {
-		mutate()
-		if got, _ := ContextDigest(messages, "web"); got == original {
-			t.Fatal("context mutation not bound")
-		}
 	}
 }

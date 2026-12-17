@@ -39,11 +39,7 @@ func TestSelectedClarificationChecksIdentityRevisionAndOriginalText(t *testing.T
 	prompt := "Choose an action:\n1. Read the document"
 	original := app.Message{ID: "original", Role: "user", Content: text, CreatedAt: time.Unix(1, 0)}
 	question := app.Message{ID: "question", Role: "assistant", Content: prompt, CreatedAt: time.Unix(2, 0)}
-	digest, err := clarification.ContextDigest(ClarificationSnapshot([]app.Message{original}), "web")
-	if err != nil {
-		t.Fatal(err)
-	}
-	record, err := signer.SignClarification(binding, clarification.Record{SchemaVersion: 2, ID: "id", RequestID: "request", SourceMessageID: original.ID, SourceTextSHA256: clarification.TextDigest(text), ContextSHA256: digest, PromptSHA256: clarification.TextDigest(prompt), GraphRevision: "graph", CatalogRevision: "catalog", CalibrationRevision: "calibration", Options: []clarification.Option{{Number: 1, Kind: "route", CandidateID: "document.read#read", BindingSHA256: clarification.TextDigest("binding")}}})
+	record, err := signer.SignClarification(binding, clarification.Record{SchemaVersion: 2, ID: "id", RequestID: "request", SourceMessageID: original.ID, SourceTextSHA256: clarification.TextDigest(text), PromptSHA256: clarification.TextDigest(prompt), GraphRevision: "graph", CatalogRevision: "catalog", CalibrationRevision: "calibration", Options: []clarification.Option{{Number: 1, Kind: "route", CandidateID: "document.read#read", BindingSHA256: clarification.TextDigest("binding")}}})
 	if err != nil {
 		t.Fatal(err)
 	}

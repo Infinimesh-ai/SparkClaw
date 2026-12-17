@@ -16,10 +16,7 @@ type clarificationScope struct {
 	requestID       string
 	history         []clarification.Record
 	sourceMessageID string
-	contextDigest   string
-	snapshot        []clarification.SnapshotMessage
 	sourceText      *string
-	source          string
 }
 
 type sourceMessageIDKey struct{}
@@ -34,24 +31,12 @@ func WithSourceMessageID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, sourceMessageIDKey{}, id)
 }
 
-func (r Runtime) WithClarificationContext(sourceMessageID, contextDigest string) Runtime {
+// WithClarificationSource names the admitted owner message a clarification
+// question is asked about.
+func (r Runtime) WithClarificationSource(sourceMessageID string) Runtime {
 	if r.clarification != nil {
 		scope := *r.clarification
 		scope.sourceMessageID = sourceMessageID
-		scope.contextDigest = contextDigest
-		r.clarification = &scope
-	}
-	return r
-}
-
-func (r Runtime) WithClarificationSnapshot(messages []clarification.SnapshotMessage, source string) Runtime {
-	if r.clarification != nil {
-		scope := *r.clarification
-		scope.snapshot = append([]clarification.SnapshotMessage(nil), messages...)
-		for i := range scope.snapshot {
-			scope.snapshot[i].Files = append([]clarification.SnapshotFile(nil), messages[i].Files...)
-		}
-		scope.source = source
 		r.clarification = &scope
 	}
 	return r

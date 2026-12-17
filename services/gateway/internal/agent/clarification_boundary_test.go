@@ -30,7 +30,7 @@ func TestClarificationTopTwoFiltersWithoutBackfill(t *testing.T) {
 	r, _, _, closeRuntime := newWorkflowE2ERuntime(t, nil)
 	defer closeRuntime()
 	signer := testClarificationSigner{key: make([]byte, 32), claims: &sync.Map{}}
-	r = r.WithClarificationScope(signer, clarification.Binding{OwnerID: "owner", ClientID: "client", InstallationID: "install", ConversationID: "conversation"}, "request", nil).WithClarificationContext("source", strings.Repeat("a", 64))
+	r = r.WithClarificationScope(signer, clarification.Binding{OwnerID: "owner", ClientID: "client", InstallationID: "install", ConversationID: "conversation"}, "request", nil).WithClarificationSource("source")
 	read, _ := r.semanticRouter.graph.Candidate("document.read#read")
 	answer, _ := r.semanticRouter.graph.Candidate("conversation.answer#answer")
 	// Only the two candidates the model named are offered; a third entry is
@@ -61,11 +61,7 @@ func TestClarificationTimestampTiesPreserveOriginalSnapshot(t *testing.T) {
 	earlier := app.Message{ID: "a", SessionID: "conversation", Role: "assistant", Content: "before", CreatedAt: time.Unix(1, 0)}
 	source := app.Message{ID: "b", SessionID: "conversation", Role: "user", Content: "do something", CreatedAt: earlier.CreatedAt}
 	prompt := app.Message{ID: "c", SessionID: "conversation", Role: "assistant", Content: "Choose:\n1. Answer", CreatedAt: time.Unix(2, 0)}
-	digest, err := clarification.ContextDigest(ClarificationSnapshot([]app.Message{earlier, source}), "web")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r = r.WithClarificationScope(signer, binding, "request", nil).WithClarificationContext(source.ID, digest)
+	r = r.WithClarificationScope(signer, binding, "request", nil).WithClarificationSource(source.ID)
 	proposal := r.signProposal(prompt.Content, source.Content, []clarification.Option{{Number: 1, Kind: "route", CandidateID: "conversation.answer#answer", BindingSHA256: strings.Repeat("a", 64)}})
 	if proposal == nil {
 		t.Fatal("proposal unavailable")

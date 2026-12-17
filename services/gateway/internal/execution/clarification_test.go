@@ -18,7 +18,7 @@ func TestClarificationKeyBindsExecutionAndSurvivesRestart(t *testing.T) {
 	var binding clarification.Binding
 	service, e, _ := setup(t, func(_ context.Context, e Envelope, _ map[string][]byte) (Output, error) {
 		binding = clarification.Binding{OwnerID: e.OwnerID, ClientID: e.ClientID, InstallationID: e.InstallationID, ConversationID: e.ConversationID}
-		record := clarification.Record{SchemaVersion: clarification.SchemaVersion, ID: newUUID(), RequestID: e.RequestID, SourceMessageID: e.Messages[len(e.Messages)-1].ID, ContextSHA256: Digest([]byte("context")), PromptSHA256: Digest([]byte("choose")), SourceTextSHA256: Digest([]byte(e.Messages[len(e.Messages)-1].Content)), GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1", Options: []clarification.Option{{Number: 1, Kind: "route", CandidateID: "document.read#read", BindingSHA256: Digest([]byte("target"))}}}
+		record := clarification.Record{SchemaVersion: clarification.SchemaVersion, ID: newUUID(), RequestID: e.RequestID, SourceMessageID: e.Messages[len(e.Messages)-1].ID, PromptSHA256: Digest([]byte("choose")), SourceTextSHA256: Digest([]byte(e.Messages[len(e.Messages)-1].Content)), GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1", Options: []clarification.Option{{Number: 1, Kind: "route", CandidateID: "document.read#read", BindingSHA256: Digest([]byte("target"))}}}
 		var err error
 		signed, err = service.SignClarification(binding, record)
 		return Output{Content: "choose", Clarification: &signed}, err
@@ -71,7 +71,7 @@ func TestUnsignedClarificationCannotBeDelivered(t *testing.T) {
 }
 
 func testClarificationRecord(request string) clarification.Record {
-	return clarification.Record{SchemaVersion: clarification.SchemaVersion, ID: newUUID(), RequestID: request, SourceMessageID: "owner-message", SourceTextSHA256: Digest([]byte("private owner request")), ContextSHA256: Digest([]byte("private history")), PromptSHA256: Digest([]byte("choose")), GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1", Options: []clarification.Option{{Number: 1, Kind: "route", CandidateID: "document.read#read", BindingSHA256: Digest([]byte("private target"))}}}
+	return clarification.Record{SchemaVersion: clarification.SchemaVersion, ID: newUUID(), RequestID: request, SourceMessageID: "owner-message", SourceTextSHA256: Digest([]byte("private owner request")), PromptSHA256: Digest([]byte("choose")), GraphRevision: "graph.1", CatalogRevision: "catalog.1", CalibrationRevision: "calibration.1", Options: []clarification.Option{{Number: 1, Kind: "route", CandidateID: "document.read#read", BindingSHA256: Digest([]byte("private target"))}}}
 }
 
 func TestWorkbenchClarificationAtomicClaimRestartAndScope(t *testing.T) {

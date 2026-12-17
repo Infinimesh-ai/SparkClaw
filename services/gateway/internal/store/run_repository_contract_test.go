@@ -86,6 +86,14 @@ func runRunRepositoryContract(t *testing.T, repository RunRepository, sessionID 
 	if err != nil || len(runs) != 2 || runs[0].ID != runID || runs[0].Summary != "updated run" || runs[1].ID != secondRun.ID {
 		t.Fatalf("ListRuns = %#v err=%v", runs, err)
 	}
+	// A run saved without a workflow or message context reads back without
+	// them: callers tell a workflow run from a direct one by a nil Workflow.
+	if runs[1].Workflow != nil || runs[1].MessageContext != nil {
+		t.Fatalf("a run without a workflow read back with one: %#v %#v", runs[1].Workflow, runs[1].MessageContext)
+	}
+	if bare, found, err := repository.GetRun(ctx, secondRun.ID); err != nil || !found || bare.Workflow != nil || bare.MessageContext != nil {
+		t.Fatalf("GetRun of a run without a workflow = %#v found=%t err=%v", bare, found, err)
+	}
 	missingRun, found, err := repository.GetRun(ctx, "missing-run")
 	if err != nil || found || missingRun.ID != "" {
 		t.Fatalf("missing GetRun = %#v found=%t err=%v", missingRun, found, err)

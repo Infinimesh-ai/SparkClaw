@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -215,6 +216,13 @@ func scanRunFeedback(row scanner) (app.RunFeedback, error) {
 	return feedback, err
 }
 
+// jsonPresent reports whether a nullable JSON column holds a value: neither
+// SQL NULL nor JSON null.
+func jsonPresent(raw []byte) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
+}
+
 func scanRun(row scanner) (app.AgentRun, error) {
 	var run app.AgentRun
 	var risk string
@@ -225,14 +233,15 @@ func scanRun(row scanner) (app.AgentRun, error) {
 		return app.AgentRun{}, err
 	}
 	run.Risk = app.RiskLevel(risk)
-	if len(workflowState) > 0 {
+	// A run saved without these stores JSON null; it reads back without them.
+	if jsonPresent(workflowState) {
 		var workflow app.WorkflowState
 		if err := json.Unmarshal(workflowState, &workflow); err != nil {
 			return app.AgentRun{}, fmt.Errorf("%w: workflow state: %v", errRunJSONDecode, err)
 		}
 		run.Workflow = &workflow
 	}
-	if len(messageContext) > 0 {
+	if jsonPresent(messageContext) {
 		var context app.MessageRunContext
 		if err := json.Unmarshal(messageContext, &context); err != nil {
 			return app.AgentRun{}, fmt.Errorf("%w: message context: %v", errRunJSONDecode, err)

@@ -16,12 +16,16 @@ import (
 const imageRoutingCorpusPath = "../../../../eval/golden/image-question-routing.json"
 
 type imageRoutingCase struct {
-	ID                string   `json:"id"`
-	Language          string   `json:"language"`
-	Prompt            string   `json:"prompt"`
-	Attachment        string   `json:"attachment"`
-	ExpectedCandidate string   `json:"expected_candidate"`
-	Tags              []string `json:"tags"`
+	ID                string `json:"id"`
+	Language          string `json:"language"`
+	Prompt            string `json:"prompt"`
+	Attachment        string `json:"attachment"`
+	ExpectedCandidate string `json:"expected_candidate"`
+	// AcceptNoClearRoute also accepts no clear route: an image edit request
+	// is served either by document.edit, whose preflight answers that images
+	// are read-only, or by the no-route reply.
+	AcceptNoClearRoute bool     `json:"accept_no_clear_route,omitempty"`
+	Tags               []string `json:"tags"`
 }
 
 type imageRoutingCorpus struct {
@@ -83,6 +87,19 @@ func TestImageRoutingCorpusCoverage(t *testing.T) {
 			t.Fatalf("expected route is not registered: %#v", sample)
 		}
 		question := slices.Contains(sample.Tags, "image_question")
+		edit := slices.Contains(sample.Tags, "image_edit")
+		if edit {
+			if question || slices.Contains(sample.Tags, "hard_negative") || sample.ExpectedCandidate != "document.edit#edit" || !sample.AcceptNoClearRoute || sample.Attachment == "" {
+				t.Fatalf("image edit sample must attach an image and expect document.edit or no clear route: %#v", sample)
+			}
+			for _, tag := range sample.Tags {
+				counts[sample.Language+":"+tag]++
+			}
+			continue
+		}
+		if sample.AcceptNoClearRoute {
+			t.Fatalf("only image edit samples accept no clear route: %#v", sample)
+		}
 		if question == slices.Contains(sample.Tags, "hard_negative") || question != (sample.ExpectedCandidate == "document.read#read") {
 			t.Fatalf("sample intent and tags disagree: %#v", sample)
 		}
@@ -97,7 +114,7 @@ func TestImageRoutingCorpusCoverage(t *testing.T) {
 		if counts[language+":image_question"] < 8 || counts[language+":hard_negative"] < 5 {
 			t.Fatalf("insufficient positive/negative coverage in %s: %#v", language, counts)
 		}
-		for _, tag := range []string{"describe", "text", "detail", "screenshot", "image_knowledge", "attachment_unrelated"} {
+		for _, tag := range []string{"describe", "text", "detail", "screenshot", "image_knowledge", "attachment_unrelated", "image_edit"} {
 			if counts[language+":"+tag] == 0 {
 				t.Errorf("missing %s %s sample", language, tag)
 			}

@@ -1,6 +1,6 @@
 {
  "schema_version": "intent_routing_heldout_v1",
- "scope": "Held-out owner requests for the semantic intent router. No prompt may equal any embedding example or hard negative after whitespace and case normalization; TestRoutingSemanticsStyle enforces this so the set measures generalization rather than recall. expected_candidate is the variant that must win with a clear verdict; expect_no_clear_route marks private-record requests that no registered capability can serve and must not be routed clearly anywhere. confusion names the neighbour the case is meant to separate. The McDonald's and image-question golden sets remain separate regression corpora.",
+ "scope": "Held-out owner requests for the semantic intent router. No prompt may equal any embedding example or hard negative after whitespace and case normalization; TestRoutingSemanticsStyle enforces this so the set measures generalization rather than recall. expected_candidate is the variant that must win with a clear verdict; expect_no_clear_route marks requests that no registered capability can serve (private records, creating a new document file) and must not be routed clearly anywhere. confusion names the neighbour the case is meant to separate. The McDonald's and image-question golden sets remain separate regression corpora.",
  "cases": [
   {"id":"ai_chat_chatgpt_read_1","language":"zh-CN","prompt":"把 https://chatgpt.com/c/68a1b2c3 这条对话导出来存档","expected_candidate":"ai_chat.chatgpt#read","confusion":"browser.page_read#read"},
   {"id":"ai_chat_chatgpt_read_2","language":"zh-CN","prompt":"我想备份 ChatGPT 上那段关于旅行计划的聊天，链接是 https://chatgpt.com/c/5f2e9d10","expected_candidate":"ai_chat.chatgpt#read","confusion":"browser.page_read#read"},
@@ -179,6 +179,11 @@
   {"id":"private_record_1","language":"zh-CN","prompt":"帮我查下京东那单快递到哪了","expected_candidate":"","confusion":"browser.internet_search#search","expect_no_clear_route":true},
   {"id":"private_record_2","language":"zh-CN","prompt":"我的支付宝余额还有多少","expected_candidate":"","confusion":"browser.internet_search#search","expect_no_clear_route":true},
   {"id":"private_record_3","language":"zh-CN","prompt":"查一下我上个月的信用卡账单","expected_candidate":"","confusion":"browser.internet_search#search","expect_no_clear_route":true},
-  {"id":"private_record_4","language":"zh-CN","prompt":"我淘宝最近买了什么","expected_candidate":"","confusion":"browser.internet_search#search","expect_no_clear_route":true}
+  {"id":"private_record_4","language":"zh-CN","prompt":"我淘宝最近买了什么","expected_candidate":"","confusion":"browser.internet_search#search","expect_no_clear_route":true},
+  {"id":"document_create_unsupported_1","language":"zh-CN","prompt":"帮我新建一个 Word 文档，标题写季度复盘","expected_candidate":"","confusion":"document.edit#edit","expect_no_clear_route":true},
+  {"id":"document_create_unsupported_2","language":"zh-CN","prompt":"生成一份项目进度的 Excel 表格文件给我","expected_candidate":"","confusion":"document.edit#edit","expect_no_clear_route":true},
+  {"id":"document_create_unsupported_3","language":"zh-CN","prompt":"做一个产品发布会的 PPT 文件","expected_candidate":"","confusion":"document.edit#edit","expect_no_clear_route":true},
+  {"id":"document_create_unsupported_4","language":"en","prompt":"Create a new spreadsheet file named budget.xlsx","expected_candidate":"","confusion":"document.edit#edit","expect_no_clear_route":true},
+  {"id":"document_create_unsupported_5","language":"en","prompt":"Make a new PowerPoint deck file about our Q3 results","expected_candidate":"","confusion":"document.edit#edit","expect_no_clear_route":true}
  ]
 }

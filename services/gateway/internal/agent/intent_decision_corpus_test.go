@@ -142,6 +142,7 @@ func TestRealIntentDecisionCorpus(t *testing.T) {
 	type sample struct {
 		id, query, expected string
 		noClearRoute        bool
+		acceptNoClearRoute  bool
 		source              app.MessageSourceKind
 		externalMCP         bool
 		history             []app.Message
@@ -156,7 +157,7 @@ func TestRealIntentDecisionCorpus(t *testing.T) {
 		samples = append(samples, sample{id: c.ID, query: c.Prompt, expected: c.ExpectedCandidate, source: app.MessageSourceWeb, corpus: "mcd"})
 	}
 	for _, c := range loadImageRoutingCorpus(t).Cases {
-		samples = append(samples, sample{id: c.ID, query: c.Prompt, expected: c.ExpectedCandidate, source: app.MessageSourceWeb, resources: imageRoutingResources(c), corpus: "image"})
+		samples = append(samples, sample{id: c.ID, query: c.Prompt, expected: c.ExpectedCandidate, acceptNoClearRoute: c.AcceptNoClearRoute, source: app.MessageSourceWeb, resources: imageRoutingResources(c), corpus: "image"})
 	}
 	for _, c := range loadIntentRoutingContextCorpus(t).Cases {
 		samples = append(samples, sample{id: c.ID, query: c.Prompt, expected: c.ExpectedCandidate, noClearRoute: c.ExpectNoClearRoute, source: c.Source, externalMCP: c.ExternalMCP, history: c.History, corpus: "context"})
@@ -226,7 +227,7 @@ func TestRealIntentDecisionCorpus(t *testing.T) {
 			if s.noClearRoute {
 				o.Correct, o.Misroute = !clear, clear
 			} else {
-				o.Correct = clear && o.Chosen[0] == s.expected
+				o.Correct = clear && o.Chosen[0] == s.expected || !clear && s.acceptNoClearRoute
 				o.Misroute = clear && o.Chosen[0] != s.expected
 			}
 			o.Timeout = errors.Is(splitErr, context.DeadlineExceeded) || result.failure == "decision_call_failed" && o.DecideMS >= int64(calibration.DecisionTimeoutMS)

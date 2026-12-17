@@ -131,8 +131,8 @@ var routingBoundaryPairs = []routingBoundaryPair{
 		ToB: "General questions about images or file formats with no attached or named file.",
 		ToA: "Questions about an attached or named document, image, or screenshot."},
 	{A: "document.edit#edit", B: "conversation.answer#answer",
-		ToB: "Rewriting text supplied in the message itself, with no document.",
-		ToA: "Changes to an attached or named document."},
+		ToB: "Rewriting text supplied in the message itself, with no document. Neither creates a new file.",
+		ToA: "Changes to an attached or named document. Neither creates a new document, spreadsheet or presentation file; such a request has no route."},
 
 	// Schedules.
 	{A: "schedule.manage#create", B: "conversation.answer#answer",

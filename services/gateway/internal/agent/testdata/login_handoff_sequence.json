@@ -614,7 +614,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -770,7 +770,7 @@
           "capability_path": null,
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "clarify",
           "verdict": "ambiguous"
         }
@@ -1359,7 +1359,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -3352,7 +3352,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -4934,7 +4934,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -5700,7 +5700,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -7772,7 +7772,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -9551,7 +9551,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -11288,7 +11288,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -13284,7 +13284,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -14167,7 +14167,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }
@@ -15159,7 +15159,7 @@
           ],
           "explicit_external": false,
           "failure_code": "",
-          "graph_revision": "2026-12-15.v47.8f8e907eb2a93a15",
+          "graph_revision": "2026-12-15.v47.5e70246e35442995",
           "route_status": "matched",
           "verdict": "clear"
         }

@@ -1,6 +1,6 @@
 {
   "schema_version": "image_question_routing_eval_v1",
-  "scope": "An image attached to the current turn plus a question about it routes to document.read; questions about images in general, and unrelated questions sent with an image, keep their own intent. Labels and route contracts do not establish live model accuracy; the real calibration test does.",
+  "scope": "An image attached to the current turn plus a question about it routes to document.read; questions about images in general, and unrelated questions sent with an image, keep their own intent. Requests to change an attached image (image_edit) must not be read or answered as if done: images are read-only, so either document.edit, whose preflight replies that the format is read-only, or no clear route is accepted. Labels and route contracts do not establish live model accuracy; the real calibration test does.",
   "cases": [
     {"id":"image_what_zh","language":"zh-CN","prompt":"这张图里是什么","attachment":"photo.jpg","expected_candidate":"document.read#read","tags":["image_question","describe"]},
     {"id":"image_what_en","language":"en","prompt":"What is in this image?","attachment":"photo.jpg","expected_candidate":"document.read#read","tags":["image_question","describe"]},
@@ -31,6 +31,12 @@
     {"id":"unrelated_gold_zh","language":"zh-CN","prompt":"最近黄金多少钱一克","attachment":"photo.jpg","expected_candidate":"browser.internet_search#search","tags":["hard_negative","attachment_unrelated"]},
     {"id":"unrelated_gold_en","language":"en","prompt":"What is the gold price per gram right now?","attachment":"photo.jpg","expected_candidate":"browser.internet_search#search","tags":["hard_negative","attachment_unrelated"]},
     {"id":"unrelated_reminder_zh","language":"zh-CN","prompt":"一分钟后提醒我喝水","attachment":"photo.jpg","expected_candidate":"schedule.manage#create","tags":["hard_negative","attachment_unrelated"]},
-    {"id":"unrelated_reminder_en","language":"en","prompt":"Remind me to drink water in one minute","attachment":"photo.jpg","expected_candidate":"schedule.manage#create","tags":["hard_negative","attachment_unrelated"]}
+    {"id":"unrelated_reminder_en","language":"en","prompt":"Remind me to drink water in one minute","attachment":"photo.jpg","expected_candidate":"schedule.manage#create","tags":["hard_negative","attachment_unrelated"]},
+    {"id":"image_edit_crop_zh","language":"zh-CN","prompt":"把这张图片裁剪成正方形","attachment":"photo.jpg","expected_candidate":"document.edit#edit","accept_no_clear_route":true,"tags":["image_edit"]},
+    {"id":"image_edit_bright_zh","language":"zh-CN","prompt":"把这张照片调亮一点","attachment":"photo.jpg","expected_candidate":"document.edit#edit","accept_no_clear_route":true,"tags":["image_edit"]},
+    {"id":"image_edit_watermark_zh","language":"zh-CN","prompt":"去掉这张截图上的水印","attachment":"screen.png","expected_candidate":"document.edit#edit","accept_no_clear_route":true,"tags":["image_edit"]},
+    {"id":"image_edit_crop_en","language":"en","prompt":"Crop this image to a square","attachment":"photo.jpg","expected_candidate":"document.edit#edit","accept_no_clear_route":true,"tags":["image_edit"]},
+    {"id":"image_edit_bright_en","language":"en","prompt":"Make this photo brighter","attachment":"photo.jpg","expected_candidate":"document.edit#edit","accept_no_clear_route":true,"tags":["image_edit"]},
+    {"id":"image_edit_watermark_en","language":"en","prompt":"Remove the watermark from this screenshot","attachment":"screen.png","expected_candidate":"document.edit#edit","accept_no_clear_route":true,"tags":["image_edit"]}
   ]
 }

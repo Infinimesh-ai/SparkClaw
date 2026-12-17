@@ -256,8 +256,11 @@ func pdfAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
 	}
 }
 
+// imageAgentDocumentPolicy keeps images read-only: no route operation writes
+// an image, so a clarification never offers editing one and preflight answers
+// an edit request with document_format_read_only.
 func imageAgentDocumentPolicy() workflowprofile.DocumentFormatPolicy {
-	return workflowprofile.DocumentFormatPolicy{Format: app.DocumentFormatImage, RouteOperations: []app.RouteOperation{app.RouteOperationEdit}}
+	return workflowprofile.DocumentFormatPolicy{Format: app.DocumentFormatImage}
 }
 
 // pdf.transform takes page numbers whose meaning depends on the operation: a

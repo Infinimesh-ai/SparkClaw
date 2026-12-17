@@ -449,16 +449,35 @@ func (s *Server) linkObjectRead(ctx context.Context, req *link.Request) (any, er
 	return contract.ObjectReadResult{Object: ref, Offset: p.Offset, Data: buf[:n], EOF: p.Offset+int64(n) >= ref.Size}, nil
 }
 
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // linkAttachments maps committed upload references to message attachments.
 func (s *Server) linkAttachments(ctx context.Context, principal requestPrincipal, refs []contract.AttachmentRef) ([]agent.MessageAttachment, error) {
 	out := make([]agent.MessageAttachment, 0, len(refs))
 	for _, ref := range refs {
-		resolved, _, err := s.linkResolveObject(ctx, principal, ref.ObjectID)
+		resolved, path, err := s.linkResolveObject(ctx, principal, ref.ObjectID)
+		if err != nil {
+			return nil, link.Errorf(contract.CodeNotFound, "attachment %s was not uploaded", ref.ObjectID)
+		}
+		// The content hash identifies the file when a later request has to
+		// choose between conversation files (the clarification card needs it).
+		sum, err := fileSHA256(path)
 		if err != nil {
 			return nil, link.Errorf(contract.CodeNotFound, "attachment %s was not uploaded", ref.ObjectID)
 		}
 		sessionID, relPath, _ := decodeLinkObjectID(ref.ObjectID)
-		a := agent.MessageAttachment{Name: resolved.Name, RelPath: relPath, URI: "workspace://" + relPath, ContentType: resolved.ContentType, Bytes: int(resolved.Size)}
+		a := agent.MessageAttachment{Name: resolved.Name, RelPath: relPath, URI: "workspace://" + relPath, ContentType: resolved.ContentType, Bytes: int(resolved.Size), SHA256: sum}
 		if object, found, err := s.store.FindArtifactObjectByURI(ctx, a.URI, sessionID, ""); err == nil && found {
 			a.ArtifactID = object.ID
 		}

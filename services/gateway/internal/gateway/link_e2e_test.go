@@ -226,6 +226,11 @@ func TestLinkEndToEndOverLAN(t *testing.T) {
 	if sent.RunID == "" || sent.Message.Role != "user" || len(sent.Message.Attachments) != 1 || sent.Message.Attachments[0].Name != filename {
 		t.Fatalf("send %+v", sent)
 	}
+	// The stored attachment carries the content hash a file clarification
+	// card needs to tell conversation files apart.
+	if stored, found, err := b.server.store.FindMessageByClientID(ctx, header.ID, "msg-1"); err != nil || !found || len(stored.Attachments) != 1 || stored.Attachments[0].SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("stored attachment %+v found=%v err=%v", stored.Attachments, found, err)
+	}
 	var final *contract.RunStatus
 	deadline := time.After(40 * time.Second)
 	for final == nil {

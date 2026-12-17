@@ -253,6 +253,17 @@ function findTask(requestID: string) {
   }
   throw new Error(`Unknown preview request ${requestID}`);
 }
+// The card the gateway asks when a request fits two files: an owner form on
+// notify.ask_approval, as link-conversations maps it from approval.list.
+function askClarification(task: LocalTask) {
+  task.status = "approval_pending"; delete task.progress_content;
+  task.approvals = [{ approval_id: id("ap"), digest: id("digest"), tool: "notify.ask_approval", summary: "你希望处理哪一个文件？",
+    arguments: { summary: "你希望处理哪一个文件？", reason: "这个请求有不止一种理解", input_context: { kind: "owner_form", question: "clarification" } },
+    state: "pending", decision: null, actionable: true,
+    input_form: { schema_version: 1, submit_label: "选好了，继续", entries: [{ id: "clarification", label: "你希望处理哪一个文件？", summary: "", fields: [{
+      name: "choice", label: "请选择", type: "select", required: true,
+      options: [{ value: "1", label: "季度报告.docx" }, { value: "2", label: "季度报告-修订版.docx" }] }] }] } }];
+}
 function enqueueTask(conversationID: string, content: string, localFileIDs: string[] = []): LocalTask {
   const thread = threadOf(conversationID);
   const requestID = id("req");
@@ -336,6 +347,11 @@ const store: ClientStoreAPI = {
   submit: async (requestID) => {
     const { thread, task } = findTask(requestID);
     task.status = "running"; task.progress_content = ""; emitChange();
+    const asked = thread.content.messages.find(message => message.request_id === requestID && message.role === "user")?.content ?? "";
+    if (asked.includes("文件发给我")) {
+      setTimeout(() => { askClarification(task); touch(thread); emitChange(); }, 600);
+      return clone(task);
+    }
     setTimeout(() => {
       task.status = "delivered"; delete task.progress_content;
       thread.content.messages.push({ id: id("msg"), request_id: requestID, role: "assistant", created_at: new Date().toISOString(),
@@ -346,7 +362,22 @@ const store: ClientStoreAPI = {
   },
   reconcile: async (requestID) => clone(findTask(requestID).task),
   cancel: async (requestID) => { const { task } = findTask(requestID); task.status = "canceled"; emitChange(); return clone(task); },
-  decideApproval: async () => ({ resolved: true }),
+  decideApproval: async (requestID, approvalID, _digest, decision, inputs) => {
+    const { thread, task } = findTask(requestID);
+    const approval = task.approvals?.find(item => item.approval_id === approvalID);
+    if (!approval) throw new Error("Unknown preview approval");
+    approval.state = decision === "approve" ? "approved" : "rejected"; approval.decision = decision; approval.actionable = false;
+    const choice = decision === "approve" ? inputs?.clarification?.choice : undefined;
+    const option = approval.input_form?.entries[0]?.fields?.[0]?.options?.find(item => item.value === choice);
+    task.status = option ? "running" : "canceled"; emitChange();
+    if (option) setTimeout(() => {
+      task.status = "delivered";
+      thread.content.messages.push({ id: id("msg"), request_id: requestID, role: "assistant", created_at: new Date().toISOString(),
+        content: `已按你的选择继续原请求：发送 ${option.label}。` });
+      touch(thread); emitChange();
+    }, 1200);
+    return { resolved: true };
+  },
   scheduleCreate: async (conversationID, content, dueAt) => {
     const schedule: Schedule = { id: id("sched"), session_id: conversationID, title: content.slice(0, 20), text: content, due_time: dueAt, timezone: "Asia/Shanghai", status: "pending", updated_at: new Date().toISOString(), editable: true, cancelable: true, endpoint: { kind: "web", software_display_name: "SparkX", status: "active" } };
     schedules.unshift(schedule); emitChange();

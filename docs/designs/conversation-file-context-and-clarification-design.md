@@ -5,6 +5,8 @@
 > Date: 2026-10-30. Status: P1–P3 are integrated in source, with isolated acceptance below; P4 paired release and joint qualification remain incomplete. Scope: conversation file references, business/delivery splitting and low-confidence clarification. No request completion or rewriting.
 >
 > Amendment (2026-12-07, [Qwen4 adjustment](../qwen4-model-adjustment.md) P0b): Embedding and Tree scoring, fusion, `clarify_floor`, degraded thresholds and the split repair call are gone. One direct model decision routes, clarifies between two candidates, or returns `no_route`; the split verbatim check treats curly quotes as ASCII `"`. Section 5.1 shows current behavior; the rest of this document is the 2026-10-30 record. See [Intent routing](../intent-routing.md).
+>
+> Amendment (2026-12-16): Clarification is now an owner-form choice card on the same run. The owner clicks an option; the backend checks that the card is the conversation's latest pending one, has not expired and is claimed once, then continues the original request. The signed clarification record, context fingerprint, numbered-reply parsing, `messages.clarification`, the execution clarification claims and ClientStore `message_clarifications`/`clarification_selections` (dropped in ClientStore schema 18) are gone. Statements below about them are historical.
 
 ## Implementation and acceptance record (2026-10-30)
 

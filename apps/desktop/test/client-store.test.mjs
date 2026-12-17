@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { conversationContextDigest } from "../src/main/conversation-context.mjs";
 import { ClientStore, CLIENT_SCHEMA_VERSION, CLIENT_LIMITS, boundedContext } from "../src/main/client-store.mjs";
 import { legacyDelivery } from "./legacy-delivery.mjs";
 
@@ -45,7 +44,7 @@ test("recording application and draft commit together and survive lost ACK and s
   const root = fixture(t); let store = new ClientStore(root);
   const conversation = store.create(scope, "Original"); const requestID = crypto.randomUUID();
   const installation = store.installationID;
-  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE clarification_selections; DROP TABLE message_clarifications; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; PRAGMA user_version=11"); store.close();
+  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; PRAGMA user_version=11"); store.close();
   store = new ClientStore(root);
   assert.equal(store.installationID, installation); assert.equal(store.recordingApplied(scope, conversation.id, requestID), false);
   store.db.exec("CREATE TRIGGER deny_recording BEFORE INSERT ON recording_applications BEGIN SELECT RAISE(ABORT,'disk failure'); END;");
@@ -302,7 +301,7 @@ test('ISCP schema upgrades preserve existing installations, history, drafts and 
   const bytes=Buffer.from('existing attachment'),file=store.saveFile(scope,conversation.id,'existing.txt',bytes);
   const task=store.enqueue(scope,conversation.id,'existing user message',[file.id]);
   store.saveDraft(scope,conversation.id,'unsent draft',[file.id],0);const before=store.read(scope,conversation.id),inputDigest=store.request(scope,task.request_id).input_digest;
-  store.db.exec('ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE clarification_selections; DROP TABLE message_clarifications; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; DROP TABLE message_files; ALTER TABLE conversations DROP COLUMN hidden; ALTER TABLE conversations DROP COLUMN title_pending; ALTER TABLE schedule_definitions DROP COLUMN calendar;');
+  store.db.exec('ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; DROP TABLE message_files; ALTER TABLE conversations DROP COLUMN hidden; ALTER TABLE conversations DROP COLUMN title_pending; ALTER TABLE schedule_definitions DROP COLUMN calendar;');
   if(version===6)store.db.exec('DROP TABLE execution_projection; DROP TABLE event_projection; PRAGMA user_version=6;');
   else if(version===7)store.db.exec('ALTER TABLE event_projection DROP COLUMN epoch; PRAGMA user_version=7;');
   else store.db.exec('PRAGMA user_version=8;');
@@ -322,7 +321,7 @@ test("v10 migration preserves every historical row and identity without inventin
   store.saveDraft(scope, conversation.id, "private draft", [file.id], 0); store.markSubmitted(scope, task.request_id);
   const receipt = legacyDelivery(store, scope, task.request_id, { content: "historical answer" });
   store.acknowledge(scope, task.request_id, receipt.sequence, receipt.digest);
-  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE clarification_selections; DROP TABLE message_clarifications; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; PRAGMA user_version=10;");
+  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; PRAGMA user_version=10;");
   const tables = store.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(row => row.name);
   const original = Object.fromEntries(tables.map(table => [table, store.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
   const installation = store.installationID; store.close(); store = new ClientStore(root);
@@ -337,7 +336,7 @@ test("v10 migration preserves every historical row and identity without inventin
 test("failed v11 schema migration leaves v10 rows and version intact", t => {
   const root = fixture(t); const store = new ClientStore(root), conversation = store.create(scope, "preserved");
   store.enqueue(scope, conversation.id, "preserved input");
-  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE clarification_selections; DROP TABLE message_clarifications; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; CREATE TABLE message_deliveries(unrelated TEXT); INSERT INTO message_deliveries VALUES('preserved conflicting data'); PRAGMA user_version=10;");
+  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE handle_upload_intents; DROP TABLE client_actions; DROP TABLE recording_applications; DROP TABLE message_deliveries; CREATE TABLE message_deliveries(unrelated TEXT); INSERT INTO message_deliveries VALUES('preserved conflicting data'); PRAGMA user_version=10;");
   const original = store.db.prepare("SELECT * FROM messages").all(); store.close();
   assert.throws(() => new ClientStore(root), /already exists/);
   const db = new DatabaseSync(path.join(root, "client.sqlite"));
@@ -352,13 +351,12 @@ test('v13 context migration preserves existing data and rolls back a conflicting
   const conversation = store.create(scope, 'original'), file = store.saveFile(scope, conversation.id, 'original.txt', Buffer.from('original bytes'));
   const task = store.enqueue(scope, conversation.id, 'original question', [file.id]);
   const before = store.read(scope, conversation.id), originalContext = store.request(scope, task.request_id).context_json, installation = store.installationID;
-  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE clarification_selections; DROP TABLE message_clarifications; DROP TABLE handle_upload_intents; CREATE TABLE message_clarifications(conflict TEXT); INSERT INTO message_clarifications VALUES('preserved'); PRAGMA user_version=13;");
+  store.db.exec("ALTER TABLE execution_approvals DROP COLUMN input_form_json; ALTER TABLE execution_approvals DROP COLUMN input_values_json; ALTER TABLE execution_approvals DROP COLUMN inputs_digest; DROP TABLE handle_upload_intents; CREATE TABLE handle_upload_intents(conflict TEXT); INSERT INTO handle_upload_intents VALUES('preserved'); PRAGMA user_version=13;");
   store.close(); assert.throws(() => new ClientStore(root), /already exists/);
   const inspect = new DatabaseSync(path.join(root, 'client.sqlite'));
   assert.equal(inspect.prepare('PRAGMA user_version').get().user_version, 13);
-  assert.equal(inspect.prepare('SELECT conflict FROM message_clarifications').get().conflict, 'preserved');
-  assert.equal(inspect.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name='handle_upload_intents'").get().n, 0);
-  inspect.exec('DROP TABLE message_clarifications'); inspect.close();
+  assert.equal(inspect.prepare('SELECT conflict FROM handle_upload_intents').get().conflict, 'preserved');
+  inspect.exec('DROP TABLE handle_upload_intents'); inspect.close();
   store = new ClientStore(root); t.after(() => store.close());
   assert.equal(store.installationID, installation); assert.deepEqual(store.read(scope, conversation.id), before);
   assert.equal(store.request(scope, task.request_id).context_json, originalContext);
@@ -366,24 +364,25 @@ test('v13 context migration preserves existing data and rolls back a conflicting
   assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, CLIENT_SCHEMA_VERSION);
 });
 
-test('a stored clarification record reappears with its assistant message only as history data', t => {
+test('v17 migration drops numbered clarification records and keeps the conversation', t => {
   const root = fixture(t); let store = new ClientStore(root);
   const conversation = store.create(scope, 'clarification'), original = store.enqueue(scope, conversation.id, 'what should happen');
   store.markSubmitted(scope, original.request_id);
-  const originalContext = store.context(scope, original.request_id);
-  const record = { schema_version: 2, id: crypto.randomUUID(), request_id: original.request_id, source_message_id: originalContext.messages.at(-1).id, source_text_sha256: digest('what should happen'),
-    context_sha256: conversationContextDigest(originalContext.messages), prompt_sha256: digest('请选择处理方式'),
-    issued_at: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace('.000Z', 'Z'),
-    expires_at: new Date(Math.floor(Date.now() / 1000) * 1000 + 3600000).toISOString().replace('.000Z', 'Z'),
-    graph_revision: 'graph.1', catalog_revision: 'catalog.1', calibration_revision: 'calibration.1',
-    options: [{ n: 1, kind: 'route', candidate_id: 'document.read#read', binding_sha256: 'b'.repeat(64) }], mac: 'a'.repeat(64) };
-  const receipt = legacyDelivery(store, scope, original.request_id, { content: '请选择处理方式', clarification: record });
-  store.acknowledge(scope, original.request_id, receipt.sequence, receipt.digest); store.close(); store = new ClientStore(root);
+  const receipt = legacyDelivery(store, scope, original.request_id, { content: '请选择处理方式' });
+  store.acknowledge(scope, original.request_id, receipt.sequence, receipt.digest);
+  const before = store.read(scope, conversation.id), question = before.messages.at(-1).id;
+  store.db.exec(`CREATE TABLE message_clarifications(message_id TEXT PRIMARY KEY REFERENCES messages(id),record_json TEXT NOT NULL);
+    CREATE TABLE clarification_selections(clarification_id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL REFERENCES tasks(request_id),
+      message_id TEXT UNIQUE NOT NULL REFERENCES messages(id), option_number INTEGER NOT NULL, record_sha256 TEXT NOT NULL);
+    PRAGMA user_version=17;`);
+  store.db.prepare('INSERT INTO message_clarifications VALUES(?,?)').run(question, '{"options":[]}');
+  store.close(); store = new ClientStore(root); t.after(() => store.close());
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, CLIENT_SCHEMA_VERSION);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name IN ('message_clarifications','clarification_selections')").get().n, 0);
+  assert.deepEqual(store.read(scope, conversation.id), before);
   const next = store.enqueue(scope, conversation.id, '1');
   const messages = JSON.parse(store.request(scope, next.request_id).context_json).messages;
-  assert.deepEqual(messages.at(-2).clarification, record);
-  assert.equal(store.db.prepare('SELECT count(*) AS n FROM message_clarifications').get().n, 1);
-  store.close();
+  assert.equal(messages.at(-2).content, '请选择处理方式'); assert.equal(messages.at(-2).clarification, undefined);
 });
 
 test("human browser history survives restart separately from task evidence and an explicit close suppresses restoration", t => {

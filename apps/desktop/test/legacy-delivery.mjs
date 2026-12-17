@@ -1,19 +1,18 @@
 import crypto from "node:crypto";
 
 // Writes the rows the retired HTTP result-delivery path stored for a final
-// answer: the assistant message, its delivery receipt and output files, and any
-// clarification record. Installations from that era still carry these rows, so
+// answer: the assistant message, its delivery receipt and output files.
+// Installations from that era still carry these rows, so
 // tests use this to cover how current code reads, migrates and deletes them.
 // Returns the receipt { sequence, digest } that acknowledge() expects.
-export function legacyDelivery(store, scope, requestID, { content, files = [], clarification } = {}) {
+export function legacyDelivery(store, scope, requestID, { content, files = [] } = {}) {
   const task = store.request(scope, requestID);
   const saved = files.map(({ name, bytes }) => store.saveFile(scope, task.conversation_id, name, bytes));
-  const digest = crypto.createHash("sha256").update(JSON.stringify({ content, files: saved.map((file) => file.sha256), clarification })).digest("hex");
+  const digest = crypto.createHash("sha256").update(JSON.stringify({ content, files: saved.map((file) => file.sha256) })).digest("hex");
   const now = new Date().toISOString(), messageID = crypto.randomUUID();
   store.db.exec("BEGIN IMMEDIATE");
   try {
     store.db.prepare("INSERT INTO messages VALUES(?,?,?,?,?)").run(messageID, task.conversation_id, "assistant", content, now);
-    if (clarification) store.db.prepare("INSERT INTO message_clarifications VALUES(?,?)").run(messageID, JSON.stringify(clarification));
     store.db.prepare("INSERT INTO deliveries(request_id,sequence,digest) VALUES(?,1,?)").run(requestID, digest);
     store.db.prepare("INSERT INTO message_deliveries(message_id,request_id,sequence) VALUES(?,?,1)").run(messageID, requestID);
     for (const file of saved) {

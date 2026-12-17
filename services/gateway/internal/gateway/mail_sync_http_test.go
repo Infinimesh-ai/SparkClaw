@@ -35,7 +35,7 @@ func TestExecutionMailHTTPInstallationSnapshotAndVerifiedAttachment(t *testing.T
 	f.must(e)
 	sync, e := mailsync.New(filepath.Join(f.root, "mail-sync"), mailsync.Repository{OwnerStatus: projection.ClientSyncOwnerStatus, Mailbox: projection.ClientSyncMailbox, Mailboxes: projection.ClientSyncMailboxes}, projection)
 	f.must(e)
-	instance := New(cfg, f.repo, tools, runtime, WithEmailManagement(projection), WithMailSync(sync), WithExecutions(filepath.Join(f.root, "execution-control"), nil))
+	instance := New(cfg, f.repo, tools, runtime, WithEmailManagement(projection), WithMailSync(sync), WithExecutionRoot(filepath.Join(f.root, "execution-control")))
 	instance.BindLifecycleContext(t.Context())
 	const install = "11111111-1111-4111-8111-111111111111"
 	request := func(method, path, body, installation string) *httptest.ResponseRecorder {

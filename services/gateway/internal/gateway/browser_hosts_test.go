@@ -35,7 +35,7 @@ func TestExecutionInstalledClientControlHTTPRejectsRemovedRoutes(t *testing.T) {
 	}
 	tools := toolhub.New(cfg, backend)
 	defer tools.Close()
-	instance := New(cfg, backend, tools, agent.Runtime{}, WithExecutions(filepath.Join(root, "execution"), nil))
+	instance := New(cfg, backend, tools, agent.Runtime{}, WithExecutionRoot(filepath.Join(root, "execution")))
 	instance.BindLifecycleContext(t.Context())
 	server := httptest.NewServer(instance.Handler())
 	defer server.Close()

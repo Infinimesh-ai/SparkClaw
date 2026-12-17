@@ -12,7 +12,7 @@
 
 1. **流程被拆成了路由选择题。** 用户说“帮我点一份麦辣鸡腿堡套餐”，路由要猜现在处在哪个阶段，是查询、改购物车、报价还是付款。点餐本来是一个连续的任务，被拆成 5 个互相独立的功能，阶段之间的衔接只能靠用户再说一轮。
 2. **Workflow 只是工具集合，没有流程。** 每个旧 profile 只有一个节点（`mcd_read` 或 `mcd_selection`），购物车和付款节点让模型在最多 8 轮里自己挑工具调用；原 `mcd_cart_workflow.go` 已删除，由 [mcd_order_workflow.go](../../../services/gateway/internal/agent/mcd/workflow.go) 替代。阶段顺序、前置条件、何时提问、何时停止，全靠 `StageContext` 里的英文提示让模型自觉遵守，没有确定性推进，也没有依赖关系。这和通用 agent 加一层工具白名单没有区别。
-3. **缺信息时没有提问通道。** 提示词要求“不得推断门店、时间、取餐方式”，但缺了信息时，模型只能用最终回答反问。执行一结束，执行级资源（临时购物车目录、报价交接、`review`）就被清理（[execution_workflow.go](../../../services/gateway/internal/gateway/execution_workflow.go)）。用户回答后要重新路由、重新建立会话，前面的进度全部丢失。
+3. **缺信息时没有提问通道。** 提示词要求“不得推断门店、时间、取餐方式”，但缺了信息时，模型只能用最终回答反问。执行一结束，执行级资源（临时购物车目录、报价交接、`review`）就被清理（`execution_workflow.go`）。用户回答后要重新路由、重新建立会话，前面的进度全部丢失。
 4. **订单状态没有和点餐流程绑定。** 付款后的结果核对被做成独立的 `dining.mcd_status` 功能，要等用户自己再问；而且它依赖的 `mcd.purchase.status` 只有 `purchase_enabled` 打开时才出现（[ordering.go](../../../services/gateway/internal/toolhub/mcd/ordering.go)）。回滚关闭付款后，结果不明的原订单就无法核对。
 5. **输出交给模型自由生成。** 5 个 profile 都使用 `workflowFinalizationModel`，最终回复可能复述菜单、报价甚至凭空编造。用户实际只需要取餐码。
 6. **开关关闭时仍会被路由。** 路由叶子不受 `mcd_selection` 开关控制。没有工具时，“必须先调用工具”的检查不会生效（[workflow_step_loop.go](../../../services/gateway/internal/agent/workflow_step_loop.go)），模型可能直接回答菜单或价格。
@@ -79,7 +79,7 @@ guard ──► intent ──► context ──► menu ──► offer ──�
 
 购物车写入不逐次审批。现有 `mcd.cart.write` 定义为需要审批（[mcd_cart.go](../../../services/gateway/internal/toolhub/mcd/cart.go)），重构后由 `cart` 节点直接调用，不再走逐次审批：购物车可以撤销，不会产生订单或扣款，下单前的完整明细由付款审批统一确认。写入仍遵守现有的操作键、快照和结果不明时只核对不重试的规则。用户在提问弹窗里点拒绝，就是取消点餐：此前没有任何写操作，直接回复“已取消，未下单”。
 
-执行约束沿用现有机制：整个流程在一次执行里完成。等待审批时执行不结束（[execution_workflow.go](../../../services/gateway/internal/gateway/execution_workflow.go) 中的 `continueExecutionApprovals`，最多 32 轮，总预算 15 分钟）。报价的 120 秒有效期和付款审批后最多 2 次刷新的规则不变，内容变化必须重新审批。计划内的去券重报属于新的方案报价，不占用刷新次数。请求次数按第 4.5 节控制。
+执行约束沿用现有机制：整个流程在一次执行里完成。等待审批时执行不结束（`execution_workflow.go` 中的 `continueExecutionApprovals`，最多 32 轮，总预算 15 分钟）。报价的 120 秒有效期和付款审批后最多 2 次刷新的规则不变，内容变化必须重新审批。计划内的去券重报属于新的方案报价，不占用刷新次数。请求次数按第 4.5 节控制。
 
 ### 4.1 `OrderIntent` 结构化输出
 

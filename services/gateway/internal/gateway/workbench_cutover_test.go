@@ -2,11 +2,9 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/execution"
@@ -18,11 +16,6 @@ func TestWorkbenchCutoverRejectsRetiredRoutesWithoutExecuting(t *testing.T) {
 	const install = "11111111-1111-4111-8111-111111111111"
 	registerCredential(t, st, "cutover-client", token)
 	s.BindLifecycleContext(t.Context())
-	var calls atomic.Int32
-	s.executionExecutor = func(context.Context, execution.Envelope, map[string][]byte) (execution.Output, error) {
-		calls.Add(1)
-		return execution.Output{Content: "fresh matched execution"}, nil
-	}
 	t.Cleanup(func() {
 		if s.executions != nil {
 			s.executions.Close()
@@ -70,19 +63,25 @@ func TestWorkbenchCutoverRejectsRetiredRoutesWithoutExecuting(t *testing.T) {
 	if s.executions != nil {
 		t.Fatal("retired route initialized execution state")
 	}
-	// Fresh execution state is still admitted through the execution service.
+	// Fresh execution state is still created by the execution service.
 	bindExecutionInstallation(t, s, "owner", "cutover-client", install)
-	e := execution.Envelope{SchemaVersion: 2, DeploymentID: s.cfg.Gateway.DeploymentID, OwnerID: "owner", ClientID: "cutover-client", InstallationID: install,
-		ConversationID: "22222222-2222-4222-8222-222222222222", TaskID: "33333333-3333-4333-8333-333333333333", RequestID: "44444444-4444-4444-8444-444444444444", Messages: []execution.Message{{ID: "fixture-message-72-1", Role: "user", Content: "one execution"}}}
-	submitExecutionEnvelope(t, s, e)
-	s.executions.Wait()
-	if calls.Load() != 1 {
-		t.Fatalf("executions=%d", calls.Load())
-	}
 	if _, err := os.Stat(filepath.Join(s.cfg.State.Path+".execution", "control.json")); err != nil {
 		t.Fatal(err)
 	}
 	if old, err := os.ReadFile(oldFile); err != nil || !bytes.Equal(old, oldBytes) {
 		t.Fatalf("historical state changed: %s %v", old, err)
+	}
+}
+
+// bindExecutionInstallation records an installation binding the way an
+// issued device's first workbench request did.
+func bindExecutionInstallation(t *testing.T, s *Server, owner, client, installation string) {
+	t.Helper()
+	service, err := s.executionService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Bind(owner, client, installation); err != nil {
+		t.Fatal(err)
 	}
 }

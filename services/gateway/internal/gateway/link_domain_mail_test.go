@@ -41,7 +41,7 @@ func linkGatewayFixture(t *testing.T) (*Server, *store.MemoryStore) {
 	}
 	tools := toolhub.New(cfg, repository)
 	runtime := agent.NewRuntime(repository, tools, policy.New(cfg), modelrouter.New(cfg), nil)
-	server := New(cfg, repository, tools, runtime, WithExecutions(filepath.Join(root, "execution"), nil))
+	server := New(cfg, repository, tools, runtime, WithExecutionRoot(filepath.Join(root, "execution")))
 	ctx, cancel := context.WithCancel(t.Context())
 	server.BindLifecycleContext(ctx)
 	receipts, err := openLinkReceipts(filepath.Join(root, "link", "receipts.json"))

@@ -28,8 +28,9 @@ migration `0034_drop_message_clarification.sql` 删除原签名 `clarification` 
 提问运行上的 owner form 审批（见[意图路由](intent-routing.md)），消息不再携带选择记录。
 
 桌面 ClientStore schema 15 在自己的数据库中保留问题记录、上传 intent 和选择与请求的关联，
-不写入主机 Store 历史；对支持的 schema 6–14 原地迁移并保留数据。执行 envelope schema 2 与
-SQLite schema 15、PostgreSQL migration 0020 是不同层次的版本。
+不写入主机 Store 历史；对支持的 schema 6–14 原地迁移并保留数据。工作台控制账本（状态文件旁的
+`control.json`）为版本 6：只保留安装绑定和工作台请求围栏；读取版本 5 账本时一次性丢弃其中已退役的
+envelope 围栏和澄清认领。
 原生端验收及发布状态见主设计，这些 schema 变化不代表已经部署。
 
 ## 职责边界

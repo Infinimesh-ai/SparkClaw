@@ -2,18 +2,31 @@ package execution
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
+func newUUID() string {
+	raw := make([]byte, 16)
+	_, _ = rand.Read(raw)
+	raw[6] = (raw[6] & 15) | 64
+	raw[8] = (raw[8] & 63) | 128
+	h := hex.EncodeToString(raw)
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
 func workbenchFixture(t *testing.T) (*Service, WorkbenchBinding) {
 	t.Helper()
-	s, err := New(filepath.Join(t.TempDir(), "execution"), nil)
+	s, err := New(filepath.Join(t.TempDir(), "execution"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +74,7 @@ func TestWorkbenchAdmissionClaimsOnceAndBindsWholeAuthority(t *testing.T) {
 		t.Fatalf("list=%+v err=%v", rows, err)
 	}
 	s.Close()
-	restored, err := New(s.root, nil)
+	restored, err := New(s.root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +124,7 @@ func TestWorkbenchInterruptedSnapshotNeverWritesOrReplays(t *testing.T) {
 	if err != nil || string(after) != string(before) {
 		t.Fatal("GET-style snapshot changed durable state")
 	}
-	restored, err := New(s.root, nil)
+	restored, err := New(s.root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,5 +255,61 @@ func TestWorkbenchContinuationSharesOriginalBudgetAndTerminalFence(t *testing.T)
 				t.Fatalf("revoked completion escaped fence %+v %v", status, err)
 			}
 		})
+	}
+}
+
+// A version 5 ledger still carried the retired envelope fences and
+// clarification claims. It loads without them and keeps its workbench fences.
+func TestVersion5ControlLedgerDropsRetiredFences(t *testing.T) {
+	s, b := workbenchFixture(t)
+	lease, _, err := s.BeginWorkbench(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Finish("completed", "message"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Bind("owner", "client", newUUID()); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	path := filepath.Join(s.root, "control.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ledger map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &ledger); err != nil {
+		t.Fatal(err)
+	}
+	ledger["schema_version"] = json.RawMessage("5")
+	ledger["fences"] = json.RawMessage(`{"retired":{"state":"completed","approvals":[{"id":"a"}]}}`)
+	ledger["clarification_claims"] = json.RawMessage(`{"retired":{"clarification_id":"c"}}`)
+	if raw, err = json.Marshal(ledger); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if reader, err := Read(s.root); err != nil || reader.Installation("owner", "client", newUUID()) == nil {
+		t.Fatalf("snapshot of a version 5 ledger: %v", err)
+	}
+	restored, err := New(s.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if status, err := restored.LookupWorkbench(b); err != nil || status.State != "completed" {
+		t.Fatalf("workbench fence lost: %+v %v", status, err)
+	}
+	if err := restored.Bind("owner", "client", newUUID()); !errors.Is(err, ErrConflict) {
+		t.Fatalf("installation binding lost: %v", err)
+	}
+	if err := restored.Bind("owner-2", "client-2", newUUID()); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(path)
+	if strings.Contains(string(saved), `"fences":`) || strings.Contains(string(saved), "clarification_claims") || !strings.Contains(string(saved), `"schema_version":6`) {
+		t.Fatalf("saved ledger=%s", saved)
 	}
 }

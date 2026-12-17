@@ -1,9 +1,7 @@
 package execution
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,18 +10,61 @@ import (
 	"syscall"
 )
 
-const controlVersion = 5
+// controlVersion 6 dropped the client-envelope fences and clarification
+// claims that version 5 carried.
+const controlVersion = 6
 
 type control struct {
-	ClarificationClaims map[string]clarificationClaim `json:"clarification_claims"`
-	Version             int                           `json:"schema_version"`
-	Installations       map[string]string             `json:"installations"`
-	Fences              map[string]Fence              `json:"fences"`
-	WorkbenchFences     map[string]workbenchFence     `json:"workbench_fences"`
+	Version         int                       `json:"schema_version"`
+	Installations   map[string]string         `json:"installations"`
+	WorkbenchFences map[string]workbenchFence `json:"workbench_fences"`
 }
-type bundle struct {
-	Payload string            `json:"payload"`
-	Files   map[string][]byte `json:"files"`
+
+func newControl() control {
+	return control{Version: controlVersion, Installations: map[string]string{}, WorkbenchFences: map[string]workbenchFence{}}
+}
+
+// decodeControl reads a control ledger. A version 5 ledger is read once more
+// without its retired envelope fences and clarification claims; the next
+// save writes version 6.
+func decodeControl(raw []byte) (control, error) {
+	invalid := errors.New("invalid workbench control ledger")
+	var version struct {
+		Version int `json:"schema_version"`
+	}
+	if !json.Valid(raw) || json.Unmarshal(raw, &version) != nil {
+		return control{}, invalid
+	}
+	strict := func(target any) error {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		return decoder.Decode(target)
+	}
+	var c control
+	switch version.Version {
+	case controlVersion:
+		if strict(&c) != nil {
+			return control{}, invalid
+		}
+	case 5:
+		var v5 struct {
+			Version             int                       `json:"schema_version"`
+			Installations       map[string]string         `json:"installations"`
+			WorkbenchFences     map[string]workbenchFence `json:"workbench_fences"`
+			Fences              json.RawMessage           `json:"fences"`
+			ClarificationClaims json.RawMessage           `json:"clarification_claims"`
+		}
+		if strict(&v5) != nil {
+			return control{}, invalid
+		}
+		c = control{Version: controlVersion, Installations: v5.Installations, WorkbenchFences: v5.WorkbenchFences}
+	default:
+		return control{}, invalid
+	}
+	if c.Installations == nil || c.WorkbenchFences == nil || len(c.WorkbenchFences) > MaxFences {
+		return control{}, invalid
+	}
+	return c, nil
 }
 
 func privateDirectory(root string) error {
@@ -97,57 +138,9 @@ func atomicFile(path string, raw []byte) error {
 	return dir.Sync()
 }
 func (s *Service) saveLocked() error {
-	defer s.syncProgressLocked()
 	raw, err := json.Marshal(s.control)
 	if err != nil {
 		return err
 	}
 	return atomicFile(filepath.Join(s.root, "control.json"), raw)
-}
-func (s *Service) contentPath(key string) string {
-	return filepath.Join(s.root, "content", Digest([]byte(key))+".sealed")
-}
-func (s *Service) seal(key string, value bundle) error {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	block, err := aes.NewCipher(s.key)
-	if err != nil {
-		return err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err = rand.Read(nonce); err != nil {
-		return err
-	}
-	sealed := gcm.Seal(nonce, nonce, raw, []byte(key))
-	return atomicFile(s.contentPath(key), sealed)
-}
-func (s *Service) unseal(key string) (bundle, error) {
-	var value bundle
-	raw, err := readPrivate(s.contentPath(key), TaskBytes)
-	if err != nil {
-		return value, err
-	}
-	block, err := aes.NewCipher(s.key)
-	if err != nil {
-		return value, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return value, err
-	}
-	if len(raw) < gcm.NonceSize() {
-		return value, errors.New("invalid sealed workbench output")
-	}
-	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], []byte(key))
-	if err != nil {
-		return value, err
-	}
-	err = json.Unmarshal(plain, &value)
-	return value, err
 }

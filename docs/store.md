@@ -41,8 +41,10 @@ selection record.
 Desktop ClientStore schema 15 retains question records, upload intents and
 selection-to-request associations in its own database; it does not write host
 Store history. Its supported in-place migration preserves schemas 6–14.
-Execution envelope schema 2 is separate from both SQLite schema 15 and
-PostgreSQL migration 0020. The linked design records native
+The workbench control ledger (`control.json` beside the state file) is
+version 6: it keeps installation bindings and workbench request fences only,
+and reads a version 5 ledger once without its retired envelope fences and
+clarification claims. The linked design records native
 acceptance and release status; these schema changes do not imply deployment.
 
 ## Ownership Boundary

@@ -84,7 +84,6 @@ type Server struct {
 	mailSync                  *mailsync.Service
 	executionMu               sync.Mutex
 	executionRoot             string
-	executionExecutor         execution.Executor
 	executions                *execution.Service
 	cfg                       config.Config
 	store                     Repository

@@ -1,10 +1,8 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -28,26 +26,18 @@ func (s *Server) executionService() (*execution.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	executor := s.executionExecutor
-	if executor == nil {
-		executor = s.executeWorkbenchWorkflow
-	}
-	service, err := execution.New(absolute, executor)
+	service, err := execution.New(absolute)
 	if err != nil {
 		return nil, execution.ErrUnavailable
-	}
-	// Memory-backed workspaces belong to the installed execution adapter.
-	// Host workbench admission needs only the common durable control service.
-	if err = s.prepareExecutionWorkspaces(absolute); err != nil {
-		service.Close()
-		return nil, err
 	}
 	service.Start(s.executionContext())
 	s.executions = service
 	return service, nil
 }
-func WithExecutions(root string, execute execution.Executor) Option {
-	return func(s *Server) { s.executionRoot = root; s.executionExecutor = execute }
+
+// WithExecutionRoot places the workbench control ledger under root.
+func WithExecutionRoot(root string) Option {
+	return func(s *Server) { s.executionRoot = root }
 }
 
 func writeExecutionError(w http.ResponseWriter, err error) {
@@ -65,20 +55,6 @@ func writeExecutionError(w http.ResponseWriter, err error) {
 		status = http.StatusServiceUnavailable
 	}
 	writeError(w, status, err)
-}
-
-// Retain compile-time callback context checking in this assembly file.
-var _ execution.Executor = func(context.Context, execution.Envelope, map[string][]byte) (execution.Output, error) {
-	return execution.Output{}, nil
-}
-
-func (s *Server) prepareExecutionWorkspaces(root string) error {
-	// A host-only Gateway may run without Linux tmpfs. Installed execution still
-	// requires executionMemoryWorkspace and fails explicitly when that resource is absent.
-	if _, err := os.Stat("/dev/shm"); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return executionMemorySweep(root)
 }
 
 func (s *Server) executionPrincipal(r *http.Request) (requestPrincipal, error) {

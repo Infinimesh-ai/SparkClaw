@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -123,7 +122,7 @@ func (s *Service) BeginWorkbench(ctx context.Context, binding WorkbenchBinding) 
 	if !digestPattern.MatchString(binding.ContextDigest) || binding.ContextBefore.IsZero() || binding.SubmittedDraftRevision != nil && *binding.SubmittedDraftRevision < 0 {
 		return nil, WorkbenchStatus{}, ErrConflict
 	}
-	if len(s.control.Fences)+len(s.control.WorkbenchFences)+len(s.control.ClarificationClaims) >= MaxFences || len(s.active) >= 8 {
+	if len(s.control.WorkbenchFences) >= MaxFences || len(s.active) >= 8 {
 		return nil, WorkbenchStatus{}, ErrCapacity
 	}
 	now := s.now()
@@ -254,7 +253,7 @@ type WorkbenchReader interface {
 // ReadWorkbench opens a read-only atomic snapshot before this process admits
 // work. Interrupted execution is projected unknown without modifying its fence.
 func ReadWorkbench(root string) (WorkbenchReader, error) {
-	return readSnapshot(root, false)
+	return readSnapshot(root)
 }
 
 func (s *Service) ListWorkbench(binding WorkbenchBinding, cursor string, attention bool) ([]WorkbenchStatus, string, error) {
@@ -378,32 +377,10 @@ func (s *Service) ContinueWorkbench(ctx context.Context, binding WorkbenchBindin
 func (s *Service) RevokeWorkbenchClient(clientID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	defer s.pruneProgressLocked()
 	if s.revokedClients == nil {
 		s.revokedClients = map[string]bool{}
 	}
 	s.revokedClients[clientID] = true
-	for key := range s.inputs {
-		parts := strings.Split(key, "\x00")
-		if len(parts) == 3 && parts[1] == clientID {
-			delete(s.inputs, key)
-		}
-	}
-	for key, f := range s.control.Fences {
-		if f.ClientID != clientID || (f.State != "accepted" && f.State != "running") {
-			continue
-		}
-		f.State = "unknown"
-		f.Revision++
-		invalidateApprovals(&f)
-		s.control.Fences[key] = f
-		delete(s.approvals, key)
-		s.dropHandleStageLocked(key)
-		if cancel := s.active[key]; cancel != nil {
-			cancel()
-		}
-		s.revocationDirty = true
-	}
 	for key, f := range s.control.WorkbenchFences {
 		if f.ClientID == clientID && (f.State == "running" || f.State == "approval_pending" || f.State == "browser_login_blocked") {
 			f.State = "unknown"

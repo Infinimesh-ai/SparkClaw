@@ -409,6 +409,39 @@ func TestScheduledGoalCheckAndActivityNames(t *testing.T) {
 	})
 }
 
+// A goal reuses one conversation for every check, so its history grows past
+// the context window. The window only selects recent messages; the check
+// must not fail on how many there are (work2 12/13–12/15).
+func TestScheduledGoalCheckRunsAfterHistoryOutgrowsTheWindow(t *testing.T) {
+	r := newGoalTestRig(t)
+	var created goalBody
+	r.call(t, "goals.create", map[string]any{"kind": "track", "category": "finance", "request": "每天告诉我黄金价格"}, &created)
+	id := created.Goal["id"].(string)
+	r.idle(t, created.SessionID)
+	r.call(t, "goals.confirm", map[string]string{"id": id}, nil)
+	r.idle(t, created.SessionID)
+	for i := range 3*app.WorkbenchSelectedMessages + 1 {
+		role := []string{"user", "assistant"}[i%2]
+		if _, err := r.repo.AddMessage(r.ctx, app.Message{SessionID: created.SessionID, Role: role, Content: "历史消息", CreatedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for check := range 2 {
+		if err := r.b.server.RunScheduledGoalCheck(r.ctx, app.DefaultOwnerID, id); err != nil {
+			t.Fatalf("check %d: %v", check, err)
+		}
+		r.idle(t, created.SessionID)
+		doc, _, _ := r.repo.GetGoal(r.ctx, app.DefaultOwnerID, id, 10)
+		if len(doc.Records) < check+1 || doc.Records[0].Trigger != goal.TriggerSchedule || doc.Records[0].RunID == "" {
+			t.Fatalf("check %d records %+v", check, doc.Records)
+		}
+		run, found, err := r.repo.GetRun(r.ctx, doc.Records[0].RunID)
+		if err != nil || !found || run.State != "completed" {
+			t.Fatalf("check %d run %+v found=%v err=%v", check, run, found, err)
+		}
+	}
+}
+
 func TestLinkGoalSurvivesPhoneRebind(t *testing.T) {
 	r := newGoalTestRig(t)
 	var created goalBody

@@ -178,7 +178,7 @@ func (r Runtime) handleMessage(ctx context.Context, sessionID, visibleContent st
 	return r.handleMessageWithMediaLocators(ctx, sessionID, visibleContent, attachments, emit, messageID, requestedRunID, ingress, scheduleAction, nil, nil, "")
 }
 
-func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, visibleContent string, attachments []MessageAttachment, emit StreamHandler, messageID, requestedRunID string, ingress *app.MessageIngressContext, scheduleAction *workflowprofile.ScheduleAction, mediaLocators []app.MessageMediaLocator, invocation *app.MCPInvocationRef, authorizedContext string) (Result, error) {
+func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, visibleContent string, attachments []MessageAttachment, emit StreamHandler, messageID, requestedRunID string, ingress *app.MessageIngressContext, scheduleAction *workflowprofile.ScheduleAction, mediaLocators []app.MessageMediaLocator, invocation *app.MCPInvocationRef, authorizedContext string) (_ Result, handleErr error) {
 	if requestedRunID != "" {
 		existing, ok, err := r.store.GetRun(ctx, requestedRunID)
 		if err != nil {
@@ -286,6 +286,11 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	if run, err = r.saveRun(ctx, run); err != nil {
 		return Result{}, fmt.Errorf("persist received run: %w", err)
 	}
+	defer func() {
+		if handleErr != nil {
+			r.closeRunLeftOpen(ctx, run.ID, visibleContent, handleErr)
+		}
+	}()
 	ctx = r.executionEvidenceContext(ctx, run)
 	defer r.finishUnsealedEvidence(ctx, run.ID)
 	ctx, endRun := r.bindIntegrationRun(ctx, run.ID)

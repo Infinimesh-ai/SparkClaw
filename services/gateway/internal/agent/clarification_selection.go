@@ -124,6 +124,10 @@ func (r Runtime) resumeClarificationChoice(ctx context.Context, run app.AgentRun
 		ctx = context.WithValue(ctx, clarificationSelectionKey{}, &clarificationSelection{choice: choice, startedAt: run.StartedAt})
 		ctx = WithSourceMessageFilesUnavailable(ctx, original.FilesUnavailable)
 		result, err := r.handleMessageWithMediaLocators(ctx, run.SessionID, original.Content, original.Attachments, nil, original.ID, run.ID, &ingress, nil, original.RequestedMedia, mc.MCP, mc.AuthorizedContextData)
+		if err != nil {
+			// Errors before the replay saves the run would leave it received.
+			r.closeRunLeftOpen(ctx, run.ID, original.Content, err)
+		}
 		return result, true, err
 	}
 	return Result{}, false, nil

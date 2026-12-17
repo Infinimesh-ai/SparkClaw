@@ -93,8 +93,22 @@ func TestSplitAcceptsCurlyQuotesWrittenAsASCII(t *testing.T) {
 	if restored := restoreSplitQuotes(ambiguous, requestSplit{BusinessSpan: `"好"`}); restored.BusinessSpan != `"好"` {
 		t.Fatalf("ambiguous span was rewritten: %#v", restored)
 	}
-	if restored := restoreSplitQuotes(ambiguous, requestSplit{ProviderSpan: `“好”`}); restored.ProviderSpan != `“好”` {
+	if restored := restoreSplitQuotes(ambiguous, requestSplit{BusinessSpan: `“好”`}); restored.BusinessSpan != `“好”` {
 		t.Fatalf("verbatim span was changed: %#v", restored)
+	}
+}
+
+// The prompt shows corner brackets, so spans come back with them; the owner's
+// characters are restored and names lose their quotes.
+func TestSplitRestoresCornerBracketQuotes(t *testing.T) {
+	if got := splitPromptQuotes.Replace("把“甲”改成“乙”"); got != "把「甲」改成「乙」" {
+		t.Fatalf("prompt quotes = %q", got)
+	}
+	text := "把“甲”改成“乙”，然后用微信发给“项目群”"
+	runtime, _ := scriptedSplitRuntime(t, `{"deferred":false,"business_span":"把「甲」改成「乙」","delivery_mode":"explicit_external","delivery_object_kind":"business_result","object_span":"","provider_span":"微信","recipient_span":"「项目群」"}`)
+	result, err := runtime.splitIntentRequest(t.Context(), "session", "run", text, app.MessageSourceWeb, treeRoutingPromptContext{}, false, 5*time.Second)
+	if err != nil || result.BusinessSpan != "把“甲”改成“乙”" || result.RecipientSpan != "项目群" {
+		t.Fatalf("corner quote split = %#v err=%v", result, err)
 	}
 }
 

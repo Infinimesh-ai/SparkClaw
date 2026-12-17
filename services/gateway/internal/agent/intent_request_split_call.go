@@ -33,7 +33,7 @@ func (r Runtime) splitIntentRequest(ctx context.Context, sessionID, runID, owner
 	// measured failure. A split that fails validation lets the whole request
 	// enter routing, except an external send, which is kept whole or clarified.
 	op := modelcapacity.OperationIntentRequestSplit
-	admission, err := r.admitTreePrompt(callCtx, op, system, ownerText, source, "", promptContext, options)
+	admission, err := r.admitTreePrompt(callCtx, op, system, splitPromptQuotes.Replace(ownerText), source, "", promptContext, options)
 	if err != nil {
 		r.auditTreePromptAdmissionFailure(ctx, sessionID, runID, op, err)
 		return requestSplit{}, err

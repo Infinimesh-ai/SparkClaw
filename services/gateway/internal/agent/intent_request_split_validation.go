@@ -172,14 +172,27 @@ func requestNamesDelivery(text string) bool {
 
 func asciiLetter(b byte) bool { return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' }
 
-// foldSplitQuote treats Chinese curly double quotes and the ASCII double
-// quote as one character. Models often escape “…” as \"…\" inside a JSON
-// string; the folding is a character equivalence, not a semantic loosening.
+// splitPromptQuotes shows the model corner brackets in place of curly double
+// quotes. A model that copies “ as an unescaped ASCII quote closes the JSON
+// string early, after which the grammar leaves it nothing but whitespace.
+// restoreSplitQuotes takes the owner's own characters back.
+var splitPromptQuotes = strings.NewReplacer("“", "「", "”", "」")
+
+// foldSplitQuote treats Chinese curly double quotes, corner brackets and the
+// ASCII double quote as one character. The folding is a character
+// equivalence, not a semantic loosening.
 func foldSplitQuote(r rune) rune {
-	if r == '“' || r == '”' {
+	switch r {
+	case '“', '”', '「', '」':
 		return '"'
 	}
 	return r
+}
+
+// trimSplitQuotes drops the quotes around a name, such as a recipient, so the
+// name is looked up without them.
+func trimSplitQuotes(span string) string {
+	return strings.Trim(strings.TrimSpace(span), "“”「」\"")
 }
 
 // restoreSplitQuotes rewrites each span that is not a verbatim substring of
@@ -224,7 +237,7 @@ func restoreSplitQuotes(text string, s requestSplit) requestSplit {
 	}
 	s.BusinessSpan = restore(s.BusinessSpan)
 	s.ObjectSpan = restore(s.ObjectSpan)
-	s.ProviderSpan = restore(s.ProviderSpan)
-	s.RecipientSpan = restore(s.RecipientSpan)
+	s.ProviderSpan = restore(trimSplitQuotes(s.ProviderSpan))
+	s.RecipientSpan = restore(trimSplitQuotes(s.RecipientSpan))
 	return s
 }

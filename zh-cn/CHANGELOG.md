@@ -102,6 +102,11 @@
   读取，药品有效期中的“明年”会得到正确年份。新增带开关的真实模型测试覆盖这些路径
   （[结果](docs/qwen4-model-adjustment.md)）。
 
+- 在本地 Qwen4 上测试照片、DOCX 编辑和 PPTX 视觉检查后的修复：请求中的引号不再卡住首次路由
+  调用；文档编辑可以替换所有匹配；DOCX 同一个 run 中的多处替换全部保留；PPTX 视觉检查给出了
+  判定值的定义；视觉修复调整形状层级后仍作用于原目标；模型调用不再复用服务端正在关闭的连接
+  （[结果](docs/qwen4-model-adjustment.md)）。
+
 - 产品部署默认值切换到 Qwen4。Local 与 Remote 选择 `sparkclaw-product-qwen4-v1`，部署检查也
   只接受该 profile。Local 使用固定 digest 的 ARM64 镜像加载 `Qwen/Qwen4-35B-A3B-FP8`。宿主机
   serve 脚本从 profile 读取默认 checkpoint。`dual-light` 保留自己的 Qwen3.6 checkpoint、镜像与

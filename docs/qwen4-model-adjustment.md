@@ -328,6 +328,29 @@ This run used the hosted `/fast` endpoint with profile `sparkclaw-product-qwen4-
 
 The hosted endpoint generated about 117 token/s, not the 30 token/s measured on 252, and reports a 792064-token window while the profile uses 262144. Timeouts were not changed. A local deployment on one GB10 was not remeasured, so the 30 token/s estimate still applies there.
 
-### 9.4 Still not covered
+### 9.4 Photos, DOCX and PPTX visual review on 252
 
-PPTX visual assessment and repair, end-to-end DOCX edits, and medicine package photos have no Qwen4 run.
+This run used the vLLM container on 252 (`qwen4`, 32768-token window, about 24 token/s) with copies of real documents. The length-bound problem of 9.1 exists there too.
+
+| Area | Result |
+|---|---|
+| Medicine package photo | One photo, 5/5 runs correct, 8–11 s each |
+| DOCX edits, end to end | 13 requests, two rounds, all as expected after the fixes: 12 edits and 1 refused table insertion; 9–33 s each. Outputs were compared with the sources paragraph by paragraph |
+| PPTX visual review | 8 of 8 pages with a defect found; 6 of 8 sound pages had no finding, the other two had one subjective finding each; 9–41 s per review |
+| PPTX visual repair | Not reliable: overlap and misalignment were repaired in some runs, while other repairs shrank text until it was unreadable or moved it onto other content |
+
+Faults found and fixed:
+
+- A request with curly quotes ended the request split early: the model wrote `“` as `"`, which closed the JSON string, and the call then produced whitespace until it timed out. The prompt now shows `「」` and Runtime restores the owner's characters. Routing on the hosted endpoint stayed at 287/295, with 1 misroute.
+- "Replace every X" was refused as ambiguous. Replacement tools now take `all_occurrences`, which the model must answer. A request that does not say "all" can also be read as all; the approval still comes first.
+- A DOCX run with several matches lost all but one replacement. The preservation check had stopped the result from being published.
+- The visual review never defined its verdicts, so text on its own card counted as an obstruction. The prompt now defines them.
+- A repair that reordered or deleted a shape applied later operations to the wrong shape.
+- The model client reused connections that vLLM closes after 5 idle seconds, which failed with EOF. It now drops them after 3 seconds.
+
+Limits of this run:
+
+- Keep visual repair unqualified (the default). No repair operation can change text color, so low text contrast cannot be repaired.
+- The renderer was Gotenberg 8.36.0 with LibreOffice 26.2.5.2, not the pinned 8.40.0. The prompts were adjusted on most of these pages; four sound pages were added later, and one of them had a finding.
+- There was one medicine photo. Whole-document edits over 32768 tokens were not run on 252.
+- Gates: `SPARKCLAW_MEDICINE_REAL_PHOTOS`, `SPARKCLAW_RUN_REAL_DOCUMENT_EVAL`, `SPARKCLAW_PPTX_VISUAL_REAL_CONFIG`.

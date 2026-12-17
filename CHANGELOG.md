@@ -136,6 +136,13 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
   in a medicine's expiry date gets the right year. New gated real-model tests
   cover these paths ([results](docs/qwen4-model-adjustment.md)).
 
+- Fixes from running photos, DOCX edits and PPTX visual review on a local Qwen4:
+  quotes in a request no longer stall its first routing call, document edits can
+  replace every occurrence, a DOCX run keeps all its replacements, PPTX visual
+  review has defined verdicts, a visual repair that reorders shapes keeps its
+  targets, and model calls no longer reuse a connection the server is closing
+  ([results](docs/qwen4-model-adjustment.md)).
+
 - Product deployment defaults moved to Qwen4. Local and Remote select
   `sparkclaw-product-qwen4-v1`, and the deployment check accepts only that
   profile. Local loads `Qwen/Qwen4-35B-A3B-FP8` on a digest-pinned ARM64

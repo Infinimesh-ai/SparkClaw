@@ -47,12 +47,25 @@ func newClarificationProposal(text string, choices []clarificationChoice) *clari
 	}
 	return &clarificationProposal{Text: text, Choices: choices}
 }
+
+// clarificationFileID names a conversation file on the card: its artifact
+// handle, or the document record ID for a file known only from the session's
+// document records (an upload admitted over the link layer).
+func clarificationFileID(d workflowprofile.DocumentContextReference) string {
+	if d.HandleID != "" {
+		return d.HandleID
+	}
+	if d.DocumentID != "" {
+		return "document:" + d.DocumentID
+	}
+	return ""
+}
 func selectClarificationDocument(documents workflowprofile.DocumentContextResolution, choice clarificationChoice) (workflowprofile.DocumentContextResolution, bool) {
 	if documents.Unavailable {
 		return documents, false
 	}
 	for _, d := range documents.References {
-		if d.HandleID != "" && d.HandleID == choice.FileID {
+		if id := clarificationFileID(d); id != "" && id == choice.FileID {
 			return workflowprofile.DocumentContextResolution{References: []workflowprofile.DocumentContextReference{d}}, true
 		}
 	}
@@ -68,15 +81,16 @@ func fileClarification(ownerText string, documents workflowprofile.DocumentConte
 	}
 	choices := make([]clarificationChoice, 0, 2)
 	for _, d := range documents.References {
-		if d.HandleID == "" || d.SHA256 == "" {
+		id := clarificationFileID(d)
+		if id == "" || d.SHA256 == "" {
 			return nil
 		}
 		label := d.Name
 		// Same-name files remain distinguishable without exposing local paths.
 		if documents.References[0].Name == documents.References[1].Name {
-			label = fmt.Sprintf("%s (%s)", label, d.HandleID[max(0, len(d.HandleID)-8):])
+			label = fmt.Sprintf("%s (%s)", label, id[max(0, len(id)-8):])
 		}
-		choices = append(choices, clarificationChoice{Kind: "file", FileID: d.HandleID, Label: label})
+		choices = append(choices, clarificationChoice{Kind: "file", FileID: id, Label: label})
 	}
 	return newClarificationProposal(text, choices)
 }

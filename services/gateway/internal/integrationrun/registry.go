@@ -27,12 +27,29 @@ func New() *Registry {
 	return &Registry{runs: map[string]*runEntry{}}
 }
 
+// boundRunKey marks a context bound by Begin with the run's entry.
+type boundRunKey struct{}
+
+// Begin binds runID to a context derived from parent. A later Begin for the
+// same run replaces the earlier binding and cancels it, except when parent is
+// itself that run's live binding: a run that re-enters its own handling (an
+// answered clarification replays the original request) keeps its binding, and
+// the outer Begin's finish still ends it.
 func (r *Registry) Begin(parent context.Context, runID string) (context.Context, func(bool)) {
 	if r == nil || strings.TrimSpace(runID) == "" {
 		return parent, func(bool) {}
 	}
-	ctx, cancel := context.WithCancelCause(parent)
-	entry := &runEntry{ctx: ctx, cancel: cancel, dependencies: map[string]uint64{}}
+	if bound, ok := parent.Value(boundRunKey{}).(*runEntry); ok {
+		r.mu.Lock()
+		current := r.runs[runID] == bound
+		r.mu.Unlock()
+		if current && bound.ctx.Err() == nil {
+			return parent, func(bool) {}
+		}
+	}
+	cancelCtx, cancel := context.WithCancelCause(parent)
+	entry := &runEntry{ctx: cancelCtx, cancel: cancel, dependencies: map[string]uint64{}}
+	ctx := context.WithValue(cancelCtx, boundRunKey{}, entry)
 	r.mu.Lock()
 	if previous := r.runs[runID]; previous != nil {
 		previous.cancel(context.Canceled)

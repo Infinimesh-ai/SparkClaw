@@ -66,3 +66,33 @@ func TestRegistrySuspendedRunCannotCrossCredentialGenerations(t *testing.T) {
 		t.Fatalf("cross-generation use error=%v", err)
 	}
 }
+
+func TestRegistryReentrantBeginKeepsTheRunBinding(t *testing.T) {
+	registry := New()
+	outer, endOuter := registry.Begin(t.Context(), "run")
+	inner, endInner := registry.Begin(outer, "run")
+	if outer.Err() != nil || inner.Err() != nil {
+		t.Fatalf("re-entering the run cancelled it: outer=%v inner=%v", outer.Err(), inner.Err())
+	}
+	endInner(false)
+	if outer.Err() != nil {
+		t.Fatalf("the inner finish ended the outer binding: %v", outer.Err())
+	}
+	if err := registry.Use("run", "info", 1); err != nil {
+		t.Fatal(err)
+	}
+	cause := errors.New("changed")
+	if got := registry.CancelGeneration("info", 1, cause); got != 1 || !errors.Is(context.Cause(inner), cause) {
+		t.Fatalf("cancelled=%d inner cause=%v", got, context.Cause(inner))
+	}
+	endOuter(false)
+
+	// A Begin from an unrelated context still replaces the earlier binding.
+	first, endFirst := registry.Begin(t.Context(), "other")
+	defer endFirst(false)
+	_, endSecond := registry.Begin(t.Context(), "other")
+	defer endSecond(false)
+	if first.Err() == nil {
+		t.Fatal("a second binding from elsewhere did not replace the first")
+	}
+}

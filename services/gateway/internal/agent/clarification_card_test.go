@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 )
@@ -82,6 +83,22 @@ func TestClarificationCardRunsOriginalRequestWithTheChosenFile(t *testing.T) {
 	}
 	if _, resumed, err := r.ResumeRunAfterApproval(t.Context(), session.ID, asked.Run.ID); err != nil || resumed {
 		t.Fatalf("an answered card ran again: resumed=%v err=%v", resumed, err)
+	}
+}
+
+// Production binds every run to the integration registry; the chosen
+// request re-enters the run's handling under that binding and must not
+// cancel itself.
+func TestClarificationCardRunsUnderTheIntegrationRegistry(t *testing.T) {
+	r, _, _, root, asked := askFileClarification(t)
+	r = r.WithIntegrationRuns(integrationrun.New())
+	st := r.store.(*store.MemoryStore)
+	result := answerOwnerForm(t, r, st, asked.Run, asked.Approvals[0], app.ApprovalInputValues{clarificationFormEntry: {clarificationFormField: "1"}})
+	if result.Run.State != "completed" || len(result.Message.Attachments) != 1 {
+		t.Fatalf("choice did not run the original request: %s %q", result.Run.State, result.Message.Content)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, result.Message.Attachments[0].RelPath)); string(got) != "file_a" {
+		t.Fatalf("published %q, want the chosen file_a", got)
 	}
 }
 

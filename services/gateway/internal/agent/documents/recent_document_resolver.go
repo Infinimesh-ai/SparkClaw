@@ -31,23 +31,32 @@ type (
 	DocumentContextResolution = workflowprofile.DocumentContextResolution
 )
 
+// RecentDocumentRecordReferences returns the documents touched by the
+// session's newest document activity. Tool reads and edits are grouped by the
+// run that made them, so a run that read several files resolves to all of
+// them; an input whose output the same run produced is superseded by it.
 func RecentDocumentRecordReferences(records []app.DocumentRecord, workspaceRoot string) []DocumentContextReference {
 	if len(records) == 0 {
 		return nil
 	}
-	activityID := strings.TrimSpace(records[0].LastActivityID)
-	if activityID == "" {
-		activityID = records[0].ID
+	activityID := documentRecordActivityGroup(records[0])
+	group := make([]app.DocumentRecord, 0, 1)
+	for _, record := range records {
+		if documentRecordActivityGroup(record) == activityID {
+			group = append(group, record)
+		}
 	}
-	references := make([]DocumentContextReference, 0)
+	superseded := make(map[string]bool)
+	for _, record := range group {
+		if record.LastActivity == app.DocumentActivityEdited && record.ParentDocumentID != "" && record.ParentDocumentID != record.ID {
+			superseded[record.ParentDocumentID] = true
+		}
+	}
+	references := make([]DocumentContextReference, 0, len(group))
 	referenceIndexes := make(map[string]int)
 	canonicalRecord := make(map[string]bool)
-	for _, record := range records {
-		candidateActivityID := strings.TrimSpace(record.LastActivityID)
-		if candidateActivityID == "" {
-			candidateActivityID = record.ID
-		}
-		if candidateActivityID != activityID {
+	for _, record := range group {
+		if superseded[record.ID] {
 			continue
 		}
 		rawPath := NormalizeGovernedDocumentPath(record.GovernedPath)
@@ -70,6 +79,22 @@ func RecentDocumentRecordReferences(records []app.DocumentRecord, workspaceRoot 
 		references = append(references, reference)
 	}
 	return references
+}
+
+// documentRecordActivityGroup names the activity that last touched a
+// record. Run activities (read, edited, confirmed) belong to their run;
+// attachments belong to the message that carried them.
+func documentRecordActivityGroup(record app.DocumentRecord) string {
+	switch record.LastActivity {
+	case app.DocumentActivityRead, app.DocumentActivityEdited, app.DocumentActivityConfirmed:
+		if runID := strings.TrimSpace(record.SourceRunID); runID != "" {
+			return runID
+		}
+	}
+	if activityID := strings.TrimSpace(record.LastActivityID); activityID != "" {
+		return activityID
+	}
+	return record.ID
 }
 
 func DocumentReferenceFromRecord(record app.DocumentRecord, provenance string) DocumentContextReference {

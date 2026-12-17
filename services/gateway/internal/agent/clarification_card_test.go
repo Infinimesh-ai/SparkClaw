@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	documentworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/documents"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -160,5 +161,53 @@ func TestChosenClarificationReadsOnlyAnOfferedChoice(t *testing.T) {
 	card.InputValues = app.ApprovalInputValues{clarificationFormEntry: {clarificationFormField: "1"}}
 	if _, _, ok := chosenClarification(card); ok {
 		t.Fatal("a rejected card was read as a choice")
+	}
+}
+
+// A run that read two uploaded files, one tool call each, leaves both as
+// the session's latest documents: a later "send me the file" must ask which
+// one instead of sending the last one read.
+func TestFileClarificationAfterARunReadSeveralFiles(t *testing.T) {
+	root := t.TempDir()
+	r, st, session, closeRuntime := newDocumentDispatchRuntime(t, root)
+	t.Cleanup(closeRuntime)
+	uploaded := time.Now().Add(-2 * time.Minute)
+	attachments := make([]app.MessageAttachment, 0, 2)
+	for _, name := range []string{"apple-plan.txt", "bike-plan.txt"} {
+		rel := "conversation-files/" + strings.TrimSuffix(name, ".txt") + "/" + name
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(name), 0400); err != nil {
+			t.Fatal(err)
+		}
+		attachments = append(attachments, app.MessageAttachment{ArtifactID: name, Name: name, RelPath: rel, Source: "conversation_attachment", SHA256: testSHA256(name), Bytes: len(name), ContentType: "text/plain"})
+	}
+	upload, err := st.AddMessage(t.Context(), app.Message{ID: "upload", SessionID: session.ID, Role: "user", Content: "这是两个计划", CreatedAt: uploaded, Attachments: attachments})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := documentworkflow.RecordMessageDocuments(t.Context(), r, session, upload); err != nil {
+		t.Fatal(err)
+	}
+	for index, attachment := range attachments {
+		done := uploaded.Add(time.Duration(index+1) * time.Second)
+		call := app.ToolCall{ID: "tc_read_" + attachment.Name, SessionID: session.ID, RunID: "run_read", Tool: "files.read",
+			Capability: app.ToolCapabilityDocumentRead, Arguments: map[string]any{"path": attachment.RelPath},
+			Status: app.ToolCallStatusCompleted, StartedAt: done, CompletedAt: &done}
+		if err := documentworkflow.RecordDocumentToolActivity(t.Context(), r, call); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked, err := r.HandleMessageWithAttachmentsIdempotent(t.Context(), session.ID, "send_request", "run_send", "把文件发给我", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked.Run.State != "approval_pending" || len(asked.Approvals) != 1 || asked.Approvals[0].InputForm == nil {
+		t.Fatalf("no clarification card: state=%s attachments=%d %q", asked.Run.State, len(asked.Message.Attachments), asked.Message.Content)
+	}
+	options := asked.Approvals[0].InputForm.Entries[0].Fields[0].Options
+	if len(options) != 2 || !strings.HasPrefix(options[0].Label, "bike-plan.txt") && !strings.HasPrefix(options[1].Label, "bike-plan.txt") {
+		t.Fatalf("card choices=%+v", options)
 	}
 }

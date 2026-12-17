@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -423,6 +424,7 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 				happy.unlock()
 				return nil, link.Errorf(contract.CodeUnsupportedCapability, "this approval is decided on the host")
 			}
+			slog.Warn("link approval resolve failed", "approval_id", p.ApprovalID, "error", err)
 			return nil, linkConversationError(err)
 		}
 		decided := outcome.approval

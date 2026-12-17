@@ -430,8 +430,11 @@ func (s *Server) linkApprovalResolve(ctx context.Context, req *link.Request) (an
 			decided = a
 		}
 		if decided.SessionID != "" && decided.RunID != "" {
-			if result, found, err := s.runtime.LookupRunResult(ctx, decided.SessionID, decided.RunID); err == nil && found {
-				status := s.linkRunStatusFromResult(ctx, decided.SessionID, decided.RunID, result, nil)
+			// The run's end is published even when the device stopped waiting
+			// for this reply: the subscription, not the reply, carries it.
+			publishCtx := context.WithoutCancel(ctx)
+			if result, found, err := s.runtime.LookupRunResult(publishCtx, decided.SessionID, decided.RunID); err == nil && found {
+				status := s.linkRunStatusFromResult(publishCtx, decided.SessionID, decided.RunID, result, nil)
 				s.link.runs.finish(decided.SessionID, status)
 				// A run that a phone's approval let finish is pushed like any other; the
 				// collapse id (the conversation) keeps a repeat from showing twice.

@@ -61,7 +61,8 @@ func TestLinkUploadedFilesAskOnAChoiceCard(t *testing.T) {
 					return ev.Status
 				}
 			case <-deadline:
-				t.Fatalf("no final event for %s", runID)
+				r, _, _ := b.server.store.GetRun(ctx, runID)
+				t.Fatalf("no final event for %s: state=%s summary=%q", runID, r.State, r.Summary)
 			}
 		}
 	}
@@ -91,10 +92,20 @@ func TestLinkUploadedFilesAskOnAChoiceCard(t *testing.T) {
 		t.Fatalf("options %+v", card.InputForm.Entries[0].Fields[0].Options)
 	}
 	inputs, _ := json.Marshal(app.ApprovalInputSubmission{Digest: card.InputFormDigest, SchemaVersion: app.ApprovalInputSchemaVersion, Inputs: app.ApprovalInputValues{"clarification": {"choice": choice}}})
-	var resolved contract.ApprovalResolveResult
-	if err := phone.Request(ctx, contract.OpApprovalResolve, contract.ApprovalResolveParams{ApprovalID: card.ID, Decision: "approve", Inputs: inputs, IdempotencyKey: "pick-bike"}, &resolved); err != nil {
-		t.Fatal(err)
-	}
+	// The phone gives up waiting (cancels its request) as soon as the answer
+	// is recorded; the chosen continuation still runs to its end.
+	resolveCtx, cancelResolve := context.WithCancel(ctx)
+	go func() {
+		for resolveCtx.Err() == nil {
+			if current, ok, _ := b.server.store.GetApproval(ctx, card.ID); ok && current.Status != app.ApprovalStatusPending {
+				cancelResolve()
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	_ = phone.Request(resolveCtx, contract.OpApprovalResolve, contract.ApprovalResolveParams{ApprovalID: card.ID, Decision: "approve", Inputs: inputs, IdempotencyKey: "pick-bike"}, nil)
+	cancelResolve()
 	done := final(sent.RunID)
 	if done.State != contract.RunCompleted || done.FinalMessage == nil || len(done.FinalMessage.Attachments) != 1 || done.FinalMessage.Attachments[0].Name != "bike-plan.txt" {
 		raw, _ := json.Marshal(done)

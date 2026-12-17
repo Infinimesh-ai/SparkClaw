@@ -365,7 +365,11 @@ func (s *Server) resolveApprovalFor(requestCtx context.Context, principal reques
 		if !found {
 			return nil, approvalFail(http.StatusNotFound, errors.New("session not found"), func(w http.ResponseWriter) { writeError(w, http.StatusNotFound, errors.New("session not found")) })
 		}
-		ctx, finish := s.detachedExecutionContext()
+		// The approved continuation runs to its end even when the approving
+		// request is cancelled or its device times out waiting: record,
+		// resume and delivery below all use this detached context.
+		var finish context.CancelFunc
+		ctx, finish = s.detachedExecutionContext()
 		defer finish()
 		if adapter, ok := agent.DeviceBrowser(requestCtx); ok {
 			ctx = agent.WithDeviceBrowser(ctx, adapter)

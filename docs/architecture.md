@@ -90,9 +90,9 @@ backend's authoritative draft version or explicit send confirmation.
 Host WebChat and the link entry use the common context selector, live
 model/provider runtime, ToolHub registry, active policy and execution control.
 `internal/execution` owns request identity, deadlines, cancellation, approval
-continuation and result state; `agent.WithExecutionScope` supplies the admitted
-repository, artifacts and resources without constructing another business runtime.
-Unsupported scoped resources are reported as unavailable; an embedded desktop
+continuation and result state. A device run uses the resident runtime and
+derives views of it with `Runtime.WithBrowser` and `Runtime.WithMCDSelection`
+instead of constructing another business runtime; an embedded desktop
 browser is not the host acquisition browser and does not grant access to arbitrary
 host files or history.
 

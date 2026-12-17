@@ -8,6 +8,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/integrationrun"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
 
@@ -69,51 +70,46 @@ func TestInfoToolsRemainRegisteredAndFailTypedWithoutCredentials(t *testing.T) {
 func TestSharedInfoRuntimeFollowsCredentialChanges(t *testing.T) {
 	cfg := config.Default()
 	cfg.Tools.Web.Search.Enabled = true
-	parent := New(cfg, store.NewMemoryStore())
-	local, _, session := executionScopeFixture(t, parent, nil)
-	t.Cleanup(func() { _ = parent.Close(); _ = local.Close() })
+	state := store.NewMemoryStore()
+	hub := New(cfg, state)
+	t.Cleanup(func() { _ = hub.Close() })
+	session := storetest.MustCreateSessionWithScope(t, state, "info", app.DefaultOwnerID, t.TempDir(), "webchat", false)
 	runs := integrationrun.New()
-	parent.WithIntegrationRuns(runs)
+	hub.WithIntegrationRuns(runs)
 	old := &blockingInfoSearch{started: make(chan struct{})}
-	parent.ReplaceInfoAdapters(old, &weatherInfoStub{response: dedicatedWeatherResponse()})
-	if !local.InfoConfigured() {
-		t.Fatal("transient hub missed activated household credentials")
+	hub.ReplaceInfoAdapters(old, &weatherInfoStub{response: dedicatedWeatherResponse()})
+	if !hub.InfoConfigured() {
+		t.Fatal("hub missed activated household credentials")
 	}
-	if _, err := local.Execute(t.Context(), "weather.lookup", map[string]any{"location": "杭州"}, session.ID, "weather"); err != nil {
+	if _, err := hub.Execute(t.Context(), "weather.lookup", map[string]any{"location": "杭州"}, session.ID, "weather"); err != nil {
 		t.Fatal(err)
 	}
-	ctx, finish := runs.Begin(t.Context(), "transient-search")
+	ctx, finish := runs.Begin(t.Context(), "search")
 	defer finish(false)
 	result := make(chan error, 1)
 	go func() {
-		_, err := local.Execute(ctx, "web.search", map[string]any{"query": "test"}, session.ID, "transient-search")
+		_, err := hub.Execute(ctx, "web.search", map[string]any{"query": "test"}, session.ID, "search")
 		result <- err
 	}()
 	<-old.started
-	parent.ReplaceInfoAdapters(nil, nil)
+	hub.ReplaceInfoAdapters(nil, nil)
 	if err := <-result; app.ToolErrorCodeFrom(err) != app.ToolErrorInfoCredentialsChanged {
-		t.Fatalf("credential switch did not cancel transient call: %v", err)
+		t.Fatalf("credential switch did not cancel the running call: %v", err)
 	}
 	if app.ToolErrorCodeFrom(context.Cause(ctx)) != app.ToolErrorInfoCredentialsChanged {
-		t.Fatal("credential switch did not cancel transient run")
+		t.Fatal("credential switch did not cancel the run")
 	}
-	if _, err := local.Execute(t.Context(), "weather.lookup", map[string]any{"location": "杭州"}, session.ID, "new-weather"); app.ToolErrorCodeFrom(err) != app.ToolErrorInfoNotConfigured {
+	if _, err := hub.Execute(t.Context(), "weather.lookup", map[string]any{"location": "杭州"}, session.ID, "new-weather"); app.ToolErrorCodeFrom(err) != app.ToolErrorInfoNotConfigured {
 		t.Fatalf("cleared credentials still usable: %v", err)
 	}
-	parent.ReplaceInfoAdapters(old, &weatherInfoStub{response: dedicatedWeatherResponse()})
+	hub.ReplaceInfoAdapters(old, &weatherInfoStub{response: dedicatedWeatherResponse()})
 	betweenStages, finishStages := runs.Begin(t.Context(), "between-stages")
 	defer finishStages(false)
-	if _, err := local.Execute(betweenStages, "weather.lookup", map[string]any{"location": "杭州"}, session.ID, "between-stages"); err != nil {
+	if _, err := hub.Execute(betweenStages, "weather.lookup", map[string]any{"location": "杭州"}, session.ID, "between-stages"); err != nil {
 		t.Fatal(err)
 	}
-	parent.ReplaceInfoAdapters(old, &weatherInfoStub{response: dedicatedWeatherResponse()})
+	hub.ReplaceInfoAdapters(old, &weatherInfoStub{response: dedicatedWeatherResponse()})
 	if app.ToolErrorCodeFrom(context.Cause(betweenStages)) != app.ToolErrorInfoCredentialsChanged {
 		t.Fatal("credential switch did not stop the run between lookup and rendering")
-	}
-	if err := local.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := parent.Execute(t.Context(), "weather.lookup", map[string]any{"location": "杭州"}, "", "parent-weather"); err != nil {
-		t.Fatalf("closing transient hub disrupted parent: %v", err)
 	}
 }

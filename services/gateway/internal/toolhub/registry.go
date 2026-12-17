@@ -19,14 +19,10 @@ type toolExecutor func(h *ToolHub, ctx context.Context, name string, args map[st
 // controls and outcome adapter come from the tool's toolspec.Spec.
 type toolRegistration struct {
 	// enabled gates the tool on config; nil means always available.
-	resource     executionResource
 	enabled      func(cfg config.Config) bool
 	run          toolExecutor
 	capabilities []app.CapabilityDescriptor
 	directory    app.ToolDirectoryMetadata
-	// available reports whether the hub holds the backend the tool needs;
-	// nil means always available.
-	available func(*ToolHub) bool
 }
 
 // Adapters that lift the common handler signatures into toolExecutor.
@@ -113,16 +109,16 @@ var toolRegistry = func() map[string]toolRegistration {
 			"Move a governed workspace file to recoverable trash.",
 			"Use only when the owner asks to delete one exact workspace file.",
 			"Do not use for browser work, permanent deletion or document edits.", app.ToolEffectWorkspaceWrite),
-		"memory.search":          {resource: resourceWorkbenchMemory, run: argsSessionContext((*ToolHub).memorySearch)},
-		"memory.write_candidate": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
-		"memory.write_sensitive": {resource: resourceWorkbenchMemory, run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
+		"memory.search":          {run: argsSessionContext((*ToolHub).memorySearch)},
+		"memory.write_candidate": {run: ctxArgsSessionRun((*ToolHub).memoryWriteCandidate)},
+		"memory.write_sensitive": {run: ctxArgsSessionRun((*ToolHub).memoryWriteSensitive)},
 		"ai_chat.export":         aiChatRegistration(),
 		"web.search": workflowRegistration(toolRegistration{enabled: infoEnabled, run: ctxArgsSessionRun((*ToolHub).webSearchTool)}, app.ToolCapabilityWebDiscovery,
 			map[string]string{app.CapabilityQualifierProvider: app.CapabilityProviderInfo},
 			"Discover public web sources when the target URL is unknown.",
 			"Use for public search, freshness checks, and source discovery.",
 			"Do not use when a specific URL is already known or for source-page verification.", app.ToolEffectExternalRead),
-		"shell.exec_sandboxed": {resource: resourceSandboxWorkspace, run: ctxArgs((*ToolHub).shellExecSandboxed)},
+		"shell.exec_sandboxed": {run: ctxArgs((*ToolHub).shellExecSandboxed)},
 		"notify.ask_approval":  workflowRegistration(toolRegistration{run: ctxArgsSessionRun((*ToolHub).notifyAskApproval)}, app.ToolCapabilityWorkflowInput, nil, "Collect exact owner input.", "Use only for a typed Workflow input form.", "Never infer missing values.", app.ToolEffectLocalCompute),
 	}
 	return withDomainRegistrations(registry)

@@ -538,12 +538,3 @@ func prometheusLabel(value string) string {
 	value = strings.ReplaceAll(value, "\"", "\\\"")
 	return "\"" + value + "\""
 }
-
-// clearContentCache releases content owned by a completed execution scope.
-func (r *documentOCRRuntime) clearContentCache() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.cache = map[string]*documentOCRCacheEntry{}
-	r.cacheOrder.Init()
-	r.cacheBytes = 0
-}

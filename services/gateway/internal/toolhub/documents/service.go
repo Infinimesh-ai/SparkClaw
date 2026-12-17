@@ -10,10 +10,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/documents/pptxvisual"
 )
 
-// Service is the document runtime one hub holds. Its OCR provider, index and
-// PPTX visual QA runner are service-owned and shared with every scope derived
-// from it; its OCR runtime (content cache, coalescing, metrics) and pipeline
-// belong to the hub or execution scope that built it.
+// Service is the document runtime one hub holds: the OCR provider, index,
+// PPTX visual QA runner, OCR runtime (content cache, coalescing, metrics) and
+// pipeline. Hub views derived with WithBrowser or WithMCDSelection share it.
 type Service struct {
 	host         Host
 	cfg          config.DocumentOCRAdapterConfig
@@ -43,22 +42,6 @@ func New(host Host) *Service {
 		pipeline:     newDocumentPipeline(hub{host}),
 		index:        docindex.NewService(documentIndexExtractor{}),
 		pptxVisualQA: pptxvisual.NewPPTXVisualQAService(cfg.Adapters.PPTXVisualQA, host.Models(), runPPTXSlideModule),
-	}
-}
-
-// ForScope derives the service of an execution scope bound to host. It
-// borrows the live OCR provider, the index and the PPTX visual QA runner;
-// the OCR runtime and the pipeline are the scope's own, so OCR content never
-// crosses scopes.
-func (s *Service) ForScope(host Host) *Service {
-	return &Service{
-		host:         host,
-		cfg:          s.cfg,
-		ocr:          s.ocr,
-		ocrRuntime:   newDocumentOCRRuntime(s.cfg, s.ocr, nil),
-		pipeline:     newDocumentPipeline(hub{host}),
-		index:        s.index,
-		pptxVisualQA: s.pptxVisualQA,
 	}
 }
 
@@ -97,14 +80,6 @@ func (s *Service) Metrics() []string {
 		return nil
 	}
 	return s.ocrRuntime.prometheusLines()
-}
-
-// ClearContentCache releases OCR content owned by a completed execution scope.
-func (s *Service) ClearContentCache() {
-	if s == nil || s.ocrRuntime == nil {
-		return
-	}
-	s.ocrRuntime.clearContentCache()
 }
 
 // Close closes the service-owned OCR provider and index. Only the hub that

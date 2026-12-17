@@ -43,7 +43,7 @@ type OwnerFormProfile interface {
 // OwnerFormAvailable reports whether the owner can fill in a form where the
 // run came from. Otherwise the run answers in text.
 func OwnerFormAvailable(run app.AgentRun, tools StageTools) bool {
-	return run.MessageContext != nil && run.MessageContext.Source.ShowsInputForms() && !tools.ExecutionTextOnly()
+	return run.MessageContext != nil && run.MessageContext.Source.ShowsInputForms()
 }
 
 // QueueOwnerForm persists the form as a pending approval of the run. stage is

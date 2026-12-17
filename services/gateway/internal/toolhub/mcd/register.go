@@ -26,12 +26,12 @@ type hub struct{ Host }
 // Register declares the McDonald's tools with the hub.
 func Register(registrar core.Registrar) {
 	registrations := map[string]core.Registration{
-		"mcd.selection.read":  mcdBacked(mcdReadRegistration()),
-		"mcd.cart.read":       mcdBacked(mcdCartRegistration("read")),
-		"mcd.cart.write":      mcdBacked(mcdCartRegistration("write")),
-		"mcd.quote.prepare":   mcdBacked(mcdCartRegistration("quote")),
-		"mcd.purchase.commit": mcdBacked(mcdPurchaseRegistration(true)),
-		"mcd.purchase.status": mcdBacked(mcdPurchaseRegistration(false)),
+		"mcd.selection.read":  mcdReadRegistration(),
+		"mcd.cart.read":       mcdCartRegistration("read"),
+		"mcd.cart.write":      mcdCartRegistration("write"),
+		"mcd.quote.prepare":   mcdCartRegistration("quote"),
+		"mcd.purchase.commit": mcdPurchaseRegistration(true),
+		"mcd.purchase.status": mcdPurchaseRegistration(false),
 	}
 	definitions := append([]app.ToolDefinition{mcdReadDefinition()}, mcdCartDefinitions()...)
 	for _, definition := range append(definitions, mcdPurchaseDefinitions()...) {
@@ -41,13 +41,6 @@ func Register(registrar core.Registrar) {
 		}
 		registrar.Register(core.Tool{Definition: definition, Registration: registration})
 	}
-}
-
-// mcdBacked binds a McDonald's tool to the selection backend it needs; its
-// authorization bit is the toolspec Grant.
-func mcdBacked(registration core.Registration) core.Registration {
-	registration.Available = func(host core.Host) bool { return host.(Host).MCDSelection() != nil }
-	return registration
 }
 
 // hubRun lifts a handler that needs the context, arguments, session and run

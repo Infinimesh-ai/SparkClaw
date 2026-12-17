@@ -13,6 +13,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/configtest"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/storetest"
 	toolmedicine "github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/medicine"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/websearch"
 )
@@ -101,29 +102,25 @@ func TestMedicineInfoSourceFallbackAndGrounding(t *testing.T) {
 		})
 	}
 }
-func TestMedicineExecutionScopeUsesAuthoritativeRepositoryAndOwner(t *testing.T) {
+func TestMedicineWriteUsesSessionOwner(t *testing.T) {
 	persistent := store.NewMemoryStore()
 	hub := New(config.Default(), persistent).WithMedicineRepository(persistent)
 	defer hub.Close()
-	scoped, local, session := executionScopeFixture(t, hub, nil)
+	session := storetest.MustCreateSessionWithScope(t, persistent, "medicine", "owner-a", t.TempDir(), "webchat", false)
 	fields := medicine.Fields{Name: "Owner A medicine", Category: "other", Quantity: 1, Unit: "box", NoExpiry: true}
 	batch := medicine.Batch{OperationID: "medicine_run", Operation: "create", Items: []medicine.Entry{{EntryID: "e", Fields: fields}}}
-	if _, err := scoped.runRegisteredTool(t.Context(), "medicine.box.write", map[string]any{"batch": batch}, session.ID, "run"); err != nil {
+	if _, err := hub.runRegisteredTool(t.Context(), "medicine.box.write", map[string]any{"batch": batch}, session.ID, "run"); err != nil {
 		t.Fatal(err)
 	}
 	box, err := persistent.ReadMedicineBox(t.Context(), session.OwnerID)
 	if err != nil || len(box.Items) != 1 {
 		t.Fatalf("%+v %v", box, err)
 	}
-	transient, _ := local.ReadMedicineBox(t.Context(), session.OwnerID)
-	if len(transient.Items) != 0 {
-		t.Fatal("inventory leaked into ephemeral repository")
-	}
 	other, _ := persistent.ReadMedicineBox(t.Context(), "other-owner")
 	if len(other.Items) != 0 {
 		t.Fatal("owner isolation broken")
 	}
-	if _, err = scoped.runRegisteredTool(t.Context(), "medicine.box.write", map[string]any{"batch": batch}, session.ID, "other-run"); err == nil {
+	if _, err = hub.runRegisteredTool(t.Context(), "medicine.box.write", map[string]any{"batch": batch}, session.ID, "other-run"); err == nil {
 		t.Fatal("unbound operation accepted")
 	}
 }

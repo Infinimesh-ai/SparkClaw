@@ -8,10 +8,9 @@ import (
 )
 
 // OrderingHost is what the ordering Workflow reads of the hub: the selection
-// bound to the run and whether the run's execution scope can run a tool.
+// bound to the run.
 type OrderingHost interface {
 	MCDSelection() *mcddining.Selection
-	ToolResourceAvailable(name string) bool
 }
 
 // PurchaseArguments are the arguments of the purchase the selection prepared.
@@ -33,13 +32,13 @@ func PreparedQuote(host OrderingHost) (map[string]any, error) {
 // OrderingAvailable reports whether the run can commit a purchase.
 func OrderingAvailable(host OrderingHost) bool {
 	selection := host.MCDSelection()
-	return selection != nil && host.ToolResourceAvailable("mcd.purchase.commit") && selection.OrderingAvailable()
+	return selection != nil && selection.OrderingAvailable()
 }
 
 // StatusAvailable reports whether the run can read a purchase's status.
 func StatusAvailable(host OrderingHost) bool {
 	selection := host.MCDSelection()
-	return selection != nil && host.ToolResourceAvailable("mcd.purchase.status") && selection.StatusAvailable()
+	return selection != nil && selection.StatusAvailable()
 }
 
 // RequestsRemaining lets the ordering Workflow keep optional reads within the

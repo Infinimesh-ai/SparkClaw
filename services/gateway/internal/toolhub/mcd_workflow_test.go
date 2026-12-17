@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
@@ -113,11 +112,8 @@ func mcdWorkflowHubFixture(t *testing.T) (*ToolHub, *store.MemoryStore, app.Sess
 	cfg.Storage.ArtifactBackend, cfg.Storage.ArtifactDir = "filesystem", t.TempDir()
 	parent := New(cfg, local)
 	t.Cleanup(func() { _ = parent.Close() })
-	hub, err := parent.WithExecutionScope(local, ExecutionResources{OwnerID: session.OwnerID, WorkspaceRoot: root, Artifacts: artifact.NewStore(cfg.Storage), MCDSelection: selection})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = hub.Close(); _ = selection.Close(t.Context()) })
+	hub := parent.WithMCDSelection(selection)
+	t.Cleanup(func() { _ = selection.Close(t.Context()) })
 	if !mcd.OrderingAvailable(hub) || !mcd.StatusAvailable(hub) {
 		t.Fatal("test must supply working read/cart/status/purchase resources")
 	}
@@ -156,8 +152,8 @@ func TestMCDWorkflowBoundaryRejectsExternalAndWrongStageWithLiveResources(t *tes
 		{"mcd.purchase.commit", "pay", mcdWorkflowPaymentArgs()},
 	}
 	for _, tool := range tools {
-		if _, found := hub.Definition(tool.name); !found || hub.requireResource(tool.name) != nil {
-			t.Fatal("workflow test would be an indirect resource denial", tool.name)
+		if _, found := hub.Definition(tool.name); !found {
+			t.Fatal("workflow test needs a registered tool", tool.name)
 		}
 		for _, failure := range []string{"missing_run", "missing_workflow", "wrong_profile", "wrong_node", "inactive_node", "multiple_nodes", "wrong_session", "missing_order"} {
 			t.Run(tool.name+"/"+failure, func(t *testing.T) {

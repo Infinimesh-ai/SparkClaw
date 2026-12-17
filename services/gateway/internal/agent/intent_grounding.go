@@ -13,7 +13,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/document"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/semanticrouting"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
 )
 
 type groundedTarget struct {
@@ -367,19 +366,10 @@ func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding 
 	if grounding.ExternalMCP {
 		preflight, err = preflightExternalMCPDocumentPath(target.Ref, edit)
 	} else {
-		if r.tools != nil {
-			err = r.tools.MaterializeRead(ctx, target.Ref)
-		}
-		if err == nil {
-			preflight, err = preflightDocumentPath(grounding.WorkspaceRoot, target.Ref, edit)
-		}
+		preflight, err = preflightDocumentPath(grounding.WorkspaceRoot, target.Ref, edit)
 	}
 	if err != nil {
-		failure := groundedDocumentFailure{Status: app.RouteBlocked, Reason: documentPreflightReason(err)}
-		if errors.Is(err, toolhub.ErrConversationFileUnavailable) {
-			failure.Reason = "conversation_file_unavailable"
-		}
-		return target, failure, nil
+		return target, groundedDocumentFailure{Status: app.RouteBlocked, Reason: documentPreflightReason(err)}, nil
 	}
 	if (operation == app.RouteOperationTransform || operation == app.RouteOperationEdit) &&
 		!registeredAgentDocumentFormatPolicies().AllowsRouteOperation(preflight.Format, operation) {

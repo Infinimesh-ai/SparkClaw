@@ -12,8 +12,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
 )
 
-var ErrConversationFileUnavailable = errors.New("conversation file unavailable")
-
 func (h *ToolHub) confirmWorkspaceDataAccess(_ context.Context, args map[string]any) (Result, error) {
 	return Result{Output: map[string]any{
 		"status": "approval_contract_confirmed", "request_digest": strings.TrimSpace(fmt.Sprint(args["request_digest"])),
@@ -64,9 +62,6 @@ func (h *ToolHub) resolvePath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if h.isConversationFilePath(abs) {
-		return "", errors.New("conversation files are read-only")
-	}
 	return abs, nil
 }
 
@@ -88,34 +83,6 @@ func (h *ToolHub) resolveWorkspacePath(path string) (string, error) {
 	return abs, nil
 }
 
-func (h *ToolHub) isConversationFilePath(abs string) bool {
-	if h.resources == nil || h.resources.MaterializeConversationFile == nil {
-		return false
-	}
-	root := filepath.Join(h.cfg.Workspaces.DefaultRoot, "conversation-files")
-	return abs == root || strings.HasPrefix(abs, root+string(os.PathSeparator))
-}
-
-// MaterializeRead is also used by route preflight before it sniffs file bytes.
-func (h *ToolHub) MaterializeRead(ctx context.Context, path string) error {
-	if h.resources == nil || h.resources.MaterializeConversationFile == nil {
-		return nil
-	}
-	abs, err := h.resolveWorkspacePath(path)
-	if err != nil {
-		return err
-	}
-	if h.isConversationFilePath(abs) {
-		if err := h.resources.MaterializeConversationFile(ctx, abs); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return ErrConversationFileUnavailable
-		}
-	}
-	return nil
-}
-
 func (h *ToolHub) resolveReadPath(ctx context.Context, path string) (string, error) {
 	abs, err := h.resolveWorkspacePath(path)
 	if err != nil {
@@ -123,9 +90,6 @@ func (h *ToolHub) resolveReadPath(ctx context.Context, path string) (string, err
 	}
 	if isSparkClawStatePath(abs) {
 		return "", errors.New("path cannot read SparkClaw control files")
-	}
-	if err = h.MaterializeRead(ctx, abs); err != nil {
-		return "", err
 	}
 	return abs, nil
 }

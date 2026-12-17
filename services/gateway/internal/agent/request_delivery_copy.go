@@ -36,21 +36,11 @@ func (r Runtime) copyConversationPublication(ctx context.Context, root, source s
 	if err != nil {
 		return app.MessagePart{}, err
 	}
-	if r.tools != nil {
-		if err := r.tools.ReserveWorkspaceBytes(filepath.Join(root, ref), int(info.Size())); err != nil {
-			output.Close()
-			os.Remove(filepath.Join(root, ref))
-			return app.MessagePart{}, err
-		}
-	}
 	success := false
 	defer func() {
 		output.Close()
 		if !success {
 			os.Remove(filepath.Join(root, ref))
-			if r.tools != nil {
-				r.tools.ReleaseWorkspaceBytes(filepath.Join(root, ref))
-			}
 		}
 	}()
 	hash := sha256.New()

@@ -119,7 +119,7 @@ func (r Runtime) WithArtifactStore(artifacts artifact.Store) Runtime {
 	return r
 }
 
-// PolicyEngine returns the live policy shared by all execution scopes.
+// PolicyEngine returns the live policy shared by every runtime view.
 func (r Runtime) PolicyEngine() policy.Engine { return r.policy }
 
 func (r Runtime) WithIntegrationRuns(registry *integrationrun.Registry) Runtime {

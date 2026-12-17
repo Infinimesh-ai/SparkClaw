@@ -67,8 +67,8 @@ ISCP 连接器进程终结。每个客户端的 `LinkClient` 同时探测两条�
 
 主机 WebChat 与连接层入口共用上下文选择器、有效模型／提供方 runtime、ToolHub 注册表、活动
 策略和执行控制。`internal/execution` 负责请求身份、截止时间、取消、审批续跑和结果状态；
-`agent.WithExecutionScope` 注入已接收的仓库、制品和资源，不再构造另一套业务 runtime。
-缺少作用域资源时明确报告不可用；桌面内嵌浏览器不等于主机采集浏览器，也不赋予任意主机文件
+设备运行使用常驻 runtime，并通过 `Runtime.WithBrowser` 与 `Runtime.WithMCDSelection` 派生视图，
+不再构造另一套业务 runtime；桌面内嵌浏览器不等于主机采集浏览器，也不赋予任意主机文件
 或历史访问权。
 
 主机和桌面草稿通过各自适配器共用版本化编辑行为。主机提交先持久记录请求 fence 和用户消息，

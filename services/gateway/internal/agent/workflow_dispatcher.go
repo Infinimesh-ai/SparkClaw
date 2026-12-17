@@ -443,11 +443,6 @@ func (r Runtime) governWorkflowRequestPart(ctx context.Context, run app.AgentRun
 	if ref == "." || filepath.IsAbs(filepath.FromSlash(ref)) || ref == ".." || strings.HasPrefix(ref, "../") {
 		return app.MessagePart{}, errors.New("workspace file reference is invalid")
 	}
-	if r.tools != nil {
-		if err := r.tools.MaterializeRead(ctx, ref); err != nil {
-			return app.MessagePart{}, err
-		}
-	}
 	workspaceRoot, err := r.workspaceRootForSession(ctx, run.SessionID)
 	if err != nil {
 		return app.MessagePart{}, err

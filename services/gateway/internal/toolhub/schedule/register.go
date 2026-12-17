@@ -13,10 +13,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub/core"
 )
 
-// Resource is the execution-scope resource the schedule tools need. Execution
-// scopes have no admitted schedule repository, so they refuse these tools.
-const Resource = "workbench schedule repository"
-
 // Host is the hub a schedule tool runs against: core.Host plus the schedule
 // registry, the reminder target resolver and the session visibility check.
 type Host interface {
@@ -67,7 +63,7 @@ func remindersEnabled(cfg config.Config) bool {
 }
 
 func scheduleRegistration(run core.Executor) core.Registration {
-	return core.Registration{Resource: Resource, Enabled: remindersEnabled, Run: run}
+	return core.Registration{Enabled: remindersEnabled, Run: run}
 }
 
 func listRegistration() core.Registration {

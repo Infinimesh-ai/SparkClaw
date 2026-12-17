@@ -26,7 +26,6 @@ func AdmissionReason(err error) string {
 	case errors.Is(err, errEmailOperationUnsupported):
 		code = "email_operation_unsupported"
 	case errors.Is(err, errEmailAdmissionUnavailable):
-		// Text-only execution scopes withdraw email admission entirely.
 		code = "email_unsupported_here"
 	case errors.As(err, &coded) && strings.TrimSpace(string(coded.ToolErrorCode())) != "":
 		code = string(coded.ToolErrorCode())

@@ -35,7 +35,7 @@ type Repository = core.Repository
 
 type ToolHub struct {
 	// mcd is a run's McDonald's ordering resources on a hub derived with
-	// WithMCDSelection (execution scopes carry theirs in resources).
+	// WithMCDSelection.
 	mcd                   *mcddining.Selection
 	medicine              *medicine.Service
 	aiChatExporter        AIChatExporter
@@ -52,7 +52,6 @@ type ToolHub struct {
 	documents             *documents.Service
 	lifecycle             *toolHubLifecycle
 	ownsProviders         bool
-	resources             *ExecutionResources
 	connectorGate         func(ownerID, channel string) bool
 	emailSender           mail.Sender
 	emailReader           mail.Reader
@@ -182,9 +181,6 @@ func (h *ToolHub) Close() error {
 		return nil
 	}
 	h.lifecycle.closeOnce.Do(func() {
-		if h.resources != nil {
-			h.documents.ClearContentCache()
-		}
 		var errs []error
 		errs = append(errs, h.managedBrowserWindows.Shutdown())
 		if h.browser != nil {
@@ -252,9 +248,6 @@ func (h *ToolHub) Definitions() []app.ToolDefinition {
 	defer h.registry.mu.RUnlock()
 	defs := make([]app.ToolDefinition, 0, len(h.registry.defs))
 	for _, def := range h.registry.defs {
-		if h.unavailableResource(def.Name) != "" {
-			continue
-		}
 		defs = append(defs, def)
 	}
 	slices.SortFunc(defs, func(a, b app.ToolDefinition) int {
@@ -356,9 +349,6 @@ func (h *ToolHub) Config() config.Config {
 }
 
 func (h *ToolHub) forSession(ctx context.Context, sessionID string) (*ToolHub, error) {
-	if err := h.validateExecutionSession(ctx, sessionID); err != nil {
-		return nil, err
-	}
 	if strings.TrimSpace(sessionID) == "" || h.store == nil {
 		return h, nil
 	}
@@ -413,9 +403,6 @@ func (h *ToolHub) Execute(ctx context.Context, name string, args map[string]any,
 	if !ok {
 		return Result{}, fmt.Errorf("tool %q not found", name)
 	}
-	if err := h.requireResource(name); err != nil {
-		return Result{}, err
-	}
 	if err := validateInput(def, args); err != nil {
 		return Result{}, err
 	}
@@ -445,11 +432,6 @@ func (h *ToolHub) Execute(ctx context.Context, name string, args map[string]any,
 	}
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
-	}
-	if h.resources != nil && h.resources.AuthorizeTool != nil {
-		if err := h.resources.AuthorizeTool(ctx, name); err != nil {
-			return Result{}, &app.CodedToolError{Code: app.ToolErrorResourceUnavailable, Err: err}
-		}
 	}
 	ctx, finishEvidence := beginToolEvidence(ctx, name, args)
 	result, err := executor(h, ctx, name, args, sessionID, runID)

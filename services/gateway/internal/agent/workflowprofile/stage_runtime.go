@@ -66,7 +66,6 @@ type StageStore interface {
 type StageTools interface {
 	Definition(name string) (app.ToolDefinition, bool)
 	Validate(name string, args map[string]any) error
-	ExecutionTextOnly() bool
 	Config() config.Config
 }
 

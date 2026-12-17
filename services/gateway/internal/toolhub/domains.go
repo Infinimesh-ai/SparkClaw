@@ -86,14 +86,8 @@ func withDomainRegistrations(registry map[string]toolRegistration) map[string]to
 			panic(fmt.Sprintf("toolhub: domain tool %q shadows a static tool", name))
 		}
 		run := tool.Registration.Run
-		var available func(*ToolHub) bool
-		if hostAvailable := tool.Registration.Available; hostAvailable != nil {
-			available = func(h *ToolHub) bool { return hostAvailable(h) }
-		}
 		registry[name] = toolRegistration{
-			resource:  executionResource(tool.Registration.Resource),
-			available: available,
-			enabled:   tool.Registration.Enabled,
+			enabled: tool.Registration.Enabled,
 			run: func(h *ToolHub, ctx context.Context, name string, args map[string]any, sessionID, runID string) (Result, error) {
 				return run(h, ctx, name, args, sessionID, runID)
 			},
@@ -177,7 +171,7 @@ var (
 
 // MCDSelection is the run's McDonald's ordering resource (mcd.Host).
 func (h *ToolHub) MCDSelection() *mcddining.Selection {
-	return h.mcdSelection()
+	return h.mcd
 }
 
 // WithMedicineRepository backs the medicine service with repo; the service

@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/executionevidence"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -108,32 +106,6 @@ func TestExecutionEvidenceFailureDoesNotRetryBusinessOperation(t *testing.T) {
 	}
 	if runs := testListRuns(st, session.ID); len(runs) != 1 {
 		t.Fatalf("capture retried operation: %d runs", len(runs))
-	}
-}
-
-func TestExecutionEvidenceTransientScopeNeverInheritsHostCapture(t *testing.T) {
-	parent, _, _, closeRuntime := newWorkflowE2ERuntime(t, nil)
-	defer closeRuntime()
-	root := t.TempDir()
-	capture := filepath.Join(root, "host-evidence")
-	parent.evidence = executionevidence.New(capture, executionevidence.DefaultOptions())
-	cfg := parent.tools.Config()
-	cfg.Storage.ArtifactDir = filepath.Join(root, "artifacts")
-	local := store.NewMemoryStore()
-	scoped, release, err := parent.WithExecutionScope(local, toolhub.ExecutionResources{OwnerID: app.DefaultOwnerID, WorkspaceRoot: root, Artifacts: artifact.NewStore(cfg.Storage)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release(t.Context())
-	if scoped.evidence != nil {
-		t.Fatal("host recorder was inherited")
-	}
-	session := storetest.MustCreateSessionWithScope(t, local, "transient", app.DefaultOwnerID, root, "web", false)
-	if _, err := scoped.HandleMessage(t.Context(), session.ID, "hello"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(capture); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("transient content retained: %v", err)
 	}
 }
 

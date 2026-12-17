@@ -19,7 +19,6 @@ import (
 	mcdworkflow "github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/mcd"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/artifact"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/credential"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcddining"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcdintegration"
@@ -274,10 +273,7 @@ func newMCDFlowRuntime(t *testing.T, f *mcdFlowFixture, enabled bool) (Runtime, 
 		t.Fatal(err)
 	}
 	selection.WithCart(t.TempDir(), f).WithPurchase(enabled).WithStatus(enabled)
-	scoped, err := hub.WithExecutionScope(st, toolhub.ExecutionResources{OwnerID: session.OwnerID, WorkspaceRoot: root, Artifacts: artifact.NewStore(cfg.Storage), MCDSelection: selection})
-	if err != nil {
-		t.Fatal(err)
-	}
+	scoped := hub.WithMCDSelection(selection)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.models++
 		var body map[string]any

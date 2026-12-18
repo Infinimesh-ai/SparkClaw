@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { Check } from "lucide-react";
 import type { Copy } from "../i18n";
 export type ApprovalInputValues = Record<
   string,
@@ -124,28 +126,53 @@ export function approvalFormValid(
     )
   );
 }
+// Up to this many options are shown as rows to tap; longer lists keep the menu.
+const ROW_OPTIONS = 6;
+const asRows = (field: ApprovalInputField) =>
+  field.type === "select" && (field.options?.length ?? 0) <= ROW_OPTIONS;
+export function singleChoiceForm(form?: ApprovalInputForm) {
+  const fields = form?.entries?.flatMap((entry) => entry.fields ?? []) ?? [];
+  return fields.length === 1 && asRows(fields[0]);
+}
 export function ApprovalFields({
   form,
   values,
   onChange,
   disabled,
   text,
+  title,
+  numbered,
+  onPick,
 }: {
   form: ApprovalInputForm;
   values: ApprovalInputValues;
   onChange: (values: ApprovalInputValues) => void;
   disabled: boolean;
   text: Copy;
+  title: string;
+  numbered: boolean;
+  // A question sends its answer as soon as a row is clicked; arrow keys only move the choice.
+  onPick?: (values: ApprovalInputValues) => void;
 }) {
   const copy = text.approval.composer;
+  const group = useId();
   const change = (id: string, field: string, value: string | number) =>
     onChange({ ...values, [id]: { ...values[id], [field]: value } });
   return (
     <div className="approvalInputForm">
       {form.entries.map((entry) => (
         <fieldset key={entry.id} disabled={disabled}>
-          <legend>{entry.label}</legend>
-          <p>{entry.summary}</p>
+          {/* One entry that only repeats the card's title needs no second heading. */}
+          <legend
+            className={
+              form.entries.length === 1 && entry.label.trim() === title.trim()
+                ? "srOnly"
+                : undefined
+            }
+          >
+            {entry.label}
+          </legend>
+          {entry.summary && <p>{entry.summary}</p>}
           {(entry.fields ?? []).map((field) => {
             const value = values[entry.id]?.[field.name];
             const invalid =
@@ -154,13 +181,53 @@ export function ApprovalFields({
               "aria-invalid": invalid,
               required: field.required,
             };
+            const label = (
+              <span className={numbered ? "srOnly" : "approvalInputLabel"}>
+                {field.label}
+                {!field.required && <small>{copy.optional}</small>}
+              </span>
+            );
+            if (asRows(field))
+              return (
+                <div
+                  className="approvalChoices"
+                  key={field.name}
+                  role="radiogroup"
+                  aria-label={field.label}
+                  aria-required={field.required}
+                >
+                  {label}
+                  {field.options?.map((option, index) => (
+                    <label className="approvalChoice" key={option.value}>
+                      <input
+                        type="radio"
+                        name={`${group}-${entry.id}-${field.name}`}
+                        value={option.value}
+                        checked={value === option.value}
+                        onChange={() =>
+                          change(entry.id, field.name, option.value)
+                        }
+                        // An optional answer can be taken back by picking it again.
+                        onClick={(event) => {
+                          if (onPick && event.detail > 0)
+                            onPick({ ...values, [entry.id]: { ...values[entry.id], [field.name]: option.value } });
+                          else if (!field.required && value === option.value)
+                            change(entry.id, field.name, "");
+                        }}
+                      />
+                      <span className="approvalChoiceMark" aria-hidden="true">
+                        {numbered ? index + 1 : null}
+                      </span>
+                      <span>{option.label}</span>
+                      <Check size={16} aria-hidden="true" />
+                    </label>
+                  ))}
+                </div>
+              );
             return (
               <div className="approvalInputField" key={field.name}>
                 <label>
-                  <span>
-                    {field.label}
-                    {field.required ? " *" : ""}
-                  </span>
+                  {label}
                   {field.type === "select" ? (
                     <select
                       {...shared}
@@ -208,7 +275,7 @@ export function ApprovalFields({
                   )}
                 </label>
                 {field.type === "date_or_none" && (
-                  <label>
+                  <label className="approvalInputNone">
                     <input
                       type="checkbox"
                       checked={value === "no_expiry"}

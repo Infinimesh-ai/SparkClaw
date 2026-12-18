@@ -264,6 +264,24 @@ function askClarification(task: LocalTask) {
       name: "choice", label: "请选择", type: "select", required: true,
       options: [{ value: "1", label: "季度报告.docx" }, { value: "2", label: "季度报告-修订版.docx" }] }] }] } }];
 }
+// Every other shape of the card, asked by its keyword: 审批 (a plain call),
+// 表单 (several entries and field types), 接管 (a browser step for the owner).
+function askPreviewApproval(task: LocalTask, asked: string): boolean {
+  const base = { approval_id: id("ap"), digest: id("digest"), state: "pending" as const, decision: null, actionable: true };
+  const approval: NonNullable<LocalTask["approvals"]>[number] | undefined = asked.includes("审批") ? { ...base, tool: "mail.send", summary: "发送邮件给项目组",
+    arguments: { to: "team@example.com", subject: "周四会议提纲", body: "大家好，\n\n附上周四会议的提纲，请提前看一下第二部分的预算安排。\n\n谢谢！", attachments: ["会议提纲.docx"] } }
+    : asked.includes("接管") ? { ...base, tool: "notify.ask_approval", summary: "“提交订单”无法撤销，请在浏览器中自己操作", presentation_kind: "browser_handoff",
+      arguments: { reason: "页面已在浏览器中打开，操作完成后回到这里。" } }
+    : asked.includes("表单") ? { ...base, tool: "notify.ask_approval", summary: "补全药品信息", arguments: { summary: "补全药品信息", reason: "有 2 条记录缺少信息" },
+      input_form: { schema_version: 1, submit_label: "", entries: [
+        { id: "a", label: "布洛芬缓释胶囊", summary: "24 粒，2027-05-31 到期", fields: [] },
+        { id: "b", label: "感冒灵颗粒", summary: "6 袋", fields: [{ name: "expiry", label: "有效期", type: "date_or_none", required: true }, { name: "place", label: "存放位置", type: "select", required: true, options: [{ value: "1", label: "客厅药箱" }, { value: "2", label: "卧室抽屉" }, { value: "3", label: "冰箱" }] }] },
+        { id: "c", label: "维生素 D3", summary: "", fields: [{ name: "count", label: "剩余数量", type: "number", required: true, min: 1, max: 500 }, { name: "note", label: "备注", type: "text", required: false, max_length: 80 }] }] } }
+    : undefined;
+  if (!approval) return false;
+  task.status = "approval_pending"; delete task.progress_content; task.approvals = [approval];
+  return true;
+}
 function enqueueTask(conversationID: string, content: string, localFileIDs: string[] = []): LocalTask {
   const thread = threadOf(conversationID);
   const requestID = id("req");
@@ -352,6 +370,7 @@ const store: ClientStoreAPI = {
       setTimeout(() => { askClarification(task); touch(thread); emitChange(); }, 600);
       return clone(task);
     }
+    if (askPreviewApproval(task, asked)) { touch(thread); emitChange(); return clone(task); }
     setTimeout(() => {
       task.status = "delivered"; delete task.progress_content;
       thread.content.messages.push({ id: id("msg"), request_id: requestID, role: "assistant", created_at: new Date().toISOString(),

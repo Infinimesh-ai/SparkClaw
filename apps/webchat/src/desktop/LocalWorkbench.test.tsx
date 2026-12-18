@@ -1128,7 +1128,7 @@ describe("workbench local workbench", () => {
       await act(async () => host.querySelector<HTMLButtonElement>("nav button")!.click());
       expect(host.querySelector(".localTaskList")).toBeNull();
       expect(host.querySelector(".composerApprovalDetails strong")!.textContent).toBe("browser.type");
-      expect(host.querySelector(".composerApproval pre")!.textContent).toContain("<script>Synthetic text</script>");
+      expect(host.querySelector(".composerApprovalArguments")!.textContent).toContain("<script>Synthetic text</script>");
       expect(host.querySelector(".composerApproval script")).toBeNull();
       expect(decideApproval).not.toHaveBeenCalled();
       expect(host.querySelector(".messageList .composerApproval")).toBeNull();
@@ -1139,10 +1139,7 @@ describe("workbench local workbench", () => {
       expect(draftInput.value).toBe("Keep my draft");
       await act(async () => host.querySelector("form.composer")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
       expect(window.sparkclawClientStore!.enqueueDraft).not.toHaveBeenCalled();
-      const button = host.querySelector<HTMLButtonElement>(".composerApproval footer button")!;
-      expect(button.disabled).toBe(true);
-      await act(async () => host.querySelector<HTMLInputElement>(`.composerApproval input[value="${decision}"]`)!.click());
-      expect(decideApproval).not.toHaveBeenCalled();
+      const button = host.querySelector<HTMLButtonElement>(`.composerApproval footer button[data-choice="${decision}"]`)!;
       await act(async () => button.click());
       expect(decideApproval).toHaveBeenCalledWith("original-request", "approval", approval.digest, decision);
       expect([...host.querySelectorAll<HTMLButtonElement>(".composerApproval button")].every((item) => item.disabled)).toBe(true);
@@ -1190,8 +1187,7 @@ describe("workbench local workbench", () => {
       expect(sections[3].querySelectorAll("button").length).toBe(1);
       const retry = sections[3].querySelector<HTMLButtonElement>("button")!;
       expect(retry.textContent).toBe("Retry same decision");
-      expect(sections[3].querySelector<HTMLInputElement>('input[value="reject"]')!.checked).toBe(true);
-      expect(sections[3].querySelector<HTMLInputElement>('input[value="approve"]')!.disabled).toBe(true);
+      expect(retry.dataset.choice).toBe("reject");
       await act(async () => retry.click());
       expect(decideApproval).toHaveBeenCalledWith("original-request", "retry", base.digest, "reject");
       expect(decideApproval).toHaveBeenCalledTimes(1);

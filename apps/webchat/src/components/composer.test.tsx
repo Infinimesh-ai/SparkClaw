@@ -98,6 +98,26 @@ it("covers and locks all composer entry points until approvals resolve, then res
   } finally { await act(async () => root.unmount()); }
 });
 
+it("moves focus onto an approval card that arrives after the overlay", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const voice = { state: "idle", active: false, toggle: vi.fn(), cancel: vi.fn(), stopPreview: vi.fn() } as unknown as VoiceInputModel;
+  function Fixture({ card }: { card: boolean }) {
+    const ref = useRef<HTMLTextAreaElement>(null);
+    return <ComposerSurface text={dictionaries.en} language="en" activeSession="a" activeInput="" activeAttachments={[]} busy={false} voice={voice}
+      composerInputRef={ref} approvalPending approvals={card ? <section className="composerApproval" tabIndex={-1}>Allow?</section> : null}
+      onInputChange={vi.fn()} onSend={vi.fn()} onUploadDocument={vi.fn()} onChooseDocument={vi.fn()}
+      onOpenAttachment={vi.fn()} onRemoveAttachment={vi.fn()} />;
+  }
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Fixture card={false} />));
+    expect(document.activeElement).toBe(host.querySelector(".composerApprovalOverlay"));
+    await act(async () => root.render(<Fixture card />));
+    expect(document.activeElement).toBe(host.querySelector(".composerApproval"));
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
 type UploadAvailability = Partial<Pick<ComposerSurfaceProps, "busy" | "uploadingDocument" | "canCompose" | "filesEnabled">>;
 it.each<[string, UploadAvailability]>([
   ["file capability revoked", { filesEnabled: false }],

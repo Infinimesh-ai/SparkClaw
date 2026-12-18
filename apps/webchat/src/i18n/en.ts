@@ -441,13 +441,10 @@ export const en = {
       composer: {
         chooseValue: "Choose a value", noExpiry: "No expiry", invalidField: "Enter a valid value", unsupportedForm: "Use a client that supports this completion form", completeAndWrite: "Complete and write {count} entries",
         title: "Your approval is needed",
+        allowOnce: "Allow once",
+        deny: "Deny",
+        optional: "Optional",
         viewDetails: "View action details",
-        question: "Allow this action?",
-        yes: "Yes",
-        no: "No",
-        allow: "Allow this action",
-        reject: "Reject this action",
-        submit: "Submit",
         submitting: "Submitting…",
         retry: "Retry same decision",
         received: "Decision received.",
@@ -460,11 +457,8 @@ export const en = {
         overlayLabel: "Complete approval before continuing",
         handoff: {
           title: "Your action in the browser is needed",
-          question: "Is this step done?",
-          yes: "Done",
-          allow: "I will read the page again and continue",
-          no: "Cancel",
-          reject: "Do not continue the task"
+          done: "Done",
+          hint: "Once it is done, I read the page again and continue."
         }
       }
     },

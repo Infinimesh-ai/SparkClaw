@@ -63,6 +63,11 @@ export type ComposerSurfaceProps = {
   onOpenModels?: () => void;
 };
 
+// The card itself takes focus, so its Esc, Enter and number keys work at once.
+function focusApproval(overlay: HTMLElement | null) {
+  (overlay?.querySelector<HTMLElement>(".composerApproval") ?? overlay)?.focus();
+}
+
 // The composer chrome is shared by the browser/Linux workbench and the workbench
 // desktop adapter. Data operations stay injected so a client-local desktop
 // conversation never has to masquerade as a gateway session just to retain
@@ -103,14 +108,16 @@ export function ComposerSurface({
   const wasAwaitingApproval = useRef(false);
   const voiceRef = useRef(voice); voiceRef.current = voice;
   useEffect(() => {
-    if (approvalPending) approvalOverlayRef.current?.focus();
+    if (approvalPending) focusApproval(approvalOverlayRef.current);
     else if (wasAwaitingApproval.current && document.activeElement === document.body) composerInputRef.current?.focus();
     wasAwaitingApproval.current = approvalPending;
   }, [approvalPending, activeSession, composerInputRef]);
   useEffect(() => {
-    // Resolving one of several approvals unmounts its section; keep keyboard
-    // focus inside the overlay instead of letting it fall to the page.
-    if (approvalPending && document.activeElement === document.body) approvalOverlayRef.current?.focus();
+    // Resolving one of several approvals unmounts its section, and a card can
+    // arrive after the overlay that waits for it; move focus onto the card so
+    // its keys work, instead of leaving it on the page or the empty overlay.
+    const active = document.activeElement;
+    if (approvalPending && (active === document.body || active === approvalOverlayRef.current)) focusApproval(approvalOverlayRef.current);
   });
   useEffect(() => {
     if (!approvalPending) return;

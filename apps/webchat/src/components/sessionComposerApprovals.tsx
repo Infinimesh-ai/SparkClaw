@@ -1,7 +1,8 @@
 import type { ApprovalInputValues } from "./approvalInputForm";
 import type { Approval } from "../api/types";
 import type { Copy } from "../i18n";
-import { ComposerApproval, type ApprovalChoice } from "./composerApproval";
+import { stripSystemArgs } from "../lib/format";
+import { ApprovalArguments, ComposerApproval, type ApprovalChoice } from "./composerApproval";
 import { ApprovalDetails, approvalHeadline, happyPlanState } from "./panels/approvals";
 
 export function pendingSessionApprovals(approvals: Approval[], sessionID: string) {
@@ -26,7 +27,7 @@ export function SessionComposerApprovals({ approvals, sessionID, text, enabled, 
       approveUnavailable={plan.context && !plan.available ? text.approval.planUnavailable : undefined}
       details={approval.presentation?.kind === "browser_handoff" ? <p>{approval.reason}</p> : <><strong>{approval.tool}</strong><p>{headline.reason}</p>
         {headline.showResources && approval.resources.length > 0 && <ul>{approval.resources.map(resource => <li key={resource}>{resource}</li>)}</ul>}
-        <ApprovalDetails approval={approval} text={text} /></>}
+        {plan.context || !headline.showResources ? <ApprovalDetails approval={approval} text={text} /> : <ApprovalArguments value={stripSystemArgs(approval.arguments)} />}</>}
       inputForm={approval.input_form} inputValues={approval.input_values} lockOnAttempt={Boolean(approval.input_form)}
       onDecide={(choice, inputs) => inputs ? onDecide(approval, choice, inputs) : onDecide(approval, choice)} />;
   })}</div>;

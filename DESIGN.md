@@ -432,10 +432,16 @@ all error text, alert/status semantics and disabled states.
 
 ### Composer approvals and binding windows
 
-Composer approvals replace the composer input with a card (22px) on the same
-strong glass. Answer rows use 14px corners and a 44px minimum height; the
-selected row gains the blue edge. Submission is the blue pill primary action
-and stays disabled until a choice exists. The WeChat binding window uses the
+Composer approvals replace the composer input with a card (20px) on the same
+strong glass: a title, the complete parameters, and a footer that stays in view.
+A plain approval is decided by one press on Deny (Esc) or Allow once
+(Command/Ctrl+Enter), with no separate submit step. A question with one short
+list (up to six options) shows numbered rows (10px corners, 44px minimum height);
+a click on a row, or 1-9, sends that answer at once, so its footer keeps only
+Cancel. Arrow keys only move the selection, which gains the blue edge. Other
+forms put a label above each field. A form keeps its own submit label, and submission stays
+disabled until the required answers exist. Esc is ignored while a field has
+focus. Footer buttons use 10px corners. The WeChat binding window uses the
 floating dialog material (26px), with the QR code on a white 16px tile.
 
 ### Confirmations

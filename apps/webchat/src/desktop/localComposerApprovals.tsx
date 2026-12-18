@@ -1,5 +1,5 @@
 import type { ApprovalInputValues } from "../components/approvalInputForm";
-import { ComposerApproval } from "../components/composerApproval";
+import { ApprovalArguments, ComposerApproval } from "../components/composerApproval";
 import type { ApprovalChoice, ApprovalDecisionResult } from "../components/composerApproval";
 import type { LocalApproval, LocalTask } from "./clientStore";
 import type { Copy } from "../i18n";
@@ -30,7 +30,7 @@ export function LocalComposerApprovals({ tasks, text, enabled, onDecide }: {
       kind={approval.presentation_kind}
       details={approval.presentation_kind === "browser_handoff" && typeof approval.arguments.reason === "string"
         ? <p>{approval.arguments.reason}</p>
-        : <><strong>{approval.tool}</strong><pre>{JSON.stringify(stripSystemArgs(approval.arguments), null, 2)}</pre></>}
+        : <><strong>{approval.tool}</strong><ApprovalArguments value={stripSystemArgs(approval.arguments)} /></>}
       inputForm={approval.input_form} inputValues={approval.input_values}
       onDecide={(decision, inputs) => inputs ? onDecide(task, approval, decision, inputs) : onDecide(task, approval, decision)} />;
   })}</div>;

@@ -443,13 +443,10 @@ export const zh = {
       composer: {
         chooseValue: "请选择", noExpiry: "无有效期", invalidField: "请填写有效值", unsupportedForm: "请使用支持此补全表单的客户端", completeAndWrite: "补全并写入 {count} 条",
         title: "需要你的确认",
+        allowOnce: "允许一次",
+        deny: "拒绝",
+        optional: "选填",
         viewDetails: "查看操作详情",
-        question: "是否允许执行此操作？",
-        yes: "是",
-        no: "否",
-        allow: "允许本次操作",
-        reject: "拒绝本次操作",
-        submit: "提交",
         submitting: "正在提交…",
         retry: "重试原决定",
         received: "决定已接收。",
@@ -462,11 +459,8 @@ export const zh = {
         overlayLabel: "请先完成审批，再继续输入",
         handoff: {
           title: "需要你在浏览器中操作",
-          question: "这一步完成了吗？",
-          yes: "已完成",
-          allow: "我会重新读取页面再继续",
-          no: "取消",
-          reject: "不继续原任务"
+          done: "已完成",
+          hint: "完成后我会重新读取页面，再继续任务。"
         }
       }
     },

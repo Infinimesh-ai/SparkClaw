@@ -215,7 +215,14 @@ func queueMedicineCompletion(ctx context.Context, r workflowprofile.StageRuntime
 		return result
 	}
 	summary := fmt.Sprintf("请补全药品信息，确认后写入 %d 条", len(draft.Items))
-	args := map[string]any{"summary": summary, "reason": "药品字段缺失或不明确", "input_context": map[string]any{"medicine_draft": draft}}
+	inputContext := map[string]any{"medicine_draft": draft}
+	if auth, ok := medicineDeleteAuthorization(draft, form); ok {
+		// Picking the record to delete is the decision to delete it.
+		summary = "要删除哪一条药品记录？"
+		form.SubmitLabel = "删除这条记录"
+		inputContext["authorizes"] = workflowprofile.FormAuthorizationContext(auth)
+	}
+	args := map[string]any{"summary": summary, "reason": "药品字段缺失或不明确", "input_context": inputContext}
 	if err = r.Tools().Validate(def.Name, args); err != nil {
 		result.Fail(workflowFailureStateInvalid, err)
 		return result
@@ -300,4 +307,17 @@ changes 中每项均含 field、value、evidence；value 使用原生数值/布�
 		user = string(data) + "\nRepair the invalid output; preserve all owner data. Error: " + err.Error()
 	}
 	return MedicineEditPlan{}, errors.New("暂时无法可靠解析整批药品，请补充明确的信息后重试")
+}
+
+// medicineDeleteAuthorization is the write a delete's record choice approves:
+// a delete of one entry whose form asks only which record it means.
+func medicineDeleteAuthorization(draft FrozenMedicineDraft, form *app.ApprovalInputForm) (workflowprofile.FormAuthorization, bool) {
+	if draft.Operation != medicine.OperationDelete || len(draft.Items) != 1 || form == nil || len(form.Entries) != 1 {
+		return workflowprofile.FormAuthorization{}, false
+	}
+	entry := form.Entries[0]
+	if entry.ID != draft.Items[0].EntryID || len(entry.Fields) != 1 || entry.Fields[0].Name != "target" {
+		return workflowprofile.FormAuthorization{}, false
+	}
+	return workflowprofile.FormAuthorization{Tool: toolspec.MedicineBoxWrite, Entry: entry.ID, Field: "target"}, true
 }

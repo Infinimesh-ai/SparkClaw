@@ -365,8 +365,12 @@ transition。memory、file 和 PostgreSQL store 实现同一契约。
 ### Owner 表单
 
 当只有 Owner 能解决使 Run 停下的问题时，Run 用 `notify.ask_approval` 输入表单提问，回答后同一个
-Run 继续执行。选项随审批冻结，提交值必须是其中之一；拒绝会结束 Run，不执行任何操作。表单不代替
-操作本身需要的审批。
+Run 继续执行。选项随审批冻结，提交值必须是其中之一；拒绝会结束 Run，不执行任何操作。只有当表单的
+问题本身就是那个决定时，表单才代替操作自己的审批：表单写明它授权的工具，以及哪个字段的答案是操作
+对象（`workflowprofile.FormAuthorization`）；同一个 Run 和 Workflow 中稍后对所选对象调用该工具时，
+不再重复询问（记录 `workflow.form_approval_reused` 审计事件）。问题要说明提交后会发生什么，例如
+“要取消哪一条提醒？”配“取消这条提醒”。选择要取消的提醒（`schedule.manage`）和要删除的药箱记录
+（`medicine.box_edit`）按此方式处理；其他操作仍保留自己的审批。
 
 | Workflow | 问题 |
 |---|---|

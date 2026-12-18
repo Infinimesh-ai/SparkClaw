@@ -265,6 +265,40 @@ func TestMedicineDeleteReportsAndRemovesExactlyOneRecord(t *testing.T) {
 		t.Fatal(box)
 	}
 }
+// Choosing which record to delete is the decision to delete it.
+func TestMedicineDeleteChoiceDeletesTheChosenRecordWithoutAskingAgain(t *testing.T) {
+	p := medicineworkflow.MedicineEditPlan{Operation: "delete", Items: []medicineworkflow.MedicinePlannedEntry{{Target: &medicineworkflow.MedicineTarget{Name: "碘伏"}, Changes: map[string]any{}, Unresolved: []medicineworkflow.MedicineUnresolved{}, Evidence: map[string]string{"target": "碘伏"}}}}
+	raw, _ := json.Marshal(p)
+	r, st, s := newMedicineRuntime(t, string(raw))
+	seeded, err := medicine.New(st).Apply(t.Context(), s.OwnerID, medicine.Batch{OperationID: "seed", Operation: "create", Items: []medicine.Entry{
+		{EntryID: "one", Fields: medicine.Fields{Name: "碘伏", Category: "wound", Quantity: 1, Unit: "bottle", NoExpiry: true, Location: "抽屉"}},
+		{EntryID: "two", Fields: medicine.Fields{Name: "碘伏", Category: "wound", Quantity: 2, Unit: "bottle", NoExpiry: true, Location: "冰箱"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, result := dispatchMedicineTest(t, r, st, s, app.RouteOperationDelete, "删除碘伏", app.MessageSourceWeb)
+	if len(result.Approvals) != 1 || result.Approvals[0].InputForm == nil || result.Approvals[0].Summary != "要删除哪一条药品记录？" || result.Approvals[0].InputForm.SubmitLabel != "删除这条记录" {
+		t.Fatalf("%+v", result.Approvals)
+	}
+	pending, chosen := result.Approvals[0], seeded.Items[1].After.ID
+	approved, err := st.ResolveApprovalWithInputs(t.Context(), pending.ID, app.ApprovalStatusApproved, "", app.ApprovalInputSubmission{Digest: pending.InputFormDigest, SchemaVersion: 1, Inputs: app.ApprovalInputValues{"entry_1": {"target": chosen}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.ExecuteApprovedToolCall(t.Context(), approved); err != nil {
+		t.Fatal(err)
+	}
+	resumed, ok, err := r.ResumeRunAfterApproval(t.Context(), s.ID, run.ID)
+	if err != nil || !ok || len(resumed.Approvals) != 0 || resumed.Run.State != "completed" || !strings.Contains(resumed.Run.Summary, "已删除：碘伏") || !strings.Contains(resumed.Run.Summary, "冰箱") {
+		t.Fatalf("ok=%v approvals=%+v run=%+v err=%v", ok, resumed.Approvals, resumed.Run, err)
+	}
+	box, _ := st.ReadMedicineBox(t.Context(), s.OwnerID)
+	if len(box.Items) != 1 || box.Items[0].ID != seeded.Items[0].After.ID {
+		t.Fatal(box)
+	}
+}
+
 func TestMedicineCancelCompletionWritesNothing(t *testing.T) {
 	r, st, s := newMedicineRuntime(t, testMedicinePlan(true))
 	run, result := dispatchMedicineTest(t, r, st, s, app.RouteOperationCreate, medicineBatchText, app.MessageSourceWeb)

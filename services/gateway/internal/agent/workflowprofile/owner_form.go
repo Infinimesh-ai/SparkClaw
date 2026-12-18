@@ -29,6 +29,38 @@ type OwnerForm struct {
 	// Context is what the asking side needs to read the answer back. It is
 	// stored with the form and never shown to the owner.
 	Context map[string]any
+	// Authorizes, when set, makes submitting the form the owner's approval of
+	// the action it asks about, so that action does not ask again.
+	Authorizes *FormAuthorization
+}
+
+// FormAuthorization names the action an owner's form answer approves: a call
+// of Tool, later in the same run and Workflow, that acts on the value the
+// owner chose in Entry/Field. The form's question has to say what happens on
+// submit (for example "Which reminder should be cancelled?").
+type FormAuthorization struct {
+	Tool  string
+	Entry string
+	Field string
+}
+
+const formAuthorizationKey = "authorizes"
+
+// FormAuthorizationContext is the input_context value that stores a.
+func FormAuthorizationContext(a FormAuthorization) map[string]any {
+	return map[string]any{"tool": a.Tool, "entry": a.Entry, "field": a.Field}
+}
+
+// FormAuthorizationOf is the authorization a notify.ask_approval call's form
+// carries, if any.
+func FormAuthorizationOf(call app.ToolCall) (FormAuthorization, bool) {
+	if call.Tool != toolspec.NotifyAskApproval {
+		return FormAuthorization{}, false
+	}
+	inputContext, _ := AnyMap(call.Arguments["input_context"])
+	raw, _ := AnyMap(inputContext[formAuthorizationKey])
+	a := FormAuthorization{Tool: StringValue(raw["tool"]), Entry: StringValue(raw["entry"]), Field: StringValue(raw["field"])}
+	return a, a.Tool != "" && a.Entry != "" && a.Field != ""
 }
 
 // OwnerFormProfile is a Profile with stages that ask the owner through a
@@ -62,6 +94,9 @@ func QueueOwnerForm(ctx context.Context, r StageRuntime, run app.AgentRun, stage
 		inputContext[key] = value
 	}
 	inputContext["kind"], inputContext["question"] = ownerFormContextKind, ask.Kind
+	if ask.Authorizes != nil {
+		inputContext[formAuthorizationKey] = FormAuthorizationContext(*ask.Authorizes)
+	}
 	args := map[string]any{"summary": ask.Summary, "reason": ask.Reason, "input_context": inputContext}
 	if err := r.Tools().Validate(def.Name, args); err != nil {
 		return fail(err)

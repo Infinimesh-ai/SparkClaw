@@ -10,14 +10,15 @@ import (
 )
 
 // ApprovedFinalAnswer answers a schedule change resumed after the owner
-// approved it with the receipt of the change that ran: the run continues
-// without a model step after the approved call, so the answer comes from the
-// schedule the tool returned (workflowprofile.ApprovedFinalAnswerProfile).
+// approved it, or after the owner's form answer approved it and it ran on
+// resume, with the receipt of the change that ran: the run continues without
+// a model step after that call, so the answer comes from the schedule the
+// tool returned (workflowprofile.ApprovedFinalAnswerProfile).
 func (ManageProfile) ApprovedFinalAnswer(state *app.WorkflowState, approvedCalls []app.ToolCall) (string, bool) {
 	zh := state == nil || textlang.IsChinese(state.Route.Slots.Query)
 	for index := len(approvedCalls) - 1; index >= 0; index-- {
 		call := approvedCalls[index]
-		if call.Status != app.ToolCallStatusCompletedAfterApproval || call.Tool != toolspec.RemindersCancel && call.Tool != toolspec.RemindersUpdate {
+		if call.Status != app.ToolCallStatusCompletedAfterApproval && call.Status != app.ToolCallStatusCompleted || call.Tool != toolspec.RemindersCancel && call.Tool != toolspec.RemindersUpdate {
 			continue
 		}
 		var schedule map[string]any

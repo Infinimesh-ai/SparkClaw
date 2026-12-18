@@ -1260,6 +1260,9 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		// One owner approval already covers the whole frozen item list.
 		decision.RequiresApproval = false
 	}
+	if decision.RequiresApproval && r.ownerFormApprovalGranted(ctx, sessionID, runID, plan) {
+		decision.RequiresApproval = false
+	}
 	if decision.RequiresApproval {
 		if err := validateApprovalArgumentPersistence(def, toolhub.PPTXPublicArguments(plan.Args)); err != nil {
 			call.Status = app.ToolCallStatusBlocked

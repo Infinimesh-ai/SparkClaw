@@ -80,11 +80,14 @@ func answerOwnerForm(t *testing.T, r Runtime, st *store.MemoryStore, run app.Age
 
 var sparkXSource = app.MessageSourceContext{Kind: app.MessageSourceWeb}
 
-func TestAmbiguousScheduleCancelAsksWhichThenStillNeedsApproval(t *testing.T) {
+func TestAmbiguousScheduleCancelAsksWhichAndTheAnswerCancelsIt(t *testing.T) {
 	r, st, run, approvals, ids := runScheduleRequest(t, sparkXSource, app.RouteOperationDelete, "取消开会的提醒",
 		reminderSeed{"开会带合同", "2099-08-01T09:00:00+08:00"}, reminderSeed{"开会带电脑", "2099-08-02T14:30:00+08:00"}, reminderSeed{"交周报", "2099-08-03T09:00:00+08:00"})
 	if len(approvals) != 1 || approvals[0].InputForm == nil {
 		t.Fatalf("no choice form: %+v", approvals)
+	}
+	if approvals[0].Summary != "要取消哪一条提醒？" || approvals[0].InputForm.SubmitLabel != "取消这条提醒" {
+		t.Fatalf("the form does not say that submitting cancels: %q / %q", approvals[0].Summary, approvals[0].InputForm.SubmitLabel)
 	}
 	options := approvals[0].InputForm.Entries[0].Fields[0].Options
 	labels := []string{}
@@ -95,27 +98,56 @@ func TestAmbiguousScheduleCancelAsksWhichThenStillNeedsApproval(t *testing.T) {
 		t.Fatalf("labels do not tell the reminders apart: %v", labels)
 	}
 	result := answerOwnerForm(t, r, st, run, approvals[0], app.ApprovalInputValues{"schedule": {"target": ids["开会带电脑"]}})
-	if len(result.Approvals) != 1 || result.Approvals[0].Tool != "reminders.cancel" || result.Approvals[0].Arguments["reminder_id"] != ids["开会带电脑"] {
-		t.Fatalf("the chosen cancel skipped its approval: %+v", result.Approvals)
+	if len(result.Approvals) != 0 {
+		t.Fatalf("the chosen cancel asked again: %+v", result.Approvals)
 	}
-	if result.Run.Summary != "这项操作需要你确认后才会执行。" || result.Message.Content != result.Run.Summary {
-		t.Fatalf("unexpected second approval: %q / %q", result.Run.Summary, result.Message.Content)
-	}
-	if reminder, _, _ := st.GetReminder(t.Context(), ids["开会带电脑"]); reminder.Status != "pending" {
-		t.Fatal("cancelled before approval")
-	}
-	result = answerOwnerForm(t, r, st, run, result.Approvals[0], nil)
-	if result.Run.State != "completed" {
-		t.Fatalf("run=%+v", result.Run)
-	}
-	if result.Run.Summary != "已取消提醒：开会带电脑 · 2099-08-02 14:30" {
-		t.Fatalf("the approved cancel has no receipt: %q", result.Run.Summary)
+	if result.Run.State != "completed" || result.Run.Summary != "已取消提醒：开会带电脑 · 2099-08-02 14:30" {
+		t.Fatalf("run=%s summary=%q", result.Run.State, result.Run.Summary)
 	}
 	for text, id := range ids {
 		reminder, _, _ := st.GetReminder(t.Context(), id)
 		if (reminder.Status == "pending") == (text == "开会带电脑") {
 			t.Fatalf("%s is %s", text, reminder.Status)
 		}
+	}
+	reused := false
+	for _, event := range mustAgentListAudit(t, st, run.SessionID) {
+		reused = reused || event.Type == "workflow.form_approval_reused" && event.Fields["tool"] == "reminders.cancel"
+	}
+	if !reused {
+		t.Fatal("skipping the confirmation left no audit event")
+	}
+}
+
+// The answer approves only the action on what the owner chose.
+func TestFormAnswerApprovesOnlyTheChosenTarget(t *testing.T) {
+	r, st, run, approvals, ids := runScheduleRequest(t, sparkXSource, app.RouteOperationDelete, "取消开会的提醒",
+		reminderSeed{"开会带合同", "2099-08-01T09:00:00+08:00"}, reminderSeed{"开会带电脑", "2099-08-02T14:30:00+08:00"})
+	approved, err := st.ResolveApprovalWithInputs(t.Context(), approvals[0].ID, app.ApprovalStatusApproved, "", app.ApprovalInputSubmission{Digest: approvals[0].InputFormDigest, SchemaVersion: 1, Inputs: app.ApprovalInputValues{"schedule": {"target": ids["开会带电脑"]}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.ExecuteApprovedToolCall(t.Context(), approved); err != nil {
+		t.Fatal(err)
+	}
+	formCall, _, _ := st.GetToolCall(t.Context(), approvals[0].ToolCallID)
+	plan := func(tool, id string) toolPlan {
+		return toolPlan{Name: tool, Args: map[string]any{"reminder_id": id}, WorkflowID: formCall.WorkflowID}
+	}
+	if !r.ownerFormApprovalGranted(t.Context(), run.SessionID, run.ID, plan("reminders.cancel", ids["开会带电脑"])) {
+		t.Fatal("the chosen reminder's cancel still needs approval")
+	}
+	for name, p := range map[string]toolPlan{
+		"other reminder": plan("reminders.cancel", ids["开会带合同"]),
+		"other tool":     plan("reminders.update", ids["开会带电脑"]),
+		"other run":      {Name: "reminders.cancel", Args: map[string]any{"reminder_id": ids["开会带电脑"]}, WorkflowID: "wf_other"},
+	} {
+		if r.ownerFormApprovalGranted(t.Context(), run.SessionID, run.ID, p) {
+			t.Fatalf("%s was approved by the form", name)
+		}
+	}
+	if r.ownerFormApprovalGranted(t.Context(), run.SessionID, "run_other", plan("reminders.cancel", ids["开会带电脑"])) {
+		t.Fatal("another run reused the form")
 	}
 }
 

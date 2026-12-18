@@ -7,6 +7,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent/workflowprofile"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 // When several scheduled tasks could be meant, the owner picks one in a form
@@ -68,9 +69,13 @@ func (ManageProfile) OwnerFormStage(state *app.WorkflowState) (workflowprofile.O
 		}
 		return english
 	}
-	summary := pick("要修改哪一条提醒？", "Which reminder should be changed?")
+	summary, submit := pick("要修改哪一条提醒？", "Which reminder should be changed?"), pick("选好了，继续", "Continue")
+	// Picking the reminder to cancel is the decision to cancel it: the
+	// answer approves that cancel, so it does not ask a second time.
+	var authorizes *workflowprofile.FormAuthorization
 	if state.Route.Slots.Operation == app.RouteOperationDelete {
-		summary = pick("要取消哪一条提醒？", "Which reminder should be cancelled?")
+		summary, submit = pick("要取消哪一条提醒？", "Which reminder should be cancelled?"), pick("取消这条提醒", "Cancel this reminder")
+		authorizes = &workflowprofile.FormAuthorization{Tool: toolspec.RemindersCancel, Entry: scheduleFormEntry, Field: scheduleFormField}
 	}
 	field := app.ApprovalInputField{Name: scheduleFormField, Label: pick("选择提醒", "Choose a reminder"), Type: app.ApprovalInputSelect, Required: true}
 	for _, ref := range state.Nodes[scheduleNodeID].OutcomeRefs {
@@ -79,9 +84,9 @@ func (ManageProfile) OwnerFormStage(state *app.WorkflowState) (workflowprofile.O
 		}
 	}
 	return workflowprofile.OwnerForm{
-		Kind: scheduleTargetAmbiguous, Summary: summary, Reason: pick("有多条提醒都可能符合", "Several reminders could match"),
+		Kind: scheduleTargetAmbiguous, Summary: summary, Reason: pick("有多条提醒都可能符合", "Several reminders could match"), Authorizes: authorizes,
 		Form: app.ApprovalInputForm{
-			SchemaVersion: app.ApprovalInputSchemaVersion, SubmitLabel: pick("选好了，继续", "Continue"),
+			SchemaVersion: app.ApprovalInputSchemaVersion, SubmitLabel: submit,
 			Entries: []app.ApprovalInputEntry{{ID: scheduleFormEntry, Label: summary, Fields: []app.ApprovalInputField{field}}},
 		},
 	}, scheduleTargetAmbiguous, true

@@ -810,6 +810,9 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 					latest.FinalAnswer += "\n\n" + answer
 				}
 			}
+		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && r.formApprovedFinalAnswer(ctx, profile, storedRun, &latest):
+			// The action the owner's form answer approved ran; its receipt is
+			// the answer, as after a separate approval.
 		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && profile.Finalization() == workflowprofile.FinalizationModel:
 			chat, answer, err := r.synthesizeWorkflowFinalAnswer(
 				ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations),

@@ -487,8 +487,16 @@ implemented by memory, file, and PostgreSQL stores.
 When only the owner can settle what stopped a run, the run asks in a
 `notify.ask_approval` input form and the answer continues the same run. The
 options are frozen with the approval, a submitted value must be one of them, and
-rejecting ends the run with nothing executed. A form never replaces an approval
-the action itself needs.
+rejecting ends the run with nothing executed. A form replaces the action's own
+approval only when its question already is that decision: the form names the
+tool it authorizes and the field whose answer is the target
+(`workflowprofile.FormAuthorization`), and a later call of that tool in the same
+run and Workflow that acts on the chosen value runs without asking again
+(`workflow.form_approval_reused` audit event). The question says what happens,
+for example "Which reminder should be cancelled?" with "Cancel this reminder".
+Picking which reminder to cancel (`schedule.manage`) and which box record to
+delete (`medicine.box_edit`) work this way; every other action keeps its own
+approval.
 
 | Workflow | Question |
 |---|---|

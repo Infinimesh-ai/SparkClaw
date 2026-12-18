@@ -38,6 +38,7 @@ material lives in three folders:
 | [Messaging and scheduling](messaging-and-scheduling.md) | Message ingress, Endpoint/Schedule registries, Delivery Gateway, Web direct sends, and Timer execution |
 | [Drafts](workbench-drafts.md), [host schedules](workbench-host-scheduler.md), [desktop schedules](desktop-scheduling.md) | Draft persistence and schedule due-time behavior |
 | [Store](store.md) | Typed repositories, risk-tiered reliability, backends, embedded PostgreSQL migrations, Runtime supervision, and verification |
+| [X feed media](xfeed-media-design.md) | Pictures and videos of the phones' X 推荐 page fetched by Gateway on demand, cached with a size limit, and viewed in the app |
 | [WebChat](webchat.md) | Host WebChat responsibilities, API ownership, refresh model, and frontend verification |
 | [Browser runtime](browser-runtime.md) | Persistent Chromium, Browser Bridge, owner-scoped Controller, task-tab ownership, login handoff, deployment, and security |
 | [Managed browser components](browser-components.md) | Browser Bridge and the Automation Script extension that runs the mail and AI conversation userscripts |

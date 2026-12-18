@@ -99,24 +99,28 @@ type Config struct {
 	// RateLimitPause is how long reads stop after X limits the rate
 	// (default 3 minutes).
 	RateLimitPause time.Duration
+	// Media configures the picture and video cache; without a Dir the
+	// posts carry no media keys.
+	Media MediaConfig
 }
 
 // Post is one post as the userscript reads it from X's data. Counts are the
-// text X would show ("1.2K"), empty when there is none.
+// text X would show ("1.2K"), empty when there is none. The avatar and the
+// media are keys for xfeed.media (media.go), never X's addresses.
 type Post struct {
-	ID          string   `json:"id"`
-	Author      string   `json:"author"`
-	Handle      string   `json:"handle"`
-	PublishedAt string   `json:"published_at"`
-	Text        string   `json:"text"`
-	URL         string   `json:"url"`
-	Avatar      string   `json:"avatar,omitempty"`
-	Media       []string `json:"media,omitempty"`
-	Context     string   `json:"context,omitempty"`
-	Replies     string   `json:"replies,omitempty"`
-	Reposts     string   `json:"reposts,omitempty"`
-	Likes       string   `json:"likes,omitempty"`
-	Views       string   `json:"views,omitempty"`
+	ID          string  `json:"id"`
+	Author      string  `json:"author"`
+	Handle      string  `json:"handle"`
+	PublishedAt string  `json:"published_at"`
+	Text        string  `json:"text"`
+	URL         string  `json:"url"`
+	AvatarKey   string  `json:"avatar_key,omitempty"`
+	Media       []Media `json:"media,omitempty"`
+	Context     string  `json:"context,omitempty"`
+	Replies     string  `json:"replies,omitempty"`
+	Reposts     string  `json:"reposts,omitempty"`
+	Likes       string  `json:"likes,omitempty"`
+	Views       string  `json:"views,omitempty"`
 }
 
 // Reply is a reply to the opened post. Replies come in threads: depth 0
@@ -233,6 +237,7 @@ type Service struct {
 	threads     map[string]*threadState
 	pausedUntil time.Time
 	client      *mcpclient.Client
+	media       *mediaStore
 	feedLane    *lane
 	replyLane   *lane
 	tabLocks    map[int64]*sync.Mutex
@@ -278,6 +283,13 @@ func New(config Config) (*Service, error) {
 	}
 	s := &Service{config: config, http: client, now: time.Now, threads: map[string]*threadState{},
 		tabLocks: map[int64]*sync.Mutex{}, stuck: map[int64]int{}}
+	if strings.TrimSpace(config.Media.Dir) != "" {
+		media, err := openMediaStore(config.Media, s.now)
+		if err != nil {
+			return nil, err
+		}
+		s.media = media
+	}
 	s.feedLane = s.startLane("feed")
 	s.replyLane = s.startLane("replies")
 	return s, nil
@@ -365,6 +377,7 @@ func (s *Service) Feed(args FeedArgs) Snapshot {
 	} else if paused != nil && end == after {
 		out.Error = paused
 	}
+	s.prefetchPosts(out.Posts...)
 	return out
 }
 
@@ -372,7 +385,7 @@ func (s *Service) refreshFeed(ctx context.Context) {
 	value, problem := s.call(ctx, s.feedLane, timelineHandler, map[string]any{"fresh": true})
 	var page timelinePage
 	if problem == nil {
-		page, problem = decodeTimeline(value)
+		page, problem = decodeTimeline(value, s.media)
 	}
 	if problem == nil && len(page.Posts) == 0 {
 		problem = problemf("x_read_failed", "没有读到推文。")
@@ -401,7 +414,7 @@ func (s *Service) moreFeed(ctx context.Context, generation int) {
 	value, problem := s.call(ctx, s.feedLane, timelineHandler, map[string]any{"fresh": false})
 	var page timelinePage
 	if problem == nil {
-		page, problem = decodeTimeline(value)
+		page, problem = decodeTimeline(value, s.media)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -494,6 +507,14 @@ func (s *Service) Replies(args RepliesArgs) (Thread, error) {
 	} else if paused != nil && end == after {
 		out.Error = paused
 	}
+	posts := make([]Post, 0, len(out.Replies)+1)
+	if out.Focal != nil {
+		posts = append(posts, *out.Focal)
+	}
+	for _, r := range out.Replies {
+		posts = append(posts, r.Post)
+	}
+	s.prefetchPosts(posts...)
 	return out, nil
 }
 
@@ -524,7 +545,7 @@ func (s *Service) readReplies(ctx context.Context, id string, t *threadState, fi
 	value, problem := s.call(ctx, s.replyLane, repliesHandler, map[string]any{"id": id, "pages": pages})
 	var page repliesPage
 	if problem == nil {
-		page, problem = decodeReplies(value)
+		page, problem = decodeReplies(value, s.media)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -746,42 +767,55 @@ func errorText(v any) string {
 // ---------- what the script returns ----------
 
 type rawPost struct {
-	ID          string   `json:"id"`
-	Author      string   `json:"author"`
-	Handle      string   `json:"handle"`
-	PublishedAt string   `json:"publishedAt"`
-	Text        string   `json:"text"`
-	URL         string   `json:"url"`
-	Avatar      string   `json:"avatar"`
-	Media       []string `json:"media"`
-	Context     string   `json:"context"`
-	Replies     string   `json:"replies"`
-	Reposts     string   `json:"reposts"`
-	Likes       string   `json:"likes"`
-	Views       string   `json:"views"`
-	ReplyTo     string   `json:"replyTo"`
-	ThreadID    string   `json:"threadId"`
-	Depth       int      `json:"depth"`
-	MoreInX     bool     `json:"moreInX"`
+	ID          string     `json:"id"`
+	Author      string     `json:"author"`
+	Handle      string     `json:"handle"`
+	PublishedAt string     `json:"publishedAt"`
+	Text        string     `json:"text"`
+	URL         string     `json:"url"`
+	Avatar      string     `json:"avatar"`
+	Media       []rawMedia `json:"media"`
+	Context     string     `json:"context"`
+	Replies     string     `json:"replies"`
+	Reposts     string     `json:"reposts"`
+	Likes       string     `json:"likes"`
+	Views       string     `json:"views"`
+	ReplyTo     string     `json:"replyTo"`
+	ThreadID    string     `json:"threadId"`
+	Depth       int        `json:"depth"`
+	MoreInX     bool       `json:"moreInX"`
 }
 
-// post keeps only links into x.com and pictures from X's image host.
-func (p rawPost) post() (Post, bool) {
+// rawMedia is one picture, video or GIF as the script reads it.
+type rawMedia struct {
+	Type       string       `json:"type"`
+	URL        string       `json:"url"`
+	Width      int          `json:"width"`
+	Height     int          `json:"height"`
+	DurationMs int64        `json:"durationMs"`
+	Variants   []rawVariant `json:"variants"`
+}
+
+type rawVariant struct {
+	URL     string `json:"url"`
+	Bitrate int64  `json:"bitrate"`
+}
+
+// post keeps only links into x.com, and hands out keys for the avatar and
+// the media from X's CDN (none without a media cache).
+func (p rawPost) post(media *mediaStore) (Post, bool) {
 	if !postID.MatchString(p.ID) || !strings.HasPrefix(p.URL, xOrigin+"/") {
 		return Post{}, false
 	}
-	media := make([]string, 0, len(p.Media))
-	for _, m := range p.Media {
-		if strings.HasPrefix(m, "https://pbs.twimg.com/") {
-			media = append(media, m)
+	post := Post{ID: p.ID, Author: p.Author, Handle: p.Handle, PublishedAt: p.PublishedAt, Text: p.Text, URL: p.URL,
+		Context: p.Context, Replies: p.Replies, Reposts: p.Reposts, Likes: p.Likes, Views: p.Views}
+	if media != nil {
+		post.AvatarKey = media.avatar(p.Avatar)
+		if items := media.media(p.Media); len(items) > 0 {
+			post.Media = items
 		}
 	}
-	avatar := p.Avatar
-	if !strings.HasPrefix(avatar, "https://pbs.twimg.com/") {
-		avatar = ""
-	}
-	return Post{ID: p.ID, Author: p.Author, Handle: p.Handle, PublishedAt: p.PublishedAt, Text: p.Text, URL: p.URL,
-		Avatar: avatar, Media: media, Context: p.Context, Replies: p.Replies, Reposts: p.Reposts, Likes: p.Likes, Views: p.Views}, true
+	return post, true
 }
 
 type timelinePage struct {
@@ -789,7 +823,7 @@ type timelinePage struct {
 	HasMore bool
 }
 
-func decodeTimeline(raw json.RawMessage) (timelinePage, *Problem) {
+func decodeTimeline(raw json.RawMessage, media *mediaStore) (timelinePage, *Problem) {
 	var value struct {
 		Posts   []rawPost `json:"posts"`
 		HasMore bool      `json:"hasMore"`
@@ -799,7 +833,7 @@ func decodeTimeline(raw json.RawMessage) (timelinePage, *Problem) {
 	}
 	page := timelinePage{HasMore: value.HasMore}
 	for _, p := range value.Posts {
-		if post, ok := p.post(); ok {
+		if post, ok := p.post(media); ok {
 			page.Posts = append(page.Posts, post)
 		}
 	}
@@ -813,7 +847,7 @@ type repliesPage struct {
 	HasMore bool
 }
 
-func decodeReplies(raw json.RawMessage) (repliesPage, *Problem) {
+func decodeReplies(raw json.RawMessage, media *mediaStore) (repliesPage, *Problem) {
 	var value struct {
 		Focal   *rawPost  `json:"focal"`
 		Replies []rawPost `json:"replies"`
@@ -825,12 +859,12 @@ func decodeReplies(raw json.RawMessage) (repliesPage, *Problem) {
 	}
 	page := repliesPage{Pages: value.Pages, HasMore: value.HasMore}
 	if value.Focal != nil {
-		if focal, ok := value.Focal.post(); ok {
+		if focal, ok := value.Focal.post(media); ok {
 			page.Focal = &focal
 		}
 	}
 	for _, r := range value.Replies {
-		post, ok := r.post()
+		post, ok := r.post(media)
 		if !ok || r.ThreadID == "" {
 			continue
 		}

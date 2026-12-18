@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X 推荐推文导出
 // @namespace    local.automation-script.x-for-you
-// @version      2.0.1
+// @version      2.1.0
 // @description  通过 MCP 读取 X「为你推荐」推文和推文评论（按页懒加载），也可从扩展菜单导出 JSON。
 // @match        https://x.com/*
 // @run-at       document-start
@@ -77,13 +77,35 @@
     return decodeEntities(text).trim();
   }
 
+  const pictureHost = /^https:\/\/pbs\.twimg\.com\/(?:media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\//;
+  const videoHost = /^https:\/\/video\.twimg\.com\//;
+
+  /** 图片、视频与 GIF：照片或封面（url）、尺寸、时长，以及视频的 mp4 版本（不要 HLS）。最多 4 项。 */
   function tweetMedia(legacy) {
-    return (legacy.extended_entities?.media || legacy.entities?.media || [])
-      .map(m => m.media_url_https || '')
-      .filter(src => /^https:\/\/pbs\.twimg\.com\/(?:media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\//.test(src))
-      .map(src => (src.includes('?') ? src : `${src}?name=small`))
-      .filter((src, index, all) => all.indexOf(src) === index)
-      .slice(0, 4);
+    const seen = new Set();
+    const out = [];
+    for (const m of legacy.extended_entities?.media || legacy.entities?.media || []) {
+      const url = m.media_url_https || '';
+      if (!pictureHost.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      const type = m.type === 'video' || m.type === 'animated_gif' ? m.type : 'photo';
+      const item = {
+        type,
+        url,
+        width: Number(m.original_info?.width) || 0,
+        height: Number(m.original_info?.height) || 0,
+      };
+      if (type !== 'photo') {
+        const info = m.video_info || {};
+        if (Number(info.duration_millis) > 0) item.durationMs = Number(info.duration_millis);
+        item.variants = (info.variants || [])
+          .filter(v => v.content_type === 'video/mp4' && videoHost.test(v.url || ''))
+          .map(v => ({ url: v.url, bitrate: Number(v.bitrate) || 0 }));
+      }
+      out.push(item);
+      if (out.length === 4) break;
+    }
+    return out;
   }
 
   /** 一条推文结果 → 与 getForYouTweets 相同的字段。转帖返回原推文，context 写明谁转帖。 */

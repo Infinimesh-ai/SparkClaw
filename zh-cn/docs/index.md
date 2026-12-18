@@ -37,6 +37,7 @@
 | [消息与定时任务](messaging-and-scheduling.md) | 消息进入、Endpoint/Schedule Registry、Delivery Gateway、Web 直接发送和 Timer 执行 |
 | [草稿](workbench-drafts.md)、[主机计划](workbench-host-scheduler.md)、[桌面计划](desktop-scheduling.md) | 草稿持久化与计划到期行为 |
 | [Store](store.md) | 类型化 repository、风险分级可靠性、backend、内嵌 PostgreSQL migration、Runtime 监管与验证 |
+| [X 推文媒体](xfeed-media-design.md) | 手机 X 推荐页的图片和视频：由 Gateway 按需拉取、有上限地缓存，在应用内查看 |
 | [WebChat](webchat.md) | 主机 WebChat 职责、API 权威、刷新模型和前端验证 |
 | [浏览器 Runtime](browser-runtime.md) | 持久 Chromium、Browser Bridge、Owner-scoped Controller、Task-tab 所有权、登录 Handoff、部署与安全约束 |
 | [受管浏览器组件](browser-components.md) | Browser Bridge 与运行邮件、AI 对话用户脚本的 Automation Script 扩展 |

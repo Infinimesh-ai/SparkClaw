@@ -19,6 +19,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/link"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/workspacefiles"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/xfeed"
 	"github.com/Chiiz0/SparkClaw/services/link/contract"
 )
 
@@ -416,6 +417,9 @@ func (s *Server) linkOpenObject(ctx context.Context, req *link.Request, objectID
 			return contract.AttachmentRef{}, "", err
 		}
 		return meta.attachmentRef(), path, nil
+	}
+	if xfeed.IsMediaKey(objectID) {
+		return s.linkOpenXMedia(objectID)
 	}
 	return s.linkResolveObject(ctx, linkRequestPrincipal(req), objectID)
 }

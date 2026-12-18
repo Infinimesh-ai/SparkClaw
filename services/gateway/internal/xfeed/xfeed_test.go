@@ -1,8 +1,8 @@
 package xfeed
 
 import (
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +39,7 @@ type fakeExtension struct {
 func post(id string) map[string]any {
 	return map[string]any{"id": id, "author": "A" + id, "handle": "@a", "publishedAt": "2026-12-04T01:00:00.000Z", "text": "post " + id,
 		"url": "https://x.com/a/status/" + id, "avatar": "https://pbs.twimg.com/profile_images/1/a_normal.jpg",
-		"media": []any{"https://pbs.twimg.com/media/X?name=small", "https://evil.example/x.jpg"}, "likes": "1.2K"}
+		"media": []any{map[string]any{"type": "photo", "url": "https://pbs.twimg.com/media/X.jpg"}, map[string]any{"type": "photo", "url": "https://evil.example/x.jpg"}}, "likes": "1.2K"}
 }
 
 func (f *fakeExtension) timeline(fresh bool) map[string]any {
@@ -175,12 +175,20 @@ func newService(t *testing.T, fake *fakeExtension) *Service {
 	if err := os.WriteFile(token, []byte("secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Config{Endpoint: server.URL + "/mcp", TokenFile: token, Settle: 10 * time.Millisecond})
+	// Media downloads answer 404 without leaving the machine.
+	cdn := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+	})}
+	s, err := New(Config{Endpoint: server.URL + "/mcp", TokenFile: token, Settle: 10 * time.Millisecond, Media: MediaConfig{Dir: t.TempDir(), Client: cdn}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func ready() map[string]any {
 	return map[string]any{"id": 9, "namespace": scriptNamespace, "version": ScriptVersion(), "enabled": true}
@@ -230,7 +238,8 @@ func TestFeedReadsTheFirstPageThenPagesFromWhatItHolds(t *testing.T) {
 	got := s.Feed(FeedArgs{Generation: gen})
 	// 12 posts held (the one linking off X dropped): a page of 10, more to come.
 	if got.Refreshing || got.Error != nil || got.FetchedAt == nil || gen < int(time.Now().Unix())-60 || got.Offset != 0 || len(got.Posts) != PageSize ||
-		got.Next != PageSize || !got.HasMore || got.Posts[0].ID != "1" || len(got.Posts[0].Media) != 1 {
+		got.Next != PageSize || !got.HasMore || got.Posts[0].ID != "1" || len(got.Posts[0].Media) != 1 ||
+		!IsMediaKey(got.Posts[0].Media[0].Thumb) || !IsMediaKey(got.Posts[0].AvatarKey) {
 		t.Fatalf("first page = %+v", got)
 	}
 	// That page ends 2 posts before the end: the next X page was asked for in the background.

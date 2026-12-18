@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X 推荐推文导出
 // @namespace    local.automation-script.x-for-you
-// @version      2.1.0
+// @version      2.1.1
 // @description  通过 MCP 读取 X「为你推荐」推文和推文评论（按页懒加载），也可从扩展菜单导出 JSON。
 // @match        https://x.com/*
 // @run-at       document-start
@@ -363,8 +363,10 @@
 
   // ---------- 页面状态与导航 ----------
 
+  const signInPage = /^\/(?:login|i\/flow\/login|logout)/;
+
   function checkSignedIn() {
-    if (/^\/(?:login|i\/flow\/login|logout)/.test(location.pathname)) fail('x_signed_out', '后端浏览器中的 X 未登录。');
+    if (signInPage.test(location.pathname)) fail('x_signed_out', '后端浏览器中的 X 未登录。');
     if (Date.now() - problems.signedOut < 60000) fail('x_signed_out', 'X 拒绝了请求，后端浏览器中的 X 可能已退出登录。');
     if (Date.now() - problems.rateLimited < 60000) fail('x_rate_limited', 'X 暂时限制了访问频率，请稍后再试。');
   }
@@ -399,11 +401,15 @@
    */
   async function goForYou(fresh) {
     if (location.pathname !== '/home' || fresh) {
+      // 刚重新加载（如脚本升级后）时 X 还没渲染出侧栏：先等它，登录页才算未登录。
+      await until(() => document.querySelector(homeLink) || signInPage.test(location.pathname), 10000);
+      checkSignedIn();
       const link = document.querySelector(homeLink);
       if (link) link.click();
       else spaGo('/home');
       if (!await until(() => location.pathname === '/home' && selectedTab(), 10000)) {
-        fail('x_signed_out', 'X 首页没有加载出来，请确认此标签页已登录 X。');
+        checkSignedIn();
+        fail('x_loading', 'X 首页还没加载出来，请稍后再试。');
       }
     }
     if (!onForYou()) {

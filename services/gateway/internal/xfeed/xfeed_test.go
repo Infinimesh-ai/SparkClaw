@@ -30,6 +30,8 @@ type fakeExtension struct {
 	status    string
 	// cancelOnce answers the next replies call as a page that went to a new document.
 	cancelOnce bool
+	// loadingCalls answers this many calls as X still rendering its home page.
+	loadingCalls int
 	// timelinePages is how many timeline pages X has (default 3).
 	timelinePages int
 	morePage      int
@@ -115,6 +117,10 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 	case "script_call":
 		f.calls = append(f.calls, args)
 		params, _ := args["params"].(map[string]any)
+		if f.loadingCalls > 0 {
+			f.loadingCalls--
+			return map[string]any{"result": map[string]any{"status": "failed", "error": "x_loading: X 首页还没加载出来，请稍后再试。"}}
+		}
 		if f.callError != "" || f.status != "" {
 			status := f.status
 			if status == "" {
@@ -296,6 +302,28 @@ func TestFeedKeepsPostsAndReportsAFailedRead(t *testing.T) {
 	got := s.Feed(FeedArgs{})
 	if got.Error == nil || got.Error.Code != "x_signed_out" || len(got.Posts) != 10 {
 		t.Fatalf("snapshot = %+v", got)
+	}
+}
+
+// A tab that just reloaded (for a new script) is still rendering: Gateway asks
+// once more, and only a page that stays unrendered is reported as a timeout,
+// never as signed out.
+func TestStillLoadingPageIsAskedAgain(t *testing.T) {
+	fake := &fakeExtension{registered: true, installed: ready(), loadingCalls: 1}
+	s := newService(t, fake)
+	s.Feed(FeedArgs{})
+	s.wait()
+	if got := s.Feed(FeedArgs{}); got.Error != nil || len(got.Posts) == 0 {
+		t.Fatalf("after one loading answer = %+v", got)
+	}
+
+	fake = &fakeExtension{registered: true, installed: ready(), loadingCalls: 2}
+	s = newService(t, fake)
+	s.Feed(FeedArgs{})
+	s.wait()
+	got := s.Feed(FeedArgs{})
+	if got.Error == nil || got.Error.Code != "x_timeout" || len(fake.handlerCalls(timelineHandler)) != 2 {
+		t.Fatalf("still loading = %+v, calls %d", got, len(fake.handlerCalls(timelineHandler)))
 	}
 }
 

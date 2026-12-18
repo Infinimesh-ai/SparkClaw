@@ -683,6 +683,14 @@ func (s *Service) call(ctx context.Context, l *lane, handler string, params map[
 		if moved {
 			return nil, problemf("x_timeout", "X 页面没有打开这条推文，请稍后再试。")
 		}
+		// X was still rendering (a tab just reloaded, e.g. for a new script): it has had the read's
+		// wait to get further, so ask once more before telling the phone to retry later.
+		if problem != nil && problem.Code == "x_loading" {
+			if attempt == 0 {
+				continue
+			}
+			problem = &Problem{Code: "x_timeout", Message: problem.Message}
+		}
 		return value, problem
 	}
 }

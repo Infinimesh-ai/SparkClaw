@@ -27,6 +27,10 @@ func TestLinkXFeedUnavailableWithoutMailScripts(t *testing.T) {
 	if !errors.As(err, &linkErr) || linkErr.Code != contract.CodeUnsupportedCapability {
 		t.Fatalf("xfeed.replies without MCP = %v", err)
 	}
+	err = linkDomainCall(ctx, desk, "xfeed.reply", map[string]any{"request_id": "r-0123456789abcdef", "post": "1", "text": "hi"}, "", nil)
+	if !errors.As(err, &linkErr) || linkErr.Code != contract.CodeUnsupportedCapability {
+		t.Fatalf("xfeed.reply without MCP = %v", err)
+	}
 }
 
 // A cached X media file is read with object.read by its xm_ key, and

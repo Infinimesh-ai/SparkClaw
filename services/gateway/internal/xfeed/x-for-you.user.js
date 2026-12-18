@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X 推荐推文导出
 // @namespace    local.automation-script.x-for-you
-// @version      2.1.1
-// @description  通过 MCP 读取 X「为你推荐」推文和推文评论（按页懒加载），也可从扩展菜单导出 JSON。
+// @version      2.2.0
+// @description  通过 MCP 读取 X「为你推荐」推文和推文评论（按页懒加载）、用 X 自己的回复框发评论，也可从扩展菜单导出 JSON。
 // @match        https://x.com/*
 // @run-at       document-start
 // @inject-into  page
@@ -237,7 +237,7 @@
 
   // ---------- 拦截 X 自己的 GraphQL 请求（document-start 时装好，页面内导航不会丢） ----------
 
-  const watched = /\/i\/api\/graphql\/[^/]+\/(HomeTimeline|TweetDetail)(?:\?|$)/;
+  const watched = /\/i\/api\/graphql\/[^/]+\/(HomeTimeline|TweetDetail|CreateTweet)(?:\?|$)/;
   const listeners = new Set();
   const recent = []; // 最近抓到的请求（xfeedProbe 用来核对）
   const problems = { signedOut: 0, rateLimited: 0 };
@@ -536,6 +536,128 @@
     });
   }
 
+  // ---------- MCP 入口：回复一条推文 ----------
+
+  const dialog = '[role="dialog"]';
+
+  /** 推文页里 id 这条推文的卡片（时间链接指向 /status/id，不算引用卡）。 */
+  function articleOf(id) {
+    return Array.from(document.querySelectorAll(`${column} ${card}`)).find(article => {
+      if (article.parentElement.closest(card)) return false;
+      return Array.from(article.querySelectorAll('a[href] time[datetime]')).some(time => {
+        const link = time.closest('a[href]');
+        return link.closest(card) === article && new RegExp(`/status/${id}/?$`).test(new URL(link.href).pathname);
+      });
+    });
+  }
+
+  function composerOf(box) {
+    return box?.querySelector('[data-testid="tweetTextarea_0"]') || null;
+  }
+
+  /** 比较时不计空白：X 的编辑器会把换行放进不同的块里。 */
+  function squash(text) {
+    return String(text || '').replace(/\s+/g, '');
+  }
+
+  /** 用粘贴放入文字（X 的编辑器当作输入，换行保留）；没生效再用 insertText。 */
+  async function typeInto(editor, text) {
+    editor.focus();
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    if (await until(() => squash(editor.textContent) === squash(text), 1500)) return true;
+    editor.focus();
+    document.execCommand('selectAll', false);
+    document.execCommand('insertText', false, text);
+    return until(() => squash(editor.textContent) === squash(text), 1500);
+  }
+
+  /** 关掉回复对话框并丢弃草稿，让标签页恢复原样。 */
+  async function closeComposer() {
+    const box = document.querySelector(dialog);
+    if (!box || !composerOf(box)) return;
+    box.querySelector('[data-testid="app-bar-close"]')?.click();
+    await until(() => document.querySelector('[data-testid="confirmationSheetConfirm"]') || !composerOf(document.querySelector(dialog)), 2000);
+    // 「放弃」草稿；没有询问时对话框已经关了。
+    document.querySelector('[data-testid="confirmationSheetConfirm"]')?.click();
+    await until(() => !composerOf(document.querySelector(dialog)), 2000);
+  }
+
+  /** CreateTweet 的响应 → { reply } 或以 X 的说明失败。 */
+  function createdReply(event, id) {
+    const errors = Array.isArray(event.json?.errors) ? event.json.errors : [];
+    const result = event.json?.data?.create_tweet?.tweet_results?.result;
+    if (event.status === 200 && result) {
+      const post = toPost(result);
+      if (post) return { reply: { ...post, replyTo: id } };
+    }
+    if (event.status === 401 || (event.status === 403 && !errors.length)) fail('x_signed_out', 'X 拒绝了请求，后端浏览器中的 X 可能已退出登录。');
+    if (event.status === 429) fail('x_rate_limited', 'X 暂时限制了访问频率，请稍后再试。');
+    const message = errors.map(e => e?.message).filter(Boolean).join('；');
+    fail('x_reply_rejected', message ? `X 没有发出这条评论：${message}` : `X 没有发出这条评论（${event.status}）。`);
+  }
+
+  /**
+   * id：被回复的推文；text：评论内容。打开这条推文，点它的回复按钮，在 X 的输入框里放入文字并点「回复」，
+   * 以 X 的 CreateTweet 响应确认。返回 { reply }。点了「回复」却没等到响应时以 x_reply_unconfirmed 失败。
+   */
+  async function xfeedReply({ params }) {
+    const id = String(params?.id || '');
+    const text = typeof params?.text === 'string' ? params.text.trim() : '';
+    if (!/^\d{1,25}$/.test(id)) throw new Error('id 应为推文的数字 ID。');
+    if (!text || text.length > 25000) throw new Error('text 应为 1 到 25000 个字符。');
+    return exclusive(async () => {
+      checkSignedIn();
+      if ((/\/status\/(\d+)/.exec(location.pathname) || [])[1] !== id) {
+        spaGo(`/i/status/${id}`);
+        if (!await until(() => articleOf(id), 6000)) {
+          checkSignedIn();
+          // 页面内导航没有生效时整页打开：还没输入任何内容，Gateway 会在新页面上再调用一次。
+          location.assign(`https://x.com/i/status/${id}`);
+          fail('x_navigating', '正在打开推文页面。');
+        }
+      }
+      if (!await until(() => articleOf(id), 6000)) {
+        checkSignedIn();
+        fail('x_loading', 'X 还没显示这条推文，请稍后再试。');
+      }
+      const article = articleOf(id);
+      const reply = Array.from(article.querySelectorAll('[data-testid="reply"]')).find(node => node.closest(card) === article);
+      if (!reply) fail('x_reply_rejected', 'X 没有为这条推文显示回复按钮，可能不允许回复。');
+      await closeComposer();
+      reply.click();
+      let clicked = false;
+      try {
+        if (!await until(() => composerOf(document.querySelector(dialog)), 5000)) {
+          fail('x_reply_rejected', 'X 没有打开回复框，这条推文可能不允许你回复。');
+        }
+        const box = document.querySelector(dialog);
+        if (!await typeInto(composerOf(box), text)) fail('x_format', '无法在 X 的回复框里输入文字。');
+        const ready = () => {
+          const button = box.querySelector('[data-testid="tweetButton"]');
+          return button && button.getAttribute('aria-disabled') !== 'true' && !button.disabled ? button : null;
+        };
+        if (!await until(ready, 3000)) {
+          // X 在超出字数时把计数圈标成负数并禁用按钮。
+          const over = box.querySelector('[data-testid="countdown-circle"], [role="progressbar"]');
+          if (over && /-\d/.test(over.textContent || over.getAttribute('aria-valuenow') || '')) fail('x_reply_too_long', '评论超出了 X 的字数限制。');
+          fail('x_reply_rejected', 'X 的「回复」按钮不可用，可能超出了字数限制。');
+        }
+        const created = nextResponse(e => e.op === 'CreateTweet' && String(e.variables?.reply?.in_reply_to_tweet_id || '') === id, 12000);
+        ready().click();
+        clicked = true;
+        const event = await created;
+        if (!event) fail('x_reply_unconfirmed', '点了「回复」，但没有等到 X 的结果，请在 X 上查看是否已发出。');
+        return createdReply(event, id);
+      } catch (error) {
+        // 发出前失败，或 X 拒绝了：关掉对话框、丢弃草稿。
+        if (!clicked || !/^x_reply_unconfirmed/.test(error.message)) await closeComposer().catch(() => {});
+        throw error;
+      }
+    });
+  }
+
   /** 最近抓到的请求名称和状态，用来核对拦截是否生效。 */
   function xfeedProbe() {
     return { url: location.href, recent: recent.slice(), cachedDetails: Array.from(details.keys()) };
@@ -687,6 +809,14 @@
           pages: { type: 'integer', minimum: 0, maximum: 200, default: 0 },
         }, required: ['id'], additionalProperties: false },
         handle: xfeedReplies,
+      },
+      xfeedReply: {
+        description: '用 X 自己的回复框回复一条推文：id 为被回复的推文 ID，text 为评论内容。以 X 的 CreateTweet 响应确认，返回发出的 reply。建议 script_call 设置 timeoutMs 为 25000。',
+        inputSchema: { type: 'object', properties: {
+          id: { type: 'string', pattern: '^\\d{1,25}$' },
+          text: { type: 'string', minLength: 1, maxLength: 25000 },
+        }, required: ['id', 'text'], additionalProperties: false },
+        handle: xfeedReply,
       },
       xfeedProbe: {
         description: '列出最近拦截到的 HomeTimeline / TweetDetail 请求（名称、状态、是否带 cursor），用于核对。',

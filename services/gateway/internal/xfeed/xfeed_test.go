@@ -35,6 +35,9 @@ type fakeExtension struct {
 	// timelinePages is how many timeline pages X has (default 3).
 	timelinePages int
 	morePage      int
+	// replyBlock holds xfeedReply calls until it is closed; sent counts the replies posted.
+	replyBlock chan struct{}
+	sent       int
 	calls         []map[string]any
 }
 
@@ -113,9 +116,14 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 			return map[string]any{"scripts": []any{}}
 		}
 		return map[string]any{"scripts": []any{map[string]any{"scriptId": 9, "frameId": 0, "handlers": []any{
-			map[string]any{"name": timelineHandler}, map[string]any{"name": repliesHandler}}}}}
+			map[string]any{"name": timelineHandler}, map[string]any{"name": repliesHandler}, map[string]any{"name": replyHandler}}}}}
 	case "script_call":
 		f.calls = append(f.calls, args)
+		if block := f.replyBlock; block != nil && args["handler"] == replyHandler {
+			f.mu.Unlock()
+			<-block
+			f.mu.Lock()
+		}
 		params, _ := args["params"].(map[string]any)
 		if f.loadingCalls > 0 {
 			f.loadingCalls--
@@ -137,6 +145,11 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 				return map[string]any{"result": map[string]any{"status": "failed", "error": "x_navigating: 正在打开推文页面。"}}
 			}
 			return map[string]any{"result": map[string]any{"status": "completed", "value": f.replies(params["id"].(string), int(params["pages"].(float64)))}}
+		case replyHandler:
+			f.sent++
+			r := post(fmt.Sprint(9000 + f.sent))
+			r["text"], r["replyTo"] = params["text"], params["id"]
+			return map[string]any{"result": map[string]any{"status": "completed", "value": map[string]any{"reply": r}}}
 		}
 	}
 	return map[string]any{}

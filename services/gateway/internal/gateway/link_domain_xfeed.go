@@ -21,13 +21,16 @@ import (
 //                 loading, refreshing, fetched_at?, error?: {code, message}}
 //   xfeed.replies {id, after?} -> {id, focal?, offset, replies[], next, has_more, loading, fetched_at?, error?}
 //   xfeed.media   {key} -> {key, state: ready|loading|failed, object?: {object_id, size, content_type, sha256}, error?}
+//   xfeed.reply   {request_id, post, to?, text} -> {request_id, state: sending|sent|failed, reply?, index?, error?}
 //
 // Both answer at once from what Gateway holds, one page at a time; reads in
 // the browser run in the background (loading, refreshing) and the phone asks
 // again until they end. after is Gateway's own position (the next of the page
 // before), not X's cursor. Avatars and media are xm_ keys: xfeed.media
 // fetches one from X's CDN into Gateway's cache, and object.read serves it
-// (docs/xfeed-media-design.md).
+// (docs/xfeed-media-design.md). xfeed.reply posts a reply through X's own
+// reply box in the background; the phone asks again with the same request
+// id, which is never sent twice (docs/xfeed-reply-design.md).
 
 // xfeedService assembles the feed reader once from the mail scripts
 // configuration; nil when that is not configured.
@@ -89,6 +92,21 @@ func init() {
 				return nil, link.Errorf(contract.CodeUnsupportedCapability, "the X feed needs the host browser's Automation Script MCP server")
 			}
 			state, err := feed.Media(args)
+			if err != nil {
+				return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "bad_request", "message": err.Error()}}))
+			}
+			return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusOK, state))
+		}},
+		"xfeed.reply": {Call: func(ctx context.Context, s *Server, req *link.Request, raw json.RawMessage) (any, error) {
+			args, err := linkArgs[xfeed.ReplyArgs](raw)
+			if err != nil {
+				return nil, err
+			}
+			feed := s.xfeedService()
+			if feed == nil {
+				return nil, link.Errorf(contract.CodeUnsupportedCapability, "the X feed needs the host browser's Automation Script MCP server")
+			}
+			state, err := feed.Reply(args)
 			if err != nil {
 				return s.linkDomainResult(req.Principal.DeviceID, reply(http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "bad_request", "message": err.Error()}}))
 			}

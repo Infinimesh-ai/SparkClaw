@@ -79,7 +79,8 @@ func (s *Service) awaitHandler(ctx context.Context, tabID, scriptID int64) bool 
 					continue
 				}
 				for _, h := range script.Handlers {
-					if h.Name == repliesHandler {
+					// The newest handler: a document that has it runs this version.
+					if h.Name == replyHandler {
 						return true
 					}
 				}

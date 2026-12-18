@@ -47,6 +47,7 @@ const (
 	scriptNamespace = "local.automation-script.x-for-you"
 	timelineHandler = "xfeedTimeline"
 	repliesHandler  = "xfeedReplies"
+	replyHandler    = "xfeedReply"
 	xOrigin         = "https://x.com"
 
 	// PageSize is how many posts one xfeed.list answer carries.
@@ -93,6 +94,8 @@ type Config struct {
 	Settle time.Duration
 	// CallTimeout bounds one read in the page (default 15 seconds).
 	CallTimeout time.Duration
+	// SendTimeout bounds posting one reply in the page (default 25 seconds).
+	SendTimeout time.Duration
 	// ThreadTTL is how long a post's replies are kept before opening it
 	// reads them again (default 10 minutes).
 	ThreadTTL time.Duration
@@ -235,6 +238,7 @@ type Service struct {
 	mu          sync.Mutex
 	feed        feedState
 	threads     map[string]*threadState
+	sends       map[string]*sendState
 	pausedUntil time.Time
 	client      *mcpclient.Client
 	media       *mediaStore
@@ -266,7 +270,7 @@ func New(config Config) (*Service, error) {
 		def   time.Duration
 	}{
 		{&config.MaxAge, 10 * time.Minute}, {&config.MinGap, 20 * time.Second}, {&config.Settle, 15 * time.Second},
-		{&config.CallTimeout, 15 * time.Second}, {&config.ThreadTTL, 10 * time.Minute}, {&config.RateLimitPause, 3 * time.Minute},
+		{&config.CallTimeout, 15 * time.Second}, {&config.SendTimeout, 25 * time.Second}, {&config.ThreadTTL, 10 * time.Minute}, {&config.RateLimitPause, 3 * time.Minute},
 	}
 	for _, d := range defaults {
 		if *d.value <= 0 {
@@ -282,7 +286,7 @@ func New(config Config) (*Service, error) {
 		}}
 	}
 	s := &Service{config: config, http: client, now: time.Now, threads: map[string]*threadState{},
-		tabLocks: map[int64]*sync.Mutex{}, stuck: map[int64]int{}}
+		sends: map[string]*sendState{}, tabLocks: map[int64]*sync.Mutex{}, stuck: map[int64]int{}}
 	if strings.TrimSpace(config.Media.Dir) != "" {
 		media, err := openMediaStore(config.Media, s.now)
 		if err != nil {
@@ -696,8 +700,6 @@ func (s *Service) call(ctx context.Context, l *lane, handler string, params map[
 }
 
 func (s *Service) callOnce(ctx context.Context, tabID, scriptID int64, handler string, params map[string]any) (json.RawMessage, *Problem, bool) {
-	readCtx, cancel := context.WithTimeout(ctx, s.config.CallTimeout+10*time.Second)
-	defer cancel()
 	var result struct {
 		Result struct {
 			Status string          `json:"status"`
@@ -705,9 +707,15 @@ func (s *Service) callOnce(ctx context.Context, tabID, scriptID int64, handler s
 			Value  json.RawMessage `json:"value"`
 		} `json:"result"`
 	}
-	timeoutMs := s.config.CallTimeout.Milliseconds()
-	args := map[string]any{"tabId": tabID, "scriptId": scriptID, "handler": handler, "params": params, "timeoutMs": min(timeoutMs, 25000)}
-	err := s.tool(readCtx, "script_call", args, s.config.CallTimeout+5*time.Second, &result)
+	timeout := s.config.CallTimeout
+	sending := handler == replyHandler
+	if sending {
+		timeout = s.config.SendTimeout
+	}
+	readCtx, cancel := context.WithTimeout(ctx, timeout+10*time.Second)
+	defer cancel()
+	args := map[string]any{"tabId": tabID, "scriptId": scriptID, "handler": handler, "params": params, "timeoutMs": min(timeout.Milliseconds(), 25000)}
+	err := s.tool(readCtx, "script_call", args, timeout+5*time.Second, &result)
 	if err == nil && result.Result.Status == "completed" {
 		s.mu.Lock()
 		s.stuck[tabID] = 0
@@ -715,6 +723,10 @@ func (s *Service) callOnce(ctx context.Context, tabID, scriptID int64, handler s
 		return result.Result.Value, nil, false
 	}
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) && readCtx.Err() == nil {
+		if sending {
+			// The call may have reached the page: never say it was not sent.
+			return nil, problemf("x_reply_unconfirmed", "调用 X 页面脚本时出错（%v），无法确认评论是否已发出，请在 X 上查看。", err), false
+		}
 		return nil, problemf("x_unavailable", "调用 X 页面脚本失败：%v", err), false
 	}
 	switch status := result.Result.Status; {
@@ -730,8 +742,15 @@ func (s *Service) callOnce(ctx context.Context, tabID, scriptID int64, handler s
 			slog.Warn("X tab timed out twice, reloading it", "tab", tabID)
 			_ = s.tool(ctx, "tab_reload", map[string]any{"tabId": tabID}, 30*time.Second, &struct{}{})
 		}
+		if sending {
+			return nil, problemf("x_reply_unconfirmed", "发送评论超时，无法确认是否已发出，请在 X 上查看。"), false
+		}
 		return nil, problemf("x_timeout", "读取 X 超时，请稍后重试。"), false
 	case status == "cancelled":
+		if sending {
+			// The document went away under a send that may have pressed 回复 already.
+			return nil, problemf("x_reply_unconfirmed", "X 页面在发送时刷新了，无法确认评论是否已发出，请在 X 上查看。"), false
+		}
 		return nil, nil, true
 	}
 	problem := scriptProblem(result.Result.Error)

@@ -185,6 +185,11 @@ type Options struct {
 	// SyncEvery is the directory sync interval.
 	SyncEvery time.Duration
 	Logger    *slog.Logger
+	// Admit, when set, sees every device request before it reaches the
+	// Gateway. The domain backend (JingSi) uses it to keep the request
+	// inside the device's permitted scope; a non-nil error answers the
+	// request with that error and the Gateway never sees it.
+	Admit func(device consoleapi.DeviceRecord, f contract.Frame) *contract.Error
 }
 
 // Connector is a running connector.
@@ -492,6 +497,24 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 		case <-s.Done():
 			return
 		case raw := <-s.Frames():
+			if c.opts.Admit != nil {
+				if f, err := contract.Decode(raw); err == nil && f.Type == contract.FrameRequest {
+					c.mu.RLock()
+					rec := c.directory[s.DeviceID]
+					c.mu.RUnlock()
+					if rec.DeviceID == "" {
+						rec.DeviceID = s.DeviceID
+					}
+					if e := c.opts.Admit(rec, f); e != nil {
+						if b, err := contract.Encode(contract.Failure(f.ID, e)); err == nil {
+							sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+							_ = s.Send(sctx, b)
+							cancel()
+						}
+						continue
+					}
+				}
+			}
 			mu.Lock()
 			if hello == nil {
 				if f, err := contract.Decode(raw); err == nil && f.Type == contract.FrameHello {

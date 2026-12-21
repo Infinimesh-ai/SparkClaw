@@ -66,6 +66,13 @@ func ResolveDocumentContext(ctx context.Context, host workflowprofile.DocumentRe
 				references = append(references, matches...)
 				continue
 			}
+			if localRel, reason, err := findDriveDocument(ctx, host, workspaceRoot, path); err != nil {
+				return DocumentContextResolution{}, err
+			} else if reason != "" {
+				return DocumentContextResolution{Unavailable: true, UnavailableReason: reason}, nil
+			} else if localRel != "" {
+				path = localRel
+			}
 			reference := DocumentContextReference{
 				Ref: path, Name: filepath.Base(filepath.FromSlash(path)), Provenance: DocumentProvenanceExplicitCurrent,
 			}
@@ -125,6 +132,24 @@ func ResolveDocumentContext(ctx context.Context, host workflowprofile.DocumentRe
 	default:
 		return DocumentContextResolution{References: toolReferences}, nil
 	}
+}
+
+// findDriveDocument looks a named file up on the owner's NAS drive when the
+// workspace does not have it. Without a drive, or for a file the workspace
+// has, it returns nothing and the reference stays as named.
+func findDriveDocument(ctx context.Context, host workflowprofile.DocumentRecordHost, workspaceRoot, named string) (string, string, error) {
+	driveHost, ok := host.(workflowprofile.DocumentDriveHost)
+	if !ok || filepath.IsAbs(named) || strings.TrimSpace(workspaceRoot) == "" {
+		return "", "", nil
+	}
+	drive := driveHost.DocumentDrive()
+	if drive == nil {
+		return "", "", nil
+	}
+	if info, err := os.Stat(filepath.Join(workspaceRoot, filepath.FromSlash(named))); err == nil && info.Mode().IsRegular() {
+		return "", "", nil
+	}
+	return drive.FindDocument(ctx, workspaceRoot, named)
 }
 
 // WorkspaceDocumentPath returns the longest suffix of a non-ASCII path

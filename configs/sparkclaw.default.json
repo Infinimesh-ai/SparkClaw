@@ -239,6 +239,12 @@
       "./data/workspaces"
     ]
   },
+  "nas_drive": {
+    "webdav_url": "",
+    "username": "",
+    "password_file": "",
+    "write_back": false
+  },
   "storage": {
     "execution_evidence": {
       "enabled": false,

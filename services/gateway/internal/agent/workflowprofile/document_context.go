@@ -48,10 +48,36 @@ type DocumentContextReference struct {
 }
 
 // DocumentContextResolution is the resolved document context of a request.
-// Unavailable marks a context whose files are no longer available.
+// Unavailable marks a context whose files are no longer available;
+// UnavailableReason, when set, names why (for example a NAS failure).
 type DocumentContextResolution struct {
-	References  []DocumentContextReference
-	Unavailable bool
+	References        []DocumentContextReference
+	Unavailable       bool
+	UnavailableReason string
+}
+
+// UnavailableRouteReason is the route reason for an unavailable context.
+func (r DocumentContextResolution) UnavailableRouteReason() string {
+	if r.UnavailableReason != "" {
+		return r.UnavailableReason
+	}
+	return "conversation_file_unavailable"
+}
+
+// DocumentDrive finds documents the owner names on their NAS file drive and
+// copies them into the workspace. See docs/nas-drive-design.md.
+type DocumentDrive interface {
+	// FindDocument copies the drive file a filename token names into
+	// workspaceRoot and returns its workspace-relative path. An empty path
+	// and reason mean the drive has no such file; a reason (a route reason
+	// such as nas_unavailable) means the lookup failed.
+	FindDocument(ctx context.Context, workspaceRoot, token string) (localRel, reason string, err error)
+}
+
+// DocumentDriveHost is a host that may have a NAS file drive. DocumentDrive
+// is nil when no drive is configured.
+type DocumentDriveHost interface {
+	DocumentDrive() DocumentDrive
 }
 
 // DocumentRecordStore is the store of the documents a session touched.

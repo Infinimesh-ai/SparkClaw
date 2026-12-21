@@ -430,6 +430,9 @@ func (r Runtime) workflowResultContent(ctx context.Context, run app.AgentRun, su
 			// A partial iteration names its failed items next to the outputs.
 			outputParts = append(outputParts, app.MessagePart{ID: "result_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: notice})
 		}
+		if notice := r.nasOutputNotice(ctx, run.SessionID, outputParts, textlang.IsChinese(summary)); notice != "" {
+			outputParts = append(outputParts, app.MessagePart{ID: "nas_save_text", Kind: app.MessagePartText, Disposition: app.MessageDispositionInline, Text: notice})
+		}
 		return app.MessageContent{Parts: outputParts}, nil
 	}
 	return workflowResultTextContent(summary), nil

@@ -81,7 +81,7 @@ func (r Runtime) routePureDelivery(ctx context.Context, run app.AgentRun, text s
 	switch split.DeliveryObjectKind {
 	case "conversation_file":
 		if documents.Unavailable {
-			return r.terminalRouting(app.RouteClarify, "conversation_file_unavailable"), nil
+			return r.terminalRouting(app.RouteClarify, documents.UnavailableRouteReason()), nil
 		}
 		if selected != nil && selected.choice.Kind == "file" {
 			var valid bool

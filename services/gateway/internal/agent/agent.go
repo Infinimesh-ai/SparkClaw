@@ -19,6 +19,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messageplane"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/nasdrive"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
@@ -55,6 +56,7 @@ type Runtime struct {
 	integrationRuns *integrationrun.Registry
 	emailAdmission  workflowprofile.EmailAdmission
 	goals           GoalBackend
+	nasDrive        *nasdrive.Drive
 
 	deviceBrowserBound bool
 }

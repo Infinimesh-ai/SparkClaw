@@ -31,10 +31,12 @@ type intentGroundingProjection struct {
 	ExternalMCP             bool
 	HasUnsupportedMedia     bool
 	HasUnavailableDocuments bool
+	// UnavailableDocumentsReason is the route reason for unavailable documents.
+	UnavailableDocumentsReason string
 }
 
 func (r Runtime) projectIntentGrounding(ctx context.Context, sessionID, runID, content string, documents workflowprofile.DocumentContextResolution, recentToolCalls []app.ToolCall) (intentGroundingProjection, error) {
-	projection := intentGroundingProjection{SessionID: sessionID, RunID: runID, HasUnavailableDocuments: documents.Unavailable}
+	projection := intentGroundingProjection{SessionID: sessionID, RunID: runID, HasUnavailableDocuments: documents.Unavailable, UnavailableDocumentsReason: documents.UnavailableRouteReason()}
 	if r.store != nil {
 		session, ok, err := r.store.GetSession(ctx, sessionID)
 		if err != nil {
@@ -151,7 +153,7 @@ func (r Runtime) routeFromIntentDecision(ctx context.Context, content string, gr
 	if node.Route.RequireTarget {
 		if grounding.HasUnavailableDocuments && slices.Contains(node.Route.TargetKinds, "workspace_path") {
 			base.Status, base.Slots, base.Facts = app.RouteClarify, app.RouteSlots{}, nil
-			base.Reason = "conversation_file_unavailable"
+			base.Reason = grounding.UnavailableDocumentsReason
 			return base, nil
 		}
 		compatible := make([]groundedTarget, 0, 1)
@@ -366,6 +368,7 @@ func (r Runtime) preflightGroundedDocumentTarget(ctx context.Context, grounding 
 	if grounding.ExternalMCP {
 		preflight, err = preflightExternalMCPDocumentPath(target.Ref, edit)
 	} else {
+		r.refreshNASDocument(ctx, grounding.WorkspaceRoot, target.Ref)
 		preflight, err = preflightDocumentPath(grounding.WorkspaceRoot, target.Ref, edit)
 	}
 	if err != nil {

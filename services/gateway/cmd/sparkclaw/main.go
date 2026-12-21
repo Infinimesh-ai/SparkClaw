@@ -18,6 +18,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/gateway"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/nasdrive"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/speech"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -74,6 +75,17 @@ func main() {
 		os.Exit(1)
 	}
 	runtime = runtime.WithArtifactStore(artifactStore)
+	if cfg.NASDrive.Enabled() {
+		client, err := nasdrive.NewClient(nasdrive.ClientConfig{
+			URL: cfg.NASDrive.WebDAVURL, Username: cfg.NASDrive.Username, Password: cfg.NASDrive.Password,
+		}, nil)
+		if err != nil {
+			slog.Error("failed to initialize nas drive", "error", err)
+			os.Exit(1)
+		}
+		runtime = runtime.WithNASDrive(nasdrive.New(client, cfg.NASDrive.WriteBack))
+		slog.Info("nas drive enabled", "write_back", cfg.NASDrive.WriteBack)
+	}
 	services, err := newGatewayServices(cfg, st, tools, runtime, traces, transcriber, storeRuntime, models)
 	if err != nil {
 		slog.Error("failed to initialize gateway services", "error", err)

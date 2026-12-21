@@ -84,6 +84,9 @@ func Load(path string) (Config, error) {
 	if err := normalizeJingSiRuntimeConfig(&cfg); err != nil {
 		return Config{}, err
 	}
+	if err := normalizeNASDriveConfig(&cfg); err != nil {
+		return Config{}, err
+	}
 	if cfg.Workspaces.DefaultRoot == "" {
 		cfg.Workspaces.DefaultRoot = "./data/workspaces"
 	}

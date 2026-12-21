@@ -40,6 +40,7 @@ type Config struct {
 	PassiveNotifications PassiveNotificationsConfig `json:"passive_notifications"`
 	EmailIntake          EmailIntakeConfig          `json:"email_intake"`
 	Workspaces           WorkspaceConfig            `json:"workspaces"`
+	NASDrive             NASDriveConfig             `json:"nas_drive"`
 	Storage              StorageConfig              `json:"storage"`
 	State                StateConfig                `json:"state"`
 	Runtime              RuntimeConfig              `json:"runtime"`
@@ -480,6 +481,21 @@ type WorkspaceConfig struct {
 	DefaultRoot string   `json:"default_root"`
 	Allowlist   []string `json:"allowlist"`
 }
+
+// NASDriveConfig is the owner's NAS file drive reached over WebDAV. An
+// empty WebDAVURL turns the drive off. See docs/nas-drive-design.md.
+type NASDriveConfig struct {
+	WebDAVURL    string `json:"webdav_url"`
+	Username     string `json:"username"`
+	PasswordFile string `json:"password_file"`
+	// Password is read from PasswordFile during normalization.
+	Password string `json:"-"`
+	// WriteBack saves workflow outputs of drive files back to the drive.
+	WriteBack bool `json:"write_back"`
+}
+
+// Enabled reports whether a drive is configured.
+func (c NASDriveConfig) Enabled() bool { return c.WebDAVURL != "" }
 
 type StorageConfig struct {
 	ExecutionEvidence ExecutionEvidenceConfig `json:"execution_evidence"`

@@ -74,6 +74,50 @@ func normalizeJingSiRuntimeConfig(cfg *Config) error {
 	return nil
 }
 
+func normalizeNASDriveConfig(cfg *Config) error {
+	value := &cfg.NASDrive
+	value.WebDAVURL = strings.TrimSpace(value.WebDAVURL)
+	value.Username = strings.TrimSpace(value.Username)
+	value.PasswordFile = strings.TrimSpace(value.PasswordFile)
+	value.Password = ""
+	if value.WebDAVURL == "" {
+		*value = NASDriveConfig{}
+		return nil
+	}
+	parsed, err := url.Parse(value.WebDAVURL)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
+		return errors.New("nas_drive.webdav_url must be an absolute http or https url without credentials")
+	}
+	if value.Username == "" || value.PasswordFile == "" {
+		return errors.New("nas_drive needs username and password_file when webdav_url is set")
+	}
+	if !filepath.IsAbs(value.PasswordFile) {
+		return errors.New("nas_drive.password_file must be an absolute path")
+	}
+	info, err := os.Lstat(value.PasswordFile)
+	if err != nil {
+		return fmt.Errorf("inspect nas_drive password file: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("nas_drive password file must be a regular non-symlink file")
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return errors.New("nas_drive password file must not be accessible by group or other users")
+	}
+	if info.Size() <= 0 || info.Size() > 4096 {
+		return errors.New("nas_drive password file must contain at most 4096 bytes")
+	}
+	raw, err := os.ReadFile(value.PasswordFile)
+	if err != nil {
+		return fmt.Errorf("read nas_drive password file: %w", err)
+	}
+	value.Password = strings.TrimRight(string(raw), "\r\n")
+	if value.Password == "" {
+		return errors.New("nas_drive password file is empty")
+	}
+	return nil
+}
+
 func normalizePassiveNotificationsConfig(notifications *PassiveNotificationsConfig) error {
 	if notifications.MaxPerOwner < 0 || notifications.MaxPerOwner > 100000 {
 		return errors.New("passive_notifications.max_per_owner must be between 0 (uncapped) and 100000")

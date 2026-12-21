@@ -173,6 +173,10 @@ var envBindings = []envBinding{
 		cfg.Workspaces.Allowlist = []string{value}
 		return nil
 	}},
+	{name: "SPARKCLAW_NAS_WEBDAV_URL", doc: "WebDAV URL of the owner's NAS file drive (a shared folder); empty turns the drive off. Plain HTTP only for loopback or host.docker.internal.", apply: envString(func(c *Config) *string { return &c.NASDrive.WebDAVURL })},
+	{name: "SPARKCLAW_NAS_WEBDAV_USERNAME", doc: "NAS account SparkClaw signs in to the WebDAV drive with.", apply: envString(func(c *Config) *string { return &c.NASDrive.Username })},
+	{name: "SPARKCLAW_NAS_WEBDAV_PASSWORD_FILE", doc: "Absolute owner-only file holding the NAS account password.", apply: envString(func(c *Config) *string { return &c.NASDrive.PasswordFile })},
+	{name: "SPARKCLAW_NAS_WRITE_BACK", doc: "Save workflow outputs of NAS files back to the NAS as new files.", apply: envBool(func(c *Config) *bool { return &c.NASDrive.WriteBack })},
 	{name: "SPARKCLAW_TRACE_DIR", doc: "Directory for run traces.", apply: envString(func(c *Config) *string { return &c.Storage.TraceDir })},
 	{name: "SPARKCLAW_ARTIFACT_BACKEND", doc: "Artifact storage backend (filesystem or s3).", apply: envString(func(c *Config) *string { return &c.Storage.ArtifactBackend })},
 	{name: "SPARKCLAW_ARTIFACT_DIR", doc: "Filesystem artifact directory.", apply: envString(func(c *Config) *string { return &c.Storage.ArtifactDir })},

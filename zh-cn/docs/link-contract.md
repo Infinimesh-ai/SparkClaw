@@ -299,7 +299,7 @@ MCP 客户端不实现连接协议。它把 `link-helper` 当作普通的本地 
 | `sparkclaw.link.grant.v1` | 明文 | 设备当前的 Grant；每次握手时先于 Hello 发送 |
 | `iscp.session.hello.v2` / `iscp.session.ready.v2` | 明文 | 标准 ISCP 握手；设备的 Hello 注明所用的 Grant |
 | `sparkclaw.link.frame.v1` | 加密 | 一帧连接帧 |
-| `sparkclaw.link.reset.v1` | 明文 | `{reason}`，设备须重新握手；原因包括 `unknown_session`、`grant_invalid`、`revoked`、`superseded` |
+| `sparkclaw.link.reset.v1` | 明文 | `{reason}`，设备须重新握手；原因包括 `unknown_session`、`grant_invalid`、`revoked`、`superseded`、`backend_lost`（主机到 Gateway 的流断开，该会话的订阅随之失效） |
 
 后端对每一帧做两项检查：
 

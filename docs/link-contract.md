@@ -295,7 +295,7 @@ Each device holds one end-to-end ISCP session with the backend. All payloads are
 | `sparkclaw.link.grant.v1` | Plaintext | The device's current Grant. Sent before Hello on every handshake |
 | `iscp.session.hello.v2` / `iscp.session.ready.v2` | Plaintext | Standard ISCP handshake; the device's Hello names the Grant |
 | `sparkclaw.link.frame.v1` | Encrypted | One link frame |
-| `sparkclaw.link.reset.v1` | Plaintext | `{reason}`; the device must handshake again. Reasons: `unknown_session`, `grant_invalid`, `revoked`, `superseded` |
+| `sparkclaw.link.reset.v1` | Plaintext | `{reason}`; the device must handshake again. Reasons: `unknown_session`, `grant_invalid`, `revoked`, `superseded`, `backend_lost` (the host lost its Gateway stream for the session, and with it the session's subscriptions) |
 
 The backend checks the following on every frame:
 - the Grant against the console signer: subject, audience, permission `sparkclaw.link`, the Relay, expiry and revocation epoch;

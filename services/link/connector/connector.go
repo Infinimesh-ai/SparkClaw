@@ -377,12 +377,32 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 		}
 		return st, nil
 	}
+	// lost ends the device session when the current Gateway stream ends
+	// under it. The Gateway dropped the session's subscriptions with the
+	// stream, and the device cannot tell: it would wait for run events that
+	// never come. A reset makes it handshake, subscribe and read back.
+	lost := func(st *socketwire.Stream, cause error) {
+		mu.Lock()
+		current := stream == st
+		mu.Unlock()
+		select {
+		case <-s.Done():
+			return
+		default:
+		}
+		if !current || ctx.Err() != nil {
+			return
+		}
+		c.log.Warn("backend stream lost; resetting the device session", "device", s.DeviceID, "error", cause)
+		s.Close(iscplink.ResetBackendLost)
+	}
 	// Gateway → device.
 	pump := func(st *socketwire.Stream, swallowHello bool) {
 		for {
 			raw, err := st.ReadFrame(ctx)
 			if err != nil {
 				iscplink.Debugf("connector: gateway stream for %s ended: %v", s.DeviceID, err)
+				lost(st, err)
 				return
 			}
 			if swallowHello {
@@ -396,6 +416,7 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 			cancel()
 			iscplink.Debugf("connector: gateway frame to device (%d bytes): %v", len(raw), err)
 			if err != nil {
+				lost(st, err)
 				return
 			}
 		}
@@ -422,6 +443,11 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 						st.Close()
 						continue
 					}
+				}
+				mu.Lock()
+				stream = st
+				mu.Unlock()
+				if h != nil {
 					go func() {
 						pump(st, true)
 						st.Close()
@@ -444,10 +470,7 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 		}
 		return nil
 	}
-	first := reconnect()
-	mu.Lock()
-	stream = first
-	mu.Unlock()
+	reconnect()
 	defer func() {
 		mu.Lock()
 		if stream != nil {
@@ -478,6 +501,13 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 			iscplink.Debugf("connector: device frame to gateway (%d bytes) stream=%v err=%v", len(raw), st != nil, werr)
 			if st == nil || werr != nil {
 				if st != nil {
+					// Replaced here, not lost: the device's request is
+					// answered below and the next stream serves it.
+					mu.Lock()
+					if stream == st {
+						stream = nil
+					}
+					mu.Unlock()
 					st.Close()
 				}
 				// Answer the request at once so the device does not wait.
@@ -487,10 +517,7 @@ func (c *Connector) serveSession(ctx context.Context, s *iscplink.PeerSession) {
 					_ = s.Send(sctx, fail)
 					cancel()
 				}
-				next := reconnect()
-				mu.Lock()
-				stream = next
-				mu.Unlock()
+				reconnect()
 			}
 		}
 	}

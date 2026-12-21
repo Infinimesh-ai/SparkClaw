@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -599,7 +600,16 @@ func (s *Server) linkRunSubscribe(ctx context.Context, req *link.Request) (any, 
 	subID := "run:" + p.SessionID
 	conn := req.Conn
 	qctx, stopQueue := context.WithCancel(conn.Context())
-	queue := newLinkEventQueue(qctx, func(ev contract.RunEvent) error { return conn.Emit(subID, contract.TopicRun, ev) })
+	queue := newLinkEventQueue(qctx, func(ev contract.RunEvent) error {
+		err := conn.Emit(subID, contract.TopicRun, ev)
+		if err != nil && qctx.Err() == nil {
+			// The device would wait for events that no longer come. Ending
+			// the connection makes it reconnect, subscribe and read back.
+			slog.Warn("link run event not delivered; closing the connection", "session", p.SessionID, "run", ev.RunID, "kind", ev.Kind, "error", err)
+			conn.Close()
+		}
+		return err
+	})
 	status, unsubscribe := s.link.runs.subscribe(p.SessionID, queue.push)
 	cancel := func() { unsubscribe(); stopQueue() }
 	conn.OnClose(cancel)

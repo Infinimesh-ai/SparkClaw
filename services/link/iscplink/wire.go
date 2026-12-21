@@ -38,6 +38,10 @@ const (
 	ResetGrantInvalid   = "grant_invalid"
 	ResetRevoked        = "revoked"
 	ResetSuperseded     = "superseded"
+	// ResetBackendLost: the host lost its backend stream for this session,
+	// and with it the session's subscriptions; handshaking again lets the
+	// device subscribe again and read back what it missed.
+	ResetBackendLost = "backend_lost"
 )
 
 type resetBody struct {

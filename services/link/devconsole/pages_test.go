@@ -108,10 +108,10 @@ func TestPages(t *testing.T) {
 	mustContain(t, page, "还没有设备")
 
 	st, page = b.get(domPath + "/pairing?issue=1")
-	mustContain(t, page, "签发 SparkClaw 接入凭据", "目标设备类型", "10 分钟", "15 分钟", "30 分钟", `value="sparkclaw" selected`)
+	mustContain(t, page, "签发 SparkClaw 接入凭据", "目标设备类型", "10 分钟", "15 分钟", "30 分钟", `value="jingsi" selected`)
 
 	// Issuing shows the credential once: QR code, text and formatted code.
-	st, page, _ = b.post(domPath+"/pairing", url.Values{"csrf": {csrf}, "device_type": {"sparkclaw"}, "expiry": {"600"}})
+	st, page, _ = b.post(domPath+"/pairing", url.Values{"csrf": {csrf}, "device_type": {"jingsi"}, "expiry": {"600"}})
 	if st != http.StatusOK {
 		t.Fatalf("issue: %d %s", st, page)
 	}
@@ -125,13 +125,13 @@ func TestPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if consoleapi.FormatCode(cred.Code) != codeMatch[1] || cred.Type != consoleapi.TypeSparkClaw || cred.TLSPin != h.pin {
+	if consoleapi.FormatCode(cred.Code) != codeMatch[1] || cred.Type != consoleapi.TypeJingSi || cred.TLSPin != h.pin {
 		t.Fatalf("credential %+v does not match the shown code %s", cred, codeMatch[1])
 	}
 
 	// The list shows it pending; it is never shown again.
 	st, page = b.get(domPath + "/pairing")
-	mustContain(t, page, "sparkclaw / domain_host", "待激活")
+	mustContain(t, page, "jingsi / domain_host", "待激活")
 	if strings.Contains(page, cred.Code) || strings.Contains(page, codeMatch[1]) {
 		t.Fatal("the code is shown again")
 	}
@@ -139,7 +139,7 @@ func TestPages(t *testing.T) {
 	// The backend joins with it; the device pages show it.
 	_, hostKey := h.join(cred, "工作台后端", nil)
 	st, page = b.get(domPath + "/devices")
-	mustContain(t, page, "工作台后端", "sparkclaw / domain_host", "已信任", "公钥指纹", "最近活动")
+	mustContain(t, page, "工作台后端", "jingsi / domain_host", "已信任", "公钥指纹", "最近活动")
 	st, page = b.get(domPath + "/pairing")
 	mustContain(t, page, "已使用")
 

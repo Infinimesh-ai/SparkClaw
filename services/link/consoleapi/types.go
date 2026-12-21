@@ -16,6 +16,13 @@ import (
 
 // Device types and roles (console design 3.2).
 const (
+	// TypeJingSi is the domain backend: the JingSi main system terminates
+	// ISCP for every device in the domain and orchestrates SparkClaw behind
+	// it. New backend credentials are issued for this type only.
+	TypeJingSi = "jingsi"
+	// TypeSparkClaw is the legacy backend type. Hosts that already joined
+	// with it keep the domain_host role, but the console no longer issues
+	// credentials for it.
 	TypeSparkClaw = "sparkclaw"
 	TypeDesktop   = "desktop"
 	TypePhone     = "phone"
@@ -40,15 +47,21 @@ const (
 // ValidDeviceType reports whether t can be issued a credential.
 func ValidDeviceType(t string) bool {
 	switch t {
-	case TypeSparkClaw, TypeDesktop, TypePhone, TypeWatch, TypeService:
+	case TypeJingSi, TypeDesktop, TypePhone, TypeWatch, TypeService:
 		return true
 	}
 	return false
 }
 
+// IsHostType reports whether a device of type t is the domain backend:
+// JingSi, or a SparkClaw host that joined before JingSi took that role.
+func IsHostType(t string) bool {
+	return t == TypeJingSi || t == TypeSparkClaw
+}
+
 // RoleFor returns the role of a device type.
 func RoleFor(deviceType string) string {
-	if deviceType == TypeSparkClaw {
+	if IsHostType(deviceType) {
 		return RoleDomainHost
 	}
 	return RoleOwnerDevice

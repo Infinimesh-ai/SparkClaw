@@ -71,7 +71,7 @@ func run(root, deviceState, deviceName string) error {
 	}
 	desktopRecord := consoleapi.DeviceRecord{DeviceID: desktop.Identity.DeviceID, DomainID: domainID, Name: deviceName, Type: contract.ClassDesktop,
 		Role: consoleapi.RoleOwnerDevice, Identity: desktop.Identity, State: consoleapi.StateTrusted, CreatedAt: now, UpdatedAt: now}
-	hostRecord := consoleapi.DeviceRecord{DeviceID: host.Identity.DeviceID, DomainID: domainID, Name: "SparkClaw qualification", Type: consoleapi.TypeSparkClaw,
+	hostRecord := consoleapi.DeviceRecord{DeviceID: host.Identity.DeviceID, DomainID: domainID, Name: "JingSi qualification", Type: consoleapi.TypeJingSi,
 		Role: consoleapi.RoleDomainHost, Identity: host.Identity, State: consoleapi.StateTrusted, CreatedAt: now, UpdatedAt: now}
 	if err := link.WriteJSONAtomic(filepath.Join(stateDir, link.MembershipFile), consoleapi.Membership{DomainID: domainID, Device: hostRecord}); err != nil {
 		return err

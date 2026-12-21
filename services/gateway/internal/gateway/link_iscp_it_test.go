@@ -112,7 +112,7 @@ func TestLinkOverRealRelayWithConsoleAndConnector(t *testing.T) {
 	_ = os.Remove(filepath.Join(b.stateDir, "directory.json"))
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if _, err := connector.Join(ctx, b.stateDir, cc.issue(t, dom.Data.DomainID, consoleapi.TypeSparkClaw), "", "", "SparkClaw IT"); err != nil {
+	if _, err := connector.Join(ctx, b.stateDir, cc.issue(t, dom.Data.DomainID, consoleapi.TypeJingSi), "", "", "SparkClaw IT"); err != nil {
 		t.Fatal(err)
 	}
 	connCtx, stopConnector := context.WithCancel(ctx)

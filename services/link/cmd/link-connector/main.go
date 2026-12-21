@@ -35,7 +35,7 @@ func main() {
 	cmd := os.Args[1]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	state := fs.String("state", os.Getenv("SPARKCLAW_LINK_STATE_DIR"), "shared link state directory")
-	credential := fs.String("credential", "", "SparkClaw access credential text or 12-digit code; '-' reads stdin")
+	credential := fs.String("credential", "", "backend (jingsi) access credential text or 12-digit code; '-' reads stdin")
 	consoleURL := fs.String("console", "", "console address when only a code is given")
 	pin := fs.String("pin", "", "console TLS pin when only a code is given")
 	name := fs.String("name", "SparkClaw", "backend name shown on the console")

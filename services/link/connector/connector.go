@@ -45,7 +45,7 @@ type hostKey struct {
 }
 
 // LoadOrCreateHostKey returns the backend's device key in the Relay domain.
-func LoadOrCreateHostKey(dir, relayDomain string) (identity.Device, error) {
+func LoadOrCreateHostKey(dir, relayDomain, hostType string) (identity.Device, error) {
 	path := filepath.Join(dir, HostKeyFile)
 	raw, err := os.ReadFile(path)
 	if err == nil {
@@ -72,7 +72,13 @@ func LoadOrCreateHostKey(dir, relayDomain string) (identity.Device, error) {
 	if relayDomain == "" {
 		return identity.Device{}, errors.New("no host key yet and no Relay domain to create one")
 	}
-	dev, err := consoleapi.NewDeviceIdentity(relayDomain, consoleapi.TypeSparkClaw)
+	if hostType == "" {
+		hostType = consoleapi.TypeJingSi
+	}
+	if !consoleapi.IsHostType(hostType) {
+		return identity.Device{}, fmt.Errorf("%s is not a backend device type", hostType)
+	}
+	dev, err := consoleapi.NewDeviceIdentity(relayDomain, hostType)
 	if err != nil {
 		return identity.Device{}, err
 	}
@@ -118,7 +124,7 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(raw, v)
 }
 
-// Join registers the backend in a domain with a sparkclaw access
+// Join registers the backend (JingSi) in a domain with a jingsi access
 // credential and writes the membership.
 func Join(ctx context.Context, dir string, cred consoleapi.Credential, consoleURL, consolePin, name string) (consoleapi.Membership, error) {
 	if cred.Console != "" {
@@ -127,8 +133,8 @@ func Join(ctx context.Context, dir string, cred consoleapi.Credential, consoleUR
 	if consoleURL == "" {
 		return consoleapi.Membership{}, errors.New("console address is required (full credential or -console)")
 	}
-	if cred.Type != "" && cred.Type != consoleapi.TypeSparkClaw {
-		return consoleapi.Membership{}, fmt.Errorf("this credential is for a %s, not the backend", cred.Type)
+	if cred.Type != "" && cred.Type != consoleapi.TypeJingSi {
+		return consoleapi.Membership{}, fmt.Errorf("this credential is for a %s, not the backend (jingsi)", cred.Type)
 	}
 	client := consoleapi.NewClient(consoleURL, consolePin)
 	trust, err := client.Trust(ctx)
@@ -138,7 +144,7 @@ func Join(ctx context.Context, dir string, cred consoleapi.Credential, consoleUR
 	if len(trust.Relays) == 0 {
 		return consoleapi.Membership{}, errors.New("console publishes no Relay")
 	}
-	dev, err := LoadOrCreateHostKey(dir, trust.Relays[0].DomainID)
+	dev, err := LoadOrCreateHostKey(dir, trust.Relays[0].DomainID, consoleapi.TypeJingSi)
 	if err != nil {
 		return consoleapi.Membership{}, err
 	}
@@ -230,7 +236,7 @@ func Run(ctx context.Context, opts Options) error {
 	if len(m.Relays) == 0 {
 		return errors.New("membership names no Relay")
 	}
-	dev, err := LoadOrCreateHostKey(opts.StateDir, "")
+	dev, err := LoadOrCreateHostKey(opts.StateDir, "", "")
 	if err != nil {
 		return err
 	}
@@ -531,7 +537,7 @@ func Leave(ctx context.Context, dir string) error {
 	if err := readJSON(filepath.Join(dir, MembershipFile), &m); err != nil {
 		return err
 	}
-	dev, err := LoadOrCreateHostKey(dir, "")
+	dev, err := LoadOrCreateHostKey(dir, "", "")
 	if err != nil {
 		return err
 	}

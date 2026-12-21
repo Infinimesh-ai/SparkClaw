@@ -155,7 +155,8 @@ var toneClass = map[string]string{
 const badgeBase = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium "
 
 var typeLabels = map[string]string{
-	consoleapi.TypeSparkClaw: "后端",
+	consoleapi.TypeJingSi:    "JingSi 后端",
+	consoleapi.TypeSparkClaw: "SparkClaw 旧后端",
 	consoleapi.TypeDesktop:   "桌面端",
 	consoleapi.TypePhone:     "手机",
 	consoleapi.TypeWatch:     "手表",
@@ -512,7 +513,7 @@ func (s *Server) loadCredentials(p *pageData) {
 
 func deviceTypeOptions(selected string) []deviceTypeOption {
 	var out []deviceTypeOption
-	for _, t := range []string{consoleapi.TypeDesktop, consoleapi.TypePhone, consoleapi.TypeWatch, consoleapi.TypeService, consoleapi.TypeSparkClaw} {
+	for _, t := range []string{consoleapi.TypeDesktop, consoleapi.TypePhone, consoleapi.TypeWatch, consoleapi.TypeService, consoleapi.TypeJingSi} {
 		out = append(out, deviceTypeOption{Value: t, Label: typeLabels[t] + "（" + t + "）", Selected: t == selected})
 	}
 	return out
@@ -529,7 +530,7 @@ func (s *Server) pagePairing(w http.ResponseWriter, r *http.Request, a *adminCtx
 		if !consoleapi.ValidDeviceType(t) {
 			t = consoleapi.TypePhone
 			if p.Domain.Host == nil {
-				t = consoleapi.TypeSparkClaw
+				t = consoleapi.TypeJingSi
 			}
 		}
 		p.DeviceTypes = deviceTypeOptions(t)

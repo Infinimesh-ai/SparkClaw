@@ -45,7 +45,7 @@ func (s *Server) joinCheckLocked(digest string, id identity.DeviceIdentity, now 
 	if s.st.device(id.DeviceID) != nil {
 		return cred, d, errf(http.StatusConflict, codeDeviceExists, "device is already registered; a device joins with a new key")
 	}
-	if cred.Type == consoleapi.TypeSparkClaw && s.hostLocked(d) != nil {
+	if consoleapi.IsHostType(cred.Type) && s.hostLocked(d) != nil {
 		return cred, d, errf(http.StatusConflict, consoleapi.ErrCodeHostExists, "the domain already has a backend")
 	}
 	return cred, d, nil

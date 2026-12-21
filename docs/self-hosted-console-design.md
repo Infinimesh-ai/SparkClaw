@@ -67,7 +67,7 @@ This follows the official console's "type / role" notation.
 
 | Device | Type | Role | Count |
 |---|---|---|---|
-| Backend | `sparkclaw` | `domain_host` | Exactly one per domain |
+| Backend | `jingsi` | `domain_host` | Exactly one per domain. JingSi terminates ISCP for the domain and forwards the link contract to the SparkClaw Gateway on the same host. Hosts that joined earlier as `sparkclaw` keep `domain_host`; the console no longer issues `sparkclaw` credentials. |
 | Desktop | `desktop` | `owner_device` | Unlimited |
 | Phone | `phone` | `owner_device` | Unlimited |
 | Watch | `watch` | `owner_device` | Unlimited |
@@ -80,7 +80,7 @@ Rules:
 - There is one Grant permission name: `sparkclaw.link`. Feature availability is not expressed through permissions.
 - The link layer uses the type as the device class, which decides projections and available features.
 
-`phone / owner_device` matches what the official console already uses. `sparkclaw / domain_host` and `service / owner_device` are defined by this design; if the real console uses other names, only the adapter maps them. A `service` reaches only the MCP access ([link contract](link-contract.md) section 4).
+`phone / owner_device` matches what the official console already uses. `jingsi / domain_host` and `service / owner_device` are defined by this design; if the real console uses other names, only the adapter maps them. A `service` reaches only the MCP access ([link contract](link-contract.md) section 4).
 
 ### 3.3 Data
 
@@ -100,7 +100,7 @@ A device's private key stays on the device. The backend's private key stays on t
 **The backend joins a domain**
 
 1. The user creates a domain on the self-hosted console.
-2. The user issues an access credential for the backend with target type `sparkclaw`.
+2. The user issues an access credential for the backend with target type `jingsi`, and JingSi joins with it (`jingsi-link join`).
 3. The backend's ISCP connector registers with it: it submits the backend public key and becomes the domain's `domain_host`.
 4. A domain allows one `domain_host`. A second registration is refused.
 
@@ -174,7 +174,7 @@ Link-layer integration can start once C1 is complete, without waiting for the pa
 
 These are not resolved now and are adjusted in C3 according to the real console:
 
-- Which type and role the backend should use on the real console. This design defines `sparkclaw / domain_host`.
+- Which type and role the backend should use on the real console. This design defines `jingsi / domain_host` (legacy `sparkclaw / domain_host` hosts stay valid).
 - Whether the real console's current flow directly supports several devices each holding a Grant with the same backend. The ticket flow on the console pages is designed for one agent endpoint and one controlling phone.
 - Differences between the access-credential format and the console's current access ticket.
 - How far the reference trust root is from the target. Only the one-hour cap and the lack of renewal have been confirmed.

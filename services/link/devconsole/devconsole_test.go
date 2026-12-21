@@ -344,7 +344,7 @@ func TestJoinGrantDirectoryRevoke(t *testing.T) {
 
 	// The backend joins with its LAN information.
 	lan := &consoleapi.LAN{Endpoints: []string{"wss://192.168.1.10:18789/link/v1"}, TLSPin: "lan-pin"}
-	hostM, hostKey := h.join(h.issue(dom, consoleapi.TypeSparkClaw), "工作台后端", lan)
+	hostM, hostKey := h.join(h.issue(dom, consoleapi.TypeJingSi), "工作台后端", lan)
 	hostID := hostKey.Identity.DeviceID
 	if hostM.Device.Role != consoleapi.RoleDomainHost || hostM.Grant != nil || hostM.Host == nil || hostM.Host.DeviceID != hostID || hostM.Host.LAN.TLSPin != "lan-pin" {
 		t.Fatalf("host membership %+v", hostM)
@@ -372,7 +372,7 @@ func TestJoinGrantDirectoryRevoke(t *testing.T) {
 	}
 
 	// Refusals.
-	wantCode(t, h.joinErr(h.issue(dom, consoleapi.TypeSparkClaw)), consoleapi.ErrCodeHostExists)
+	wantCode(t, h.joinErr(h.issue(dom, consoleapi.TypeJingSi)), consoleapi.ErrCodeHostExists)
 	wantCode(t, h.joinErr(deskCred), consoleapi.ErrCodeCredentialUsed)
 	wantCode(t, h.joinErr(consoleapi.Credential{Code: "000000000000", Type: "phone"}), consoleapi.ErrCodeCredentialInvalid)
 	expiring := h.issue(dom, consoleapi.TypeWatch)
@@ -478,7 +478,7 @@ func TestJoinGrantDirectoryRevoke(t *testing.T) {
 	if err != nil || gr.Grant != nil || gr.Host != nil {
 		t.Fatalf("grant after host revoked: %+v %v", gr, err)
 	}
-	_, host2 := h.join(h.issue(dom, consoleapi.TypeSparkClaw), "第二个后端", nil)
+	_, host2 := h.join(h.issue(dom, consoleapi.TypeJingSi), "第二个后端", nil)
 	gr, err = h.client.Grant(ctx, earlyKey, early.ConsoleID)
 	if err != nil {
 		t.Fatal(err)
@@ -538,7 +538,7 @@ func TestGrantRenewalAndLimit(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	dom := h.createDomain("续期")
-	_, hostKey := h.join(h.issue(dom, consoleapi.TypeSparkClaw), "后端", nil)
+	_, hostKey := h.join(h.issue(dom, consoleapi.TypeJingSi), "后端", nil)
 	hostID := hostKey.Identity.DeviceID
 	m, key := h.join(h.issue(dom, consoleapi.TypeWatch), "手表", nil)
 	g1 := m.Grant
@@ -693,7 +693,7 @@ func TestServiceDeviceIssuance(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	dom := h.createDomain("服务")
-	hostM, hostKey := h.join(h.issue(dom, consoleapi.TypeSparkClaw), "后端", nil)
+	hostM, hostKey := h.join(h.issue(dom, consoleapi.TypeJingSi), "后端", nil)
 	cred := h.issue(dom, consoleapi.TypeService)
 	m, key := h.join(cred, "LocalMind", nil)
 	if m.Device.Type != consoleapi.TypeService || m.Device.Role != consoleapi.RoleOwnerDevice || m.Device.State != consoleapi.StateTrusted || m.Device.Fingerprint == "" {

@@ -76,7 +76,7 @@ func startLinkTestBackend(t *testing.T, s *Server) *linkTestBackend {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := link.WriteJSONAtomic(filepath.Join(dir, link.MembershipFile), consoleapi.Membership{DomainID: "dom_test", Device: consoleapi.DeviceRecord{DeviceID: host.Identity.DeviceID, Type: consoleapi.TypeSparkClaw, Role: consoleapi.RoleDomainHost, Identity: host.Identity, State: consoleapi.StateTrusted}}); err != nil {
+	if err := link.WriteJSONAtomic(filepath.Join(dir, link.MembershipFile), consoleapi.Membership{DomainID: "dom_test", Device: consoleapi.DeviceRecord{DeviceID: host.Identity.DeviceID, Type: consoleapi.TypeJingSi, Role: consoleapi.RoleDomainHost, Identity: host.Identity, State: consoleapi.StateTrusted}}); err != nil {
 		t.Fatal(err)
 	}
 	writeLinkDirectory(t, dir)

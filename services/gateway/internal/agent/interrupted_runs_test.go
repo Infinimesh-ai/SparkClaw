@@ -20,15 +20,15 @@ func TestFailInterruptedRunsTerminatesOnlyOpenRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := time.Now().UTC().Add(-time.Minute)
-	for _, state := range []string{"received", "executing", "approval_pending", "completed", "browser_login_blocked"} {
+	for _, state := range []string{"received", "routing", "executing", "workflow_step", "approval_pending", "completed", "browser_login_blocked"} {
 		if _, err := st.SaveRun(t.Context(), app.AgentRun{ID: "run-" + state, SessionID: session.ID, State: state, StartedAt: started}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	runtime := Runtime{store: st}
 	failed, err := runtime.FailInterruptedRuns(t.Context())
-	if err != nil || failed != 2 {
-		t.Fatalf("FailInterruptedRuns = %d, %v; want 2 runs failed", failed, err)
+	if err != nil || failed != 4 {
+		t.Fatalf("FailInterruptedRuns = %d, %v; want 4 runs failed", failed, err)
 	}
 	runs, err := st.ListRuns(t.Context(), session.ID)
 	if err != nil {
@@ -36,7 +36,7 @@ func TestFailInterruptedRunsTerminatesOnlyOpenRuns(t *testing.T) {
 	}
 	for _, run := range runs {
 		switch run.ID {
-		case "run-received", "run-executing":
+		case "run-received", "run-routing", "run-executing", "run-workflow_step":
 			if run.State != "failed" || run.CompletedAt == nil || run.Summary != runInterruptedSummary {
 				t.Fatalf("interrupted run was not failed: %#v", run)
 			}

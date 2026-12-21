@@ -15,8 +15,15 @@ import (
 const runInterruptedSummary = "The gateway restarted while this run was in progress; it did not complete."
 
 // runLeftOpen reports whether a run is in a state only an in-process handler
-// moves on from: received (saved, not yet routed) or executing.
-func runLeftOpen(state string) bool { return state == "received" || state == "executing" }
+// moves on from: received (saved, not yet routed), routing, executing, or
+// between the steps of a workflow.
+func runLeftOpen(state string) bool {
+	switch state {
+	case "received", "routing", "executing", "workflow_step":
+		return true
+	}
+	return false
+}
 
 // FailInterruptedRuns terminates every run still marked received or executing
 // at startup.

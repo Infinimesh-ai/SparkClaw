@@ -96,6 +96,14 @@ func main() {
 		fmt.Printf("connected via %s in %s; features %d\n", c.Path(), time.Since(started).Round(time.Millisecond), len(c.Hello().Features))
 		var changes contract.SyncChangesResult
 		check(c.Request(ctx, contract.OpSyncChanges, contract.SyncChangesParams{}, &changes))
+		// One answer is one page; follow the cursor so a long change feed is
+		// read to its end.
+		for changes.More {
+			var page contract.SyncChangesResult
+			check(c.Request(ctx, contract.OpSyncChanges, contract.SyncChangesParams{Cursor: changes.Cursor}, &page))
+			changes.Sessions = append(changes.Sessions, page.Sessions...)
+			changes.Cursor, changes.More = page.Cursor, page.More
+		}
 		fmt.Printf("sync: %d conversations, cursor %d\n", len(changes.Sessions), changes.Cursor)
 		if cmd == "delete" {
 			// -session takes a comma-separated list of conversation ids.

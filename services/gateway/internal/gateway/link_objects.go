@@ -334,14 +334,22 @@ func (s *Server) linkWorkspaceRoot(ctx context.Context, principal requestPrincip
 			return root, nil
 		}
 	}
-	profile, found, err := s.store.GetOwnerProfileByID(ctx, principal.OwnerID)
-	if err == nil && found && strings.TrimSpace(profile.WorkspaceRoot) != "" {
-		return strings.TrimSpace(profile.WorkspaceRoot), nil
-	}
-	if root := strings.TrimSpace(s.cfg.Workspaces.DefaultRoot); root != "" {
+	if root := ownerWorkspaceRoot(ctx, s.store, principal.OwnerID, s.cfg.Workspaces.DefaultRoot); root != "" {
 		return root, nil
 	}
 	return "", link.Errorf(contract.CodeBackendUnavailable, "no workspace is configured")
+}
+
+// ownerWorkspaceRoot is where the owner's files live outside a conversation
+// with its own workspace: the profile's root, else the configured default.
+func ownerWorkspaceRoot(ctx context.Context, owners interface {
+	GetOwnerProfileByID(context.Context, string) (app.OwnerProfile, bool, error)
+}, ownerID, defaultRoot string) string {
+	profile, found, err := owners.GetOwnerProfileByID(ctx, ownerID)
+	if err == nil && found && strings.TrimSpace(profile.WorkspaceRoot) != "" {
+		return strings.TrimSpace(profile.WorkspaceRoot)
+	}
+	return strings.TrimSpace(defaultRoot)
 }
 
 // linkAttachmentObjectID names a message attachment for object.read: the
@@ -369,6 +377,25 @@ func decodeLinkObjectID(objectID string) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
+// workspaceObjectFile finds the file of an object ID inside root. It refuses
+// paths and symlinks that lead outside.
+func workspaceObjectFile(root, relPath string) (clean, resolved string, size int64, ok bool) {
+	clean, ok = cleanWorkspaceRelativePath(relPath)
+	if !ok {
+		return "", "", 0, false
+	}
+	resolvedRoot, rootErr := filepath.EvalSymlinks(root)
+	resolved, pathErr := filepath.EvalSymlinks(filepath.Join(root, clean))
+	if rootErr != nil || pathErr != nil || !pathWithinRoot(resolvedRoot, resolved) {
+		return "", "", 0, false
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || info.IsDir() {
+		return "", "", 0, false
+	}
+	return clean, resolved, info.Size(), true
+}
+
 func (s *Server) linkResolveObject(ctx context.Context, principal requestPrincipal, objectID string) (contract.AttachmentRef, string, error) {
 	sessionID, relPath, ok := decodeLinkObjectID(objectID)
 	if !ok {
@@ -378,21 +405,11 @@ func (s *Server) linkResolveObject(ctx context.Context, principal requestPrincip
 	if err != nil {
 		return contract.AttachmentRef{}, "", err
 	}
-	clean, ok := cleanWorkspaceRelativePath(relPath)
+	clean, resolvedPath, size, ok := workspaceObjectFile(root, relPath)
 	if !ok {
 		return contract.AttachmentRef{}, "", link.Errorf(contract.CodeNotFound, "object not found")
 	}
-	path := filepath.Join(root, clean)
-	resolvedRoot, e1 := filepath.EvalSymlinks(root)
-	resolvedPath, e2 := filepath.EvalSymlinks(path)
-	if e1 != nil || e2 != nil || !pathWithinRoot(resolvedRoot, resolvedPath) {
-		return contract.AttachmentRef{}, "", link.Errorf(contract.CodeNotFound, "object not found")
-	}
-	st, err := os.Stat(resolvedPath)
-	if err != nil || st.IsDir() {
-		return contract.AttachmentRef{}, "", link.Errorf(contract.CodeNotFound, "object not found")
-	}
-	ref := contract.AttachmentRef{ObjectID: objectID, Name: filepath.Base(clean), Size: st.Size()}
+	ref := contract.AttachmentRef{ObjectID: objectID, Name: filepath.Base(clean), Size: size}
 	if object, found, err := s.store.FindArtifactObjectByURI(ctx, "workspace://"+filepath.ToSlash(clean), sessionID, ""); err == nil && found {
 		ref.ContentType = object.ContentType
 	}

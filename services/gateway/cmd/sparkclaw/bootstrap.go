@@ -171,7 +171,7 @@ func newGatewayServices(
 	if _, configured := cfg.MCPServers[happyapproval.ServerName]; configured {
 		happyApprovals = happyapproval.New(st, mcpManager, 0)
 	}
-	jingsiRuntime, err := gateway.NewJingSiRuntimeProvider(cfg, runtime, st)
+	jingsiRuntime, err := gateway.NewJingSiRuntimeProvider(cfg, runtime, st, approvals)
 	if err != nil {
 		return nil, err
 	}

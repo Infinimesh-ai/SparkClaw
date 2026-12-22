@@ -370,6 +370,7 @@ func (s *Server) Handler() http.Handler {
 	root.Handle("POST /v1/executions:status", runtime)
 	root.Handle("POST /v1/executions:cancel", runtime)
 	root.Handle("POST /v1/execution-events:list", runtime)
+	root.Handle("POST /v1/execution-approvals:resolve", runtime)
 	root.Handle("/", standard)
 	return root
 }

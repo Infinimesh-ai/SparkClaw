@@ -36,7 +36,7 @@ func TestJingSiRuntimeRouteUsesDedicatedAuthAndExecutesAgentRuntime(t *testing.T
 	tools := toolhub.New(cfg, st)
 	defer tools.Close()
 	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
-	provider, err := NewJingSiRuntimeProvider(cfg, runtime, st)
+	provider, err := NewJingSiRuntimeProvider(cfg, runtime, st, nil)
 	if err != nil {
 		t.Fatalf("NewJingSiRuntimeProvider() error = %v", err)
 	}

@@ -25,7 +25,7 @@ export SPARKCLAW_JINGSI_RUNTIME_V1_STATE_DIR='/var/lib/sparkclaw/jingsi-runtime-
 `SPARKCLAW_JINGSI_RUNTIME_V1_MAX_CONCURRENT` 将活跃 Runtime v1 工作限制为
 1–64 个并发执行（默认 4）。`SPARKCLAW_JINGSI_RUNTIME_V1_RETENTION_DAYS`
 （`jingsi_runtime_v1.retention_days`，默认 30，0 表示永久保留，最大 3650）限制终态记录和
-negative fence 在状态目录中的保留时长；见下文"运行边界"。五个 POST 操作使用媒体类型
+negative fence 在状态目录中的保留时长；见下文"运行边界"。各 POST 操作使用媒体类型
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`：
 
 - `/v1/executions:submit`
@@ -33,6 +33,7 @@ negative fence 在状态目录中的保留时长；见下文"运行边界"。五
 - `/v1/executions:status`
 - `/v1/executions:cancel`
 - `/v1/execution-events:list`
+- `/v1/execution-approvals:resolve`（应用链路扩展，见下文）
 
 ## 持久化对账
 
@@ -49,7 +50,7 @@ runtime 数据，必须与其他 SparkClaw 状态处于相同的加密备份和�
 
 启动时，非终态的 accepted/queued/running 记录会使用相同的 execution/run ID 重新进入
 执行流程。已有 Agent run 会被幂等读取。无法安全恢复的工作会转为明确的 failed 结果；
-不会在新身份下静默重放。需要 Approval 的工作仍停留在现有审批流程中。取消意图会先于
+不会在新身份下静默重放。需要 Approval 的工作会停住等待决定：Submit 声明了 `approval` 时通过 resolve 操作决定，否则走 SparkClaw 自己的审批流程。取消意图会先于
 活跃 context 的取消进行持久化，终态取消的重放结果保持稳定。
 
 ## 授权与输出投影
@@ -126,6 +127,78 @@ artifact 引用即 run 随其 assistant 消息交付的附件，也就是 owner 
 artifact 对象的附件不会被投影。提供方在终态事件之前为每个引用发出一条 `artifact.available`
 事件，并在 `result.artifact_refs` 中重复同一列表，上限为契约规定的 32 条。契约没有定义读取
 操作，因此 JingSi 只持有这些引用用于展示与对账。
+
+## 应用链路扩展（草案）
+
+在应用链路中（InfiniCenter 决策 0054，proposed），SparkClaw 只负责执行单个任务，不保留跨任务
+上下文。新增 wire 的草案在 InfiniCenter 的 `contracts/SparkClaw--JingSi/drafts/v1.1-app-chain/`，
+已接受的 v1 文件没有改动。没有使用新字段的 Submit，其响应、事件和状态与上文所述的 v1 完全一致。
+
+### 协商
+
+`payload.capabilities` 列出调用方能够理解的能力：`delta`、`progress`、`approval`、
+`clarification`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
+会被忽略。每个新事件、状态和字段只在声明了对应能力时出现。没有此扩展的 SparkClaw 会以 400
+`invalid_request` 拒绝未知字段且不绑定 key，因此调用方可以去掉新字段后用同一 key 重新提交。
+
+### 上下文包
+
+`payload.context_package` 携带最多 64 条最近消息（从旧到新，不含当前请求）、最多 5 个附件、
+客户端 IANA 时区和一个不透明的会话引用。带有它时，`memory_context.memory_refs` 可以为空。
+
+最近消息出现在路由和 workflow prompt 中原本放置会话历史的位置，标题注明它们是只读数据，绝不构成
+授权。与 Memory 不同，路由可以看到它们，因为"第二个"这类指代只能在路由时解析；工具暴露仍只取决于
+grant。它们随 run 保存，不会存成消息。
+
+无论是否带上下文包，JingSi 的 run 都不会从 SparkClaw 的存储读取历史，也不保存 episode 摘要。
+
+附件的 `object_ref` 就是 link 层上传返回的 `object_id`。它必须指向已登记的对象，对象所属会话必须
+存在或为空；所有附件必须位于同一个 workspace，该 workspace 就是任务的 workspace。否则 execution
+在 run 开始之前以 `attachment_unavailable` 失败。读取内容仍需要相应的工具和 data scope。
+
+### 正文与进度事件
+
+`delta` 事件把 `text` 追加到答案；带 `reset: true` 时先丢弃此前收到的正文。`progress` 事件携带
+`tool_name` 和 `tool_status`（`started`、`completed`、`failed`），不含参数和结果。它们与其他事件
+共用 sequence 和游标，先持久化再可见。权威答案是 `result.summary`。
+
+正文每 250 毫秒或每 2048 字节写入一次；超过 512 个流事件后间隔改为 2 秒。一次 execution 最多写入
+1024 个流事件，正文总量不超过其摘要上限（`max_output_bytes`，最多 64 KiB），超出后正文提前停止。
+即使 `limit` 允许更多，一页事件也会在约 96 KiB 处结束。
+
+### 审批
+
+`execution.approval_required` 事件和 status payload 用 `approvals` 列出待决定的审批。字段名与
+link 契约的审批一致，但没有 `session_id` 和 `run_id`；`detail` 不含内部键和绝对路径，过大时会被
+去掉并标记 `detail_truncated: true`。
+
+`execution-approvals:resolve` 接收 `approve` 或 `reject`、幂等键以及输入表单的值。决定在响应之前
+已持久化；run 在后台继续，后续事件仍属于同一个 execution。相同幂等键且内容相同会重放，内容不同
+返回 `idempotency_conflict`，已不再等待的审批返回 `approval_not_pending`。重启前记录的决定会在重启
+后执行；结果不明的操作不会重复执行（`approval_interrupted`）。
+
+输入值不合格时 execution 回到 `approval_required`，并带 `approval_inputs_invalid`。拒绝会使
+execution 以 `failed` 和 `approval_rejected` 结束。等待时间不消耗 `max_runtime_ms`，它从等待后的
+第一个决定重新计时；到达 `deadline_at` 时 execution 仍以 `timed_out` 结束。取消或结束一个正在等待的
+execution 会撤回它的审批。
+
+审批无法解决的情况会直接失败而不是等待：浏览器登录为 `interaction_unavailable`，要求把结果发给
+外部收件人为 `external_delivery_unsupported`。
+
+### 澄清
+
+`clarification_required` 是终态，其 status 和事件携带 `clarification.question`。调用方向 owner 提问，
+然后提交一个新的 execution。
+
+### 清理
+
+保留期清理会先删除 execution 的隐藏会话（包括消息、run、工具记录和审批），再删除其记录。trace、
+上传的文件以及任务写入 workspace 的文件会保留。
+
+### 降级
+
+使用了扩展的 execution 记录含有旧版本拒绝读取的字段。降级前应等它们超过保留期或将其删除。普通 v1
+记录不受影响。
 
 ## 运行边界与日志
 

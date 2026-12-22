@@ -10,6 +10,12 @@
 
 ### Added
 
+- JingSi Runtime 应用链路扩展（InfiniCenter 决策 0054，wire 为草案）。Submit 可以携带
+  上下文包（最近消息、附件、时区），并声明 `delta`、`progress`、`approval`、`clarification`
+  能力，分别对应流式正文、工具进度、经 `POST /v1/execution-approvals:resolve` 决定的审批，以及
+  终态 `clarification_required`。JingSi 的 run 不再跨任务读写历史，保留期清理会删除其隐藏会话。
+  不带新字段的请求行为不变。见 `docs/jingsi-runtime-v1.md`。
+
 - 架构重构（2026-12-09/10，[方案](docs/architecture-refactor-plan.md)）：
   LocalMind 及其他 MCP 客户端经链路层访问 SparkClaw。控制台新增 `service`
   设备类，链路契约新增 `mcp.dispatch` 操作（仅 `service` 可调用；`domain.call`

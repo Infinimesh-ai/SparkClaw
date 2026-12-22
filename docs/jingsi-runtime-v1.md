@@ -30,7 +30,7 @@ serialized into public configuration, responses, records, or errors.
 1–64 executions (default 4). `SPARKCLAW_JINGSI_RUNTIME_V1_RETENTION_DAYS`
 (`jingsi_runtime_v1.retention_days`, default 30, 0 keeps records forever, at most
 3650) bounds how long terminal records and negative fences stay in the state
-directory; see "Operational bounds" below. The five POST actions use media type
+directory; see "Operational bounds" below. The POST actions use media type
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`:
 
 - `/v1/executions:submit`
@@ -38,6 +38,7 @@ directory; see "Operational bounds" below. The five POST actions use media type
 - `/v1/executions:status`
 - `/v1/executions:cancel`
 - `/v1/execution-events:list`
+- `/v1/execution-approvals:resolve` (app-chain extension, below)
 
 ## Durable reconciliation
 
@@ -59,8 +60,9 @@ as other SparkClaw state. The bearer is never stored there.
 On startup, nonterminal accepted/queued/running records are re-entered with the
 same execution/run ID. Existing Agent runs are read idempotently. Work that cannot
 be resumed safely becomes an explicit failed outcome; it is not silently replayed
-under a new identity. Approval-required work remains stopped for the existing
-approval flow. Cancel intent is persisted before the active context is canceled,
+under a new identity. Approval-required work remains stopped until it is decided:
+through the resolve action when the submit declared `approval`, otherwise in
+SparkClaw's own approval flow. Cancel intent is persisted before the active context is canceled,
 and terminal cancel replay is stable.
 
 ## Authorization and output projection
@@ -160,6 +162,99 @@ not projected. The provider emits one `artifact.available` event per reference
 before the terminal event and repeats the same list in `result.artifact_refs`,
 bounded to the contract's 32 entries. The contract defines no fetch operation,
 so JingSi holds these references for display and reconciliation only.
+
+## App-chain extension (draft)
+
+With the app chain (InfiniCenter decision 0054, proposed) SparkClaw executes one
+task at a time and keeps no context between tasks. The wire additions are a draft
+in InfiniCenter, `contracts/SparkClaw--JingSi/drafts/v1.1-app-chain/`; the accepted
+v1 files are unchanged. A submit that uses none of the new fields gets the v1
+responses, events and states described above, unchanged.
+
+### Negotiation
+
+`payload.capabilities` lists what the caller understands: `delta`, `progress`,
+`approval`, `clarification`. The accepted response, its replays and a bound lookup
+echo the supported subset; unknown names are ignored. Each new event, state and
+field appears only for the capability that covers it. A SparkClaw without the
+extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
+so the caller may submit the same key again without them.
+
+### Context package
+
+`payload.context_package` carries up to 64 recent messages (oldest first, without
+the current request), up to 5 attachments, the client's IANA timezone and an opaque
+session reference. With it `memory_context.memory_refs` may be empty.
+
+Recent messages stand where a conversation's history would be, in routing and in
+the workflow prompts, under a heading that marks them as read-only data that never
+authorizes anything. Unlike Memory they are visible to routing, because references
+such as "the second one" can only be resolved there; tool exposure still depends on
+the grant alone. They are stored with the run, not as messages.
+
+A JingSi run never reads history from SparkClaw's store, with or without a package,
+and saves no episode summary.
+
+An attachment's `object_ref` is the `object_id` that the link layer's upload
+returned. It must name a registered object of an existing or session-less upload,
+and all attachments must live in one workspace, which becomes the task's
+workspace. Otherwise the execution fails with `attachment_unavailable` before a run
+starts. Reading the content still needs the matching tool and data scope.
+
+### Text and progress events
+
+`delta` events append `text` to the answer; one with `reset: true` first discards
+the text received so far. `progress` events carry `tool_name` and `tool_status`
+(`started`, `completed`, `failed`), never arguments or results. They share the
+execution's sequence and cursor and are durable before they are visible.
+`result.summary` is the authoritative answer.
+
+Text is written every 250 ms or 2048 bytes; after 512 stream events the interval is
+2 seconds. One execution writes at most 1024 stream events and as much text as its
+summary may have (`max_output_bytes`, at most 64 KiB); beyond that the text stops
+early. An event page ends at about 96 KiB even when `limit` allows more.
+
+### Approvals
+
+`execution.approval_required` and the status payload list the pending `approvals`.
+An item has the field names of the link contract's approval without `session_id` and
+`run_id`; `detail` omits internal keys and absolute paths, and is dropped with
+`detail_truncated: true` when it is too large.
+
+`execution-approvals:resolve` takes `approve` or `reject`, an idempotency key and
+the input form's values. The decision is durable before the response; the run
+continues in the background and events follow under the same execution. The same key
+with the same content replays; different content is `idempotency_conflict`; an
+approval that no longer waits is `approval_not_pending`. A decision recorded before
+a restart is applied after it, and an action whose outcome is unknown is not
+repeated (`approval_interrupted`).
+
+Refused input values return the execution to `approval_required` with
+`approval_inputs_invalid`. A rejection ends the execution as `failed` with
+`approval_rejected`. Waiting does not use up `max_runtime_ms`, which starts again
+with the first decision after a wait; `deadline_at` still ends the execution as
+`timed_out`. Cancelling or ending a waiting execution withdraws its approvals.
+
+What an approval cannot settle fails instead of waiting: a browser sign-in with
+`interaction_unavailable`, a request to send the result to an external recipient
+with `external_delivery_unsupported`.
+
+### Clarification
+
+`clarification_required` is a terminal state whose status and event carry
+`clarification.question`. The caller asks the owner and submits a new execution.
+
+### Cleanup
+
+The retention sweep deletes an execution's hidden session, with its messages, runs,
+tool records and approvals, before its record. Traces, uploads and files the task
+wrote to the workspace stay.
+
+### Downgrade
+
+Records of executions that use the extension contain fields that older builds refuse
+to read. Before a downgrade, let them reach the retention limit or remove them. Plain
+v1 records are unaffected.
 
 ## Operational bounds and logging
 

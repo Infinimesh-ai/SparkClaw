@@ -10,6 +10,15 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Added
 
+- JingSi Runtime app-chain extension (InfiniCenter decision 0054, draft wire).
+  A submit may carry a context package (recent messages, attachments, timezone)
+  and declare the capabilities `delta`, `progress`, `approval` and
+  `clarification`, which add streamed text, tool progress, approvals resolved
+  through `POST /v1/execution-approvals:resolve`, and the terminal state
+  `clarification_required`. JingSi runs no longer read or write history across
+  tasks, and the retention sweep deletes their hidden sessions. Requests without
+  the new fields are unchanged. See `docs/jingsi-runtime-v1.md`.
+
 - Architecture refactor (2026-12-09/10, [plan](docs/architecture-refactor-plan.md)):
   LocalMind and other MCP clients reach SparkClaw over the link layer. The
   console has a `service` device class, the link contract has the

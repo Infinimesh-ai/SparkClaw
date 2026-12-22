@@ -41,7 +41,18 @@ type record struct {
 	FenceID           string           `json:"fence_id,omitempty"`
 	FenceCommittedAt  *time.Time       `json:"fence_committed_at,omitempty"`
 	CancelRequested   bool             `json:"cancel_requested,omitempty"`
+
+	// App-chain state, absent from plain v1 records.
+	Capabilities  []string             `json:"capabilities,omitempty"`
+	Approvals     []Approval           `json:"approvals,omitempty"`
+	Resolutions   []approvalResolution `json:"resolutions,omitempty"`
+	ResumedAt     *time.Time           `json:"resumed_at,omitempty"`
+	Clarification *Clarification       `json:"clarification,omitempty"`
 }
+
+// maxRecordBytes bounds one durable record: the submitted request, the
+// bounded stream events and the approval history of a single execution.
+const maxRecordBytes = 8 << 20
 
 type fileStore struct {
 	dir         string
@@ -102,10 +113,10 @@ func readRecord(path string) (*record, error) {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecordBytes {
 		return nil, errors.New("runtime record is not a bounded regular file")
 	}
-	decoder := json.NewDecoder(io.LimitReader(file, 1<<20))
+	decoder := json.NewDecoder(io.LimitReader(file, maxRecordBytes))
 	decoder.DisallowUnknownFields()
 	var value record
 	if err := decoder.Decode(&value); err != nil {
@@ -166,8 +177,8 @@ func (s *fileStore) persistLocked(value *record) error {
 	if err != nil {
 		return fmt.Errorf("encode runtime record: %w", err)
 	}
-	if len(raw) > 1<<20 {
-		return errors.New("runtime record exceeds 1048576 bytes")
+	if len(raw) > maxRecordBytes {
+		return fmt.Errorf("runtime record exceeds %d bytes", maxRecordBytes)
 	}
 	temporary, err := os.CreateTemp(s.dir, ".runtime-*.tmp")
 	if err != nil {

@@ -54,6 +54,11 @@ type SubmitPayload struct {
 	Target        string         `json:"target"`
 	MemoryContext *MemoryContext `json:"memory_context,omitempty"`
 	Budget        Budget         `json:"budget"`
+	// ContextPackage and Capabilities are the app-chain additions. Both are
+	// optional; a request without them is an unchanged v1 request with an
+	// unchanged semantic hash.
+	ContextPackage *ContextPackage `json:"context_package,omitempty"`
+	Capabilities   []string        `json:"capabilities,omitempty"`
 }
 
 type SubmitRequest struct {
@@ -123,6 +128,17 @@ type ExecutionEvent struct {
 	SummaryCode string       `json:"summary_code,omitempty"`
 	ArtifactRef *ArtifactRef `json:"artifact_ref,omitempty"`
 	TraceRef    *OpaqueRef   `json:"trace_ref,omitempty"`
+
+	// The fields below appear only on executions that negotiated the
+	// matching capability.
+	Text          string         `json:"text,omitempty"`
+	Reset         bool           `json:"reset,omitempty"`
+	ToolName      string         `json:"tool_name,omitempty"`
+	ToolStatus    string         `json:"tool_status,omitempty"`
+	Approvals     []Approval     `json:"approvals,omitempty"`
+	ApprovalID    string         `json:"approval_id,omitempty"`
+	Decision      string         `json:"decision,omitempty"`
+	Clarification *Clarification `json:"clarification,omitempty"`
 }
 
 type ExecutionResult struct {
@@ -131,6 +147,8 @@ type ExecutionResult struct {
 	Summary      string        `json:"summary,omitempty"`
 	ArtifactRefs []ArtifactRef `json:"artifact_refs"`
 	TraceRef     OpaqueRef     `json:"trace_ref"`
+	// SummaryCode is set only on executions that negotiated a capability.
+	SummaryCode string `json:"summary_code,omitempty"`
 }
 
 type ExecutionInput struct {
@@ -139,6 +157,12 @@ type ExecutionInput struct {
 	Goal          string
 	Memory        *MemoryContext
 	Budget        Budget
+	Context       *ContextPackage
+	// Interactive reports that the caller negotiated approval resolution.
+	Interactive bool
+	// Emit receives streamed text and tool progress. It is nil unless the
+	// caller negotiated delta or progress events.
+	Emit func(StreamUpdate)
 }
 
 type ExecutionOutput struct {
@@ -146,4 +170,8 @@ type ExecutionOutput struct {
 	Summary      string
 	ArtifactRefs []ArtifactRef
 	TraceRef     OpaqueRef
+	// SummaryCode is a stable reason token for a terminal state.
+	SummaryCode string
+	// Approvals are the pending items of an approval_required state.
+	Approvals []Approval
 }

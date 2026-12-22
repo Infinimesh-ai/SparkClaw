@@ -28,8 +28,8 @@ const maxResponseBytes = 131072
 
 var (
 	tokenPattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
-	terminalStates   = []string{"succeeded", "failed", "canceled", "timed_out"}
-	executionStates  = []string{"accepted", "queued", "running", "approval_required", "succeeded", "failed", "canceled", "timed_out"}
+	terminalStates   = []string{"succeeded", "failed", "canceled", "timed_out", stateClarification}
+	executionStates  = []string{"accepted", "queued", "running", "approval_required", "succeeded", "failed", "canceled", "timed_out", stateClarification}
 	approvalPolicies = []string{jingsiscope.ApprovalDeny, jingsiscope.ApprovalAsk, jingsiscope.ApprovalAllowWithinScope}
 )
 
@@ -216,6 +216,8 @@ func (p *Provider) sweepRetention() {
 	p.store.mu.Lock()
 	candidates := make([]string, 0)
 	for key, value := range p.store.byKey {
+		// A caller that stopped polling must not leave approvals open.
+		p.expireApprovalLocked(value)
 		if retentionExpired(value, cutoff) {
 			candidates = append(candidates, key)
 			if len(candidates) == retentionSweepLimit {
@@ -233,8 +235,18 @@ func (p *Provider) sweepRetention() {
 			p.store.mu.Unlock()
 			continue
 		}
-		err := p.store.removeLocked(value)
+		executionID := value.ExecutionID
 		p.store.mu.Unlock()
+		// The execution's content goes first: if that fails the record stays
+		// and the next sweep retries both.
+		err := p.cleanupExecution(executionID)
+		if err == nil {
+			p.store.mu.Lock()
+			if p.store.byKey[key] == value {
+				err = p.store.removeLocked(value)
+			}
+			p.store.mu.Unlock()
+		}
 		if err != nil {
 			failures++
 			p.logger.Error("jingsi runtime record delete failed", "kind", value.Kind, "record_id", retentionRecordID(value), "error", err)
@@ -317,6 +329,8 @@ func (p *Provider) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 		p.cancel(w, request)
 	case "/v1/execution-events:list":
 		p.events(w, request)
+	case "/v1/execution-approvals:resolve":
+		p.resolveApproval(w, request)
 	default:
 		writeProblem(w, http.StatusNotFound, "request_route", "not_found", false, 0)
 	}
@@ -362,11 +376,11 @@ func (p *Provider) submit(w http.ResponseWriter, request *http.Request) {
 			writeProblem(w, http.StatusConflict, value.RequestID, "idempotency_conflict", false, 0)
 			return
 		}
-		response := executionRef(existing)
+		payload := map[string]any{"request_key": value.Payload.RequestKey, "execution": executionRef(existing)}
+		addCapabilities(payload, existing)
 		p.store.mu.Unlock()
 		writeJSON(w, http.StatusAccepted, map[string]any{
-			"protocol": Protocol, "kind": "execution.submit.accepted", "request_id": value.RequestID,
-			"payload": map[string]any{"request_key": value.Payload.RequestKey, "execution": response},
+			"protocol": Protocol, "kind": "execution.submit.accepted", "request_id": value.RequestID, "payload": payload,
 		})
 		return
 	}
@@ -378,6 +392,7 @@ func (p *Provider) submit(w http.ResponseWriter, request *http.Request) {
 		Version: 1, Kind: recordBound, CallerID: p.callerID, RequestKey: value.Payload.RequestKey,
 		Authorization: value.Authorization, AuthorizationHash: authorizationHash, SemanticHash: semanticHash,
 		Submit: &value.Payload, ExecutionID: executionID, State: "queued", AcceptedAt: &accepted, UpdatedAt: now,
+		Capabilities: acceptedCapabilities(value.Payload.Capabilities),
 		Events: []ExecutionEvent{
 			{Sequence: 1, EventID: executionID + ":event:1", At: now, Type: "execution.accepted", State: "accepted"},
 			{Sequence: 2, EventID: executionID + ":event:2", At: nextTime(now), Type: "execution.queued", State: "queued"},
@@ -399,12 +414,12 @@ func (p *Provider) submit(w http.ResponseWriter, request *http.Request) {
 	}
 	p.store.byKey[key] = recordValue
 	p.store.byExecution[executionID] = recordValue
-	response := executionRefWithTrace(recordValue, &traceRef)
+	payload := map[string]any{"request_key": value.Payload.RequestKey, "execution": executionRefWithTrace(recordValue, &traceRef)}
+	addCapabilities(payload, recordValue)
 	p.store.mu.Unlock()
 	p.enqueue(executionID)
 	writeJSON(w, http.StatusAccepted, map[string]any{
-		"protocol": Protocol, "kind": "execution.submit.accepted", "request_id": value.RequestID,
-		"payload": map[string]any{"request_key": value.Payload.RequestKey, "execution": response},
+		"protocol": Protocol, "kind": "execution.submit.accepted", "request_id": value.RequestID, "payload": payload,
 	})
 }
 
@@ -426,11 +441,11 @@ func (p *Provider) lookup(w http.ResponseWriter, request *http.Request) {
 			return
 		}
 		if existing.Kind == recordBound {
-			response := executionRef(existing)
+			payload := map[string]any{"request_key": value.Payload.RequestKey, "outcome": "bound", "execution": executionRef(existing)}
+			addCapabilities(payload, existing)
 			p.store.mu.Unlock()
 			writeJSON(w, http.StatusOK, map[string]any{
-				"protocol": Protocol, "kind": "execution.lookup.result", "request_id": value.RequestID,
-				"payload": map[string]any{"request_key": value.Payload.RequestKey, "outcome": "bound", "execution": response},
+				"protocol": Protocol, "kind": "execution.lookup.result", "request_id": value.RequestID, "payload": payload,
 			})
 			return
 		}
@@ -479,6 +494,12 @@ func (p *Provider) status(w http.ResponseWriter, request *http.Request) {
 	if recordValue.Result != nil {
 		payload["result"] = *recordValue.Result
 	}
+	if len(recordValue.Approvals) > 0 {
+		payload["approvals"] = recordValue.pendingApprovals()
+	}
+	if recordValue.Clarification != nil {
+		payload["clarification"] = *recordValue.Clarification
+	}
 	p.store.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"protocol": Protocol, "kind": "execution.status.result", "request_id": value.RequestID, "payload": payload,
@@ -500,12 +521,22 @@ func (p *Provider) events(w http.ResponseWriter, request *http.Request) {
 		return
 	}
 	events := make([]ExecutionEvent, 0, value.Payload.Limit)
+	pageBytes := 0
 	next := value.Payload.AfterSequence
 	for _, event := range recordValue.Events {
 		if event.Sequence <= value.Payload.AfterSequence {
 			continue
 		}
 		if len(events) == value.Payload.Limit {
+			break
+		}
+		// Text and approval events are large enough that a full page could
+		// pass the response bound, so a page also ends on size.
+		raw, err := json.Marshal(event)
+		if err != nil {
+			break
+		}
+		if pageBytes += len(raw); pageBytes > maxEventPageBytes && len(events) > 0 {
 			break
 		}
 		events = append(events, event)
@@ -581,6 +612,7 @@ func (p *Provider) authorizedExecutionLocked(executionID string, authorization A
 	if err != nil || hash != value.AuthorizationHash {
 		return nil, "not_found"
 	}
+	p.expireApprovalLocked(value)
 	return value, ""
 }
 
@@ -618,24 +650,59 @@ func (p *Provider) execute(lifecycle context.Context, executionID string) {
 		p.store.mu.Unlock()
 		return
 	}
-	value.State = "running"
-	value.UpdatedAt = nextTime(value.UpdatedAt)
-	p.appendEventLocked(value, "execution.running", "running", "")
-	if err := p.store.persistLocked(value); err != nil {
-		// The in-memory record already says running; without a terminal
-		// outcome status polls would report it as running forever.
-		p.logPersistFailure("execute", executionID, err)
-		p.finishLocked(value, "failed", "runtime state could not be persisted")
-		p.store.mu.Unlock()
-		return
+	resolution := value.nextResolution()
+	if resolution == nil {
+		value.State = "running"
+		value.UpdatedAt = nextTime(value.UpdatedAt)
+		p.appendEventLocked(value, "execution.running", "running", "")
+		if err := p.store.persistLocked(value); err != nil {
+			// The in-memory record already says running; without a terminal
+			// outcome status polls would report it as running forever.
+			p.logPersistFailure("execute", executionID, err)
+			p.finishLocked(value, "failed", "runtime state could not be persisted")
+			p.store.mu.Unlock()
+			return
+		}
 	}
+	for {
+		output, executionErr, contextErr := p.runLocked(lifecycle, value, resolution)
+		value = p.store.byExecution[executionID]
+		if value == nil || isTerminal(value.State) {
+			break
+		}
+		if resolution != nil {
+			value.markApplied(resolution.IdempotencyKey)
+		}
+		if !p.settleLocked(value, output, executionErr, contextErr) {
+			break
+		}
+		// Another decision arrived while this one was being applied.
+		if resolution = value.nextResolution(); resolution == nil {
+			break
+		}
+	}
+	p.store.mu.Unlock()
+}
+
+// runLocked runs one step of an execution, the initial run or one approval
+// decision. It is entered and left with the store lock held and releases it
+// while the executor works.
+func (p *Provider) runLocked(lifecycle context.Context, value *record, resolution *approvalResolution) (ExecutionOutput, error, error) {
+	executionID := value.ExecutionID
+	stream := newEventStream(p, value)
 	input := ExecutionInput{
-		ExecutionID: value.ExecutionID, Authorization: value.Authorization, Goal: value.Submit.Goal,
-		Memory: value.Submit.MemoryContext, Budget: value.Submit.Budget,
+		ExecutionID: executionID, Authorization: value.Authorization, Goal: value.Submit.Goal,
+		Memory: value.Submit.MemoryContext, Budget: value.Submit.Budget, Context: value.Submit.ContextPackage,
+		Interactive: value.has(CapabilityApproval), Emit: stream.handler(),
 	}
-	acceptedAt := *value.AcceptedAt
+	started := *value.AcceptedAt
+	if value.ResumedAt != nil {
+		// Waiting for the owner does not consume the runtime budget; the
+		// authorization deadline still bounds the whole execution.
+		started = *value.ResumedAt
+	}
 	deadline := value.Authorization.DeadlineAt
-	budgetDeadline := acceptedAt.Add(time.Duration(value.Submit.Budget.MaxRuntimeMS) * time.Millisecond)
+	budgetDeadline := started.Add(time.Duration(value.Submit.Budget.MaxRuntimeMS) * time.Millisecond)
 	if budgetDeadline.Before(deadline) {
 		deadline = budgetDeadline
 	}
@@ -648,38 +715,76 @@ func (p *Provider) execute(lifecycle context.Context, executionID string) {
 	p.cancelMu.Lock()
 	p.cancels[executionID] = cancel
 	p.cancelMu.Unlock()
-	output, executionErr := p.executor.Execute(executionCtx, input)
-	executionContextErr := executionCtx.Err()
+	// A cancel accepted before the cancel function was registered found
+	// nothing to call; its persisted intent is honoured here.
+	p.store.mu.Lock()
+	if value.CancelRequested {
+		cancel()
+	}
+	p.store.mu.Unlock()
+	var output ExecutionOutput
+	var executionErr error
+	if resolution == nil {
+		output, executionErr = p.executor.Execute(executionCtx, input)
+	} else {
+		output, executionErr = p.applyResolution(executionCtx, input, *resolution)
+	}
+	stream.close()
+	contextErr := executionCtx.Err()
 	cancel()
 	p.cancelMu.Lock()
 	delete(p.cancels, executionID)
 	p.cancelMu.Unlock()
-
 	p.store.mu.Lock()
-	defer p.store.mu.Unlock()
-	value = p.store.byExecution[executionID]
-	if value == nil || isTerminal(value.State) {
-		return
-	}
-	state := output.State
+	return output, executionErr, contextErr
+}
+
+// settleLocked records what one step produced. It reports whether the
+// execution is still waiting for approvals.
+func (p *Provider) settleLocked(value *record, output ExecutionOutput, executionErr, executionContextErr error) bool {
+	state, summaryCode := output.State, output.SummaryCode
 	if value.CancelRequested || errors.Is(executionContextErr, context.Canceled) {
-		state = "canceled"
+		state, summaryCode = "canceled", ""
 	} else if errors.Is(executionContextErr, context.DeadlineExceeded) {
-		state = "timed_out"
+		state, summaryCode = "timed_out", ""
 	} else if executionErr != nil {
 		state = "failed"
 	}
 	if !slices.Contains(executionStates, state) || state == "accepted" || state == "queued" || state == "running" {
 		state = "failed"
 	}
+	if state == stateClarification {
+		if value.has(CapabilityClarification) {
+			value.Clarification = &Clarification{Question: boundedSummary(output.Summary, maxClarificationBytes)}
+		} else {
+			state = "failed"
+		}
+	}
+	if state == "approval_required" && value.has(CapabilityApproval) {
+		value.Approvals = boundedApprovals(output.Approvals)
+		if len(value.Approvals) == 0 {
+			// Nothing the caller could decide would ever continue this run.
+			state = "failed"
+			if summaryCode == "" {
+				summaryCode = "interaction_unavailable"
+			}
+		}
+	}
 	if state == "approval_required" {
+		if value.nextResolution() != nil {
+			return true
+		}
 		value.State = state
 		value.UpdatedAt = nextTime(value.UpdatedAt)
-		p.appendEventLocked(value, "execution.approval_required", state, "approval_required")
+		if !value.has(CapabilityApproval) || validateToken("summary code", summaryCode, 128) != nil {
+			summaryCode = "approval_required"
+		}
+		p.appendEventLocked(value, "execution.approval_required", state, summaryCode)
+		value.Events[len(value.Events)-1].Approvals = value.Approvals
 		if err := p.store.persistLocked(value); err != nil {
 			p.logPersistFailure("approval_required", value.ExecutionID, err)
 		}
-		return
+		return true
 	}
 	traceRef := output.TraceRef
 	if traceRef.ID == "" {
@@ -694,7 +799,8 @@ func (p *Provider) execute(lifecycle context.Context, executionID string) {
 		Outcome: state, CompletedAt: nextTime(value.UpdatedAt), Summary: boundedSummary(output.Summary, value.Submit.Budget.MaxOutputBytes),
 		ArtifactRefs: artifactRefs, TraceRef: traceRef,
 	}
-	p.finishLocked(value, state, output.Summary)
+	p.finishWithCodeLocked(value, state, output.Summary, summaryCode)
+	return false
 }
 
 // maxArtifactRefs is the contract's artifact_refs maxItems.
@@ -725,9 +831,20 @@ func boundedArtifactRefs(refs []ArtifactRef) []ArtifactRef {
 }
 
 func (p *Provider) finishLocked(value *record, state, summary string) {
+	p.finishWithCodeLocked(value, state, summary, "")
+}
+
+func (p *Provider) finishWithCodeLocked(value *record, state, summary, summaryCode string) {
 	if isTerminal(value.State) {
 		return
 	}
+	if len(value.Capabilities) == 0 || validateToken("summary code", summaryCode, 128) != nil {
+		summaryCode = ""
+	}
+	if value.has(CapabilityApproval) && state != "succeeded" && state != stateClarification {
+		p.discardExecution(value.ExecutionID)
+	}
+	value.Approvals = nil
 	value.State = state
 	value.UpdatedAt = nextTime(value.UpdatedAt)
 	completed := value.UpdatedAt
@@ -745,7 +862,9 @@ func (p *Provider) finishLocked(value *record, state, summary string) {
 			value.Result.ArtifactRefs = []ArtifactRef{}
 		}
 	}
-	p.appendEventLocked(value, "execution."+state, state, "")
+	value.Result.SummaryCode = summaryCode
+	p.appendEventLocked(value, "execution."+state, state, summaryCode)
+	value.Events[len(value.Events)-1].Clarification = value.Clarification
 	if err := p.store.persistLocked(value); err != nil {
 		p.logPersistFailure("finish", value.ExecutionID, err)
 	}
@@ -827,7 +946,7 @@ func validateSubmitRequest(value SubmitRequest) error {
 		memory := value.Payload.MemoryContext
 		if strings.TrimSpace(memory.Summary) == "" || !utf8.ValidString(memory.Summary) || utf8.RuneCountInString(memory.Summary) > 65536 ||
 			math.IsNaN(memory.Confidence) || math.IsInf(memory.Confidence, 0) || memory.Confidence < 0 || memory.Confidence > 1 ||
-			len(memory.MemoryRefs) < 1 || len(memory.MemoryRefs) > 64 || len(memory.SourceRefs) > 64 {
+			len(memory.MemoryRefs) < 1 && value.Payload.ContextPackage == nil || len(memory.MemoryRefs) > 64 || len(memory.SourceRefs) > 64 {
 			return errors.New("memory context is invalid")
 		}
 		if err := validateRefs(memory.MemoryRefs); err != nil {
@@ -837,7 +956,10 @@ func validateSubmitRequest(value SubmitRequest) error {
 			return err
 		}
 	}
-	return nil
+	if err := validateCapabilities(value.Payload.Capabilities); err != nil {
+		return err
+	}
+	return validateContextPackage(value.Payload.ContextPackage)
 }
 
 func validateCommon(protocol, kind, expectedKind, requestID string, authorization Authorization) error {
@@ -971,6 +1093,9 @@ func isTerminal(state string) bool {
 }
 
 func problemStatus(code string) int {
+	if code == "idempotency_conflict" || code == problemApprovalNotPending {
+		return http.StatusConflict
+	}
 	if code == "permission_denied" {
 		return http.StatusForbidden
 	}

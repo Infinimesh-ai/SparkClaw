@@ -126,34 +126,60 @@ func (r Runtime) withoutUngrantedCandidates(run app.AgentRun, candidates []seman
 	granted := r.grantedCapabilities(run)
 	kept, dropped := make([]semanticrouting.Candidate, 0, len(candidates)), []string{}
 	for _, candidate := range candidates {
-		needed := r.firstToolRequirements(candidate)
-		if len(needed) == 0 || slices.ContainsFunc(needed, func(requirement app.CapabilityRequirement) bool { return granted[requirement.Name] }) {
-			kept = append(kept, candidate)
-		} else {
+		if slices.ContainsFunc(r.requiredToolStages(candidate), func(stage []app.CapabilityRequirement) bool { return !capabilityGranted(granted, stage) }) {
 			dropped = append(dropped, candidate.ID)
+		} else {
+			kept = append(kept, candidate)
 		}
 	}
 	return kept, dropped
 }
 
-func (r Runtime) grantedCapabilities(run app.AgentRun) map[string]bool {
-	granted := map[string]bool{}
+func (r Runtime) grantedCapabilities(run app.AgentRun) []app.CapabilityDescriptor {
+	granted := []app.CapabilityDescriptor{}
 	for _, definition := range r.tools.Definitions() {
-		if !jingsiRuntimeToolAuthorized(run, definition) || !r.policy.MayExpose(definition).Allowed {
-			continue
-		}
-		for _, capability := range definition.Capabilities {
-			granted[capability.Name] = true
+		if jingsiRuntimeToolAuthorized(run, definition) && r.policy.MayExpose(definition).Allowed {
+			granted = append(granted, definition.Capabilities...)
 		}
 	}
 	return granted
 }
 
-// firstToolRequirements reads what the first tool stage of a candidate's
-// Workflow needs from the plan of a placeholder route. It is empty when no
-// stage needs a tool, or when the plan depends on the real target; dispatch
-// decides then.
-func (r Runtime) firstToolRequirements(candidate semanticrouting.Candidate) []app.CapabilityRequirement {
+const scheduleStageQualifier = "stage"
+
+// capabilityGranted reports whether a granted tool meets one of the
+// requirements. It compares the operation and the stage, which tell listing
+// reminders from creating one; the other qualifiers, such as a file format,
+// depend on the real target and are left to dispatch.
+func capabilityGranted(granted []app.CapabilityDescriptor, requirements []app.CapabilityRequirement) bool {
+	known := make([]app.CapabilityRequirement, 0, len(requirements))
+	for _, requirement := range requirements {
+		qualifiers := map[string]string{}
+		for _, key := range []string{app.CapabilityQualifierOperation, scheduleStageQualifier} {
+			if value, ok := requirement.Qualifiers[key]; ok {
+				qualifiers[key] = value
+			}
+		}
+		known = append(known, app.CapabilityRequirement{Name: requirement.Name, Qualifiers: qualifiers})
+	}
+	return slices.ContainsFunc(granted, func(capability app.CapabilityDescriptor) bool {
+		return workflowprofile.MatchesAnyRequirement(capability, known)
+	})
+}
+
+// requiredToolStages reads what a candidate's Workflow cannot do without from
+// the plan of a placeholder route: its first tool stage and the stage that
+// applies a change after finding its target. It is empty when no stage needs a
+// tool, or when the plan depends on the real target; dispatch decides then.
+func (r Runtime) requiredToolStages(candidate semanticrouting.Candidate) [][]app.CapabilityRequirement {
+	if candidate.Capability == app.CapabilityBrowserEmail {
+		// Its plan resolves only after the mailbox was admitted.
+		needed := app.ToolCapabilityBrowserEmailRead
+		if candidate.Route.Operation == app.RouteOperationSend {
+			needed = app.ToolCapabilityBrowserEmailSend
+		}
+		return [][]app.CapabilityRequirement{{{Name: needed}}}
+	}
 	node, ok := r.capabilities.Node(candidate.Capability)
 	if !ok || node.Route == nil {
 		return nil
@@ -181,24 +207,30 @@ func (r Runtime) firstToolRequirements(candidate semanticrouting.Candidate) []ap
 		return nil
 	}
 	for _, planned := range resolved.Plan.Nodes {
-		if len(planned.InitialScope.Requirements) > 0 {
-			return planned.InitialScope.Requirements
+		if len(planned.InitialScope.Requirements) == 0 {
+			continue
 		}
+		stages := [][]app.CapabilityRequirement{planned.InitialScope.Requirements}
+		for _, transition := range planned.Transitions {
+			if transition.Replace != nil && slices.ContainsFunc(transition.Replace.Requirements, func(requirement app.CapabilityRequirement) bool {
+				return requirement.Qualifiers[scheduleStageQualifier] == "mutate"
+			}) {
+				stages = append(stages, transition.Replace.Requirements)
+			}
+		}
+		return stages
 	}
 	return nil
 }
 
-// fitRouteToGrant adapts a decided route of a provided task to its grant.
-// Weather is answered in words when the task may not write a card, and a
-// request that no granted route serves says so.
-func (r Runtime) fitRouteToGrant(run app.AgentRun, route *app.RouteDecision, narrowed bool) {
+// fitRouteToGrant adapts a decided route of a provided task to its grant:
+// weather is answered in words when the task may not write a card.
+func (r Runtime) fitRouteToGrant(run app.AgentRun, route *app.RouteDecision) {
 	if !providedTaskRun(run) || r.tools == nil {
 		return
 	}
-	if narrowed && route.Status == app.RouteUnmatched {
-		route.Reason = reasonCapabilityNotGranted
-	}
-	if route.Status == app.RouteMatched && route.Slots.TargetKind == string(app.TargetKindLocation) && !r.grantedCapabilities(run)[app.ToolCapabilityWeatherRender] {
+	if route.Status == app.RouteMatched && route.Slots.TargetKind == string(app.TargetKindLocation) &&
+		!capabilityGranted(r.grantedCapabilities(run), []app.CapabilityRequirement{{Name: app.ToolCapabilityWeatherRender}}) {
 		route.Slots.Format = "text"
 	}
 }

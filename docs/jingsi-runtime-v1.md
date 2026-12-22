@@ -84,9 +84,15 @@ consumes it. The contract accepts it up to 1 MiB but caps every response at
 131072 bytes, so result summaries are held to 64 KiB regardless of the
 requested budget.
 
-Routing offers the model only the capabilities whose first step the grant covers.
-When none fits, the execution fails and says that the capability is not granted; a
-tool that is granted but not enabled is reported as unavailable. A weather
+Routing offers the model only the capabilities whose first step, and whose changing
+step after a lookup, the grant covers; listing reminders does not offer creating one.
+When none fits, the execution does not fail: the model answers in words from the goal,
+the Memory Context and the recent messages, is told which actions this task lacks, and
+says what it did not do. Requests for a reminder, a lookup or a note end this way. Only
+a request whose point is an effect fails: a change that is not granted with a text that
+says so, and a request to send something to someone else with the summary code
+`external_delivery_unsupported`. JingSi keeps the owner's long-term memory, so "remember
+this" is confirmed in words and calls no memory tool. A weather
 question is answered in words from `weather.lookup` unless
 `media.render_weather_card` is granted as well, which renders the card.
 
@@ -151,12 +157,14 @@ deterministic mock capacity profile; this is local provider/file-tool evidence,
 not a live model, external-network or GB10 acceptance claim.
 
 Memory is included only when JingSi supplied the bounded v1 `memory_context`.
-The goal remains the sole owner-intent input for risk, guard, semantic routing,
-message control, and capability admission. Memory summary is persisted in a
-separate task-context field for deterministic resume and is added to workflow
-prompts only after the route and authority boundary are frozen, under an explicit
-data-only marker. A malicious or merely off-topic Memory Context therefore cannot
-select a capability, add a return endpoint, or widen tool authority. Results expose
+The goal remains the sole owner-intent input for risk, guard, target grounding and
+message control. The Memory summary is persisted in a separate task-context field for
+deterministic resume. The routing decision reads it as data, so a question that it
+already answers is not taken for a lookup, and the workflow prompts carry it under an
+explicit data-only marker. The decision can choose only among the capabilities the grant
+covers, and the step that recognizes a delivery never sees the summary. A malicious or
+merely off-topic Memory Context can therefore influence which granted capability runs,
+but cannot add a return endpoint or widen tool authority. Results expose
 only coarse state, bounded summary, and opaque versioned trace/artifact references;
 internal paths and store identifiers do not cross this surface.
 
@@ -197,8 +205,8 @@ session reference. With it `memory_context.memory_refs` may be empty.
 
 Recent messages stand where a conversation's history would be, in routing and in
 the workflow prompts, under a heading that marks them as read-only data that never
-authorizes anything. Unlike Memory they are visible to routing, because references
-such as "the second one" can only be resolved there; tool exposure still depends on
+authorizes anything. Routing sees them because references such as "the second one"
+can only be resolved there; tool exposure still depends on
 the grant alone. They are stored with the run, not as messages.
 
 A JingSi run never reads history from SparkClaw's store, with or without a package,
@@ -223,7 +231,9 @@ Text is written every 250 ms or 2048 bytes; after 512 stream events the interval
 summary may have (`max_output_bytes`, at most 64 KiB); beyond that the text stops
 early. An event page ends at about 96 KiB even when `limit` allows more.
 
-Routing takes a few seconds and writes no event. A caller that shows the text as it
+Routing takes a few seconds and writes no event. The separate call that splits a
+delivery from the request runs only when the goal names one and has at most 300
+characters, because it copies the goal word by word. A caller that shows the text as it
 is written should keep a short poll interval through that silence while the
 execution runs; one that backs off to seconds receives a short answer in one page.
 

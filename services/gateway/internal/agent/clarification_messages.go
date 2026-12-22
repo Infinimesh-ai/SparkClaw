@@ -102,8 +102,11 @@ var routingFailureMessages = map[string]ownerFailureMessage{
 		timerZH: "这条定时任务的内容目前不支持处理，请修改任务后再试。",
 		timerEN: "The scheduled request is not supported yet. Please revise the schedule."},
 	reasonCapabilityNotGranted: {class: failureUnsupported,
-		zh: "完成这项任务需要的能力没有授权给这次任务，或目前不支持，因此没有执行。",
-		en: "This task needs a capability that is not authorized for it or not supported, so it did not run."},
+		zh: "这项任务需要实际执行操作（例如修改文件或操作页面），但这次任务没有相应的授权，或目前不支持，因此没有执行，也没有做任何改动。",
+		en: "This task needs an action, such as changing a file or operating a page, that is not authorized for it or not supported. It did not run and nothing was changed."},
+	ReasonExternalDeliveryUnsupported: {class: failureUnsupported,
+		zh: "这次任务不支持发送邮件、消息或文件给其他人，因此没有发送任何内容。",
+		en: "Sending email, messages or files to other people is not supported in this task, so nothing was sent."},
 
 	// Unavailable: the capability exists but cannot run right now. A model
 	// outage says so directly rather than naming the pipeline stage it hit.

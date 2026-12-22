@@ -173,6 +173,9 @@ func (r Runtime) runWorkflowModelAnswerStep(ctx context.Context, sessionID strin
 		conversationAnswerSystemPrompt(run.MessageContext),
 		finalAnswerLanguageInstruction(finalAnswerGoal(run, content)),
 	}, "\n")
+	if providedTaskRun(run) {
+		system += "\n" + r.providedTaskAnswerInstructions(run)
+	}
 	admission, contextErr := r.admitConversationAnswerPrompt(ctx, run, system, content, contextSnapshot)
 	if contextErr != nil {
 		result := workflowprofile.StageResult{}

@@ -54,7 +54,19 @@ const grantedCandidatesRule = "\nThis task may use only the listed candidates; t
 // intentDecisionChatOptions closes the answer to three shapes. decision is
 // listed first so the constrained decoder commits to the kind of answer
 // before naming candidates.
-func intentDecisionChatOptions(eligible []semanticrouting.Candidate) modelrouter.ChatOptions {
+//
+// For a provided task, no_route also says what the request needs.
+func intentDecisionChatOptions(eligible []semanticrouting.Candidate, provided bool) modelrouter.ChatOptions {
+	noRoute := func(decision modelrouter.SchemaProperty) map[string]any {
+		required, properties := []any{"decision"}, modelrouter.OrderedProperties{decision}
+		if provided {
+			required = append(required, "needs")
+			properties = append(properties, modelrouter.SchemaProperty{Name: "needs", Schema: map[string]any{
+				"type": "string", "enum": []any{string(needWords), string(needSchedule), string(needChange), string(needSend)},
+			}})
+		}
+		return map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": properties}
+	}
 	ids := make([]any, 0, len(eligible))
 	for _, candidate := range eligible {
 		ids = append(ids, candidate.ID)
@@ -77,10 +89,7 @@ func intentDecisionChatOptions(eligible []semanticrouting.Candidate) modelrouter
 					"type": "array", "items": candidateID, "minItems": 2, "maxItems": 2,
 				}}},
 			},
-			map[string]any{
-				"type": "object", "additionalProperties": false, "required": []any{"decision"},
-				"properties": modelrouter.OrderedProperties{decision(semanticrouting.ModelDecisionNoRoute)},
-			},
+			noRoute(decision(semanticrouting.ModelDecisionNoRoute)),
 		}},
 	}}
 }
@@ -89,31 +98,38 @@ type intentDecisionOutput struct {
 	Decision     semanticrouting.ModelDecision `json:"decision"`
 	CandidateID  string                        `json:"candidate_id,omitempty"`
 	CandidateIDs []string                      `json:"candidate_ids,omitempty"`
+	Needs        unservedNeed                  `json:"needs,omitempty"`
 }
 
-func parseIntentDecision(content string, eligible []semanticrouting.Candidate) (semanticrouting.Decision, error) {
+// parseIntentDecision returns the decision and, for an unserved provided task,
+// what the request needs.
+func parseIntentDecision(content string, eligible []semanticrouting.Candidate, provided bool) (semanticrouting.Decision, unservedNeed, error) {
 	decoder := json.NewDecoder(strings.NewReader(strings.TrimSpace(content)))
 	decoder.DisallowUnknownFields()
 	var output intentDecisionOutput
 	if err := decoder.Decode(&output); err != nil {
-		return semanticrouting.Decision{}, err
+		return semanticrouting.Decision{}, "", err
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return semanticrouting.Decision{}, errors.New("routing decision contains trailing content")
+		return semanticrouting.Decision{}, "", errors.New("routing decision contains trailing content")
+	}
+	if output.Needs != "" && (!provided || output.Decision != semanticrouting.ModelDecisionNoRoute) {
+		return semanticrouting.Decision{}, "", errors.New("only a no_route decision of a provided task may name needs")
 	}
 	ids := output.CandidateIDs
 	switch output.Decision {
 	case semanticrouting.ModelDecisionRoute:
 		if len(ids) != 0 || output.CandidateID == "" {
-			return semanticrouting.Decision{}, errors.New("route decision must name exactly one candidate_id")
+			return semanticrouting.Decision{}, "", errors.New("route decision must name exactly one candidate_id")
 		}
 		ids = []string{output.CandidateID}
 	default:
 		if output.CandidateID != "" {
-			return semanticrouting.Decision{}, errors.New("only a route decision may name candidate_id")
+			return semanticrouting.Decision{}, "", errors.New("only a route decision may name candidate_id")
 		}
 	}
-	return semanticrouting.DecideFromModel(eligible, output.Decision, ids)
+	decision, err := semanticrouting.DecideFromModel(eligible, output.Decision, ids)
+	return decision, output.Needs, err
 }
 
 type intentDecisionResult struct {
@@ -121,6 +137,8 @@ type intentDecisionResult struct {
 	model    string
 	// failure is a stable reason recorded when the model could not decide.
 	failure string
+	// need is what an unserved provided task needs.
+	need unservedNeed
 }
 
 // decideIntent asks the routing model once. A failed, oversized or invalid
@@ -134,10 +152,13 @@ func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query strin
 		return unavailable("decision_graph_projection_invalid", "")
 	}
 	operation := modelcapacity.OperationIntentDecision
-	options := intentDecisionChatOptions(eligible)
+	options := intentDecisionChatOptions(eligible, promptContext.Provided)
 	system := intentDecisionSystem(r.profiles)
 	if narrowed {
 		system += grantedCandidatesRule
+	}
+	if promptContext.Provided {
+		system += providedTaskRoutingRule
 	}
 	admission, err := r.admitTreePrompt(ctx, operation, system, query, sourceKind, string(graphJSON), promptContext, options)
 	if err != nil {
@@ -145,7 +166,12 @@ func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query strin
 		return unavailable("decision_prompt_oversized", "")
 	}
 	r.auditTreePromptCompression(ctx, sessionID, runID, operation, admission)
-	callCtx, cancel := context.WithTimeout(ctx, time.Duration(r.semanticRouter.calibration.DecisionTimeoutMS)*time.Millisecond)
+	timeoutMS := r.semanticRouter.calibration.DecisionTimeoutMS
+	if promptContext.SplitSkipped {
+		// The decision may use the time that the split did not.
+		timeoutMS += r.semanticRouter.calibration.SplitTimeoutMS
+	}
+	callCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
 	defer cancel()
 	started := time.Now().UTC()
 	chat, callErr := r.models.ChatWithProfileOptions(callCtx, operation, "fast", admission.System, admission.User, options)
@@ -156,11 +182,11 @@ func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query strin
 	if callErr != nil {
 		return unavailable("decision_call_failed", chat.Model)
 	}
-	decision, err := parseIntentDecision(chat.Content, eligible)
+	decision, need, err := parseIntentDecision(chat.Content, eligible, promptContext.Provided)
 	if err != nil {
 		return unavailable("decision_output_invalid", chat.Model)
 	}
-	return intentDecisionResult{decision: decision, model: chat.Model}
+	return intentDecisionResult{decision: decision, model: chat.Model, need: need}
 }
 
 func persistedIntentDecision(router *semanticIntentRouter, result intentDecisionResult) app.IntentDecision {

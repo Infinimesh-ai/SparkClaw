@@ -491,6 +491,14 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 		}
 	}
 	dispatch, err := r.dispatchMatchedWorkflow(ctx, run, route, returnRoute, userMessage.ID)
+	if errors.Is(err, errNoWorkflowTool) && providedTaskRun(run) && routeNeedOf(route) != needChange {
+		// Nothing ran yet, so the task can still be answered in words.
+		if route, err = r.wordsRoute(agentContent, routeNeedOf(route)); err != nil {
+			return Result{}, err
+		}
+		run.MessageContext.Route = route
+		dispatch, err = r.dispatchMatchedWorkflow(ctx, run, route, returnRoute, userMessage.ID)
+	}
 	if err != nil {
 		result, blockErr := r.blockWorkflowSetup(ctx, run, visibleContent, err)
 		if blockErr != nil {

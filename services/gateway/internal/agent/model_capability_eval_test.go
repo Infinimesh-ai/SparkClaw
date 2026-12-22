@@ -833,7 +833,7 @@ func acceptModelCapabilityOutput(h *mcHarness, scenario mcScenario, context mcCo
 	}
 	switch scenario.Surface {
 	case "intent_decision":
-		decision, err := parseIntentDecision(content, context.eligible)
+		decision, _, err := parseIntentDecision(content, context.eligible, false)
 		if err != nil {
 			return reject(err)
 		}

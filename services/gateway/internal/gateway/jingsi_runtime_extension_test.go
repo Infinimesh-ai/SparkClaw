@@ -30,6 +30,7 @@ type jingSiFixture struct {
 	url           string
 	authorization jingsiruntime.Authorization
 	executionID   string
+	memory        *jingsiruntime.MemoryContext // submitted with the goal
 }
 
 func newJingSiFixture(t *testing.T) *jingSiFixture {
@@ -85,7 +86,7 @@ func (f *jingSiFixture) submit(goal string, background *jingsiruntime.ContextPac
 	response := gatewayRuntimeCall(f.T, f.url+"/v1/executions:submit", jingsiruntime.SubmitRequest{
 		Protocol: jingsiruntime.Protocol, Kind: "execution.submit.request", RequestID: "request_submit", Authorization: f.authorization,
 		Payload: jingsiruntime.SubmitPayload{
-			RequestKey: "task_demo:runtime-submit", Goal: goal, Target: "sparkclaw", ContextPackage: background,
+			RequestKey: "task_demo:runtime-submit", Goal: goal, Target: "sparkclaw", ContextPackage: background, MemoryContext: f.memory,
 			Capabilities: []string{"delta", "progress", "approval", "clarification"},
 			Budget:       jingsiruntime.Budget{MaxRuntimeMS: 60000, MaxToolCalls: 8, MaxOutputBytes: 8192},
 		},

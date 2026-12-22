@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,10 @@ func newSemanticIntentRouter(catalogRevision string, graph *semanticrouting.Grap
 	}
 	return &semanticIntentRouter{graph: graph, calibration: semanticrouting.DefaultCalibration()}
 }
+
+// errRequestSplitSkipped lets the whole request enter routing, as a failed
+// split does.
+var errRequestSplitSkipped = errors.New("the request is routed without a split")
 
 func (r Runtime) routeIntent(ctx context.Context, sessionID, runID, content string) (IntentRoutingOutput, error) {
 	return r.routeIntentWithRequest(ctx, sessionID, runID, content, nil, nil, "")
@@ -104,9 +109,17 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 		documents = workflowprofile.DocumentContextResolution{Unavailable: true}
 	}
 	promptContext := newTreeRoutingPromptContext(resources, history.Selected, documents)
+	provided := hasRun && providedTaskRun(run)
+	promptContext.Provided = provided
 	externalMCP := hasRun && run.MessageContext != nil && isExternalMCPInvocation(run.MessageContext.MCP)
-	split, splitErr := r.splitIntentRequest(ctx, sessionID, runID, content, sourceKind, promptContext, externalMCP, time.Duration(r.semanticRouter.calibration.SplitTimeoutMS)*time.Millisecond)
+	split, splitErr := requestSplit{}, errRequestSplitSkipped
+	if !skipsRequestSplit(run, content) {
+		split, splitErr = r.splitIntentRequest(ctx, sessionID, runID, content, sourceKind, promptContext, externalMCP, time.Duration(r.semanticRouter.calibration.SplitTimeoutMS)*time.Millisecond)
+	}
 	selected := selectedClarification(ctx)
+	if provided && (errors.Is(splitErr, errExternalRequestIncomplete) || splitErr == nil && split.DeliveryMode == "explicit_external") {
+		return r.terminalRouting(app.RouteBlocked, ReasonExternalDeliveryUnsupported), nil
+	}
 	if errors.Is(splitErr, errExternalRequestIncomplete) {
 		return r.terminalRouting(app.RouteClarify, "delivery_split_unavailable"), nil
 	}
@@ -177,6 +190,11 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	}
 	grounding.HasUnsupportedMedia = len(resources) > 0 || len(locators) > 0
 	treePromptContext := newTreeRoutingPromptContext(resources, history.Selected, documents)
+	treePromptContext.Provided = provided
+	treePromptContext.SplitSkipped = errors.Is(splitErr, errRequestSplitSkipped)
+	if provided {
+		treePromptContext.TaskContext = strings.TrimSpace(run.MessageContext.AuthorizedContextData)
+	}
 	if splitErr == nil {
 		treePromptContext.DeliveryMode = split.DeliveryMode
 		treePromptContext.DeliveryObjectKind = split.DeliveryObjectKind
@@ -208,14 +226,25 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 			}
 		}
 	}
-	if split.Deferred && (len(decision.Candidates) == 0 || !isScheduleCreateCandidate(decision.Candidates[0])) {
+	confirms := provided && len(decision.Candidates) == 1 && isConversationAnswerCandidate(decision.Candidates[0])
+	if provided && split.Deferred && !confirms && decision.Verdict != semanticrouting.VerdictBlocked && !slices.ContainsFunc(eligible, isScheduleCreateCandidate) {
+		// Nothing can run later in this task; doing it now would be wrong.
+		decision, decided.need = semanticrouting.Decision{Verdict: semanticrouting.VerdictLow, ReasonCode: semanticrouting.ReasonModelNoRoute}, needSchedule
+	}
+	unserved := provided && decision.Verdict == semanticrouting.VerdictLow
+	if split.Deferred && !unserved && !confirms && (len(decision.Candidates) == 0 || !isScheduleCreateCandidate(decision.Candidates[0])) {
 		return r.terminalRouting(app.RouteClarify, "deferred_request_requires_schedule"), nil
 	}
 	route, err := r.routeFromIntentDecision(ctx, businessContent, grounding, decision, clientTimezone)
 	if err != nil {
 		return IntentRoutingOutput{}, err
 	}
-	r.fitRouteToGrant(run, &route, len(ungranted) > 0)
+	if provided && route.Status == app.RouteUnmatched {
+		if route, err = r.unservedRoute(businessContent, decided.need); err != nil {
+			return IntentRoutingOutput{}, err
+		}
+	}
+	r.fitRouteToGrant(run, &route)
 	if err := r.capabilities.ValidateDecision(route); err != nil {
 		return IntentRoutingOutput{}, err
 	}
@@ -226,6 +255,9 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	}
 	if len(ungranted) > 0 {
 		routed["ungranted_candidates"] = ungranted
+	}
+	if unserved {
+		routed["unserved_need"], routed["route_reason"] = decided.need, route.Reason
 	}
 	r.addAudit(ctx, app.AuditEvent{
 		SessionID: sessionID, RunID: runID, Actor: "semantic-router", Type: "capability.routed",

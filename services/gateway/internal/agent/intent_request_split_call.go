@@ -29,6 +29,9 @@ func (r Runtime) splitIntentRequest(ctx context.Context, sessionID, runID, owner
 	defer cancel()
 	options := requestSplitChatOptions()
 	system := requestSplitSystem()
+	if promptContext.Provided {
+		system += "\nA fact or plan the owner tells to remember, note or record (记住, 记一下) is not a delivery and not deferred, whatever it mentions: use mode none."
+	}
 	// One call only: a repair round returned the same invalid split in every
 	// measured failure. A split that fails validation lets the whole request
 	// enter routing, except an external send, which is kept whole or clarified.

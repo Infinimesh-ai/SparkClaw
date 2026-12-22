@@ -23,7 +23,7 @@ func TestIntentDecisionSchemaClosesTheThreeAnswersOverEligibleCandidates(t *test
 		t.Fatal(err)
 	}
 	eligible := graph.EligibleCandidates(app.MessageSourceWeb)[:3]
-	options := intentDecisionChatOptions(eligible)
+	options := intentDecisionChatOptions(eligible, false)
 	if options.StrictJSONSchema == nil || options.StrictJSONSchema.Name != "intent_routing_decision" {
 		t.Fatalf("decision options are not a strict schema: %#v", options)
 	}
@@ -61,11 +61,11 @@ func TestParseIntentDecisionRejectsMixedShapes(t *testing.T) {
 		`{"decision":"route","candidate_id":"` + first + `"} {}`,
 		`not json`,
 	} {
-		if decision, err := parseIntentDecision(content, eligible); err == nil {
+		if decision, _, err := parseIntentDecision(content, eligible, false); err == nil {
 			t.Fatalf("accepted %s as %#v", content, decision)
 		}
 	}
-	decision, err := parseIntentDecision(`{"decision":"clarify","candidate_ids":["`+second+`","`+first+`"]}`, eligible)
+	decision, _, err := parseIntentDecision(`{"decision":"clarify","candidate_ids":["`+second+`","`+first+`"]}`, eligible, false)
 	if err != nil || decision.Verdict != semanticrouting.VerdictAmbiguous || decision.Candidates[0].ID != second {
 		t.Fatalf("clarify decision = %#v, %v", decision, err)
 	}
@@ -150,5 +150,29 @@ func TestIntentDecisionCallsTheModelOnceWithoutRepairOrFallback(t *testing.T) {
 				t.Fatalf("decision model call record = %#v", recorded)
 			}
 		})
+	}
+}
+
+// Only a provided task's no_route says what the request needs; every other
+// source keeps the closed shape it had.
+func TestIntentDecisionNeedsBelongToProvidedTasks(t *testing.T) {
+	graph, err := defaultWorkflowProfileRegistry().SemanticGraph(capability.MustDefaultCatalog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eligible := graph.EligibleCandidates(app.MessageSourceWeb)
+	const unserved = `{"decision":"no_route","needs":"send"}`
+	if _, need, err := parseIntentDecision(unserved, eligible, true); err != nil || need != needSend {
+		t.Fatalf("provided need = %q, %v", need, err)
+	}
+	if _, _, err := parseIntentDecision(unserved, eligible, false); err == nil {
+		t.Fatal("another source accepted needs")
+	}
+	if _, _, err := parseIntentDecision(`{"decision":"route","candidate_id":"`+eligible[0].ID+`","needs":"send"}`, eligible, true); err == nil {
+		t.Fatal("a route accepted needs")
+	}
+	plain, _ := json.Marshal(intentDecisionChatOptions(eligible, false).StrictJSONSchema.Schema)
+	if strings.Contains(string(plain), "needs") {
+		t.Fatal("the schema of other sources changed")
 	}
 }

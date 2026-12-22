@@ -27,6 +27,12 @@ func (r Runtime) saveToolCall(ctx context.Context, call app.ToolCall) (app.ToolC
 	saved, err := saveToolCallRecord(ctx, r.store, call)
 	if err == nil {
 		r.recordEvidenceToolCall(ctx, saved)
+		switch {
+		case saved.Status.Completed():
+			reportToolActivity(ctx, saved.Tool, ToolActivityCompleted)
+		case saved.Status.Failed():
+			reportToolActivity(ctx, saved.Tool, ToolActivityFailed)
+		}
 	}
 	return saved, err
 }

@@ -97,9 +97,9 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		if run, err = r.saveRun(ctx, run); err != nil {
 			return Result{}, true, err
 		}
-		workflowExecution = r.runWorkflowWithSeed(
+		workflowExecution = r.runWorkflowWithSeedAndStream(
 			ctx, run.SessionID, run, content, profile, stageContext, visibleTools,
-			seedCalls, observations, history.Selected,
+			seedCalls, observations, history.Selected, resumeStream(ctx),
 		)
 		if credentialChange = integrationCredentialChangeCause(ctx); credentialChange != nil {
 			if ctx, err = r.cancelExecutionForCredentialChange(ctx, run.ID, &workflowExecution, credentialChange); err != nil {

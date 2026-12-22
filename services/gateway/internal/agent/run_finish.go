@@ -92,6 +92,7 @@ type runFinishTrail int
 
 const (
 	// runTrailEpisodeAndTrace saves an episode summary and writes the trace.
+	// A provided task leaves no episode: its provider owns cross-task memory.
 	runTrailEpisodeAndTrace runFinishTrail = iota
 	// runTrailTraceOnly writes the trace without an episode summary.
 	runTrailTraceOnly
@@ -193,7 +194,7 @@ func (r Runtime) finishRun(ctx context.Context, run app.AgentRun, finish runFini
 		}
 	}
 	var episode *app.EpisodeSummary
-	if finish.Trail == runTrailEpisodeAndTrace {
+	if finish.Trail == runTrailEpisodeAndTrace && !providedTaskRun(run) {
 		summary := summarizeEpisode(finish.Goal, run, finished.ToolCalls, finished.Approvals, run.Summary, now)
 		if _, err := r.store.SaveEpisodeSummary(ctx, summary); err != nil {
 			return finishedRun{}, fmt.Errorf("persist %s episode: %w", finish.Label, err)

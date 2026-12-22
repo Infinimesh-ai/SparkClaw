@@ -142,6 +142,18 @@ type MessageIngressContext struct {
 	Authorization  MessageAuthorization `json:"authorization"`
 	ReturnRoute    ReturnRoute          `json:"return_route"`
 	ClientTimezone string               `json:"client_timezone,omitempty"`
+	// ProvidedConversation is the conversation background a task provider
+	// handed over with the request, oldest first.
+	ProvidedConversation []ProvidedMessage `json:"provided_conversation,omitempty"`
+}
+
+// ProvidedMessage is one conversation turn supplied with a task by its
+// provider. It is read-only background for that task and never becomes part
+// of SparkClaw's own message history.
+type ProvidedMessage struct {
+	Role    string    `json:"role"`
+	Content string    `json:"content"`
+	At      time.Time `json:"at"`
 }
 
 type MessagePart struct {
@@ -271,6 +283,9 @@ type MessageRunContext struct {
 	// for deterministic workflow resume, but is never part of owner intent,
 	// risk, guard, message-control, or capability admission.
 	AuthorizedContextData string `json:"authorized_context_data,omitempty"`
+	// ProvidedConversation is persisted so a resumed run sees the same
+	// background its first step saw.
+	ProvidedConversation []ProvidedMessage `json:"provided_conversation,omitempty"`
 	// ExternalSendApproval is set when an owner's text requested sending to an
 	// endpoint other than the current conversation; delivery waits for owner
 	// approval of the exact result.

@@ -165,7 +165,13 @@ func (r Runtime) HandleMessageWithIngress(ctx context.Context, sessionID, messag
 // HandleMessageWithIngressAndContext keeps provider-authorized task context
 // separate from the owner request used for routing and authority decisions.
 func (r Runtime) HandleMessageWithIngressAndContext(ctx context.Context, sessionID, messageID, runID, content string, attachments []MessageAttachment, ingress app.MessageIngressContext, authorizedContext string) (Result, error) {
-	return r.handleMessageWithMediaLocators(ctx, sessionID, content, attachments, nil, messageID, runID, &ingress, nil, nil, nil, authorizedContext)
+	return r.HandleMessageStreamWithIngressAndContext(ctx, sessionID, messageID, runID, content, attachments, ingress, authorizedContext, nil)
+}
+
+// HandleMessageStreamWithIngressAndContext is HandleMessageWithIngressAndContext
+// with the final answer streamed to emit; a nil emit does not stream.
+func (r Runtime) HandleMessageStreamWithIngressAndContext(ctx context.Context, sessionID, messageID, runID, content string, attachments []MessageAttachment, ingress app.MessageIngressContext, authorizedContext string, emit StreamHandler) (Result, error) {
+	return r.handleMessageWithMediaLocators(ctx, sessionID, content, attachments, emit, messageID, runID, &ingress, nil, nil, nil, authorizedContext)
 }
 
 func (r Runtime) HandleMCPConversation(ctx context.Context, sessionID, messageID, runID string, request app.MCPConversationRequest, ingress app.MessageIngressContext) (Result, error) {
@@ -215,7 +221,9 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	}
 	normalizedIngress := messageplane.Ingress{Session: session, Message: message}
 	clientTimezone := ""
+	var providedConversation []app.ProvidedMessage
 	if ingress != nil {
+		providedConversation = append(providedConversation, ingress.ProvidedConversation...)
 		normalizedIngress.OwnerID = ingress.OwnerID
 		normalizedIngress.SourceKind = ingress.Source.Kind
 		normalizedIngress.Adapter = ingress.Source.Adapter
@@ -273,6 +281,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 			RequestContent: envelope.Content, MediaLocators: append([]app.MessageMediaLocator(nil), envelope.MediaLocators...),
 			ReturnRoute: envelope.ReturnRoute, MCP: invocation, ClientTimezone: clientTimezone,
 			AuthorizedContextData: strings.TrimSpace(authorizedContext),
+			ProvidedConversation:  providedConversation,
 		},
 	}
 	if snapshot, ok := ctx.Value(workbenchContextKey{}).(WorkbenchContext); ok && snapshot.sessionID == sessionID {
@@ -1346,6 +1355,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		}
 	}
 	ctx = r.beginEvidenceToolCall(ctx, call)
+	reportToolActivity(ctx, call.Tool, ToolActivityStarted)
 	execCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	execCtx = toolhub.WithProgressReporter(execCtx, func(text string) {

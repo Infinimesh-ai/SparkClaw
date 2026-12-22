@@ -49,7 +49,7 @@ func integrationCredentialPersistenceContext(ctx context.Context) context.Contex
 // the cancelled parent so the terminal state can still be persisted.
 func (r Runtime) cancelExecutionForCredentialChange(ctx context.Context, runID string, execution *workflowprofile.StageResult, cause error) (context.Context, error) {
 	ctx = context.WithoutCancel(ctx)
-	if err := r.stopPendingApprovalsForIntegrationChange(ctx, runID, cause); err != nil {
+	if err := r.stopPendingApprovals(ctx, runID, cause); err != nil {
 		return ctx, err
 	}
 	execution.Cancelled = true
@@ -62,7 +62,7 @@ func (r Runtime) cancelExecutionForCredentialChange(ctx context.Context, runID s
 
 func (r Runtime) completeIntegrationCredentialChangedRun(ctx context.Context, run app.AgentRun, cause error) (Result, error) {
 	now := time.Now().UTC()
-	if err := r.stopPendingApprovalsForIntegrationChange(ctx, run.ID, cause); err != nil {
+	if err := r.stopPendingApprovals(ctx, run.ID, cause); err != nil {
 		return Result{}, err
 	}
 	var route *app.RouteDecision
@@ -97,19 +97,21 @@ func (r Runtime) completeIntegrationCredentialChangedRun(ctx context.Context, ru
 	}, nil
 }
 
-func (r Runtime) stopPendingApprovalsForIntegrationChange(ctx context.Context, runID string, cause error) error {
+// stopPendingApprovals withdraws the run's undecided approvals and fails the
+// tool calls that waited for them with cause.
+func (r Runtime) stopPendingApprovals(ctx context.Context, runID string, cause error) error {
 	approvals, err := r.store.ListApprovals(ctx, app.ApprovalStatusPending)
 	if err != nil {
-		return fmt.Errorf("load pending approvals after credential change: %w", err)
+		return fmt.Errorf("load pending approvals to stop: %w", err)
 	}
 	for _, approval := range approvalsForRun(approvals, runID) {
 		candidate, resolveErr := r.store.ResolveApproval(ctx, approval.ID, app.ApprovalStatusResolvedElsewhere, cause.Error())
 		if _, resolveErr = store.ReconcileApprovalWrite(ctx, r.store, candidate, resolveErr); resolveErr != nil {
-			return fmt.Errorf("stop approval after credential change: %w", resolveErr)
+			return fmt.Errorf("stop approval: %w", resolveErr)
 		}
 		call, ok, loadErr := r.store.GetToolCall(ctx, approval.ToolCallID)
 		if loadErr != nil {
-			return fmt.Errorf("load approval tool call after credential change: %w", loadErr)
+			return fmt.Errorf("load stopped approval tool call: %w", loadErr)
 		}
 		if !ok || call.Status != app.ToolCallStatusApprovalPending {
 			continue
@@ -121,7 +123,7 @@ func (r Runtime) stopPendingApprovalsForIntegrationChange(ctx context.Context, r
 		call.ErrorCode = string(app.ToolErrorCodeFrom(cause))
 		call.ObservationSummary = adaptToolResult(toolResultAdapterInput{Call: call, Err: cause, MaxBytes: r.observationSummaryLimit()})
 		if _, saveErr := r.saveToolCall(ctx, call); saveErr != nil {
-			return fmt.Errorf("stop approval tool call after credential change: %w", saveErr)
+			return fmt.Errorf("stop approval tool call: %w", saveErr)
 		}
 	}
 	return nil

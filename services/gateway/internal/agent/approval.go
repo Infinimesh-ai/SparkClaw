@@ -188,6 +188,7 @@ func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Appro
 	if _, err := r.saveToolCall(ctx, call); err != nil {
 		return app.ToolCall{}, fmt.Errorf("persist running approved tool call: %w", err)
 	}
+	reportToolActivity(ctx, call.Tool, ToolActivityStarted)
 	var result toolhub.Result
 	if pptxMutation {
 		result, err = r.tools.PublishSealedPPTXCandidate(execCtx, call.Tool, call.Arguments, call.SessionID, call.RunID)

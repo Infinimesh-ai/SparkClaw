@@ -101,6 +101,9 @@ var routingFailureMessages = map[string]ownerFailureMessage{
 		en:      "This kind of request is not supported yet.",
 		timerZH: "这条定时任务的内容目前不支持处理，请修改任务后再试。",
 		timerEN: "The scheduled request is not supported yet. Please revise the schedule."},
+	reasonCapabilityNotGranted: {class: failureUnsupported,
+		zh: "完成这项任务需要的能力没有授权给这次任务，或目前不支持，因此没有执行。",
+		en: "This task needs a capability that is not authorized for it or not supported, so it did not run."},
 
 	// Unavailable: the capability exists but cannot run right now. A model
 	// outage says so directly rather than naming the pipeline stage it hit.
@@ -320,6 +323,9 @@ var workflowFailureMessages = map[workflowprofile.FailureCode]ownerFailureMessag
 	workflowprofile.FailureSetup: {class: failureUnavailable,
 		zh: "这项功能暂时无法启动，请稍后重试。",
 		en: "This feature cannot start right now. Please try again later."},
+	workflowprofile.FailureToolUnavailable: {class: failureUnavailable,
+		zh: "完成这项任务需要的工具没有启用，或没有授权给这次任务，暂时无法执行。",
+		en: "This task needs a tool that is not enabled or not authorized for it, so it cannot run right now."},
 	workflowprofile.FailureOutcomeInvalid: {class: failureUnavailable,
 		zh: "暂时无法确认这次操作的结果，请先检查实际结果，再决定是否重试。",
 		en: "The result of this action cannot be confirmed right now. Check the actual result before deciding whether to retry."},

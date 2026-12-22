@@ -7,10 +7,17 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
+// errNoWorkflowTool means that no tool the active stage needs is registered,
+// enabled and granted to the run. Support tools alone cannot serve a stage.
+var errNoWorkflowTool = errors.New("no registered tool satisfies the active workflow scope")
+
 func workflowDirectorySelection(state app.WorkflowNodeState, view app.DirectoryView) ([]app.ToolDirectoryEntryID, error) {
 	primaryView, primaryState, supportEntryIDs, err := workflowDirectoryPartitions(state, view)
 	if err != nil {
 		return nil, err
+	}
+	if len(primaryView.Entries) == 0 {
+		return nil, errNoWorkflowTool
 	}
 	if state.CurrentScope.MaterializeAll {
 		entryIDs := make([]app.ToolDirectoryEntryID, 0, len(primaryView.Entries)+len(supportEntryIDs))

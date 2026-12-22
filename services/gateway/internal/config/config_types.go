@@ -68,12 +68,16 @@ type MCDSelectionConfig struct {
 // negative fences older than this are deleted by an hourly sweep. Zero keeps
 // every record forever. The window must exceed the longest reconciliation
 // delay JingSi may need, because a forgotten key can be bound again.
+//
+// AssistantName is what the assistant calls itself in the answers of JingSi's
+// executions. Empty keeps SparkClaw.
 type JingSiRuntimeConfig struct {
 	Enabled         bool   `json:"enabled"`
 	StateDir        string `json:"state_dir"`
 	BearerTokenFile string `json:"bearer_token_file,omitempty"`
 	MaxConcurrent   int    `json:"max_concurrent"`
 	RetentionDays   int    `json:"retention_days"`
+	AssistantName   string `json:"assistant_name,omitempty"`
 
 	BearerToken string `json:"-"`
 }

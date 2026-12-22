@@ -38,6 +38,9 @@ type jingSiAgentExecutor struct {
 	approvals  *approval.Service
 	// defaultRoot is the workspace of an owner without one of their own.
 	defaultRoot string
+	// assistantName is what the assistant calls itself in JingSi's
+	// executions; empty keeps SparkClaw.
+	assistantName string
 }
 
 // NewJingSiRuntimeProvider builds the provider, or nil when it is disabled.
@@ -58,6 +61,7 @@ func NewJingSiRuntimeProvider(cfg config.Config, runtime agent.Runtime, reposito
 		Retention: time.Duration(cfg.JingSiRuntime.RetentionDays) * 24 * time.Hour,
 	}, jingSiAgentExecutor{
 		runtime: runtime, repository: repository, approvals: approvals, defaultRoot: cfg.Workspaces.DefaultRoot,
+		assistantName: cfg.JingSiRuntime.AssistantName,
 	})
 }
 
@@ -120,6 +124,7 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 			ReturnRoute:          app.ReturnRoute{Mode: app.ReturnNowhere},
 			ClientTimezone:       background.ClientTimezone,
 			ProvidedConversation: providedConversation(background.RecentMessages),
+			AssistantName:        e.assistantName,
 		},
 		authorizedContext,
 		emit,

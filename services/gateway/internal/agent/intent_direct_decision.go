@@ -46,6 +46,11 @@ func intentDecisionSystem(profiles workflowProfileRegistry) string {
 	return strings.Join(lines, "\n")
 }
 
+// grantedCandidatesRule is added when a JingSi grant left candidates out. The
+// model otherwise declines a request of several steps because no single listed
+// candidate names all of them.
+const grantedCandidatesRule = "\nThis task may use only the listed candidates; the others are not granted. After the chosen candidate has gathered its evidence, the model writes the final answer from that evidence and the recent Agent context, so it can also summarize, list, or rewrite. For a request with several steps or a condition, choose the listed candidate that gathers the evidence it still needs, or conversation.answer when the recent context already holds that evidence. Return no_route when the request needs evidence or an action that no listed candidate provides."
+
 // intentDecisionChatOptions closes the answer to three shapes. decision is
 // listed first so the constrained decoder commits to the kind of answer
 // before naming candidates.
@@ -120,7 +125,7 @@ type intentDecisionResult struct {
 
 // decideIntent asks the routing model once. A failed, oversized or invalid
 // call yields the unavailable decision; there is no fallback channel.
-func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query string, promptContext treeRoutingPromptContext, sourceKind app.MessageSourceKind, eligible []semanticrouting.Candidate) intentDecisionResult {
+func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query string, promptContext treeRoutingPromptContext, sourceKind app.MessageSourceKind, eligible []semanticrouting.Candidate, narrowed bool) intentDecisionResult {
 	unavailable := func(reason, model string) intentDecisionResult {
 		return intentDecisionResult{decision: semanticrouting.Unavailable(), model: model, failure: reason}
 	}
@@ -130,7 +135,11 @@ func (r Runtime) decideIntent(ctx context.Context, sessionID, runID, query strin
 	}
 	operation := modelcapacity.OperationIntentDecision
 	options := intentDecisionChatOptions(eligible)
-	admission, err := r.admitTreePrompt(ctx, operation, intentDecisionSystem(r.profiles), query, sourceKind, string(graphJSON), promptContext, options)
+	system := intentDecisionSystem(r.profiles)
+	if narrowed {
+		system += grantedCandidatesRule
+	}
+	admission, err := r.admitTreePrompt(ctx, operation, system, query, sourceKind, string(graphJSON), promptContext, options)
 	if err != nil {
 		r.auditTreePromptAdmissionFailure(ctx, sessionID, runID, operation, err)
 		return unavailable("decision_prompt_oversized", "")

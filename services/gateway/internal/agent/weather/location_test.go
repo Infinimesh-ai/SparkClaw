@@ -18,6 +18,9 @@ func TestWeatherLocationRulesReadOneConfidentPlace(t *testing.T) {
 		"Show me the weather in London":    "London",
 		"What's the weather like in Paris": "Paris",
 		"Tokyo weather tomorrow":           "Tokyo",
+		"查询2026年12月30日（下周三）杭州的天气情况":        "杭州",
+		"武汉这周末天气好吗":                        "武汉",
+		"上海周六天气":                           "上海",
 		// No place, several places, or a phrase the rules cannot place: the
 		// model reads these.
 		"今天天气怎么样":                     "",
@@ -27,6 +30,7 @@ func TestWeatherLocationRulesReadOneConfidentPlace(t *testing.T) {
 		"北京和上海明天的天气":                  "",
 		"天津和平区今天天气":                   "",
 		"我这边明天会下雨吗":                   "",
+		"则先查询杭州12月29日前后的天气":           "",
 		"What's the weather":          "",
 		"weather in London and Paris": "",
 	}

@@ -14,7 +14,8 @@
   上下文包（最近消息、附件、时区），并声明 `delta`、`progress`、`approval`、`clarification`
   能力，分别对应流式正文、工具进度、经 `POST /v1/execution-approvals:resolve` 决定的审批，以及
   终态 `clarification_required`。JingSi 的 run 不再跨任务读写历史，保留期清理会删除其隐藏会话。
-  不带新字段的请求行为不变。见 `docs/jingsi-runtime-v1.md`。
+  不带新字段的请求行为不变。JingSi 的 run 只会路由到已授权的能力，未授予卡片工具时用文字回答
+  天气问题，并可配置助手名称（`jingsi_runtime_v1.assistant_name`）。见 `docs/jingsi-runtime-v1.md`。
 
 - 架构重构（2026-12-09/10，[方案](docs/architecture-refactor-plan.md)）：
   LocalMind 及其他 MCP 客户端经链路层访问 SparkClaw。控制台新增 `service`

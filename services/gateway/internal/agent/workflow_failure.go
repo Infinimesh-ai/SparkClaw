@@ -51,6 +51,8 @@ func publicWorkflowFailureMessage(code workflowprofile.FailureCode) string {
 		return "The message could not be prepared for delivery."
 	case workflowprofile.FailureConversationOutputInvalid:
 		return "The conversation model returned no usable answer."
+	case workflowprofile.FailureToolUnavailable:
+		return "The workflow needs a tool that is not enabled or not granted to this task."
 	case workflowprofile.FailureSetup:
 		return "The matched workflow could not be prepared safely."
 	default:

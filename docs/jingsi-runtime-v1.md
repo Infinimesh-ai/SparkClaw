@@ -30,7 +30,10 @@ serialized into public configuration, responses, records, or errors.
 1–64 executions (default 4). `SPARKCLAW_JINGSI_RUNTIME_V1_RETENTION_DAYS`
 (`jingsi_runtime_v1.retention_days`, default 30, 0 keeps records forever, at most
 3650) bounds how long terminal records and negative fences stay in the state
-directory; see "Operational bounds" below. The POST actions use media type
+directory; see "Operational bounds" below.
+`SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME` (`jingsi_runtime_v1.assistant_name`,
+at most 64 characters, default empty) is the name the assistant uses for itself in
+the answers of JingSi executions; empty keeps SparkClaw. The POST actions use media type
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`:
 
 - `/v1/executions:submit`
@@ -80,6 +83,12 @@ summary; it is not projected into the run because nothing inside the run
 consumes it. The contract accepts it up to 1 MiB but caps every response at
 131072 bytes, so result summaries are held to 64 KiB regardless of the
 requested budget.
+
+Routing offers the model only the capabilities whose first step the grant covers.
+When none fits, the execution fails and says that the capability is not granted; a
+tool that is granted but not enabled is reported as unavailable. A weather
+question is answered in words from `weather.lookup` unless
+`media.render_weather_card` is granted as well, which renders the card.
 
 ### Data and network scope
 
@@ -213,6 +222,10 @@ Text is written every 250 ms or 2048 bytes; after 512 stream events the interval
 2 seconds. One execution writes at most 1024 stream events and as much text as its
 summary may have (`max_output_bytes`, at most 64 KiB); beyond that the text stops
 early. An event page ends at about 96 KiB even when `limit` allows more.
+
+Routing takes a few seconds and writes no event. A caller that shows the text as it
+is written should keep a short poll interval through that silence while the
+execution runs; one that backs off to seconds receives a short answer in one page.
 
 ### Approvals
 

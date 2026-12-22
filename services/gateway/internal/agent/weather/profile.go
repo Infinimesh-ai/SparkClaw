@@ -34,6 +34,19 @@ func (Profile) Finalization() workflowprofile.FinalizationMode {
 	return workflowprofile.FinalizationGrounded
 }
 
+// FormatText is the route format of a run that answers in words. Every other
+// route renders cards.
+const FormatText = "text"
+
+// RouteFinalization has the model answer a text run from the looked-up
+// weather, so the answer covers the whole request ("... and list what to pack").
+func (p Profile) RouteFinalization(route app.RouteDecision) workflowprofile.FinalizationMode {
+	if route.Slots.Format == FormatText {
+		return workflowprofile.FinalizationModel
+	}
+	return p.Finalization()
+}
+
 // Intent reports whether lower-cased text asks about the weather.
 func Intent(lower string) bool {
 	return workflowprofile.ContainsEnglishSemanticTerm(lower, "weather", "forecast", "temperature", "rain", "snow", "wind", "umbrella") ||
@@ -46,7 +59,7 @@ func (p Profile) Resolve(route app.RouteDecision, sourceTurnID string) (app.Inte
 	intent.Objectives[0].Output = app.OutputKindImage
 	nodeID := app.WorkflowNodeID("weather")
 	renderScope := app.CapabilityScope{Requirements: []app.CapabilityRequirement{{Name: app.ToolCapabilityWeatherRender}}}
-	return intent, app.WorkflowPlan{
+	plan := app.WorkflowPlan{
 		SchemaVersion: 1, ProfileID: p.ID(), ProfileRevision: p.Revision(),
 		InitialNodeIDs: []app.WorkflowNodeID{nodeID}, Completion: app.CompletionEvidence, ResultProjection: app.WorkflowResultOutputsOnly,
 		Nodes: []app.WorkflowNode{{
@@ -70,7 +83,16 @@ func (p Profile) Resolve(route app.RouteDecision, sourceTurnID string) (app.Inte
 				MaxItems: 5,
 			},
 		}},
-	}, nil
+	}
+	if route.Slots.Format == FormatText {
+		intent.Objectives[0].Output = app.OutputKindText
+		plan.ResultProjection = app.WorkflowResultTextAndOutputs
+		node := &plan.Nodes[0]
+		node.Goal.Summary = "Read normalized Info weather data for each grounded location"
+		node.Transitions, node.ArgumentBindings = nil, node.ArgumentBindings[:1]
+		node.AllowedRisks = []app.RiskLevel{app.RiskRead}
+	}
+	return intent, plan, nil
 }
 
 func (Profile) Prepare(*app.WorkflowState) (workflowprofile.Preparation, error) {
@@ -91,6 +113,8 @@ func (Profile) Assess(state *app.WorkflowState, outcome app.ToolOutcome) app.Nod
 	assessment := workflowprofile.BaseNodeAssessment(outcome)
 	node := state.Nodes[outcome.NodeID]
 	switch {
+	case node.Stage == "lookup_weather" && state.Route.Slots.Format == FormatText && workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable):
+		assessment.Status, assessment.ReasonCode = app.AssessmentComplete, "weather_payload_available"
 	case node.Stage == "lookup_weather" && workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherPayloadAvailable):
 		assessment.Status, assessment.ReasonCode = app.AssessmentNeedsMoreEvidence, "weather_payload_available"
 	case node.Stage == "render_card" && workflowprofile.ContainsOutcomeSignal(outcome.Signals, app.OutcomeSignalWeatherCardAvailable):

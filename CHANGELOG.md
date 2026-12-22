@@ -17,7 +17,10 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
   through `POST /v1/execution-approvals:resolve`, and the terminal state
   `clarification_required`. JingSi runs no longer read or write history across
   tasks, and the retention sweep deletes their hidden sessions. Requests without
-  the new fields are unchanged. See `docs/jingsi-runtime-v1.md`.
+  the new fields are unchanged. JingSi runs are routed only to granted
+  capabilities, answer weather questions in words when no card tool is granted,
+  and can use another assistant name (`jingsi_runtime_v1.assistant_name`). See
+  `docs/jingsi-runtime-v1.md`.
 
 - Architecture refactor (2026-12-09/10, [plan](docs/architecture-refactor-plan.md)):
   LocalMind and other MCP clients reach SparkClaw over the link layer. The

@@ -380,7 +380,7 @@ func addTypedStructuredFields(fields map[string]any, call app.ToolCall, output m
 			fields["next_step_hint"] = "Use the returned snippets and citations as search evidence. If evidence is insufficient, state the limitation; do not open result pages unless the user explicitly requested page access."
 		}
 	case "weather":
-		fields["next_step_hint"] = "Render the bound typed weather payload without rewriting its fixed metric values."
+		fields["next_step_hint"] = "Use the typed weather payload without rewriting its fixed metric values. The forecast covers only the listed dates; when the request asks about another date, say that no forecast is available for it yet instead of estimating one."
 	case "browser_read":
 		if fields["final_url"] == nil {
 			fields["final_url"] = workflowprofile.FirstNonEmptyString(output["final_url"], output["url"])

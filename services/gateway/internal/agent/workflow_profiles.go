@@ -223,7 +223,7 @@ func (r Runtime) materializeActiveWorkflowTools(ctx context.Context, run app.Age
 		if disabled, ok := profile.(workflowUnavailableStageProfile); ok && disabled.AllowUnavailableTools() {
 			return nil, nil
 		}
-		return nil, errors.New("no registered tool satisfies the active workflow scope")
+		return nil, errNoWorkflowTool
 	}
 	entryIDs, err := workflowDirectorySelection(state, view)
 	if err != nil {

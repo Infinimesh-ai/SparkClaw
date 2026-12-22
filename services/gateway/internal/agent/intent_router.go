@@ -186,12 +186,13 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	if grounding.ExternalMCP || !workflowprofile.ContainsEnglishSemanticTerm(content, "localmind") {
 		eligible = withoutLocalMindCandidates(eligible)
 	}
+	eligible, ungranted := r.withoutUngrantedCandidates(run, eligible)
 	if len(eligible) == 0 {
 		return IntentRoutingOutput{}, errors.New("semantic routing graph has no source-eligible candidates")
 	}
 	routingCtx, cancel := context.WithTimeout(ctx, time.Duration(r.semanticRouter.calibration.RoutingTimeoutMS)*time.Millisecond)
 	defer cancel()
-	decided := r.decideIntent(routingCtx, sessionID, runID, strings.TrimSpace(businessContent), treePromptContext, sourceKind, eligible)
+	decided := r.decideIntent(routingCtx, sessionID, runID, strings.TrimSpace(businessContent), treePromptContext, sourceKind, eligible, len(ungranted) > 0)
 	decision := decided.decision
 	persisted := persistedIntentDecision(r.semanticRouter, decided)
 	if selected != nil && selected.choice.Kind == "route" {
@@ -214,17 +215,21 @@ func (r Runtime) routeIntentWithHistory(ctx context.Context, sessionID, runID, o
 	if err != nil {
 		return IntentRoutingOutput{}, err
 	}
+	r.fitRouteToGrant(run, &route, len(ungranted) > 0)
 	if err := r.capabilities.ValidateDecision(route); err != nil {
 		return IntentRoutingOutput{}, err
 	}
+	routed := map[string]any{
+		"graph_revision": persisted.GraphRevision, "calibration_revision": persisted.CalibrationRevision,
+		"verdict": persisted.Verdict, "failure_code": persisted.FailureCode, "candidate_count": len(persisted.Candidates), "route_status": route.Status,
+		"capability_path": route.CapabilityPath, "explicit_external": delivery.ExplicitExternal,
+	}
+	if len(ungranted) > 0 {
+		routed["ungranted_candidates"] = ungranted
+	}
 	r.addAudit(ctx, app.AuditEvent{
 		SessionID: sessionID, RunID: runID, Actor: "semantic-router", Type: "capability.routed",
-		Summary: decision.ReasonCode,
-		Fields: map[string]any{
-			"graph_revision": persisted.GraphRevision, "calibration_revision": persisted.CalibrationRevision,
-			"verdict": persisted.Verdict, "failure_code": persisted.FailureCode, "candidate_count": len(persisted.Candidates), "route_status": route.Status,
-			"capability_path": route.CapabilityPath, "explicit_external": delivery.ExplicitExternal,
-		},
+		Summary: decision.ReasonCode, Fields: routed,
 	})
 
 	output := IntentRoutingOutput{Route: route, Delivery: delivery, Decision: &persisted, ExpectedEndpoint: expectedEndpoint}

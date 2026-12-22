@@ -562,7 +562,7 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 		}
 		promptContext := newTreeRoutingPromptContext(input.Resources, input.History.snapshot(h.runtime), documentworkflow.DocumentContextResolution{References: references})
 		body := h.capture(t, `{"decision":"no_route"}`, func() {
-			h.runtime.decideIntent(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible)
+			h.runtime.decideIntent(ctx, "session_eval", "run_eval", input.Query, promptContext, app.MessageSourceKind(input.Source), eligible, false)
 		})
 		return body, mcContext{eligible: eligible}
 	case scenario.WorkflowStep != nil:

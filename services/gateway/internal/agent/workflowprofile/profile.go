@@ -63,6 +63,20 @@ const (
 	FinalizationModel    FinalizationMode = "model"
 )
 
+// RouteFinalizationProfile is a Profile whose FinalizationMode depends on the
+// frozen route, such as weather, which answers with a card or with text.
+type RouteFinalizationProfile interface {
+	RouteFinalization(app.RouteDecision) FinalizationMode
+}
+
+// FinalizationFor is the finalization of a run of profile.
+func FinalizationFor(profile Profile, state *app.WorkflowState) FinalizationMode {
+	if routed, ok := profile.(RouteFinalizationProfile); ok && state != nil {
+		return routed.RouteFinalization(state.Route)
+	}
+	return profile.Finalization()
+}
+
 // StageContext is what one stage of the active node runs with.
 type StageContext struct {
 	TaskType             string                `json:"task_type"`

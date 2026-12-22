@@ -163,6 +163,7 @@ var envBindings = []envBinding{
 	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_BEARER_TOKEN_FILE", doc: "Owner-only file holding the JingSi Runtime v1 bearer token.", apply: envString(func(c *Config) *string { return &c.JingSiRuntime.BearerTokenFile })},
 	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_MAX_CONCURRENT", doc: "Maximum concurrent JingSi Runtime v1 executions.", apply: envInt(func(c *Config) *int { return &c.JingSiRuntime.MaxConcurrent })},
 	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_RETENTION_DAYS", doc: "Days to keep terminal JingSi Runtime v1 execution records and negative fences (0 keeps them forever).", apply: envInt(func(c *Config) *int { return &c.JingSiRuntime.RetentionDays })},
+	{name: "SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME", doc: "Name the assistant uses for itself in the answers of JingSi Runtime v1 executions (default SparkClaw).", apply: envString(func(c *Config) *string { return &c.JingSiRuntime.AssistantName })},
 	{name: "SPARKCLAW_PAIRING_REQUIRED", doc: "Require a per-client bearer credential (the provisioned desktop client) before serving authenticated HTTP routes.", apply: envBool(func(c *Config) *bool { return &c.Gateway.PairingRequired })},
 	{name: "SPARKCLAW_MCP_LOCAL_DOMAIN_ID", doc: "Domain identifier MCP access tickets are issued for.", apply: envString(func(c *Config) *string { return &c.MCPAccess.LocalDomainID })},
 	{name: "SPARKCLAW_RATE_LIMIT_ENABLED", doc: "Enable the per-client gateway rate limiter.", apply: envBool(func(c *Config) *bool { return &c.Gateway.RateLimit.Enabled })},

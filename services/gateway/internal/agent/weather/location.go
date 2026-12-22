@@ -26,9 +26,11 @@ var (
 	englishWeatherInPattern        = regexp.MustCompile(`(?i)\b(?:weather|forecast)(?:\s+(?:like|today|tomorrow|tonight|now))*\s+(?:in|for|at)\s+([a-z][a-z .'-]{0,80})`)
 	englishLocationWeatherPattern  = regexp.MustCompile(`(?i)^\s*([a-z][a-z .'-]{0,80}?)\s+(?:weather|forecast)\b`)
 	explicitChineseLocationPattern = regexp.MustCompile(`(?:地点|位置|城市|地区|所在地)\s*(?:是|为|在|：|:)\s*([^，。！？；,!?;\s]{1,40})`)
-	leadingChineseDatePattern      = regexp.MustCompile(`^\s*(?:(?:\d{4}-\d{1,2}-\d{1,2})|(?:(?:\d{4}年)?\d{1,2}月\d{1,2}日))\s*`)
-	trailingChineseTimePattern     = regexp.MustCompile(`(?:今天|今日|明天|明日|后天|现在|当前|实时|未来\s*[一二两三四五六七八九十\d]+\s*(?:小时|天)|今后\s*[一二两三四五六七八九十\d]+\s*(?:小时|天))(?:的)?$`)
-	englishLocationConjunction     = regexp.MustCompile(`(?i)\b(?:and|or|vs|versus)\b|[&,/]`)
+	// A remark such as "（下周三）" between the date and the place.
+	parentheticalPattern       = regexp.MustCompile(`[（(][^（()）]*[）)]`)
+	leadingChineseDatePattern  = regexp.MustCompile(`^\s*(?:(?:\d{4}-\d{1,2}-\d{1,2})|(?:(?:\d{4}年)?\d{1,2}月\d{1,2}[日号])|(?:(?:这|本|上|下|下下)?个?(?:周|星期|礼拜)(?:[一二三四五六日天]|末)))\s*`)
+	trailingChineseTimePattern = regexp.MustCompile(`(?:(?:这|本|上|下|下下)?个?(?:周|星期|礼拜)(?:[一二三四五六日天]|末)|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|今天|今日|明天|明日|后天|现在|当前|实时|未来\s*[一二两三四五六七八九十\d]+\s*(?:小时|天)|今后\s*[一二两三四五六七八九十\d]+\s*(?:小时|天))(?:的)?$`)
+	englishLocationConjunction = regexp.MustCompile(`(?i)\b(?:and|or|vs|versus)\b|[&,/]`)
 
 	// Markers that end the place in "上海明天会下雨吗"; the place is read from
 	// the text before the earliest one in the same clause.
@@ -38,7 +40,7 @@ var (
 	// A rule result holding any of these is a phrase, not a place ("出门",
 	// "我这边"); the model reads the sentence instead.
 	chineseNonPlaceTerms = []string{"我", "你", "他", "她", "们", "要", "吗", "呢", "吧", "啊", "什么", "怎么", "怎样", "如何", "哪", "多少",
-		"出门", "外面", "外边", "附近", "本地", "当地", "这里", "这边", "这儿", "那里", "那边", "那儿", "是否", "需要", "应该", "适合",
+		"查询", "如果", "根据", "前后", "出门", "外面", "外边", "附近", "本地", "当地", "这里", "这边", "这儿", "那里", "那边", "那儿", "是否", "需要", "应该", "适合",
 		"今天", "明天", "后天", "现在", "天气"}
 	// Several places, or one place that contains one of these ("天津和平区"):
 	// the rules cannot tell which, so the model decides.
@@ -52,7 +54,7 @@ var (
 // confidence, or "" when the sentence names none, names several, or is
 // phrased in a way the rules cannot place.
 func LocationFromRequest(content string) string {
-	content = strings.TrimSpace(content)
+	content = strings.TrimSpace(parentheticalPattern.ReplaceAllString(content, ""))
 	if match := englishWeatherInPattern.FindStringSubmatch(content); len(match) == 2 {
 		return englishWeatherLocation(match[1])
 	}

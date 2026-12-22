@@ -145,6 +145,9 @@ type MessageIngressContext struct {
 	// ProvidedConversation is the conversation background a task provider
 	// handed over with the request, oldest first.
 	ProvidedConversation []ProvidedMessage `json:"provided_conversation,omitempty"`
+	// AssistantName is what the assistant calls itself in this request's
+	// answers. Empty keeps SparkClaw.
+	AssistantName string `json:"assistant_name,omitempty"`
 }
 
 // ProvidedMessage is one conversation turn supplied with a task by its
@@ -286,6 +289,7 @@ type MessageRunContext struct {
 	// ProvidedConversation is persisted so a resumed run sees the same
 	// background its first step saw.
 	ProvidedConversation []ProvidedMessage `json:"provided_conversation,omitempty"`
+	AssistantName        string            `json:"assistant_name,omitempty"`
 	// ExternalSendApproval is set when an owner's text requested sending to an
 	// endpoint other than the current conversation; delivery waits for owner
 	// approval of the exact result.

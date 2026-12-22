@@ -37,6 +37,9 @@ type agentContextSnapshot struct {
 	// Provided marks Messages as background supplied with the task by its
 	// provider rather than SparkClaw's own history.
 	Provided bool
+	// AssistantName is app.MessageRunContext.AssistantName for the prompts
+	// that write an answer.
+	AssistantName string
 }
 
 type invocationHistory struct {

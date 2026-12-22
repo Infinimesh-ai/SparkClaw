@@ -25,7 +25,9 @@ export SPARKCLAW_JINGSI_RUNTIME_V1_STATE_DIR='/var/lib/sparkclaw/jingsi-runtime-
 `SPARKCLAW_JINGSI_RUNTIME_V1_MAX_CONCURRENT` 将活跃 Runtime v1 工作限制为
 1–64 个并发执行（默认 4）。`SPARKCLAW_JINGSI_RUNTIME_V1_RETENTION_DAYS`
 （`jingsi_runtime_v1.retention_days`，默认 30，0 表示永久保留，最大 3650）限制终态记录和
-negative fence 在状态目录中的保留时长；见下文"运行边界"。各 POST 操作使用媒体类型
+negative fence 在状态目录中的保留时长；见下文"运行边界"。
+`SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME`（`jingsi_runtime_v1.assistant_name`，最多 64 个字符，
+默认为空）是助手在 JingSi execution 的回答中对自己的称呼；为空时仍为 SparkClaw。各 POST 操作使用媒体类型
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`：
 
 - `/v1/executions:submit`
@@ -64,6 +66,10 @@ deadline、最大运行时间和最大工具调用次数只能收紧现有的全
 `budget.max_output_bytes` 只由提供方施加于结果摘要；它不会投影进 run，因为 run 内部没有
 任何消费者。契约接受最高 1 MiB 的该预算，但每个响应上限为 131072 字节，因此结果摘要无论
 请求多少都钳制在 64 KiB。
+
+路由只向模型提供 grant 覆盖了第一步的能力。没有合适的能力时，execution 失败并说明该能力未获授权；
+已授权但没有启用的工具会报告为不可用。天气问题用 `weather.lookup` 的数据以文字回答；同时授予
+`media.render_weather_card` 时才渲染卡片。
 
 ### 数据与网络 scope
 
@@ -165,6 +171,9 @@ grant。它们随 run 保存，不会存成消息。
 正文每 250 毫秒或每 2048 字节写入一次；超过 512 个流事件后间隔改为 2 秒。一次 execution 最多写入
 1024 个流事件，正文总量不超过其摘要上限（`max_output_bytes`，最多 64 KiB），超出后正文提前停止。
 即使 `limit` 允许更多，一页事件也会在约 96 KiB 处结束。
+
+路由需要几秒，期间不写入事件。要边生成边显示正文的调用方，应在 execution 运行期间保持较短的轮询
+间隔；如果退避到数秒，较短的答案会在一页内全部到达。
 
 ### 审批
 

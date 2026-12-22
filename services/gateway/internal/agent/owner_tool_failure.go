@@ -74,6 +74,13 @@ func ownerToolFailureReason(call app.ToolCall) ownerSentence {
 			return withOriginalUnchanged(sentence, mutation)
 		}
 	}
+	switch app.ToolErrorCode(call.ErrorCode) {
+	// Retrying does not help until the owner sets up the Info service.
+	case app.ToolErrorInfoNotConfigured:
+		return ownerSentence{"天气和搜索服务还没有配置凭据，请先在 SparkClaw 里完成配置。", "The weather and search service has no credentials yet. Set it up in SparkClaw first."}
+	case app.ToolErrorInfoAuthFailed:
+		return ownerSentence{"天气和搜索服务的凭据无效或已过期，请检查 SparkClaw 里的配置。", "The weather and search service rejected its credentials. Check them in SparkClaw."}
+	}
 	switch {
 	case strings.HasPrefix(call.Tool, "browser.") && strings.Contains(lower, "browser_route_diverged"):
 		return browserRouteDiverged

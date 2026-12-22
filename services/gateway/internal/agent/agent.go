@@ -221,8 +221,10 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	}
 	normalizedIngress := messageplane.Ingress{Session: session, Message: message}
 	clientTimezone := ""
+	assistantName := ""
 	var providedConversation []app.ProvidedMessage
 	if ingress != nil {
+		assistantName = ingress.AssistantName
 		providedConversation = append(providedConversation, ingress.ProvidedConversation...)
 		normalizedIngress.OwnerID = ingress.OwnerID
 		normalizedIngress.SourceKind = ingress.Source.Kind
@@ -282,6 +284,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 			ReturnRoute: envelope.ReturnRoute, MCP: invocation, ClientTimezone: clientTimezone,
 			AuthorizedContextData: strings.TrimSpace(authorizedContext),
 			ProvidedConversation:  providedConversation,
+			AssistantName:         assistantName,
 		},
 	}
 	if snapshot, ok := ctx.Value(workbenchContextKey{}).(WorkbenchContext); ok && snapshot.sessionID == sessionID {
@@ -494,7 +497,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 			return Result{}, blockErr
 		}
 		result.RouteDecision = &route
-		result.WorkflowResult, err = r.workflowResultForDispatchFailure(ctx, result.Run, route, returnRoute, result.Message.Content, workflowprofile.FailureSetup)
+		result.WorkflowResult, err = r.workflowResultForDispatchFailure(ctx, result.Run, route, returnRoute, result.Message.Content, workflowSetupFailureCode(err))
 		if err != nil {
 			return Result{}, err
 		}
@@ -897,6 +900,15 @@ func finalAnswerLanguageInstruction(originalGoal string) string {
 		return "The original user request is in Chinese. Return the entire final answer in Chinese, translating non-Chinese evidence as needed while preserving proper nouns, citations, and URLs."
 	}
 	return "Return the final answer in the same language as the original user request."
+}
+
+// assistantIdentityInstruction names the assistant in the prompts that write
+// an answer. It is empty for a run without a name of its own.
+func assistantIdentityInstruction(name string) string {
+	if name == "" {
+		return ""
+	}
+	return "The owner knows you as " + strconv.Quote(name) + ". When you refer to yourself or are asked who you are, use that name; never call yourself SparkClaw or mention SparkClaw as your identity, whatever earlier messages say."
 }
 
 func laneForFinalStream(lane string) string {

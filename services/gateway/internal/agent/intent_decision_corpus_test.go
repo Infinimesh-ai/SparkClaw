@@ -213,7 +213,7 @@ func TestRealIntentDecisionCorpus(t *testing.T) {
 				promptContext.DeliveryMode, promptContext.DeliveryObjectKind, promptContext.Deferred = split.DeliveryMode, split.DeliveryObjectKind, split.Deferred
 			}
 			eligible := intentDecisionEligible(graph, s.source, s.externalMCP, s.query)
-			result := runtime.decideIntent(ctx, "", runID, business, promptContext, s.source, eligible)
+			result := runtime.decideIntent(ctx, "", runID, business, promptContext, s.source, eligible, false)
 			done := time.Now()
 			o := outcome{
 				ID: s.id, Corpus: s.corpus, Query: s.query, Expected: s.expected, NoRoute: s.noClearRoute,

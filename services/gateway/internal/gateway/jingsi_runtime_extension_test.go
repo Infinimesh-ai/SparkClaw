@@ -14,6 +14,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/policy"
@@ -32,15 +33,26 @@ type jingSiFixture struct {
 }
 
 func newJingSiFixture(t *testing.T) *jingSiFixture {
+	return newJingSiFixtureWith(t, nil, nil)
+}
+
+func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather toolhub.WeatherInfoAdapter) *jingSiFixture {
 	t.Helper()
 	root := t.TempDir()
 	cfg := testConfig(root)
+	cfg.Gateway.RateLimit.Enabled = false // the tests poll without a pause
+	if customize != nil {
+		customize(&cfg)
+	}
 	cfg.JingSiRuntime.Enabled = true
 	cfg.JingSiRuntime.StateDir = filepath.Join(root, ".sparkclaw", "runtime-v1")
 	cfg.JingSiRuntime.BearerToken = "dedicated-runtime-secret"
 	cfg.JingSiRuntime.MaxConcurrent = 1
 	st := store.NewMemoryStore()
 	tools := toolhub.New(cfg, st)
+	if weather != nil {
+		tools = tools.WithWeatherInfoAdapter(weather)
+	}
 	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
 	provider, err := NewJingSiRuntimeProvider(cfg, runtime, st, nil)
 	if err != nil {

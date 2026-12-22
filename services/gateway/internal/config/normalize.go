@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/infinimeshinfo"
@@ -36,6 +38,10 @@ func normalizeJingSiRuntimeConfig(cfg *Config) error {
 	}
 	if value.RetentionDays < 0 || value.RetentionDays > 3650 {
 		return errors.New("jingsi_runtime_v1.retention_days must be between 0 (keep forever) and 3650")
+	}
+	value.AssistantName = strings.TrimSpace(value.AssistantName)
+	if utf8.RuneCountInString(value.AssistantName) > 64 || strings.ContainsFunc(value.AssistantName, unicode.IsControl) {
+		return errors.New("jingsi_runtime_v1.assistant_name must be at most 64 characters without control characters")
 	}
 	if value.BearerToken != "" && value.BearerTokenFile != "" {
 		return errors.New("JingSi Runtime bearer token must use exactly one of environment or file")

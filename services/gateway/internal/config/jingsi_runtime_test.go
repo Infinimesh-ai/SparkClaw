@@ -90,3 +90,17 @@ func TestJingSiRuntimeRejectsRetiredEffectSwitch(t *testing.T) {
 		})
 	}
 }
+
+func TestJingSiRuntimeConfigAssistantName(t *testing.T) {
+	t.Setenv("SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME", " 小境 ")
+	cfg, err := Load("")
+	if err != nil || cfg.JingSiRuntime.AssistantName != "小境" {
+		t.Fatalf("assistant_name = %q, %v", cfg.JingSiRuntime.AssistantName, err)
+	}
+	for _, invalid := range []string{strings.Repeat("名", 65), "a\nb"} {
+		t.Setenv("SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME", invalid)
+		if _, err := Load(""); err == nil {
+			t.Fatalf("assistant_name %q was accepted", invalid)
+		}
+	}
+}

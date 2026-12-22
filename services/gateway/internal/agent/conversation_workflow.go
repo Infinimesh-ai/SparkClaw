@@ -262,6 +262,10 @@ func conversationAnswerSystemPrompt(messageContext *app.MessageRunContext) strin
 		"Use only the owner request and supplied conversation context. Do not claim current, external, workspace, browser, or tool evidence.",
 		"Do not emit JSON, tool calls, hidden reasoning, operational steps, or diagnostic metadata.",
 	}
+	if messageContext != nil && messageContext.AssistantName != "" {
+		lines[0] = "Answer one simple conversation request directly."
+		lines = append(lines, assistantIdentityInstruction(messageContext.AssistantName))
+	}
 	if messageContext != nil && messageContext.Source.Kind == app.MessageSourceTimer {
 		lines = append(lines,
 			"This request is a due Timer occurrence. For plain notification content, say the content to the owner now as one concise reminder in the owner's language.",

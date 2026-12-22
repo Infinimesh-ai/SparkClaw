@@ -27,6 +27,7 @@ const (
 	FailureObservationReadLimit        FailureCode = "observation_read_limit_exceeded"
 	FailureDirectToolInvocationInvalid FailureCode = "direct_tool_invocation_invalid"
 	FailureSetup                       FailureCode = "workflow_setup_failed"
+	FailureToolUnavailable             FailureCode = "workflow_tool_unavailable"
 	FailureModelUnavailable            FailureCode = "workflow_model_unavailable"
 	FailureStateInvalid                FailureCode = "workflow_state_invalid"
 	FailureOutcomeInvalid              FailureCode = "workflow_outcome_invalid"

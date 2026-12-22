@@ -418,19 +418,27 @@ func containsTargetKind(values []app.TargetKind, expected app.TargetKind) bool {
 	return false
 }
 
+func workflowSetupFailureCode(err error) workflowprofile.FailureCode {
+	switch {
+	case modelrouter.IsUnavailable(err):
+		return workflowprofile.FailureModelUnavailable
+	case errors.Is(err, errNoWorkflowTool):
+		return workflowprofile.FailureToolUnavailable
+	default:
+		return workflowprofile.FailureSetup
+	}
+}
+
 func (r Runtime) blockWorkflowSetup(ctx context.Context, run app.AgentRun, goal string, setupErr error) (Result, error) {
 	if run.Workflow != nil {
 		run.Workflow.Status = app.WorkflowStatusBlocked
 	}
-	code := workflowprofile.FailureSetup
-	if modelrouter.IsUnavailable(setupErr) {
-		code = workflowprofile.FailureModelUnavailable
-	}
+	code := workflowSetupFailureCode(setupErr)
 	finished, err := r.finishRun(ctx, run, runFinish{
 		Label: "workflow setup failure", State: "blocked", Summary: ownerWorkflowFailureMessage(code, run, goal),
 		Now: time.Now().UTC(), Goal: goal, Records: runRecordsNone,
 		AfterSave: func(ctx context.Context, run app.AgentRun) context.Context {
-			r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.blocked", workflowprofile.FailureSetup, workflowprofile.FailureDiagnostic(setupErr), nil)
+			r.auditWorkflowExecutionFailure(ctx, run.SessionID, run.ID, "workflow.blocked", code, workflowprofile.FailureDiagnostic(setupErr), nil)
 			return ctx
 		},
 		Message: runMessageText,
@@ -554,7 +562,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		} else if directProfile, ok := profile.(workflowprofile.DirectStageProfile); ok && directProfile.DirectStage(run.Workflow) {
 			stageResult = r.runWorkflowDirectStage(ctx, sessionID, run, stageContext, visibleTools, allObservations, directProfile.DirectStageArguments(run.Workflow), runBudget)
 		} else {
-			stageContext.FinalizedByModel = profile.Finalization() == workflowprofile.FinalizationModel
+			stageContext.FinalizedByModel = workflowprofile.FinalizationFor(profile, run.Workflow) == workflowprofile.FinalizationModel
 			stageResult = r.runWorkflowModelStep(ctx, sessionID, run, content, stageContext, visibleTools, allCalls, allObservations, runBudget, history)
 		}
 		allCalls = append(allCalls, stageResult.ToolCalls...)
@@ -757,7 +765,11 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		var err error
 		visibleTools, err = r.materializeActiveWorkflowTools(ctx, run, actorRef, &stageContext)
 		if err != nil {
-			latest.Fail(workflowprofile.FailureToolOutsideActiveScope, err)
+			code := workflowprofile.FailureToolOutsideActiveScope
+			if errors.Is(err, errNoWorkflowTool) {
+				code = workflowprofile.FailureToolUnavailable
+			}
+			latest.Fail(code, err)
 			latest.Halted = true
 			latest.Cancelled = ctx.Err() != nil
 			r.auditWorkflowExecutionFailure(ctx, sessionID, run.ID, "workflow.tool_materialization_failed", latest.FailureCode, latest.FailureDiagnostic, map[string]any{
@@ -813,7 +825,7 @@ func (r Runtime) runWorkflowWithSeedAndStream(ctx context.Context, sessionID str
 		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && r.formApprovedFinalAnswer(ctx, profile, storedRun, &latest):
 			// The action the owner's form answer approved ran; its receipt is
 			// the answer, as after a separate approval.
-		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && profile.Finalization() == workflowprofile.FinalizationModel:
+		case storedRun.Workflow.Status == app.WorkflowStatusSucceeded && strings.TrimSpace(latest.FinalAnswer) == "" && workflowprofile.FinalizationFor(profile, storedRun.Workflow) == workflowprofile.FinalizationModel:
 			chat, answer, err := r.synthesizeWorkflowFinalAnswer(
 				ctx, storedRun, content, allCalls, workflowObservationTexts(allObservations),
 				workflowprofile.ModelLaneForProfile(profile.ID()), emit,
@@ -1005,6 +1017,10 @@ func (r Runtime) synthesizeWorkflowFinalAnswer(ctx context.Context, run app.Agen
 		"When schedule evidence includes schedule_client_display, display its due_time and timezone instead of the stored schedule timezone.",
 		finalAnswerLanguageInstruction(originalGoal),
 	}, "\n")
+	if run.MessageContext != nil && run.MessageContext.AssistantName != "" {
+		system = strings.Replace(system, "You are SparkClaw's final answer synthesizer", "You are the final answer synthesizer", 1) +
+			"\n" + assistantIdentityInstruction(run.MessageContext.AssistantName)
+	}
 	if scopedRead.Applies(run.Workflow) {
 		{
 			system += "\nSource-cited publications and assertions remain claims in the document, not independently verified external facts. Attribute them to the document instead of certifying them as objective truth. Preserve the source evidence status in headings and prose; unverified assertions are not verified facts. Source locations are native headings in original source order; block and parent_block are authoritative. Cite exact original heading titles and native paragraph/page locators. source_location_relations are computed from native parent/order and override generated summary prose. Their BEFORE/AFTER statements describe the named subject, never a different nearby heading. Location metadata alone does not mean a section body was read. A summary-unit index is NOT a chapter number. Do not derive chapter membership or before/after claims from grouped summary titles or generated summary prose; verify them against source_locations. Repeated titles require their parent heading and distinct block. Omit an unsupported location instead of guessing. Slide visual_evidence is a separate fallible image interpretation with runtime-bound page and source hash: use successful observations for chart values, arrow directions and geometry. visual_coverage.processed_pages means the images were processed, not all objects were precisely parsed. Raw missing_source_nodes/coverage.missing count native object-parsing gaps; do not call these visually unread objects when their slide image was processed. Name missing visual pages and ambiguous observations separately; never claim full diagram comprehension from text extraction or visual processing alone."

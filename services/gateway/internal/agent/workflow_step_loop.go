@@ -829,8 +829,12 @@ func workflowStepContextBuilderForTimezone(goal string, step int, observations [
 }
 
 func workflowStepContextBuilderAt(now time.Time, goal string, step int, observations []workflowprofile.Observation, stageContext workflowprofile.StageContext, visibleTools []app.ToolDefinition, provisioned provisionedWorkflowEvidence, snapshot agentContextSnapshot, clientTimezone string) contextBuilder {
+	base := systemPromptAt(now, clientTimezone)
+	if identity := assistantIdentityInstruction(snapshot.AssistantName); identity != "" {
+		base = strings.Replace(base, "You are SparkClaw, a", "You are a", 1) + "\n\n" + identity
+	}
 	sections := []contextSection{
-		fixedContextSection("base_instructions", 1000, contextChannelSystem, systemPromptAt(now, clientTimezone)),
+		fixedContextSection("base_instructions", 1000, contextChannelSystem, base),
 	}
 	episodeFull := titledContextSection("Recent episode summaries:", formatContextEpisodes(snapshot.Episodes))
 	episodeCompact := titledContextSection("Recent episode summaries (compact):", formatCompactContextEpisodes(snapshot.Episodes))

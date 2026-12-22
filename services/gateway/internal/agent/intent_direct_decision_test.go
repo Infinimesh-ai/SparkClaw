@@ -131,7 +131,7 @@ func TestIntentDecisionCallsTheModelOnceWithoutRepairOrFallback(t *testing.T) {
 			st := store.NewMemoryStore()
 			runtime := Runtime{store: st, models: modelrouter.New(cfg), semanticRouter: newSemanticIntentRouter(graph.CatalogRevision(), graph)}
 
-			result := runtime.decideIntent(t.Context(), "session", "run", "owner question", treeRoutingPromptContext{}, app.MessageSourceWeb, eligible)
+			result := runtime.decideIntent(t.Context(), "session", "run", "owner question", treeRoutingPromptContext{}, app.MessageSourceWeb, eligible, false)
 			if got := calls.Load(); got != 1 {
 				t.Fatalf("decision model calls = %d, want 1", got)
 			}

@@ -181,8 +181,11 @@ func jingSiOutput(input jingsiruntime.ExecutionInput, run app.AgentRun, message 
 // run waits for.
 func (e jingSiAgentExecutor) output(ctx context.Context, input jingsiruntime.ExecutionInput, run app.AgentRun, message app.Message) (jingsiruntime.ExecutionOutput, error) {
 	output := jingSiOutput(input, run, message)
-	if output.State == "failed" && run.MessageContext != nil && run.MessageContext.Route.Reason == agent.ReasonExternalDeliveryUnsupported {
-		output.SummaryCode = agent.ReasonExternalDeliveryUnsupported
+	if output.State == "failed" {
+		output.SummaryCode = agent.ToolFailureReason(run)
+		if run.MessageContext != nil && run.MessageContext.Route.Reason == agent.ReasonExternalDeliveryUnsupported {
+			output.SummaryCode = agent.ReasonExternalDeliveryUnsupported
+		}
 	}
 	if !input.Interactive || output.State != "approval_required" {
 		return output, nil

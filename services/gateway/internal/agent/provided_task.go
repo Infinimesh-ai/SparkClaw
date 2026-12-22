@@ -113,8 +113,6 @@ func (r Runtime) DiscardProvidedTask(ctx context.Context, runID string) error {
 	return err
 }
 
-const reasonCapabilityNotGranted = "capability_not_granted"
-
 // withoutUngrantedCandidates drops the routes a provided task could not start
 // with its grant and returns their ids. Exposure would block such a run at its
 // first stage; leaving the route out lets the model choose one that can serve

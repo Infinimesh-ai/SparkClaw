@@ -135,6 +135,7 @@ func (r Runtime) resumeMatchedWorkflow(ctx context.Context, run app.AgentRun, co
 		workflowExecution.ToolCalls = currentToolCalls
 		run.Summary = credentialChange.Error()
 	} else if workflowExecution.FailureCode != "" {
+		recordWorkflowFailure(&run, workflowExecution.FailureCode)
 		run.Summary = ownerWorkflowFailureMessage(workflowExecution.FailureCode, run, content)
 
 	} else {

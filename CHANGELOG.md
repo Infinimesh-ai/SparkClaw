@@ -19,7 +19,8 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
   tasks, and the retention sweep deletes their hidden sessions. Requests without
   the new fields are unchanged. JingSi runs are routed only to granted
   capabilities, answer in words what no granted capability serves (only a request
-  whose point is an effect fails), read the submitted memory summary when routing,
+  whose point is an effect fails), report a missing grant or tool as
+  `capability_not_granted` or `tool_unavailable`, read the submitted memory summary when routing,
   confirm notes without a memory tool, answer weather questions in words when no card tool is granted,
   and can use another assistant name (`jingsi_runtime_v1.assistant_name`). See
   `docs/jingsi-runtime-v1.md`.

@@ -8,6 +8,45 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
+// The reasons a provided task's caller can act on: with other tools, or none,
+// the same task may succeed.
+const (
+	ReasonCapabilityNotGranted = "capability_not_granted"
+	ReasonToolUnavailable      = "tool_unavailable"
+)
+
+// recordWorkflowFailure keeps the code with the run. A provided task whose
+// setup failed before it had a workflow keeps it as the reason of its route.
+func recordWorkflowFailure(run *app.AgentRun, code workflowprofile.FailureCode) {
+	switch {
+	case run.Workflow != nil:
+		run.Workflow.FailureCode = string(code)
+	case providedTaskRun(*run):
+		message := *run.MessageContext
+		message.Route.Reason = string(code)
+		run.MessageContext = &message
+	}
+}
+
+// ToolFailureReason tells whether a failed run lacked a tool or a capability.
+// It is empty for every other failure.
+func ToolFailureReason(run app.AgentRun) string {
+	var code string
+	if run.MessageContext != nil {
+		code = run.MessageContext.Route.Reason
+	}
+	if run.Workflow != nil && run.Workflow.FailureCode != "" {
+		code = run.Workflow.FailureCode
+	}
+	switch code {
+	case ReasonCapabilityNotGranted:
+		return ReasonCapabilityNotGranted
+	case string(workflowprofile.FailureToolUnavailable), string(workflowprofile.FailureToolOutsideActiveScope):
+		return ReasonToolUnavailable
+	}
+	return ""
+}
+
 func withPublicFailureProjection(result workflowprofile.StageResult) workflowprofile.StageResult {
 	if result.FailureCode == "" {
 		return result

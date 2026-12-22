@@ -313,7 +313,7 @@ func TestJingSiMemoryReachesRoutingAndTheAnswer(t *testing.T) {
 func TestJingSiRequiredEffectStillFails(t *testing.T) {
 	for _, test := range []struct{ goal, needs, code, want string }{
 		{"把合同发到法务的邮箱", "send", "external_delivery_unsupported", "不支持发送邮件"},
-		{"把 notes.txt 删掉", "change", "", "没有相应的授权"},
+		{"把 notes.txt 删掉", "change", "capability_not_granted", "没有相应的授权"},
 	} {
 		model := &jingSiModel{needs: test.needs}
 		f := newJingSiModelFixture(t, model, nil)

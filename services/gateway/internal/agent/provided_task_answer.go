@@ -86,7 +86,7 @@ func (r Runtime) unservedRoute(content string, need unservedNeed) (app.RouteDeci
 	case needSend:
 		return r.terminalRouting(app.RouteBlocked, ReasonExternalDeliveryUnsupported).Route, nil
 	case needChange:
-		return r.terminalRouting(app.RouteBlocked, reasonCapabilityNotGranted).Route, nil
+		return r.terminalRouting(app.RouteBlocked, ReasonCapabilityNotGranted).Route, nil
 	case "":
 		return r.wordsRoute(content, needWords)
 	default:

@@ -90,8 +90,11 @@ When none fits, the execution does not fail: the model answers in words from the
 the Memory Context and the recent messages, is told which actions this task lacks, and
 says what it did not do. Requests for a reminder, a lookup or a note end this way. Only
 a request whose point is an effect fails: a change that is not granted with a text that
-says so, and a request to send something to someone else with the summary code
-`external_delivery_unsupported`. JingSi keeps the owner's long-term memory, so "remember
+says so and the summary code `capability_not_granted`, and a request to send something
+to someone else with the summary code `external_delivery_unsupported`. A matched task
+that cannot start or go on because a tool it needs is not enabled, not registered or
+outside its grant fails with `tool_unavailable`. A caller may submit a new execution
+with other tools, or none, for these two tool codes. JingSi keeps the owner's long-term memory, so "remember
 this" is confirmed in words and calls no memory tool. A weather
 question is answered in words from `weather.lookup` unless
 `media.render_weather_card` is granted as well, which renders the card.

@@ -647,13 +647,15 @@ type NodeIterationState struct {
 }
 
 type WorkflowState struct {
-	SchemaVersion int                                  `json:"schema_version"`
-	Route         RouteDecision                        `json:"route"`
-	ReturnRoute   ReturnRoute                          `json:"return_route"`
-	Intent        IntentEnvelope                       `json:"intent"`
-	Plan          WorkflowPlan                         `json:"plan"`
-	PlanDigest    string                               `json:"plan_digest"`
-	Status        WorkflowStatus                       `json:"status"`
+	SchemaVersion int            `json:"schema_version"`
+	Route         RouteDecision  `json:"route"`
+	ReturnRoute   ReturnRoute    `json:"return_route"`
+	Intent        IntentEnvelope `json:"intent"`
+	Plan          WorkflowPlan   `json:"plan"`
+	PlanDigest    string         `json:"plan_digest"`
+	Status        WorkflowStatus `json:"status"`
+	// FailureCode is why the workflow ended without a result, if Runtime ended it.
+	FailureCode   string                               `json:"failure_code,omitempty"`
 	ActiveNodeIDs []WorkflowNodeID                     `json:"active_node_ids"`
 	Nodes         map[WorkflowNodeID]WorkflowNodeState `json:"nodes"`
 	Browser       *BrowserWorkflowState                `json:"browser,omitempty"`

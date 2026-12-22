@@ -434,6 +434,7 @@ func (r Runtime) blockWorkflowSetup(ctx context.Context, run app.AgentRun, goal 
 		run.Workflow.Status = app.WorkflowStatusBlocked
 	}
 	code := workflowSetupFailureCode(setupErr)
+	recordWorkflowFailure(&run, code)
 	finished, err := r.finishRun(ctx, run, runFinish{
 		Label: "workflow setup failure", State: "blocked", Summary: ownerWorkflowFailureMessage(code, run, goal),
 		Now: time.Now().UTC(), Goal: goal, Records: runRecordsNone,

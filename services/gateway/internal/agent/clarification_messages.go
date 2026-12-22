@@ -101,7 +101,7 @@ var routingFailureMessages = map[string]ownerFailureMessage{
 		en:      "This kind of request is not supported yet.",
 		timerZH: "这条定时任务的内容目前不支持处理，请修改任务后再试。",
 		timerEN: "The scheduled request is not supported yet. Please revise the schedule."},
-	reasonCapabilityNotGranted: {class: failureUnsupported,
+	ReasonCapabilityNotGranted: {class: failureUnsupported,
 		zh: "这项任务需要实际执行操作（例如修改文件或操作页面），但这次任务没有相应的授权，或目前不支持，因此没有执行，也没有做任何改动。",
 		en: "This task needs an action, such as changing a file or operating a page, that is not authorized for it or not supported. It did not run and nothing was changed."},
 	ReasonExternalDeliveryUnsupported: {class: failureUnsupported,

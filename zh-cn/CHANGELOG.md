@@ -15,7 +15,7 @@
   能力，分别对应流式正文、工具进度、经 `POST /v1/execution-approvals:resolve` 决定的审批，以及
   终态 `clarification_required`。JingSi 的 run 不再跨任务读写历史，保留期清理会删除其隐藏会话。
   不带新字段的请求行为不变。JingSi 的 run 只会路由到已授权的能力，没有合适能力时改用文字回答（核心就是
-  副作用的请求才失败），路由时读取提交的记忆摘要，"记一下"直接确认，未授予卡片工具时用文字回答
+  副作用的请求才失败），缺少授权或工具时以 `capability_not_granted`、`tool_unavailable` 说明，路由时读取提交的记忆摘要，"记一下"直接确认，未授予卡片工具时用文字回答
   天气问题，并可配置助手名称（`jingsi_runtime_v1.assistant_name`）。见 `docs/jingsi-runtime-v1.md`。
 
 - 架构重构（2026-12-09/10，[方案](docs/architecture-refactor-plan.md)）：

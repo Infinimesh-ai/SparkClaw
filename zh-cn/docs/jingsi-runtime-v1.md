@@ -70,7 +70,9 @@ deadline、最大运行时间和最大工具调用次数只能收紧现有的全
 路由只向模型提供 grant 覆盖了第一步（以及查找之后的修改步骤）的能力；只能列出提醒时，不会提供创建提醒。
 没有合适的能力时，execution 不会失败：模型依据 goal、Memory Context 和最近消息用文字回答，并被告知本次任务
 做不了哪些事，由它在回答里如实说明。提醒、查询和"记一下"类请求都这样结束。只有核心就是一个副作用的请求才失败：
-未授权的修改会说明没有授权；要求发送给他人的请求带摘要码 `external_delivery_unsupported`。所有者的长期记忆由
+未授权的修改会说明没有授权，并带摘要码 `capability_not_granted`；要求发送给他人的请求带摘要码 `external_delivery_unsupported`。
+已匹配的任务因所需工具未启用、未注册或不在 grant 内而无法开始或继续时，以 `tool_unavailable` 失败。对这两个工具类摘要码，
+调用方可以换一组工具（或不带工具）提交新的 execution。所有者的长期记忆由
 JingSi 负责，因此"记住"类请求直接用文字确认，不调用 memory 工具。天气问题用 `weather.lookup` 的数据以文字回答；同时授予
 `media.render_weather_card` 时才渲染卡片。
 

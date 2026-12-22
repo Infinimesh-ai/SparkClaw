@@ -577,6 +577,7 @@ func (r Runtime) handleMessageWithMediaLocators(ctx context.Context, sessionID, 
 	if credentialChange != nil {
 		run.Summary = credentialChange.Error()
 	} else if execution.FailureCode != "" {
+		recordWorkflowFailure(&run, execution.FailureCode)
 		run.Summary = ownerWorkflowFailureMessage(execution.FailureCode, run, agentContent)
 
 	} else {

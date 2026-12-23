@@ -50,6 +50,9 @@ func (s *Service) session(ctx context.Context, repo store.GoalRepository, ownerI
 // triggerRun starts a check or setup turn that has no owner text: its
 // trigger label is written as the owner's message (5.2).
 func (s *Service) triggerRun(ctx context.Context, caller Caller, repo store.GoalRepository, doc goal.Doc, operation, trigger, content string) (Run, error) {
+	if doc.Goal.Flags.Moved {
+		return Run{}, goal.ErrStateConflict
+	}
 	if s.Running(doc) {
 		return Run{}, goal.ErrRunning
 	}
@@ -66,6 +69,9 @@ func (s *Service) triggerRun(ctx context.Context, caller Caller, repo store.Goal
 
 // actionRun starts a goal action with content as the owner's message.
 func (s *Service) actionRun(ctx context.Context, caller Caller, repo store.GoalRepository, doc goal.Doc, action agent.GoalAction, content string) (Run, error) {
+	if doc.Goal.Flags.Moved {
+		return Run{}, goal.ErrStateConflict
+	}
 	if s.Running(doc) {
 		return Run{}, goal.ErrRunning
 	}
@@ -86,7 +92,7 @@ func (s *Service) RunScheduledCheck(ctx context.Context, ownerID, goalID string)
 	if err != nil {
 		return err
 	}
-	if !found || doc.Goal.State != goal.StateActive {
+	if !found || doc.Goal.State != goal.StateActive || doc.Goal.Flags.Moved {
 		return nil
 	}
 	caller := Caller{OwnerID: ownerID, DeviceID: doc.Goal.DeviceID}
@@ -105,7 +111,7 @@ func (s *Service) RunScheduledReview(ctx context.Context, ownerID, goalID, trigg
 	if err != nil {
 		return err
 	}
-	if !found || !doc.Goal.Live() || doc.Goal.State == goal.StateSettingUp {
+	if !found || !doc.Goal.Live() || doc.Goal.State == goal.StateSettingUp || doc.Goal.Flags.Moved {
 		return nil
 	}
 	caller := Caller{OwnerID: ownerID, DeviceID: doc.Goal.DeviceID}
@@ -123,6 +129,9 @@ func (s *Service) RunScheduledReview(ctx context.Context, ownerID, goalID, trigg
 func (s *Service) queueReview(ctx context.Context, repo store.GoalRepository, ownerID, goalID, trigger string) error {
 	already := false
 	doc, err := agent.UpdateGoalDoc(ctx, repo, ownerID, goalID, func(d goal.Doc) (goal.Change, error) {
+		if d.Goal.Flags.Moved {
+			return goal.Change{}, goal.ErrStateConflict
+		}
 		change := goal.Base(d, time.Now())
 		already = d.Goal.Flags.ReviewQueued
 		change.Goal.Flags.ReviewQueued = true
@@ -183,7 +192,7 @@ func (s *Service) syncReminder(ctx context.Context, repo store.GoalRepository, o
 	cadence := Cadence(g)
 	if g.ReminderID != "" {
 		if existing, ok, err := registry.Get(ctx, app.ScheduleID(g.ReminderID)); err == nil && ok && existing.Status == "pending" {
-			same := g.State == goal.StateActive && existing.Recurrence == cadence.Recurrence() && existing.Timezone == g.Timezone &&
+			same := g.State == goal.StateActive && !g.Flags.Moved && existing.Recurrence == cadence.Recurrence() && existing.Timezone == g.Timezone &&
 				existing.DueTime.In(Location(g)).Format("15:04") == cadence.Time && existing.SessionID != ""
 			if same {
 				return doc, nil
@@ -194,7 +203,7 @@ func (s *Service) syncReminder(ctx context.Context, repo store.GoalRepository, o
 		}
 	}
 	reminderID := ""
-	if g.State == goal.StateActive {
+	if g.State == goal.StateActive && !g.Flags.Moved {
 		sessionID, current, err := s.session(ctx, repo, ownerID, "", doc, false)
 		if err != nil {
 			return doc, err
@@ -289,7 +298,7 @@ func (s *Service) SessionLeaving(ctx context.Context, ownerID, sessionID string,
 	if err != nil {
 		return true, err
 	}
-	if !found {
+	if !found || doc.Goal.Flags.Moved {
 		// The goal is gone; the conversation is an ordinary one now.
 		return false, nil
 	}

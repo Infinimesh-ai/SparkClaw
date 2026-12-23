@@ -10,6 +10,8 @@
 
 ### Added
 
+- 执行 JingSi 保管的目标的一轮（`goal_run`），以及把本机目标一次性交给 JingSi 的接口（InfiniCenter
+  决策 0055，proposed）。见 `docs/jingsi-runtime-v1.md` 的“目标的一轮”。
 - 可选：把同步到的邮件复制进 JingSi 数据区（`jingsi_runtime_v1.mail_zone_file`，InfiniCenter 决策 0055，
   proposed）。见 `docs/jingsi-runtime-v1.md` 的“数据区中的邮件”。
 - JingSi Runtime 应用链路扩展（InfiniCenter 决策 0054，wire 为草案）。Submit 可以携带

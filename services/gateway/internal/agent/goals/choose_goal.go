@@ -20,6 +20,9 @@ const (
 
 // openGoal reports whether a main-chat request can be about the goal.
 func openGoal(doc goal.Doc) bool {
+	if doc.Goal.Flags.Moved {
+		return false
+	}
 	switch doc.Goal.State {
 	case goal.StateActive, goal.StatePaused, goal.StateSettingUp:
 		return true

@@ -10,6 +10,9 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Added
 
+- One round of a goal that JingSi keeps (`goal_run`) and the one-time handoff of the
+  goals kept here (InfiniCenter decision 0055, proposed). See "Goal rounds" in
+  `docs/jingsi-runtime-v1.md`.
 - Optional copy of synchronized mail into the JingSi data zone
   (`jingsi_runtime_v1.mail_zone_file`, InfiniCenter decision 0055, proposed). See
   "Mail in the data zone" in `docs/jingsi-runtime-v1.md`.

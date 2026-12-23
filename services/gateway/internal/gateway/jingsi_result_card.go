@@ -17,6 +17,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelcapacity"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolspec"
 )
 
 const (
@@ -55,6 +56,15 @@ func (e jingSiAgentExecutor) WriteResultCard(ctx context.Context, input jingsiru
 		return nil, err
 	}
 	sources := cardSourcesOf(run.ID, calls)
+	goalRef := ""
+	if input.GoalRun != nil {
+		if doc, err := input.GoalRun.Doc(); err == nil {
+			goalRef = doc.Goal.ID
+		}
+		if result.GoalRun != nil {
+			sources = goalCardSources(result.GoalRun.Evidence)
+		}
+	}
 	location := time.UTC
 	if input.Context != nil && input.Context.ClientTimezone != "" {
 		if zone, zoneErr := time.LoadLocation(input.Context.ClientTimezone); zoneErr == nil {
@@ -102,7 +112,7 @@ func (e jingSiAgentExecutor) WriteResultCard(ctx context.Context, input jingsiru
 	if json.Unmarshal([]byte(response.Content), &written) != nil {
 		return nil, errors.New("result card is not the requested JSON")
 	}
-	card := &jingsiruntime.ResultCard{Title: firstRunesOf(written.Title, cardTitleRunes), Summary: written.Summary, Sources: sources, Archive: written.Archive}
+	card := &jingsiruntime.ResultCard{Title: firstRunesOf(written.Title, cardTitleRunes), Summary: written.Summary, Sources: sources, GoalRef: goalRef, Archive: written.Archive}
 	for _, ref := range result.ArtifactRefs {
 		card.ArtifactRefs = append(card.ArtifactRefs, ref.ID)
 	}
@@ -162,7 +172,7 @@ func cardSourcesOf(runID string, calls []app.ToolCall) []jingsiruntime.ResultCar
 		}
 	}
 	for _, call := range calls {
-		if call.RunID != runID || !call.Status.Completed() || call.Tool == "observation.read" {
+		if call.RunID != runID || !call.Status.Completed() || call.Tool == toolspec.ObservationRead {
 			continue
 		}
 		at := call.StartedAt

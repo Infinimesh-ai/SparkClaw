@@ -40,6 +40,24 @@ type Backend interface {
 	QueueGoalReview(ctx context.Context, ownerID, goalID, trigger string) error
 }
 
+// Background is what a backend knows about a goal besides its document: a
+// goal another system keeps comes with that system's archive and memory.
+type Background struct {
+	EarlierRounds any
+	Memory        string
+}
+
+// BackgroundProvider is a backend with a Background. The model reads it as
+// data next to the document.
+type BackgroundProvider interface {
+	GoalBackground() Background
+}
+
+// EvidenceObserver is a backend that keeps what a run fetched.
+type EvidenceObserver interface {
+	GoalEvidenceFetched([]GoalEvidence)
+}
+
 // IsInfoQuotaError reports an Info answer that the search quota is used up.
 func IsInfoQuotaError(err error) bool {
 	var api *infinimeshinfo.APIError

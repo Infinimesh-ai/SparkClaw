@@ -93,6 +93,9 @@ func RunAction(ctx context.Context, host RunHost, backend Backend, in Run) (Outc
 		zh := textlang.IsChinese(in.Content)
 		return finishRun(ctx, host, backend, in, route, "blocked", PickText(zh, "这个目标已不存在。", "This goal no longer exists."), nil)
 	}
+	if doc.Goal.Flags.Moved {
+		return finishRun(ctx, host, backend, in, route, "blocked", PickText(GoalZH(doc, in.Content), "这个目标现在由静思保管，请在「目标」里继续。", "JingSi keeps this goal now. Continue it from Goals."), nil)
+	}
 	op := in.Action.Operation
 	if !goal.ValidOperation(op) {
 		return Outcome{}, errors.New("unknown goal operation")

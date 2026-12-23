@@ -197,7 +197,7 @@ responses, events and states described above, unchanged.
 ### Negotiation
 
 `payload.capabilities` lists what the caller understands: `delta`, `progress`,
-`approval`, `clarification`, `result_card`. The accepted response, its replays and a bound lookup
+`approval`, `clarification`, `result_card`, `goal_run`. The accepted response, its replays and a bound lookup
 echo the supported subset; unknown names are ignored. Each new event, state and
 field appears only for the capability that covers it. A SparkClaw without the
 extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
@@ -292,6 +292,28 @@ outside the contract there is no card and nothing is pending; the result stands.
 refers to them by position. URLs lose their credentials and fragment, and absolute
 paths are left out. Statements that mention a verification code or a password are
 dropped, and a card without items has `archive: false`. Cards are not logged.
+
+### Goal rounds
+
+A goal that JingSi keeps is run here one round at a time. With the `goal_run`
+capability `payload.goal_run` carries the operation, the goal document, what the
+caller's archive holds about earlier rounds and the mail found for its mail watch
+items. The round uses the goal workflow with that document alone: it neither reads
+nor writes the goal and mail tables. Web and product searches need `web.search` in
+the tool scope and a network scope; without them the source is unavailable.
+
+`result.goal_run` lists what the round changed, also when it failed: `fields` of the
+goal and `items` (watch items, questions, notes, objects, records), each with the
+value before and after, so the caller can keep a change of its own; new `digests`;
+the setup `card`; a wish for a `review`; and excerpts of the `evidence`. Files a
+record produced are written to the owner's workspace and named by `object_id`. A
+round interrupted by a restart fails with `goal_run_interrupted` and no changes. A
+submit and a status with a goal may have 1 MiB; every other message keeps its bound.
+
+`POST /v1/goals:list`, `goals:move` and `goals:purge` hand the goals kept here to
+JingSi once. A moved goal stays readable, has no reminder and refuses changes and
+runs; `moved: false` takes it back until it is purged. An older version ignores the
+mark and would run a moved goal again.
 
 ### Cleanup
 

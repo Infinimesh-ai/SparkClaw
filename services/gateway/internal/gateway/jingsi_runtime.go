@@ -15,6 +15,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/goal"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
@@ -84,6 +85,9 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 	// is projected exactly as received and never widened.
 	grant := jingSiGrant(input)
 	scopes := grant.Scopes()
+	if input.GoalRun != nil && input.GoalRun.Operation == goal.OperationNote {
+		return e.takeGoalNotes(ctx, input, background)
+	}
 	attachments, workspaceRoot, err := e.resolveAttachments(ctx, background.Attachments)
 	if err != nil {
 		if errors.Is(err, errJingSiAttachment) {
@@ -99,6 +103,13 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 		return jingsiruntime.ExecutionOutput{}, err
 	} else if found {
 		sessionID = run.SessionID
+		if input.GoalRun != nil {
+			// What the interrupted round had changed went with its process.
+			return jingsiruntime.ExecutionOutput{
+				State: "failed", SummaryCode: "goal_run_interrupted",
+				Summary: jingSiText(input.Goal, "这一轮被中断，没有结果。", "This round was interrupted and has no result."),
+			}, nil
+		}
 	}
 	if sessionID == "" {
 		session, err := e.repository.CreateSessionWithScope(
@@ -108,6 +119,14 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 			return jingsiruntime.ExecutionOutput{}, err
 		}
 		sessionID = session.ID
+	}
+	var round *jingSiGoalRound
+	if input.GoalRun != nil {
+		if round, err = e.newGoalRound(ctx, input, sessionID); err != nil {
+			return jingsiruntime.ExecutionOutput{}, err
+		}
+		e.runtime = e.runtime.WithGoals(round)
+		ctx = agent.WithGoalAction(ctx, round.action())
 	}
 	ctx, emit := jingSiStream(ctx, input.Emit)
 	result, err := e.runtime.HandleMessageStreamWithIngressAndContext(
@@ -138,7 +157,11 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 	if err != nil {
 		return jingSiOutput(input, result.Run, result.Message), err
 	}
-	return e.output(ctx, input, result.Run, result.Message)
+	output, err := e.output(ctx, input, result.Run, result.Message)
+	if err == nil && round != nil {
+		output.GoalRun, err = round.output()
+	}
+	return output, err
 }
 
 func providedConversation(messages []jingsiruntime.ContextMessage) []app.ProvidedMessage {

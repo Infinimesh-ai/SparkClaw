@@ -77,6 +77,7 @@ type Provider struct {
 	cancelMu    sync.Mutex
 	cancels     map[string]context.CancelFunc
 	wg          sync.WaitGroup
+	goals       atomic.Pointer[GoalHandoff]
 }
 
 func New(config Config, executor Executor) (*Provider, error) {
@@ -339,6 +340,8 @@ func (p *Provider) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 		p.events(w, request)
 	case "/v1/execution-approvals:resolve":
 		p.resolveApproval(w, request)
+	case "/v1/goals:list", "/v1/goals:move", "/v1/goals:purge":
+		p.handoffGoals(w, request)
 	default:
 		writeProblem(w, http.StatusNotFound, "request_route", "not_found", false, 0)
 	}
@@ -346,7 +349,8 @@ func (p *Provider) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 
 func (p *Provider) submit(w http.ResponseWriter, request *http.Request) {
 	var value SubmitRequest
-	if err := decodeRequest(request, &value); err != nil {
+	size, err := decodeBounded(request, &value, maxGoalRunBytes)
+	if err != nil || size > maxResponseBytes && value.Payload.GoalRun == nil {
 		writeProblem(w, http.StatusBadRequest, "request_invalid", "invalid_request", false, 0)
 		return
 	}
@@ -508,10 +512,14 @@ func (p *Provider) status(w http.ResponseWriter, request *http.Request) {
 	if recordValue.Clarification != nil {
 		payload["clarification"] = *recordValue.Clarification
 	}
+	limit := maxResponseBytes
+	if recordValue.has(CapabilityGoalRun) {
+		limit = maxGoalRunBytes
+	}
 	p.store.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeBounded(w, http.StatusOK, map[string]any{
 		"protocol": Protocol, "kind": "execution.status.result", "request_id": value.RequestID, "payload": payload,
-	})
+	}, limit)
 }
 
 func (p *Provider) events(w http.ResponseWriter, request *http.Request) {
@@ -701,7 +709,7 @@ func (p *Provider) runLocked(lifecycle context.Context, value *record, resolutio
 	input := ExecutionInput{
 		ExecutionID: executionID, Authorization: value.Authorization, Goal: value.Submit.Goal,
 		Memory: value.Submit.MemoryContext, Budget: value.Submit.Budget, Context: value.Submit.ContextPackage,
-		Interactive: value.has(CapabilityApproval), Emit: stream.handler(),
+		GoalRun: value.Submit.GoalRun, Interactive: value.has(CapabilityApproval), Emit: stream.handler(),
 	}
 	started := *value.AcceptedAt
 	if value.ResumedAt != nil {
@@ -806,6 +814,12 @@ func (p *Provider) settleLocked(value *record, output ExecutionOutput, execution
 	value.Result = &ExecutionResult{
 		Outcome: state, CompletedAt: nextTime(value.UpdatedAt), Summary: boundedSummary(output.Summary, value.Submit.Budget.MaxOutputBytes),
 		ArtifactRefs: artifactRefs, TraceRef: traceRef,
+	}
+	if state == "succeeded" || state == "failed" {
+		changes, fits := boundedGoalRun(output.GoalRun)
+		if value.Result.GoalRun = changes; !fits {
+			value.Result.GoalRun, state, summaryCode = nil, "failed", "goal_run_too_large"
+		}
 	}
 	card := p.startCardLocked(value, state)
 	p.finishWithCodeLocked(value, state, output.Summary, summaryCode)
@@ -918,13 +932,20 @@ func nextEventLocked(value *record, eventType string) ExecutionEvent {
 }
 
 func decodeRequest(request *http.Request, target any) error {
+	_, err := decodeBounded(request, target, maxResponseBytes+1)
+	return err
+}
+
+// decodeBounded also returns how many bytes of the body it read.
+func decodeBounded(request *http.Request, target any, maximum int64) (int64, error) {
 	defer request.Body.Close()
-	decoder := json.NewDecoder(io.LimitReader(request.Body, maxResponseBytes+1))
+	body := &io.LimitedReader{R: request.Body, N: maximum}
+	decoder := json.NewDecoder(body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		return err
+		return maximum - body.N, err
 	}
-	return requireJSONEOF(decoder)
+	return maximum - body.N, requireJSONEOF(decoder)
 }
 
 func requireJSONEOF(decoder *json.Decoder) error {
@@ -969,6 +990,9 @@ func validateSubmitRequest(value SubmitRequest) error {
 		}
 	}
 	if err := validateCapabilities(value.Payload.Capabilities); err != nil {
+		return err
+	}
+	if err := validateGoalRun(value.Payload.GoalRun, value.Payload.Capabilities); err != nil {
 		return err
 	}
 	return validateContextPackage(value.Payload.ContextPackage)
@@ -1061,8 +1085,12 @@ func writeProblem(w http.ResponseWriter, status int, requestID, code string, ret
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
+	writeBounded(w, status, value, maxResponseBytes)
+}
+
+func writeBounded(w http.ResponseWriter, status int, value any, maximum int) {
 	raw, err := json.Marshal(value)
-	if err != nil || len(raw) > maxResponseBytes {
+	if err != nil || len(raw) > maximum {
 		raw = []byte(`{"protocol":"jingsi-sparkclaw/v1","kind":"problem","request_id":"request_internal","payload":{"code":"internal_error","retryable":true,"side_effects":"none"}}`)
 		status = http.StatusInternalServerError
 	}

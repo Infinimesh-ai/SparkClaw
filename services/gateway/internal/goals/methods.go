@@ -116,6 +116,9 @@ func (s *Service) Answer(ctx context.Context, caller Caller, id, questionID, opt
 	if answer == "" || len([]rune(answer)) > 500 {
 		return AnswerResult{}, goal.ErrInvalid
 	}
+	if doc.Goal.Flags.Moved {
+		return AnswerResult{}, goal.ErrStateConflict
+	}
 	if q.Proposal != nil {
 		// A proposal is answered without the model (design 4.13).
 		if _, err := agent.AnswerGoalProposal(ctx, s.store, s.reviewQueue(s.store), caller.OwnerID, doc.Goal.ID, q.ID, answer, ""); err != nil {
@@ -308,6 +311,9 @@ func (s *Service) Discuss(ctx context.Context, caller Caller, id, clientMessageI
 	if strings.TrimSpace(content) == "" || strings.TrimSpace(clientMessageID) == "" {
 		return Run{}, goal.ErrInvalid
 	}
+	if doc.Goal.Flags.Moved {
+		return Run{}, goal.ErrStateConflict
+	}
 	sessionID, doc, err := s.session(ctx, s.store, caller.OwnerID, caller.DeviceID, doc, false)
 	if err != nil {
 		return Run{}, err
@@ -329,6 +335,9 @@ func (s *Service) Session(ctx context.Context, caller Caller, id string, fresh b
 	doc, err := s.Get(ctx, caller.OwnerID, id)
 	if err != nil {
 		return "", err
+	}
+	if doc.Goal.Flags.Moved {
+		return "", goal.ErrStateConflict
 	}
 	previous := doc.Goal.CurrentSessionID
 	if fresh && s.Running(doc) {

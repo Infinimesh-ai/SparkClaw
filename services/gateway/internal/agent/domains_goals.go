@@ -46,6 +46,9 @@ func (r Runtime) WithGoals(backend GoalBackend) Runtime {
 	return r
 }
 
+// GoalBackend is the backend given to WithGoals, or nil.
+func (r Runtime) GoalBackend() GoalBackend { return r.goals }
+
 // HandleGoalAction runs one typed goal action in sessionID. content is the
 // owner's text, or the check marker of an input-free check.
 func (r Runtime) HandleGoalAction(ctx context.Context, sessionID, messageID, runID, content string, action GoalAction, ingress *app.MessageIngressContext, emit StreamHandler) (Result, error) {
@@ -142,4 +145,19 @@ func (r Runtime) RunGoalNote(ctx context.Context, ownerID, goalID, sessionID str
 	ctx, cancel := context.WithTimeout(ctx, GoalRunTimeout)
 	defer cancel()
 	return goalworkflow.RunNote(ctx, r, r.goals, ownerID, goalID, sessionID)
+}
+
+// RunProvidedGoalNote takes the points of a conversation another system keeps
+// into the goal's notes. Nothing of the conversation is stored here.
+func (r Runtime) RunProvidedGoalNote(ctx context.Context, ownerID, goalID string, conversation []app.ProvidedMessage) error {
+	if r.goals == nil {
+		return errors.New("goals are unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, GoalRunTimeout)
+	defer cancel()
+	messages := make([]app.Message, 0, len(conversation))
+	for _, m := range conversation {
+		messages = append(messages, app.Message{Role: m.Role, Content: m.Content, CreatedAt: m.At})
+	}
+	return goalworkflow.TakeNotes(ctx, r, r.goals, ownerID, goalID, "", messages, 0)
 }

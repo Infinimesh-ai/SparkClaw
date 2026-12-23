@@ -99,7 +99,12 @@ func (s *Service) Find(ctx context.Context, ownerID, id string, recordLimit int)
 }
 
 func (s *Service) apply(ctx context.Context, ownerID, id string, compute func(goal.Doc) (goal.Change, error)) (goal.Doc, error) {
-	return agent.UpdateGoalDoc(ctx, s.store, ownerID, strings.TrimSpace(id), compute)
+	return agent.UpdateGoalDoc(ctx, s.store, ownerID, strings.TrimSpace(id), func(doc goal.Doc) (goal.Change, error) {
+		if doc.Goal.Flags.Moved {
+			return goal.Change{}, goal.ErrStateConflict
+		}
+		return compute(doc)
+	})
 }
 
 // Running reports whether a run is in progress in one of the goal's

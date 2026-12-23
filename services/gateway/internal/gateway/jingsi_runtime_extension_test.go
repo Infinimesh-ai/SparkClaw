@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -32,13 +33,15 @@ type jingSiFixture struct {
 	executionID   string
 	memory        *jingsiruntime.MemoryContext // submitted with the goal
 	capabilities  []string                     // declared at submit; nil declares the first four
+	goalRun       *jingsiruntime.GoalRunInput
+	requestKey    string // of the next submit; empty is the usual one
 }
 
 func newJingSiFixture(t *testing.T) *jingSiFixture {
 	return newJingSiFixtureWith(t, nil, nil)
 }
 
-func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather toolhub.WeatherInfoAdapter) *jingSiFixture {
+func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather toolhub.WeatherInfoAdapter, runtimes ...func(agent.Runtime, *store.MemoryStore) agent.Runtime) *jingSiFixture {
 	t.Helper()
 	root := t.TempDir()
 	cfg := testConfig(root)
@@ -56,6 +59,9 @@ func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather 
 		tools = tools.WithWeatherInfoAdapter(weather)
 	}
 	runtime := agent.NewRuntime(st, tools, policy.New(cfg), modelrouter.New(cfg), trace.NewWriter(cfg.Storage.TraceDir))
+	for _, change := range runtimes {
+		runtime = change(runtime, st)
+	}
 	provider, err := NewJingSiRuntimeProvider(cfg, runtime, st, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -88,14 +94,15 @@ func (f *jingSiFixture) submit(goal string, background *jingsiruntime.ContextPac
 	if capabilities == nil {
 		capabilities = []string{"delta", "progress", "approval", "clarification"}
 	}
+	requestKey := cmp.Or(f.requestKey, "task_demo:runtime-submit")
 	response := gatewayRuntimeCall(f.T, f.url+"/v1/executions:submit", jingsiruntime.SubmitRequest{
 		Protocol: jingsiruntime.Protocol, Kind: "execution.submit.request", RequestID: "request_submit", Authorization: f.authorization,
 		Payload: jingsiruntime.SubmitPayload{
-			RequestKey: "task_demo:runtime-submit", Goal: goal, Target: "sparkclaw", ContextPackage: background, MemoryContext: f.memory,
+			RequestKey: requestKey, GoalRun: f.goalRun, Goal: goal, Target: "sparkclaw", ContextPackage: background, MemoryContext: f.memory,
 			Capabilities: capabilities,
 			Budget:       jingsiruntime.Budget{MaxRuntimeMS: 60000, MaxToolCalls: 8, MaxOutputBytes: 8192},
 		},
-	}, "task_demo:runtime-submit")
+	}, requestKey)
 	if response.StatusCode != http.StatusAccepted {
 		f.Fatalf("submit = %d %s", response.StatusCode, response.Raw)
 	}

@@ -151,7 +151,7 @@ artifact 对象的附件不会被投影。提供方在终态事件之前为每�
 ### 协商
 
 `payload.capabilities` 列出调用方能够理解的能力：`delta`、`progress`、`approval`、
-`clarification`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
+`clarification`、`result_card`、`goal_run`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
 会被忽略。每个新事件、状态和字段只在声明了对应能力时出现。没有此扩展的 SparkClaw 会以 400
 `invalid_request` 拒绝未知字段且不绑定 key，因此调用方可以去掉新字段后用同一 key 重新提交。
 
@@ -207,6 +207,23 @@ execution 会撤回它的审批。
 
 `clarification_required` 是终态，其 status 和事件携带 `clarification.question`。调用方向 owner 提问，
 然后提交一个新的 execution。
+
+### 目标的一轮
+
+由静思保管的目标在这里一轮一轮地执行。声明 `goal_run` 后，`payload.goal_run` 带上操作、
+目标文档、调用方归档里的以往轮次，以及为邮件观察项找到的邮件。这一轮只用这份文档运行目标
+工作流，不读写本机的目标表和邮件表。网页搜索和商品搜索要求工具范围含 `web.search` 且有
+网络范围，否则该来源不可用。
+
+`result.goal_run` 列出这一轮改了什么，失败时也有：目标的 `fields` 和 `items`（观察项、问题、
+笔记、产物、记录），都带改动前后的值，调用方可以保留自己的改动；新的 `digests`；设置
+`card`；是否请求一次 `review`；`evidence` 摘录。记录产生的文件写在所有者的工作区，用
+`object_id` 指明。因重启中断的一轮以 `goal_run_interrupted` 失败，没有改动。带目标的 submit
+和 status 最多 1 MiB，其他消息的上限不变。
+
+`POST /v1/goals:list`、`goals:move`、`goals:purge` 用来把本机的目标一次性交给静思。已交接的
+目标仍可读，没有提醒，不接受修改和执行；清除之前可以用 `moved: false` 收回。旧版本不认识
+这个标记，会重新执行已交接的目标。
 
 ### 清理
 

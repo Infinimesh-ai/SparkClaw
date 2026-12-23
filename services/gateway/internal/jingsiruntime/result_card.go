@@ -157,7 +157,7 @@ func (p *Provider) writeCard(executionID string) {
 		}
 		input := ExecutionInput{
 			ExecutionID: executionID, Authorization: value.Authorization, Goal: value.Submit.Goal,
-			Budget: value.Submit.Budget, Context: value.Submit.ContextPackage,
+			Budget: value.Submit.Budget, Context: value.Submit.ContextPackage, GoalRun: value.Submit.GoalRun,
 		}
 		result := *value.Result
 		p.store.mu.Unlock()

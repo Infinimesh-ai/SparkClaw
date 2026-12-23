@@ -59,6 +59,9 @@ type SubmitPayload struct {
 	// unchanged semantic hash.
 	ContextPackage *ContextPackage `json:"context_package,omitempty"`
 	Capabilities   []string        `json:"capabilities,omitempty"`
+	// GoalRun is the goal this execution works on; it needs the capability of
+	// the same name.
+	GoalRun *GoalRunInput `json:"goal_run,omitempty"`
 }
 
 type SubmitRequest struct {
@@ -153,6 +156,8 @@ type ExecutionResult struct {
 	// only once ResultCardPending is gone.
 	ResultCard        *ResultCard `json:"result_card,omitempty"`
 	ResultCardPending bool        `json:"result_card_pending,omitempty"`
+	// GoalRun is what a goal round changed, also when the round failed.
+	GoalRun *GoalRunOutput `json:"goal_run,omitempty"`
 }
 
 type ExecutionInput struct {
@@ -162,6 +167,7 @@ type ExecutionInput struct {
 	Memory        *MemoryContext
 	Budget        Budget
 	Context       *ContextPackage
+	GoalRun       *GoalRunInput
 	// Interactive reports that the caller negotiated approval resolution.
 	Interactive bool
 	// Emit receives streamed text and tool progress. It is nil unless the
@@ -178,4 +184,5 @@ type ExecutionOutput struct {
 	SummaryCode string
 	// Approvals are the pending items of an approval_required state.
 	Approvals []Approval
+	GoalRun   *GoalRunOutput
 }

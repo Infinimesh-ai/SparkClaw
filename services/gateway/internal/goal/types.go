@@ -174,6 +174,9 @@ type Flags struct {
 	// or created from a chat), so setup classifies the goal. It ends when
 	// the owner sets the category.
 	CategoryAuto bool `json:"category_auto,omitempty"`
+	// Moved: JingSi keeps this goal now. It stays readable here, but nothing
+	// changes or runs it.
+	Moved bool `json:"moved,omitempty"`
 }
 
 // Goal is the goals row: the summary (概要) and the current status.

@@ -183,6 +183,9 @@ func (e *Execution) fetch(ctx context.Context) ([]GoalEvidence, bool, error) {
 			e.itemProv[id] = append(e.itemProv[id], ev.Provenance...)
 		}
 	}
+	if observer, ok := e.goals.(EvidenceObserver); ok {
+		observer.GoalEvidenceFetched(evidence)
+	}
 	e.saveSourceSpecs(ctx)
 	return evidence, quota, nil
 }

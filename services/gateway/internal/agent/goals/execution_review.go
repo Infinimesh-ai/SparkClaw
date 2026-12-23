@@ -60,8 +60,10 @@ func (e *Execution) Review(ctx context.Context, kind string) (string, string) {
 	if language == "" {
 		language = "zh"
 	}
-	raw, _ := json.Marshal(map[string]any{"request": "GOAL_WORKFLOW_REQUEST", "operation": goal.OperationReview, "review": kind, "now": e.today(), "language": language,
-		"goal": doc, "records": since})
+	request := map[string]any{"request": "GOAL_WORKFLOW_REQUEST", "operation": goal.OperationReview, "review": kind, "now": e.today(), "language": language,
+		"goal": doc, "records": since}
+	e.background(request)
+	raw, _ := json.Marshal(request)
 	out, err := e.callModel(ctx, raw)
 	if err != nil {
 		clearQueued()
@@ -149,8 +151,21 @@ func RunNote(ctx context.Context, rt workflowprofile.StageRuntime, backend Backe
 			fresh = append(fresh, m)
 		}
 	}
+	return TakeNotes(ctx, rt, backend, ownerID, goalID, sessionID, fresh, last)
+}
+
+// TakeNotes keeps the points of messages, up to seq last of sessionID, in
+// the goal's notes.
+func TakeNotes(ctx context.Context, rt workflowprofile.StageRuntime, backend Backend, ownerID, goalID, sessionID string, fresh []app.Message, last int64) error {
 	if len(fresh) == 0 {
 		return nil
+	}
+	doc, found, err := backend.GetGoal(ctx, ownerID, goalID, 1)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return goal.ErrNotFound
 	}
 	notes := []map[string]string{}
 	for _, n := range doc.LiveNotes() {

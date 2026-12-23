@@ -104,3 +104,15 @@ func TestJingSiRuntimeConfigAssistantName(t *testing.T) {
 		}
 	}
 }
+
+func TestJingSiMailZoneFileMustBeAbsolute(t *testing.T) {
+	t.Setenv("SPARKCLAW_JINGSI_MAIL_ZONE_FILE", " /etc/jingsi/mail-zone.json ")
+	cfg, err := Load("")
+	if err != nil || cfg.JingSiRuntime.MailZoneFile != "/etc/jingsi/mail-zone.json" {
+		t.Fatalf("mail_zone_file = %q, %v", cfg.JingSiRuntime.MailZoneFile, err)
+	}
+	t.Setenv("SPARKCLAW_JINGSI_MAIL_ZONE_FILE", "mail-zone.json")
+	if _, err := Load(""); err == nil {
+		t.Fatal("a relative mail_zone_file was accepted")
+	}
+}

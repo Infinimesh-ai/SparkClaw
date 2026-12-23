@@ -10,6 +10,9 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Added
 
+- Optional copy of synchronized mail into the JingSi data zone
+  (`jingsi_runtime_v1.mail_zone_file`, InfiniCenter decision 0055, proposed). See
+  "Mail in the data zone" in `docs/jingsi-runtime-v1.md`.
 - JingSi Runtime app-chain extension (InfiniCenter decision 0054, draft wire).
   A submit may carry a context package (recent messages, attachments, timezone)
   and declare the capabilities `delta`, `progress`, `approval` and

@@ -71,6 +71,10 @@ type MCDSelectionConfig struct {
 //
 // AssistantName is what the assistant calls itself in the answers of JingSi's
 // executions. Empty keeps SparkClaw.
+//
+// MailZoneFile names the registration JingSi's deployment writes: which
+// mailboxes are copied into the data zone, and into which directory. Empty
+// copies nothing.
 type JingSiRuntimeConfig struct {
 	Enabled         bool   `json:"enabled"`
 	StateDir        string `json:"state_dir"`
@@ -78,6 +82,7 @@ type JingSiRuntimeConfig struct {
 	MaxConcurrent   int    `json:"max_concurrent"`
 	RetentionDays   int    `json:"retention_days"`
 	AssistantName   string `json:"assistant_name,omitempty"`
+	MailZoneFile    string `json:"mail_zone_file,omitempty"`
 
 	BearerToken string `json:"-"`
 }

@@ -27,7 +27,9 @@ export SPARKCLAW_JINGSI_RUNTIME_V1_STATE_DIR='/var/lib/sparkclaw/jingsi-runtime-
 （`jingsi_runtime_v1.retention_days`，默认 30，0 表示永久保留，最大 3650）限制终态记录和
 negative fence 在状态目录中的保留时长；见下文"运行边界"。
 `SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME`（`jingsi_runtime_v1.assistant_name`，最多 64 个字符，
-默认为空）是助手在 JingSi execution 的回答中对自己的称呼；为空时仍为 SparkClaw。各 POST 操作使用媒体类型
+默认为空）是助手在 JingSi execution 的回答中对自己的称呼；为空时仍为 SparkClaw。
+`SPARKCLAW_JINGSI_MAIL_ZONE_FILE`（`jingsi_runtime_v1.mail_zone_file`，绝对路径，默认为空）开启把同步到的
+邮件复制进 JingSi 数据区，见下文“数据区中的邮件”。各 POST 操作使用媒体类型
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`：
 
 - `/v1/executions:submit`
@@ -266,3 +268,22 @@ Memory Context、不透明 artifact 引用投影，以及分发到现有 Agent R
 PostgreSQL 18、IMMS、SparkClaw、JingSi 和真实 JingSi-Node 进程，然后证明成功的 Task
 结果对账、Observation 回写以及来源通知/ACK。该证据不能证明生产凭据配置、断电恢复、真实
 网络或 GB10 实机验收；这些仍是跨仓库退出门禁。
+
+## 数据区中的邮件
+
+配置了登记文件时，gateway 把同步到的邮件复制到 JingSi 数据区的 `mail/` 目录。登记文件由 JingSi 的部署脚本生成：
+
+```json
+{"schema_version": 1, "mailboxes": [{"address": "*", "directory": "/data-zone/v1/spaces/<space_id>/mail"}]}
+```
+
+`*` 匹配所有没有单独列出的地址；没有匹配到的邮箱不复制。
+
+- gateway 自己的存储仍是工作台的事实来源。复制在存库之后由独立的 goroutine 进行，不会让同步失败或变慢。
+- 邮件一被发现就写入列表（`body_state: pending`），正文解析后再写一行；`message.eml`、`body.json` 和附件都写完才追加 `ready` 行。
+- 已写到哪里从数据区读回。每次启动和每小时与存储对账一次，失败后每 30 秒重试。
+- 数据区没有 `MANIFEST.json` 时视为没有挂载，不写入。
+- 删除会话会写墓碑并删除文件，中途崩溃也会补上。清理原文只删除原文和附件，保留正文，与工作台一致。存储里不认识的邮件不会从数据区删除。
+- 日志只有原因代码。
+
+代码在 `internal/mailzone`。

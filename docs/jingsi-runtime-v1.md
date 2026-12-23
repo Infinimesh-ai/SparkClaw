@@ -33,7 +33,10 @@ serialized into public configuration, responses, records, or errors.
 directory; see "Operational bounds" below.
 `SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME` (`jingsi_runtime_v1.assistant_name`,
 at most 64 characters, default empty) is the name the assistant uses for itself in
-the answers of JingSi executions; empty keeps SparkClaw. The POST actions use media type
+the answers of JingSi executions; empty keeps SparkClaw.
+`SPARKCLAW_JINGSI_MAIL_ZONE_FILE` (`jingsi_runtime_v1.mail_zone_file`, an absolute path, default
+empty) turns on the copy of synchronized mail into the JingSi data zone; see "Mail in the
+data zone" below. The POST actions use media type
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`:
 
 - `/v1/executions:submit`
@@ -372,3 +375,28 @@ process independently, then proves successful Task result reconciliation,
 Observation writeback and origin notification/ACK. This evidence does not prove
 production credential provisioning, power-loss recovery, real networking, or
 GB10 physical acceptance; those remain cross-repository exit gates.
+
+## Mail in the data zone
+
+With a registration file, the gateway copies synchronized mail into the `mail/` directory of the
+JingSi data zone. The file is written by JingSi's deployment:
+
+```json
+{"schema_version": 1, "mailboxes": [{"address": "*", "directory": "/data-zone/v1/spaces/<space_id>/mail"}]}
+```
+
+`*` matches every address without an entry of its own; a mailbox that matches nothing is not copied.
+
+- The gateway's store stays the source of truth for the workbench. The copy runs after a store
+  write, on its own goroutine, and never fails or delays synchronization.
+- A mail is listed as soon as it is discovered (`body_state: pending`) and again when its body is
+  parsed: `message.eml`, `body.json` and the attachments are complete before the `ready` row.
+- What has been written is read back from the zone. Every start and every hour compares the store
+  with the zone; a failure is retried every 30 seconds.
+- Nothing is written while the zone has no `MANIFEST.json`, because then it is not mounted.
+- Deleting a conversation writes tombstones and removes the files, also after a crash in between.
+  Cleaning up sources removes the original and the attachments and keeps the text, as in the
+  workbench. A mail that the store does not know is never removed from the zone.
+- Logs carry a cause code only.
+
+The code is in `internal/mailzone`.

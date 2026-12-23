@@ -43,6 +43,10 @@ func normalizeJingSiRuntimeConfig(cfg *Config) error {
 	if utf8.RuneCountInString(value.AssistantName) > 64 || strings.ContainsFunc(value.AssistantName, unicode.IsControl) {
 		return errors.New("jingsi_runtime_v1.assistant_name must be at most 64 characters without control characters")
 	}
+	value.MailZoneFile = strings.TrimSpace(value.MailZoneFile)
+	if value.MailZoneFile != "" && !filepath.IsAbs(value.MailZoneFile) {
+		return errors.New("jingsi_runtime_v1.mail_zone_file must be an absolute path")
+	}
 	if value.BearerToken != "" && value.BearerTokenFile != "" {
 		return errors.New("JingSi Runtime bearer token must use exactly one of environment or file")
 	}

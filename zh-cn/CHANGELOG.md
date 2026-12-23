@@ -10,6 +10,8 @@
 
 ### Added
 
+- 可选：把同步到的邮件复制进 JingSi 数据区（`jingsi_runtime_v1.mail_zone_file`，InfiniCenter 决策 0055，
+  proposed）。见 `docs/jingsi-runtime-v1.md` 的“数据区中的邮件”。
 - JingSi Runtime 应用链路扩展（InfiniCenter 决策 0054，wire 为草案）。Submit 可以携带
   上下文包（最近消息、附件、时区），并声明 `delta`、`progress`、`approval`、`clarification`
   能力，分别对应流式正文、工具进度、经 `POST /v1/execution-approvals:resolve` 决定的审批，以及

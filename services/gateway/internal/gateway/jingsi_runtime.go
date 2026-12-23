@@ -17,6 +17,7 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/config"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiscope"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/textlang"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/toolhub"
@@ -28,6 +29,7 @@ type jingSiRepository interface {
 	store.SessionRepository
 	approval.Repository
 	ListMessages(context.Context, string) ([]app.Message, error)
+	ListToolCalls(context.Context, string) ([]app.ToolCall, error)
 	GetOwnerProfileByID(context.Context, string) (app.OwnerProfile, bool, error)
 	FindArtifactObjectByURI(ctx context.Context, uri, sessionID, runID string) (app.ArtifactObject, bool, error)
 }
@@ -41,7 +43,11 @@ type jingSiAgentExecutor struct {
 	// assistantName is what the assistant calls itself in JingSi's
 	// executions; empty keeps SparkClaw.
 	assistantName string
+	// models writes the result cards.
+	models modelrouter.Router
 }
+
+var _ jingsiruntime.CardWriter = jingSiAgentExecutor{}
 
 // NewJingSiRuntimeProvider builds the provider, or nil when it is disabled.
 // approvals must be the service every other entry point shares.
@@ -61,7 +67,7 @@ func NewJingSiRuntimeProvider(cfg config.Config, runtime agent.Runtime, reposito
 		Retention: time.Duration(cfg.JingSiRuntime.RetentionDays) * 24 * time.Hour,
 	}, jingSiAgentExecutor{
 		runtime: runtime, repository: repository, approvals: approvals, defaultRoot: cfg.Workspaces.DefaultRoot,
-		assistantName: cfg.JingSiRuntime.AssistantName,
+		assistantName: cfg.JingSiRuntime.AssistantName, models: modelrouter.New(cfg),
 	})
 }
 

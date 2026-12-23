@@ -194,7 +194,7 @@ responses, events and states described above, unchanged.
 ### Negotiation
 
 `payload.capabilities` lists what the caller understands: `delta`, `progress`,
-`approval`, `clarification`. The accepted response, its replays and a bound lookup
+`approval`, `clarification`, `result_card`. The accepted response, its replays and a bound lookup
 echo the supported subset; unknown names are ignored. Each new event, state and
 field appears only for the capability that covers it. A SparkClaw without the
 extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
@@ -269,6 +269,26 @@ with `external_delivery_unsupported`.
 
 `clarification_required` is a terminal state whose status and event carry
 `clarification.question`. The caller asks the owner and submits a new execution.
+
+### Result card
+
+With the `result_card` capability a succeeded execution gets a summary for the
+caller's archive: `result.result_card`, with a title, a summary, up to 12 `items`
+(each a statement of kind `fact`, `event`, `preference`, `person` or `project` that
+stands on its own), `sources`, `artifact_refs` and `archive`, which says whether the
+items are worth remembering.
+
+The card is written after the execution ended, so that it never delays the answer.
+Until then the status payload has `result.result_card_pending: true`; no event
+announces the card, the caller asks the status again. Cards are written one at a
+time, each with one call of the model operation `jingsi.result_card` and at most 90
+seconds. A restart continues with those still pending. If the model fails or answers
+outside the contract there is no card and nothing is pending; the result stands.
+
+`sources` come from the run's completed tool calls, never from the model, which only
+refers to them by position. URLs lose their credentials and fragment, and absolute
+paths are left out. Statements that mention a verification code or a password are
+dropped, and a card without items has `archive: false`. Cards are not logged.
 
 ### Cleanup
 

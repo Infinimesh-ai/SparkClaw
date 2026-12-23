@@ -22,7 +22,7 @@ const (
 	CapabilityClarification = "clarification"
 )
 
-var supportedCapabilities = []string{CapabilityDelta, CapabilityProgress, CapabilityApproval, CapabilityClarification}
+var supportedCapabilities = []string{CapabilityDelta, CapabilityProgress, CapabilityApproval, CapabilityClarification, CapabilityResultCard}
 
 const (
 	stateClarification        = "clarification_required"

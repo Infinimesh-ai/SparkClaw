@@ -48,6 +48,7 @@ const (
 	OperationDocumentOCR            Operation = "document.ocr"
 	OperationDocumentSectionSummary Operation = "document.section_summary"
 	OperationEmailAnalysis          Operation = "email.analysis"
+	OperationResultCard             Operation = "jingsi.result_card"
 	OperationMedicineRecognize      Operation = "medicine.recognize"
 	OperationMedicineParse          Operation = "medicine.parse"
 	OperationMedicineEditPlan       Operation = "medicine.edit_plan"
@@ -83,6 +84,7 @@ var operationSpecs = []OperationSpec{
 	{Operation: OperationDocumentOCR, OutputClass: OutputOCRDocument, AllowedLanes: []Lane{LaneOCR}, Generates: true},
 	{Operation: OperationDocumentSectionSummary, OutputClass: OutputAnswer, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationEmailAnalysis, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
+	{Operation: OperationResultCard, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMedicineRecognize, OutputClass: OutputVisionStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMedicineEditPlan, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},
 	{Operation: OperationMCDOrderIntent, OutputClass: OutputWorkflowStructured, AllowedLanes: []Lane{LaneFast}, Generates: true},

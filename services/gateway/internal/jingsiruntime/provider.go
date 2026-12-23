@@ -70,6 +70,7 @@ type Provider struct {
 	started     bool
 	startOnce   sync.Once
 	sem         chan struct{}
+	cardSem     chan struct{}
 	queueMu     sync.Mutex
 	queued      int
 	maxQueued   int
@@ -112,7 +113,7 @@ func New(config Config, executor Executor) (*Provider, error) {
 	return &Provider{
 		store: store, executor: executor, token: []byte(config.BearerToken), callerID: config.CallerID,
 		maxConcurrent: config.MaxConcurrent, retention: config.Retention, now: config.Now, logger: config.Logger,
-		sem: make(chan struct{}, config.MaxConcurrent), maxQueued: queueDepthFactor * config.MaxConcurrent,
+		sem: make(chan struct{}, config.MaxConcurrent), cardSem: make(chan struct{}, 1), maxQueued: queueDepthFactor * config.MaxConcurrent,
 		cancels: map[string]context.CancelFunc{},
 	}, nil
 }
@@ -161,8 +162,11 @@ func (p *Provider) Start(ctx context.Context) {
 		p.started = true
 		p.lifecycleMu.Unlock()
 		p.store.mu.Lock()
-		pending := make([]string, 0)
+		pending, cards := make([]string, 0), make([]string, 0)
 		for _, value := range p.store.byExecution {
+			if value.Result != nil && value.Result.ResultCardPending {
+				cards = append(cards, value.ExecutionID)
+			}
 			if value.Kind == recordBound && !isTerminal(value.State) && value.State != "approval_required" {
 				pending = append(pending, value.ExecutionID)
 			}
@@ -172,6 +176,10 @@ func (p *Provider) Start(ctx context.Context) {
 		for _, executionID := range pending {
 			p.reserveQueueSlot(true)
 			p.enqueue(executionID)
+		}
+		slices.Sort(cards)
+		for _, executionID := range cards {
+			p.writeCard(executionID)
 		}
 		if p.retention > 0 {
 			p.wg.Add(1)
@@ -799,7 +807,11 @@ func (p *Provider) settleLocked(value *record, output ExecutionOutput, execution
 		Outcome: state, CompletedAt: nextTime(value.UpdatedAt), Summary: boundedSummary(output.Summary, value.Submit.Budget.MaxOutputBytes),
 		ArtifactRefs: artifactRefs, TraceRef: traceRef,
 	}
+	card := p.startCardLocked(value, state)
 	p.finishWithCodeLocked(value, state, output.Summary, summaryCode)
+	if card {
+		p.writeCard(value.ExecutionID)
+	}
 	return false
 }
 

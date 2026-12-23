@@ -27,6 +27,7 @@ type jingSiModel struct {
 	needs   string // what an unserved request needs
 	pieces  []string
 	release chan struct{}
+	card    string // the answer to a result card request
 
 	mu      sync.Mutex
 	offered []string
@@ -81,6 +82,9 @@ func (m *jingSiModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		m.mu.Unlock()
+	}
+	if request.ResponseFormat.JSONSchema.Name == resultCardSchemaKey {
+		content = m.card
 	}
 	if request.Stream {
 		text, _ := json.Marshal(content)

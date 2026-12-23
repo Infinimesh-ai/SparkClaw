@@ -31,6 +31,7 @@ type jingSiFixture struct {
 	authorization jingsiruntime.Authorization
 	executionID   string
 	memory        *jingsiruntime.MemoryContext // submitted with the goal
+	capabilities  []string                     // declared at submit; nil declares the first four
 }
 
 func newJingSiFixture(t *testing.T) *jingSiFixture {
@@ -83,11 +84,15 @@ func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather 
 
 func (f *jingSiFixture) submit(goal string, background *jingsiruntime.ContextPackage) {
 	f.Helper()
+	capabilities := f.capabilities
+	if capabilities == nil {
+		capabilities = []string{"delta", "progress", "approval", "clarification"}
+	}
 	response := gatewayRuntimeCall(f.T, f.url+"/v1/executions:submit", jingsiruntime.SubmitRequest{
 		Protocol: jingsiruntime.Protocol, Kind: "execution.submit.request", RequestID: "request_submit", Authorization: f.authorization,
 		Payload: jingsiruntime.SubmitPayload{
 			RequestKey: "task_demo:runtime-submit", Goal: goal, Target: "sparkclaw", ContextPackage: background, MemoryContext: f.memory,
-			Capabilities: []string{"delta", "progress", "approval", "clarification"},
+			Capabilities: capabilities,
 			Budget:       jingsiruntime.Budget{MaxRuntimeMS: 60000, MaxToolCalls: 8, MaxOutputBytes: 8192},
 		},
 	}, "task_demo:runtime-submit")

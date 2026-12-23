@@ -149,6 +149,10 @@ type ExecutionResult struct {
 	TraceRef     OpaqueRef     `json:"trace_ref"`
 	// SummaryCode is set only on executions that negotiated a capability.
 	SummaryCode string `json:"summary_code,omitempty"`
+	// ResultCard appears only on executions that negotiated result_card, and
+	// only once ResultCardPending is gone.
+	ResultCard        *ResultCard `json:"result_card,omitempty"`
+	ResultCardPending bool        `json:"result_card_pending,omitempty"`
 }
 
 type ExecutionInput struct {

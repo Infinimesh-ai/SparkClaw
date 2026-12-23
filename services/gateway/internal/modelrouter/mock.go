@@ -25,6 +25,9 @@ func mockResponse(lane, user string) string {
 		}
 		return mockRequestSplitResponse(user)
 	}
+	if strings.Contains(user, `"request":"RESULT_CARD_REQUEST"`) {
+		return mockResultCard(user)
+	}
 	if strings.Contains(user, `"request":"GOAL_SEARCH_PLAN_REQUEST"`) {
 		return mockGoalSearchPlan(user)
 	}

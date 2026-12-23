@@ -315,6 +315,13 @@ JingSi once. A moved goal stays readable, has no reminder and refuses changes an
 runs; `moved: false` takes it back until it is purged. An older version ignores the
 mark and would run a moved goal again.
 
+How the `goals` domain of `domain.call` answers is recorded in
+`services/link/contract/testdata/goals-domain.json`: a script of calls with the
+status and the shape of each answer, written by `TestLinkGoalsDomainVectors` with
+the mock model. JingSi runs the same script against its own `goals` domain and
+compares. A change of an answer fails that test; rewrite the file with
+`SPARKCLAW_WRITE_GOAL_VECTORS=1` and tell JingSi.
+
 ### Cleanup
 
 The retention sweep deletes an execution's hidden session, with its messages, runs,

@@ -103,6 +103,13 @@ class BrowserSandboxTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sandbox.profile(version, '5.0')
 
+    def test_abi_4_profile_names_the_path_instead_of_exec_path(self):
+        # apparmor_parser 4.0 fails on @{exec_path}: "never declared".
+        self.assertIn('  @{exec_path} mr,', self.text)
+        text = sandbox.profile('148.0.7778.0', '4.0')[2]
+        self.assertNotIn('exec_path', text)
+        self.assertIn('  "/opt/sparkclaw/chromium-148.0.7778.0/chrome" mr,', text)
+
     def test_root_owned_chain_rejects_symlink_or_writable_ancestor(self):
         # Simulate a real root-owned /opt chain; do not require root test runners.
         good = lambda kind=stat.S_IFDIR, mode=0o755, uid=0: os.stat_result((kind | mode, 0, 0, 0, uid, 0, 0, 0, 0, 0))

@@ -250,7 +250,9 @@ if [[ ! -x "$INSTALL_ROOT/chrome" || ! -r "$INSTALL_ROOT/sparkclaw-manifest.json
   sudo install -d -m 0755 "$INSTALL_ROOT"
   sudo cp -a "$stage/unpacked/$ARCHIVE_ROOT/." "$INSTALL_ROOT/"
   # The sandbox profile requires a root-owned, non-writable executable path.
-  sudo chown -R root:root "$INSTALL_ROOT"; sudo chmod -R go-w "$INSTALL_ROOT"; sudo chmod 0755 "$INSTALL_ROOT"
+  # Directories the archive does not list are created under umask 077; the
+  # desktop owner must still read them (locales) once root owns the tree.
+  sudo chown -R root:root "$INSTALL_ROOT"; sudo chmod -R a+rX,go-w "$INSTALL_ROOT"; sudo chmod 0755 "$INSTALL_ROOT"
   sudo chmod 0755 "$INSTALL_ROOT/chrome"
   sudo chown root:root "$INSTALL_ROOT/chrome_sandbox"; sudo chmod 4755 "$INSTALL_ROOT/chrome_sandbox"
   installed_version="$("$INSTALL_ROOT/chrome" --version | sed 's/[[:space:]]*$//')"

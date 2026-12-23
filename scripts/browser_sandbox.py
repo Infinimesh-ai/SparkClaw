@@ -69,9 +69,11 @@ def profile(version, abi):
         raise ValueError('invalid sandbox profile input')
     name = 'sparkclaw-chromium-' + version
     executable = Path('/opt/sparkclaw') / ('chromium-' + version) / 'chrome'
+    # The 4.0 parser (Ubuntu 24.04) does not declare @{exec_path}.
+    own_path = '@{exec_path}' if abi == '5.0' else '"' + str(executable) + '"'
     text = (MARKER + 'abi <abi/' + abi + '>,\ninclude <tunables/global>\n\n'
             + 'profile ' + name + ' "' + str(executable) + '" flags=(unconfined) {\n'
-            + '  userns,\n  @{exec_path} mr,\n}\n')
+            + '  userns,\n  ' + own_path + ' mr,\n}\n')
     return name, executable, text
 
 

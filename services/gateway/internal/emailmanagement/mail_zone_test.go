@@ -108,7 +108,12 @@ func (f *zoneFixture) lines(pattern string) []map[string]any {
 		if err != nil {
 			f.Fatal(err)
 		}
-		for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		// A reader takes only whole lines: the last one may be half written.
+		whole := string(raw[:bytes.LastIndexByte(raw, '\n')+1])
+		for _, line := range strings.Split(strings.TrimSuffix(whole, "\n"), "\n") {
+			if line == "" {
+				continue
+			}
 			var value map[string]any
 			if err := json.Unmarshal([]byte(line), &value); err != nil {
 				f.Fatalf("%s: %v", pattern, err)

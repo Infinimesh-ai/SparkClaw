@@ -154,13 +154,16 @@ func fixtureCaptureForContent(ctx context.Context, root, owner, invocation, mail
 }
 
 func fixtureCaptureForProviderContent(ctx context.Context, root, owner, invocation, mailboxID, mailID, messageID, datePath, provider, account, subject, body string) (app.EmailCaptureReceipt, error) {
+	return fixtureCaptureAs(ctx, "cap_"+strings.Repeat("a", 32), root, owner, invocation, mailboxID, mailID, messageID, datePath, provider, account, subject, body)
+}
+
+func fixtureCaptureAs(ctx context.Context, id, root, owner, invocation, mailboxID, mailID, messageID, datePath, provider, account, subject, body string) (app.EmailCaptureReceipt, error) {
 	if subject == "" {
 		subject = "Purchase approval"
 	}
 	if body == "" {
 		body = "Please approve the purchase."
 	}
-	id := "cap_" + strings.Repeat("a", 32)
 	dir := path.Join("email", datePath, ownerScope(owner), mailboxID, mailID, "source", id)
 	manifest := sourceManifest{SchemaVersion: 1, Stage: "script_capture", Provider: provider, AccountAddress: account, ProviderMessageID: messageID, MailID: mailID, MailboxID: mailboxID, CaptureID: id, InvocationID: invocation, Status: "collected", Acquisition: "rfc822", DatePath: datePath, ReceivedAt: "2026-09-07T02:00:00Z", ReceivedSource: "eml_date"}
 	manifest.Coverage.InventoryComplete = true

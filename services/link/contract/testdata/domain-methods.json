@@ -1,0 +1,484 @@
+{
+  "domains": {
+    "browser": [
+      {
+        "method": "browser.receipt"
+      },
+      {
+        "method": "browser.reconcile",
+        "mutation": true
+      }
+    ],
+    "goals": [
+      {
+        "method": "goals.answer",
+        "mutation": true
+      },
+      {
+        "method": "goals.complete",
+        "mutation": true
+      },
+      {
+        "method": "goals.confirm",
+        "mutation": true
+      },
+      {
+        "method": "goals.create",
+        "mutation": true
+      },
+      {
+        "method": "goals.delete",
+        "mutation": true
+      },
+      {
+        "method": "goals.digests"
+      },
+      {
+        "method": "goals.discuss",
+        "mutation": true
+      },
+      {
+        "method": "goals.dismiss",
+        "mutation": true
+      },
+      {
+        "method": "goals.export"
+      },
+      {
+        "method": "goals.get"
+      },
+      {
+        "method": "goals.list"
+      },
+      {
+        "method": "goals.metrics"
+      },
+      {
+        "method": "goals.notes.delete",
+        "mutation": true
+      },
+      {
+        "method": "goals.notes.put",
+        "mutation": true
+      },
+      {
+        "method": "goals.patch",
+        "mutation": true
+      },
+      {
+        "method": "goals.pause",
+        "mutation": true
+      },
+      {
+        "method": "goals.read",
+        "mutation": true
+      },
+      {
+        "method": "goals.records"
+      },
+      {
+        "method": "goals.records.delete",
+        "mutation": true
+      },
+      {
+        "method": "goals.reopen",
+        "mutation": true
+      },
+      {
+        "method": "goals.resume",
+        "mutation": true
+      },
+      {
+        "method": "goals.review",
+        "mutation": true
+      },
+      {
+        "method": "goals.run_now",
+        "mutation": true
+      },
+      {
+        "method": "goals.session",
+        "mutation": true
+      },
+      {
+        "method": "goals.templates"
+      },
+      {
+        "method": "goals.updates"
+      }
+    ],
+    "mail": [
+      {
+        "method": "mail.assignment",
+        "mutation": true
+      },
+      {
+        "method": "mail.attachment"
+      },
+      {
+        "method": "mail.classification",
+        "mutation": true
+      },
+      {
+        "method": "mail.compose.capabilities"
+      },
+      {
+        "method": "mail.conversations.delete",
+        "mutation": true
+      },
+      {
+        "method": "mail.conversations.get"
+      },
+      {
+        "method": "mail.conversations.list"
+      },
+      {
+        "method": "mail.conversations.messages"
+      },
+      {
+        "method": "mail.conversations.rename",
+        "mutation": true
+      },
+      {
+        "method": "mail.drafts.list"
+      },
+      {
+        "method": "mail.drafts.reconcile",
+        "mutation": true
+      },
+      {
+        "method": "mail.drafts.resolve",
+        "mutation": true
+      },
+      {
+        "method": "mail.drafts.save",
+        "mutation": true
+      },
+      {
+        "method": "mail.drafts.send",
+        "mutation": true
+      },
+      {
+        "method": "mail.file"
+      },
+      {
+        "method": "mail.intake.reconcile"
+      },
+      {
+        "method": "mail.intake.update",
+        "mutation": true
+      },
+      {
+        "method": "mail.interaction"
+      },
+      {
+        "method": "mail.mailboxes"
+      },
+      {
+        "method": "mail.message"
+      },
+      {
+        "method": "mail.notifications"
+      },
+      {
+        "method": "mail.pending"
+      },
+      {
+        "method": "mail.presentations.ensure",
+        "mutation": true
+      },
+      {
+        "method": "mail.presentations.get"
+      },
+      {
+        "method": "mail.providers.check",
+        "mutation": true
+      },
+      {
+        "method": "mail.providers.list"
+      },
+      {
+        "method": "mail.providers.login",
+        "mutation": true
+      },
+      {
+        "method": "mail.providers.update",
+        "mutation": true
+      },
+      {
+        "method": "mail.reanalyze",
+        "mutation": true
+      },
+      {
+        "method": "mail.render_preview"
+      },
+      {
+        "method": "mail.replies.polish",
+        "mutation": true
+      },
+      {
+        "method": "mail.send",
+        "mutation": true
+      },
+      {
+        "method": "mail.sender_rules.list"
+      },
+      {
+        "method": "mail.sender_rules.update",
+        "mutation": true
+      },
+      {
+        "method": "mail.sent_sources"
+      },
+      {
+        "method": "mail.source.cleanup",
+        "mutation": true
+      },
+      {
+        "method": "mail.sync"
+      },
+      {
+        "method": "mail.sync.acknowledge",
+        "mutation": true
+      },
+      {
+        "method": "mail.sync.request",
+        "mutation": true
+      },
+      {
+        "method": "mail.sync.status"
+      },
+      {
+        "method": "mail.sync.warnings"
+      },
+      {
+        "method": "mail.verification"
+      },
+      {
+        "method": "mail.viewed",
+        "mutation": true
+      }
+    ],
+    "mcd": [
+      {
+        "method": "mcd.session.provision"
+      },
+      {
+        "method": "mcd.session.revoke"
+      },
+      {
+        "method": "mcd.session.status"
+      }
+    ],
+    "medicine": [
+      {
+        "method": "medicine.import",
+        "mutation": true
+      },
+      {
+        "method": "medicine.items.batch",
+        "mutation": true
+      },
+      {
+        "method": "medicine.items.create",
+        "mutation": true
+      },
+      {
+        "method": "medicine.items.delete",
+        "mutation": true
+      },
+      {
+        "method": "medicine.items.update",
+        "mutation": true
+      },
+      {
+        "method": "medicine.operations.get"
+      },
+      {
+        "method": "medicine.parse"
+      },
+      {
+        "method": "medicine.recognize"
+      },
+      {
+        "method": "medicine.sync"
+      }
+    ],
+    "notifications": [
+      {
+        "method": "notifications.list"
+      },
+      {
+        "method": "notifications.read",
+        "mutation": true
+      },
+      {
+        "method": "notifications.read_all",
+        "mutation": true
+      }
+    ],
+    "presentation": [
+      {
+        "method": "presentation.config"
+      },
+      {
+        "method": "presentation.owner"
+      },
+      {
+        "method": "presentation.ready"
+      }
+    ],
+    "settings": [
+      {
+        "method": "settings.bindings.get"
+      },
+      {
+        "method": "settings.bindings.list"
+      },
+      {
+        "method": "settings.bindings.login"
+      },
+      {
+        "method": "settings.bindings.poll"
+      },
+      {
+        "method": "settings.bindings.revoke",
+        "mutation": true
+      },
+      {
+        "method": "settings.bindings.start",
+        "mutation": true
+      },
+      {
+        "method": "settings.browser.check",
+        "mutation": true
+      },
+      {
+        "method": "settings.browser.delete",
+        "mutation": true
+      },
+      {
+        "method": "settings.browser.get"
+      },
+      {
+        "method": "settings.browser.save",
+        "mutation": true
+      },
+      {
+        "method": "settings.connectors.list"
+      },
+      {
+        "method": "settings.connectors.patch",
+        "mutation": true
+      },
+      {
+        "method": "settings.credentials.activate",
+        "mutation": true
+      },
+      {
+        "method": "settings.credentials.add",
+        "mutation": true
+      },
+      {
+        "method": "settings.credentials.check",
+        "mutation": true
+      },
+      {
+        "method": "settings.credentials.delete",
+        "mutation": true
+      },
+      {
+        "method": "settings.integrations.list"
+      },
+      {
+        "method": "settings.mcp.bindings.delete",
+        "mutation": true
+      },
+      {
+        "method": "settings.mcp.bindings.list"
+      },
+      {
+        "method": "settings.mcp.bindings.revoke",
+        "mutation": true
+      },
+      {
+        "method": "settings.mcp.catalog"
+      },
+      {
+        "method": "settings.mcp.records.delete",
+        "mutation": true
+      },
+      {
+        "method": "settings.mcp.tickets.delete",
+        "mutation": true
+      },
+      {
+        "method": "settings.mcp.tickets.issue",
+        "mutation": true
+      },
+      {
+        "method": "settings.mcp.tickets.list"
+      },
+      {
+        "method": "settings.mcp.tickets.revoke",
+        "mutation": true
+      },
+      {
+        "method": "settings.mcp.transports",
+        "mutation": true
+      },
+      {
+        "method": "settings.owner.get"
+      },
+      {
+        "method": "settings.owner.patch",
+        "mutation": true
+      }
+    ],
+    "speech": [
+      {
+        "method": "speech.cancel",
+        "mutation": true
+      },
+      {
+        "method": "speech.session.cancel",
+        "mutation": true
+      },
+      {
+        "method": "speech.session.events"
+      },
+      {
+        "method": "speech.session.finish",
+        "mutation": true
+      },
+      {
+        "method": "speech.session.frame"
+      },
+      {
+        "method": "speech.session.open",
+        "mutation": true
+      },
+      {
+        "method": "speech.status"
+      },
+      {
+        "method": "speech.transcribe",
+        "mutation": true
+      }
+    ],
+    "xfeed": [
+      {
+        "method": "xfeed.list"
+      },
+      {
+        "method": "xfeed.media"
+      },
+      {
+        "method": "xfeed.replies"
+      },
+      {
+        "method": "xfeed.reply"
+      }
+    ]
+  }
+}

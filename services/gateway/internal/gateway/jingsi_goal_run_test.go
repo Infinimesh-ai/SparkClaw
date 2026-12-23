@@ -236,7 +236,7 @@ func TestJingSiGoalHandoff(t *testing.T) {
 	f := newJingSiGoalFixture(t)
 	doc := jingSiGoalDoc(t)
 	doc.Goal.OwnerID, doc.Goal.CurrentSessionID, doc.Goal.Workspace = app.DefaultOwnerID, "", t.TempDir()
-	change := goal.Change{Create: true, Goal: doc.Goal, PutWatchItems: doc.WatchItems}
+	change := goal.Change{Create: true, Goal: doc.Goal, PutWatchItems: doc.WatchItems, PutObjects: []goal.Object{{ID: "gobj_1", Title: "表", Kind: "text/csv", Path: "goals/a/b.csv"}}}
 	for index := range 30 {
 		record := doc.Records[0]
 		record.ID, record.Outcome = "grec_"+string(rune('a'+index)), goal.OutcomeChanged
@@ -266,6 +266,9 @@ func TestJingSiGoalHandoff(t *testing.T) {
 		document := response.Payload["document"].(map[string]any)
 		if len(document["records"].([]any)) != 30 || document["goal"].(map[string]any)["workspace"] != nil {
 			t.Fatalf("document = %v", document)
+		}
+		if object := document["objects"].([]any)[0].(map[string]any); object["object_id"] != linkWorkspaceObjectID("", "goals/a/b.csv") {
+			t.Fatalf("object = %v", object)
 		}
 	}
 	stored, _, _ := f.st.GetGoal(t.Context(), app.DefaultOwnerID, id, 1)

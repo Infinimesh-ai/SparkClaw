@@ -308,6 +308,9 @@ func (h jingSiGoalHandoff) MoveGoal(ctx context.Context, id string, moved bool) 
 	}
 	// Paths of this machine and conversations stay here.
 	doc.Goal.Workspace, doc.Sessions = "", []goal.SessionLink{}
+	for index := range doc.Objects {
+		doc.Objects[index].ObjectID = linkWorkspaceObjectID("", doc.Objects[index].Path)
+	}
 	return doc, nil
 }
 

@@ -255,14 +255,17 @@ type Note struct {
 
 // Object is a goal-owned copy of a file a record produced.
 type Object struct {
-	ID             string    `json:"id"`
-	GoalID         string    `json:"goal_id"`
-	Title          string    `json:"title"`
-	Kind           string    `json:"kind"`
-	Path           string    `json:"path"`
-	SourceObjectID string    `json:"source_object_id,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string `json:"id"`
+	GoalID         string `json:"goal_id"`
+	Title          string `json:"title"`
+	Kind           string `json:"kind"`
+	Path           string `json:"path"`
+	SourceObjectID string `json:"source_object_id,omitempty"`
+	// ObjectID is the link object of the file. It is derived from Path, never
+	// stored, and only set in documents that leave this process.
+	ObjectID  string    `json:"object_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Card is a goal card attached to one assistant message of a goal

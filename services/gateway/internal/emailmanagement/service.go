@@ -43,6 +43,10 @@ type Options struct {
 	// passed protocol fixtures and live qualification on this runtime.
 	QualifiedWakeProviders map[string]bool
 	PushDirectFetch        PushDirectFetchOptions
+	// AnalysisOff keeps mail away from every model: no summaries,
+	// classification, assignment, presentations or reply polishing. Mail is
+	// received and parsed as before.
+	AnalysisOff bool
 }
 
 func (s *Service) verificationInterval(box app.EmailMailbox) time.Duration {
@@ -139,6 +143,9 @@ func New(repository Repository, browser Browser, registry emailautomation.Regist
 	if opts.PushDirectFetch.Threshold < 1 || opts.PushDirectFetch.QualifiedPollInterval < 0 || opts.PushDirectFetch.QualifiedPollInterval > 5*time.Minute {
 		return nil, errors.New("email push direct fetch limits are invalid")
 	}
+	if opts.AnalysisOff {
+		analyzer = nil
+	}
 	return &Service{repository: repository, browser: browser, registry: registry, analyzer: analyzer, extractor: extractor, opts: opts, pushq: newPushQualifications(opts.WorkspaceRoot, opts.PushDirectFetch), wake: make(chan struct{}, 1), now: func() time.Time { return time.Now().UTC() }}, nil
 }
 
@@ -183,7 +190,7 @@ func (s *Service) Start(parent context.Context) {
 		// Legacy source-recovery jobs must not scan historical indexes during
 		// ordinary polling. Timeline journals own in-flight source recovery.
 		start([]string{app.EmailJobParse})
-		for i := 0; i < s.opts.ModelWorkers; i++ {
+		for i := 0; i < s.opts.ModelWorkers && !s.opts.AnalysisOff; i++ {
 			start([]string{app.EmailJobMessageSummary, app.EmailJobClassification, app.EmailJobAssignment, app.EmailJobRelationshipCheck, app.EmailJobConversationSummary, app.EmailJobPresentation})
 		}
 		s.planLoop(ctx)
@@ -278,7 +285,9 @@ func (s *Service) plan(ctx context.Context) error {
 				return err
 			}
 		}
-		if err := s.sweepPresentations(ctx, owner.ID); err != nil && ctx.Err() == nil {
+		if s.opts.AnalysisOff {
+			// Nothing would work the presentations off.
+		} else if err := s.sweepPresentations(ctx, owner.ID); err != nil && ctx.Err() == nil {
 			slog.Warn("email presentation sweep failed", "code", safeCode(err))
 		}
 		refresh, refreshErr := s.repository.ExpandEmailRefresh(ctx, store.EmailRefreshCommand{EmailCommand: command(owner.ID, app.NewID("refresh")), Limit: 50})

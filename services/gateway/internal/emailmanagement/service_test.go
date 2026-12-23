@@ -164,6 +164,11 @@ func fixtureCaptureAs(ctx context.Context, id, root, owner, invocation, mailboxI
 	if body == "" {
 		body = "Please approve the purchase."
 	}
+	original := []byte("From: sender@example.com\r\nTo: owner@example.com\r\nSubject: " + subject + "\r\n\r\n" + body)
+	return fixtureCaptureOriginal(ctx, id, root, owner, invocation, mailboxID, mailID, messageID, datePath, provider, account, subject, body, original)
+}
+
+func fixtureCaptureOriginal(ctx context.Context, id, root, owner, invocation, mailboxID, mailID, messageID, datePath, provider, account, subject, body string, original []byte) (app.EmailCaptureReceipt, error) {
 	dir := path.Join("email", datePath, ownerScope(owner), mailboxID, mailID, "source", id)
 	manifest := sourceManifest{SchemaVersion: 1, Stage: "script_capture", Provider: provider, AccountAddress: account, ProviderMessageID: messageID, MailID: mailID, MailboxID: mailboxID, CaptureID: id, InvocationID: invocation, Status: "collected", Acquisition: "rfc822", DatePath: datePath, ReceivedAt: "2026-09-07T02:00:00Z", ReceivedSource: "eml_date"}
 	manifest.Coverage.InventoryComplete = true
@@ -172,7 +177,7 @@ func fixtureCaptureAs(ctx context.Context, id, root, owner, invocation, mailboxI
 	if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 		return app.EmailCaptureReceipt{}, err
 	}
-	for name, raw := range map[string][]byte{"message.eml": []byte("From: sender@example.com\r\nTo: owner@example.com\r\nSubject: " + subject + "\r\n\r\n" + body), "headers.json": headers, "body.txt": []byte(body)} {
+	for name, raw := range map[string][]byte{"message.eml": original, "headers.json": headers, "body.txt": []byte(body)} {
 		relative := path.Join(dir, name)
 		if err := os.WriteFile(filepath.Join(root, relative), raw, 0600); err != nil {
 			return app.EmailCaptureReceipt{}, err

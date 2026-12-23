@@ -78,6 +78,8 @@ type Provider struct {
 	cancels     map[string]context.CancelFunc
 	wg          sync.WaitGroup
 	goals       atomic.Pointer[GoalHandoff]
+	owners      atomic.Pointer[OwnerProfiles]
+	mail        atomic.Pointer[MailControl]
 }
 
 func New(config Config, executor Executor) (*Provider, error) {
@@ -342,6 +344,10 @@ func (p *Provider) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 		p.resolveApproval(w, request)
 	case "/v1/goals:list", "/v1/goals:move", "/v1/goals:purge":
 		p.handoffGoals(w, request)
+	case "/v1/owner-profile:get":
+		p.ownerProfile(w, request)
+	case "/v1/mail-registration:apply", "/v1/mail:status", "/v1/mail:sync", "/v1/mail:warnings", "/v1/mail:delete", "/v1/mail:cleanup":
+		p.serveMail(w, request)
 	default:
 		writeProblem(w, http.StatusNotFound, "request_route", "not_found", false, 0)
 	}
@@ -993,6 +999,9 @@ func validateSubmitRequest(value SubmitRequest) error {
 		return err
 	}
 	if err := validateGoalRun(value.Payload.GoalRun, value.Payload.Capabilities); err != nil {
+		return err
+	}
+	if err := validateContextOwner(value.Payload.ContextPackage, value.Payload.Capabilities); err != nil {
 		return err
 	}
 	return validateContextPackage(value.Payload.ContextPackage)

@@ -27,7 +27,7 @@ func providedTaskRun(run app.AgentRun) bool {
 func (r Runtime) providedInvocationHistory(run app.AgentRun) invocationHistory {
 	provided := run.MessageContext.ProvidedConversation
 	if len(provided) == 0 {
-		return invocationHistory{Selected: agentContextSnapshot{AssistantName: run.MessageContext.AssistantName}}
+		return invocationHistory{Selected: agentContextSnapshot{AssistantName: run.MessageContext.AssistantName, OwnerName: run.MessageContext.OwnerName}}
 	}
 	messages := make([]app.Message, 0, len(provided))
 	for _, message := range provided {
@@ -43,6 +43,7 @@ func (r Runtime) providedInvocationHistory(run app.AgentRun) invocationHistory {
 			MessageRunes:  r.contextMessageRunes(),
 			Provided:      true,
 			AssistantName: run.MessageContext.AssistantName,
+			OwnerName:     run.MessageContext.OwnerName,
 		},
 	}
 }

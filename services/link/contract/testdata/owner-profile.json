@@ -1,0 +1,261 @@
+{
+  "profile": {
+    "id": "owner",
+    "source": "web",
+    "external_ref": "ref-1",
+    "workspace_root": "/srv/owner",
+    "default_channel": "weixin",
+    "default_binding_id": "binding-1",
+    "display_name": "First name",
+    "email": "first@example.com",
+    "preferences": {
+      "language": "zh"
+    },
+    "created_at": "2026-01-02T03:04:05Z",
+    "updated_at": "2026-01-02T03:04:05Z"
+  },
+  "steps": [
+    {
+      "name": "get",
+      "method": "settings.owner.get",
+      "args": {},
+      "status": 200,
+      "shape": {
+        "object": {
+          "revision": "string",
+          "value": {
+            "object": {
+              "created_at": "string",
+              "default_binding_id": "string",
+              "default_channel": "string",
+              "display_name": "string",
+              "email": "string",
+              "external_ref": "string",
+              "id": "string",
+              "preferences": {
+                "object": {
+                  "language": "string"
+                }
+              },
+              "source": "string",
+              "updated_at": "string",
+              "workspace_root": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "presentation",
+      "method": "presentation.owner",
+      "args": {},
+      "status": 200,
+      "shape": {
+        "object": {
+          "created_at": "string",
+          "default_binding_id": "string",
+          "default_channel": "string",
+          "display_name": "string",
+          "email": "string",
+          "external_ref": "string",
+          "id": "string",
+          "preferences": {
+            "object": {
+              "language": "string"
+            }
+          },
+          "source": "string",
+          "updated_at": "string",
+          "workspace_root": "string"
+        }
+      }
+    },
+    {
+      "name": "rename",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "Second name",
+        "email": "second@example.com",
+        "expected_revision": "$revision",
+        "preferences": {
+          "language": "en"
+        }
+      },
+      "status": 200,
+      "shape": {
+        "object": {
+          "revision": "string",
+          "value": {
+            "object": {
+              "created_at": "string",
+              "default_binding_id": "string",
+              "default_channel": "string",
+              "display_name": "string",
+              "email": "string",
+              "external_ref": "string",
+              "id": "string",
+              "preferences": {
+                "object": {
+                  "language": "string"
+                }
+              },
+              "source": "string",
+              "updated_at": "string",
+              "workspace_root": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "stale revision",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "Third name",
+        "expected_revision": "0000"
+      },
+      "status": 409,
+      "code": "revision_conflict",
+      "shape": {
+        "object": {
+          "code": "string",
+          "retryable": "bool"
+        }
+      }
+    },
+    {
+      "name": "no revision",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "Third name"
+      },
+      "status": 409,
+      "code": "revision_conflict",
+      "shape": {
+        "object": {
+          "code": "string",
+          "retryable": "bool"
+        }
+      }
+    },
+    {
+      "name": "stale and invalid",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "",
+        "expected_revision": "0000"
+      },
+      "status": 409,
+      "code": "revision_conflict",
+      "shape": {
+        "object": {
+          "code": "string",
+          "retryable": "bool"
+        }
+      }
+    },
+    {
+      "name": "no name",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": " ",
+        "expected_revision": "$revision"
+      },
+      "status": 400,
+      "code": "invalid_input",
+      "shape": {
+        "object": {
+          "code": "string",
+          "retryable": "bool"
+        }
+      }
+    },
+    {
+      "name": "bad address",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "Third name",
+        "email": "nobody",
+        "expected_revision": "$revision"
+      },
+      "status": 400,
+      "code": "invalid_input",
+      "shape": {
+        "object": {
+          "code": "string",
+          "retryable": "bool"
+        }
+      }
+    },
+    {
+      "name": "reserved preference",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "Third name",
+        "expected_revision": "$revision",
+        "preferences": {
+          "_x": "1"
+        }
+      },
+      "status": 400,
+      "code": "invalid_input",
+      "shape": {
+        "object": {
+          "code": "string",
+          "retryable": "bool"
+        }
+      }
+    },
+    {
+      "name": "clear",
+      "method": "settings.owner.patch",
+      "args": {
+        "display_name": "Third name",
+        "expected_revision": "$revision"
+      },
+      "status": 200,
+      "shape": {
+        "object": {
+          "revision": "string",
+          "value": {
+            "object": {
+              "created_at": "string",
+              "default_binding_id": "string",
+              "default_channel": "string",
+              "display_name": "string",
+              "external_ref": "string",
+              "id": "string",
+              "source": "string",
+              "updated_at": "string",
+              "workspace_root": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get after clearing",
+      "method": "settings.owner.get",
+      "args": {},
+      "status": 200,
+      "shape": {
+        "object": {
+          "revision": "string",
+          "value": {
+            "object": {
+              "created_at": "string",
+              "default_binding_id": "string",
+              "default_channel": "string",
+              "display_name": "string",
+              "external_ref": "string",
+              "id": "string",
+              "source": "string",
+              "updated_at": "string",
+              "workspace_root": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

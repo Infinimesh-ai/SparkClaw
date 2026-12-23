@@ -52,21 +52,24 @@ type mailboxMeta struct {
 }
 
 type indexRecord struct {
-	RecordID       string   `json:"record_id"`
-	Revision       int64    `json:"revision"`
-	MailboxID      string   `json:"mailbox_id"`
-	Direction      string   `json:"direction"`
-	Folder         string   `json:"folder"`
-	ReceivedAt     string   `json:"received_at"`
-	Subject        string   `json:"subject"`
-	From           []string `json:"from"`
-	To             []string `json:"to"`
-	CC             []string `json:"cc"`
-	ConversationID string   `json:"conversation_id,omitempty"`
-	MessageID      string   `json:"message_id,omitempty"`
-	HasAttachments bool     `json:"has_attachments"`
-	BodyState      string   `json:"body_state"`
-	BodyVersion    string   `json:"body_version,omitempty"`
+	RecordID   string   `json:"record_id"`
+	Revision   int64    `json:"revision"`
+	MailboxID  string   `json:"mailbox_id"`
+	Direction  string   `json:"direction"`
+	Folder     string   `json:"folder"`
+	ReceivedAt string   `json:"received_at"`
+	Subject    string   `json:"subject"`
+	From       []string `json:"from"`
+	To         []string `json:"to"`
+	CC         []string `json:"cc"`
+	// ConversationID is the event SparkClaw's analysis put the mail in;
+	// ProviderThreadID is the provider's own thread within the mailbox.
+	ConversationID   string `json:"conversation_id,omitempty"`
+	ProviderThreadID string `json:"provider_thread_id,omitempty"`
+	MessageID        string `json:"message_id,omitempty"`
+	HasAttachments   bool   `json:"has_attachments"`
+	BodyState        string `json:"body_state"`
+	BodyVersion      string `json:"body_version,omitempty"`
 	// Original says whether message.eml and the attachments are in the zone.
 	// Absent while the body is pending.
 	Original      string `json:"original,omitempty"`

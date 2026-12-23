@@ -56,6 +56,7 @@ const (
 	OperationChangeEmailAssignment       StoreOperation = "email_management.ChangeEmailAssignment"
 	OperationRenameEmailConversation     StoreOperation = "email_management.RenameEmailConversation"
 	OperationDeleteEmailConversation     StoreOperation = "email_management.DeleteEmailConversation"
+	OperationDeleteEmailMails            StoreOperation = "email_management.DeleteEmailMails"
 	OperationOverrideEmailClassification StoreOperation = "email_management.OverrideEmailClassification"
 	OperationPurgeEmailCaptures          StoreOperation = "email_management.PurgeEmailCaptures"
 	OperationScanEmailCaptures           StoreOperation = "email_management.ScanEmailCaptures"
@@ -295,6 +296,7 @@ var operationSpecs = map[StoreOperation]operationSpec{
 	OperationChangeEmailAssignment:       {ID: OperationChangeEmailAssignment, Repository: "EmailRepository", Method: "ChangeEmailAssignment", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationRenameEmailConversation:     {ID: OperationRenameEmailConversation, Repository: "EmailRepository", Method: "RenameEmailConversation", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationDeleteEmailConversation:     {ID: OperationDeleteEmailConversation, Repository: "EmailRepository", Method: "DeleteEmailConversation", Mode: operationWrite, Timeout: timeoutTransaction},
+	OperationDeleteEmailMails:            {ID: OperationDeleteEmailMails, Repository: "EmailRepository", Method: "DeleteEmailMails", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationOverrideEmailClassification: {ID: OperationOverrideEmailClassification, Repository: "EmailRepository", Method: "OverrideEmailClassification", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationPurgeEmailCaptures:          {ID: OperationPurgeEmailCaptures, Repository: "EmailRepository", Method: "PurgeEmailCaptures", Mode: operationWrite, Timeout: timeoutTransaction},
 	OperationScanEmailCaptures:           {ID: OperationScanEmailCaptures, Repository: "EmailRepository", Method: "ScanEmailCaptures", Mode: operationRead, Timeout: timeoutRead},

@@ -354,6 +354,7 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 	s.routes()
 	if s.jingsiRuntime != nil {
 		s.jingsiRuntime.BindGoals(jingSiGoalHandoff{server: s})
+		s.jingsiRuntime.BindOwnerProfiles(jingSiOwnerProfiles{server: s})
 	}
 	return s
 }
@@ -376,6 +377,13 @@ func (s *Server) Handler() http.Handler {
 	root.Handle("POST /v1/goals:list", runtime)
 	root.Handle("POST /v1/goals:move", runtime)
 	root.Handle("POST /v1/goals:purge", runtime)
+	root.Handle("POST /v1/owner-profile:get", runtime)
+	root.Handle("POST /v1/mail-registration:apply", runtime)
+	root.Handle("POST /v1/mail:status", runtime)
+	root.Handle("POST /v1/mail:sync", runtime)
+	root.Handle("POST /v1/mail:warnings", runtime)
+	root.Handle("POST /v1/mail:delete", runtime)
+	root.Handle("POST /v1/mail:cleanup", runtime)
 	root.Handle("POST /v1/execution-approvals:resolve", runtime)
 	root.Handle("/", standard)
 	return root

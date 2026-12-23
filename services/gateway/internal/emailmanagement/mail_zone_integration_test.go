@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/emailautomation"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/jingsiruntime"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mailzone"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
 )
@@ -27,7 +30,20 @@ type scriptedInbox struct {
 	captured map[string]app.EmailCaptureReceipt
 }
 
-type scriptedMail struct{ ID, Subject, Body string }
+type scriptedMail struct {
+	ID, Subject, Body string
+	// Thread is the provider's thread; File adds a text attachment.
+	Thread, File string
+}
+
+func (m scriptedMail) original() []byte {
+	head := "From: sender@example.com\r\nTo: owner@example.com\r\nSubject: " + m.Subject + "\r\nMIME-Version: 1.0\r\n"
+	if m.File == "" {
+		return []byte(head + "Content-Type: text/plain; charset=utf-8\r\n\r\n" + m.Body)
+	}
+	return []byte(head + "Content-Type: multipart/mixed; boundary=part\r\n\r\n--part\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + m.Body +
+		"\r\n--part\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=\"note.txt\"\r\n\r\n" + m.File + "\r\n--part--\r\n")
+}
 
 func (f *scriptedInbox) AdmitIntake(context.Context, string, string) (app.EmailAdmissionBinding, error) {
 	return app.EmailAdmissionBinding{Provider: app.EmailProviderGmail, Account: app.EmailAccountDefault}, nil
@@ -42,7 +58,7 @@ func (f *scriptedInbox) DiscoverForOwner(_ context.Context, _ string, r app.Emai
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, mail := range f.mails {
-		out.Candidates = append(out.Candidates, app.EmailCaptureTarget{AccountAddress: "owner@example.com", ProviderMessageID: mail.ID, ProviderSelectionID: mail.ID, Folder: "inbox"})
+		out.Candidates = append(out.Candidates, app.EmailCaptureTarget{AccountAddress: "owner@example.com", ProviderMessageID: mail.ID, ProviderSelectionID: mail.ID, ProviderThreadID: mail.Thread, Folder: "inbox"})
 	}
 	return out, nil
 }
@@ -55,7 +71,7 @@ func (f *scriptedInbox) CaptureForOwner(ctx context.Context, owner string, r app
 			return app.EmailReadResult{Status: "collected", Capture: &capture}, nil
 		}
 		if mail.ID == r.Target.ProviderMessageID {
-			capture, err := fixtureCaptureAs(ctx, "cap_"+sourceHash([]byte(mail.ID))[7:39], f.root, owner, r.InvocationID, "fixture-box", "fixture-"+ownerScope(r.InvocationID), mail.ID, "2026/09/07", app.EmailProviderGmail, "owner@example.com", mail.Subject, mail.Body)
+			capture, err := fixtureCaptureOriginal(ctx, "cap_"+sourceHash([]byte(mail.ID))[7:39], f.root, owner, r.InvocationID, "fixture-box", "fixture-"+ownerScope(r.InvocationID), mail.ID, "2026/09/07", app.EmailProviderGmail, "owner@example.com", mail.Subject, mail.Body, mail.original())
 			if err == nil {
 				f.captured[mail.ID] = capture
 			}
@@ -75,8 +91,20 @@ func (f *scriptedInbox) CollectPageForOwner(ctx context.Context, owner string, r
 //
 //	{"deliver": {"ID": "...", "Subject": "...", "Body": "..."}}
 //	{"delete": "<subject>"}    deletes the conversation of that mail
+//
+// With SPARKCLAW_MAIL_RUNTIME_INTEGRATION (the data zone's root) JingSi
+// registers the mailbox instead: the first answer is the address of the Runtime
+// v1 actions, nothing is received before a registration, the analysis is off,
+// and the commands are:
+//
+//	{"offer": {...}}           puts a mail into the inbox and does not wait
+//	{"calls": true}            answers how often the model was asked
 func TestMailZoneProcess(t *testing.T) {
-	registration := os.Getenv("SPARKCLAW_MAIL_ZONE_INTEGRATION")
+	registration, zoneRoot := os.Getenv("SPARKCLAW_MAIL_ZONE_INTEGRATION"), os.Getenv("SPARKCLAW_MAIL_RUNTIME_INTEGRATION")
+	if zoneRoot != "" {
+		runMailRuntime(t, zoneRoot)
+		return
+	}
 	if registration == "" {
 		t.Skip("run by JingSi's integration-app-chain")
 	}
@@ -153,4 +181,65 @@ func waitForMail(t *testing.T, repo *store.MemoryStore, subject string, conversa
 	}
 	t.Fatal("the mail was not synchronized")
 	return app.EmailMail{}
+}
+
+type noExecutor struct{}
+
+func (noExecutor) Execute(context.Context, jingsiruntime.ExecutionInput) (jingsiruntime.ExecutionOutput, error) {
+	return jingsiruntime.ExecutionOutput{}, errors.New("this process runs no executions")
+}
+
+func runMailRuntime(t *testing.T, zoneRoot string) {
+	repo := store.NewMemoryStore()
+	if _, err := repo.SaveOwnerProfile(t.Context(), app.OwnerProfile{ID: "email-owner"}); err != nil {
+		t.Fatal(err)
+	}
+	inbox := &scriptedInbox{root: t.TempDir(), captured: map[string]app.EmailCaptureReceipt{}}
+	mirror, err := mailzone.NewMirror(repo, "", inbox.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = mirror.AcceptAssignments(zoneRoot); err != nil {
+		t.Fatal(err)
+	}
+	model := &analyzerFixture{}
+	service, err := New(mirror, inbox, emailautomation.DefaultRegistry(), model, nil, Options{WorkspaceRoot: inbox.root, ScanInterval: time.Second, AnalysisOff: true, QualifiedProviderModes: map[string]string{app.EmailProviderGmail: app.EmailProviderModeTimeRange}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := jingsiruntime.New(jingsiruntime.Config{StateDir: t.TempDir(), BearerToken: os.Getenv("SPARKCLAW_MAIL_RUNTIME_TOKEN"), MaxConcurrent: 1}, noExecutor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := NewJingSiMail(service, mirror, "email-owner")
+	provider.BindMail(control)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	provider.Start(ctx)
+	service.Start(ctx)
+	go mirror.Run(ctx)
+	go control.Run(ctx)
+	server := httptest.NewServer(provider)
+	defer server.Close()
+	answer := func(value any) { raw, _ := json.Marshal(value); fmt.Printf("MAILZONE %s\n", raw) }
+	answer(server.URL)
+	commands := bufio.NewScanner(os.Stdin)
+	for commands.Scan() {
+		var command struct {
+			Offer *scriptedMail `json:"offer"`
+		}
+		if err := json.Unmarshal(commands.Bytes(), &command); err != nil {
+			t.Fatal(err)
+		}
+		if command.Offer != nil {
+			inbox.mu.Lock()
+			inbox.mails = append(inbox.mails, *command.Offer)
+			inbox.mu.Unlock()
+			answer("offered")
+			continue
+		}
+		model.mu.Lock()
+		answer(fmt.Sprint(model.calls))
+		model.mu.Unlock()
+	}
 }

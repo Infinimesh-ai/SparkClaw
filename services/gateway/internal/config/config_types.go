@@ -75,6 +75,10 @@ type MCDSelectionConfig struct {
 // MailZoneFile names the registration JingSi's deployment writes: which
 // mailboxes are copied into the data zone, and into which directory. Empty
 // copies nothing.
+//
+// DataZoneRoot is the root of JingSi's data zone as this process sees it. It
+// lets JingSi register mailboxes at run time; the first registration replaces
+// MailZoneFile. Empty refuses them.
 type JingSiRuntimeConfig struct {
 	Enabled         bool   `json:"enabled"`
 	StateDir        string `json:"state_dir"`
@@ -83,6 +87,7 @@ type JingSiRuntimeConfig struct {
 	RetentionDays   int    `json:"retention_days"`
 	AssistantName   string `json:"assistant_name,omitempty"`
 	MailZoneFile    string `json:"mail_zone_file,omitempty"`
+	DataZoneRoot    string `json:"data_zone_root,omitempty"`
 
 	BearerToken string `json:"-"`
 }
@@ -383,7 +388,11 @@ type PassiveNotificationsConfig struct {
 // direct capture returns it to list-only discovery. QualifiedPollIntervalSeconds
 // relaxes that provider's periodic sweep only while it stays qualified and
 // direct fetch is on; 0 keeps the current cadence.
+//
+// Analysis lets models summarize and classify received mail (default on). A
+// deployment whose mail is shown by JingSi turns it off.
 type EmailIntakeConfig struct {
+	Analysis                     bool `json:"analysis"`
 	PushDirectFetch              bool `json:"push_direct_fetch"`
 	PushQualificationThreshold   int  `json:"push_qualification_threshold"`
 	QualifiedPollIntervalSeconds int  `json:"qualified_poll_interval_seconds"`

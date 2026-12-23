@@ -47,6 +47,10 @@ func normalizeJingSiRuntimeConfig(cfg *Config) error {
 	if value.MailZoneFile != "" && !filepath.IsAbs(value.MailZoneFile) {
 		return errors.New("jingsi_runtime_v1.mail_zone_file must be an absolute path")
 	}
+	value.DataZoneRoot = strings.TrimSpace(value.DataZoneRoot)
+	if value.DataZoneRoot != "" && !filepath.IsAbs(value.DataZoneRoot) {
+		return errors.New("jingsi_runtime_v1.data_zone_root must be an absolute path")
+	}
 	if value.BearerToken != "" && value.BearerTokenFile != "" {
 		return errors.New("JingSi Runtime bearer token must use exactly one of environment or file")
 	}

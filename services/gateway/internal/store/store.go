@@ -456,6 +456,7 @@ type EmailRepository interface {
 	ChangeEmailAssignment(context.Context, EmailManualAssignment) (app.EmailMail, error)
 	RenameEmailConversation(context.Context, EmailConversationRename) (app.EmailConversation, error)
 	DeleteEmailConversation(context.Context, EmailConversationDelete) (EmailConversationDeleteResult, error)
+	DeleteEmailMails(context.Context, EmailMailsDelete) (EmailMailsDeleteResult, error)
 
 	ListEmailDraftPage(context.Context, EmailQuery) (EmailDraftPage, error)
 	ChangeEmailDraft(context.Context, EmailDraftCommand) (EmailDraftResult, error)

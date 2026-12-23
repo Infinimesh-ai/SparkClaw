@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/agent"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/aichatexport"
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/approval"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browsercontrol"
@@ -39,6 +40,7 @@ type gatewayServices struct {
 	server            *gateway.Server
 	emailManagement   *emailmanagement.Service
 	mailMirror        *mailzone.Mirror
+	jingSiMail        *emailmanagement.JingSiMail
 	connectors        *connectorAssembly
 	reminderScheduler *reminder.Scheduler
 	mcpManager        *mcpintegration.Manager
@@ -108,13 +110,18 @@ func newGatewayServices(
 	warnDivergentEmailWorkspace(cfg.Workspaces.DefaultRoot)
 	var mailRepository emailmanagement.Repository = st
 	var mailMirror *mailzone.Mirror
-	if file := cfg.JingSiRuntime.MailZoneFile; file != "" {
+	if file, zoneRoot := cfg.JingSiRuntime.MailZoneFile, cfg.JingSiRuntime.DataZoneRoot; file != "" || zoneRoot != "" {
 		if mailMirror, err = mailzone.NewMirror(st, file, cfg.Workspaces.DefaultRoot); err != nil {
 			return nil, fmt.Errorf("assemble mail zone copy: %w", err)
 		}
+		if zoneRoot != "" {
+			if err := mailMirror.AcceptAssignments(zoneRoot); err != nil {
+				return nil, fmt.Errorf("assemble mail registration: %w", err)
+			}
+		}
 		mailRepository = mailMirror
 	}
-	emailManagement, err := emailmanagement.New(mailRepository, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models).WithInputBytes(cfg.EmailAnalysisInputBytes()), tools, emailmanagement.Options{AnalysisInputBytes: cfg.EmailAnalysisInputBytes(), WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake)})
+	emailManagement, err := emailmanagement.New(mailRepository, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models).WithInputBytes(cfg.EmailAnalysisInputBytes()), tools, emailmanagement.Options{AnalysisInputBytes: cfg.EmailAnalysisInputBytes(), WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake), AnalysisOff: !cfg.EmailIntake.Analysis})
 	if err != nil {
 		return nil, fmt.Errorf("assemble email management: %w", err)
 	}
@@ -186,6 +193,12 @@ func newGatewayServices(
 		return nil, err
 	}
 
+	var jingSiMail *emailmanagement.JingSiMail
+	if jingsiRuntime != nil && cfg.JingSiRuntime.DataZoneRoot != "" {
+		jingSiMail = emailmanagement.NewJingSiMail(emailManagement, mailMirror, app.DefaultOwnerID)
+		jingsiRuntime.BindMail(jingSiMail)
+	}
+
 	server := gateway.NewWithTrace(
 		cfg,
 		st,
@@ -218,6 +231,7 @@ func newGatewayServices(
 		connectors:        connectors,
 		emailManagement:   emailManagement,
 		mailMirror:        mailMirror,
+		jingSiMail:        jingSiMail,
 		reminderScheduler: reminderScheduler,
 		mcpManager:        mcpManager,
 		mcdSelection:      mcdSelection,
@@ -247,6 +261,9 @@ func (s *gatewayServices) Start(ctx context.Context) error {
 	}
 	if s.mailMirror != nil {
 		go s.mailMirror.Run(ctx)
+	}
+	if s.jingSiMail != nil {
+		go s.jingSiMail.Run(ctx)
 	}
 	if s.reminderScheduler != nil {
 		go s.reminderScheduler.Run(ctx)

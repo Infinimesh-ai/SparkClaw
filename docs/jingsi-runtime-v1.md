@@ -36,7 +36,11 @@ at most 64 characters, default empty) is the name the assistant uses for itself 
 the answers of JingSi executions; empty keeps SparkClaw.
 `SPARKCLAW_JINGSI_MAIL_ZONE_FILE` (`jingsi_runtime_v1.mail_zone_file`, an absolute path, default
 empty) turns on the copy of synchronized mail into the JingSi data zone; see "Mail in the
-data zone" below. The POST actions use media type
+data zone" below. `SPARKCLAW_JINGSI_DATA_ZONE_ROOT` (`jingsi_runtime_v1.data_zone_root`, an
+absolute path, default empty) lets JingSi register the mailboxes at run time instead, and
+enables the `mail` actions. `SPARKCLAW_EMAIL_ANALYSIS_ENABLED` (`email_intake.analysis`, default
+true) set to false stops every model call about mail, reply polishing included; receiving,
+parsing and copying go on. The POST actions use media type
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`:
 
 - `/v1/executions:submit`
@@ -197,7 +201,8 @@ responses, events and states described above, unchanged.
 ### Negotiation
 
 `payload.capabilities` lists what the caller understands: `delta`, `progress`,
-`approval`, `clarification`, `result_card`, `goal_run`. The accepted response, its replays and a bound lookup
+`approval`, `clarification`, `result_card`, `goal_run`,
+`owner_profile`. The accepted response, its replays and a bound lookup
 echo the supported subset; unknown names are ignored. Each new event, state and
 field appears only for the capability that covers it. A SparkClaw without the
 extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
@@ -223,6 +228,12 @@ returned. It must name a registered object of an existing or session-less upload
 and all attachments must live in one workspace, which becomes the task's
 workspace. Otherwise the execution fails with `attachment_unavailable` before a run
 starts. Reading the content still needs the matching tool and data scope.
+
+With the `owner_profile` capability `context_package.owner.display_name` is what the
+owner is called, at most 80 characters. The prompts that write the answer get it as
+the current name. It is stored with the run, never in the owner profile kept here,
+and does not affect routing, permissions or approvals. Without it an answer has no
+name to use: a JingSi task never reads the profile kept here for one.
 
 ### Text and progress events
 
@@ -314,6 +325,11 @@ submit and a status with a goal may have 1 MiB; every other message keeps its bo
 JingSi once. A moved goal stays readable, has no reminder and refuses changes and
 runs; `moved: false` takes it back until it is purged. An older version ignores the
 mark and would run a moved goal again.
+
+`POST /v1/owner-profile:get` gives JingSi the default owner's profile kept here:
+`found` and, when there is one, `profile`. It changes nothing. JingSi imports the
+name, address and preferences once and shows the channel and workspace fields, which
+stay with SparkClaw.
 
 How the `goals` domain of `domain.call` answers is recorded in
 `services/link/contract/testdata/goals-domain.json`: a script of calls with the
@@ -428,4 +444,35 @@ JingSi data zone. The file is written by JingSi's deployment:
   workbench. A mail that the store does not know is never removed from the zone.
 - Logs carry a cause code only.
 
-The code is in `internal/mailzone`.
+### Registration and control by JingSi (draft)
+
+With `SPARKCLAW_JINGSI_DATA_ZONE_ROOT` set, JingSi keeps which mailboxes are received. Until its
+first registration arrives the file above stays in effect; without the setting the actions
+answer 404.
+
+| Action | Payload | Result |
+|---|---|---|
+| `/v1/mail-registration:apply` | `version`, `mailboxes` (`provider`, `directory`, `enabled`) | `applied`, `version` |
+| `/v1/mail:status` | none | registration states, mailboxes, open warnings, capacity |
+| `/v1/mail:sync` | `mailbox_id` | as the mail window's sync request |
+| `/v1/mail:warnings` | `mailbox_id`, `cursor`, `limit` | `items`, `next_cursor` |
+| `/v1/mail:delete` | `operation_id`, `mail_ids` (1–100) | `deleted_mails`, `freed_bytes` |
+| `/v1/mail:cleanup` | `operation_id`, `mail_ids` (1–100) | `purged`, `freed_bytes` |
+
+- A registration replaces the whole set. An older version, or the same version with other content,
+  is answered with `applied: false` and the version in effect. It is stored in
+  `<workspace>/email/.mail-zone-registration.json`.
+- `directory` must be `spaces/<space_id>/mail`; it is joined to the configured root.
+- Switching off happens before the answer. Switching on confirms the account in the browser in the
+  background; the status reports `applying`, `applied` or `failed` with a reason code.
+- A mailbox that is switched off gets no new mail in the zone. Its mail there stays, and can still
+  be deleted and cleaned up.
+- Refusals: `mail_conflict` (a reply to the mail is being sent), `mail_receiving_paused`,
+  `mail_incremental_unqualified`.
+
+The answers of the App's mail methods are recorded in
+`services/link/contract/testdata/mail-domain.json` by `TestLinkMailDomainVectors`
+(`SPARKCLAW_WRITE_MAIL_VECTORS=1` rewrites it). JingSi compares its own answers with it.
+
+The code is in `internal/mailzone`, `internal/jingsiruntime/mail.go` and
+`internal/emailmanagement/jingsi_mail.go`.

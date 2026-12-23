@@ -150,6 +150,7 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 			ClientTimezone:       background.ClientTimezone,
 			ProvidedConversation: providedConversation(background.RecentMessages),
 			AssistantName:        e.assistantName,
+			OwnerName:            jingSiOwnerName(background),
 		},
 		authorizedContext,
 		emit,

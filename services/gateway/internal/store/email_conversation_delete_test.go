@@ -126,3 +126,69 @@ func TestDeleteEmailConversationRejectsUncertainSend(t *testing.T) {
 		t.Fatalf("failed delete changed conversation: found=%v err=%v", found, err)
 	}
 }
+
+func TestDeleteEmailMailsKeepsTheRestOfTheConversation(t *testing.T) {
+	emailManagementBackends(t, func(t *testing.T, repo EmailRepository) {
+		f := emailFixture(t, repo)
+		_, err := repo.ActivateEmailEventPolicy(t.Context(), f.command())
+		f.must(err)
+		first := f.parse(f.capture(f.admit("mails-first", time.Now().Add(-time.Hour))), "<mails-first@example.com>")
+		second := f.parse(f.capture(f.admit("mails-second", time.Now())), "<mails-second@example.com>")
+		loose := f.parse(f.capture(f.admit("mails-loose", time.Now())), "<mails-loose@example.com>")
+		first = manualEvent(t, f, first, "", "Two mails")
+		second = manualEvent(t, f, second, first.ConversationID, "")
+		hidden := app.EmailMail{ID: "superseded-by-first", OwnerID: f.owner, MailboxID: f.box.ID, SupersededByMailID: first.ID, SourceTime: first.SourceTime, DiscoveredAt: time.Now(), InputVersion: 1}
+		seedSupersededMember(t, repo, f.owner, hidden)
+		draft := EmailDraft{ID: "mails-draft", MailboxID: f.box.ID, Mode: "reply", ReplyMailID: first.ID, ConversationID: first.ConversationID, To: []string{"supplier@example.com"}, Subject: "Re", Body: "Quoted"}
+		saved, err := repo.ChangeEmailDraft(t.Context(), EmailDraftCommand{OwnerID: f.owner, Action: "save", Draft: draft})
+		f.must(err)
+
+		// The unknown id is no error, and a repeated command answers the same.
+		command := EmailMailsDelete{EmailCommand: f.command(), MailIDs: []string{first.ID, loose.ID, "nobody"}}
+		deleted, err := repo.DeleteEmailMails(t.Context(), command)
+		f.must(err)
+		replay, err := repo.DeleteEmailMails(t.Context(), command)
+		f.must(err)
+		if deleted.DeletedMails != 3 || !reflect.DeepEqual(replay, deleted) {
+			t.Fatalf("deleted %+v, then %+v", deleted, replay)
+		}
+		for _, id := range []string{first.ID, loose.ID, hidden.ID} {
+			if _, found, err := repo.GetEmailMail(t.Context(), f.owner, id); err != nil || found {
+				t.Fatalf("%s survived: %v %v", id, found, err)
+			}
+		}
+		if _, found, err := repo.GetEmailRepresentation(t.Context(), f.owner, first.RepresentationID); err != nil || found {
+			t.Fatalf("the text survived: %v %v", found, err)
+		}
+		if _, err := repo.ListEmailDrafts(t.Context(), f.owner, saved.Draft.ID); StoreErrorCodeOf(err) != StoreErrorNotFound {
+			t.Fatalf("the reply draft survived: %v", err)
+		}
+		conversation, found, err := repo.GetEmailConversation(t.Context(), f.owner, second.ConversationID)
+		if err != nil || !found || conversation.MemberCount != 1 {
+			t.Fatalf("the conversation is %+v %v %v", conversation, found, err)
+		}
+		// The last member takes the conversation along.
+		if _, err = repo.DeleteEmailMails(t.Context(), EmailMailsDelete{EmailCommand: f.command(), MailIDs: []string{second.ID}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err = repo.GetEmailConversation(t.Context(), f.owner, second.ConversationID); err != nil || found {
+			t.Fatalf("an empty conversation survived: %v %v", found, err)
+		}
+	})
+}
+
+func TestDeleteEmailMailsRejectsUncertainSend(t *testing.T) {
+	repo := NewMemoryStore()
+	f := emailFixture(t, repo)
+	mail := f.parse(f.capture(f.admit("mails-send", time.Now())), "<mails-send@example.com>")
+	saved, err := repo.ChangeEmailDraft(t.Context(), EmailDraftCommand{OwnerID: f.owner, Action: "save", Draft: EmailDraft{ID: "mails-active", MailboxID: f.box.ID, Mode: "reply", ReplyMailID: mail.ID, Body: "Reply"}})
+	f.must(err)
+	_, err = repo.ChangeEmailDraft(t.Context(), EmailDraftCommand{OwnerID: f.owner, Action: "begin", Draft: saved.Draft, ExpectedVersion: saved.Draft.Version, SendKey: "once"})
+	f.must(err)
+	if _, err = repo.DeleteEmailMails(t.Context(), EmailMailsDelete{EmailCommand: f.command(), MailIDs: []string{mail.ID}}); StoreErrorCodeOf(err) != StoreErrorConflict {
+		t.Fatalf("deleted during a send: %v", err)
+	}
+	if _, found, err := repo.GetEmailMail(t.Context(), f.owner, mail.ID); err != nil || !found {
+		t.Fatalf("a refused delete changed the mail: %v %v", found, err)
+	}
+}

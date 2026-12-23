@@ -40,6 +40,8 @@ type agentContextSnapshot struct {
 	// AssistantName is app.MessageRunContext.AssistantName for the prompts
 	// that write an answer.
 	AssistantName string
+	// OwnerName is app.MessageRunContext.OwnerName for the same prompts.
+	OwnerName string
 }
 
 type invocationHistory struct {

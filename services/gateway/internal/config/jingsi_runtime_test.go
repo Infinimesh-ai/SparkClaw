@@ -116,3 +116,19 @@ func TestJingSiMailZoneFileMustBeAbsolute(t *testing.T) {
 		t.Fatal("a relative mail_zone_file was accepted")
 	}
 }
+
+func TestJingSiMailSettings(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil || !cfg.EmailIntake.Analysis || cfg.JingSiRuntime.DataZoneRoot != "" {
+		t.Fatalf("defaults: analysis %v, data_zone_root %q, %v", cfg.EmailIntake.Analysis, cfg.JingSiRuntime.DataZoneRoot, err)
+	}
+	t.Setenv("SPARKCLAW_EMAIL_ANALYSIS_ENABLED", "false")
+	t.Setenv("SPARKCLAW_JINGSI_DATA_ZONE_ROOT", " /srv/datazone ")
+	if cfg, err = Load(""); err != nil || cfg.EmailIntake.Analysis || cfg.JingSiRuntime.DataZoneRoot != "/srv/datazone" {
+		t.Fatalf("set: analysis %v, data_zone_root %q, %v", cfg.EmailIntake.Analysis, cfg.JingSiRuntime.DataZoneRoot, err)
+	}
+	t.Setenv("SPARKCLAW_JINGSI_DATA_ZONE_ROOT", "datazone")
+	if _, err = Load(""); err == nil {
+		t.Fatal("a relative data_zone_root was accepted")
+	}
+}

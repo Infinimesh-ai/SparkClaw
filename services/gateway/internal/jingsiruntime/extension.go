@@ -22,7 +22,7 @@ const (
 	CapabilityClarification = "clarification"
 )
 
-var supportedCapabilities = []string{CapabilityDelta, CapabilityProgress, CapabilityApproval, CapabilityClarification, CapabilityResultCard, CapabilityGoalRun}
+var supportedCapabilities = []string{CapabilityDelta, CapabilityProgress, CapabilityApproval, CapabilityClarification, CapabilityResultCard, CapabilityGoalRun, CapabilityOwnerProfile}
 
 const (
 	stateClarification        = "clarification_required"
@@ -56,6 +56,8 @@ type ContextPackage struct {
 	Attachments    []ContextAttachment `json:"attachments,omitempty"`
 	ClientTimezone string              `json:"client_timezone,omitempty"`
 	SessionRef     string              `json:"session_ref,omitempty"`
+	// Owner needs the capability owner_profile.
+	Owner *ContextOwner `json:"owner,omitempty"`
 }
 
 type ContextMessage struct {

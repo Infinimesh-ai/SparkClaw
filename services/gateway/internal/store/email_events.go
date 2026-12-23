@@ -32,6 +32,16 @@ type EmailConversationDelete struct {
 	ConversationID  string `json:"conversation_id"`
 	ExpectedVersion int64  `json:"expected_version"`
 }
+
+// EmailMailsDelete removes single mails, whatever conversation they are in.
+type EmailMailsDelete struct {
+	EmailCommand
+	MailIDs []string `json:"mail_ids"`
+}
+type EmailMailsDeleteResult struct {
+	DeletedMails  int      `json:"deleted_mails"`
+	ArtifactPaths []string `json:"artifact_paths,omitempty"`
+}
 type EmailConversationDeleteResult struct {
 	ConversationID string   `json:"conversation_id"`
 	DeletedMails   int      `json:"deleted_mails"`
@@ -256,7 +266,120 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 		draftQuery.After = rows[len(rows)-1].Sort
 	}
 
-	ids := map[string]bool{conv.ID: true}
+	paths, err := emailRemoveMembers(e, members, drafts, []string{conv.ID})
+	if err != nil {
+		return EmailConversationDeleteResult{}, err
+	}
+	out.DeletedMails, out.ArtifactPaths = len(members), paths
+	return out, nil
+}
+
+// emailDeleteMails removes the given mails and what was superseded by them. A
+// conversation that loses all its members goes with them; another one is
+// counted again. Ids the store does not know are not an error.
+func emailDeleteMails(e *emailEngine, c EmailMailsDelete) (EmailMailsDeleteResult, error) {
+	out := EmailMailsDeleteResult{}
+	members, ids, boxes := []app.EmailMail{}, map[string]bool{}, map[string]bool{}
+	for _, id := range emailUnique(c.MailIDs) {
+		if mail, ok := emailGet[app.EmailMail](e, "mail", id); ok {
+			members, ids[id], boxes[mail.MailboxID] = append(members, mail), true, true
+		}
+	}
+	if e.err != nil || len(members) == 0 {
+		return out, e.err
+	}
+	for box := range boxes {
+		mails, err := emailCollect[app.EmailMail](e, emailRowsQuery{Kind: "mail", Parent: box, IncludeSuperseded: true, Limit: 100})
+		if err != nil {
+			return out, err
+		}
+		for _, mail := range mails {
+			if !ids[mail.ID] && ids[mail.SupersededByMailID] {
+				members, ids[mail.ID] = append(members, mail), true
+			}
+		}
+	}
+	touched := map[string]bool{}
+	for _, mail := range members {
+		if mail.ConversationID != "" {
+			touched[mail.ConversationID] = true
+		}
+	}
+	emptied, kept := map[string]bool{}, []string{}
+	for id := range touched {
+		mails, err := emailCollect[app.EmailMail](e, emailRowsQuery{Kind: "mail", Related: id, IncludeSuperseded: true, Limit: 100})
+		if err != nil {
+			return out, err
+		}
+		emptied[id] = true
+		for _, mail := range mails {
+			emptied[id] = emptied[id] && ids[mail.ID]
+		}
+		if !emptied[id] {
+			delete(emptied, id)
+			kept = append(kept, id)
+		}
+	}
+	all, err := emailCollect[EmailDraft](e, emailRowsQuery{Kind: "draft", Limit: 100})
+	if err != nil {
+		return out, err
+	}
+	drafts := []EmailDraft{}
+	for _, draft := range all {
+		if !ids[draft.ReplyMailID] && !emptied[draft.ConversationID] {
+			continue
+		}
+		if draft.State == "sending" || draft.State == "unknown" {
+			return out, errEmailConflict
+		}
+		drafts = append(drafts, draft)
+	}
+	gone := []string{}
+	for id := range emptied {
+		gone = append(gone, id)
+	}
+	if out.ArtifactPaths, err = emailRemoveMembers(e, members, drafts, gone); err != nil {
+		return EmailMailsDeleteResult{}, err
+	}
+	for _, id := range kept {
+		conv, ok := emailGet[app.EmailConversation](e, "conversation", id)
+		if !ok {
+			continue
+		}
+		emailRecountEvent(e, &conv)
+		conv.MembershipVersion++
+		conv.InputVersion++
+		conv.UpdatedAt = e.now
+		emailSaveConversation(e, conv)
+		emailTouch(e, "members:"+id)
+	}
+	out.DeletedMails = len(members)
+	return out, e.err
+}
+
+func emailCollect[T any](e *emailEngine, q emailRowsQuery) ([]T, error) {
+	rows, err := emailCollectRows(e, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]T, 0, len(rows))
+	for _, row := range rows {
+		var value T
+		if err := json.Unmarshal(row.Data, &value); err != nil {
+			return nil, errors.Join(errEmailCorrupt, err)
+		}
+		out = append(out, value)
+	}
+	return out, nil
+}
+
+// emailRemoveMembers deletes mails with everything derived from them, the given
+// drafts and the given conversations, and returns the artifacts left on disk.
+func emailRemoveMembers(e *emailEngine, members []app.EmailMail, drafts []EmailDraft, conversations []string) ([]string, error) {
+	ids := map[string]bool{}
+	for _, id := range conversations {
+		ids[id] = true
+	}
 	artifactPaths := map[string]bool{}
 	collectArtifacts := func(data []byte) error {
 		var artifact struct {
@@ -278,12 +401,12 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 		if mail.RepresentationID != "" {
 			rows, err := emailCollectRows(e, emailRowsQuery{Kind: "render_preview", Parent: mail.RepresentationID, Limit: 100})
 			if err != nil {
-				return out, err
+				return nil, err
 			}
 			for _, row := range rows {
 				var preview app.EmailRenderPreview
 				if err := json.Unmarshal(row.Data, &preview); err != nil {
-					return out, errors.Join(errEmailCorrupt, err)
+					return nil, errors.Join(errEmailCorrupt, err)
 				}
 				if preview.ArtifactPath != "" {
 					artifactPaths[preview.ArtifactPath] = true
@@ -304,7 +427,7 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 	for targetID := range ids {
 		rows, err := emailCollectRows(e, emailRowsQuery{Kind: "presentation", Related: targetID, Limit: 100})
 		if err != nil {
-			return out, err
+			return nil, err
 		}
 		for _, row := range rows {
 			presentationIDs[row.ID] = true
@@ -313,11 +436,11 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 			for _, query := range []emailRowsQuery{{Kind: kind, Parent: targetID, Limit: 100}, {Kind: kind, Related: targetID, Limit: 100}} {
 				rows, err := emailCollectRows(e, query)
 				if err != nil {
-					return out, err
+					return nil, err
 				}
 				for _, row := range rows {
 					if err := collectArtifacts(row.Data); err != nil {
-						return out, err
+						return nil, err
 					}
 				}
 			}
@@ -325,7 +448,7 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 		for _, query := range []emailRowsQuery{{Kind: "concern", Parent: targetID, Limit: 100}, {Kind: "target", Related: targetID, Limit: 100}} {
 			rows, err := emailCollectRows(e, query)
 			if err != nil {
-				return out, err
+				return nil, err
 			}
 			for _, row := range rows {
 				if row.Kind == "concern" {
@@ -365,9 +488,11 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 
 	// Conversation projections and audit/analysis rows must not retain message
 	// bodies or generated summaries after the user removes the conversation.
-	for _, kind := range []string{"decision", "concern", "concern_link", "summary", "presentation", "target"} {
-		emailDeleteRows(e, emailRowsQuery{Kind: kind, Parent: conv.ID, Limit: 100})
-		emailDeleteRows(e, emailRowsQuery{Kind: kind, Related: conv.ID, Limit: 100})
+	for _, id := range conversations {
+		for _, kind := range []string{"decision", "concern", "concern_link", "summary", "presentation", "target"} {
+			emailDeleteRows(e, emailRowsQuery{Kind: kind, Parent: id, Limit: 100})
+			emailDeleteRows(e, emailRowsQuery{Kind: kind, Related: id, Limit: 100})
+		}
 	}
 
 	// Jobs address source targets through their JSON payload instead of a row
@@ -376,7 +501,7 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 	for {
 		rows, err := e.db.list(jobQuery)
 		if err != nil {
-			return out, err
+			return nil, err
 		}
 		if len(rows) == 0 {
 			break
@@ -384,7 +509,7 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 		for _, row := range rows {
 			var job app.EmailJob
 			if err := json.Unmarshal(row.Data, &job); err != nil {
-				return out, errors.Join(errEmailCorrupt, err)
+				return nil, errors.Join(errEmailCorrupt, err)
 			}
 			if ids[job.TargetID] || presentationIDs[job.TargetID] {
 				emailDelete(e, "job", row.ID)
@@ -416,16 +541,18 @@ func emailDeleteConversation(e *emailEngine, c EmailConversationDelete) (EmailCo
 		}
 	}
 
-	emailDelete(e, "conversation", conv.ID)
+	for _, id := range conversations {
+		emailDelete(e, "conversation", id)
+	}
 	if e.err != nil {
-		return EmailConversationDeleteResult{}, e.err
+		return nil, e.err
 	}
-	out.DeletedMails = len(members)
+	var paths []string
 	for artifactPath := range artifactPaths {
-		out.ArtifactPaths = append(out.ArtifactPaths, artifactPath)
+		paths = append(paths, artifactPath)
 	}
-	sort.Strings(out.ArtifactPaths)
-	return out, nil
+	sort.Strings(paths)
+	return paths, nil
 }
 
 func emailDeleteRows(e *emailEngine, q emailRowsQuery) {

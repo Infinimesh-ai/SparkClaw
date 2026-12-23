@@ -31,3 +31,9 @@ func (s *MemoryStore) DeleteEmailConversation(ctx context.Context, c EmailConver
 	}
 	return emailMemoryRun(s, ctx, OperationDeleteEmailConversation, c.OwnerID, c.CommandKey, c, true, func(e *emailEngine) (EmailConversationDeleteResult, error) { return emailDeleteConversation(e, c) })
 }
+func (s *MemoryStore) DeleteEmailMails(ctx context.Context, c EmailMailsDelete) (EmailMailsDeleteResult, error) {
+	if c.CommandKey == "" || len(c.MailIDs) == 0 || len(c.MailIDs) > 100 {
+		return EmailMailsDeleteResult{}, errEmailCommandInvalid(ctx, OperationDeleteEmailMails)
+	}
+	return emailMemoryRun(s, ctx, OperationDeleteEmailMails, c.OwnerID, c.CommandKey, c, true, func(e *emailEngine) (EmailMailsDeleteResult, error) { return emailDeleteMails(e, c) })
+}

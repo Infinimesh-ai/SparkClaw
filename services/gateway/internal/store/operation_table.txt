@@ -63,6 +63,7 @@ OperationActivateEmailEventPolicy     email_management.ActivateEmailEventPolicy 
 OperationChangeEmailAssignment        email_management.ChangeEmailAssignment        EmailRepository                ChangeEmailAssignment                     write  transaction
 OperationRenameEmailConversation      email_management.RenameEmailConversation      EmailRepository                RenameEmailConversation                   write  transaction
 OperationDeleteEmailConversation      email_management.DeleteEmailConversation      EmailRepository                DeleteEmailConversation                   write  transaction
+OperationDeleteEmailMails      email_management.DeleteEmailMails      EmailRepository                DeleteEmailMails                   write  transaction
 OperationOverrideEmailClassification  email_management.OverrideEmailClassification  EmailRepository                OverrideEmailClassification               write  transaction
 OperationPurgeEmailCaptures           email_management.PurgeEmailCaptures           EmailRepository                PurgeEmailCaptures                        write  transaction
 OperationScanEmailCaptures            email_management.ScanEmailCaptures            EmailRepository                ScanEmailCaptures                         read   read

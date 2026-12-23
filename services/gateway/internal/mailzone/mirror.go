@@ -90,18 +90,28 @@ type Mirror struct {
 	workspace        string
 	now              func() time.Time
 
-	mu    sync.Mutex
-	dirty map[mailKey]bool
-	wake  chan struct{}
+	// zoneRoot is empty unless JingSi may register mailboxes at run time.
+	zoneRoot string
+
+	mu       sync.Mutex
+	dirty    map[mailKey]bool
+	assigned *Assignment
+	// full asks for a pass over everything, not only what is dirty.
+	full bool
+	wake chan struct{}
 
 	// Used only by the Run goroutine.
 	zones map[string]*zone
 }
 
 // NewMirror wraps repository. Run has to be started for anything to be copied.
+// Without a registration file nothing is copied until JingSi registers a
+// mailbox (AcceptAssignments).
 func NewMirror(repository Repository, registrationFile, workspaceRoot string) (*Mirror, error) {
-	if _, err := LoadRegistration(registrationFile); err != nil {
-		return nil, err
+	if registrationFile != "" {
+		if _, err := LoadRegistration(registrationFile); err != nil {
+			return nil, err
+		}
 	}
 	return &Mirror{Repository: repository, registrationFile: registrationFile, workspace: workspaceRoot, now: time.Now,
 		dirty: map[mailKey]bool{}, wake: make(chan struct{}, 1), zones: map[string]*zone{}}, nil
@@ -115,6 +125,10 @@ func (m *Mirror) mark(owner string, ids ...string) {
 		}
 	}
 	m.mu.Unlock()
+	m.signal()
+}
+
+func (m *Mirror) signal() {
 	select {
 	case m.wake <- struct{}{}:
 	default:
@@ -195,14 +209,33 @@ func (m *Mirror) DeleteEmailConversation(ctx context.Context, c store.EmailConve
 		}
 		query.After = page.NextCursor
 	}
-	if len(intent.Mails) > 0 {
-		if err := writeJSON(filepath.Join(m.workspace, intentDir, app.NewID("delete")+".json"), intent); err != nil {
-			return store.EmailConversationDeleteResult{}, errors.New("email delete could not be recorded")
-		}
+	if err := m.noteDelete(intent); err != nil {
+		return store.EmailConversationDeleteResult{}, err
 	}
 	out, err := m.Repository.DeleteEmailConversation(ctx, c)
 	m.mark(c.OwnerID)
 	return out, err
+}
+
+// DeleteEmailMails does the same for single mails. A mail the store does not
+// know is noted too: the zone may still have it.
+func (m *Mirror) DeleteEmailMails(ctx context.Context, c store.EmailMailsDelete) (store.EmailMailsDeleteResult, error) {
+	if err := m.noteDelete(deleteIntent{Owner: c.OwnerID, Mails: c.MailIDs}); err != nil {
+		return store.EmailMailsDeleteResult{}, err
+	}
+	out, err := m.Repository.DeleteEmailMails(ctx, c)
+	m.mark(c.OwnerID)
+	return out, err
+}
+
+func (m *Mirror) noteDelete(intent deleteIntent) error {
+	if len(intent.Mails) == 0 {
+		return nil
+	}
+	if err := writeJSON(filepath.Join(m.workspace, intentDir, app.NewID("delete")+".json"), intent); err != nil {
+		return errors.New("email delete could not be recorded")
+	}
+	return nil
 }
 
 // Run copies until ctx ends. It logs counts and causes, never mail content,
@@ -220,6 +253,9 @@ func (m *Mirror) Run(ctx context.Context) {
 		case <-timer.C:
 			full = true
 		case <-m.wake:
+			m.mu.Lock()
+			full, m.full = m.full, false
+			m.mu.Unlock()
 		}
 		err := m.pass(ctx, full)
 		if ctx.Err() != nil {
@@ -259,9 +295,10 @@ func errorCode(err error) string {
 }
 
 type target struct {
-	owner string
-	box   app.EmailMailbox
-	zone  *zone
+	owner  string
+	box    app.EmailMailbox
+	zone   *zone
+	frozen bool
 }
 
 func (m *Mirror) pass(ctx context.Context, full bool) error {
@@ -270,11 +307,11 @@ func (m *Mirror) pass(ctx context.Context, full bool) error {
 	m.dirty = map[mailKey]bool{}
 	m.mu.Unlock()
 
-	registration, err := LoadRegistration(m.registrationFile)
+	places, err := m.placement()
 	if err != nil {
 		return err
 	}
-	targets, err := m.targets(ctx, registration)
+	targets, err := m.targets(ctx, places)
 	if err != nil {
 		return err
 	}
@@ -343,7 +380,27 @@ func (m *Mirror) pass(ctx context.Context, full bool) error {
 	return nil
 }
 
-func (m *Mirror) targets(ctx context.Context, registration Registration) (map[string]target, error) {
+func (m *Mirror) open(dir string) (*zone, error) {
+	if z := m.zones[dir]; z != nil {
+		return z, nil
+	}
+	z, err := openZone(dir, m.now)
+	if err == nil {
+		m.zones[dir] = z
+	}
+	return z, err
+}
+
+func (m *Mirror) targets(ctx context.Context, places placement) (map[string]target, error) {
+	if places.assigned != nil {
+		// Also without a mailbox in the store: a delete may be for mail that
+		// only the zone still has.
+		for _, entry := range places.assigned.Mailboxes {
+			if _, err := m.open(places.directory(entry)); err != nil {
+				return nil, err
+			}
+		}
+	}
 	owners, err := m.Repository.ListOwnerProfiles(ctx)
 	if err != nil {
 		return nil, err
@@ -355,21 +412,18 @@ func (m *Mirror) targets(ctx context.Context, registration Registration) (map[st
 			return nil, err
 		}
 		for _, box := range boxes {
-			dir := registration.directory(box)
+			dir, frozen := places.of(box)
 			if dir == "" {
 				continue
 			}
-			z := m.zones[dir]
-			if z == nil {
-				if z, err = openZone(dir, m.now); err != nil {
-					return nil, err
-				}
-				m.zones[dir] = z
-			}
-			if err := z.putMeta(mailboxMeta{MailboxID: box.ID, Provider: box.Provider, Address: box.Address, Active: box.Active && box.IntakeEnabled}); err != nil {
+			z, err := m.open(dir)
+			if err != nil {
 				return nil, err
 			}
-			out[box.ID] = target{owner: owner.ID, box: box, zone: z}
+			if err := z.putMeta(mailboxMeta{MailboxID: box.ID, Provider: box.Provider, Address: box.Address, Active: box.Active && box.IntakeEnabled && !frozen}); err != nil {
+				return nil, err
+			}
+			out[box.ID] = target{owner: owner.ID, box: box, zone: z, frozen: frozen}
 		}
 	}
 	return out, nil
@@ -427,6 +481,9 @@ func (m *Mirror) copyMail(ctx context.Context, at target, mail app.EmailMail) er
 	if at.zone.deleted[recordID] {
 		return nil
 	}
+	if at.frozen && at.zone.records[recordID].revision == 0 {
+		return nil
+	}
 	if mail.SupersededByMailID != "" {
 		return at.zone.delete(recordID, reasonSuperseded)
 	}
@@ -439,7 +496,7 @@ func (m *Mirror) copyMail(ctx context.Context, at target, mail app.EmailMail) er
 	}
 	record := indexRecord{RecordID: recordID, MailboxID: mail.MailboxID, Direction: direction(mail.Direction), Folder: mail.Folder,
 		Subject: mail.Subject, From: []string{}, To: []string{}, CC: []string{}, ConversationID: mail.ConversationID,
-		MessageID: mail.MessageID, BodyState: bodyPending}
+		ProviderThreadID: mail.ProviderThreadID, MessageID: mail.MessageID, BodyState: bodyPending}
 	last := at.zone.records[recordID]
 	if mail.CaptureID != "" && mail.RepresentationID != "" {
 		capture, found, err := m.Repository.GetEmailCapture(ctx, at.owner, mail.CaptureID)

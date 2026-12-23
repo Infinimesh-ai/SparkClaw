@@ -120,7 +120,7 @@ func (r Runtime) resumeClarificationChoice(ctx context.Context, run app.AgentRun
 			return Result{}, true, fmt.Errorf("persist clarified run: %w", err)
 		}
 		mc := run.MessageContext
-		ingress := app.MessageIngressContext{Source: mc.Source, OwnerID: mc.OwnerID, Authorization: mc.Authorization, ReturnRoute: mc.ReturnRoute, ClientTimezone: mc.ClientTimezone, ProvidedConversation: mc.ProvidedConversation}
+		ingress := app.MessageIngressContext{Source: mc.Source, OwnerID: mc.OwnerID, Authorization: mc.Authorization, ReturnRoute: mc.ReturnRoute, ClientTimezone: mc.ClientTimezone, ProvidedConversation: mc.ProvidedConversation, OwnerName: mc.OwnerName}
 		ctx = context.WithValue(ctx, clarificationSelectionKey{}, &clarificationSelection{choice: choice, startedAt: run.StartedAt})
 		ctx = WithSourceMessageFilesUnavailable(ctx, original.FilesUnavailable)
 		result, err := r.handleMessageWithMediaLocators(ctx, run.SessionID, original.Content, original.Attachments, nil, original.ID, run.ID, &ingress, nil, original.RequestedMedia, mc.MCP, mc.AuthorizedContextData)

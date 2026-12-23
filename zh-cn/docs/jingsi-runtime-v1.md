@@ -29,7 +29,10 @@ negative fence 在状态目录中的保留时长；见下文"运行边界"。
 `SPARKCLAW_JINGSI_RUNTIME_V1_ASSISTANT_NAME`（`jingsi_runtime_v1.assistant_name`，最多 64 个字符，
 默认为空）是助手在 JingSi execution 的回答中对自己的称呼；为空时仍为 SparkClaw。
 `SPARKCLAW_JINGSI_MAIL_ZONE_FILE`（`jingsi_runtime_v1.mail_zone_file`，绝对路径，默认为空）开启把同步到的
-邮件复制进 JingSi 数据区，见下文“数据区中的邮件”。各 POST 操作使用媒体类型
+邮件复制进 JingSi 数据区，见下文“数据区中的邮件”。
+`SPARKCLAW_JINGSI_DATA_ZONE_ROOT`（`jingsi_runtime_v1.data_zone_root`，绝对路径，默认为空）改由 JingSi 在运行时登记
+邮箱，并开放 `mail` 各操作。`SPARKCLAW_EMAIL_ANALYSIS_ENABLED`（`email_intake.analysis`，默认 true）设为 false 后不再为
+邮件调用模型，回信润色也不可用；收信、解析和复制不变。各 POST 操作使用媒体类型
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`：
 
 - `/v1/executions:submit`
@@ -151,7 +154,7 @@ artifact 对象的附件不会被投影。提供方在终态事件之前为每�
 ### 协商
 
 `payload.capabilities` 列出调用方能够理解的能力：`delta`、`progress`、`approval`、
-`clarification`、`result_card`、`goal_run`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
+`clarification`、`result_card`、`goal_run`、`owner_profile`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
 会被忽略。每个新事件、状态和字段只在声明了对应能力时出现。没有此扩展的 SparkClaw 会以 400
 `invalid_request` 拒绝未知字段且不绑定 key，因此调用方可以去掉新字段后用同一 key 重新提交。
 
@@ -169,6 +172,10 @@ grant。它们随 run 保存，不会存成消息。
 附件的 `object_ref` 就是 link 层上传返回的 `object_id`。它必须指向已登记的对象，对象所属会话必须
 存在或为空；所有附件必须位于同一个 workspace，该 workspace 就是任务的 workspace。否则 execution
 在 run 开始之前以 `attachment_unavailable` 失败。读取内容仍需要相应的工具和 data scope。
+
+声明 `owner_profile` 后，`context_package.owner.display_name` 是用户现在的名字，最多 80 个字符，
+写回答的 prompt 会拿到它。它随 run 保存，不写进本机的用户资料，也不影响路由、权限和审批。没有它时
+回答里没有名字可用：静思的任务从不为此读取本机的用户资料。
 
 ### 正文与进度事件
 
@@ -224,6 +231,9 @@ execution 会撤回它的审批。
 `POST /v1/goals:list`、`goals:move`、`goals:purge` 用来把本机的目标一次性交给静思。已交接的
 目标仍可读，没有提醒，不接受修改和执行；清除之前可以用 `moved: false` 收回。旧版本不认识
 这个标记，会重新执行已交接的目标。
+
+`POST /v1/owner-profile:get` 把本机保存的默认用户资料给静思：`found`，有资料时还有 `profile`。它不
+改变任何状态。静思把显示名、邮箱和偏好导入一次，渠道和 workspace 字段仍归 SparkClaw，静思只用来展示。
 
 ### 清理
 
@@ -303,4 +313,28 @@ PostgreSQL 18、IMMS、SparkClaw、JingSi 和真实 JingSi-Node 进程，然后�
 - 删除会话会写墓碑并删除文件，中途崩溃也会补上。清理原文只删除原文和附件，保留正文，与工作台一致。存储里不认识的邮件不会从数据区删除。
 - 日志只有原因代码。
 
-代码在 `internal/mailzone`。
+### 由 JingSi 登记和控制（草案）
+
+配置 `SPARKCLAW_JINGSI_DATA_ZONE_ROOT` 后，收哪些邮箱由 JingSi 登记。收到第一份登记之前，上面的文件仍然有效；没有这项
+配置时各操作回 404。
+
+| 操作 | 载荷 | 结果 |
+|---|---|---|
+| `/v1/mail-registration:apply` | `version`、`mailboxes`（`provider`、`directory`、`enabled`） | `applied`、`version` |
+| `/v1/mail:status` | 无 | 登记状态、邮箱、未确认告警、容量 |
+| `/v1/mail:sync` | `mailbox_id` | 与邮件窗口的请求同步相同 |
+| `/v1/mail:warnings` | `mailbox_id`、`cursor`、`limit` | `items`、`next_cursor` |
+| `/v1/mail:delete` | `operation_id`、`mail_ids`（1–100） | `deleted_mails`、`freed_bytes` |
+| `/v1/mail:cleanup` | `operation_id`、`mail_ids`（1–100） | `purged`、`freed_bytes` |
+
+- 每次登记替换整套。版本更旧，或版本相同而内容不同，回 `applied: false` 和正在生效的版本。登记存在
+  `<workspace>/email/.mail-zone-registration.json`。
+- `directory` 只能是 `spaces/<space_id>/mail`，拼在配置的根目录后面。
+- 停用在应答之前完成；启用在后台用浏览器核对账号，状态里报告 `applying`、`applied` 或带原因码的 `failed`。
+- 停用的邮箱不再有新邮件进入数据区；已有的保留，仍可删除和清理。
+- 拒绝的原因：`mail_conflict`（正在发送对这封邮件的回复）、`mail_receiving_paused`、`mail_incremental_unqualified`。
+
+App 邮件方法的应答形状由 `TestLinkMailDomainVectors` 记录在 `services/link/contract/testdata/mail-domain.json`
+（`SPARKCLAW_WRITE_MAIL_VECTORS=1` 重写），JingSi 拿自己的应答与它对照。
+
+代码在 `internal/mailzone`、`internal/jingsiruntime/mail.go` 和 `internal/emailmanagement/jingsi_mail.go`。

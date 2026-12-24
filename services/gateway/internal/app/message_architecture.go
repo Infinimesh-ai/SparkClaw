@@ -148,9 +148,6 @@ type MessageIngressContext struct {
 	// AssistantName is what the assistant calls itself in this request's
 	// answers. Empty keeps SparkClaw.
 	AssistantName string `json:"assistant_name,omitempty"`
-	// OwnerName is what the owner is called, as the task's provider gave it.
-	// Empty leaves the answers without a name.
-	OwnerName string `json:"owner_name,omitempty"`
 }
 
 // ProvidedMessage is one conversation turn supplied with a task by its
@@ -293,7 +290,6 @@ type MessageRunContext struct {
 	// background its first step saw.
 	ProvidedConversation []ProvidedMessage `json:"provided_conversation,omitempty"`
 	AssistantName        string            `json:"assistant_name,omitempty"`
-	OwnerName            string            `json:"owner_name,omitempty"`
 	// ExternalSendApproval is set when an owner's text requested sending to an
 	// endpoint other than the current conversation; delivery waits for owner
 	// approval of the exact result.

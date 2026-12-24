@@ -4,42 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
-
-func TestContextOwnerNeedsItsCapability(t *testing.T) {
-	executor := &stepExecutor{execute: func(context.Context, ExecutionInput) (ExecutionOutput, error) {
-		return ExecutionOutput{State: "succeeded", Summary: "done"}, nil
-	}}
-	f := startFixture(t, t.TempDir(), executor)
-	for name, change := range map[string]func(*SubmitRequest){
-		"no capability": func(r *SubmitRequest) { r.Payload.Capabilities = []string{CapabilityDelta} },
-		"no name":       func(r *SubmitRequest) { r.Payload.ContextPackage.Owner.DisplayName = "  " },
-		"long name":     func(r *SubmitRequest) { r.Payload.ContextPackage.Owner.DisplayName = strings.Repeat("名", 81) },
-		"control":       func(r *SubmitRequest) { r.Payload.ContextPackage.Owner.DisplayName = "a\nb" },
-	} {
-		request := extendedRequest(CapabilityOwnerProfile)
-		request.Payload.ContextPackage = &ContextPackage{Owner: &ContextOwner{DisplayName: "张伟"}}
-		change(&request)
-		t.Log(name)
-		f.expectProblem(callRuntime(t, f.url+"/v1/executions:submit", request, request.Payload.RequestKey), http.StatusBadRequest, "invalid_request")
-	}
-	// A refused submit bound nothing, so the same key goes through.
-	request := extendedRequest(CapabilityOwnerProfile)
-	request.Payload.ContextPackage = &ContextPackage{Owner: &ContextOwner{DisplayName: "张伟"}}
-	accepted := f.submit(request)
-	if !slices.Contains(accepted["capabilities"].([]any), any(CapabilityOwnerProfile)) {
-		t.Fatalf("accepted = %v", accepted)
-	}
-	f.wait("succeeded")
-	if got := executor.inputs[0].Context.Owner; got == nil || got.DisplayName != "张伟" {
-		t.Fatalf("owner = %+v", got)
-	}
-}
 
 type ownerProfilesFunc func() (app.OwnerProfile, bool, error)
 

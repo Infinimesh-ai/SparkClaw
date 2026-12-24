@@ -15,10 +15,3 @@ var _ jingsiruntime.OwnerProfiles = jingSiOwnerProfiles{}
 func (p jingSiOwnerProfiles) OwnerProfile(ctx context.Context) (app.OwnerProfile, bool, error) {
 	return p.server.store.GetOwnerProfileByID(ctx, app.DefaultOwnerID)
 }
-
-func jingSiOwnerName(value jingsiruntime.ContextPackage) string {
-	if value.Owner == nil {
-		return ""
-	}
-	return value.Owner.DisplayName
-}

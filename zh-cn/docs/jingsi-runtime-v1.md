@@ -154,7 +154,7 @@ artifact 对象的附件不会被投影。提供方在终态事件之前为每�
 ### 协商
 
 `payload.capabilities` 列出调用方能够理解的能力：`delta`、`progress`、`approval`、
-`clarification`、`result_card`、`goal_run`、`owner_profile`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
+`clarification`、`result_card`、`goal_run`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
 会被忽略。每个新事件、状态和字段只在声明了对应能力时出现。没有此扩展的 SparkClaw 会以 400
 `invalid_request` 拒绝未知字段且不绑定 key，因此调用方可以去掉新字段后用同一 key 重新提交。
 
@@ -172,10 +172,6 @@ grant。它们随 run 保存，不会存成消息。
 附件的 `object_ref` 就是 link 层上传返回的 `object_id`。它必须指向已登记的对象，对象所属会话必须
 存在或为空；所有附件必须位于同一个 workspace，该 workspace 就是任务的 workspace。否则 execution
 在 run 开始之前以 `attachment_unavailable` 失败。读取内容仍需要相应的工具和 data scope。
-
-声明 `owner_profile` 后，`context_package.owner.display_name` 是用户现在的名字，最多 80 个字符，
-写回答的 prompt 会拿到它。它随 run 保存，不写进本机的用户资料，也不影响路由、权限和审批。没有它时
-回答里没有名字可用：静思的任务从不为此读取本机的用户资料。
 
 ### 正文与进度事件
 

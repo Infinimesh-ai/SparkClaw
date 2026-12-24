@@ -2,43 +2,14 @@ package jingsiruntime
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"slices"
-	"strings"
-	"unicode"
 
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 // The owner's name, address and preferences belong to JingSi (InfiniCenter
-// decision 0056, draft). A submit carries the name for its own task; the
-// action gives JingSi the copy kept here, which it imports once and from which
-// it shows the fields that stay with SparkClaw.
-
-// CapabilityOwnerProfile covers context_package.owner.
-const CapabilityOwnerProfile = "owner_profile"
-
-const maxOwnerNameRunes = 80
-
-// ContextOwner is who the task is done for.
-type ContextOwner struct {
-	DisplayName string `json:"display_name"`
-}
-
-func validateContextOwner(value *ContextPackage, capabilities []string) error {
-	if value == nil || value.Owner == nil {
-		return nil
-	}
-	if !slices.Contains(capabilities, CapabilityOwnerProfile) {
-		return errors.New("context owner needs its capability")
-	}
-	name := value.Owner.DisplayName
-	if strings.TrimSpace(name) == "" || !boundedText(name, maxOwnerNameRunes) || strings.ContainsFunc(name, unicode.IsControl) {
-		return errors.New("context owner is invalid")
-	}
-	return nil
-}
+// decision 0056, draft). The action gives JingSi the copy kept here, which it
+// imports once and from which it shows the fields that stay with SparkClaw.
 
 // OwnerProfiles reads the profile of the owner JingSi works for. found is
 // false when none was saved.

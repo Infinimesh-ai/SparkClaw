@@ -1001,9 +1001,6 @@ func validateSubmitRequest(value SubmitRequest) error {
 	if err := validateGoalRun(value.Payload.GoalRun, value.Payload.Capabilities); err != nil {
 		return err
 	}
-	if err := validateContextOwner(value.Payload.ContextPackage, value.Payload.Capabilities); err != nil {
-		return err
-	}
 	return validateContextPackage(value.Payload.ContextPackage)
 }
 

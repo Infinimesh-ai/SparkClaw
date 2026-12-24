@@ -201,8 +201,7 @@ responses, events and states described above, unchanged.
 ### Negotiation
 
 `payload.capabilities` lists what the caller understands: `delta`, `progress`,
-`approval`, `clarification`, `result_card`, `goal_run`,
-`owner_profile`. The accepted response, its replays and a bound lookup
+`approval`, `clarification`, `result_card`, `goal_run`. The accepted response, its replays and a bound lookup
 echo the supported subset; unknown names are ignored. Each new event, state and
 field appears only for the capability that covers it. A SparkClaw without the
 extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
@@ -228,12 +227,6 @@ returned. It must name a registered object of an existing or session-less upload
 and all attachments must live in one workspace, which becomes the task's
 workspace. Otherwise the execution fails with `attachment_unavailable` before a run
 starts. Reading the content still needs the matching tool and data scope.
-
-With the `owner_profile` capability `context_package.owner.display_name` is what the
-owner is called, at most 80 characters. The prompts that write the answer get it as
-the current name. It is stored with the run, never in the owner profile kept here,
-and does not affect routing, permissions or approvals. Without it an answer has no
-name to use: a JingSi task never reads the profile kept here for one.
 
 ### Text and progress events
 

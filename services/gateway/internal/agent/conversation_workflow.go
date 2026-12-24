@@ -269,9 +269,6 @@ func conversationAnswerSystemPrompt(messageContext *app.MessageRunContext) strin
 		lines[0] = "Answer one simple conversation request directly."
 		lines = append(lines, assistantIdentityInstruction(messageContext.AssistantName))
 	}
-	if messageContext != nil && messageContext.OwnerName != "" {
-		lines = append(lines, ownerNameInstruction(messageContext.OwnerName))
-	}
 	if messageContext != nil && messageContext.Source.Kind == app.MessageSourceTimer {
 		lines = append(lines,
 			"This request is a due Timer occurrence. For plain notification content, say the content to the owner now as one concise reminder in the owner's language.",

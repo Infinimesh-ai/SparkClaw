@@ -833,9 +833,6 @@ func workflowStepContextBuilderAt(now time.Time, goal string, step int, observat
 	if identity := assistantIdentityInstruction(snapshot.AssistantName); identity != "" {
 		base = strings.Replace(base, "You are SparkClaw, a", "You are a", 1) + "\n\n" + identity
 	}
-	if owner := ownerNameInstruction(snapshot.OwnerName); owner != "" {
-		base += "\n\n" + owner
-	}
 	sections := []contextSection{
 		fixedContextSection("base_instructions", 1000, contextChannelSystem, base),
 	}

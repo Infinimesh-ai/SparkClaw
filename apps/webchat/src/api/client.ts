@@ -52,7 +52,7 @@ import { clientTimezone } from "../lib/timezone";
 import { emailQuery } from "./email";
 import { retainedAction } from "./actionIdentity";
 import { desktopCapability, desktopGatewayBase } from "../desktop/capability";
-import type { EmailVerification, EmailDraft, EmailDraftInput, EmailReplyPolishInput, EmailComposeCapabilities, EmailMessage, EmailEntry, EmailClassification, EmailSenderRule, EmailPresentation, EmailConversation, EmailConversationPage, EmailConversationDeleteResult, EmailFilters, EmailMailbox, EmailMessagePage, EmailSyncStatus, EmailSyncWarning, EmailSyncWarningPage, EmailRenderPreview, EmailCleanupScope, EmailCleanupResult } from "./email";
+import type { EmailDraft, EmailDraftInput, EmailComposeCapabilities, EmailMessage, EmailConversation, EmailConversationPage, EmailConversationDeleteResult, EmailFilters, EmailMailbox, EmailMessagePage, EmailSyncStatus, EmailSyncWarning, EmailSyncWarningPage, EmailRenderPreview, EmailCleanupScope, EmailCleanupResult } from "./email";
 
 const API_BASE = desktopCapability() ? desktopGatewayBase() : import.meta.env.VITE_SPARKCLAW_API_BASE || "";
 const TOKEN_STORAGE_KEY = "sparkclaw.api_token";
@@ -485,36 +485,13 @@ export const api = {
     request<{ version: number; conversation: EmailConversation }>(`/api/email/conversations/${encodeURIComponent(id)}`, { signal }),
   emailMessages: (id: string, filters: EmailFilters = {}, signal?: AbortSignal) =>
     request<EmailMessagePage>(`/api/email/conversations/${encodeURIComponent(id)}/messages${emailQuery(filters)}`, { signal }),
-  emailPending: (filters: EmailFilters = {}, signal?: AbortSignal) =>
-    request<EmailMessagePage>(`/api/email/pending${emailQuery(filters)}`, { signal }),
-  emailVerification: (id: string) => request<EmailVerification>(`/api/email/messages/${encodeURIComponent(id)}/verification`),
   emailMessage: (id: string, signal?: AbortSignal) => request<EmailMessage>(`/api/email/messages/${encodeURIComponent(id)}`, { signal }),
   emailRenderPreview: (id: string, signal?: AbortSignal) =>
     request<EmailRenderPreview>(`/api/email/messages/${encodeURIComponent(id)}/render-preview`, { signal }),
   cleanupEmailSource: (body: { scope: EmailCleanupScope; command_key: string; mail_id?: string; mailbox_id?: string; date?: string }) =>
     request<EmailCleanupResult>("/api/email/source/cleanup", { method: "POST", body: JSON.stringify(body) }),
-  emailNotifications: (filters: EmailFilters = {}, signal?: AbortSignal) =>
-    request<EmailMessagePage>(`/api/email/notifications${emailQuery(filters)}`, { signal }),
-  emailInteractionMails: (filters: EmailFilters = {}, signal?: AbortSignal) =>
-    request<EmailMessagePage>(`/api/email/interaction-mails${emailQuery(filters)}`, { signal }),
-  emailSenderRules: (signal?: AbortSignal, cursor = "") => request<{ rules: EmailSenderRule[]; next_cursor?: string }>(`/api/email/sender-rules${emailQuery({ cursor, limit: 100 })}`, { signal }),
-  classifyEmail: (id: string, body: { entry: EmailEntry; expected_version: number; remember_sender: boolean; expected_rule_version: number; command_key: string }) =>
-    request<{ classification: EmailClassification }>(`/api/email/messages/${encodeURIComponent(id)}/classification`, { method: "POST", body: JSON.stringify(body) }),
-  assignEmailEvent: (id: string, body: { conversation_id?: string; title?: string; expected_version: number; command_key: string }) =>
-    request<{ conversation_id: string }>(`/api/email/messages/${encodeURIComponent(id)}/assignment`, { method: "POST", body: JSON.stringify(body) }),
-  renameEmailEvent: (id: string, body: { title: string; expected_version: number; command_key: string }) =>
-    request<{ conversation: EmailConversation }>(`/api/email/conversations/${encodeURIComponent(id)}/rename`, { method: "POST", body: JSON.stringify(body) }),
   deleteEmailConversation: (id: string, body: { expected_version: number; command_key: string }) =>
     request<EmailConversationDeleteResult>(`/api/email/conversations/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(body) }),
-  updateEmailSenderRule: (id: string, body: { entry: EmailEntry; enabled: boolean; expected_version: number; command_key: string }) =>
-    request<{ rule: EmailSenderRule }>(`/api/email/sender-rules/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(body) }),
-  emailPresentations: (kind: "mail" | "conversation", ids: string[], language: "en" | "zh", signal?: AbortSignal) => {
-    const query = new URLSearchParams({ target_kind: kind, language });
-    ids.forEach((id) => query.append("target_id", id));
-    return request<{ items: EmailPresentation[] }>(`/api/email/presentations?${query}`, { signal });
-  },
-  ensureEmailPresentations: (kind: "mail" | "conversation", ids: string[], language: "en" | "zh", retry = false, signal?: AbortSignal) =>
-    request<{ items: EmailPresentation[] }>("/api/email/presentations/ensure", { method: "POST", body: JSON.stringify({ target_kind: kind, target_ids: ids, language, retry }), signal }),
   emailComposeCapabilities: () => request<EmailComposeCapabilities>("/api/email/compose-capabilities"),
   emailDrafts: (filters: EmailFilters = {}, signal?: AbortSignal) => request<{ items: EmailDraft[]; next_cursor?: string }>(`/api/email/drafts${emailQuery(filters)}`, { signal }),
   // ISCP's canonical collection operations carry resource IDs explicitly.
@@ -522,7 +499,6 @@ export const api = {
   saveEmailDraftSnapshot: (body: EmailDraftInput) => request<EmailDraft>("/api/email/drafts", { method: "POST", body: JSON.stringify(body) }),
   emailDraft: (id: string) => request<EmailDraft>(`/api/email/drafts/${encodeURIComponent(id)}`),
   saveEmailDraft: (body: EmailDraftInput) => request<EmailDraft>(body.id ? `/api/email/drafts/${encodeURIComponent(body.id)}` : "/api/email/drafts", { method: body.id ? "PUT" : "POST", body: JSON.stringify(body) }),
-  polishEmailReply: (body: EmailReplyPolishInput) => request<EmailDraft>("/api/email/replies/polish", { method: "POST", body: JSON.stringify(body) }),
   recognizeMedicine: (body: { image: string; content_type: "image/jpeg" }, signal?: AbortSignal) => request<import("../desktop/medicineBox").MedicineRecognition>("/api/medicine/recognize", { method: "POST", body: JSON.stringify(body), signal }),
   parseMedicine: (body: { text: string; today: string }, signal?: AbortSignal) => request<import("../desktop/medicineBox").MedicineTextParse>("/api/medicine/parse", { method: "POST", body: JSON.stringify(body), signal }),
   emailSentSources: (filters: EmailFilters, signal?: AbortSignal) => request<EmailMessagePage>(`/api/email/sent-sources${emailQuery(filters)}`, { signal }),
@@ -544,9 +520,6 @@ export const api = {
       method: "POST", body: JSON.stringify({ mail_ids: mailIds }), signal
     });
   },
-  reanalyzeEmail: (id: string) => request<{ scheduled: boolean }>(`/api/email/messages/${encodeURIComponent(id)}/reanalyze`, {
-    method: "POST", body: "{}"
-  }),
   updateEmailIntake: (provider: EmailProviderStatus["provider"], intakeEnabled: boolean, mailboxVersion: number) =>
     request<{ mailbox: EmailMailbox }>(`/api/email/providers/${encodeURIComponent(provider)}`, {
       method: "PATCH", body: JSON.stringify({ intake_enabled: intakeEnabled, expected_mailbox_version: mailboxVersion })

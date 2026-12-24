@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, Sparkles } from "lucide-react";
+import { Reply, Send } from "lucide-react";
 import { api, APIError } from "../api/client";
 import type { EmailComposeCapabilities, EmailDraft, EmailMailbox, EmailMessage } from "../api/email";
 import type { Copy, Language } from "../i18n";
@@ -11,9 +11,9 @@ import type { LocalFile } from "../desktop/clientStore";
 
 export type EmailComposeTarget = { mode: "compose" | "reply" | "reply_all"; mailId?: string; mailboxId?: string; draftId?: string; instanceId?: string; replyRecipient?: string; sendingAddress?: string };
 const splitAddresses = (value: string) => value.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-// Reply intents are private working notes, kept only in this application session.
+// Text of a reply that has no draft yet, kept only in this application session.
 // Persisted bodies stay in the server draft; failed saves never enter this cache.
-const replyWork = new Map<string, { instruction: string; id: string; draftId?: string }>();
+const replyWork = new Map<string, { body: string; id: string; draftId?: string }>();
 
 export function EmailCompose({ target, mailboxes, text, language, onClose, onBeforeClose, onEditingChange, onSent, variant = "full" }: {
   target: EmailComposeTarget; mailboxes: EmailMailbox[]; text: Copy; language: Language; onClose: () => void;
@@ -27,16 +27,15 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   const previousReply = useRef(replyWorkKey ? replyWork.get(replyWorkKey) : undefined);
   const [draft, setDraft] = useState<EmailDraft | null>(null);
   const [capabilities, setCapabilities] = useState<EmailComposeCapabilities | null>(null);
-  const [mailbox, setMailbox] = useState(target.mailboxId ?? mailboxes.find((m) => m.active_binding)?.id ?? "");
+  const [mailbox, setMailbox] = useState(target.mailboxId ?? mailboxes.find((m) => m.id && m.active_binding)?.id ?? "");
   const [to, setTo] = useState("");
   const [cc, setCC] = useState("");
   const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(previousReply.current?.draftId ? "" : previousReply.current?.body ?? "");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [selectingSource, setSelectingSource] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [instruction, setInstruction] = useState(previousReply.current?.instruction ?? "");
   const [attachmentIDs, setAttachmentIDs] = useState<string[]>([]);
   const [localFiles, setLocalFiles] = useState<LocalFile[]>([]);
   const [pendingFile, setPendingFile] = useState("");
@@ -53,18 +52,18 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   actionsAllowed.current = actionsEnabled;
   const previousConnectionEnabled = useRef(workspace?.enabled);
   const attachmentsEnabled = Boolean(workspace?.enabled && workspace.attachmentsEnabled && capabilities?.workspace_attachments);
-  function rememberReply(instructionValue: string, value = draft) {
+  function rememberReply(content: string, value = draft) {
     if (!replyWorkKey) return;
-    if (!instructionValue && !value) { replyWork.delete(replyWorkKey); return; }
-    replyWork.set(replyWorkKey, { instruction: instructionValue, id: initialId.current, draftId: value?.id });
+    if (!content && !value) { replyWork.delete(replyWorkKey); return; }
+    replyWork.set(replyWorkKey, { body: value ? "" : content, id: initialId.current, draftId: value?.id });
   }
   function populate(value: EmailDraft) {
     setDraft(value); setMailbox(value.mailbox_id); setTo((value.to ?? []).join(", ")); setCC((value.cc ?? []).join(", ")); setSubject(value.subject); setBody(value.body);
     setAttachmentIDs((value.attachments ?? []).map(item => item.local_file_id));
     if (value.attachments?.length) setRequiresReview(true);
     setPendingFile(""); setReloadRequired(false); setSaved(true);
-    if (value.state === "sent") { replyWork.delete(replyWorkKey); setInstruction(""); }
-    else rememberReply(instruction, value);
+    if (value.state === "sent") replyWork.delete(replyWorkKey);
+    else rememberReply("", value);
   }
   useEffect(() => {
     active.current = true;
@@ -87,7 +86,7 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
         if (mounted) {
           setError(reason);
           if (reason instanceof APIError && reason.status === 404 && previousReply.current?.draftId) {
-            replyWork.delete(replyWorkKey); previousReply.current = undefined; initialId.current = crypto.randomUUID(); setInstruction("");
+            replyWork.delete(replyWorkKey); previousReply.current = undefined; initialId.current = crypto.randomUUID();
           }
         }
       }
@@ -119,7 +118,7 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   const canSave = actionsEnabled && !busy && !locked && !review && !reloadRequired && !pendingFile && (attachmentsEnabled || !attachmentIDs.length);
   const tooManyRecipients = Boolean(capabilities && splitAddresses(to).length + splitAddresses(cc).length > capabilities.max_to);
   const unsupported = tooManyRecipients || !capabilities || !capabilities[mode] || !capabilities.cc && splitAddresses(cc).length > 0 || splitAddresses(to).length > capabilities.max_to;
-  const hasUnsavedWork = !saved && Boolean(instruction || to || cc || subject || body || attachmentIDs.length || pendingFile);
+  const hasUnsavedWork = !saved && Boolean(to || cc || subject || body || attachmentIDs.length || pendingFile);
   const editing = busy || Boolean(review) || hasUnsavedWork || variant === "conversation" && Boolean(draft && !locked);
   useEffect(() => { onEditingChange?.(editing); }, [editing, onEditingChange]);
   useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
@@ -135,12 +134,21 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
     if (!attachmentsEnabled || !file || attachmentIDs.includes(file.id) || attachmentIDs.length >= 5) return;
     setAttachmentIDs(ids => [...ids, file.id]); setPendingFile(""); setRequiresReview(true); edited();
   }
-  async function polish() {
-    if (!actionsAllowed.current || executing.current || !target.mailId || !instruction.trim()) return;
+  // The server finds the recipients and the subject in the original mail. They
+  // come back in the draft, to be checked before anything is sent.
+  async function startReply(replyMode: "reply" | "reply_all") {
+    if (!actionsAllowed.current || executing.current || !target.mailId || !body.trim()) return;
     executing.current = true; setBusy(true); setError(null); setSaved(false);
     try {
-      const value = await api.polishEmailReply({ id: initialId.current, mail_id: target.mailId, instruction: instruction.trim(), language });
-      if (active.current) { populate(value); setSaved(true); }
+      let recovered = false;
+      const value = await api.saveEmailDraft({ id: initialId.current, expected_version: 0, mailbox_id: target.mailboxId ?? "", mode: replyMode, reply_mail_id: target.mailId, to: [], cc: [], subject: "", body }).catch(async (reason) => {
+        // The answer to an earlier attempt may have been lost.
+        try { const existing = await api.emailDraft(initialId.current); recovered = true; return existing; } catch { throw reason; }
+      });
+      if (active.current) {
+        populate(value);
+        if (recovered && value.state === "draft" && value.body !== body) { setBody(body); setSaved(false); }
+      }
     } catch (reason) { if (active.current) setError(reason); }
     finally { executing.current = false; if (active.current) setBusy(false); }
   }
@@ -229,7 +237,7 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   closeHandler.current = async () => {
     if (locked) return true;
     if (busy || executing.current) return false;
-    if (!draft && variant === "conversation") { rememberReply(instruction); return true; }
+    if (!draft && variant === "conversation") { rememberReply(body); return true; }
     if (saved || (!draft && !to && !cc && !subject && !body && !attachmentIDs.length && !pendingFile)) return true;
     return save(false);
   };
@@ -239,32 +247,34 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
   }, [onBeforeClose]);
   async function close() { if (await closeHandler.current()) onClose(); }
   const compact = variant === "conversation";
-  const sendingAddress = mailboxes.find(item => item.id === (draft?.mailbox_id ?? mailbox))?.address || target.sendingAddress || text.common.notSet;
-  const replyRecipient = to || target.replyRecipient || text.common.notSet;
-  const replyIdentity = <p className="emailReplyRecipient" aria-label={language === "zh" ? "回复身份" : "Reply identity"}><span>{text.email.sendingAddress}: {sendingAddress}</span>{" → "}<span>{text.email.replyRecipient}: {replyRecipient}</span></p>;
+  const sendingMailbox = mailboxes.find(item => item.id === (draft?.mailbox_id ?? mailbox));
+  const sendingAddress = sendingMailbox ? emailMailboxLabel(sendingMailbox) : target.sendingAddress || text.common.notSet;
   if (compact && !draft) {
+    const ready = !busy && actionsEnabled && Boolean(body.trim());
     return <section className="emailReplyComposer" aria-label={text.email.reply}>
-      <header><span className="emailReplyIcon"><Sparkles size={16} /></span><div><h3>{text.email.tellHowToReply}</h3><p>{text.email.replyPolishHelp}</p></div></header>
-      {replyIdentity}
-      <textarea aria-label={text.email.replyIntent} rows={3} value={instruction} placeholder={text.email.replyIntentPlaceholder} disabled={busy} onChange={(event) => { const value = event.target.value; setInstruction(value); rememberReply(value); }} />
+      <header><span className="emailReplyIcon"><Reply size={16} /></span><h3>{text.email.reply}</h3></header>
+      <p className="emailReplyRecipient" aria-label={language === "zh" ? "回复身份" : "Reply identity"}><span>{text.email.sendingAddress}: {sendingAddress}</span>{" → "}<span>{text.email.replyRecipient}: {target.replyRecipient || text.common.notSet}</span></p>
+      <textarea aria-label={text.email.body} rows={3} value={body} placeholder={text.email.bodyPlaceholder} disabled={busy} onChange={(event) => { const value = event.target.value; setBody(value); rememberReply(value); }} />
       {error ? <p role="alert">{emailErrorLabel(error, text)}</p> : null}
       {!busy && capabilities && !capabilities.reply && <p className="emailWarning">{text.email.sendUnsupported}</p>}
-      <footer><span>{text.email.replyDraftEditable}</span><button className="emailReplyPrimary" disabled={busy || !actionsEnabled || !capabilities?.reply || !instruction.trim()} onClick={() => void polish()}><Sparkles size={15} />{busy ? text.common.running : text.email.polishReply}</button></footer>
+      <footer><span>{text.email.replyHelp}</span><div className="emailReplyActions">
+        <button className="emailTextButton" type="button" disabled={!ready || !capabilities?.reply_all} onClick={() => void startReply("reply_all")}>{text.email.replyAll}</button>
+        <button className="emailReplyPrimary" type="button" disabled={!ready || !capabilities?.reply} onClick={() => void startReply("reply")}><Reply size={15} />{busy ? text.common.running : text.email.reply}</button>
+      </div></footer>
     </section>;
   }
   const canSend = canSave && !unsupported && Boolean(mailbox) && splitAddresses(to).length > 0 && Boolean(subject.trim()) && Boolean(body.trim());
   return <section className={compact ? "emailReplyComposer emailReplyDraft" : "emailComposer"} aria-label={mode === "compose" ? text.email.compose : mode === "reply_all" ? text.email.replyAll : text.email.reply}>
-    <header><h3>{compact ? text.email.polishedReply : mode === "compose" ? text.email.compose : mode === "reply_all" ? text.email.replyAll : text.email.reply}</h3>{!compact && <button className="emailTextButton" disabled={busy && !locked} onClick={() => void close()}>{text.common.close}</button>}</header>
+    <header><h3>{mode === "compose" ? text.email.compose : mode === "reply_all" ? text.email.replyAll : text.email.reply}</h3>{!compact && <button className="emailTextButton" disabled={busy && !locked} onClick={() => void close()}>{text.common.close}</button>}</header>
     <fieldset disabled={busy || locked || !!review}>
-      {!compact && <label>{text.email.sendingAddress}<select value={mailbox} disabled={mode !== "compose"} onChange={(e) => { setMailbox(e.target.value); edited(); }}>
+      {compact ? <p className="emailReplyRecipient">{text.email.sendingAddress}: {sendingAddress}</p> : <label>{text.email.sendingAddress}<select value={mailbox} disabled={mode !== "compose"} onChange={(e) => { setMailbox(e.target.value); edited(); }}>
         {!mailbox && <option value="">{text.email.noSendingAccount}</option>}
-        {mailboxes.filter((m) => m.active_binding || m.id === mailbox).map((m) => <option key={m.id} value={m.id}>{emailMailboxLabel(m)}</option>)}
+        {mailboxes.filter((m) => m.id && (m.active_binding || m.id === mailbox)).map((m) => <option key={m.id} value={m.id}>{emailMailboxLabel(m)}</option>)}
       </select></label>}
-      {!compact && <label>{text.email.to}<input value={to} placeholder={text.email.recipientHint} onChange={(e) => { setTo(e.target.value); edited(); }} /></label>}
-      {!compact && <label>{text.email.cc}<input value={cc} placeholder={text.email.recipientHint} onChange={(e) => { setCC(e.target.value); edited(); }} /></label>}
+      <label>{text.email.to}<input value={to} placeholder={text.email.recipientHint} onChange={(e) => { setTo(e.target.value); edited(); }} /></label>
+      <label>{text.email.cc}<input value={cc} placeholder={text.email.recipientHint} onChange={(e) => { setCC(e.target.value); edited(); }} /></label>
       {!compact && <label>{text.email.subject}<input value={subject} required placeholder={text.email.subjectRequired} onChange={(e) => { setSubject(e.target.value); edited(); }} /></label>}
-      {compact && replyIdentity}
-      <label className={compact ? "emailReplyBody" : undefined}>{compact ? text.email.editPolishedReply : text.email.body}<textarea rows={compact ? 7 : 8} value={body} placeholder={text.email.bodyPlaceholder} onChange={(e) => { setBody(e.target.value); edited(); }} /></label>
+      <label className={compact ? "emailReplyBody" : undefined}>{text.email.body}<textarea rows={compact ? 7 : 8} value={body} placeholder={text.email.bodyPlaceholder} onChange={(e) => { setBody(e.target.value); edited(); }} /></label>
       {!locked && (attachmentsEnabled || attachmentIDs.length > 0) && <WorkspaceMailAttachments language={language} ids={attachmentIDs} files={localFiles} saved={draft?.attachments ?? []} pendingFile={pendingFile} onPendingFile={value => { setPendingFile(value); edited(); }} onRefresh={() => setFileRevision(value => value + 1)} onAdd={addAttachment} onRemove={id => { setAttachmentIDs(ids => ids.filter(item => item !== id)); setRequiresReview(true); edited(); }} enabled={attachmentsEnabled}/>}
     </fieldset>
     {review && <section role="region" aria-label={language === "zh" ? "发送确认" : "Send confirmation"}>
@@ -281,9 +291,7 @@ export function EmailCompose({ target, mailboxes, text, language, onClose, onBef
     {reloadRequired && <p role="status">{language === "zh" ? "草稿或附件已变化，此次未发送。请重新读取草稿，再保存并确认当前文件。重新读取会替换未保存的编辑。" : "The draft or its attachments changed; this attempt was not sent. Reload the draft, then save and review the current files. Reloading replaces unsaved edits."} <button className="emailTextButton" type="button" disabled={busy || !actionsEnabled} onClick={() => void reload()}>{language === "zh" ? "重新读取草稿" : "Reload draft"}</button></p>}
     {error ? <p role="alert">{emailErrorLabel(error, text)}</p> : null}
     {unsupported && !busy && <p className="emailWarning">{tooManyRecipients ? text.email.recipientLimit : text.email.sendUnsupported}</p>}
-    {draft?.state === "sent" && <div role="status"><p>{sentLabel(draft)}</p><p>{draft.sent_mail_id ? text.email.sendEvidenceLinked : text.email.sendEvidencePending}</p>
-      {draft.conversation_id && onSent && <button className="emailTextButton" onClick={() => onSent(draft)}>{text.email.openSentConversation}</button>}
-    </div>}
+    {draft?.state === "sent" && <div role="status"><p>{sentLabel(draft)}</p><p>{draft.sent_mail_id ? text.email.sendEvidenceLinked : text.email.sendEvidencePending}</p></div>}
     {draft && ["sent", "sending", "unknown"].includes(draft.state) && !draft.sent_mail_id && <button className="emailTextButton" disabled={busy || !actionsEnabled} onClick={() => void reconcile()}>{text.email.reconcileSend}</button>}
     {draft && ["sent", "sending", "unknown"].includes(draft.state) && !draft.sent_mail_id && <button className="emailTextButton" disabled={busy || !actionsEnabled} onClick={() => setSelectingSource(!selectingSource)}>{text.email.selectSentSource}</button>}
     {selectingSource && draft && <EmailSentSources mailboxId={draft.mailbox_id} text={text} language={language} disabled={busy || !actionsEnabled} onConfirm={(id) => void reconcile(id)} />}
@@ -335,6 +343,12 @@ function EmailSentSources({ mailboxId, text, language, disabled, onConfirm }: { 
     }).catch((e) => { if (!controller.signal.aborted) setError(e); }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
   }, [mailboxId, query]);
+  // Lists carry only the headers; the body to compare comes with the mail.
+  async function select(item: EmailMessage) {
+    setSelected(null); setBusy(true); setError(null);
+    try { setSelected(await api.emailMessage(item.id)); }
+    catch (e) { setError(e); } finally { setBusy(false); }
+  }
   async function more() {
     setBusy(true); setError(null);
     try { const r = await api.emailSentSources({ mailbox_id: mailboxId, q: query, cursor, limit: 20 }); setItems((old) => [...old, ...(r.messages ?? [])]); setCursor(r.next_cursor ?? ""); }
@@ -345,7 +359,7 @@ function EmailSentSources({ mailboxId, text, language, disabled, onConfirm }: { 
     <input aria-label={text.email.search} value={query} disabled={busy || disabled} onChange={(e) => setQuery(e.target.value)} />
     {error ? <p role="alert">{emailErrorLabel(error, text)}</p> : null}
     {!busy && !items.length && <p>{text.email.noSentSources}</p>}
-    {items.map((item) => <button className="emailTextButton" disabled={disabled} key={item.id} aria-pressed={selected?.id === item.id} onClick={() => setSelected(item)}>{item.subject || text.email.untitled}<small>{item.to.join(", ")} · {formatDateTime(item.sent_at || item.arrived_at, language)}</small></button>)}
+    {items.map((item) => <button className="emailTextButton" disabled={busy || disabled} key={item.id} aria-pressed={selected?.id === item.id} onClick={() => void select(item)}>{item.subject || text.email.untitled}<small>{item.to.join(", ")} · {formatDateTime(item.sent_at || item.arrived_at, language)}</small></button>)}
     {cursor && <button className="emailTextButton" disabled={busy || disabled} onClick={() => void more()}>{text.email.moreSentSources}</button>}
     {selected && <div><small>{text.email.originalSubject}</small><h4>{selected.subject}</h4><p>{text.email.to}: {selected.to.join(", ")}</p><p>{text.email.cc}: {selected.cc.join(", ")}</p><pre className="emailOriginalBody">{selected.body_text}</pre><button className="emailTextButton" disabled={busy || disabled} onClick={() => onConfirm(selected.id)}>{text.email.confirmSentSource}</button></div>}
   </section>;

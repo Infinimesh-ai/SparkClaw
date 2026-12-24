@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readEmailCache, writeEmailCache } from "../api/emailClientCache";
 
-export type EmailPage<T> = { version: number; items: T[]; counts?: { total: number; unseen: number }; server_now?: string; next_cursor?: string };
+export type EmailPage<T> = { version: number; items: T[]; server_now?: string; next_cursor?: string };
 type Row = { id: string; version: number };
 type PageState<T> = { key: string; pages: Map<string, EmailPage<T>> };
 
@@ -60,6 +60,8 @@ export function useEmailPages<T extends Row>(
       try {
         const page = await load(cursor, controller.signal);
         if (!active) return;
+        // A stored page only bridges the wait; it never outranks a live answer.
+        const replacesStored = cursor === "" && !headLoaded;
         if (cursor === "") {
           headLoaded = true;
           if (storedKey) void writeEmailCache([[storedKey, page]]);
@@ -67,7 +69,7 @@ export function useEmailPages<T extends Row>(
         setState((previous) => {
           if (previous.key !== key) return previous;
           const old = previous.pages.get(cursor);
-          if (old && old.version > page.version) return previous;
+          if (old && !replacesStored && old.version > page.version) return previous;
           const pages = new Map(previous.pages);
           pages.set(cursor, page);
           return { key, pages };
@@ -104,5 +106,5 @@ export function useEmailPages<T extends Row>(
   const nextCursor = last?.next_cursor ?? "";
   const loadMore = useCallback(() => refreshRef.current(nextCursor), [nextCursor]);
   const refresh = useCallback(() => refreshRef.current(), []);
-  return { items: mergeEmailPages(pages), counts: pages.get("")?.counts, serverNow: pages.get("")?.server_now, loading, error, nextCursor, loadMore, refresh };
+  return { items: mergeEmailPages(pages), loading, error, nextCursor, loadMore, refresh };
 }

@@ -989,6 +989,8 @@ export function App() {
           </div>}
           {active?.source !== "mcp" && (
             <ComposerDock
+              // Mail is shown by the desktop app only, through JingSi's mail domain.
+              mailEnabled={false}
               text={text}
               language={language}
               activeSession={activeSession}

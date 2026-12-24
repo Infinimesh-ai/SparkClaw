@@ -10,11 +10,13 @@ import { EmailRenderPreview } from "./emailRenderPreview";
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 const mail = { id: "mail", body_available: true } as EmailMessage;
+const detail = { ...mail, attachments: [] } as unknown as EmailMessage;
 
 beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  vi.spyOn(api, "emailMessage").mockResolvedValue(detail);
 });
 
 afterEach(() => {
@@ -83,7 +85,7 @@ it("loads once on demand and renders only the closed semantic tree", async () =>
   expect(read).toHaveBeenCalledTimes(1);
 });
 
-it("shows an explicit unavailable state without falling back to plain text", async () => {
+it("shows an explicit unavailable state when a mail has no text at all", async () => {
   vi.spyOn(api, "emailRenderPreview").mockResolvedValue({
     version: 1,
     id: "mail",
@@ -103,4 +105,28 @@ it("shows an explicit unavailable state without falling back to plain text", asy
   });
   expect(container.textContent).toContain(dictionaries.en.email.previewUnavailable);
   expect(container.querySelector("iframe")).toBeNull();
+});
+
+it("reads the body with the mail when no preview exists, and says when it was cut", async () => {
+  vi.spyOn(api, "emailRenderPreview").mockResolvedValue({ version: 1, id: "mail", state: "unavailable", sanitizer_version: "", representation_id: "", content: [], embedded_resource_count: 0, embedded_resource_bytes: 0 });
+  const full = { ...detail, body_text: "<script>unsafe()</script>\nPlain body", body_truncated: true };
+  vi.mocked(api.emailMessage).mockResolvedValue(full);
+  const onDetail = vi.fn();
+  await act(async () => root.render(<EmailRenderPreview mail={mail} text={dictionaries.en} initiallyOpen onDetail={onDetail} />));
+  expect(container.querySelector("pre")?.textContent).toBe("<script>unsafe()</script>\nPlain body");
+  expect(container.querySelector("script")).toBeNull();
+  expect(container.textContent).toContain(dictionaries.en.email.bodyTruncated);
+  expect(onDetail).toHaveBeenCalledExactlyOnceWith(full);
+});
+
+it("reads an expanded mail again once its body has arrived", async () => {
+  const read = vi.spyOn(api, "emailRenderPreview").mockResolvedValue({ version: 1, id: "mail", state: "unavailable", sanitizer_version: "", representation_id: "", content: [], embedded_resource_count: 0, embedded_resource_bytes: 0 });
+  const render = (value: Partial<EmailMessage>) => act(async () => root.render(<EmailRenderPreview mail={{ ...mail, ...value }} text={dictionaries.en} initiallyOpen />));
+  await render({ body_available: false, processing_state: "waiting_source" });
+  expect(container.textContent).toContain(dictionaries.en.email.waiting);
+  vi.mocked(api.emailMessage).mockResolvedValue({ ...detail, body_text: "Arrived" });
+  await render({ body_available: true, body_revision: "1", processing_state: "ready" });
+  await render({ body_available: true, body_revision: "1", processing_state: "ready", version: 9 });
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(container.querySelector("pre")?.textContent).toBe("Arrived");
 });

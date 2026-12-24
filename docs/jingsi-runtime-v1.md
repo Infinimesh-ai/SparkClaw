@@ -38,9 +38,8 @@ the answers of JingSi executions; empty keeps SparkClaw.
 empty) turns on the copy of synchronized mail into the JingSi data zone; see "Mail in the
 data zone" below. `SPARKCLAW_JINGSI_DATA_ZONE_ROOT` (`jingsi_runtime_v1.data_zone_root`, an
 absolute path, default empty) lets JingSi register the mailboxes at run time instead, and
-enables the `mail` actions. `SPARKCLAW_EMAIL_ANALYSIS_ENABLED` (`email_intake.analysis`, default
-true) set to false stops every model call about mail, reply polishing included; receiving,
-parsing and copying go on. The POST actions use media type
+enables the `mail` actions. SparkClaw receives, parses and copies mail; no model
+summarizes or classifies it. The POST actions use media type
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`:
 
 - `/v1/executions:submit`

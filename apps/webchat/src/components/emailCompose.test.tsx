@@ -35,12 +35,11 @@ describe("email compose safety", () => {
     } finally { act(() => root.unmount()); }
   });
 
-  it("polishes a reply intent, keeps the result editable, and sends the edited native reply directly", async () => {
+  it.each(["reply", "reply_all"] as const)("fills in the recipients of a plain %s from the original, keeps it editable, and sends it", async (mode) => {
     vi.spyOn(api, "emailComposeCapabilities").mockResolvedValue({ compose: true, reply: true, reply_all: true, cc: true, max_to: 100 });
-    const polished: EmailDraft = { ...draft, mode: "reply", reply_mail_id: "incoming", body: "周二下午可以参加，请发会议链接。" };
-    const polish = vi.spyOn(api, "polishEmailReply").mockResolvedValue(polished);
-    const save = vi.spyOn(api, "saveEmailDraft").mockImplementation(async (value) => ({ ...polished, ...value, attachments: [], id: "d", version: 2 }));
-    const send = vi.spyOn(api, "sendEmailDraft").mockResolvedValue({ ...polished, version: 3, state: "sent", conversation_id: "topic" });
+    const reply: EmailDraft = { ...draft, mode, reply_mail_id: "incoming", to: ["organizer@example.com"], cc: mode === "reply_all" ? ["team@example.com"] : [], subject: "Re: Meeting" };
+    const save = vi.spyOn(api, "saveEmailDraft").mockImplementation(async (value) => value.expected_version === 0 ? { ...reply, body: value.body } : { ...reply, ...value, attachments: [], id: "d", version: 2 });
+    const send = vi.spyOn(api, "sendEmailDraft").mockResolvedValue({ ...reply, version: 3, state: "sent", conversation_id: "topic" });
     const onSent = vi.fn();
     const host = document.createElement("div"); const root = createRoot(host);
     try {
@@ -48,17 +47,19 @@ describe("email compose safety", () => {
       expect(host.querySelector('[aria-label="回复身份"]')?.textContent).toContain("owner@example.com");
       expect(host.querySelector('[aria-label="回复身份"]')?.textContent).toContain("organizer@example.com");
       expect(host.querySelector('[aria-label="回复身份"]')?.textContent).not.toContain("old@example.com");
-      const intent = host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${text.email.replyIntent}"]`)!;
+      const intent = host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${text.email.body}"]`)!;
       expect(intent).not.toBeNull();
-      await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(intent, "确认能参加，并索要会议链接"); intent.dispatchEvent(new Event("input", { bubbles: true })); });
-      await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === text.email.polishReply)!.click());
-      expect(polish).toHaveBeenCalledWith(expect.objectContaining({ mail_id: "incoming", instruction: "确认能参加，并索要会议链接", language: "zh" }));
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(intent, "周二下午可以参加，请发会议链接。"); intent.dispatchEvent(new Event("input", { bubbles: true })); });
+      await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === (mode === "reply" ? text.email.reply : text.email.replyAll))!.click());
+      expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ mode, reply_mail_id: "incoming", mailbox_id: "box", expected_version: 0, to: [], cc: [], subject: "", body: "周二下午可以参加，请发会议链接。" }));
+      expect(send).not.toHaveBeenCalled();
+      expect([...host.querySelectorAll<HTMLInputElement>("fieldset input")].map((input) => input.value)).toEqual(["organizer@example.com", reply.cc.join(", ")]);
       const body = host.querySelector<HTMLTextAreaElement>(`.emailReplyBody textarea`)!;
       expect(body.value).toContain("会议链接");
       await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(body, "周二下午可以参加，请提前发送会议链接。"); body.dispatchEvent(new Event("input", { bubbles: true })); });
       expect(send).not.toHaveBeenCalled();
       await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === text.email.sendReply)!.click());
-      expect(save).toHaveBeenCalledWith(expect.objectContaining({ mode: "reply", reply_mail_id: "incoming", body: "周二下午可以参加，请提前发送会议链接。" }));
+      expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ mode, reply_mail_id: "incoming", to: reply.to, cc: reply.cc, subject: "Re: Meeting", body: "周二下午可以参加，请提前发送会议链接。" }));
       expect(send).toHaveBeenCalledTimes(1);
       expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ state: "sent" }));
     } finally { act(() => root.unmount()); }
@@ -114,7 +115,7 @@ describe("email compose safety", () => {
     } finally { act(() => root.unmount()); }
   });
 
-  it("sends a native reply-all draft with separate To and CC and opens the resulting conversation", async () => {
+  it("sends a native reply-all draft with separate To and CC and reports it as sent", async () => {
     vi.spyOn(api, "emailComposeCapabilities").mockResolvedValue({ compose: true, reply: true, reply_all: true, cc: true, max_to: 100 });
     const reply: EmailDraft = { ...draft, mode: "reply_all", reply_mail_id: "incoming", to: ["a@example.com", "b@example.com"], cc: ["c@example.com"] };
     vi.spyOn(api, "emailDraft").mockResolvedValue(reply);
@@ -164,7 +165,8 @@ describe("email compose safety", () => {
   it("requires explicit original selection and confirmation to reconcile an uncertain send", async () => {
     vi.spyOn(api, "emailComposeCapabilities").mockResolvedValue({ compose: true, reply: true, reply_all: true, cc: true, max_to: 100 });
     vi.spyOn(api, "emailDraft").mockResolvedValue({ ...draft, state: "unknown" });
-    const sources = vi.spyOn(api, "emailSentSources").mockResolvedValue({ version: 1, messages: [{ id: "original", version: 1, mailbox_id: "box", receiving_address: "owner@example.com", direction: "outbound", from: "owner@example.com", to: draft.to, cc: [], subject: "Captured original", body_text: "Actual sent body", arrived_at: "2026-09-09T00:00:00Z", viewed: true, attachments: [], original_available: true }] });
+    const sources = vi.spyOn(api, "emailSentSources").mockResolvedValue({ version: 1, messages: [{ id: "original", version: 1, mailbox_id: "box", receiving_address: "owner@example.com", direction: "outbound", from: "owner@example.com", to: draft.to, cc: [], subject: "Captured original", arrived_at: "2026-09-09T00:00:00Z", viewed: true, attachments: [], original_available: true }] });
+    vi.spyOn(api, "emailMessage").mockImplementation(async () => ({ ...(await api.emailSentSources({})).messages[0], body_text: "Actual sent body" }));
     const reconcile = vi.spyOn(api, "reconcileEmailDraft").mockResolvedValue({ ...draft, state: "sent", sent_mail_id: "original", confirmation_source: "owner_confirmed_capture" });
     const send = vi.spyOn(api, "sendEmailDraft");
     const host = document.createElement("div"); const root = createRoot(host);

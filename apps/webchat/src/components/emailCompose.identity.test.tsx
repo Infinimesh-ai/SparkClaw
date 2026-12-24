@@ -12,7 +12,7 @@ it("keeps each message's actual receiving and sending identity visible in a shar
   const outgoing: EmailMessage = { ...incoming, id: "out", mailbox_id: "second", receiving_address: "second@example.com", direction: "outbound", from: "second@example.com", to: ["organizer@example.com"] };
   const host = document.createElement("div"); const root = createRoot(host);
   try {
-    await act(async () => root.render(<>{[incoming, outgoing].map(mail => <EmailMessageCard key={mail.id} mail={mail} text={text} language="en" viewed busy={false} conversationMode onReanalyze={() => {}} onError={() => {}} />)}</>));
+    await act(async () => root.render(<>{[incoming, outgoing].map(mail => <EmailMessageCard key={mail.id} mail={mail} text={text} language="en" viewed onError={() => {}} />)}</>));
     const received = host.querySelector('[data-email-mail-id="in"] .emailMessageIdentity')!;
     const sent = host.querySelector('[data-email-mail-id="out"] .emailMessageIdentity')!;
     expect(received.textContent).toBe(`${text.email.receivingAddress}: first@example.com`);

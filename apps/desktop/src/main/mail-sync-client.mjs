@@ -3,7 +3,8 @@ import { ignoreError } from "./diagnostics.mjs";
 
 const scope = (connection) => ({deployment_id:connection.deploymentID,owner_id:connection.ownerID,client_id:connection.clientID});
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u;
-const validPart = part => part?.available === true && /^sha256:[a-f0-9]{64}$/u.test(part.sha256) && Number.isSafeInteger(part.size) && part.size >= 0 && part.size <= 64*1024*1024;
+const MAX_FILE_BYTES = 64*1024*1024;
+const validPart = part => part?.available === true && /^sha256:[a-f0-9]{64}$/u.test(part.sha256) && Number.isSafeInteger(part.size) && part.size >= 0 && part.size <= MAX_FILE_BYTES;
 export class MailSyncClient {
   constructor({store,localStore,getConnection,getFetch,getFileFetch,preferCurrentFiles=()=>false,installationID,ensureInstallation=async()=>{}}) {
     Object.assign(this,{store,localStore,getConnection,getFetch,getFileFetch,preferCurrentFiles,installationID,ensureInstallation});
@@ -40,35 +41,43 @@ export class MailSyncClient {
     }
     this.#assertActive(generation);
     if(this.getConnection()!==connection)throw new Error('Mail login changed');
-    const controller=new AbortController();this.controllers.add(controller);
-    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
-    try {
-      const response=await this.getFileFetch()(`${connection.origin}${route}`,{method:'GET',headers:{'X-SparkClaw-Installation':this.installationID},redirect:'manual',signal});
-      this.#assertActive(generation,signal);
-      if(!response.ok)throw new Error('The mail attachment is unavailable; synchronize and retry');
-      if (!cached) {
-        const length = response.headers.get('content-length'), digest = response.headers.get('x-sparkclaw-digest');
-        if (!/^(0|[1-9][0-9]{0,8})$/u.test(length || '') || !/^[a-f0-9]{64}$/u.test(digest || '')) throw new Error('Mail attachment manifest is unavailable');
-        part = { ...part, size: Number(length), sha256: `sha256:${digest}` };
-        if (!validPart(part)) throw new Error('Mail attachment exceeds the 64 MiB limit');
-      }
-      const reader=response.body?.getReader();if(!reader)throw new Error('Attachment response is empty');
-      const chunks=[];const hash=crypto.createHash('sha256');let size=0;
-      try{for(;;){const {done,value}=await reader.read();this.#assertActive(generation,signal);if(done)break;size+=value.byteLength;if(size>part.size||size>64*1024*1024)throw new Error('Mail attachment size differs from its manifest');hash.update(value);chunks.push(value);}}
-      finally{await reader.cancel().catch(ignoreError("mail-sync-client:reader.cancel"));}
-      if(size!==part.size||`sha256:${hash.digest('hex')}`!==part.sha256)throw new Error('Mail attachment integrity differs from its manifest');
-      this.#assertActive(generation,signal);
-      if(this.getConnection()!==connection)throw new Error('Mail login changed');
-      return this.localStore.saveFile(identity,conversationID,part.name,Buffer.concat(chunks));
-    } finally {this.controllers.delete(controller);}
+    const content=await this.#file(connection,route,generation,cached?part:undefined);
+    return this.localStore.saveFile(identity,conversationID,part.name,content);
   }
-  async #request(path, {method='GET', body}={},generation=this.generation){
+  // A file arrives in chunks of JSON: each names the file's size and its own
+  // offset, and the offset of the next one until the last. A digest is checked
+  // when the backend has one, which for an original only the first chunk does.
+  async #file(connection,route,generation,manifest){
+    const chunks=[];let offset=0,size=manifest?.size,digest=manifest?.sha256.slice('sha256:'.length);
+    for(;;){
+      if(this.getConnection()!==connection)throw new Error('Mail login changed');
+      const separator=route.includes('?')?'&':'?';
+      const chunk=await this.#request(offset?`${route}${separator}offset=${offset}`:route,{fetch:this.getFileFetch()},generation);
+      if(!Number.isSafeInteger(chunk?.size)||chunk.size<0||typeof chunk.data!=='string'||chunk.offset!==offset)throw new Error('Mail attachment chunk is malformed');
+      if(chunk.size>MAX_FILE_BYTES)throw new Error('Mail attachment exceeds the 64 MiB limit');
+      size??=chunk.size;
+      if(chunk.size!==size)throw new Error('Mail attachment size differs from its manifest');
+      if(chunk.sha256){
+        const value=/^(?:sha256:)?([a-f0-9]{64})$/u.exec(chunk.sha256)?.[1];
+        if(!value||value!==(digest??=value))throw new Error('Mail attachment integrity differs from its manifest');
+      }
+      const bytes=Buffer.from(chunk.data,'base64');
+      chunks.push(bytes);offset+=bytes.length;
+      if(chunk.next_offset===undefined)break;
+      if(!bytes.length||chunk.next_offset!==offset||offset>=size)throw new Error('Mail attachment chunk is out of order');
+    }
+    const content=Buffer.concat(chunks);
+    if(content.length!==size)throw new Error('Mail attachment size differs from its manifest');
+    if(digest&&crypto.createHash('sha256').update(content).digest('hex')!==digest)throw new Error('Mail attachment integrity differs from its manifest');
+    return content;
+  }
+  async #request(path, {method='GET', body, fetch=this.getFetch()}={},generation=this.generation){
     this.#assertActive(generation);
     const connection=this.#connection();
     const controller=new AbortController();this.controllers.add(controller);
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     try {
-      const response=await this.getFetch()(`${connection.origin}${path}`,{method, ...(body!==undefined?{body}:{}),headers:{Accept:'application/json','X-SparkClaw-Installation':this.installationID,...(body!==undefined?{'Content-Type':'application/json'}:{})},redirect:'manual',signal});
+      const response=await fetch(`${connection.origin}${path}`,{method, ...(body!==undefined?{body}:{}),headers:{Accept:'application/json','X-SparkClaw-Installation':this.installationID,...(body!==undefined?{'Content-Type':'application/json'}:{})},redirect:'manual',signal});
       this.#assertActive(generation,signal);
       if(response.status===401||response.status===403)throw new Error('Mail authorization expired; sign in again');
       if(response.status===409){const error=new Error('Mail cursor reset required');error.code='MAIL_RESET';throw error;}

@@ -1,12 +1,14 @@
-// Client-side cache for mail content the backend already prepared (list head
-// pages and ready presentations). Cached values are shown immediately and are
-// always revalidated against the gateway; they never trigger backend work.
+// Client-side cache for the head pages of mail lists. Cached values are shown
+// immediately and are always revalidated; they never trigger backend work.
 // IndexedDB keeps the cache across restarts (WebChat and SparkX); when it is
 // unavailable the cache lives only in memory for this page.
 
 type Entry = { key: string; value: unknown; saved_at: number };
 
-const DB_NAME = "sparkclaw-email-cache";
+// The page versions of JingSi's mail domain are not those of SparkClaw's, so
+// its lists are kept apart from what earlier releases stored.
+const DB_NAME = "sparkclaw-email-threads";
+const RETIRED_DB_NAME = "sparkclaw-email-cache";
 const STORE = "entries";
 const MAX_ENTRIES = 3000;
 const memory = new Map<string, Entry>();
@@ -18,6 +20,7 @@ function open(): Promise<IDBDatabase | null> {
   opening = new Promise((resolve) => {
     try {
       if (typeof indexedDB === "undefined") return resolve(null);
+      indexedDB.deleteDatabase(RETIRED_DB_NAME);
       const request = indexedDB.open(DB_NAME, 1);
       request.onupgradeneeded = () => {
         const store = request.result.createObjectStore(STORE, { keyPath: "key" });

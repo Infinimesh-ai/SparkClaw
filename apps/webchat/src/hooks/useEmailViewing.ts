@@ -5,7 +5,7 @@ import { api } from "../api/client";
 // an individual rendered mail card with the active detail viewport admits it.
 export function useEmailViewing(
   root: HTMLElement | null,
-  contentKey: string,
+  mails: { id: string; viewed: boolean }[],
   onViewed: () => void,
   onError: (reason: unknown) => void
 ) {
@@ -14,6 +14,9 @@ export function useEmailViewing(
   const confirmed = useRef(new Set<string>());
   const callbacks = useRef({ onViewed, onError });
   callbacks.current = { onViewed, onError };
+  const alreadyViewed = useRef(new Set<string>());
+  alreadyViewed.current = new Set(mails.filter((mail) => mail.viewed).map((mail) => mail.id));
+  const contentKey = mails.map((mail) => mail.id).join("\n");
 
   useEffect(() => {
     if (!root || !globalThis.IntersectionObserver) return;
@@ -36,7 +39,7 @@ export function useEmailViewing(
     function admitVisible() {
       if (document.visibilityState === "hidden") return;
       for (const id of visible) {
-        if (!confirmed.current.has(id)) admitted.current.add(id);
+        if (!confirmed.current.has(id) && !alreadyViewed.current.has(id)) admitted.current.add(id);
       }
     }
     async function flush() {
@@ -44,14 +47,11 @@ export function useEmailViewing(
       const ids = [...admitted.current].slice(0, 100);
       busy = true;
       try {
-        const result = await api.markEmailViewed(ids, controller.signal);
+        await api.markEmailViewed(ids, controller.signal);
         if (!active) return;
-        // Trust only explicit IDs from this request, even if a response is
-        // malformed. Successful receipts survive stale polls and reassignment.
-        const accepted = new Set(result.mail_ids);
-        for (const id of ids) {
-          if (accepted.has(id)) { confirmed.current.add(id); admitted.current.delete(id); }
-        }
+        // The answer names only newly marked mails, so its success confirms
+        // every requested one. Receipts survive stale polls.
+        for (const id of ids) { confirmed.current.add(id); admitted.current.delete(id); }
         setViewed(new Set(confirmed.current));
         callbacks.current.onViewed();
       } catch (reason) {

@@ -14,6 +14,11 @@ const mail=(id,subject=id)=>({id,mailbox_id:'box',version:1,subject,from:'sender
 const event=(id,sequence,deleted=false)=>({id,sequence,deleted,...(deleted?{}:{mail:mail(id)})});
 const response=(mode,sequence,base,events,cursor,more=false)=>({schema_version:1,mailbox_id:'box',epoch,mode,base_sequence:base,sequence,events,cursor,more});
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'sparkclaw-mail-sync-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
+// JingSi's answer to one read of a file: up to 256 KiB from the offset asked for.
+function chunk(url,bytes,sha256=crypto.createHash('sha256').update(bytes).digest('hex'),limit=256*1024){
+ const offset=Number(new URL(url).searchParams.get('offset')??0),data=bytes.subarray(offset,offset+limit),end=offset+data.length;
+ return Response.json({name:'part',media_type:'application/octet-stream',size:bytes.length,offset,data:data.toString('base64'),...(sha256?{sha256}:{}),...(end<bytes.length?{next_offset:end}:{})});
+}
 function deferred(){let resolve;const promise=new Promise((done)=>{resolve=done;});return {promise,resolve};}
 test('mail cache scopes, durable snapshots and tombstones replace together after restart',(t)=>{
  const root=fixture(t);let store=new MailSyncStore(root);
@@ -69,7 +74,7 @@ test('verified mail attachment copies become local files; backend loss, tamper a
  const attachment={id:'part-1',name:'report.bin',size:bytes.length,available:true,sha256:hash};
  const projection=mail('a');projection.attachments=[attachment];cache.apply(scope,'box',response('snapshot',1,1,[{...event('a',1),mail:projection}],'first'),'');
  const connection={origin:'https://backend.invalid',authorization:'Bearer synthetic',deploymentID:'deployment',ownerID:'owner',clientID:'client'};
- let original=bytes;let calls=0;const fetcher=async(url,init)=>{calls++;assert.equal(new URL(url).pathname,'/api/v1/mail/box/messages/a/attachments/part-1');assert.equal(init.headers['X-SparkClaw-Installation'],'installation');return original?new Response(original):new Response(null,{status:404});};
+ let original=bytes;let calls=0;const fetcher=async(url,init)=>{calls++;assert.equal(new URL(url).pathname,'/api/v1/mail/box/messages/a/attachments/part-1');assert.equal(init.headers['X-SparkClaw-Installation'],'installation');return original?chunk(url,original,hash):new Response(null,{status:404});};
  const client=new MailSyncClient({store:cache,localStore:local,getConnection:()=>connection,getFetch:()=>{throw new Error('ordinary proxy must not transfer attachments');},getFileFetch:()=>fetcher,installationID:'installation'});
  const saved=await client.saveAttachment('box','a','part-1',conversation.id);assert.equal(saved.size,bytes.length);assert.deepEqual(local.file(scope,saved.id).content,bytes);
  original=undefined;await assert.rejects(client.saveAttachment('box','a','part-1',conversation.id),/unavailable/);assert.deepEqual(local.file(scope,saved.id).content,bytes);
@@ -119,10 +124,10 @@ test('suspended attachment response cannot save a late copy after restart',async
  const projected=mail('a');projected.attachments=[part];store.apply(scope,'box',response('snapshot',1,1,[{...event('a',1),mail:projected}],'first'),'');
  const connection={origin:'https://backend.invalid',authorization:'Bearer synthetic',deploymentID:'deployment',ownerID:'owner',clientID:'client'};
  const entered=deferred(),late=deferred();let signal;let calls=0;
- const fetcher=async(_url,init)=>{if(++calls===1){signal=init.signal;entered.resolve();return late.promise;}return new Response(bytes);};
+ const fetcher=async(url,init)=>{if(++calls===1){signal=init.signal;entered.resolve();return late.promise;}return chunk(url,bytes);};
  const client=new MailSyncClient({store,localStore:local,getConnection:()=>connection,getFetch:()=>fetcher,getFileFetch:()=>fetcher,installationID:'installation'});
  const pending=client.saveAttachment('box','a','part-1',conversation.id);const rejected=assert.rejects(pending,/paused/);await entered.promise;client.close();assert.equal(signal.aborted,true);assert.equal(local.read(scope,conversation.id).files.length,0);
- client.start();await client.saveAttachment('box','a','part-1',conversation.id);late.resolve(new Response(bytes));await rejected;assert.equal(local.read(scope,conversation.id).files.length,1);assert.equal(store.cursor(scope,'box'),'first');client.close();local.close();store.close();
+ client.start();await client.saveAttachment('box','a','part-1',conversation.id);late.resolve(chunk('https://backend.invalid/',bytes));await rejected;assert.equal(local.read(scope,conversation.id).files.length,1);assert.equal(store.cursor(scope,'box'),'first');client.close();local.close();store.close();
 });
 
 test('original popup downloads uncached attachments and original MIME into desktop-owned files', async t => {
@@ -130,26 +135,33 @@ test('original popup downloads uncached attachments and original MIME into deskt
  t.after(() => { store.close(); local.close(); });
  const conversation = local.create(scope, 'Original popup downloads');
  const connection = {origin:'https://backend.invalid',authorization:'Bearer synthetic',deploymentID:'deployment',ownerID:'owner',clientID:'client'};
- const bytes = Buffer.from('verified original popup bytes'), digest = crypto.createHash('sha256').update(bytes).digest('hex');
+ const bytes = Buffer.alloc(600 * 1024, 'original popup bytes '), digest = crypto.createHash('sha256').update(bytes).digest('hex');
  const message = {...mail('uncached'), original_available:true, attachments:[{id:'part',name:'owned.txt',available:true}]};
  const paths = [];
- let download = new Response(bytes, {headers:{'content-length':String(bytes.length),'x-sparkclaw-digest':digest}});
+ let download = url => chunk(url, bytes);
  const client = new MailSyncClient({store,localStore:local,getConnection:()=>connection,
    getFetch:()=>async url=>{assert.equal(new URL(url).pathname,'/api/email/messages/uncached');return Response.json(message);},
-   getFileFetch:()=>async url=>{paths.push(new URL(url).pathname + new URL(url).search);return download.clone();},installationID:'installation'});
+   getFileFetch:()=>async url=>{paths.push(new URL(url).pathname + new URL(url).search);return download(url);},installationID:'installation'});
  for (const part of ['part','']) {
    const saved = await client.saveAttachment('box','uncached',part,conversation.id);
    assert.equal(saved.name, part ? 'owned.txt' : 'original.eml');
    assert.deepEqual(local.file(scope,saved.id).content,bytes);
  }
- assert.deepEqual(paths,['/api/email/messages/uncached/file?part_id=part','/api/email/messages/uncached/file']);
+ assert.deepEqual(paths,['?part_id=part','?part_id=part&offset=262144','?part_id=part&offset=524288','','?offset=262144','?offset=524288'].map(query=>`/api/email/messages/uncached/file${query}`));
  assert.equal(store.read(scope,'box').messages.length,0,'popup download must not fabricate a cache snapshot');
+ for (const sha256 of [`sha256:${digest}`, '']) { download = url => chunk(url, bytes, sha256); await client.saveAttachment('box','uncached','part',conversation.id); }
+ // The digest of an original comes with its first chunk only.
+ download = url => chunk(url, bytes, new URL(url).searchParams.has('offset') ? '' : digest); await client.saveAttachment('box','uncached','',conversation.id);
  const files = local.read(scope,conversation.id).files.length;
- download = new Response(Buffer.alloc(bytes.length, 65), {headers:{'content-length':String(bytes.length),'x-sparkclaw-digest':digest}});
+ download = url => chunk(url, Buffer.alloc(bytes.length, 65), digest);
  await assert.rejects(client.saveAttachment('box','uncached','part',conversation.id),/integrity/);
- download = new Response(bytes);
- await assert.rejects(client.saveAttachment('box','uncached','part',conversation.id),/manifest/);
- download = new Response(bytes,{headers:{'content-length':String(65*1024*1024),'x-sparkclaw-digest':digest}});
+ download = async url => { const body = await chunk(url, bytes, '').json(); delete body.next_offset; return Response.json(body); };
+ await assert.rejects(client.saveAttachment('box','uncached','part',conversation.id),/size differs/);
+ download = async url => Response.json({ ...await chunk(url, bytes, '').json(), next_offset: 1 });
+ await assert.rejects(client.saveAttachment('box','uncached','part',conversation.id),/out of order/);
+ download = () => new Response('raw bytes', {headers:{'content-length':'9','x-sparkclaw-digest':digest}});
+ await assert.rejects(client.saveAttachment('box','uncached','part',conversation.id));
+ download = async url => Response.json({ ...await chunk(url, bytes).json(), size: 65*1024*1024 });
  await assert.rejects(client.saveAttachment('box','uncached','part',conversation.id),/64 MiB/);
  await assert.rejects(client.saveAttachment('other-box','uncached','part',conversation.id),/ownership/);
  await assert.rejects(client.saveAttachment('box','uncached','../secret',conversation.id),/identity/);

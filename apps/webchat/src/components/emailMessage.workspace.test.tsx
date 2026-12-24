@@ -18,7 +18,7 @@ it("keeps the original download controls and routes originals and attachments th
     await act(async () => root.render(<MailWorkspaceContext.Provider value={workspace}><EmailMessageCard
       mail={{ id: "mail", mailbox_id: "box", version: 1, receiving_address: "self@example.test", direction: "inbound", from: "self@example.test", to: [], cc: [], subject: "Fixture", arrived_at: "2026-10-10T00:00:00Z", viewed: true, original_available: true,
         attachments: [{ id: "part", name: "fixture.txt", size: 158, available: true }] }}
-      viewed text={dictionaries.en} language="en" busy={false} onReanalyze={vi.fn()} onError={error} />
+      viewed text={dictionaries.en} language="en" onError={error} />
     </MailWorkspaceContext.Provider>));
     const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.includes(label))!;
     await act(async () => button(dictionaries.en.email.originalDownload).click());

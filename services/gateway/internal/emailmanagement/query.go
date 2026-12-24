@@ -307,7 +307,7 @@ func (s *Service) Messages(ctx context.Context, q store.EmailQuery) (MessagesVie
 			if err != nil {
 				return out, err
 			}
-			if row.Verification != nil || (row.Classification != nil && row.Classification.NotificationSubtype == "verification") {
+			if row.Verification != nil || (view.Classification != nil && view.Classification.NotificationSubtype == "verification") {
 				if row.Verification != nil {
 					code := row.Verification.Code
 					view.Subject = strings.ReplaceAll(view.Subject, code, "••••••")
@@ -433,6 +433,11 @@ func (s *Service) messageView(ctx context.Context, owner string, row app.EmailMa
 			available := part.State != app.EmailAttachmentPurged && sourcePresent(root, part.Path)
 			out.Attachments = append(out.Attachments, AttachmentView{ID: part.ID, Name: part.Name, Size: part.SizeBytes, Available: available})
 		}
+	}
+	if signInCodeMail(row, out) {
+		row.Classification = &app.EmailClassification{Category: "notification", EffectiveEntry: "notification", NotificationSubtype: "verification", State: "ready",
+			Source: app.EmailClassificationSourcePattern, ReasonCode: app.EmailClassificationReasonVerificationPattern, PromptVersion: app.EmailClassificationVerificationPatternVersion}
+		out.Classification = row.Classification
 	}
 	target, found, err := s.repository.GetEmailAnalysisTarget(ctx, owner, app.EmailJobMessageSummary, row.ID)
 	if err != nil {

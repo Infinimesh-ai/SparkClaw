@@ -147,6 +147,49 @@ test("an attempt replay_only cannot find ran nowhere: it is reported not sent", 
   assert.equal(answer.body.code, "operation_not_sent");
 });
 
+test("a change the backend refuses ran nowhere: it leaves nothing to recover and holds up nothing", async t => {
+  const refuse = () => { throw new LinkError("unsupported_capability", "This backend does not offer the method"); };
+  const link = fakeLink((method) => method === "mail.conversations.rename" ? refuse() : { status: 200, body: { conversation_id: "thread" } });
+  const { c } = client(t, link);
+  await c.start();
+  const rename = await fetchJSON(c, "/api/email/conversations/thread/rename", { method: "POST", body: { title: "New", expected_version: 1 } });
+  assert.equal(rename.status, 501);
+  assert.equal(rename.body.error_code, "unsupported_capability");
+  assert.deepEqual(c.mutations.pending(), []);
+  const remove = await fetchJSON(c, "/api/email/conversations/thread", { method: "DELETE", body: { expected_version: 1 } });
+  assert.equal(remove.status, 200);
+  // Asking for the same again is a new question, never the recorded refusal.
+  await fetchJSON(c, "/api/email/conversations/other/rename", { method: "POST", body: { title: "New", expected_version: 1 } });
+  await fetchJSON(c, "/api/email/conversations/other/rename", { method: "POST", body: { title: "New", expected_version: 1 } });
+  assert.equal(new Set(link.calls.filter(call => call.params.args?.conversation === "other").map(call => call.params.idempotency_key)).size, 2);
+});
+
+test("a refused change recorded by an earlier start is cleared, by recovery or by the next change", async t => {
+  // The earlier version kept such a change as attempted.
+  const link = fakeLink(() => ({ status: 200, body: { conversation_id: "thread" } }));
+  const answer = link.request;
+  link.request = async (op, params, options) => {
+    if (params.method === "mail.conversations.rename") { link.calls.push({ op, params }); throw new LinkError("unsupported_capability", "no"); }
+    return answer(op, params, options);
+  };
+  const { c, make } = client(t, link);
+  await c.start();
+  for (const id of ["one", "two"]) {
+    const request = { operation: "mail.conversations.rename", params: { conversation: id }, body: { title: "New" }, args: { conversation: id, title: "New" }, typed: true, reply: true };
+    const record = c.mutations.prepare(`mail-conversation:${id}`, request, { deadline: Date.now() + 60000 });
+    c.mutations.markAttempted(`mail-conversation:${id}`, record.operation_id);
+  }
+  // Without recovery the next change of the same conversation clears it.
+  assert.equal((await fetchJSON(c, "/api/email/conversations/one", { method: "DELETE", body: { expected_version: 1 } })).status, 200);
+  c.close();
+  const restarted = make(); t.after(() => restarted.close());
+  await restarted.start();
+  for (let i = 0; i < 200 && restarted.mutations.pending().length; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(restarted.mutations.pending(), []);
+  assert.ok(link.calls.filter(call => call.params.method === "mail.conversations.rename").every(call => call.params.replay_only === true), "a recorded change is never sent again");
+  assert.equal((await fetchJSON(restarted, "/api/email/conversations/two", { method: "DELETE", body: { expected_version: 1 } })).status, 200);
+});
+
 test("large bodies and results travel as domain objects", async t => {
   const big = "x".repeat(INLINE_BODY_BYTES + 1024);
   const link = fakeLink((method, args) => method === "settings.owner.patch"

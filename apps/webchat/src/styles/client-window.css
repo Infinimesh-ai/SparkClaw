@@ -275,8 +275,6 @@ html:root .clientWindow .clientContent > .shell.workbench :is(.workspace, .setti
    list rows, messages and the reply box sit inset from the window and panes. */
 @media (min-width: 721px) {
   html:has(.clientWindow) .emailPopup :is(.emailPopupHeader, .emailFilters, .emailSyncBar) { padding-inline: 22px; }
-  html:has(.clientWindow) .emailPopup .emailCategoryPane { padding: 12px 10px 18px 14px; }
-  html:has(.clientWindow) .emailPopup .emailCategoryNote { padding: 12px 6px 0; }
   html:has(.clientWindow) .emailPopup .emailConversationList { padding: 6px 8px 12px; }
   html:has(.clientWindow) .emailPopup .emailConversationRow {
     margin-block: 2px;

@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
 )
 
 var verificationNoticeMarker = regexp.MustCompile(`(?i)(?:verification[\s_-]*(?:code|number)|security[\s_-]*code|sign[\s_-]*in[\s_-]*code|login[\s_-]*code|authentication[\s_-]*code|one[\s_-]*time[\s_-]*(?:password|code)|otp(?:[\s_-]*(?:password|code))?|passcode|验证码|校验码|动态码|登录码|安全码|认证码|一次性(?:密码|口令))`)
@@ -37,6 +39,18 @@ func verificationNoticePattern(input AnalysisInput) (verificationPatternMatch, b
 		}
 	}
 	return verificationPatternMatch{}, false
+}
+
+// signInCodeMail applies the pattern on reading to a mail that no analysis
+// classified, so that the agent's mail list, the goals and the client copies
+// keep hiding sign-in codes without one.
+func signInCodeMail(row app.EmailMail, view MessageView) bool {
+	if row.Direction == "sent" || row.Verification != nil || row.Classification != nil && row.Classification.Source != "rule" {
+		return false
+	}
+	body, _ := boundedUTF8(view.BodyText, 12000)
+	_, found := verificationNoticePattern(AnalysisInput{Evidence: []Evidence{{Ref: "mail:subject", Text: view.Subject}, {Ref: "mail:body", Text: body}}})
+	return found
 }
 
 func verificationMarkerAndToken(value string) bool {

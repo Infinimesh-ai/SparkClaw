@@ -119,13 +119,12 @@ func TestJingSiMailZoneFileMustBeAbsolute(t *testing.T) {
 
 func TestJingSiMailSettings(t *testing.T) {
 	cfg, err := Load("")
-	if err != nil || !cfg.EmailIntake.Analysis || cfg.JingSiRuntime.DataZoneRoot != "" {
-		t.Fatalf("defaults: analysis %v, data_zone_root %q, %v", cfg.EmailIntake.Analysis, cfg.JingSiRuntime.DataZoneRoot, err)
+	if err != nil || cfg.JingSiRuntime.DataZoneRoot != "" {
+		t.Fatalf("defaults: data_zone_root %q, %v", cfg.JingSiRuntime.DataZoneRoot, err)
 	}
-	t.Setenv("SPARKCLAW_EMAIL_ANALYSIS_ENABLED", "false")
 	t.Setenv("SPARKCLAW_JINGSI_DATA_ZONE_ROOT", " /srv/datazone ")
-	if cfg, err = Load(""); err != nil || cfg.EmailIntake.Analysis || cfg.JingSiRuntime.DataZoneRoot != "/srv/datazone" {
-		t.Fatalf("set: analysis %v, data_zone_root %q, %v", cfg.EmailIntake.Analysis, cfg.JingSiRuntime.DataZoneRoot, err)
+	if cfg, err = Load(""); err != nil || cfg.JingSiRuntime.DataZoneRoot != "/srv/datazone" {
+		t.Fatalf("set: data_zone_root %q, %v", cfg.JingSiRuntime.DataZoneRoot, err)
 	}
 	t.Setenv("SPARKCLAW_JINGSI_DATA_ZONE_ROOT", "datazone")
 	if _, err = Load(""); err == nil {

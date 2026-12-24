@@ -101,7 +101,7 @@
 - 份额是天花板。默认路径（检索、证据投影、observation 压缩）保持不变，只有确实需要时才用到。
 
 P1 实施说明（2026-12-07）：
-- `config/context_budget.go` 推导 `ObservationSummaryBytes`（较小车道阶段证据份额的四分之一）、`RunObservationBudget`（较小车道 workflow 窗口的 15%／30%）、`HistoryBytes`（10%）和 `EmailAnalysisInputBytes`（不低于 48k）。runtime 中的正数作为上限；默认配置和 product env 改为 0。`observation.read` 单次上限取 32,768 字节与信封大小中的较大者。网页投影上限提高到 1 MiB，由调用方的份额决定。浏览器宿主读取窗口（24k 字符）保持不变：它是桌面宿主协议的窗口，修改需要客户端发版。
+- `config/context_budget.go` 推导 `ObservationSummaryBytes`（较小车道阶段证据份额的四分之一）、`RunObservationBudget`（较小车道 workflow 窗口的 15%／30%）和 `HistoryBytes`（10%）。runtime 中的正数作为上限；默认配置和 product env 改为 0。`observation.read` 单次上限取 32,768 字节与信封大小中的较大者。网页投影上限提高到 1 MiB，由调用方的份额决定。浏览器宿主读取窗口（24k 字符）保持不变：它是桌面宿主协议的窗口，修改需要客户端发版。
 - 会话快照：32 条消息（`WorkbenchSelectedMessages`），单条上限 = 历史份额 ÷ 32（不低于 360 rune，262k 时约 790）。情节、工具结果和图片的条数不变。
 - 步骤请求的顺序为：目标、执行说明、可见工具名、output contract、供给证据、observations、`step=N`；system prompt 的时间上下文在阶段内固定。回归测试检查相邻两步共享前一步的完整 prompt。
 - §4.2：`workflowFinalizationModel` 的 Profile，步骤 schema 的 final 分支为 `{"type":"final"}`，用户文本一律来自 `synthesizeWorkflowFinalAnswer`。原先在步骤 final 中检查答案文本的两例，改为检查不带 `answer` 的 `final`；引号用例和文档收尾用例覆盖合成文本。

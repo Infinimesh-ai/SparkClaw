@@ -45,3 +45,40 @@ func TestVerificationPatternBypassesEveryModelJob(t *testing.T) {
 		}
 	}
 }
+
+// Without analysis nothing marks the mail; the readers still hide the code.
+func TestSignInCodeStaysHiddenWithoutAnalysis(t *testing.T) {
+	for _, c := range []struct {
+		subject, body string
+		hidden        bool
+	}{
+		{"Your sign-in code is 482193", "Your verification code is 482193. It expires in ten minutes.", true},
+		{"Lunch on Friday", "See you at 12:30.", false},
+	} {
+		repo := store.NewMemoryStore()
+		service, browser, _ := newFixtureService(t, repo)
+		service.analyzer, service.opts.AnalysisOff = nil, true
+		browser.subject, browser.body = c.subject, c.body
+		if _, err := service.Configure(t.Context(), "email-owner", app.EmailProviderGmail, true, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := seedFixtureCollection(t.Context(), service); err != nil {
+			t.Fatal(err)
+		}
+		if worked, err := service.workOne(t.Context(), []string{app.EmailJobParse}); err != nil || !worked {
+			t.Fatalf("parse worked=%v err=%v", worked, err)
+		}
+		listed, err := service.ListMailForOwner(t.Context(), "email-owner", "", "", 10)
+		if err != nil || len(listed.Messages) != 1 || (listed.Messages[0].Subject == "") != c.hidden {
+			t.Fatalf("%s: list %+v, %v", c.subject, listed, err)
+		}
+		synced, err := service.ClientSyncMessages(t.Context(), store.EmailQuery{OwnerID: "email-owner", Limit: 10})
+		if err != nil || len(synced.Messages) != 1 || (synced.Messages[0].Subject+synced.Messages[0].BodyText == "") != c.hidden {
+			t.Fatalf("%s: sync %+v, %v", c.subject, synced, err)
+		}
+		one, err := service.Message(t.Context(), "email-owner", listed.Messages[0].ID)
+		if err != nil || (one.Classification != nil && one.Classification.NotificationSubtype == "verification") != c.hidden {
+			t.Fatalf("%s: message %+v, %v", c.subject, one, err)
+		}
+	}
+}

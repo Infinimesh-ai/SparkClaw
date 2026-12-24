@@ -1,44 +1,25 @@
 import type { EmailProviderStatus } from "./types";
 
-export type EmailConcern = {
-  id: string;
-  kind: "suspected_duplicate" | "pending_correction";
-  evidence: string;
-  related_conversation_ids: string[];
-  version: number;
-};
-
+// A thread of mails, newest first in the list.
 export type EmailConversation = {
-  effective_entry?: EmailEntry;
-  title_state?: "ready" | "source_fallback" | "pending";
-  member_count?: number;
-  historical_mixed?: boolean;
   id: string;
   version: number;
   title: string;
   participants: string[];
-  summary?: string;
-  summary_state?: string;
-  summary_partial?: boolean;
+  member_count?: number;
   unseen_count: number;
   last_activity_at?: string;
-  concerns: EmailConcern[];
   processing_state?: string;
 };
 
 export type EmailMessage = {
-  classification_state?: string;
-  assignment_state?: string;
   history_state?: "complete" | "pending" | "partial" | "paused" | "failed";
   history_reason?: string;
   confirmation_source?: string;
   local_send_id?: string;
   reply_mail_id?: string;
   source_state?: string;
-  current_sender_address?: string;
-  current_sender_rule_revision?: number;
   verification?: EmailVerification;
-  classification?: EmailClassification;
   conversation_id?: string;
   id: string;
   version: number;
@@ -51,17 +32,17 @@ export type EmailMessage = {
   subject: string;
   sent_at?: string;
   arrived_at: string;
-  summary?: string;
-  summary_state?: string;
-  summary_partial?: boolean;
+  // The body, the attachments and the verification mark of a mail come with
+  // the single message; lists may leave them out.
   body_text?: string;
+  body_truncated?: boolean;
   body_available?: boolean;
   body_revision?: string;
   viewed: boolean;
   original_path?: string;
   original_available?: boolean;
   original_purged?: boolean;
-  attachments: { id: string; name: string; path?: string; size?: number; available?: boolean }[];
+  attachments: { id: string; name: string; path?: string; size?: number; available?: boolean; sha256?: string }[];
   processing_state?: string;
 };
 
@@ -159,10 +140,10 @@ export type EmailSyncSchedule = {
   refresh_requests?: { mailbox_id: string; refresh_request_id: string }[];
 };
 
-export type EmailFilters = { entry?: EmailEntry; unassigned_only?: boolean; mailbox_id?: string; q?: string; cursor?: string; limit?: number; subtype?: string; validity?: string };
-export type EmailConversationPage = { counts?: { total: number; unseen: number }; version: number; conversations: EmailConversation[]; next_cursor?: string };
+export type EmailFilters = { mailbox_id?: string; q?: string; cursor?: string; limit?: number };
+export type EmailConversationPage = { version: number; conversations: EmailConversation[]; next_cursor?: string };
 export type EmailConversationDeleteResult = { conversation_id: string; deleted_mails: number; freed_bytes: number };
-export type EmailMessagePage = { version: number; messages: EmailMessage[]; counts?: { total: number; unseen: number }; server_now?: string; next_cursor?: string };
+export type EmailMessagePage = { version: number; messages: EmailMessage[]; server_now?: string; next_cursor?: string };
 
 export function emailQuery(filters: EmailFilters) {
   const query = new URLSearchParams();
@@ -171,40 +152,6 @@ export function emailQuery(filters: EmailFilters) {
   }
   return query.size ? `?${query}` : "";
 }
-
-export type EmailEntry = "notification" | "interaction";
-export type EmailClassification = {
-  category: "notification" | "interaction" | "unknown";
-  effective_entry: EmailEntry;
-  source: "manual" | "rule" | "model" | "fallback" | "pattern";
-  notification_subtype?: string;
-  state: string;
-  revision: number;
-  reason_code?: string;
-  evidence_refs?: string[];
-  evidence?: { ref: string; text: string }[];
-  uncertainty?: boolean;
-  sender_address?: string;
-  rule_revision?: number;
-};
-export type EmailSenderRule = { id: string; address: string; entry: EmailEntry; enabled: boolean; revision: number };
-export type EmailPresentation = {
-  target_kind: "mail" | "conversation";
-  target_id: string;
-  presentation_language: "en" | "zh";
-  state: "missing" | "queued" | "running" | "ready" | "failed" | "suspended";
-  analysis_revision: string;
-  revision: number;
-  title?: string;
-  summary?: string;
-  explanation?: string;
-  requested_response?: string;
-  purpose?: string;
-  service_label?: string;
-  evidence?: { ref: string; text: string }[];
-  concern_explanations?: Record<string, string>;
-  error_code?: string;
-};
 
 export type EmailDraftAttachment = { local_file_id: string; name: string; size_bytes: number; sha256: string; object?: { object_id: string; version: number; size: number; sha256: string; purpose: string; name?: string; expires_at?: string } };
 export type EmailDraft = {
@@ -215,7 +162,7 @@ export type EmailDraft = {
   state: "draft" | "sending" | "sent" | "failed" | "unknown"; error_code?: string; send_key?: string; sent_mail_id?: string; timeline_mail_id?: string; confirmation_source?: string; reconciled_at?: string;
 };
 export type EmailDraftInput = Pick<EmailDraft, "mailbox_id" | "mode" | "reply_mail_id" | "to" | "cc" | "subject" | "body"> & { id?: string; expected_version: number; attachments?: { local_file_id: string }[] };
-export type EmailReplyPolishInput = { id: string; mail_id: string; instruction: string; language: "en" | "zh" };
 export type EmailComposeCapabilities = { compose: boolean; reply: boolean; reply_all: boolean; cc: boolean; max_to: number; reply_reason?: string; workspace_attachments?: boolean; max_attachments?: number; max_attachment_bytes?: number };
 
-export type EmailVerification = { purpose: string; state: "validity_unknown" | "not_expired" | "expired"; expires_at?: string; server_now: string; can_reveal: boolean; code?: string; timing_evidence?: string; source_time?: string; received_at?: string };
+// Only marks the mail; the code itself is read in the body.
+export type EmailVerification = { state: "validity_unknown" | "not_expired" | "expired" };

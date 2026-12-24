@@ -80,6 +80,9 @@ test('every original popup route uses a fixed typed operation with bounded multi
  assert.deepEqual(map('/api/email/drafts/draft','PUT',{subject:'unchanged'}).args,{subject:'unchanged',draft:'draft'});
  assert.equal(map('/api/email/providers/outlook','PATCH',{intake_enabled:false,expected_mailbox_version:1}).operation,'mail.intake.update');
  for (const path of ['/api/email/presentations?target_id=one&target_id=one','/api/email/presentations?target_id=../secret','/api/email/presentations?target_ids=%5B%22one%22%5D','/api/email/presentations?target_kind=mail&target_kind=conversation','/api/email/messages/mail/file?part_id=one&part_id=two','/api/email/messages/mail?mail=other','/api/email/messages/mail/file?path=/etc/passwd','/api/email/messages/%2fetc/file','/api/email/messages/mail/file#fragment',`/api/email/presentations?${Array.from({length:101},(_,i)=>`target_id=id-${i}`).join('&')}`]) assert.throws(()=>map(path),undefined,path);
+ assert.deepEqual(map('/api/email/messages/mail/file?part_id=part&offset=262144').args,{mail:'mail',part_id:'part',offset:262144},'the next chunk of a file');
+ assert.deepEqual(map('/api/v1/mail/box/messages/mail/attachments/part?offset=262144').args,{mailbox:'box',mail:'mail',part:'part',offset:262144});
+ for (const offset of ['-1','x','','1e3']) assert.throws(()=>map(`/api/email/messages/mail/file?offset=${offset}`),/Query/u,offset);
  assert.throws(()=>map('/api/email/drafts/draft','PUT',{id:'other'}));
  assert.throws(()=>map('/api/email/drafts/draft?draft=other'));
  assert.throws(()=>map('/api/email/messages/mail/file','DELETE'));

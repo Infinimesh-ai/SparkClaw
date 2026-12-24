@@ -202,7 +202,6 @@ func Default() Config {
 			RetentionDays: 90,
 		},
 		EmailIntake: EmailIntakeConfig{
-			Analysis:                   true,
 			PushQualificationThreshold: 3,
 		},
 		Workspaces: WorkspaceConfig{

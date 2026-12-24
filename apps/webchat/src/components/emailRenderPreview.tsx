@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { EmailMessage, EmailRenderNode, EmailRenderPreview as EmailRenderPreviewValue } from "../api/email";
 import type { Copy } from "../i18n";
@@ -109,19 +109,30 @@ function EmailContentNode({ node, path }: { node: EmailRenderNode; path: string 
   }
 }
 
-export function EmailRenderPreview({ mail, text }: { mail: EmailMessage; text: Copy }) {
-  const [open, setOpen] = useState(false);
-  const [preview, setPreview] = useState<EmailRenderPreviewValue | null>(null);
+// Expanding a mail reads it: its text, its attachments and whether it carries
+// a verification code. The text is shown through the closed semantic tree.
+export function EmailRenderPreview({ mail, text, initiallyOpen = false, onDetail }: {
+  mail: EmailMessage; text: Copy; initiallyOpen?: boolean; onDetail?: (detail: EmailMessage) => void;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const [loaded, setLoaded] = useState<{ source: string; preview: EmailRenderPreviewValue; detail: EmailMessage } | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  // The body can arrive, or be parsed again, after the mail was first listed.
+  const source = `${mail.body_available ? "ready" : "waiting"}:${mail.body_revision ?? ""}`;
+  const current = loaded?.source === source;
+  const report = useRef(onDetail);
+  report.current = onDetail;
 
   useEffect(() => {
-    if (!open || preview !== null) return;
+    if (!open || current) return;
     const controller = new AbortController();
     let active = true;
     setFailed(false);
-    void api.emailRenderPreview(mail.id, controller.signal).then((value) => {
-      if (active) setPreview(value);
+    void Promise.all([api.emailRenderPreview(mail.id, controller.signal), api.emailMessage(mail.id, controller.signal)]).then(([preview, detail]) => {
+      if (!active) return;
+      setLoaded({ source, preview, detail });
+      report.current?.(detail);
     }).catch(() => {
       if (active) setFailed(true);
     });
@@ -129,18 +140,24 @@ export function EmailRenderPreview({ mail, text }: { mail: EmailMessage; text: C
       active = false;
       controller.abort();
     };
-  }, [mail.id, open, preview, retry]);
+  }, [mail.id, open, current, source, retry]);
 
-  return <details className="emailRenderPreview" onToggle={(event) => setOpen(event.currentTarget.open)}>
+  const preview = loaded?.preview;
+  const body = loaded?.detail.body_text;
+  return <details className="emailRenderPreview" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>{text.email.safePreview}</summary>
-    {open && (preview?.state === "ready" && preview.content.length > 0
-      ? <div className="emailStructuredContent" aria-label={text.email.safePreviewTitle}>
-          {preview.content.map((node, index) => <EmailContentNode key={index} node={node} path={String(index)} />)}
-        </div>
-      : preview !== null
-        ? <p role="status">{text.email.previewUnavailable}</p>
-        : failed
-          ? <p role="alert">{text.email.loadFailed}<button className="emailTextButton" onClick={() => setRetry((value) => value + 1)}>{text.common.refresh}</button></p>
-          : <p role="status">{text.email.loading}</p>)}
+    {open && <>
+      {preview?.state === "ready" && preview.content.length > 0
+        ? <div className="emailStructuredContent" aria-label={text.email.safePreviewTitle}>
+            {preview.content.map((node, index) => <EmailContentNode key={index} node={node} path={String(index)} />)}
+          </div>
+        : body
+          ? <div className="emailStructuredContent" aria-label={text.email.safePreviewTitle}><pre>{body}</pre></div>
+          : loaded
+            ? <p role="status">{mail.processing_state === "waiting_source" ? text.email.waiting : text.email.previewUnavailable}</p>
+            : !failed && <p role="status">{text.email.loading}</p>}
+      {loaded?.detail.body_truncated && <p className="emailWarning">{text.email.bodyTruncated}</p>}
+      {failed && <p role="alert">{text.email.loadFailed}<button className="emailTextButton" onClick={() => setRetry((value) => value + 1)}>{text.common.refresh}</button></p>}
+    </>}
   </details>;
 }

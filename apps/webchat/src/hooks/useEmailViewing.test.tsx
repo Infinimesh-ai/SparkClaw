@@ -30,9 +30,9 @@ describe("individual email viewing receipts", () => {
     container = document.createElement("div"); root = createRoot(container);
   });
   afterEach(() => { act(() => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-  function Harness({ ids, hiddenCopy = false }: { ids: string[]; hiddenCopy?: boolean }) {
+  function Harness({ ids, hiddenCopy = false, alreadyViewed = [] }: { ids: string[]; hiddenCopy?: boolean; alreadyViewed?: string[] }) {
     const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
-    const viewed = useEmailViewing(viewport, ids.join(","), () => {}, onError);
+    const viewed = useEmailViewing(viewport, ids.map((id) => ({ id, viewed: alreadyViewed.includes(id) })), () => {}, onError);
     return <div ref={setViewport}>{ids.map((id) => <article key={id} data-email-mail-id={id}>{id}:{String(viewed(id))}</article>)}{hiddenCopy && <details><summary>Other source</summary><article data-email-mail-id="copy-1">Folded source</article></details>}</div>;
   }
 
@@ -63,6 +63,15 @@ describe("individual email viewing receipts", () => {
     act(() => present(ids));
     await act(async () => vi.advanceTimersByTimeAsync(600));
     expect(api.markEmailViewed).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks once per mail although the answer names only newly marked ones, and never for a viewed mail", async () => {
+    vi.mocked(api.markEmailViewed).mockResolvedValue({ version: 2, mail_ids: [] });
+    await act(async () => root.render(<Harness ids={["read", "new"]} alreadyViewed={["read"]} />));
+    act(() => present(["read", "new"]));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(api.markEmailViewed).toHaveBeenCalledExactlyOnceWith(["new"], expect.any(AbortSignal));
+    expect(container.textContent).toContain("new:true");
   });
 
   it("retries a failed receipt without treating the failed attempt as viewed, and cancels on close", async () => {

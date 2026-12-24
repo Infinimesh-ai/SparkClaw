@@ -109,13 +109,6 @@ func (c Config) StageEvidenceShareBytes(percent, floor int) int {
 	return max(floor, stage*percent/100)
 }
 
-// EmailAnalysisInputBytes bounds one mail analysis or presentation request
-// on the Fast lane: the stage evidence share, never below the historical
-// 48000-byte bound.
-func (c Config) EmailAnalysisInputBytes() int {
-	return max(48000, c.StageEvidenceBytes(c.Model.Fast))
-}
-
 // HistoryBytes is the budget of the recent conversation in the session
 // snapshot. The snapshot is shared by every consumer, so it is sized for the
 // smaller of the two chat lanes' workflow windows.

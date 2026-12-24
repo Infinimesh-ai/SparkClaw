@@ -422,4 +422,17 @@ describe("email sync persistent warnings and Refresh", () => {
     expect(container.querySelector('[data-testid="action-error"]')?.textContent).toBe(emailErrorLabel(failure, text));
     expect(container.textContent).not.toContain("private cleanup failure");
   });
+
+  it("shows mailboxes that were never signed in without offering to clean them up", async () => {
+    const never = { active_binding: false, intake_enabled: false, id: "", version: 1 };
+    const value: EmailSyncStatus = { version: 1, backlog: 0, pending_count: 0, mailboxes: [
+      { ...never, provider: "gmail", address: "", state: "starting" },
+      { ...never, provider: "outlook", address: "", state: "unavailable" },
+    ] };
+    const duplicateKey = vi.spyOn(console, "error");
+    await render(value, ""); await click(text.email.receivingSettings);
+    expect([...container.querySelectorAll(".emailCoverage .emailProgress")].map((item) => item.textContent)).toEqual([text.email.starting, text.email.unavailable]);
+    expect(buttons(text.email.cleanupMailbox).map((button) => button.disabled)).toEqual([true, true]);
+    expect(duplicateKey).not.toHaveBeenCalled();
+  });
 });

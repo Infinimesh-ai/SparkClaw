@@ -28,7 +28,6 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcdintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/mcpintegration"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/messagecontrol"
-	"github.com/Chiiz0/SparkClaw/services/gateway/internal/modelrouter"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/reminder"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/speech"
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/store"
@@ -60,7 +59,6 @@ func newGatewayServices(
 	traces *trace.Writer,
 	transcriber speech.Transcriber,
 	storeRuntime *store.Runtime,
-	models modelrouter.Router,
 ) (*gatewayServices, error) {
 	if err := gateway.PrepareRuntimeDirectories(cfg); err != nil {
 		return nil, fmt.Errorf("prepare runtime directories: %w", err)
@@ -121,7 +119,8 @@ func newGatewayServices(
 		}
 		mailRepository = mailMirror
 	}
-	emailManagement, err := emailmanagement.New(mailRepository, emailController, emailRegistry, emailmanagement.NewModelAnalyzer(models).WithInputBytes(cfg.EmailAnalysisInputBytes()), tools, emailmanagement.Options{AnalysisInputBytes: cfg.EmailAnalysisInputBytes(), WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake), AnalysisOff: !cfg.EmailIntake.Analysis})
+	// No model analyzes received mail: it is received, parsed and shown as it is.
+	emailManagement, err := emailmanagement.New(mailRepository, emailController, emailRegistry, nil, tools, emailmanagement.Options{AnalysisOff: true, WorkspaceRoot: cfg.Workspaces.DefaultRoot, QualifiedProviderModes: qualifiedEmailTimelineModes(), ObserverTransport: observerTransport, PushDirectFetch: emailPushDirectFetch(cfg.EmailIntake)})
 	if err != nil {
 		return nil, fmt.Errorf("assemble email management: %w", err)
 	}

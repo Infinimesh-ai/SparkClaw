@@ -457,82 +457,76 @@ const mailbox = {
 const provider = { provider: "qq_mail" as const, display_name: "QQ 邮箱", enabled: true, default: true, account: OWNER_ADDRESS, account_id: "default",
   multi_account_available: false, state: "ready" as const, last_checked_at: ago(4 * minute), version: 2, updated_at: ago(day) };
 
-type MailSeed = { from: string; to?: string[]; cc?: string[]; subject: string; body: string; arrived: number; outbound?: boolean; viewed?: boolean; summary: string; attachments?: EmailMessage["attachments"] };
-type ConversationSeed = { id: string; entry: "interaction" | "notification"; title: string; participants: string[]; summary: string; mails: MailSeed[] };
+type MailSeed = { from: string; to?: string[]; cc?: string[]; subject: string; body: string; arrived: number; outbound?: boolean; viewed?: boolean; verification?: boolean; attachments?: EmailMessage["attachments"] };
+type ConversationSeed = { id: string; title: string; participants: string[]; mails: MailSeed[] };
 const conversationSeeds: ConversationSeed[] = [
-  { id: "ec-procurement", entry: "interaction", title: "办公设备采购报价确认（第二轮）", participants: ["li.na@huaxin-tech.com", OWNER_ADDRESS],
-    summary: "华信科技针对 40 台笔记本和 12 台显示器给出第二轮报价，等待我方确认交付时间。", mails: [
-      { from: "li.na@huaxin-tech.com", subject: "办公设备采购报价（第二轮）", arrived: 2 * day, viewed: true, summary: "供应商提交第二轮报价，总价下调 4.5%。",
+  { id: "ec-procurement", title: "办公设备采购报价确认（第二轮）", participants: ["li.na@huaxin-tech.com", OWNER_ADDRESS], mails: [
+      { from: "li.na@huaxin-tech.com", subject: "办公设备采购报价（第二轮）", arrived: 2 * day, viewed: true,
         body: "张经理您好：\n\n根据上周的沟通，我们对报价做了调整，40 台笔记本和 12 台显示器的总价由 35.6 万元下调至 34.0 万元，含三年上门保修。\n\n附件是详细报价单，请您查阅。如无问题，我们可以在合同签署后 10 个工作日内完成交付。\n\n李娜\n华信科技 销售部", attachments: [{ id: "att-quote", name: "报价单-第二轮.xlsx", size: 48_120, available: true }] },
-      { from: OWNER_ADDRESS, to: ["li.na@huaxin-tech.com"], outbound: true, subject: "Re: 办公设备采购报价（第二轮）", arrived: day + 2 * hour, viewed: true, summary: "我方确认价格，询问能否提前到 11 月 10 日前交付。",
+      { from: OWNER_ADDRESS, to: ["li.na@huaxin-tech.com"], outbound: true, subject: "Re: 办公设备采购报价（第二轮）", arrived: day + 2 * hour, viewed: true,
         body: "李娜您好：\n\n报价已收到，价格方面我们可以接受。想确认一下，交付时间能否提前到 11 月 10 日之前？我们新办公室 11 月 12 日启用。\n\n张伟" },
-      { from: "li.na@huaxin-tech.com", subject: "Re: Re: 办公设备采购报价（第二轮）", arrived: 3 * hour, viewed: false, summary: "供应商确认可在 11 月 8 日前分两批交付，需尽快签署合同。",
+      { from: "li.na@huaxin-tech.com", subject: "Re: Re: 办公设备采购报价（第二轮）", arrived: 3 * hour, viewed: false,
         body: "张经理您好：\n\n我们和仓库确认过了，可以在 11 月 8 日前分两批完成交付：第一批 25 台笔记本于 11 月 5 日送达，其余设备于 11 月 8 日送达。\n\n为保证排期，麻烦在本周五前完成合同签署。合同文本我稍后单独发给您。\n\n谢谢！\n李娜" },
     ] },
-  { id: "ec-kickoff", entry: "interaction", title: "下周三项目启动会时间协调", participants: ["wang.lei@sparkcorp.cn", "liu.xiaoyu@sparkcorp.cn"],
-    summary: "王磊提议下周三下午两点召开二期启动会，需要确认会议室和参会人。", mails: [
-      { from: "wang.lei@sparkcorp.cn", cc: ["liu.xiaoyu@sparkcorp.cn"], subject: "二期项目启动会时间", arrived: 6 * hour, viewed: true, summary: "提议下周三 14:00 开启动会。",
+  { id: "ec-kickoff", title: "下周三项目启动会时间协调", participants: ["wang.lei@sparkcorp.cn", "liu.xiaoyu@sparkcorp.cn"], mails: [
+      { from: "wang.lei@sparkcorp.cn", cc: ["liu.xiaoyu@sparkcorp.cn"], subject: "二期项目启动会时间", arrived: 6 * hour, viewed: true,
         body: "张伟：\n\n二期项目准备得差不多了，我提议下周三下午 2 点开启动会，时长 1.5 小时，地点 5 楼大会议室。\n\n需要你帮忙确认客户那边的参会人员名单。\n\n王磊" },
-      { from: OWNER_ADDRESS, to: ["wang.lei@sparkcorp.cn"], cc: ["liu.xiaoyu@sparkcorp.cn"], outbound: true, subject: "Re: 二期项目启动会时间", arrived: 5 * hour, viewed: true, summary: "确认时间，客户方 3 人参会。",
+      { from: OWNER_ADDRESS, to: ["wang.lei@sparkcorp.cn"], cc: ["liu.xiaoyu@sparkcorp.cn"], outbound: true, subject: "Re: 二期项目启动会时间", arrived: 5 * hour, viewed: true,
         body: "王磊：\n\n时间没问题。客户方参会的是李总、技术负责人陈工和项目经理周敏，共 3 人。会议室我来预订。\n\n张伟" },
     ] },
-  { id: "ec-resume", entry: "interaction", title: "简历投递：高级前端工程师 - 陈思远", participants: ["chensiyuan@163.com"],
-    summary: "候选人陈思远投递高级前端工程师岗位，6 年 React 经验。", mails: [
-      { from: "chensiyuan@163.com", subject: "应聘高级前端工程师 - 陈思远", arrived: day + 5 * hour, viewed: false, summary: "候选人投递简历，期望下周面试。",
+  { id: "ec-resume", title: "简历投递：高级前端工程师 - 陈思远", participants: ["chensiyuan@163.com"], mails: [
+      { from: "chensiyuan@163.com", subject: "应聘高级前端工程师 - 陈思远", arrived: day + 5 * hour, viewed: false,
         body: "您好：\n\n我在招聘网站上看到贵公司高级前端工程师的职位，非常感兴趣。我有 6 年前端开发经验，主要使用 React 和 TypeScript，曾负责过日活百万级产品的性能优化。\n\n简历见附件，期待您的回复。\n\n陈思远\n138-0000-0000", attachments: [{ id: "att-resume", name: "陈思远-简历.pdf", size: 312_400, available: true }] },
     ] },
-  { id: "ec-lease", entry: "interaction", title: "房屋租赁合同续签", participants: ["landlord.zhou@126.com"],
-    summary: "房东周先生询问是否续租，租金拟上调 3%。", mails: [
-      { from: "landlord.zhou@126.com", subject: "租房合同到期续签的事", arrived: 4 * day, viewed: true, summary: "房东询问续租意向。",
+  { id: "ec-lease", title: "房屋租赁合同续签", participants: ["landlord.zhou@126.com"], mails: [
+      { from: "landlord.zhou@126.com", subject: "租房合同到期续签的事", arrived: 4 * day, viewed: true,
         body: "小张你好：\n\n房子的租赁合同 12 月底到期，想问问你是否打算续租。今年周边租金涨了一些，我这边打算上调 3%，其他条件不变。\n\n方便的话这周回复我一下。\n\n周先生" },
-      { from: OWNER_ADDRESS, to: ["landlord.zhou@126.com"], outbound: true, subject: "Re: 租房合同到期续签的事", arrived: 3 * day, viewed: true, summary: "确认续租，希望签两年。",
+      { from: OWNER_ADDRESS, to: ["landlord.zhou@126.com"], outbound: true, subject: "Re: 租房合同到期续签的事", arrived: 3 * day, viewed: true,
         body: "周先生您好：\n\n我们打算续租，上调 3% 可以接受。如果可以的话，希望这次直接签两年，第二年租金保持不变。\n\n张伟" },
     ] },
-  { id: "ec-bill", entry: "notification", title: "招商银行信用卡 10 月账单", participants: ["ccsvc@message.cmbchina.com"],
-    summary: "10 月账单金额 8,326.50 元，到期还款日 11 月 18 日。", mails: [
-      { from: "ccsvc@message.cmbchina.com", subject: "招商银行信用卡电子账单（2026 年 10 月）", arrived: 9 * hour, viewed: false, summary: "本期应还 8,326.50 元，最低还款 832.65 元。",
+  { id: "ec-bill", title: "招商银行信用卡 10 月账单", participants: ["ccsvc@message.cmbchina.com"], mails: [
+      { from: "ccsvc@message.cmbchina.com", subject: "招商银行信用卡电子账单（2026 年 10 月）", arrived: 9 * hour, viewed: false,
         body: "尊敬的张伟先生：\n\n您的 10 月信用卡账单已出，本期应还金额 8,326.50 元，最低还款额 832.65 元，到期还款日为 2026 年 11 月 18 日。\n\n请按时还款，以免影响您的信用记录。" },
     ] },
-  { id: "ec-shipping", entry: "notification", title: "京东订单已发货", participants: ["jd@jd.com"],
-    summary: "订单中的儿童绘本套装已发货，预计明天送达。", mails: [
-      { from: "jd@jd.com", subject: "您的订单已发货", arrived: 20 * hour, viewed: true, summary: "绘本套装已发货。",
+  { id: "ec-shipping", title: "京东订单已发货", participants: ["jd@jd.com"], mails: [
+      { from: "jd@jd.com", subject: "您的订单已发货", arrived: 20 * hour, viewed: true,
         body: "亲爱的用户：\n\n您购买的《英语启蒙绘本套装（20 册）》已发货，承运方为京东物流，预计明天 18:00 前送达。" },
+    ] },
+  { id: "ec-dinner", title: "周末聚餐地点", participants: ["xiaoyu.liu@outlook.com"], mails: [
+      { from: "xiaoyu.liu@outlook.com", subject: "周末聚餐地点", arrived: 50 * minute, viewed: false,
+        body: "张伟：\n\n周六部门聚餐我找了两家店：一家是静安寺附近的本帮菜，人均 150；另一家是徐汇的火锅，人均 120。你看哪家合适？\n\n晓雨" },
+    ] },
+  { id: "ec-code", title: "登录验证码", participants: ["noreply@account-service.cn"], mails: [
+      { from: "noreply@account-service.cn", subject: "登录验证码", arrived: 2 * day + 3 * hour, viewed: true, verification: true,
+        body: "您正在登录账户，验证码 482913，10 分钟内有效。如非本人操作，请忽略此邮件。" },
     ] },
 ];
 
 const mails = new Map<string, EmailMessage>();
 const conversations = new Map<string, EmailConversation>();
 let mailSequence = 0;
-function buildMail(seed: MailSeed, conversationID: string | undefined, entry: "interaction" | "notification"): EmailMessage {
-  const mailID = `mail-${++mailSequence}`;
-  const sender = seed.outbound ? OWNER_ADDRESS : seed.from;
+function buildMail(seed: MailSeed, conversationID: string): EmailMessage {
   return {
-    id: mailID, version: 1, mailbox_id: MAILBOX, receiving_address: OWNER_ADDRESS, direction: seed.outbound ? "outbound" : "inbound",
+    id: `mail-${++mailSequence}`, version: 1, mailbox_id: MAILBOX, receiving_address: OWNER_ADDRESS, direction: seed.outbound ? "sent" : "inbound",
     from: seed.from, to: seed.to ?? [OWNER_ADDRESS], cc: seed.cc ?? [], subject: seed.subject, sent_at: ago(seed.arrived), arrived_at: ago(seed.arrived),
-    summary: seed.summary, summary_state: "ready", body_text: seed.body, body_available: true, body_revision: "1", viewed: seed.viewed ?? true,
-    original_available: true, attachments: seed.attachments ?? [], conversation_id: conversationID, processing_state: "ready", history_state: "complete",
-    current_sender_address: sender, current_sender_rule_revision: 0, classification_state: "ready", assignment_state: conversationID ? "assigned" : "unassigned",
-    classification: { category: entry, effective_entry: entry, source: "model", state: "ready", revision: 1, reason_code: entry === "notification" ? "subject_evidence" : "body_evidence", sender_address: sender,
-      ...(entry === "notification" ? { notification_subtype: "general" } : {}) },
+    body_text: seed.body, body_available: true, body_revision: "1", viewed: seed.viewed ?? true, original_available: true, original_purged: false,
+    attachments: seed.attachments ?? [], conversation_id: conversationID, processing_state: "ready",
+    ...(seed.verification ? { verification: { state: "validity_unknown" as const } } : {}),
   };
 }
+// As in JingSi, a list has the headers only; the single mail has the rest.
+function listed(mail: EmailMessage): EmailMessage {
+  const { body_text: _body, verification: _verification, ...headers } = mail;
+  return { ...headers, attachments: [] };
+}
 for (const seed of conversationSeeds) {
-  const members = seed.mails.map(mail => buildMail(mail, seed.id, seed.entry));
+  const members = seed.mails.map(mail => buildMail(mail, seed.id));
   members.forEach(mail => mails.set(mail.id, mail));
   conversations.set(seed.id, {
-    id: seed.id, version: 1, title: seed.title, title_state: "ready", participants: seed.participants, summary: seed.summary, summary_state: "ready",
-    unseen_count: members.filter(mail => !mail.viewed).length, last_activity_at: members.at(-1)!.arrived_at, concerns: [],
-    effective_entry: seed.entry, member_count: members.length, processing_state: "ready",
+    id: seed.id, version: 1, title: seed.title, participants: seed.participants, member_count: members.length,
+    unseen_count: members.filter(mail => !mail.viewed).length, last_activity_at: members.at(-1)!.arrived_at, processing_state: "ready",
   });
 }
-const looseInteraction = buildMail({ from: "xiaoyu.liu@outlook.com", subject: "周末聚餐地点", arrived: 50 * minute, viewed: false, summary: "刘晓雨推荐了两家餐厅，请选择。",
-  body: "张伟：\n\n周六部门聚餐我找了两家店：一家是静安寺附近的本帮菜，人均 150；另一家是徐汇的火锅，人均 120。你看哪家合适？\n\n晓雨" }, undefined, "interaction");
-const looseNotification = buildMail({ from: "noreply@github.com", subject: "[GitHub] A new SSH key was added to your account", arrived: 2 * day + 3 * hour, viewed: true, summary: "账户新增了一个 SSH 公钥。",
-  body: "The following SSH key was added to your account:\n\nMacBook Pro (work)\n\nIf you believe this key was added in error, you can remove it from your account settings." }, undefined, "notification");
-const pendingMail = buildMail({ from: "invoice@fapiao-service.cn", subject: "发票开具申请待确认", arrived: 30 * minute, viewed: false, summary: "",
-  body: "您好，您提交的发票开具申请（抬头：上海星火科技有限公司）待确认，请核对开票信息。" }, undefined, "interaction");
-pendingMail.classification_state = "pending"; pendingMail.processing_state = "analyzing"; delete pendingMail.classification;
-for (const mail of [looseInteraction, looseNotification, pendingMail]) mails.set(mail.id, mail);
 let mailVersion = 1;
 
 const emailDrafts: EmailDraft[] = [
@@ -547,17 +541,17 @@ function matches(values: Array<string | undefined>, query: string) {
   return !query || values.some(value => value?.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
 }
 function mailPage(rows: EmailMessage[]) {
-  return { version: mailVersion, messages: clone(rows), counts: { total: rows.length, unseen: rows.filter(mail => !mail.viewed).length }, server_now: new Date().toISOString() };
-}
-function presentation(kind: "mail" | "conversation", targetID: string, language: "en" | "zh") {
-  const mail = mails.get(targetID), conversation = conversations.get(targetID);
-  return { target_kind: kind, target_id: targetID, presentation_language: language, state: "ready" as const, analysis_revision: "1", revision: 1,
-    title: conversation?.title ?? mail?.subject, summary: conversation?.summary ?? mail?.summary, purpose: "", concern_explanations: {} };
+  return { version: mailVersion, messages: rows.map(mail => clone(listed(mail))), server_now: new Date().toISOString() };
 }
 function saveDraft(body: Partial<EmailDraft> & { expected_version?: number }, draftID?: string): EmailDraft {
   const existing = emailDrafts.find(draft => draft.id === (draftID ?? body.id));
   const draft: EmailDraft = { ...(existing ?? { id: draftID ?? body.id ?? id("draft"), version: 0, mailbox_id: MAILBOX, mode: "compose", to: [], cc: [], subject: "", body: "", state: "draft" as const }),
     ...Object.fromEntries(Object.entries(body).filter(([key]) => ["mailbox_id", "mode", "reply_mail_id", "to", "cc", "subject", "body"].includes(key))) };
+  const original = existing ? undefined : mails.get(draft.reply_mail_id ?? "");
+  if (original) {
+    draft.to = [original.from]; draft.cc = draft.mode === "reply_all" ? [...original.cc] : [];
+    draft.subject = `Re: ${original.subject}`;
+  }
   draft.version = (existing?.version ?? 0) + 1;
   draft.mailbox_id ||= MAILBOX;
   if (!existing) emailDrafts.unshift(draft);
@@ -680,16 +674,15 @@ const routes: Array<[string, RegExp, Handler]> = [
   ["GET", /^\/api\/email\/providers$/, () => ({ providers: [provider] })],
   ["GET", /^\/api\/email\/accounts$/, () => ({ accounts: [provider] })],
   ["POST", /^\/api\/email\/(?:providers\/[^/]+|accounts\/[^/]+)\/check$/, () => ({ ...provider, last_checked_at: new Date().toISOString(), sync_health: { state: "healthy", checked_at: new Date().toISOString(), poll_through: mailbox.poll_through } })],
-  ["GET", /^\/api\/email\/sync-status$/, () => ({ version: mailVersion, provider_versions: { qq_mail: provider.version }, mailboxes: [mailbox], backlog: 0,
-    pending_count: [...mails.values()].filter(mail => mail.classification_state === "pending").length, captured_count: mails.size,
+  ["GET", /^\/api\/email\/sync-status$/, () => ({ version: mailVersion, provider_versions: { qq_mail: provider.version }, mailboxes: [mailbox], backlog: 0, pending_count: 0, captured_count: mails.size,
     capacity: { state: "ok", total_bytes: 64 * 2 ** 30, free_bytes: 51 * 2 ** 30, used_percent: 20 } })],
   ["GET", /^\/api\/email\/sync-warnings$/, () => ({ items: [] })],
   ["POST", /^\/api\/email\/sync$/, () => { mailbox.last_sync_at = new Date().toISOString(); mailVersion++; return { scheduled: true, refresh_requests: [{ mailbox_id: MAILBOX, refresh_request_id: id("refresh") }] }; }],
   ["GET", /^\/api\/email\/conversations$/, (_m, url) => {
-    const entry = url.searchParams.get("entry"), q = url.searchParams.get("q") ?? "";
-    const rows = [...conversations.values()].filter(item => (!entry || item.effective_entry === entry) && matches([item.title, item.summary, ...item.participants], q))
+    const q = url.searchParams.get("q") ?? "";
+    const rows = [...conversations.values()].filter(item => matches([item.title, ...item.participants], q))
       .sort((a, b) => (b.last_activity_at ?? "").localeCompare(a.last_activity_at ?? ""));
-    return { version: mailVersion, conversations: clone(rows), counts: { total: rows.length, unseen: rows.reduce((sum, item) => sum + item.unseen_count, 0) } };
+    return { version: mailVersion, conversations: clone(rows) };
   }],
   ["GET", /^\/api\/email\/conversations\/([^/]+)\/messages$/, (m) => mailPage([...mails.values()].filter(mail => mail.conversation_id === decodeURIComponent(m[1])))],
   ["GET", /^\/api\/email\/conversations\/([^/]+)$/, (m) => {
@@ -697,26 +690,18 @@ const routes: Array<[string, RegExp, Handler]> = [
     if (!conversation) throw new GatewayError(404, "email_conversation_not_found");
     return { version: mailVersion, conversation: clone(conversation) };
   }],
-  ["POST", /^\/api\/email\/conversations\/([^/]+)\/rename$/, (m, _u, body) => {
-    const conversation = conversations.get(decodeURIComponent(m[1]))!;
-    conversation.title = String(body.title ?? conversation.title); conversation.version++; mailVersion++;
-    return { conversation: clone(conversation) };
-  }],
   ["DELETE", /^\/api\/email\/conversations\/([^/]+)$/, (m) => {
     const conversationID = decodeURIComponent(m[1]);
     const members = [...mails.values()].filter(mail => mail.conversation_id === conversationID);
     members.forEach(mail => mails.delete(mail.id)); conversations.delete(conversationID); mailVersion++;
     return { conversation_id: conversationID, deleted_mails: members.length, freed_bytes: 0 };
   }],
-  ["GET", /^\/api\/email\/interaction-mails$/, (_m, url) => mailPage([looseInteraction].filter(mail => mails.has(mail.id) && matches([mail.subject, mail.from], url.searchParams.get("q") ?? "")))],
-  ["GET", /^\/api\/email\/notifications$/, (_m, url) => mailPage([looseNotification].filter(mail => mails.has(mail.id) && matches([mail.subject, mail.from], url.searchParams.get("q") ?? "")))],
-  ["GET", /^\/api\/email\/pending$/, () => mailPage([...mails.values()].filter(mail => mail.classification_state === "pending"))],
   ["POST", /^\/api\/email\/messages\/viewed$/, (_m, _u, body) => {
-    const ids = (body.mail_ids as string[] | undefined) ?? [];
-    for (const mailID of ids) {
+    const ids: string[] = [];
+    for (const mailID of (body.mail_ids as string[] | undefined) ?? []) {
       const mail = mails.get(mailID);
       if (!mail || mail.viewed) continue;
-      mail.viewed = true; mail.version++;
+      ids.push(mailID); mail.viewed = true; mail.version++;
       const conversation = mail.conversation_id ? conversations.get(mail.conversation_id) : undefined;
       if (conversation) { conversation.unseen_count = Math.max(0, conversation.unseen_count - 1); conversation.version++; }
     }
@@ -728,34 +713,11 @@ const routes: Array<[string, RegExp, Handler]> = [
     return { version: 1, id: mail?.id ?? m[1], state: mail ? "ready" : "unavailable", sanitizer_version: "preview", representation_id: `rep-${m[1]}`,
       content: mail ? renderNodes(mail.body_text ?? "") : [], embedded_resource_count: 0, embedded_resource_bytes: 0 };
   }],
-  ["POST", /^\/api\/email\/messages\/([^/]+)\/reanalyze$/, () => ({ scheduled: true })],
-  ["POST", /^\/api\/email\/messages\/([^/]+)\/classification$/, (m, _u, body) => {
-    const mail = mails.get(decodeURIComponent(m[1]))!;
-    const entry = body.entry === "notification" ? "notification" : "interaction";
-    mail.classification = { ...(mail.classification ?? { category: entry, source: "manual", state: "ready", revision: 0 }), effective_entry: entry, category: entry, source: "manual", reason_code: "manual_choice", revision: (mail.classification?.revision ?? 0) + 1 };
-    mail.version++; mailVersion++;
-    return { classification: mail.classification };
-  }],
-  ["POST", /^\/api\/email\/messages\/([^/]+)\/assignment$/, (m, _u, body) => {
-    const mail = mails.get(decodeURIComponent(m[1]))!;
-    const conversationID = String(body.conversation_id || id("ec"));
-    mail.conversation_id = conversationID; mail.version++; mailVersion++;
-    return { conversation_id: conversationID };
-  }],
-  ["GET", /^\/api\/email\/messages\/([^/]+)\/verification$/, () => ({ purpose: "", state: "validity_unknown", server_now: new Date().toISOString(), can_reveal: false })],
   ["GET", /^\/api\/email\/messages\/([^/]+)$/, (m) => {
     const mail = mails.get(decodeURIComponent(m[1]));
     if (!mail) throw new GatewayError(404, "email_message_not_found");
     return clone(mail);
   }],
-  ["GET", /^\/api\/email\/presentations$/, (_m, url) => {
-    const kind = url.searchParams.get("target_kind") === "conversation" ? "conversation" : "mail";
-    const language = url.searchParams.get("language") === "en" ? "en" : "zh";
-    return { items: url.searchParams.getAll("target_id").map(targetID => presentation(kind, targetID, language)) };
-  }],
-  ["POST", /^\/api\/email\/presentations\/ensure$/, (_m, _u, body) => ({ items: ((body.target_ids as string[] | undefined) ?? []).map(targetID =>
-    presentation(body.target_kind === "conversation" ? "conversation" : "mail", targetID, body.language === "en" ? "en" : "zh")) })],
-  ["GET", /^\/api\/email\/sender-rules$/, () => ({ rules: [{ id: "rule-jd", address: "jd@jd.com", entry: "notification", enabled: true, revision: 1 }] })],
   ["GET", /^\/api\/email\/compose-capabilities$/, () => ({ compose: true, reply: true, reply_all: true, cc: true, max_to: 20, workspace_attachments: true, max_attachments: 5, max_attachment_bytes: 20 * 2 ** 20 })],
   ["GET", /^\/api\/email\/drafts$/, (_m, url) => {
     const draftID = url.searchParams.get("draft");
@@ -775,8 +737,7 @@ const routes: Array<[string, RegExp, Handler]> = [
     return clone(draft);
   }],
   ["POST", /^\/api\/email\/drafts\/([^/]+)\/(?:reconcile|resolve)$/, (m) => clone(emailDrafts.find(item => item.id === decodeURIComponent(m[1]))!)],
-  ["POST", /^\/api\/email\/replies\/polish$/, (_m, _u, body) => saveDraft({ id: String(body.id), body: "您好：\n\n感谢您的来信，已收到相关信息，我会尽快确认后回复您。\n\n张伟" })],
-  ["GET", /^\/api\/email\/sent-sources$/, () => mailPage([...mails.values()].filter(mail => mail.direction === "outbound"))],
+  ["GET", /^\/api\/email\/sent-sources$/, () => mailPage([...mails.values()].filter(mail => mail.direction === "sent"))],
   // The preview has no vision model: a tiny image reads as unrecognized, anything else as one cold remedy.
   ["POST", /^\/api\/medicine\/recognize$/, (_m, _u, body) => String(body.image ?? "").length < 4000
     ? { recognized: false, name: "", category: "other", unit: "tablet", usage: "" }

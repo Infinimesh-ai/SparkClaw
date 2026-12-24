@@ -11,11 +11,8 @@ const conversation: EmailConversation = {
   version: 4,
   title: "产品发布内容最终确认",
   participants: ["陈晓雯", "我"],
-  summary: "陈晓雯确认发布文章已经定稿，预计下周二上午上线，并希望在上线前收到最终链接。你已确认时间可行，并请她补充官网与公众号的发布链接。",
-  summary_state: "ready",
   unseen_count: 1,
-  last_activity_at: "2026-09-17T07:38:00Z",
-  concerns: []
+  last_activity_at: "2026-09-17T07:38:00Z"
 };
 
 const messages: EmailMessage[] = [
@@ -49,34 +46,22 @@ let previewReplyDraft: EmailDraft = {
 Object.assign(api, {
   emailProviders: async () => ({ providers: [{ provider: "gmail", display_name: "Gmail", enabled: true, default: true, account: "default", state: "ready", version: 1 }] }),
   emailSyncStatus: async () => ({ version: 8, backlog: 0, pending_count: 0, mailboxes: [{ id: "gmail-main", version: 8, provider: "gmail", address: "me@example.com", active_binding: true, intake_enabled: true, state: "active" }] }),
-  emailConversations: async () => ({ version: 4, conversations: [conversation, { ...conversation, id: "budget", title: "Q4 预算调整", summary: "财务已更新第四季度预算表，等待你确认。", unseen_count: 0, participants: ["财务团队", "我"] }, { ...conversation, id: "interview", title: "候选人面试时间", summary: "面试时间已调整到周五下午。", unseen_count: 0, participants: ["招聘团队", "我"] }], counts: { total: 3, unseen: 1 } }),
-  emailInteractionMails: async () => ({ version: 1, messages: [] }),
-  emailNotifications: async () => ({ version: 1, messages: [] }),
-  emailPending: async () => ({ version: 1, messages: [] }),
+  emailConversations: async () => ({ version: 4, conversations: [conversation, { ...conversation, id: "budget", title: "Q4 预算调整", unseen_count: 0, participants: ["财务团队", "我"] }, { ...conversation, id: "interview", title: "候选人面试时间", unseen_count: 0, participants: ["招聘团队", "我"] }] }),
   emailConversation: async () => ({ version: 4, conversation }),
   emailMessages: async () => ({ version: 4, messages }),
-  emailPresentations: async (_kind: "mail" | "conversation", ids: string[], language: "en" | "zh") => ({ items: ids.map((id) => ({
-    target_kind: "mail" as const, target_id: id, presentation_language: language, state: "ready" as const,
-    analysis_revision: "preview-v1", revision: 1,
-    summary: ({
-      "launch-1": "陈晓雯确认文章已完成最终校对，计划下周二上午上线，并请你确认时间是否可行。",
-      "launch-2": "你确认下周二上午可行，并请她在上线前补充官网和公众号的最终链接。",
-      "launch-3": "陈晓雯会在周一下午发送两个最终链接，如发布时间调整也会及时同步。"
-    } as Record<string, string>)[id] ?? "邮件摘要"
-  })) }),
-  ensureEmailPresentations: async () => ({ items: [] }),
+  emailMessage: async (id: string) => messages.find((mail) => mail.id === id),
+  emailRenderPreview: async (id: string) => ({ version: 1, id, state: "ready", sanitizer_version: "preview", representation_id: id, embedded_resource_count: 0, embedded_resource_bytes: 0,
+    content: [{ kind: "preformatted", children: [{ kind: "text", text: messages.find((mail) => mail.id === id)?.body_text ?? "" }] }] }),
   emailComposeCapabilities: async () => ({ compose: true, reply: true, reply_all: true, cc: true, max_to: 100 }),
-  polishEmailReply: async () => ({ ...previewReplyDraft }),
   saveEmailDraft: async (draft: object) => {
-    previewReplyDraft = { ...previewReplyDraft, ...draft, id: "preview-reply", version: previewReplyDraft.version + 1, state: "draft" };
+    previewReplyDraft = { ...previewReplyDraft, ...draft, to: previewReplyDraft.to, subject: previewReplyDraft.subject, id: "preview-reply", version: previewReplyDraft.version + 1, state: "draft" };
     return { ...previewReplyDraft };
   },
   sendEmailDraft: async () => {
     previewReplyDraft = { ...previewReplyDraft, version: previewReplyDraft.version + 1, state: "sent" };
     return { ...previewReplyDraft };
   },
-  markEmailViewed: async (ids: string[]) => ({ version: 4, mail_ids: ids }),
-  reanalyzeEmail: async () => ({ scheduled: true })
+  markEmailViewed: async (ids: string[]) => ({ version: 4, mail_ids: ids })
 });
 
 function Preview() {

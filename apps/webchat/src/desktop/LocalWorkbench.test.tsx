@@ -636,7 +636,6 @@ describe("workbench local workbench", () => {
     const login = vi.spyOn(api, "openEmailLoginBrowser");
     vi.spyOn(api, "emailProviders").mockResolvedValue({ providers: [] });
     vi.spyOn(api, "emailConversations").mockResolvedValue({ version: 1, conversations: [] });
-    vi.spyOn(api, "emailInteractionMails").mockResolvedValue({ version: 1, messages: [] });
     window.sparkclawDesktop = { runtimeKind: "electron", capabilityVersion: 1, localConnection: vi.fn(async () => ({ schema_version: 1, state: "connected", client_id: "client", owner_id: "owner", backend: { schema_version: 2, origin: "https://backend.test", deployment_id: "deployment" } })) } as unknown as SparkClawDesktop;
     const host = document.createElement("div"), root = createRoot(host);
     try {

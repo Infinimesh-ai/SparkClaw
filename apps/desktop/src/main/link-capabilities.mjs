@@ -16,7 +16,7 @@ const SURFACES = Object.freeze({
   approvals: [],
   events: [],
   mail_settings: ['mail.providers.list', 'mail.providers.update', 'mail.providers.check'],
-  mail_popup: ['mail.providers.list', 'mail.message', 'mail.conversations.list', 'mail.conversations.get', 'mail.conversations.messages', 'mail.conversations.rename', 'mail.conversations.delete', 'mail.pending', 'mail.notifications', 'mail.interaction', 'mail.verification', 'mail.render_preview', 'mail.source.cleanup', 'mail.file', 'mail.classification', 'mail.assignment', 'mail.sender_rules.list', 'mail.sender_rules.update', 'mail.presentations.get', 'mail.presentations.ensure', 'mail.compose.capabilities', 'mail.replies.polish', 'mail.sent_sources', 'mail.sync.status', 'mail.sync.warnings', 'mail.sync.acknowledge', 'mail.sync.request', 'mail.viewed', 'mail.reanalyze', 'mail.intake.update'],
+  mail_popup: ['mail.providers.list', 'mail.message', 'mail.conversations.list', 'mail.conversations.get', 'mail.conversations.messages', 'mail.conversations.delete', 'mail.render_preview', 'mail.source.cleanup', 'mail.file', 'mail.compose.capabilities', 'mail.sent_sources', 'mail.sync.status', 'mail.sync.warnings', 'mail.sync.acknowledge', 'mail.sync.request', 'mail.viewed', 'mail.intake.update'],
   mail_read: ['mail.mailboxes', 'mail.sync', 'mail.message'],
   mail_attachments: ['mail.attachment'],
   mail_send: ['mail.drafts.list', 'mail.drafts.save', 'mail.drafts.send', 'mail.drafts.reconcile', 'mail.drafts.resolve'],

@@ -388,11 +388,7 @@ type PassiveNotificationsConfig struct {
 // direct capture returns it to list-only discovery. QualifiedPollIntervalSeconds
 // relaxes that provider's periodic sweep only while it stays qualified and
 // direct fetch is on; 0 keeps the current cadence.
-//
-// Analysis lets models summarize and classify received mail (default on). A
-// deployment whose mail is shown by JingSi turns it off.
 type EmailIntakeConfig struct {
-	Analysis                     bool `json:"analysis"`
 	PushDirectFetch              bool `json:"push_direct_fetch"`
 	PushQualificationThreshold   int  `json:"push_qualification_threshold"`
 	QualifiedPollIntervalSeconds int  `json:"qualified_poll_interval_seconds"`

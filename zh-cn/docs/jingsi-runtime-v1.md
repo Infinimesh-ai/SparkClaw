@@ -31,8 +31,8 @@ negative fence 在状态目录中的保留时长；见下文"运行边界"。
 `SPARKCLAW_JINGSI_MAIL_ZONE_FILE`（`jingsi_runtime_v1.mail_zone_file`，绝对路径，默认为空）开启把同步到的
 邮件复制进 JingSi 数据区，见下文“数据区中的邮件”。
 `SPARKCLAW_JINGSI_DATA_ZONE_ROOT`（`jingsi_runtime_v1.data_zone_root`，绝对路径，默认为空）改由 JingSi 在运行时登记
-邮箱，并开放 `mail` 各操作。`SPARKCLAW_EMAIL_ANALYSIS_ENABLED`（`email_intake.analysis`，默认 true）设为 false 后不再为
-邮件调用模型，回信润色也不可用；收信、解析和复制不变。各 POST 操作使用媒体类型
+邮箱，并开放 `mail` 各操作。SparkClaw 只收信、解析和复制，
+不用模型为邮件做摘要或分类。各 POST 操作使用媒体类型
 `application/vnd.infinimesh.sparkclaw-runtime.v1+json`：
 
 - `/v1/executions:submit`

@@ -2,16 +2,16 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetEmailCacheForTests, writeEmailCache } from "../api/emailClientCache";
-import { emailPresentationCacheKey } from "../hooks/useEmailPresentations";
+import { resetEmailCacheForTests } from "../api/emailClientCache";
 import { api } from "../api/client";
 import type { EmailConversation, EmailDraft, EmailMessage, EmailSyncStatus } from "../api/email";
 import { dictionaries } from "../i18n";
 import { EmailPopupEntry } from "./emailPopup";
 
 const text = dictionaries.en;
-const conversation = (id: string): EmailConversation => ({ id, version: 1, title: id === "purchase" ? "Procurement" : "Payment", participants: ["vendor@example.com", "finance@example.com"], summary: "A procurement topic", summary_state: "ready", unseen_count: 1, concerns: [{ id: `concern-${id}`, version: 1, kind: "suspected_duplicate", evidence: "Shared purchase evidence", related_conversation_ids: [id === "purchase" ? "payment" : "purchase"] }] });
-const mail = (id: string): EmailMessage => ({ id, version: 1, mailbox_id: "account-1", receiving_address: "owner@example.com", direction: "inbound", from: "vendor@example.com", to: ["owner@example.com"], cc: [], subject: `Subject ${id}`, arrived_at: "2026-09-08T08:00:00Z", summary: "Individual summary", body_text: "<script>alert('untrusted')</script>\nActual text", viewed: false, original_available: true, attachments: [] });
+// As JingSi lists them: no summary, no classification, and mails without body.
+const conversation = (id: string): EmailConversation => ({ id, version: 1, title: id === "purchase" ? "Procurement" : "Payment", participants: ["vendor@example.com", "finance@example.com"], member_count: 1, unseen_count: 1, last_activity_at: "2026-09-08T08:00:00Z", processing_state: "ready" });
+const mail = (id: string): EmailMessage => ({ id, version: 1, mailbox_id: "account-1", receiving_address: "owner@example.com", direction: "inbound", from: "vendor@example.com", to: ["owner@example.com"], cc: [], subject: `Subject ${id}`, arrived_at: "2026-09-08T08:00:00Z", body_available: true, body_revision: "1", viewed: false, original_available: true, attachments: [] });
 const status: EmailSyncStatus = { version: 1, backlog: 1, pending_count: 1, mailboxes: [{ id: "account-1", version: 3, provider: "gmail", address: "owner@example.com", active_binding: true, intake_enabled: true, state: "active" }] };
 
 describe("email popup owner flow", () => {
@@ -22,19 +22,15 @@ describe("email popup owner flow", () => {
     vi.useFakeTimers();
     const storage = new Map<string, string>();
     Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) } });
-    vi.spyOn(api, "emailInteractionMails").mockResolvedValue({ version: 1, messages: [] });
-    vi.spyOn(api, "emailNotifications").mockResolvedValue({ version: 1, messages: [] });
-    vi.spyOn(api, "emailPresentations").mockImplementation(async (kind, ids, language) => ({ items: ids.map((id) => ({ target_kind: kind, target_id: id, presentation_language: language, state: "ready" as const, revision: 1, analysis_revision: "1", title: id === "purchase" ? "Procurement" : "Payment", summary: "Localized summary", concern_explanations: {} })) }));
-    vi.spyOn(api, "ensureEmailPresentations").mockResolvedValue({ items: [] });
     vi.spyOn(api, "emailProviders").mockResolvedValue({ providers: [{ provider: "gmail", display_name: "Gmail", enabled: true, default: true, account: "default", state: "ready", version: 1 }] });
     vi.spyOn(api, "emailConversations").mockResolvedValue({ version: 1, conversations: [conversation("purchase"), conversation("payment")] });
     vi.spyOn(api, "emailConversation").mockImplementation(async (id) => ({ version: 1, conversation: conversation(id) }));
     vi.spyOn(api, "emailMessages").mockImplementation(async (id) => ({ version: 1, messages: [mail(id === "purchase" ? "102" : "201")] }));
-    vi.spyOn(api, "emailPending").mockResolvedValue({ version: 1, messages: [mail("pending-1")] });
+    vi.spyOn(api, "emailMessage").mockImplementation(async (id) => ({ ...mail(id), body_text: "<script>alert('untrusted')</script>\nActual text", attachments: [{ id: "part", name: "quote.pdf", size: 2048, available: true, sha256: "a".repeat(64) }] }));
+    vi.spyOn(api, "emailRenderPreview").mockImplementation(async (id) => ({ version: 1, id, state: "ready", sanitizer_version: "jingsi", representation_id: "1", embedded_resource_count: 0, embedded_resource_bytes: 0, content: [{ kind: "preformatted", children: [{ kind: "text", text: "<script>alert('untrusted')</script>\nActual text" }] }] }));
     vi.spyOn(api, "emailSyncStatus").mockResolvedValue(status);
     vi.spyOn(api, "emailComposeCapabilities").mockResolvedValue({ compose: true, reply: true, reply_all: true, cc: true, max_to: 100 });
     vi.spyOn(api, "markEmailViewed").mockImplementation(async (ids) => ({ version: 1, mail_ids: ids }));
-    vi.spyOn(api, "reanalyzeEmail").mockResolvedValue({ scheduled: true });
     vi.spyOn(api, "deleteEmailConversation").mockResolvedValue({ conversation_id: "purchase", deleted_mails: 1, freed_bytes: 0 });
     vi.spyOn(api, "updateEmailIntake").mockResolvedValue({ mailbox: { ...status.mailboxes[0], version: 4, intake_enabled: false } });
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -148,7 +144,7 @@ describe("email popup owner flow", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("retains reply intent across conversations, category switches and closing the popup", async () => {
+  it("retains an unsaved reply across conversations and closing the popup", async () => {
     vi.mocked(api.emailMessages).mockImplementation(async id => ({ version: 1, messages: [mail(`intent-${id}`)] }));
     await open();
     const row = (index: number) => document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")[index];
@@ -156,9 +152,6 @@ describe("email popup owner flow", () => {
     await edit(document.body.querySelector(".emailReplyComposer textarea")!, "Keep this proposal until I return");
     await act(async () => row(1).click());
     await act(async () => row(0).click());
-    expect(document.body.querySelector<HTMLTextAreaElement>(".emailReplyComposer textarea")?.value).toBe("Keep this proposal until I return");
-    await act(async () => button(text.email.information).click());
-    await act(async () => button(text.email.interactions).click());
     expect(document.body.querySelector<HTMLTextAreaElement>(".emailReplyComposer textarea")?.value).toBe("Keep this proposal until I return");
     await act(async () => button(text.common.close).click());
     await act(async () => button(text.email.title).click());
@@ -170,16 +163,14 @@ describe("email popup owner flow", () => {
     vi.mocked(api.emailMessages).mockImplementation(async id => ({ version: 1, messages: [mail(`blocked-${id}`)] }));
     vi.mocked(api.emailSyncStatus).mockResolvedValue({ ...status, mailboxes: [...status.mailboxes, { ...status.mailboxes[0], id: "account-2", address: "second@example.com" }] });
     const draft: EmailDraft = { id: "blocked-draft", version: 1, mailbox_id: "account-1", mode: "reply", reply_mail_id: "blocked-purchase", to: ["vendor@example.com"], cc: [], subject: "Reply", body: "Generated body", state: "draft" };
-    vi.spyOn(api, "polishEmailReply").mockResolvedValue(draft);
-    const save = vi.spyOn(api, "saveEmailDraft").mockRejectedValue(new Error("Offline"));
+    const save = vi.spyOn(api, "saveEmailDraft").mockResolvedValueOnce(draft).mockRejectedValue(new Error("Offline"));
     const read = vi.spyOn(api, "emailDraft");
     await open();
     await act(async () => document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")[0].click());
     await edit(document.body.querySelector(".emailReplyComposer textarea")!, "Generate the reply");
-    await act(async () => button(text.email.polishReply).click());
+    await act(async () => button(text.email.reply).click());
     await edit(document.body.querySelector(".emailReplyComposer textarea")!, "Unsaved local correction");
     await act(async () => document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")[1].click());
-    await act(async () => button(text.email.information).click());
     await chooseAddress("account-2");
     await edit(document.body.querySelector(".emailSearch input")!, "different topic");
     await act(async () => document.body.querySelector(".emailFilters")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
@@ -190,7 +181,7 @@ describe("email popup owner flow", () => {
     expect(document.body.querySelector<HTMLTextAreaElement>(".emailReplyComposer textarea")?.value).toBe("Unsaved local correction");
     expect(save).toHaveBeenCalledTimes(5); expect(read).not.toHaveBeenCalled();
     expect(api.emailMessages).not.toHaveBeenCalledWith("payment", expect.anything(), expect.anything());
-    expect(api.emailConversations).toHaveBeenLastCalledWith(expect.objectContaining({ mailbox_id: "", q: "", entry: "interaction" }), expect.any(AbortSignal));
+    expect(api.emailConversations).toHaveBeenLastCalledWith(expect.objectContaining({ mailbox_id: "", q: "" }), expect.any(AbortSignal));
   });
 
   it("clears stale details on address or search changes and restores the complete scope on reopen", async () => {
@@ -218,24 +209,23 @@ describe("email popup owner flow", () => {
   it("finishes saving before navigation and ignores a competing transition while saving", async () => {
     vi.mocked(api.emailMessages).mockImplementation(async id => ({ version: 1, messages: [mail(`saving-${id}`)] }));
     const draft: EmailDraft = { id: "save-before-navigation", version: 1, mailbox_id: "account-1", mode: "reply", reply_mail_id: "saving-purchase", to: ["vendor@example.com"], cc: [], subject: "Reply", body: "Generated body", state: "draft" };
-    vi.spyOn(api, "polishEmailReply").mockResolvedValue(draft);
     let finishSave!: (draft: EmailDraft) => void;
-    const save = vi.spyOn(api, "saveEmailDraft").mockImplementation(() => new Promise(resolve => { finishSave = resolve; }));
+    const save = vi.spyOn(api, "saveEmailDraft").mockResolvedValueOnce(draft).mockImplementation(() => new Promise(resolve => { finishSave = resolve; }));
     const savedDraft = { ...draft, version: 2, body: "The saved revision" };
     vi.spyOn(api, "emailDraft").mockResolvedValue(savedDraft);
     await open();
     await act(async () => document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")[0].click());
     await edit(document.body.querySelector(".emailReplyComposer textarea")!, "Generate my reply");
-    await act(async () => button(text.email.polishReply).click());
+    await act(async () => button(text.email.reply).click());
     await edit(document.body.querySelector(".emailReplyComposer textarea")!, savedDraft.body);
     await act(async () => document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")[1].click());
     expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe("Procurement");
-    await act(async () => button(text.email.information).dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    expect(save).toHaveBeenCalledOnce();
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: draft.id, body: savedDraft.body, expected_version: 1 }));
+    await act(async () => button(text.common.close).dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ id: draft.id, body: savedDraft.body, expected_version: 1 }));
     await act(async () => finishSave(savedDraft));
     expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe("Payment");
-    expect(api.emailConversations).toHaveBeenLastCalledWith(expect.objectContaining({ entry: "interaction" }), expect.any(AbortSignal));
+    expect(document.body.querySelector("dialog")).not.toBeNull();
     await act(async () => document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")[0].click());
     expect(document.body.querySelector<HTMLTextAreaElement>(".emailReplyComposer textarea")?.value).toBe(savedDraft.body);
   });
@@ -260,7 +250,6 @@ describe("email popup owner flow", () => {
       { ...status.mailboxes[0], id: "legacy-qq", provider: "qq_mail", address: "legacy@qq.com" },
       { ...status.mailboxes[0], id: "legacy-gmail", address: "legacy@gmail.com" }] });
     vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [{ ...mail("source"), receiving_address: outlook.address }] });
-    vi.mocked(api.emailPending).mockResolvedValue({ version: 1, messages: [{ ...mail("pending-source"), receiving_address: outlook.address }] });
     await open();
     const select = document.body.querySelector<HTMLSelectElement>(".emailAddressFilter select")!;
     expect([...select.options].map(option => [option.value, option.textContent])).toEqual([
@@ -272,9 +261,7 @@ describe("email popup owner flow", () => {
     expect(select.value).toBe("account-1");
     await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
     expect(document.body.querySelector(".emailConversationAddresses > div:first-child dd")?.textContent).toBe(deliveryAddress || "Outlook");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>(".emailCategoryTabs button")][2].click());
-    const receivingRow = [...document.body.querySelectorAll(".emailAddresses dt")].find(row => row.textContent === text.email.receivingAddress)!;
-    expect(receivingRow.nextElementSibling?.textContent).toBe(deliveryAddress || "Outlook");
+    expect(document.body.querySelector(".emailMessageIdentity")?.textContent).toBe(`${text.email.receivingAddress}: ${deliveryAddress || "Outlook"}`);
     expect(document.body.textContent).not.toContain(outlook.address);
     expect(api.markEmailViewed).not.toHaveBeenCalled();
   });
@@ -315,14 +302,12 @@ describe("email popup owner flow", () => {
     expect(input.value).toBe("unsaved search");
   });
 
-  it("lets Escape dismiss a sender-rule native picker before closing the mail dialog", async () => {
-    vi.spyOn(api, "emailSenderRules").mockResolvedValue({ rules: [{ id: "rule", address: "vendor@example.com", entry: "interaction", revision: 1, enabled: true }] });
+  it("lets Escape dismiss a native picker before closing the mail dialog", async () => {
     const supports = vi.fn((condition: string) => condition === "selector(select:open)");
     vi.stubGlobal("CSS", { supports });
     const trigger = await open();
-    await act(async () => button(text.email.senderRules).click());
     const popup = document.body.querySelector("dialog")!;
-    const select = popup.querySelector<HTMLSelectElement>(".emailRules select")!;
+    const select = popup.querySelector<HTMLSelectElement>(".emailAddressFilter select")!;
     expect(select).not.toBeNull();
     const nativeMatches = select.matches.bind(select);
     let pickerOpen = true;
@@ -343,49 +328,59 @@ describe("email popup owner flow", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("shows localized message summaries without a conversation overview and keeps source details safe", async () => {
+  it("lists threads by themselves and reads a mail only when it is expanded", async () => {
+    vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [mail("newest"), { ...mail("older"), arrived_at: "2026-09-07T08:00:00Z" }] });
+    vi.mocked(api.emailMessage).mockImplementation(async (id) => ({ ...mail(id), body_text: "Actual text", attachments: [{ id: "part", name: "quote.pdf", size: 2048, available: true }],
+      ...(id === "older" ? { verification: { state: "validity_unknown" as const } } : {}) }));
     const trigger = await open();
-    expect(document.body.querySelector("dialog[open]")).not.toBeNull();
-    expect(document.body.querySelectorAll(".emailConversationRow")).toHaveLength(2);
-    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    expect(document.body.textContent).toContain(text.email.suspectedDuplicate);
-    expect(document.body.textContent).not.toContain("AI OVERVIEW");
-    expect(document.body.textContent).not.toContain("A procurement topic");
-    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
-    expect(api.emailPresentations).toHaveBeenCalledWith("mail", ["102"], "en", expect.any(AbortSignal));
-    expect(document.body.querySelector(".emailRenderPreview")).not.toBeNull();
-    expect(document.body.querySelector(".emailRenderPreview iframe")).toBeNull();
-    const addressRows = document.body.querySelectorAll(".emailConversationAddresses > div");
-    expect(addressRows).toHaveLength(2);
-    expect(addressRows[0]?.querySelector("dt")?.textContent).toBe(text.email.conversationReceivingEmail);
-    expect(addressRows[0]?.querySelector("dd")?.textContent).toBe("owner@example.com");
-    expect(addressRows[1]?.querySelector("dt")?.textContent).toBe(text.email.conversationSenderEmail);
-    expect(addressRows[1]?.querySelector("dd")?.textContent).toBe("vendor@example.com");
-    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("Localized summary");
-    expect(document.body.textContent).not.toContain("Individual summary");
-    expect(document.body.textContent).not.toContain("<script>alert('untrusted')</script>");
+    expect([...document.body.querySelectorAll(".emailConversationRow b")].map((row) => row.textContent)).toEqual(["Procurement", "Payment"]);
+    expect(document.body.querySelector(".emailCategoryPane")).toBeNull();
+    expect(api.emailConversations).toHaveBeenLastCalledWith({ mailbox_id: "", q: "", cursor: "", limit: 30 }, expect.any(AbortSignal));
+    expect(api.emailMessage).not.toHaveBeenCalled();
+    await act(async () => document.body.querySelector<HTMLElement>(".emailConversationRow")!.click());
+    const card = (id: string) => document.body.querySelector<HTMLElement>(`[data-email-mail-id="${id}"]`)!;
+    // The newest mail stands last and open; earlier ones wait to be expanded.
+    expect([...document.body.querySelectorAll<HTMLElement>("[data-email-mail-id]")].map((item) => item.dataset.emailMailId)).toEqual(["older", "newest"]);
+    expect(api.emailMessage).toHaveBeenCalledExactlyOnceWith("newest", expect.any(AbortSignal));
+    expect(card("newest").textContent).toContain("quote.pdf");
+    expect(card("newest").querySelector(".emailStructuredContent")?.textContent).toContain("<script>alert('untrusted')</script>");
     expect(document.body.querySelector("script")).toBeNull();
+    expect(card("newest").querySelector(".emailVerificationMark")).toBeNull();
+    expect(card("older").textContent).not.toContain("quote.pdf");
+    await act(async () => { const details = card("older").querySelector("details")!; details.open = true; details.dispatchEvent(new Event("toggle")); });
+    expect(api.emailMessage).toHaveBeenLastCalledWith("older", expect.any(AbortSignal));
+    expect(card("older").querySelector(".emailVerificationMark")?.textContent).toBe(text.email.verification);
+    expect(card("older").querySelector("code")).toBeNull();
     expect(api.markEmailViewed).not.toHaveBeenCalled();
-    await act(async () => button(`${text.email.relatedConversation} 1`).click());
-    expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe("Payment");
-    await act(async () => button(text.email.reanalyze).click());
-    expect(api.reanalyzeEmail).toHaveBeenCalledWith("201");
-    expect(document.body.querySelectorAll(".emailConversationRow")).toHaveLength(2);
-    expect(document.body.querySelector("[data-email-mail-id='201']")).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(api.emailMessage).toHaveBeenCalledTimes(2);
     await act(async () => document.body.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(document.body.querySelector("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger);
-    await act(async () => trigger.click());
-    expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe("Payment");
   });
 
-  it("loads pending sources independently and sends versioned intake toggles without replacing send settings", async () => {
+  it("refreshes the list after sending and stays in the thread that was open", async () => {
+    vi.mocked(api.emailMessages).mockImplementation(async id => ({ version: 1, messages: [mail(`sent-${id}`)] }));
+    const draft: EmailDraft = { id: "sent-reply", version: 1, mailbox_id: "account-1", mode: "reply", reply_mail_id: "sent-purchase", to: ["vendor@example.com"], cc: [], subject: "Re: Subject", body: "Agreed", state: "draft" };
+    vi.spyOn(api, "saveEmailDraft").mockResolvedValue(draft);
+    vi.spyOn(api, "sendEmailDraft").mockResolvedValue({ ...draft, version: 2, state: "sent", conversation_id: "conversation-of-sparkclaw" });
     await open();
-    const pending = [...document.body.querySelectorAll<HTMLButtonElement>(".emailCategoryTabs button")][2];
-    await act(async () => pending.click());
-    expect(document.body.querySelector("[data-email-mail-id='pending-1']")).not.toBeNull();
-    expect(document.body.textContent).toContain(text.email.pendingHelp);
-    expect(api.markEmailViewed).not.toHaveBeenCalled();
+    await act(async () => document.body.querySelector<HTMLElement>(".emailConversationRow")!.click());
+    await edit(document.body.querySelector(".emailReplyComposer textarea")!, "Agreed");
+    await act(async () => button(text.email.reply).click());
+    vi.mocked(api.emailConversations).mockClear();
+    await act(async () => button(text.email.sendReply).click());
+    expect(document.body.textContent).toContain(text.email.sendSucceeded);
+    expect(api.emailConversations).toHaveBeenCalled();
+    expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe("Procurement");
+    expect(api.emailConversation).not.toHaveBeenCalledWith("conversation-of-sparkclaw", expect.anything());
+  });
+
+  it("offers only signed-in mailboxes as a filter and sends versioned intake toggles", async () => {
+    const never = { ...status.mailboxes[0], id: "", active_binding: false, intake_enabled: false, state: "starting", address: "" };
+    vi.mocked(api.emailSyncStatus).mockResolvedValue({ ...status, mailboxes: [...status.mailboxes, { ...never, provider: "outlook" }, { ...never, provider: "qq_mail" }] });
+    await open();
+    expect([...document.body.querySelectorAll<HTMLOptionElement>(".emailAddressFilter option")].map((option) => option.value)).toEqual(["", "account-1"]);
     await act(async () => button(text.email.receivingSettings).click());
     const toggle = document.body.querySelector<HTMLInputElement>("input[type=checkbox]")!;
     expect(toggle.checked).toBe(true);
@@ -415,44 +410,6 @@ describe("email popup owner flow", () => {
     await act(async () => toggle.click());
     expect(api.updateEmailIntake).toHaveBeenCalledWith("gmail", true, 7);
   });
-  it("routes notifications and uncertain interaction mail independently, and remembers a sender change", async () => {
-    const uncertain = { ...mail("uncertain"), current_sender_address: "service@example.com", current_sender_rule_revision: 4, classification: { category: "unknown" as const, effective_entry: "interaction" as const, source: "fallback" as const, state: "failed", revision: 2, sender_address: "service@example.com" } };
-    const notice = { ...mail("notice"), classification: { ...uncertain.classification, category: "notification" as const, effective_entry: "notification" as const, source: "model" as const } };
-    vi.mocked(api.emailInteractionMails).mockResolvedValue({ version: 1, messages: [uncertain] });
-    vi.mocked(api.emailNotifications).mockResolvedValue({ version: 1, messages: [notice] });
-    vi.spyOn(api, "emailMessage").mockResolvedValue(uncertain);
-    vi.spyOn(api, "emailSenderRules").mockResolvedValue({ rules: [{ id: "rule", address: "service@example.com", entry: "interaction", revision: 4, enabled: true }] });
-    vi.spyOn(api, "classifyEmail").mockResolvedValue({ classification: { ...uncertain.classification, effective_entry: "notification", source: "manual", revision: 3 } });
-    await open();
-    await act(async () => (Array.from(document.body.querySelectorAll<HTMLButtonElement>(".emailConversationRow")).find((row) => row.textContent?.includes("Subject uncertain"))!).click());
-    expect(document.body.textContent).toContain(text.email.classificationFailed);
-    expect(document.body.textContent).not.toContain(text.email.classificationUncertain);
-    await act(async () => button(text.email.moveToInformation).click());
-    expect(document.body.textContent).toContain(text.email.rememberSender);
-    await act(async () => button(text.email.saveClassification).click());
-    expect(api.classifyEmail).toHaveBeenCalledWith("uncertain", expect.objectContaining({ entry: "notification", expected_version: 2, expected_rule_version: 4, remember_sender: true }));
-    await act(async () => button(text.email.information).click());
-    expect(api.emailNotifications).toHaveBeenCalledWith(expect.objectContaining({ unassigned_only: true }), expect.any(AbortSignal));
-    expect(api.emailConversations).toHaveBeenCalledWith(expect.objectContaining({ entry: "notification" }), expect.any(AbortSignal));
-    expect(document.body.querySelectorAll(".emailConversationRow")).toHaveLength(3);
-    expect(document.body.textContent).toContain("Subject notice");
-    expect(api.markEmailViewed).not.toHaveBeenCalled();
-  });
-
-  it("keeps event names independent while switching historical mail summaries with the display language", async () => {
-    vi.mocked(api.emailPresentations).mockImplementation(async (kind, ids, language) => ({ items: ids.map((id) => ({ target_kind: kind, target_id: id, presentation_language: language, state: "ready" as const, revision: 1, analysis_revision: "1", title: language === "zh" ? "采购事项" : "Procurement", summary: language === "zh" ? "采购摘要" : "Summary" })) }));
-    await open();
-    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    await act(async () => root.render(<EmailPopupEntry text={dictionaries.zh} language="zh" />));
-    expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe("Procurement");
-    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("采购摘要");
-    expect(api.emailPresentations).toHaveBeenCalledWith("mail", ["102"], "zh", expect.any(AbortSignal));
-    vi.mocked(api.reanalyzeEmail).mockRejectedValue(new Error("Internal English error /private/path"));
-    await act(async () => button(dictionaries.zh.email.reanalyze).click());
-    expect(document.body.textContent).toContain(dictionaries.zh.email.actionFailed);
-    expect(document.body.textContent).not.toContain("Internal English error");
-  });
-
   it("shows an incomplete history without blocking source reading or reply", async () => {
     vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [{ ...mail("102"), history_state: "partial", history_reason: "/private/diagnostic" }, { ...mail("103"), history_state: "partial" }] });
     await open();
@@ -460,12 +417,10 @@ describe("email popup owner flow", () => {
     expect(document.body.textContent).toContain(text.email.historyMissing);
     expect(document.body.textContent).not.toContain("/private/diagnostic");
     expect(document.body.querySelectorAll(".emailDetailHeader .emailWarning")).toHaveLength(1);
-    expect(document.body.querySelectorAll(".emailMessage > .emailWarning")).toHaveLength(0);
     expect(document.body.querySelector(".emailRenderPreview")).not.toBeNull();
     expect(document.body.querySelector(".emailRenderPreview iframe")).toBeNull();
-    expect(document.body.querySelector(`textarea[aria-label="${text.email.replyIntent}"]`)).not.toBeNull();
-    expect(button(text.email.polishReply).disabled).toBe(true);
-    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
+    expect(document.body.querySelector(`textarea[aria-label="${text.email.body}"]`)).not.toBeNull();
+    expect(button(text.email.reply).disabled).toBe(true);
   });
 
   it("deletes the selected conversation rather than an individual mail", async () => {
@@ -489,61 +444,7 @@ describe("email popup owner flow", () => {
     expect(document.body.textContent).not.toContain("capture_failed");
     expect(document.body.querySelector(".emailRenderPreview")).not.toBeNull();
     expect(document.body.querySelector(".emailRenderPreview iframe")).toBeNull();
-    expect(document.body.querySelector(`textarea[aria-label="${text.email.replyIntent}"]`)).not.toBeNull();
-    expect(button(text.email.polishReply).disabled).toBe(true);
+    expect(document.body.querySelector(`textarea[aria-label="${text.email.body}"]`)).not.toBeNull();
+    expect(button(text.email.reply).disabled).toBe(true);
   });
-
-  it("labels source fallback names and shows original classification evidence with a localized summary", async () => {
-    const fallback = { ...conversation("purchase"), title: "Delivery update", title_state: "source_fallback" as const };
-    vi.mocked(api.emailConversations).mockResolvedValue({ version: 1, conversations: [fallback, { ...conversation("payment"), title: "", title_state: "pending" }] });
-    vi.mocked(api.emailConversation).mockResolvedValue({ version: 1, conversation: fallback });
-    vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [{ ...mail("102"), classification: { category: "interaction", effective_entry: "interaction", source: "model", state: "ready", revision: 1, reason_code: "body_evidence", evidence: [{ ref: "representation:102:body", text: "Please confirm the delivery date." }] } }] });
-    await open();
-    expect(document.body.textContent).toContain(text.email.eventAwaitingName);
-    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    expect(document.body.querySelector(".emailDetailHeader h2")?.textContent).toBe(`${text.email.originalSubject}: Delivery update`);
-    expect(document.body.textContent).toContain(text.email.classifiedByBody);
-    expect(document.body.textContent).toContain(text.email.sourceEvidence);
-    expect(document.body.querySelector(".emailClassification blockquote")?.textContent).toBe("Please confirm the delivery date.");
-    expect(api.emailPresentations).toHaveBeenCalledWith("mail", ["102"], "en", expect.any(AbortSignal));
-    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
-  });
-
-  it("never asks the gateway to generate a summary when a mail is opened", async () => {
-    vi.mocked(api.emailPresentations).mockImplementation(async (kind, ids, language) => ({ items: ids.map((id) => ({ target_kind: kind, target_id: id, presentation_language: language, state: "missing" as const, revision: 0, analysis_revision: "historical-source" })) }));
-    vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [{ ...mail("102"), summary: "后台已生成的邮件摘要", summary_state: "current" }] });
-    await act(async () => root.render(<EmailPopupEntry text={dictionaries.zh} language="zh" />));
-    await act(async () => button(dictionaries.zh.email.title).click());
-    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    expect(api.emailPresentations).toHaveBeenCalledWith("mail", ["102"], "zh", expect.any(AbortSignal));
-    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
-    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("后台已生成的邮件摘要");
-  });
-
-  it("shows a cached presentation before the gateway answers", async () => {
-    await writeEmailCache([[emailPresentationCacheKey("mail", "zh", "102"), { target_kind: "mail", target_id: "102", presentation_language: "zh", state: "ready", revision: 1, analysis_revision: "r", summary: "缓存的摘要" }]]);
-    vi.mocked(api.emailPresentations).mockImplementation(() => new Promise(() => {}));
-    await act(async () => root.render(<EmailPopupEntry text={dictionaries.zh} language="zh" />));
-    await act(async () => button(dictionaries.zh.email.title).click());
-    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    expect(document.body.querySelector(".emailConversationSummary")?.textContent).toBe("缓存的摘要");
-    expect(api.ensureEmailPresentations).not.toHaveBeenCalled();
-  });
-
-  it("distinguishes a failed classification job from a semantic uncertainty", async () => {
-    vi.mocked(api.emailMessages).mockResolvedValue({ version: 1, messages: [{ ...mail("102"), classification_state: "failed", classification: { category: "unknown", effective_entry: "interaction", source: "fallback", state: "ready", revision: 1, reason_code: "classification_uncertain" } }] });
-    await open();
-    await act(async () => (document.body.querySelector(".emailConversationRow") as HTMLElement).click());
-    expect(document.body.textContent).toContain(text.email.classificationFailed);
-    expect(document.body.textContent).not.toContain(text.email.classificationUncertain);
-  });
-
-  it("shows event-scope counts for notifications", async () => {
-    vi.mocked(api.emailConversations).mockResolvedValue({ version: 1, conversations: [], counts: { total: 205, unseen: 104 } });
-    await open();
-    await act(async () => button(text.email.information).click());
-    expect(document.body.textContent).toContain(`${text.email.matchingMessages}: 205`);
-    expect(api.emailConversations).toHaveBeenLastCalledWith(expect.objectContaining({ entry: "notification", cursor: "" }), expect.any(AbortSignal));
-  });
-
 });

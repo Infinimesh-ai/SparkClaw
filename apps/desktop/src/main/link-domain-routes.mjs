@@ -32,6 +32,12 @@ function listArgs(query) {
   }
   return args;
 }
+// Files are read in chunks, each from the offset the last one named.
+function offsetArg(query) {
+  if (query.offset === undefined) return {};
+  if (!/^(0|[1-9][0-9]{0,8})$/u.test(query.offset)) throw new Error("Query is invalid");
+  return { offset: Number(query.offset) };
+}
 export const TYPED_ROUTES = Object.freeze([
   // medicine
   { method: "POST", path: "/api/medicine/sync", op: "medicine.sync", args: body },
@@ -82,7 +88,6 @@ export const TYPED_ROUTES = Object.freeze([
     ["POST", "/api/email/providers/{provider}/check", "mail.providers.check", true],
     ["POST", "/api/email/providers/{provider}/login-browser", "mail.providers.login", true],
     ["GET", "/api/v1/mail/mailboxes", "mail.mailboxes"], ["POST", "/api/v1/mail/{mailbox}/sync", "mail.sync"],
-    ["GET", "/api/v1/mail/{mailbox}/messages/{mail}/attachments/{part}", "mail.attachment"],
     ["POST", "/api/email/messages/viewed", "mail.viewed", true],
     ["GET", "/api/email/messages/{mail}", "mail.message"], ["GET", "/api/email/messages/{mail}/verification", "mail.verification"],
     ["GET", "/api/email/messages/{mail}/render-preview", "mail.render_preview"],
@@ -113,7 +118,8 @@ export const TYPED_ROUTES = Object.freeze([
     args: ({ params, query }) => ({ ...listArgs(query), conversation: params.conversation }) },
   { method: "GET", path: "/api/email/drafts", op: "mail.drafts.list", reply: true, query: ["cursor", "mailbox_id", "q", "limit", "draft"], args: ({ query }) => listArgs(query) },
   { method: "GET", path: "/api/email/sync-warnings", op: "mail.sync.warnings", reply: true, query: ["mailbox_id", "cursor", "limit"], args: ({ query }) => listArgs(query) },
-  { method: "GET", path: "/api/email/messages/{mail}/file", op: "mail.file", reply: true, query: ["part_id"], args: ({ params, query }) => ({ mail: params.mail, ...query }) },
+  { method: "GET", path: "/api/email/messages/{mail}/file", op: "mail.file", reply: true, query: ["part_id", "offset"], args: ({ params, query }) => ({ mail: params.mail, ...query, ...offsetArg(query) }) },
+  { method: "GET", path: "/api/v1/mail/{mailbox}/messages/{mail}/attachments/{part}", op: "mail.attachment", reply: true, query: ["offset"], args: ({ params, query }) => ({ ...params, ...offsetArg(query) }) },
   // A page of the mail window asks for up to 100 presentations at once.
   { method: "GET", path: "/api/email/presentations", op: "mail.presentations.get", reply: true, query: ["target_kind", "language"], multi: { target_id: 100 },
     args: ({ query, multi }) => ({ ...query, ...(multi.target_id ? { target_ids: multi.target_id } : {}) }) },

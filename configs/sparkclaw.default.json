@@ -229,7 +229,6 @@
     "retention_days": 90
   },
   "email_intake": {
-    "analysis": true,
     "push_direct_fetch": false,
     "push_qualification_threshold": 3,
     "qualified_poll_interval_seconds": 0

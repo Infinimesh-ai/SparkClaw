@@ -59,7 +59,7 @@ func (s *Service) ClientSyncMessages(ctx context.Context, q store.EmailQuery) (M
 					view.BodyText = strings.ReplaceAll(view.BodyText, code, "••••••")
 				}
 				view.Summary = ""
-			} else if row.Classification != nil && row.Classification.NotificationSubtype == "verification" {
+			} else if view.Classification != nil && view.Classification.NotificationSubtype == "verification" {
 				view.Subject, view.BodyText, view.Summary = "", "", ""
 			}
 			view.Verification = nil

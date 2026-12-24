@@ -95,10 +95,18 @@ function resultResponse(result) {
     ...(result.retryable !== undefined ? { "x-sparkclaw-retryable": String(result.retryable === true) } : {}) });
 }
 
+// The backend does not offer the method: nothing ran, and sending or asking
+// again answers the same.
+const REFUSED = "unsupported_capability";
+const refusedResult = (error) => ({ status: CODE_STATUS[REFUSED], error_code: REFUSED, retryable: false,
+  body: { error: error.message, code: REFUSED, error_code: REFUSED, retryable: false } });
+const wasRefused = (record) => record?.response?.body?.code === REFUSED;
+
 // A link failure in the shape the original screens handle. A typed
 // method's failure carries its domain reason, which keeps the original
 // status and error code.
 function failureResult(error) {
+  if (error instanceof LinkError && error.code === REFUSED) return refusedResult(error);
   if (error instanceof LinkError && error.reason && !linkNotSent(error)) {
     const status = REASON_STATUS[error.reason] ?? CODE_STATUS[error.code] ?? 503;
     return { status, error_code: error.reason, error: error.message || error.reason, retryable: error.retryable,
@@ -266,6 +274,10 @@ export class LinkDomainClient {
       journal.retire(resource, record.operation_id, { reason: "new_foreground_action", ...(init.actionID ? { action_id: init.actionID } : {}), ...(revision ? { revision } : {}) });
       record = undefined;
     }
+    if (wasRefused(record)) {
+      journal.retire(resource, record.operation_id, { reason: "refused_by_backend" });
+      record = undefined;
+    }
     if (record?.phase === "applied" && record.response?.body?.code === "operation_not_sent") {
       // Only a new foreground action succeeds a change that was never sent.
       journal.retire(resource, record.operation_id, { reason: "explicit_retry_after_non_submission" });
@@ -273,7 +285,8 @@ export class LinkDomainClient {
     }
     if (record && !(record.phase === "applied" && !journal.matches(record, request))) {
       const response = await this.#reconcileMutation(journal, resource, record, init);
-      if (!journal.matches(record, request)) {
+      const refused = wasRefused(journal.read(resource));
+      if (!refused && !journal.matches(record, request)) {
         const receivingNotApplied = record.operation === "mail.intake.update" && request.operation === record.operation &&
           journal.read(resource)?.response?.body?.code === "email_intake_not_applied";
         if (journal.read(resource)?.response) journal.complete(resource, record.operation_id);
@@ -281,8 +294,12 @@ export class LinkDomainClient {
         if (receivingNotApplied) return this.#presentationResponse(resource, response);
         throw new Error("The previous change was reconciled. Review the current value before making another change");
       }
-      if (journal.read(resource)?.response || record.schema_version === 1) journal.complete(resource, record.operation_id);
-      return this.#presentationResponse(resource, response);
+      if (journal.matches(record, request)) {
+        if (journal.read(resource)?.response || record.schema_version === 1) journal.complete(resource, record.operation_id);
+        return this.#presentationResponse(resource, response);
+      }
+      // The earlier change was refused, so nothing stands before this one.
+      journal.retire(resource, record.operation_id, { reason: "refused_by_backend" });
     }
     record = journal.prepare(resource, request, { revision, actionID: init.actionID, deadline: Date.now() + requestTimeout(request.operation, this.timeoutMS), authorizationRevision: 1 });
     const response = await this.#reconcileMutation(journal, resource, record, init);
@@ -309,6 +326,12 @@ export class LinkDomainClient {
             current(); journal.saveResult(resource, record.operation_id, { status: 409, body: { error: "The original change did not reach the backend", code: "operation_not_sent" } });
             return mutationResponse(journal.read(resource).response);
           }
+          if (error instanceof LinkError && error.code === REFUSED && record.schema_version === 2) {
+            // Also a change recorded for a backend that offered the method.
+            current(); const { status, body } = refusedResult(error);
+            journal.saveResult(resource, record.operation_id, { status, body });
+            return mutationResponse(journal.read(resource).response);
+          }
           if (error instanceof LinkError && error.code === "outcome_unknown" && record.schema_version === 2 && record.operation === "mail.intake.update" &&
               this.capabilities.operations.includes("mail.intake.reconcile")) receipt = await this.#reconcileIntake(record, init);
           else if (error instanceof LinkError && error.code === "outcome_unknown") throw new Error("The previous change has an unknown outcome; it will not be repeated");
@@ -332,9 +355,9 @@ export class LinkDomainClient {
         current();
         const body = await response.clone().json().catch(ignoreError("link-domain-client:response.json"));
         const unresolved = [body?.code, body?.error_code, response.headers.get("x-sparkclaw-error-code")].some(code => ["operation_outcome_unknown", "operation_receipt_unavailable"].includes(code));
-        const notSent = body?.code === "operation_not_sent";
+        const notRun = ["operation_not_sent", REFUSED].includes(body?.code);
         // Unclassified server failures cannot prove whether an effect committed.
-        if (!unresolved && (response.status < 500 || notSent)) journal.saveResult(resource, record.operation_id, { status: response.status, ...(body !== undefined ? { body } : {}) });
+        if (!unresolved && (response.status < 500 || notRun)) journal.saveResult(resource, record.operation_id, { status: response.status, ...(body !== undefined ? { body } : {}) });
         return response;
       } catch (error) {
         if (error instanceof LocalMailAttachmentError) {

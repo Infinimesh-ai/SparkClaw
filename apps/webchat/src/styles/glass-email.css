@@ -27,8 +27,7 @@
   stroke-width: 1.75;
 }
 .glassWorkbench .emailPopup :is(.emailPopupClose, .emailMobileBack) svg,
-.glassWorkbench .emailPopup svg.lucide-chevron-down,
-.glassWorkbench .emailPopup .emailCategoryNote svg {
+.glassWorkbench .emailPopup svg.lucide-chevron-down {
   width: 16px;
   height: 16px;
 }
@@ -127,23 +126,6 @@
 .glassWorkbench .emailSyncState .emailTextButton { padding-inline: 0; border: 0; border-radius: 0; }
 .glassWorkbench .emailSyncState .emailTextButton:hover:not(:disabled) { background: transparent; }
 .glassWorkbench .emailSyncNow { background: var(--ui-glass); }
-.glassWorkbench .emailCategoryPane { padding: 16px 10px 12px; background: var(--ui-glass); }
-.glassWorkbench .emailCategoryPane .emailCategoryTabs { gap: 5px; }
-.glassWorkbench .emailCategoryTabs button {
-  min-height: 42px;
-  border: 1px solid transparent;
-  border-radius: 13px;
-  color: var(--ui-muted);
-}
-.glassWorkbench .emailCategoryTabs button:hover:not(:disabled) { background: var(--ui-glass); }
-.glassWorkbench .emailCategoryTabs button.selected {
-  color: var(--ui-ink);
-  border-color: var(--ui-glass-edge);
-  background: var(--ui-glass-strong);
-  box-shadow: inset 0 1px 0 var(--ui-glass-highlight), 0 3px 10px var(--ui-glass-shadow);
-}
-.glassWorkbench .emailCategoryTabs button.selected small { color: var(--ui-blue); background: var(--email-blue-soft); }
-.glassWorkbench .emailCategoryTabs button span { min-width: 0; overflow-wrap: anywhere; }
 .glassWorkbench .emailConversationPane { background: var(--ui-glass); }
 .glassWorkbench .emailConversationHeader { min-height: 64px; }
 .glassWorkbench .emailConversationHeader > button { width: 36px; height: 36px; flex-basis: 36px; border-radius: 12px; }
@@ -184,10 +166,7 @@
 .glassWorkbench .emailSync > .emailDeleteConfirm > div { min-width: 0; flex: 1 1 100%; }
 .glassWorkbench .emailSync > .emailDeleteConfirm p { margin: 6px 0; overflow-wrap: anywhere; }
 .glassWorkbench .emailSync > .emailDeleteConfirm > button:first-of-type { margin-inline-start: auto; }
-.glassWorkbench .emailRule + .emailRule { border-top: 1px solid var(--email-line); }
-.glassWorkbench .emailRule select,
 .glassWorkbench .emailComposer :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
-.glassWorkbench .emailEventEdit :is(input:not([type="checkbox"]), select),
 .glassWorkbench .emailReplyComposer > textarea,
 .glassWorkbench .emailReplyComposer .emailReplyBody textarea {
   border: 1px solid color-mix(in srgb, var(--ui-muted) 18%, var(--ui-glass-edge));
@@ -196,12 +175,10 @@
   background: var(--email-reading);
   box-shadow: inset 0 1px 0 var(--ui-glass-highlight);
 }
-.glassWorkbench .emailComposer :is(input:not([type="checkbox"]), select),
-.glassWorkbench .emailEventEdit :is(input:not([type="checkbox"]), select),
-.glassWorkbench .emailRule select { min-height: 40px; }
+.glassWorkbench .emailComposer :is(input:not([type="checkbox"]), select) { min-height: 40px; }
 .glassWorkbench .emailPopup :is(input, textarea)::placeholder { color: var(--ui-muted); }
 .glassWorkbench .emailPopup :is(.emailSearch, .emailAddressFilter):focus-within,
-.glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer, .emailEventEdit) :is(input, select, textarea):focus {
+.glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) :is(input, select, textarea):focus {
   border-color: var(--ui-blue);
   outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-blue) 12%, transparent);
@@ -221,7 +198,7 @@
   background: var(--ui-glass-strong);
   box-shadow: inset 0 1px 0 var(--ui-glass-highlight), 0 -8px 28px var(--ui-glass-shadow);
 }
-.glassWorkbench .emailPopup :is(.emailClassificationEdit, .emailEventEdit form, .emailDeleteConfirm) {
+.glassWorkbench .emailPopup .emailDeleteConfirm {
   border-radius: 14px;
   background: var(--ui-glass);
 }
@@ -301,20 +278,20 @@
   line-height: var(--line-ui);
 }
 .glassWorkbench .emailRules > input { width: 100%; margin-bottom: 12px; }
-.glassWorkbench .emailPopup :is(.emailRules > input, .emailCleanup input[type="date"], .emailRule select, .emailReplyComposer section select):focus-visible {
+.glassWorkbench .emailPopup :is(.emailRules > input, .emailCleanup input[type="date"], .emailReplyComposer section select):focus-visible {
   border-color: var(--ui-blue);
   outline: 2px solid var(--ui-blue);
   outline-offset: 2px;
   box-shadow: none;
 }
-.glassWorkbench .emailPopup :is(.emailSyncDetails, .emailClassificationEdit, .emailEventEdit form, .emailVerification, .emailDeleteConfirm, .emailComposer section[role="region"]) .emailTextButton:not(.emailComposeSend):not(.emailDangerText) {
+.glassWorkbench .emailPopup :is(.emailSyncDetails, .emailDeleteConfirm, .emailComposer section[role="region"]) .emailTextButton:not(.emailComposeSend):not(.emailDangerText) {
   min-height: 36px;
   border-color: var(--ui-glass-edge);
   color: var(--ui-ink);
   background: var(--ui-glass);
   box-shadow: inset 0 1px 0 var(--ui-glass-highlight);
 }
-.glassWorkbench .emailPopup :is(.emailSyncDetails, .emailClassificationEdit, .emailEventEdit form, .emailVerification, .emailDeleteConfirm, .emailComposer section[role="region"]) .emailTextButton:not(.emailComposeSend):not(.emailDangerText):hover:not(:disabled) {
+.glassWorkbench .emailPopup :is(.emailSyncDetails, .emailDeleteConfirm, .emailComposer section[role="region"]) .emailTextButton:not(.emailComposeSend):not(.emailDangerText):hover:not(:disabled) {
   background: var(--ui-glass-strong);
 }
 .glassWorkbench .emailRules > .emailTextButton {
@@ -338,8 +315,7 @@
   box-shadow: inset 0 1px 0 var(--ui-glass-highlight);
   outline: none;
 }
-.glassWorkbench .emailRules > div:not(.emailRule),
-.glassWorkbench .emailPopup :is(.emailClassificationEdit, .emailEventEdit form, .emailVerification) {
+.glassWorkbench .emailRules > div {
   padding: 14px;
   border: 1px solid var(--email-line);
   border-radius: 16px;
@@ -348,14 +324,11 @@
   box-shadow: inset 0 1px 0 var(--ui-glass-highlight);
   overflow-wrap: anywhere;
 }
-.glassWorkbench .emailRules > div:not(.emailRule) { margin-top: 12px; }
-.glassWorkbench .emailRule { gap: 10px 12px; padding-block: 12px; }
-.glassWorkbench .emailRule > strong { flex: 1 1 180px; min-width: 0; }
-.glassWorkbench .emailRule > small { color: var(--ui-muted); }
+.glassWorkbench .emailRules > div { margin-top: 12px; }
 .glassWorkbench .emailCoverage { border-color: var(--email-line); }
 .glassWorkbench .emailCleanup { gap: 10px; }
 .glassWorkbench .emailCleanup label { min-width: 0; flex-wrap: wrap; gap: 8px; }
-.glassWorkbench .emailPopup :is(.emailCapacityWarning, .emailLoginRecovery, .emailConcern) {
+.glassWorkbench .emailPopup :is(.emailCapacityWarning, .emailLoginRecovery) {
   color: var(--ui-ink);
   border-color: color-mix(in srgb, var(--amber-warning) 28%, var(--email-line));
   background: color-mix(in srgb, var(--amber-warning) 6%, var(--email-reading));
@@ -364,7 +337,6 @@
   padding-block: 12px;
   border-bottom: 1px solid var(--email-line);
 }
-.glassWorkbench .emailConcern { border-radius: 16px; }
 .glassWorkbench .emailPopup .emailDeleteConfirm {
   border-color: color-mix(in srgb, var(--crimson-danger) 28%, var(--email-line));
   background: color-mix(in srgb, var(--crimson-danger) 5%, var(--email-reading));
@@ -375,7 +347,7 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
 }
 .glassWorkbench .emailPopup .emailDangerButton:hover:not(:disabled) { filter: brightness(1.06); }
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details) {
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details) {
   margin-block: 12px;
   padding: 0;
   border: 1px solid var(--email-line);
@@ -383,7 +355,7 @@
   color: var(--ui-muted);
   background: var(--email-reading);
 }
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details) > summary {
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details) > summary {
   box-sizing: border-box;
   min-height: 40px;
   margin: 0;
@@ -395,26 +367,17 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details) > summary::marker { color: var(--ui-muted); }
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details) > summary:hover,
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details)[open] > summary {
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details) > summary::marker { color: var(--ui-muted); }
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details) > summary:hover,
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details)[open] > summary {
   color: var(--ui-ink);
   background: var(--ui-glass);
 }
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details) > summary:focus-visible {
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details) > summary:focus-visible {
   outline: 2px solid var(--ui-blue);
   outline-offset: 2px;
 }
-.glassWorkbench .emailPopup :is(.emailClassification > details, .emailConversationTechnical, .emailRenderPreview, .emailVerification > details, .emailComposer section details, .emailReplyComposer section details) > :not(summary) { margin: 12px; }
-.glassWorkbench .emailPopup :is(.emailClassification, .emailVerification) blockquote {
-  padding: 10px 12px;
-  border-left: 2px solid var(--ui-input-edge);
-  border-radius: 0 10px 10px 0;
-  background: var(--ui-glass);
-  color: var(--ui-muted);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+.glassWorkbench .emailPopup :is(.emailRenderPreview, .emailComposer section details, .emailReplyComposer section details) > :not(summary) { margin: 12px; }
 .glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) section:not(.emailRules) > h4 { margin: 0 0 10px; font-size: var(--font-ui); line-height: var(--line-ui); }
 .glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) > section:not(.emailRules):not([role]),
 .glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) > fieldset > section {
@@ -434,20 +397,7 @@
   font: var(--font-code)/var(--line-code) var(--mono);
   overflow-wrap: anywhere;
 }
-.glassWorkbench .emailPopup .emailVerification { margin-block: 14px; }
-.glassWorkbench .emailVerification > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.glassWorkbench .emailVerification > div > code {
-  padding: 9px 12px;
-  border: 1px solid var(--ui-glass-edge);
-  border-radius: 12px;
-  background: var(--ui-glass);
-  color: var(--ui-ink);
-  font-family: var(--mono);
-  font-size: var(--font-section);
-  letter-spacing: .08em;
-  overflow-wrap: anywhere;
-}
-.glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer, .emailVerification) > [role="alert"] { color: var(--crimson-danger); }
+.glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) > [role="alert"] { color: var(--crimson-danger); }
 .glassWorkbench .emailPopup .emailProgress { border-color: var(--ui-input-edge); border-radius: 8px; padding: 3px 7px; }
 .glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) section[role="region"] > .emailTextButton { margin: 6px 6px 0 0; }
 .glassWorkbench .emailPopup button:disabled { box-shadow: none; }
@@ -458,16 +408,11 @@
   .glassWorkbench .emailToolbarActions { gap: 4px; }
   .glassWorkbench .emailToolbarActions .emailTextButton { min-height: 36px; padding-inline: 8px; }
   .glassWorkbench .emailSyncBar { gap: 7px; }
-  .glassWorkbench .emailCategoryPane { padding: 8px; }
-  .glassWorkbench .emailCategoryTabs button { min-height: 40px; gap: 4px; font-size: var(--font-label); line-height: var(--line-label); }
   .glassWorkbench .emailReplyComposer { padding: 16px; }
   .glassWorkbench .emailPopup :is(.emailCapacityWarning, .emailLoginRecovery) { padding-inline: 16px; }
   .glassWorkbench .emailPopup :is(.emailRules, .emailSyncDetails) { max-height: 32dvh; }
   .glassWorkbench .emailCleanup label { flex: 1 1 100%; }
   .glassWorkbench .emailCleanup input[type="date"] { flex: 1 1 150px; }
-  .glassWorkbench .emailRule > select { flex: 1 1 130px; max-width: 100%; }
-  .glassWorkbench .emailEventEdit form { min-width: 0; }
-  .glassWorkbench .emailDetailHeader > .emailEventEdit:has(form) { display: block; margin-right: 0; }
   .glassWorkbench .emailPopup :is(.emailComposer, .emailReplyComposer) section[role="region"] > .emailTextButton { width: 100%; justify-content: center; margin-inline: 0; }
 }
 @media (prefers-reduced-transparency: reduce) {

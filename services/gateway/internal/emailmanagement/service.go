@@ -43,7 +43,7 @@ type Options struct {
 	// passed protocol fixtures and live qualification on this runtime.
 	QualifiedWakeProviders map[string]bool
 	PushDirectFetch        PushDirectFetchOptions
-	// AnalysisOff keeps mail away from every model: no summaries,
+	// AnalysisOff keeps mail away from every model, as the Gateway does: no summaries,
 	// classification, assignment, presentations or reply polishing. Mail is
 	// received and parsed as before.
 	AnalysisOff bool

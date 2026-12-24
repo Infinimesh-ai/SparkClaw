@@ -6,7 +6,7 @@ import type { EmailSyncStatus, EmailCleanupScope, EmailSyncWarning, EmailMailbox
 import type { EmailProviderStatus } from "../api/types";
 import type { Copy, Language } from "../i18n";
 import { formatDateTime } from "../lib/format";
-import { EmailProgress, emailMailboxLabel } from "./emailCommon";
+import { EmailProgress, emailMailboxKey, emailMailboxLabel } from "./emailCommon";
 import { useEmailRefresh } from "../hooks/useEmailRefresh";
 import { newWorkbenchRequestID } from "../lib/workbenchRequest";
 
@@ -192,7 +192,7 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
         <button className="emailTextButton" type="button" autoFocus disabled={Boolean(busy)} onClick={cancelCleanup}>{text.common.cancel}</button>
         <button className="emailDangerButton" type="button" disabled={Boolean(busy)} aria-busy={busy === "cleanup"} onClick={() => void cleanup()}>{text.email.cleanupConfirmAction}</button>
       </div>}
-      {(status?.mailboxes ?? []).filter((mailbox) => mailbox.intake_enabled && mailbox.state === "login_required").map((mailbox) => <div className="emailLoginRecovery" role="status" key={mailbox.id}>
+      {(status?.mailboxes ?? []).filter((mailbox) => mailbox.intake_enabled && mailbox.state === "login_required").map((mailbox) => <div className="emailLoginRecovery" role="status" key={emailMailboxKey(mailbox)}>
         <strong>{emailMailboxLabel(mailbox)}</strong><span>{text.email.loginExpired}</span>
         {loginEnabled && <button className="emailTextButton" disabled={cleanupDisabled} onClick={() => void recover(mailbox, false)}>{text.email.signInAgain}</button>}
         <button className="emailTextButton" disabled={cleanupDisabled || !resumeEnabled} onClick={() => void recover(mailbox, true)}>{text.email.resumeAfterLogin}</button>
@@ -229,15 +229,15 @@ export function EmailSync({ status, providers, mailboxId, text, language, onRefr
             </div>;
           })}
         </section>)}
-        {(status?.mailboxes ?? []).map((mailbox) => <div className="emailCoverage" key={mailbox.id}>
+        {(status?.mailboxes ?? []).map((mailbox) => <div className="emailCoverage" key={emailMailboxKey(mailbox)}>
           <strong>{emailMailboxLabel(mailbox)}</strong> <EmailProgress state={mailbox.state} text={text} />
           {mailbox.last_sync_at && <span>{text.email.lastSync}: {formatDateTime(mailbox.last_sync_at, language)}</span>}
           {(mailbox.coverage_start || mailbox.coverage_end) && <span>{text.email.coverage}: {mailbox.coverage_start ? formatDateTime(mailbox.coverage_start, language) : "—"} → {mailbox.coverage_end ? formatDateTime(mailbox.coverage_end, language) : "—"}</span>}
           {mailbox.gap && <p className="emailWarning">{text.email.coverageGap}: {text.email.needsAttention}</p>}
           {mailbox.error && <p className="emailWarning">{text.email.needsAttention}</p>}
           {mailbox.provider_mode === "unqualified" && <p className="emailWarning">{text.email.incrementalUnqualified}</p>}
-          {((mailbox.suppressed_mail_count ?? 0) > 0 || (mailbox.coverage_gap_count ?? 0) > 0) && <button className="emailTextButton" disabled={Boolean(busy)} onClick={() => void loadWarnings(mailbox.id)}>{text.email.viewWarnings}</button>}
-          <button className="emailTextButton emailDangerText" disabled={cleanupDisabled} aria-label={`${text.email.cleanupMailbox}: ${mailbox.address}`} onClick={(event) => requestCleanup(event.currentTarget, { scope: "mailbox", extra: { mailbox_id: mailbox.id }, label: `${text.email.cleanupMailboxScope} ${mailbox.address}` })}>{text.email.cleanupMailbox}</button>
+          {mailbox.id && ((mailbox.suppressed_mail_count ?? 0) > 0 || (mailbox.coverage_gap_count ?? 0) > 0) && <button className="emailTextButton" disabled={Boolean(busy)} onClick={() => void loadWarnings(mailbox.id)}>{text.email.viewWarnings}</button>}
+          <button className="emailTextButton emailDangerText" disabled={cleanupDisabled || !mailbox.id} aria-label={`${text.email.cleanupMailbox}: ${mailbox.address}`} onClick={(event) => requestCleanup(event.currentTarget, { scope: "mailbox", extra: { mailbox_id: mailbox.id }, label: `${text.email.cleanupMailboxScope} ${mailbox.address}` })}>{text.email.cleanupMailbox}</button>
         </div>)}
         {warningMailbox && warnings.length > 0 && <div className="emailCleanup" aria-label={text.email.syncWarnings}>
           <strong>{text.email.syncWarnings}</strong>

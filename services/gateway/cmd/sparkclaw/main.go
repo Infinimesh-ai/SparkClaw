@@ -86,7 +86,7 @@ func main() {
 		runtime = runtime.WithNASDrive(nasdrive.New(client, cfg.NASDrive.WriteBack))
 		slog.Info("nas drive enabled", "write_back", cfg.NASDrive.WriteBack)
 	}
-	services, err := newGatewayServices(cfg, st, tools, runtime, traces, transcriber, storeRuntime, models)
+	services, err := newGatewayServices(cfg, st, tools, runtime, traces, transcriber, storeRuntime)
 	if err != nil {
 		slog.Error("failed to initialize gateway services", "error", err)
 		os.Exit(1)

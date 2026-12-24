@@ -1,9 +1,14 @@
 import { APIError } from "../api/client";
-import type { EmailConversation, EmailMailbox } from "../api/email";
+import type { EmailMailbox } from "../api/email";
 import type { Copy } from "../i18n";
 
 export function emailMailboxLabel(mailbox: EmailMailbox): string {
   return mailbox.delivery_address || (mailbox.provider === "outlook" ? "Outlook" : mailbox.address);
+}
+
+// A mailbox that was never signed in has no ID yet; its provider tells it apart.
+export function emailMailboxKey(mailbox: EmailMailbox): string {
+  return mailbox.id || `provider:${mailbox.provider}`;
 }
 
 export function emailProgressLabel(state: string | undefined, text: Copy) {
@@ -11,6 +16,8 @@ export function emailProgressLabel(state: string | undefined, text: Copy) {
   switch (state) {
     case "ready": case "complete": case "completed": case "active": case "current": case "idle": case "succeeded": return text.email.ready;
     case "running": case "processing": case "analyzing": case "backfilling": case "scanning": return text.email.processing;
+    case "starting": return text.email.starting;
+    case "unavailable": return text.email.unavailable;
     case "retry_wait": case "waiting_source": case "pending": case "queued": case "retry": case "retrying": case "waiting": return text.email.waiting;
     case "stale": case "refresh_pending": return text.email.refreshPending;
     case "suspended": case "paused": case "disabled": case "paused_binding_changed": case "binding_changed": return text.email.paused;
@@ -36,7 +43,6 @@ export function emailErrorLabel(reason: unknown, text: Copy): string {
   const error = reason && typeof reason === "object" ? reason as { status?: number; code?: string } : {};
   if (["email_native_reply_unavailable", "email_reply_target_unverified", "email_reply_target_unavailable"].includes(error.code ?? "")) return text.email.replyTargetUnavailable;
   if (["email_compose_unavailable", "email_not_configured", "email_login_required"].includes(error.code ?? "")) return text.email.sendAccountUnavailable;
-  if (error.code === "email_reply_polish_unavailable") return text.email.actionFailed;
   if (error.code === "email_multiple_recipients_unavailable") return text.email.recipientLimit;
   if (error.code === "email_reply_unsupported" || error.code === "email_send_unsupported") return text.email.sendUnsupported;
   if (error.code === "email_intake_not_applied") return text.email.intakeNotApplied;
@@ -52,10 +58,4 @@ export function emailSendFailureLabel(code: string | undefined, text: Copy): str
   if (code === "email_send_outcome_unknown_accepted") return text.email.sendUnknownAccepted;
   if (code === "email_draft_verification_failed" || code === "email_send_control_unverified") return text.email.draftVerificationFailed;
   return text.email.sendFailed;
-}
-
-export function emailEventTitle(conversation: EmailConversation | null, text: Copy) {
-  const title = conversation?.title?.trim();
-  if (!title) return text.email.eventAwaitingName;
-  return conversation?.title_state === "source_fallback" ? `${text.email.originalSubject}: ${title}` : title;
 }

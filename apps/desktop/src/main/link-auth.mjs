@@ -289,9 +289,10 @@ export class LinkAuth {
 
   authorizedMailFileFetch(raw, init = {}) {
     const url = new URL(raw);
-    const cached = /^\/api\/v1\/mail\/[A-Za-z0-9_.:-]+\/messages\/[A-Za-z0-9_.:-]+\/attachments\/[A-Za-z0-9_.:-]+$/u.test(url.pathname) && !url.search;
-    const original = /^\/api\/email\/messages\/[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}\/file$/u.test(url.pathname) && [...url.searchParams].every(([key, value]) => key === "part_id" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u.test(value)) && [...url.searchParams].length <= 1;
-    if (!(cached || original) || url.hash || url.username || url.password || (init.method && init.method !== "GET")) throw new Error("Mail attachment path is invalid");
+    const chunk = (key, value) => key === "offset" && /^(0|[1-9][0-9]{0,8})$/u.test(value);
+    const cached = /^\/api\/v1\/mail\/[A-Za-z0-9_.:-]+\/messages\/[A-Za-z0-9_.:-]+\/attachments\/[A-Za-z0-9_.:-]+$/u.test(url.pathname) && [...url.searchParams].every(([key, value]) => chunk(key, value));
+    const original = /^\/api\/email\/messages\/[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}\/file$/u.test(url.pathname) && [...url.searchParams].every(([key, value]) => chunk(key, value) || key === "part_id" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u.test(value));
+    if (!(cached || original) || new Set(url.searchParams.keys()).size !== [...url.searchParams].length || url.hash || url.username || url.password || (init.method && init.method !== "GET")) throw new Error("Mail attachment path is invalid");
     return this.#fetch(raw, init, 180000);
   }
 

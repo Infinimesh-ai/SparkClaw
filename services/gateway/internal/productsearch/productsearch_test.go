@@ -28,6 +28,10 @@ type fakeExtension struct {
 	signedOut bool
 	opens     int
 	closed    []any
+	// redirects: this many calls are cancelled by a navigation; toSignIn:
+	// the navigation ends on the sign-in page.
+	redirects int
+	toSignIn  bool
 	status    string
 	value     map[string]any
 	calls     []map[string]any
@@ -77,6 +81,13 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 		return map[string]any{"scripts": []any{map[string]any{"scriptId": 11, "frameId": 0, "handlers": []any{map[string]any{"name": "searchJd"}}}}}
 	case "script_call":
 		f.calls = append(f.calls, args)
+		if f.redirects > 0 {
+			f.redirects--
+			if f.toSignIn {
+				f.noTab, f.signedOut = true, true
+			}
+			return map[string]any{"result": map[string]any{"status": "cancelled", "error": "Document navigated or reloaded"}}
+		}
 		status := f.status
 		if status == "" {
 			status = "completed"
@@ -125,7 +136,7 @@ func newService(t *testing.T, fake *fakeExtension) *Service {
 	if err := os.WriteFile(token, []byte("secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Config{Endpoint: server.URL + "/mcp", TokenFile: token, Settle: 10 * time.Millisecond})
+	s, err := New(Config{Endpoint: server.URL + "/mcp", TokenFile: token, Settle: 10 * time.Millisecond, Retry: time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,5 +287,29 @@ func TestAPriceLookupPageIsReleasedWhenIdleAndReopenedWhenNeeded(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if closed() != 1 {
 		t.Fatalf("a page waiting for sign-in was released: closed=%d", closed())
+	}
+}
+
+func TestSearchFollowsAPageTheSiteRedirectsAfterOpening(t *testing.T) {
+	installed := []any{map[string]any{"id": 11, "name": header(jdScript, "name"), "namespace": scriptNamespace, "version": header(jdScript, "version"), "enabled": true}}
+	ok := map[string]any{"platform": "jd", "status": "ok", "items": []any{}}
+	// The page reloaded once under the call: the search runs again.
+	ext := &fakeExtension{registered: true, installed: installed, value: ok, redirects: 1}
+	s := newService(t, ext)
+	if res, err := s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil || res.Status != "ok" || len(ext.calls) != 2 {
+		t.Fatalf("after a reload: %+v %v calls=%d", res, err, len(ext.calls))
+	}
+	// Seen on a signed-out JD: the home page went to the sign-in page under the call.
+	ext = &fakeExtension{noTab: true, onDemand: true, registered: true, installed: installed, value: ok, redirects: 1, toSignIn: true}
+	s = newService(t, ext)
+	res, err := s.Search(t.Context(), JD, Query{Name: "鼠标"})
+	if err != nil || res.Status != "login_required" || len(ext.calls) != 1 {
+		t.Fatalf("redirected to sign-in: %+v %v calls=%d", res, err, len(ext.calls))
+	}
+	// A page that keeps changing is an error, not an endless retry.
+	ext = &fakeExtension{registered: true, installed: installed, value: ok, redirects: 9}
+	s = newService(t, ext)
+	if _, err := s.Search(t.Context(), JD, Query{Name: "鼠标"}); err == nil || len(ext.calls) != 3 {
+		t.Fatalf("always changing: %v calls=%d", err, len(ext.calls))
 	}
 }

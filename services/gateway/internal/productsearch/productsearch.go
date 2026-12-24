@@ -93,6 +93,9 @@ type Config struct {
 	// Release is how long a platform page stays open after its last search
 	// (default 3 minutes).
 	Release time.Duration
+	// Retry is the pause before a search is tried again after its page
+	// navigated under the call (default 3 seconds).
+	Retry time.Duration
 }
 
 // Query is one product search. At least one term is needed.
@@ -138,6 +141,9 @@ type Result struct {
 type Error struct {
 	Code    string
 	Message string
+	// pageChanged: the page navigated or went away under the call, as a
+	// page that was just opened does while the site redirects it.
+	pageChanged bool
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
@@ -174,6 +180,9 @@ func New(config Config) (*Service, error) {
 	}
 	if config.Settle <= 0 {
 		config.Settle = 15 * time.Second
+	}
+	if config.Retry <= 0 {
+		config.Retry = 3 * time.Second
 	}
 	if config.Release <= 0 {
 		config.Release = 3 * time.Minute
@@ -222,35 +231,62 @@ func (s *Service) Search(ctx context.Context, platform string, q Query) (Result,
 	s.releases[platform]++
 	setup, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	scriptID, written, err := s.ensureScript(setup, site)
-	if err != nil {
-		return Result{}, fail("shop_unavailable", "无法在浏览器中安装%s商品搜索脚本：%v", site.label, err)
+	var (
+		result Result
+		called bool
+		err    error
+	)
+	// A page that was just opened may still be redirected by its site (seen
+	// on a signed-out JD: home, a risk check, then the sign-in page within
+	// seconds), which cancels a call that began on the first document. The
+	// search is then tried again on whatever page is there.
+	for attempt := 0; ; attempt++ {
+		result, called, err = s.searchOnce(setup, site, params)
+		var problem *Error
+		if attempt == 2 || !errors.As(err, &problem) || !problem.pageChanged {
+			break
+		}
+		select {
+		case <-setup.Done():
+			return Result{}, fail("shop_timeout", "%s搜索超时", site.label)
+		case <-time.After(s.config.Retry):
+		}
 	}
-	tabID, problem := s.tabFor(setup, site)
+	// A page the owner has to sign in or pass a check on stays for them.
+	if called && (err != nil || (result.Status != "login_required" && result.Status != "verification_required")) {
+		s.releaseLater(site, s.releases[platform])
+	}
+	return result, err
+}
+
+// searchOnce runs the search on the platform's page, opening it when it is
+// not there. called says the page's script was called.
+func (s *Service) searchOnce(ctx context.Context, site site, params map[string]any) (result Result, called bool, err error) {
+	scriptID, written, err := s.ensureScript(ctx, site)
+	if err != nil {
+		return Result{}, false, fail("shop_unavailable", "无法在浏览器中安装%s商品搜索脚本：%v", site.label, err)
+	}
+	tabID, problem := s.tabFor(ctx, site)
 	if problem != nil && problem.Code == "shop_tab_missing" {
 		var waiting *Result
-		if tabID, waiting, problem = s.openTab(setup, site); waiting != nil {
-			return *waiting, nil
+		if tabID, waiting, problem = s.openTab(ctx, site); waiting != nil {
+			return *waiting, false, nil
 		}
 	}
 	if problem != nil {
-		return Result{}, problem
+		return Result{}, false, problem
 	}
-	if problem := s.ready(setup, site, tabID, scriptID, written); problem != nil {
-		return Result{}, problem
+	if problem := s.ready(ctx, site, tabID, scriptID, written); problem != nil {
+		return Result{}, false, problem
 	}
-	result, err := s.call(setup, site, tabID, scriptID, params)
-	// A page the owner has to sign in or pass a check on stays for them.
-	if err != nil || (result.Status != "login_required" && result.Status != "verification_required") {
-		s.releaseLater(site, tabID, s.releases[platform])
-	}
-	return result, err
+	result, err = s.call(ctx, site, tabID, scriptID, params)
+	return result, true, err
 }
 
 // releaseLater closes the platform page once Release passed without another
 // search. The extension closes only a page it opened on demand; a page the
 // owner opened, or an extension without tab_close, refuses and keeps it.
-func (s *Service) releaseLater(site site, tabID int64, search int) {
+func (s *Service) releaseLater(site site, search int) {
 	time.AfterFunc(s.config.Release, func() {
 		lock := s.locks[site.id]
 		lock.Lock()
@@ -258,8 +294,14 @@ func (s *Service) releaseLater(site site, tabID int64, search int) {
 		if s.releases[site.id] != search {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
+		// The page as it is now: its tab may have been replaced since, and a
+		// page that left the platform for a sign-in is not found and stays.
+		tabID, problem := s.tabFor(ctx, site)
+		if problem != nil {
+			return
+		}
 		_ = s.mcp.tool(ctx, "tab_close", map[string]any{"tabId": tabID}, 30*time.Second, &struct{}{})
 	})
 }
@@ -314,9 +356,17 @@ func (s *Service) openTab(ctx context.Context, site site) (int64, *Result, *Erro
 		err := s.mcp.tool(ctx, "tab_open", map[string]any{"url": "https://" + site.home + "/"}, 30*time.Second, &opened)
 		return err == nil && opened.TabID > 0
 	}
+	signIn := func() *Result {
+		return &Result{Platform: site.id, SearchURL: opened.URL, ObservedAt: time.Now().UTC().Format(time.RFC3339),
+			Status: "login_required", Message: ownerMessage(site, "login_required"), Items: []Item{}}
+	}
 	// An extension without tab_open keeps the page open itself.
 	if !open() {
 		return 0, nil, missing
+	}
+	// The page opened for the platform is already on another origin.
+	if !opened.Managed {
+		return 0, signIn(), nil
 	}
 	deadline := time.Now().Add(s.config.Settle)
 	for {
@@ -337,8 +387,7 @@ func (s *Service) openTab(ctx context.Context, site site) (int64, *Result, *Erro
 		}
 	}
 	if open() && !opened.Managed {
-		return 0, &Result{Platform: site.id, SearchURL: opened.URL, ObservedAt: time.Now().UTC().Format(time.RFC3339),
-			Status: "login_required", Message: ownerMessage(site, "login_required"), Items: []Item{}}, nil
+		return 0, signIn(), nil
 	}
 	return 0, nil, missing
 }
@@ -398,7 +447,9 @@ func (s *Service) call(ctx context.Context, site site, tabID, scriptID int64, pa
 	case "timed_out":
 		return Result{}, fail("shop_timeout", "%s搜索超时", site.label)
 	default:
-		return Result{}, fail("shop_call_failed", "%s商品搜索脚本没有完成（%s）：%v", site.label, out.Result.Status, out.Result.Error)
+		problem := fail("shop_call_failed", "%s商品搜索脚本没有完成（%s）：%v", site.label, out.Result.Status, out.Result.Error)
+		problem.pageChanged = out.Result.Status == "cancelled" || out.Result.Status == "failed"
+		return Result{}, problem
 	}
 	var result Result
 	if err := json.Unmarshal(out.Result.Value, &result); err != nil || result.Status == "" {

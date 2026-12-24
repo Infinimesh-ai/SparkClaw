@@ -22,12 +22,12 @@ require.m = {
   3: fn('SendAndSaveCopy "PostItem:#Exchange" ReturnOnlyInternetMessageId', '() => 0'),
 };
 require.e = async () => {};
-function install(store = gmStore(), runtimeName = 'rspackChunkOwa') {
+function install(store = gmStore(), runtimeName = 'rspackChunkOwa', runtime = require) {
   page.items = [];
   page.marker = () => store.GM_getValue('send:' + OPERATION, null);
   page.markerAtDispatch = null;
   const chunks = [];
-  chunks.push = entry => entry[2](require);
+  chunks.push = entry => entry[2](runtime);
   setHost({window: {[runtimeName]: chunks, SparkClawMailReader: {provider: 'outlook', version: '0.2.0', checkAccount: () => true}}, ...store},
     {provider: 'outlook', script_revision: 'mail-userscripts.9'});
   return store;
@@ -87,3 +87,59 @@ test('an Outlook mailbox identity mismatch is an error before any call', async (
   assert.equal(store.GM_getValue('send:' + OPERATION, null), null);
   page.owner = 'Me@Outlook.com';
 });
+
+// The send service is absent until both chunks load on a cold page. On a
+// warm page the native SMTP getter can still be split across two modules.
+function splitRuntime({warm = false, linked = true, duplicate = false, malformed = false} = {}) {
+  const address = {A: info => info.type === 'UserMailbox' ? 'alias@outlook.com' : ''};
+  const getSender = () => {
+    const a = address;
+    return function from(info) {
+      return {MailboxType:"Mailbox",RoutingType:"SMTP",EmailAddress:a.A(info),Name:info.SessionSettings?.UserDisplayName};
+    };
+  };
+  const modules = {
+    1: {mailbox: exportsOf[1].mailbox, config: exportsOf[1].config},
+    2: {}, 3: exportsOf[3], 75: address, 81: {from: getSender()},
+  };
+  if (duplicate) modules[81].other = getSender();
+  const rq = id => modules[id];
+  const loader = malformed ? '()=>n.other(4)' : '()=>Promise.all([n.e(17),n.e(42)]).then(()=>n(513))';
+  rq.m = {
+    1: fn('Global settings account lacks MailboxInfo AccountScopeUserSettingsMissing', '() => 0'),
+    2: fn('compose group', `() => '${loader},{name:"MailComposeActions"'`),
+    75: fn('SessionSettings?.DefaultFromAddress UserOptions?.SendAddressDefault', '() => 0'),
+    81: fn(`var a=n(${linked ? 75 : 1}); ${modules[81].from}`, '() => 0'),
+  };
+  const loaded = [];
+  if (warm) rq.m[3] = require.m[3];
+  rq.e = async id => {
+    loaded.push(id);
+    if (loaded.includes(17) && loaded.includes(42)) rq.m[3] = require.m[3];
+  };
+  page.reply = success; page.fail = false; page.owner = 'Me@Outlook.com';
+  const store = install(gmStore(), 'rspackChunkOwa', rq);
+  return {store, loaded};
+}
+
+test('cold OWA loads the outer chunk list before resolving the nested .then arrow', async () => {
+  const {loaded} = splitRuntime();
+  assert.equal((await call(params())).status, 'sent');
+  assert.deepEqual(loaded, [17, 42]);
+  assert.equal(page.items[0].From.Mailbox.EmailAddress, 'alias@outlook.com');
+});
+
+test('warm OWA uses the native SMTP wrapper linked to the address selector', async () => {
+  splitRuntime({warm: true});
+  assert.equal((await call(params())).status, 'sent');
+  assert.equal(page.items[0].From.Mailbox.EmailAddress, 'alias@outlook.com');
+});
+
+for (const invalid of ['linked', 'duplicate', 'malformed']) {
+  test('unqualified Outlook contract fails before the marker: ' + invalid, async () => {
+    const {store} = splitRuntime({warm: true, [invalid]: invalid !== 'linked'});
+    assert.equal((await call(params())).code, 'email_page_contract_changed');
+    assert.equal(page.items.length, 0);
+    assert.equal(store.GM_getValue('send:' + OPERATION, null), null);
+  });
+}

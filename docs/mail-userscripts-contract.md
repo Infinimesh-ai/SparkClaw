@@ -4,8 +4,8 @@
 >
 > Status (2026-11-27): in production on work2 since the App-CLI retirement
 > ([migration record](app-cli-retirement-automation-script-migration.md)); the MCP runner is the only
-> mail runner. QQ `probe`, `discover`, `capture` and timeline rounds ran against the live mailbox;
-> sends and the Gmail/Outlook paths are covered by fixture tests only. This document is the
+> mail runner. QQ `probe`, `discover`, `capture` and timeline rounds ran against the live mailbox.
+> This document is the
 > contract between `tools/mail-userscripts` and Gateway `internal/emailautomation` (MCP runner).
 > Change both sides and the revision together.
 
@@ -252,6 +252,14 @@ attachment's name as the subject. Revision 14 writes the subject through the dra
 `updateData` and reads it back from the draft state, only when the input shows the same text.
 Revision 13 also dispatched synthetic `focus` and `focusin` events; that did not update the draft
 state and revision 14 removes it.
+
+Revision 15 recognizes the nested Rspack continuation in Outlook's
+`MailComposeActions` loader. It loads the outer chunk list before looking up
+the send service. OWA may now import the default address selector into a
+separate SMTP mailbox constructor. The handler checks that the constructor
+calls the imported selector, and still supports the inline form. Missing or
+ambiguous matches stop the operation before the submission marker. The
+verified mailbox remains the sole input to the native sender getter.
 
 ## 6. Originals
 

@@ -3,8 +3,8 @@
 > 语言：简体中文 | [English](../../docs/mail-userscripts-contract.md)
 >
 > 状态（2026-11-27）：App-CLI 退役后已在 work2 生产环境运行（[迁移记录](app-cli-retirement-automation-script-migration.md)），
-> MCP 执行器是唯一的邮件执行器。QQ 的 `probe`、`discover`、`capture` 与时间线轮次已在真实邮箱上运行；
-> 发信以及 Gmail/Outlook 路径仅有夹具测试覆盖。本文是 `tools/mail-userscripts` 与 Gateway
+> MCP 执行器是唯一的邮件执行器。QQ 的 `probe`、`discover`、`capture` 与时间线轮次已在真实邮箱上运行。
+> 本文是 `tools/mail-userscripts` 与 Gateway
 > `internal/emailautomation`（MCP 执行器）之间的契约。
 > 修改时须同时改两侧并更新修订号。
 
@@ -229,6 +229,11 @@ QQ 编辑器根节点同时具有这两点（`::before {content: "n"; color: tra
 输入的主题留在输入框中，状态却仍为空，QQ 于是把第一个附件的文件名当作主题发出。修订 14 通过草稿自身的
 `updateData` 写入主题，并从草稿状态回读，且仅在输入框显示相同文字时才算通过。修订 13 还补发了合成的
 `focus` 和 `focusin` 事件，这并没有更新草稿状态，修订 14 已将其移除。
+
+修订 15 识别 Outlook 的 `MailComposeActions` 加载器中嵌套的 Rspack 回调，先加载外层声明的代码包，
+再查找发送服务。OWA 可把默认地址选择逻辑拆到另一个模块。脚本会验证构造 SMTP 发件人的函数
+确实调用了导入的地址选择函数，同时兼容原来的内联实现。找不到匹配或匹配不唯一时，在写入提交标记前停止。
+获取原生发件人时仍只传入已核验的邮箱。
 
 ## 6. 原件
 

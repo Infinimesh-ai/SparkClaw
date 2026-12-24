@@ -118,6 +118,8 @@ func mapMCPReadError(err error) error {
 	switch {
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) && !errors.As(err, &callErr):
 		return err
+	case errors.Is(err, errMailSignInPage):
+		return mcpError(app.ToolErrorEmailLoginRequired, "Sign in to the email provider in the backend browser", "mail_sign_in_page", "resolve")
 	case errors.Is(err, errMailTabUnavailable):
 		return mcpError(app.ToolErrorEmailProviderUnavailable, "Email provider tab is not available", "mail_tab_unavailable", "resolve")
 	case errors.Is(err, errMailStorageMismatch):
@@ -326,8 +328,8 @@ func (r *MCPRunner) credentialGeneration(ctx context.Context, expected uint64) (
 func randomCallID(prefix string) string { return prefix + "_" + randomHex(16) }
 
 // OpenLogin makes sure the provider page the owner logs in on is open. The
-// extension's managed mode keeps one granted tab per provider login URL and
-// reopens it within about a minute when it is closed.
+// extension opens it when asked here, not with the browser, so only a
+// provider the owner chose to sign in to shows a page.
 func (r *MCPRunner) OpenLogin(ctx context.Context, provider Provider) error {
 	if r == nil || r.host == nil {
 		return codedError(app.ToolErrorEmailProviderUnavailable, "Email browser automation is unavailable")

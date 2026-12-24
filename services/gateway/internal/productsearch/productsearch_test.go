@@ -22,9 +22,15 @@ type fakeExtension struct {
 	reloads    int
 	registered bool
 	noTab      bool
-	status     string
-	value      map[string]any
-	calls      []map[string]any
+	// onDemand: tab_open opens the JD tab; signedOut: the site sent it to
+	// its sign-in page instead.
+	onDemand  bool
+	signedOut bool
+	opens     int
+	closed    []any
+	status    string
+	value     map[string]any
+	calls     []map[string]any
 }
 
 func (f *fakeExtension) tool(name string, args map[string]any) any {
@@ -46,6 +52,20 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 			tabs = append(tabs, map[string]any{"tabId": 5, "url": "https://search.jd.com/Search?keyword=x"}, map[string]any{"tabId": 4, "url": "https://www.jd.com/"})
 		}
 		return map[string]any{"tabs": tabs}
+	case "tab_open":
+		if !f.onDemand {
+			return map[string]any{}
+		}
+		f.opens++
+		if f.signedOut {
+			return map[string]any{"tabId": 4, "url": "https://passport.jd.com/new/login.aspx", "opened": f.opens == 1, "granted": false, "managed": false}
+		}
+		f.noTab = false
+		return map[string]any{"tabId": 4, "url": args["url"], "opened": true, "granted": false, "managed": true}
+	case "tab_close":
+		f.closed = append(f.closed, args["tabId"])
+		f.noTab = true
+		return map[string]any{"tabId": args["tabId"], "closed": true}
 	case "tab_reload":
 		f.reloads++
 		f.registered = true
@@ -182,5 +202,79 @@ func TestEmbeddedScripts(t *testing.T) {
 		if header(site.script, "namespace") != scriptNamespace || ScriptVersion(id) == "" || !strings.Contains(site.script, "handler: '"+site.handler+"'") {
 			t.Fatalf("%s script does not match its site", id)
 		}
+	}
+}
+
+func TestSearchOpensThePlatformPageOnlyWhenNeeded(t *testing.T) {
+	ext := &fakeExtension{noTab: true, onDemand: true, registered: true, installed: []any{map[string]any{"id": 11, "name": header(jdScript, "name"), "namespace": scriptNamespace, "version": header(jdScript, "version"), "enabled": true}},
+		value: map[string]any{"platform": "jd", "status": "ok", "items": []any{}}}
+	s := newService(t, ext)
+	res, err := s.Search(t.Context(), JD, Query{Name: "鼠标"})
+	if err != nil || res.Status != "ok" || ext.opens != 1 {
+		t.Fatalf("on demand: %+v %v opens=%d", res, err, ext.opens)
+	}
+	if _, err := s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil || ext.opens != 1 {
+		t.Fatalf("an open page is reused: %v opens=%d", err, ext.opens)
+	}
+}
+
+func TestSearchAsksTheOwnerToSignInAndContinuesAfterwards(t *testing.T) {
+	ext := &fakeExtension{noTab: true, onDemand: true, signedOut: true, registered: true, installed: []any{map[string]any{"id": 11, "name": header(jdScript, "name"), "namespace": scriptNamespace, "version": header(jdScript, "version"), "enabled": true}},
+		value: map[string]any{"platform": "jd", "status": "ok", "items": []any{}}}
+	s := newService(t, ext)
+	res, err := s.Search(t.Context(), JD, Query{Name: "鼠标"})
+	if err != nil || res.Status != "login_required" || !strings.Contains(res.Message, "自行完成登录") || len(ext.calls) != 0 {
+		t.Fatalf("signed out: %+v %v", res, err)
+	}
+	// The owner signed in: the site is back on its own origin and granted.
+	ext.mu.Lock()
+	ext.signedOut, ext.noTab = false, false
+	ext.mu.Unlock()
+	if res, err = s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil || res.Status != "ok" {
+		t.Fatalf("after sign-in: %+v %v", res, err)
+	}
+	ext.value = map[string]any{"platform": "jd", "status": "login_required", "message": "请在 Chrome 打开 searchUrl"}
+	if res, err = s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil || !strings.Contains(res.Message, "后端浏览器") {
+		t.Fatalf("script sign-in status: %+v %v", res, err)
+	}
+}
+
+func TestAPriceLookupPageIsReleasedWhenIdleAndReopenedWhenNeeded(t *testing.T) {
+	ext := &fakeExtension{noTab: true, onDemand: true, registered: true, installed: []any{map[string]any{"id": 11, "name": header(jdScript, "name"), "namespace": scriptNamespace, "version": header(jdScript, "version"), "enabled": true}},
+		value: map[string]any{"platform": "jd", "status": "ok", "items": []any{}}}
+	s := newService(t, ext)
+	s.config.Release = 150 * time.Millisecond
+	closed := func() int {
+		ext.mu.Lock()
+		defer ext.mu.Unlock()
+		return len(ext.closed)
+	}
+	// Searches that follow each other share the page.
+	for range 2 {
+		if _, err := s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	if ext.opens != 1 || closed() != 0 {
+		t.Fatalf("page was released between searches: opens=%d closed=%d", ext.opens, closed())
+	}
+	time.Sleep(300 * time.Millisecond)
+	if closed() != 1 {
+		t.Fatalf("idle page was not released: closed=%d", closed())
+	}
+	if _, err := s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil || ext.opens != 2 {
+		t.Fatalf("released page was not reopened: %v opens=%d", err, ext.opens)
+	}
+	// A page waiting for the owner's sign-in stays.
+	ext.mu.Lock()
+	ext.value = map[string]any{"platform": "jd", "status": "login_required"}
+	ext.mu.Unlock()
+	if _, err := s.Search(t.Context(), JD, Query{Name: "鼠标"}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if closed() != 1 {
+		t.Fatalf("a page waiting for sign-in was released: closed=%d", closed())
 	}
 }

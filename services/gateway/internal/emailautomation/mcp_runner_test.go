@@ -24,10 +24,11 @@ import (
 // fakeExtension is a minimal Automation Script MCP server: JSON-RPC over
 // HTTP with the tools the mail runner uses.
 type fakeExtension struct {
-	t        *testing.T
-	download string
-	provider string
-	revision string
+	signInPage bool
+	t          *testing.T
+	download   string
+	provider   string
+	revision   string
 
 	mu      sync.Mutex
 	calls   map[string]mcpCallEntry
@@ -128,6 +129,12 @@ func (f *fakeExtension) tool(name string, args map[string]any) (any, bool) {
 		return nil, true
 	}
 	switch name {
+	case "tab_open":
+		// The provider page is on the provider's sign-in page.
+		if f.signInPage {
+			return map[string]any{"tabId": 30, "url": "https://login.example/", "opened": false, "granted": false, "managed": false}, false
+		}
+		return nil, true
 	case "tabs_list":
 		tabs := []any{map[string]any{"tabId": 7, "url": f.origin() + "/mail/u/0/", "title": "mail"}}
 		for index, provider := range f.extra {
@@ -833,5 +840,20 @@ func TestMCPRunnerReloadsAHungDocumentWithoutTabReplace(t *testing.T) {
 	defer fake.mu.Unlock()
 	if fake.reloads != 1 || fake.replaces != 0 {
 		t.Fatalf("fallback reloaded=%d replaced=%d", fake.reloads, fake.replaces)
+	}
+}
+
+func TestMCPRunnerOpensAProviderPageOnDemandAndReportsItsSignInPage(t *testing.T) {
+	fake, runner, _, _ := newTestMCPRunner(t, app.EmailProviderGmail)
+	fake.mu.Lock()
+	fake.signInPage = true
+	fake.mu.Unlock()
+	// Outlook has no page: opening its login shows the sign-in page, which is what the owner asked for.
+	if err := runner.OpenLogin(t.Context(), Provider{ID: app.EmailProviderOutlook}); err != nil {
+		t.Fatalf("OpenLogin on a sign-in page: %v", err)
+	}
+	// Using it before the owner signed in is a login requirement, not an outage.
+	if _, err := runner.host.Resolve(t.Context(), app.EmailProviderOutlook); ErrorCode(mapMCPReadError(err)) != app.ToolErrorEmailLoginRequired {
+		t.Fatalf("Resolve on a sign-in page = %v", err)
 	}
 }

@@ -17,6 +17,9 @@ import (
 // fakeExtension answers the Automation Script MCP tools the feed uses, with
 // a userscript that serves the timeline and replies page by page.
 type fakeExtension struct {
+	// open is what tab_open does when no X tab is there: "" (an extension
+	// without the tool), "opens" or "sign_in".
+	open string
 	mu        sync.Mutex
 	installed map[string]any // the script scripts_list reports, nil when none
 	writes    int
@@ -107,6 +110,15 @@ func (f *fakeExtension) tool(name string, args map[string]any) any {
 			tabs = append(tabs, map[string]any{"tabId": 7, "url": "https://x.com/i/status/1", "title": "X"})
 		}
 		return map[string]any{"tabs": tabs}
+	case "tab_open":
+		switch f.open {
+		case "sign_in":
+			return map[string]any{"tabId": 4, "url": "https://x.com/i/flow/login", "opened": true, "granted": false, "managed": false}
+		case "opens":
+			f.noTab = false
+			return map[string]any{"tabId": 4, "url": args["url"], "opened": true, "granted": false, "managed": true}
+		}
+		return map[string]any{}
 	case "tab_reload":
 		f.reloads++
 		f.registered = true
@@ -457,5 +469,22 @@ func TestRepliesOfAHiddenPost(t *testing.T) {
 	got, _ = s.Replies(RepliesArgs{ID: "42", After: 5})
 	if got.Error == nil || got.Error.Code != "x_not_visible" || got.Loading || got.HasMore {
 		t.Fatalf("thread = %+v", got)
+	}
+}
+
+func TestFeedOpensTheXPageOnlyWhenUsedAndAsksForASignIn(t *testing.T) {
+	fake := &fakeExtension{noTab: true, open: "sign_in"}
+	s := newService(t, fake)
+	s.Feed(FeedArgs{})
+	s.wait()
+	if got := s.Feed(FeedArgs{}); got.Error == nil || got.Error.Code != "x_login_required" {
+		t.Fatalf("signed out = %+v", got)
+	}
+	fake = &fakeExtension{noTab: true, open: "opens"}
+	s = newService(t, fake)
+	s.Feed(FeedArgs{})
+	s.wait()
+	if got := s.Feed(FeedArgs{}); got.Error != nil {
+		t.Fatalf("opened on demand = %+v", got.Error)
 	}
 }

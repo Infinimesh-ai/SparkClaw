@@ -599,6 +599,43 @@ type tab struct {
 // tabFor picks the granted X tab a lane reads in: the feed the first, the
 // replies the second when there is one.
 func (s *Service) tabFor(ctx context.Context, l *lane) (int64, *Problem) {
+	return s.tabAmong(ctx, l, true)
+}
+
+// openTab asks the extension for the X home page when the feed is first
+// used: the extension does not open it with the browser. A signed-out X
+// sends the page to its sign-in flow; the owner signs in there and the next
+// request reads the feed.
+func (s *Service) openTab(ctx context.Context, l *lane) (int64, *Problem) {
+	missing := problemf("x_tab_missing", "后端浏览器里没有已授权的 X 页面。")
+	var opened struct {
+		TabID   int64 `json:"tabId"`
+		Managed bool  `json:"managed"`
+	}
+	// An extension without tab_open keeps the page open itself.
+	if err := s.tool(ctx, "tab_open", map[string]any{"url": xOrigin + "/home"}, 30*time.Second, &opened); err != nil || opened.TabID <= 0 {
+		return 0, missing
+	}
+	if !opened.Managed {
+		return 0, problemf("x_login_required", "X 需要登录。请在后端浏览器已打开的 X 页面自行完成登录；登录后再次打开即可直接使用。")
+	}
+	deadline := time.Now().Add(s.config.Settle)
+	for {
+		if tabID, problem := s.tabAmong(ctx, l, false); problem == nil || problem.Code != "x_tab_missing" {
+			return tabID, problem
+		}
+		if !time.Now().Before(deadline) {
+			return 0, missing
+		}
+		select {
+		case <-ctx.Done():
+			return 0, missing
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (s *Service) tabAmong(ctx context.Context, l *lane, opening bool) (int64, *Problem) {
 	var tabs struct {
 		Tabs []tab `json:"tabs"`
 	}
@@ -612,7 +649,10 @@ func (s *Service) tabFor(ctx context.Context, l *lane) (int64, *Problem) {
 		}
 	}
 	if len(ids) == 0 {
-		return 0, problemf("x_tab_missing", "后端浏览器里没有已授权的 X 页面。")
+		if !opening {
+			return 0, problemf("x_tab_missing", "后端浏览器里没有已授权的 X 页面。")
+		}
+		return s.openTab(ctx, l)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	if l == s.replyLane && len(ids) > 1 {

@@ -3,8 +3,17 @@
 // userscripts (jd-product-search.user.js and taobao-product-search.user.js,
 // built from automation-script/userscripts/product-search) through the same
 // Automation Script MCP server the mail userscripts use: Gateway installs or
-// updates the scripts, finds the granted JD or Taobao home tab the managed
-// extension keeps open, and calls the script's handler there. The script
+// updates the scripts, finds the granted JD or Taobao home tab, and calls
+// the script's handler there. The managed extension opens neither site with
+// the browser: the first search that needs one asks it to (tab_open). A site
+// that wants a sign-in first is not an error: the search answers
+// login_required with what the owner has to do, the page stays open in the
+// backend browser, and the next search uses the session they signed in to.
+// A price lookup is a one-off read, so the page does not stay: once no
+// search has used it for Release, the page the extension opened is closed
+// (tab_close). Searches that follow each other within that time share the
+// loaded page.
+// The script
 // prefers the site's own search response and falls back to the result cards
 // of a background search tab; it returns the platform's ranking with the
 // displayed price, its condition and the shop.
@@ -81,6 +90,9 @@ type Config struct {
 	// CallTimeout bounds one search in the page (default 25 seconds, the
 	// extension's limit).
 	CallTimeout time.Duration
+	// Release is how long a platform page stays open after its last search
+	// (default 3 minutes).
+	Release time.Duration
 }
 
 // Query is one product search. At least one term is needed.
@@ -139,6 +151,9 @@ type Service struct {
 	config Config
 	mcp    *mcpSession
 	locks  map[string]*sync.Mutex
+	// releases counts the searches of a platform, so a release scheduled
+	// before a later search does nothing. Guarded by the platform's lock.
+	releases map[string]int
 }
 
 func New(config Config) (*Service, error) {
@@ -160,6 +175,9 @@ func New(config Config) (*Service, error) {
 	if config.Settle <= 0 {
 		config.Settle = 15 * time.Second
 	}
+	if config.Release <= 0 {
+		config.Release = 3 * time.Minute
+	}
 	if config.CallTimeout <= 0 || config.CallTimeout > 25*time.Second {
 		config.CallTimeout = 25 * time.Second
 	}
@@ -175,7 +193,7 @@ func New(config Config) (*Service, error) {
 	for id := range sites {
 		locks[id] = &sync.Mutex{}
 	}
-	return &Service{config: config, mcp: &mcpSession{endpoint: endpoint.String(), tokenFile: config.TokenFile, http: client}, locks: locks}, nil
+	return &Service{config: config, mcp: &mcpSession{endpoint: endpoint.String(), tokenFile: config.TokenFile, http: client}, locks: locks, releases: map[string]int{}}, nil
 }
 
 // Search looks q up on platform.
@@ -200,6 +218,8 @@ func (s *Service) Search(ctx context.Context, platform string, q Query) (Result,
 	lock := s.locks[platform]
 	lock.Lock()
 	defer lock.Unlock()
+	// A search in progress keeps the page: an earlier release is void.
+	s.releases[platform]++
 	setup, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	scriptID, written, err := s.ensureScript(setup, site)
@@ -207,13 +227,41 @@ func (s *Service) Search(ctx context.Context, platform string, q Query) (Result,
 		return Result{}, fail("shop_unavailable", "无法在浏览器中安装%s商品搜索脚本：%v", site.label, err)
 	}
 	tabID, problem := s.tabFor(setup, site)
+	if problem != nil && problem.Code == "shop_tab_missing" {
+		var waiting *Result
+		if tabID, waiting, problem = s.openTab(setup, site); waiting != nil {
+			return *waiting, nil
+		}
+	}
 	if problem != nil {
 		return Result{}, problem
 	}
 	if problem := s.ready(setup, site, tabID, scriptID, written); problem != nil {
 		return Result{}, problem
 	}
-	return s.call(setup, site, tabID, scriptID, params)
+	result, err := s.call(setup, site, tabID, scriptID, params)
+	// A page the owner has to sign in or pass a check on stays for them.
+	if err != nil || (result.Status != "login_required" && result.Status != "verification_required") {
+		s.releaseLater(site, tabID, s.releases[platform])
+	}
+	return result, err
+}
+
+// releaseLater closes the platform page once Release passed without another
+// search. The extension closes only a page it opened on demand; a page the
+// owner opened, or an extension without tab_close, refuses and keeps it.
+func (s *Service) releaseLater(site site, tabID int64, search int) {
+	time.AfterFunc(s.config.Release, func() {
+		lock := s.locks[site.id]
+		lock.Lock()
+		defer lock.Unlock()
+		if s.releases[site.id] != search {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = s.mcp.tool(ctx, "tab_close", map[string]any{"tabId": tabID}, 30*time.Second, &struct{}{})
+	})
 }
 
 type tab struct {
@@ -248,6 +296,63 @@ func (s *Service) tabFor(ctx context.Context, site site) (int64, *Error) {
 		return fallback, nil
 	}
 	return 0, fail("shop_tab_missing", "后端浏览器里没有已授权的%s页面。", site.label)
+}
+
+// openTab asks the extension for the platform's home page when a search
+// needs it and no tab is there, and waits for the page to be granted. A
+// page the site sent to its sign-in page is never granted: that is a
+// login_required result, not a failure.
+func (s *Service) openTab(ctx context.Context, site site) (int64, *Result, *Error) {
+	missing := fail("shop_tab_missing", "后端浏览器里没有已授权的%s页面。", site.label)
+	var opened struct {
+		TabID   int64  `json:"tabId"`
+		URL     string `json:"url"`
+		Managed bool   `json:"managed"`
+	}
+	open := func() bool {
+		opened.TabID = 0
+		err := s.mcp.tool(ctx, "tab_open", map[string]any{"url": "https://" + site.home + "/"}, 30*time.Second, &opened)
+		return err == nil && opened.TabID > 0
+	}
+	// An extension without tab_open keeps the page open itself.
+	if !open() {
+		return 0, nil, missing
+	}
+	deadline := time.Now().Add(s.config.Settle)
+	for {
+		tabID, problem := s.tabFor(ctx, site)
+		if problem == nil {
+			return tabID, nil, nil
+		}
+		if problem.Code != "shop_tab_missing" {
+			return 0, nil, problem
+		}
+		if !time.Now().Before(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return 0, nil, missing
+		case <-time.After(time.Second):
+		}
+	}
+	if open() && !opened.Managed {
+		return 0, &Result{Platform: site.id, SearchURL: opened.URL, ObservedAt: time.Now().UTC().Format(time.RFC3339),
+			Status: "login_required", Message: ownerMessage(site, "login_required"), Items: []Item{}}, nil
+	}
+	return 0, nil, missing
+}
+
+// ownerMessage says what the owner has to do for a status only they can
+// clear; nothing is asked of them before a search needs the site.
+func ownerMessage(site site, status string) string {
+	switch status {
+	case "login_required":
+		return fmt.Sprintf("%s需要登录后才能查询价格。请在后端浏览器已打开的%s页面自行完成登录；登录后下次查询会直接使用该登录态，无需其他操作。", site.label, site.label)
+	case "verification_required":
+		return fmt.Sprintf("%s要求完成安全验证。请在后端浏览器已打开的%s页面自行完成验证；完成后下次查询会自动继续。", site.label, site.label)
+	}
+	return ""
 }
 
 // ready makes sure the tab runs this version of the script, reloading it
@@ -301,6 +406,9 @@ func (s *Service) call(ctx context.Context, site site, tabID, scriptID int64, pa
 	}
 	if result.Items == nil {
 		result.Items = []Item{}
+	}
+	if message := ownerMessage(site, result.Status); message != "" {
+		result.Message = message
 	}
 	return result, nil
 }

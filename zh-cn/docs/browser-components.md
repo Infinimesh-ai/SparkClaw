@@ -29,6 +29,16 @@ AI 导出即[时间线批量导出](ai-conversation-batch-export.md)所述的 Sp
 
 `configs/browser-components.json` 固定该分支的扩展与 MCP 服务构件（`automationScript`，由 `scripts/build-automation-script-artifacts.sh` 构建，按 SHA-256 校验）。`scripts/mail_mcp.py` 以 root 所有的方式把扩展安装到 `/opt/sparkclaw/automation-script`（按路径派生的 ID 为 `nkbkcnihlnceikdcjefecgbkcaojjped`），并写入 `sparkclaw-managed.json`，其中给出本机 MCP 服务、令牌和邮件源。扩展随后无需批准即可连接，在邮件文档的 MCP 通道建立前完成授权，并为每个邮件提供商保持一个标签页：每分钟一次的定时器以及标签页关闭或替换事件会重新授权邮件标签页，并重新打开缺失的标签页；如果某个邮件标签页加载的文档始终没有连上扩展的注入程序（曾出现在恢复的 QQ 邮箱标签页上，刷新无法恢复），会用新标签页替换它，每个来源十分钟内最多一次。每个邮件标签页都保持为独占一个最大化窗口的活动标签页（默认大小的窗口中 Outlook 会收起带有邮箱地址的文件夹窗格），因为后台标签页是隐藏文档，不会运行动画帧（QQ 邮箱因此会还原回复主题的修改）；启动器还关闭了后台计时器节流和渲染进程后台降级。对于未打包扩展，即使版本号改变，Chrome 仍会保留已注册的 service worker 脚本，因此构件脚本把 `sw.js` 重命名为 `sw-<commit>.js`，`install-system` 会拒绝在已安装的脚本名下改动 worker 代码的构件。该脚本同时把 MCP 服务安装到 `/opt/sparkclaw/automation-script-mcp`，安装用户单元 `sparkclaw-mail-mcp.service` 和 `sparkclaw-mail-bridge.service`（后者在容器内的 Gateway 与宿主机回环地址之间转发），并在配置文件中为该扩展启用用户脚本。之后由 `scripts/install-automation-userscripts.mjs` 按上文安装用户脚本。
 
+## 页面按需打开
+
+扩展不随浏览器启动打开任何站点。`sparkclaw-managed.json` 中 `tabs` 的每一项都是 `"open": "on_demand"`，只有用到时 Gateway 才向扩展请求页面（`tab_open`）：邮箱在用户打开其登录页、或已启用的提供方被读取或发信时打开；X 在读取推荐流时打开；京东、淘宝在查询价格时打开。用户不使用的站点不会出现窗口，也不会出现登录页。
+
+不要求用户事先登录。用到的站点需要登录时，请求返回登录状态（商品搜索为 `login_required`，邮箱为 `email_login_required`，X 为 `x_login_required`），其提示让用户在后端浏览器中留下的页面上自行登录。登录由用户自己完成，登录态保存在该用户的浏览器配置中，下一次请求直接使用，无需其他操作。页面打开后，下文的修复（独占最大化窗口、替换没有注入器的文档）照常适用；被关闭的页面由下一次用到它的请求重新打开，而不是由每分钟的定时修复打开。
+
+页面是否保留取决于用法。持续操作的页面保持打开，省去之后每次调用的页面加载和建立连接的时间：邮箱（同步、读取、发信一直在其上进行）和 X（推荐流与回复）。一次性采集不常驻页面：为查价打开的京东、淘宝页面，在三分钟内没有新的搜索使用后被关闭（`tab_close`），所以连续的多次搜索共用已加载的页面，空闲后不留窗口。扩展只关闭它自己按需打开的页面，不关闭用户自己打开的页面；等待用户登录或验证的页面会留给用户。站点登录态保存在浏览器配置里而不在页面里，之后重新打开的页面仍是已登录状态。
+
+这需要带 `tab_open` 和 `tab_close` 的扩展构建（automation-script 2.49.0 beta 14 及以后）。旧的固定构建会忽略 `"open"`，仍然自行打开全部页面，Gateway 照旧找到这些页面。
+
 ## 操作
 
 `npm run deploy:local` 和 `npm run deploy:remote` 都进入共享浏览器安装流程，安装固定版本的浏览器和 Bridge。在已有 Remote 部署中：

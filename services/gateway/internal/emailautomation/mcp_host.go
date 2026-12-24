@@ -136,7 +136,10 @@ type mcpToolError struct {
 func (e *mcpToolError) Error() string { return "mail MCP tool " + e.Tool + " refused: " + e.Message }
 
 var (
-	errMailTabUnavailable    = errors.New("mail tab is not granted or has no SparkClaw handlers")
+	errMailTabUnavailable = errors.New("mail tab is not granted or has no SparkClaw handlers")
+	// errMailSignInPage: the provider page is open on the provider's sign-in
+	// page, which only the owner can complete.
+	errMailSignInPage        = fmt.Errorf("%w: the provider page is on its sign-in page", errMailTabUnavailable)
 	errMailCallLost          = errors.New("mail script call result is no longer retained")
 	errMailCallDeadline      = errors.New("mail script call did not finish before its deadline")
 	errMailCallAmbiguous     = errors.New("mail script call may have reached the page")
@@ -261,16 +264,47 @@ type mailScriptTarget struct {
 }
 
 // managedTabWait covers the extension's one-minute managed-tab repair, which
-// reopens a missing provider page from the managed configuration.
+// reopens a missing provider page from the managed configuration when the
+// extension still opens provider pages itself.
 var managedTabWait = 75 * time.Second
 
-// WaitProviderTab waits until a granted tab on one of the provider's origins
-// exists. The extension opens and grants provider pages itself; Gateway does
-// not open them, because a browser-control session closes its pages on release.
+// openedTabWait is how long a provider page opened on demand is given to
+// load and register its handlers.
+var openedTabWait = 40 * time.Second
+
+// openProviderTab asks the extension for the provider's page. The extension
+// opens no mail page with the browser: a page appears when the owner opens a
+// provider's login or an enabled provider is used. opened says a new window
+// was created; signIn says the page is on the provider's sign-in page. An
+// extension without tab_open opens the pages itself and answers neither.
+func (h *MailScriptHost) openProviderTab(ctx context.Context, provider string) (opened, signIn bool) {
+	spec, ok := h.contract.Providers[provider]
+	if !ok {
+		return false, false
+	}
+	var out struct {
+		TabID   int64 `json:"tabId"`
+		Opened  bool  `json:"opened"`
+		Managed bool  `json:"managed"`
+	}
+	if _, err := h.tool(ctx, "tab_open", map[string]any{"url": spec.LoginURL}, &out); err != nil || out.TabID <= 0 {
+		return false, false
+	}
+	return out.Opened, !out.Managed
+}
+
+// WaitProviderTab opens the provider's page when it is not open and waits
+// until a granted tab on one of the provider's origins exists, or the page
+// shows the provider's sign-in page for the owner. Gateway opens it through
+// the extension, not a browser-control session, which closes its pages on
+// release.
 func (h *MailScriptHost) WaitProviderTab(ctx context.Context, provider string) error {
 	spec, ok := h.contract.Providers[provider]
 	if !ok {
 		return errMailTabUnavailable
+	}
+	if _, signIn := h.openProviderTab(ctx, provider); signIn {
+		return nil
 	}
 	deadline := time.Now().Add(managedTabWait)
 	for {
@@ -299,8 +333,45 @@ func (h *MailScriptHost) WaitProviderTab(ctx context.Context, provider string) e
 }
 
 // Resolve finds the granted provider tab whose handler script registered the
-// full handler set. The lowest tab ID wins when several qualify.
+// full handler set, opening the provider's page first when it is not open.
+// Only an enabled provider is resolved, so a provider the owner does not use
+// never gets a page.
 func (h *MailScriptHost) Resolve(ctx context.Context, provider string) (mailScriptTarget, error) {
+	target, err := h.resolveOpen(ctx, provider)
+	if !errors.Is(err, errMailTabUnavailable) {
+		return target, err
+	}
+	opened, signIn := h.openProviderTab(ctx, provider)
+	if signIn {
+		return mailScriptTarget{}, errMailSignInPage
+	}
+	if !opened {
+		return mailScriptTarget{}, err
+	}
+	deadline := time.Now().Add(openedTabWait)
+	for {
+		if target, err = h.resolveOpen(ctx, provider); !errors.Is(err, errMailTabUnavailable) {
+			return target, err
+		}
+		if !time.Now().Before(deadline) {
+			if _, signIn := h.openProviderTab(ctx, provider); signIn {
+				return mailScriptTarget{}, errMailSignInPage
+			}
+			return mailScriptTarget{}, err
+		}
+		timer := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return mailScriptTarget{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+// resolveOpen resolves among the provider tabs that are open. The lowest tab
+// ID wins when several qualify.
+func (h *MailScriptHost) resolveOpen(ctx context.Context, provider string) (mailScriptTarget, error) {
 	spec, ok := h.contract.Providers[provider]
 	if !ok {
 		return mailScriptTarget{}, errMailTabUnavailable

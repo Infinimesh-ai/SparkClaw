@@ -36,6 +36,13 @@ UNITS = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 
 RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'sparkclaw/mail-mcp'
 MCP_PORT = 5678
 ATTACHMENT_PORT = 5679
+# No page is opened with the browser: every tab is "on_demand", so the
+# extension opens a site only when Gateway asks for it (tab_open) — a mail
+# provider when the owner opens its login or an enabled provider is used, X
+# when the feed is read, JD and Taobao when a price is looked up. A site the
+# owner does not use shows no window and no sign-in page; one that wants a
+# sign-in is left open for the owner, and its session is used afterwards.
+#
 # Sites besides mail whose page scripts Gateway calls: the X 推荐 feed
 # (services/gateway/internal/xfeed) reads the owner's signed-in X home; goals
 # look product prices up from the JD and Taobao home tabs, whose product
@@ -103,10 +110,10 @@ def managed_file(token):
     origins, tabs = [], []
     for provider in spec['providers']:
         origins += provider['origins']
-        tabs.append({'url': provider['login_url']})
+        tabs.append({'url': provider['login_url'], 'open': 'on_demand'})
     for site in FEED_SITES:
         origins += site['origins']
-        tabs.append({'url': site['url']})
+        tabs.append({'url': site['url'], 'open': 'on_demand'})
     return {'schema_version': 1, 'mcp': {'port': MCP_PORT, 'token': token}, 'grant_origins': origins, 'tabs': tabs}
 
 
@@ -222,6 +229,8 @@ def check():
         raise ValueError('extension managed token differs from the MCP server token')
     if managed['grant_origins'] != managed_file('x' * 32)['grant_origins']:
         raise ValueError('extension managed origins differ from the userscript contract')
+    if managed.get('tabs') != managed_file('x' * 32)['tabs']:
+        raise ValueError('extension managed tabs differ from the on-demand configuration; run install-system again')
     for name in ('sparkclaw-mail-mcp.service', 'sparkclaw-mail-bridge.service'):
         if subprocess.run(['systemctl', '--user', 'is-active', '--quiet', name]).returncode != 0:
             raise ValueError(name + ' is not active')

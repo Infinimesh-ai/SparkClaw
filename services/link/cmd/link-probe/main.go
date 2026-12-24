@@ -34,7 +34,7 @@ type state struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: link-probe {join|chat|sync|delete} -state FILE ...")
+		fmt.Fprintln(os.Stderr, "usage: link-probe {join|chat|sync|delete|projection|call} -state FILE ...")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -47,6 +47,8 @@ func main() {
 	session := fs.String("session", "", "existing conversation id")
 	lan := fs.Bool("lan", true, "allow the LAN path")
 	tz := fs.String("tz", "Asia/Shanghai", "client time zone for projection")
+	op := fs.String("op", "", "call: the operation to request")
+	params := fs.String("params", "{}", "call: its params as JSON")
 	_ = fs.Parse(os.Args[2:])
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -60,7 +62,7 @@ func main() {
 		raw, _ := json.MarshalIndent(st, "", " ")
 		check(os.WriteFile(*path, raw, 0o600))
 		fmt.Printf("joined %s as %s; host %v; grant %v\n", m.DomainID, dev.Identity.DeviceID, m.Host != nil, m.Grant != nil)
-	case "chat", "sync", "delete", "projection":
+	case "chat", "sync", "delete", "projection", "call":
 		var st state
 		raw, err := os.ReadFile(*path)
 		check(err)
@@ -113,6 +115,17 @@ func main() {
 					fmt.Println("deleted", id)
 				}
 			}
+			return
+		}
+		if cmd == "call" {
+			// One request as the device would send it; the answer is printed
+			// whole, so use it on data that may be shown.
+			var out json.RawMessage
+			if err := c.Request(ctx, *op, json.RawMessage(*params), &out); err != nil {
+				fmt.Printf("%s failed: %v\n", *op, err)
+				os.Exit(1)
+			}
+			fmt.Printf("%s: %s\n", *op, out)
 			return
 		}
 		if cmd == "projection" {

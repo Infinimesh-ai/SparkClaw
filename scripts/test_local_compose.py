@@ -397,6 +397,21 @@ class LocalComposeTest(unittest.TestCase):
         ):
             self.assertNotIn(f"  {service}:\n", base_text)
             self.assertIn(f"  {service}:\n", models_text)
+        # Every vLLM-based model service opts out of vLLM's usage reporting.
+        for service in (
+            "sparkclaw-fast",
+            "sparkclaw-deep",
+            "sparkclaw-guard",
+            "sparkclaw-asr",
+            "sparkclaw-ocr",
+        ):
+            environment = config["services"][service]["environment"]
+            self.assertEqual(environment["VLLM_NO_USAGE_STATS"], "1", service)
+            self.assertEqual(environment["DO_NOT_TRACK"], "1", service)
+        for script in ("serve_fast.sh", "serve_deep.sh"):
+            script_text = (ROOT / "scripts" / script).read_text(encoding="utf-8")
+            self.assertIn('export VLLM_NO_USAGE_STATS="${VLLM_NO_USAGE_STATS:-1}"', script_text)
+            self.assertIn('export DO_NOT_TRACK="${DO_NOT_TRACK:-1}"', script_text)
         for service in ("sparkclaw-fast", "sparkclaw-deep"):
             self.assertEqual(
                 config["services"][service]["environment"]["VLLM_ALLOW_LONG_MAX_MODEL_LEN"],

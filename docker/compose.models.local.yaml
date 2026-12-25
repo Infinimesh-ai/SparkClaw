@@ -16,6 +16,10 @@ x-vllm-common: &vllm-common
     HF_HOME: /models/huggingface
     HF_TOKEN: ${HF_TOKEN:-${HUGGING_FACE_HUB_TOKEN:-}}
     HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-${HF_TOKEN:-}}
+    # vLLM reports anonymous usage statistics to its project unless told not
+    # to. Local model services send nothing out by default.
+    VLLM_NO_USAGE_STATS: ${VLLM_NO_USAGE_STATS:-1}
+    DO_NOT_TRACK: ${DO_NOT_TRACK:-1}
     VLLM_LOGGING_LEVEL: ${SPARKCLAW_VLLM_LOGGING_LEVEL:-INFO}
     SPARKCLAW_MODEL_CAPACITY_PROFILE: ${SPARKCLAW_MODEL_CAPACITY_PROFILE:?select a capacity profile via deploy:local/start:local or deploy:remote/start:remote}
     SPARKCLAW_MODEL_CAPACITY_CATALOG: /opt/sparkclaw/model.profiles.json
@@ -192,6 +196,8 @@ services:
       HF_HOME: /models/huggingface
       HF_TOKEN: ${HF_TOKEN:-${HUGGING_FACE_HUB_TOKEN:-}}
       HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-${HF_TOKEN:-}}
+      VLLM_NO_USAGE_STATS: ${VLLM_NO_USAGE_STATS:-1}
+      DO_NOT_TRACK: ${DO_NOT_TRACK:-1}
       MODELSCOPE_CACHE: /models/modelscope
       VLLM_LOGGING_LEVEL: ${SPARKCLAW_VLLM_LOGGING_LEVEL:-INFO}
       VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS: ${SPARKCLAW_ASR_VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS:-0}
@@ -250,6 +256,8 @@ services:
       HF_HOME: /models/huggingface
       HF_TOKEN: ${HF_TOKEN:-${HUGGING_FACE_HUB_TOKEN:-}}
       HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-${HF_TOKEN:-}}
+      VLLM_NO_USAGE_STATS: ${VLLM_NO_USAGE_STATS:-1}
+      DO_NOT_TRACK: ${DO_NOT_TRACK:-1}
       VLLM_LOGGING_LEVEL: ${SPARKCLAW_VLLM_LOGGING_LEVEL:-INFO}
       SPARKCLAW_MODEL_CAPACITY_PROFILE: ${SPARKCLAW_MODEL_CAPACITY_PROFILE:?select a capacity profile via deploy:local/start:local or deploy:remote/start:remote}
       SPARKCLAW_MODEL_CAPACITY_CATALOG: /opt/sparkclaw/model.profiles.json

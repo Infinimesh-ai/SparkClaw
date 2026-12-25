@@ -596,6 +596,12 @@ scripts/serve_fast.sh
 scripts/serve_deep.sh
 ```
 
+vLLM 默认会向其项目上报匿名使用统计。Host-side 脚本和全部 Compose vLLM 服务都设置了
+`VLLM_NO_USAGE_STATS=1` 与 `DO_NOT_TRACK=1`，本地模型服务默认不向外发送任何数据；需要重新开启时，
+在启动前导出 `VLLM_NO_USAGE_STATS=0` 和 `DO_NOT_TRACK=0`。用其他方式启动的 vLLM 需要自行设置
+这两个变量。Serving 镜像在启动时仍可能尝试连接其供应商的主机；没有网络时该尝试只记一条告警，
+模型照常加载。
+
 Compose vLLM services：
 
 ```bash

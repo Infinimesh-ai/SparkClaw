@@ -29,6 +29,10 @@ command -v vllm >/dev/null 2>&1 || {
 }
 
 export VLLM_ALLOW_LONG_MAX_MODEL_LEN="${VLLM_ALLOW_LONG_MAX_MODEL_LEN:-1}"
+# vLLM reports anonymous usage statistics to its project unless told not to.
+# A local model service sends nothing out by default.
+export VLLM_NO_USAGE_STATS="${VLLM_NO_USAGE_STATS:-1}"
+export DO_NOT_TRACK="${DO_NOT_TRACK:-1}"
 
 args=(
   serve "$MODEL"

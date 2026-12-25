@@ -716,6 +716,14 @@ scripts/serve_fast.sh
 scripts/serve_deep.sh
 ```
 
+vLLM reports anonymous usage statistics to its project by default. The
+host-side scripts and every Compose vLLM service set `VLLM_NO_USAGE_STATS=1`
+and `DO_NOT_TRACK=1`, so a local model service sends nothing out; export
+`VLLM_NO_USAGE_STATS=0` and `DO_NOT_TRACK=0` before starting to opt back in.
+A vLLM started any other way needs the same two variables. The serving image
+may still try to reach its vendor's hosts at startup; without network access
+that attempt only logs a warning and the model still loads.
+
 Compose vLLM services:
 
 ```bash

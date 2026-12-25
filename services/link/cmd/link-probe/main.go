@@ -3,7 +3,7 @@
 // private file and exercises the link layer (sync, send, follow a run).
 //
 //	link-probe join -state FILE -credential TEXT [-class phone] [-name NAME]
-//	link-probe chat -state FILE -text "..." [-lan=false] [-session ID]
+//	link-probe chat -state FILE -text "..." [-lan=false] [-session ID] [-approval return|wait|approve|reject]
 //	link-probe sync -state FILE
 //	link-probe projection -state FILE [-tz Asia/Shanghai]
 package main
@@ -44,12 +44,17 @@ func main() {
 	class := fs.String("class", contract.ClassPhone, "device class")
 	name := fs.String("name", "link-probe", "device name")
 	text := fs.String("text", "你好", "message to send")
+	approval := fs.String("approval", approvalReturn, "chat, when the run waits for approval: return | wait | approve | reject")
 	session := fs.String("session", "", "existing conversation id")
 	lan := fs.Bool("lan", true, "allow the LAN path")
 	tz := fs.String("tz", "Asia/Shanghai", "client time zone for projection")
 	_ = fs.Parse(os.Args[2:])
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	if !validApprovalMode(*approval) {
+		fmt.Fprintln(os.Stderr, "link-probe: -approval must be return, wait, approve or reject")
+		os.Exit(2)
+	}
 	switch cmd {
 	case "join":
 		cred, err := consoleapi.ParseCredential(*credential)
@@ -146,6 +151,7 @@ func main() {
 		check(c.Request(ctx, contract.OpMessageSend, contract.MessageSendParams{SessionID: sid, ClientMessageID: fmt.Sprint(time.Now().UnixNano()), Content: *text, ClientTimezone: "Asia/Shanghai"}, &sent))
 		fmt.Printf("sent to %s run %s\n", sid, sent.RunID)
 		var first time.Duration
+		seenApprovals := map[string]bool{}
 		for {
 			select {
 			case f := <-events:
@@ -156,6 +162,16 @@ func main() {
 				_ = json.Unmarshal(f.Data, &ev)
 				if ev.Kind == "delta" && first == 0 {
 					first = time.Since(sendAt)
+				}
+				// A run that waits for approval is not over. One backend says
+				// so in a "state" event and another in a "final" one.
+				if ev.RunID == sent.RunID && ev.Status != nil && ev.Status.State == contract.RunApprovalPending {
+					stop, err := approvalPending(ctx, c, *approval, sid, sent.RunID, seenApprovals, os.Stdout)
+					check(err)
+					if stop {
+						return
+					}
+					continue
 				}
 				if ev.Kind == "final" && ev.RunID == sent.RunID && ev.Status != nil {
 					reply := ""

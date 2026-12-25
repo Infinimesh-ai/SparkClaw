@@ -1,9 +1,12 @@
 .DS_Store
 .sparkclaw/
 .agents/
-.claude/
-.codex/
-.mcp.json
+.claude/*
+!.claude/settings.json
+.codex/*
+!.codex/config.toml
+# .mcp.json, .claude/settings.json and .codex/config.toml are tracked: they connect the InfiniCenter platform.
+# Team-Skills' link-project.sh still rewrites them; do not run it on this repository until it is changed.
 CLAUDE.md
 configs/iscp-bridge.local-lab.json
 node_modules/

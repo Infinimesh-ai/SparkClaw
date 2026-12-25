@@ -37,6 +37,36 @@ func TestWeatherLocationRulesReadOneConfidentPlace(t *testing.T) {
 	}
 }
 
+// Spoken requests stack and repeat request words before the place ("帮我，帮我
+// 看一下…"); the rule pass strips them instead of returning them as the place.
+func TestWeatherLocationRulesStripSpokenRequestWords(t *testing.T) {
+	cases := map[string]string{
+		"帮我，帮我看一下今天杭州的天气。": "杭州",
+		"帮我看一下今天杭州的天气":     "杭州",
+		"看一下杭州的天气":         "杭州",
+		"今天杭州天气":           "杭州",
+		"查一下今天杭州的天气":       "杭州",
+		"帮我看下杭州天气":         "杭州",
+		"看下杭州天气":           "杭州",
+		"帮我帮我看一下明天上海会下雨吗":  "上海",
+		"麻烦帮我看一下北京的天气":     "北京",
+		"我想知道深圳市南山区今天多少度":  "深圳市南山区",
+		"想问一下成都明天的天气预报":    "成都",
+		"给我播报一下广州的天气":      "广州",
+		"查查苏州天气":           "苏州",
+		// A request word the rules do not know is never returned as part of
+		// the place: the model reads the sentence instead.
+		"瞧一下杭州的天气":   "",
+		"帮忙瞅瞅杭州天气":   "",
+		"替我留意一下杭州天气": "",
+	}
+	for content, want := range cases {
+		if got := LocationFromRequest(content); got != want {
+			t.Errorf("LocationFromRequest(%q) = %q, want %q", content, got, want)
+		}
+	}
+}
+
 func TestModelWeatherLocationsKeepOnlyWrittenPlaces(t *testing.T) {
 	cases := []struct {
 		content  string

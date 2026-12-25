@@ -32,14 +32,21 @@ var (
 
 	// Markers that end the place in "上海明天会下雨吗"; the place is read from
 	// the text before the earliest one in the same clause.
-	chineseWeatherMarkers   = []string{"天气", "气温", "温度", "预报", "下雨", "降雨", "下雪", "降雪", "刮风", "风力", "带伞", "多少度", "几度"}
-	chineseLocationPrefixes = []string{"请帮我查看一下", "帮我查看一下", "请查看一下", "查看一下", "请帮我查看", "帮我查看", "请查看", "查看", "请帮我查一下", "帮我查一下", "请查询一下", "查询一下", "查一下", "请帮我看看", "帮我看看", "请看看", "看看", "请告诉我", "告诉我", "请查", "查询", "请问", "请", "今天", "今日", "明天", "明日", "后天", "现在", "当前", "实时"}
+	chineseWeatherMarkers = []string{"天气", "气温", "温度", "预报", "下雨", "降雨", "下雪", "降雪", "刮风", "风力", "带伞", "多少度", "几度"}
+	// Request words and date words before the place; the longest match is
+	// stripped, repeatedly, so "请" + "帮我" + "看一下" + "今天" all come off
+	// "请帮我看一下今天杭州". Spoken requests repeat and stack them freely.
+	chineseLocationPrefixes = []string{"请帮我查看一下", "帮我查看一下", "请查看一下", "查看一下", "请帮我查看", "帮我查看", "请查看", "查看", "请帮我查一下", "帮我查一下", "请查询一下", "查询一下", "查一下", "请帮我看看", "帮我看看", "请看看", "看看", "请告诉我", "告诉我", "请查", "查询", "请问", "请", "今天", "今日", "明天", "明日", "后天", "现在", "当前", "实时",
+		"麻烦你", "麻烦", "帮我", "帮忙", "给我", "我想知道", "想知道", "我想问问", "想问问", "我想问一下", "想问一下", "我想问下", "想问下", "我想看看", "想看看", "我想查一下", "想查一下",
+		"看一下", "看下", "查查", "查下", "查看下", "查询下", "问一下", "问下", "问问", "说一下", "说下", "说说", "搜一下", "搜下", "搜索一下", "搜索", "播报一下", "播报", "报一下", "一下"}
 	chineseLocationSuffixes = []string{"可能会", "是否会", "会不会", "会", "是否", "可能", "要不要", "需要"}
 	// A rule result holding any of these is a phrase, not a place ("出门",
 	// "我这边"); the model reads the sentence instead.
 	chineseNonPlaceTerms = []string{"我", "你", "他", "她", "们", "要", "吗", "呢", "吧", "啊", "什么", "怎么", "怎样", "如何", "哪", "多少",
 		"出门", "外面", "外边", "附近", "本地", "当地", "这里", "这边", "这儿", "那里", "那边", "那儿", "是否", "需要", "应该", "适合",
-		"今天", "明天", "后天", "现在", "天气"}
+		"今天", "明天", "后天", "现在", "天气",
+		// What is left of a request phrase the prefixes did not cover ("瞧一下杭州").
+		"一下", "帮", "想", "知道", "告诉", "麻烦", "看看", "看下", "查查", "查下", "问问", "问下"}
 	// Several places, or one place that contains one of these ("天津和平区"):
 	// the rules cannot tell which, so the model decides.
 	chineseLocationConjunctions = []string{"和", "与", "跟", "及", "、", "还有", "或", "/"}
@@ -122,12 +129,15 @@ func cleanChineseLocation(location string) string {
 	for changed := true; changed; {
 		changed = false
 		location = leadingChineseDatePattern.ReplaceAllString(location, "")
+		longest := ""
 		for _, prefix := range chineseLocationPrefixes {
-			if strings.HasPrefix(location, prefix) {
-				location = strings.TrimSpace(strings.TrimPrefix(location, prefix))
-				changed = true
-				break
+			if len(prefix) > len(longest) && strings.HasPrefix(location, prefix) {
+				longest = prefix
 			}
+		}
+		if longest != "" {
+			location = strings.TrimSpace(strings.TrimPrefix(location, longest))
+			changed = true
 		}
 	}
 	location = trailingChineseTimePattern.ReplaceAllString(location, "")
@@ -151,6 +161,10 @@ func acceptChineseLocation(location string) string {
 		return ""
 	}
 	if !strings.ContainsFunc(location, func(r rune) bool { return unicode.Is(unicode.Han, r) || unicode.IsLetter(r) }) {
+		return ""
+	}
+	// A doubled first character is a reduplicated verb ("瞅瞅杭州"), not a place.
+	if runes := []rune(location); len(runes) > 2 && runes[0] == runes[1] && unicode.Is(unicode.Han, runes[0]) {
 		return ""
 	}
 	return location

@@ -356,6 +356,31 @@ external pin，也没有连接 live endpoint。真实 synthetic POST 仍须等�
 manifest pin。当前状态仍为 `deployment_manifest_unaccepted`，没有 accepted smoke 或 authority，
 calibration budget 为 `0/5`，held-out 未触碰，E3/GB10 仍未验收。
 
+### 托管 `fast` 与 GB10 产品 Profile 的已知差异
+
+决策 0026 第 5 节要求 SparkClaw 声明托管复刻面与 GB10 实机的差异。托管 `fast` 端点不在任何已接受的
+IMMS evidence scope 内，所以这里只是差异声明，不是 pin。
+
+2026-12-08 至 2026-12-17 期间两者提供的是不同模型：托管端点已换成 `Qwen/Qwen4-35B-A3B-FP8`，产品
+Profile 仍是 Qwen3.6 NVFP4 checkpoint。2026-12-17 产品默认改为 `sparkclaw-product-qwen4-v1` 之后，两者使用同一个
+checkpoint。仍然存在的差异：
+
+| | 托管 `fast` | GB10 产品 Profile |
+|---|---|---|
+| Serving 镜像 | `vllm/vllm-openai:qwen4`，vLLM 0.36 的预发布构建，由运维方选定；本仓库不 pin | `vllm/vllm-openai:qwen4-arm64-cu132`，在 `configs/model.profiles.json` 中按 digest pin（ARM64） |
+| 上下文窗口 | 报告 792064 token | Profile 设为 262144；2026-12-17 照片、DOCX、PPTX 那一轮使用的 GB10 容器为 32768 |
+| 生成速度 | 约 117 token/s | 约 30 token/s（32768 窗口时约 24 token/s） |
+| `/v1/models` 的 `root` | 本机模型目录 | 未记录 |
+| 同机模型 | 由运维方管理；`fast` 换模时其他托管端点没有改动 | guard、ASR、OCR 同机；与 Qwen4 同驻的资源占用尚未实测 |
+
+托管一列来自运维方 2026-12-08 的通报，以及 [Qwen4 模型项目调整](qwen4-model-adjustment.md) 第 9 节
+2026-12-17 的观察。量化（FP8）和 `qwen4` 的 reasoning、tool-call parser 两边相同。超时和容量准入按
+Profile 执行，托管端点更大的窗口和更高的速度不作为产品数字使用。
+
+没有针对托管端点跑并发、`scripts/model_readiness.py` 或 `scripts/model_capability_eval.py` 的记录。
+那里的工作流质量只覆盖到调整文档第 9 节的范围。因此托管端点上的结果不能作为 GB10 实机的
+证据，除非在实机上重跑同一轮。
+
 ## 可选双 NVFP4 endpoint 对照
 
 如果单台 DGX Spark 需要独立的 Fast 与 Deep endpoint，两者会加载同一个（而非 Qwen4 产品默认的）NVFP4

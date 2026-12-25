@@ -445,6 +445,40 @@ requires an externally reviewed real manifest pin. State remains
 `deployment_manifest_unaccepted`, with no accepted smoke or authority,
 calibration budget `0/5`, held-out untouched, and E3/GB10 unverified.
 
+### Hosted `fast` and the GB10 product profile: known differences
+
+Decision 0026 section 5 asks SparkClaw to state how the hosted replica differs
+from a GB10 unit. The hosted `fast` endpoint is outside every accepted IMMS
+evidence scope, so this is a statement of differences, not a pin.
+
+From 2026-12-08 to 2026-12-17 the two served different models: the hosted
+endpoint had moved to `Qwen/Qwen4-35B-A3B-FP8` while the product profile was
+still on the Qwen3.6 NVFP4 checkpoint. Since the product default became
+`sparkclaw-product-qwen4-v1` on 2026-12-17 both name the same checkpoint. What
+still differs:
+
+| | Hosted `fast` | GB10 product profile |
+|---|---|---|
+| Serving image | `vllm/vllm-openai:qwen4`, a vLLM 0.36 pre-release build chosen by the operator; this repository does not pin it | `vllm/vllm-openai:qwen4-arm64-cu132`, pinned by digest in `configs/model.profiles.json` (ARM64) |
+| Context window | reports 792064 tokens | the profile sets 262144; the GB10 container of the 2026-12-17 photo, DOCX and PPTX run was at 32768 |
+| Generation speed | about 117 token/s | about 30 token/s (about 24 token/s at the 32768 window) |
+| `/v1/models` `root` | a local model directory | not recorded |
+| Co-resident models | operator-managed; the other hosted endpoints were not changed with `fast` | guard, ASR and OCR share the unit; their residency with Qwen4 has not been measured |
+
+The hosted column is as the operator reported it on 2026-12-08 and as
+[Qwen4 model adjustment](qwen4-model-adjustment.md) section 9 observed it on
+2026-12-17. Quantization (FP8) and the `qwen4` reasoning and tool-call parsers
+are the same on both. Timeouts and capacity admission follow the profile, so
+the hosted endpoint's larger window and higher speed are not used as product
+numbers.
+
+No run of concurrency, `scripts/model_readiness.py` or
+`scripts/model_capability_eval.py` against the hosted endpoint is recorded.
+Workflow quality there is covered only as far as section 9 of the adjustment
+document goes. A result
+from the hosted endpoint is therefore not evidence for a GB10 unit unless the
+same run is repeated there.
+
 ## Optional Dual NVFP4 Residency Control
 
 If a single DGX Spark needs separate Fast and Deep endpoints, both load the

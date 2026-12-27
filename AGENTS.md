@@ -7,6 +7,16 @@
 - 能力暂不可用时保留原入口并禁用相关操作；失败和恢复提示只在需要用户处理时显示。
 - UI 验证须覆盖原有交互和新增功能；功能测试通过不代表原界面已经保留。
 
+## 团队技能资产（Team Skills）
+
+本项目的工作流程和护栏是技能 `sparkclaw-sop`，由 InfiniCenter 平台下发，读写都用下文的
+`infinicenter` MCP 服务，本仓库和本机不需要挂载任何东西。
+
+- 技能全文很长，会话启动时平台只给它的说明和目录。开始实现、评审或重构前调用
+  `get_skill`，用 `section` 读与任务相关的节（先读 Required Reading 和 Guardrails）。
+- 参考文件用 `get_reference` 按需加载。
+- 踩坑的当下用 `append_lesson` 投递经验；护栏拦住一次错误时用 `log_guardrail_event` 记录。
+
 ## Infini 项目簇协议
 
 本项目属于 **ProjectGroup-2** 簇。跨项目协调经 InfiniCenter 平台进行，平台是唯一写入口。

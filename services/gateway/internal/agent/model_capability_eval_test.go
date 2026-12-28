@@ -652,7 +652,12 @@ func (h *mcHarness) render(t *testing.T, scenario mcScenario) (json.RawMessage, 
 // normalizeModelCapabilityBody removes per-run fields and pins the temporal
 // context, so the rendered file only changes when production changes. It
 // works on the request bytes so that every object keeps production's key order.
-func normalizeModelCapabilityBody(t *testing.T, body json.RawMessage, anchor time.Time, timezone string) json.RawMessage {
+//
+// Production stamps the temporal context to the second, so the body may carry
+// any second from renderStarted, taken before the body was rendered, to now.
+// Each of them is replaced. Comparing against the clock at this point alone
+// misses a body rendered just before the second changed.
+func normalizeModelCapabilityBody(t *testing.T, body json.RawMessage, renderStarted, anchor time.Time, timezone string) json.RawMessage {
 	t.Helper()
 	raw, err := withoutTopLevelFields(body, "model", "stream", "stream_options", "seed")
 	if err != nil {
@@ -660,11 +665,16 @@ func normalizeModelCapabilityBody(t *testing.T, body json.RawMessage, anchor tim
 	}
 	text := string(raw)
 	pinned := temporalContextForTimezone(anchor, timezone)
-	for _, candidate := range []time.Time{time.Now(), time.Now().Add(-time.Minute), time.Now().Add(-2 * time.Minute)} {
+	pinnedJSON, _ := json.Marshal(pinned)
+	end := time.Now()
+	for candidate := renderStarted.Truncate(time.Second); !candidate.After(end); candidate = candidate.Add(time.Second) {
 		live := temporalContextForTimezone(candidate, timezone)
 		liveJSON, _ := json.Marshal(live)
-		pinnedJSON, _ := json.Marshal(pinned)
 		text = strings.ReplaceAll(text, strings.Trim(string(liveJSON), `"`), strings.Trim(string(pinnedJSON), `"`))
+	}
+	stamp := "- now_utc: "
+	if strings.Count(text, stamp) != strings.Count(text, stamp+anchor.UTC().Format(time.RFC3339)) {
+		t.Fatal("the request carries a temporal context stamped outside the time it was rendered in")
 	}
 	if !json.Valid([]byte(text)) {
 		t.Fatal("normalized model-capability body is not JSON")
@@ -744,11 +754,12 @@ func renderModelCapabilityRequests(t *testing.T) []byte {
 		TemporalAnchor:  file.TemporalAnchor,
 	}
 	for _, scenario := range file.Scenarios {
+		renderStarted := time.Now()
 		body, _ := h.render(t, scenario)
 		out.Requests = append(out.Requests, mcRequest{
 			ID: scenario.ID, Surface: scenario.Surface, Category: scenario.Category, Language: scenario.Language,
 			Dimensions: scenario.Dimensions, Source: scenario.Source, Checks: scenario.Checks,
-			Body: normalizeModelCapabilityBody(t, body, anchor, file.Timezone),
+			Body: normalizeModelCapabilityBody(t, body, renderStarted, anchor, file.Timezone),
 		})
 	}
 	var buffer bytes.Buffer

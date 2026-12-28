@@ -346,6 +346,13 @@ func (i *Initiator) receive(raw json.RawMessage) {
 		}
 		payload, err := cur.open(i.provider, env)
 		if err != nil {
+			// Either way the frame is dropped and the session stays: Relay
+			// delivery is at-least-once, so a second copy of a frame this
+			// session already accepted is expected.
+			if envelope.IsReplay(err) {
+				Debugf("initiator: duplicate frame seq %d dropped", env.Sequence)
+				return
+			}
 			Debugf("initiator: frame not decrypted: %v", err)
 			return
 		}

@@ -58,6 +58,25 @@ test("parent pipe loss removes the exact private runtime, while SIGTERM leaves m
   }
 });
 
+test("SIGTERM sent the moment readiness is announced still shuts down in order", { timeout: 10000 }, async t => {
+  // Main may stop the controller as soon as it reads the ready line, so the
+  // line must not be written before the signal handler is registered.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { directory } = await fixture(t);
+    const process = launch(t, directory);
+    let seen = "", sent = false;
+    process.child.stdout.on("data", value => {
+      seen += value;
+      if (sent || !seen.includes('"event":"client_controller_ready"')) return;
+      sent = true;
+      process.child.kill("SIGTERM");
+    });
+    assert.deepEqual(await process.exited, { code: 0, signal: null }, process.stderr());
+    assert.equal(sent, true);
+    assert.equal(await fs.readFile(path.join(directory, "adapter-secret"), "utf8"), "fixture-only");
+  }
+});
+
 test("parent-loss cleanup refuses a replaced runtime directory", { timeout: 10000 }, async t => {
   const { root, directory } = await fixture(t);
   const process = launch(t, directory);

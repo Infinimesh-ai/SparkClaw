@@ -48,8 +48,6 @@ const clientFactory = new PlaywrightMCPClientFactory({
 await clientFactory.prepare();
 const controller = new BrowserController({ profileID: "client_embedded", clientFactory, defaultSessionTTLMS: 600000 });
 const runtime = await startClientUnixServer({ socketPath, controller });
-process.stdout.write(`${JSON.stringify({ event: "client_controller_ready", controller_generation: controller.controllerGeneration,
-  node_version: process.versions.node, electron_version: process.versions.electron ?? "", versions: clientFactory.info() })}\n`);
 let retirement;
 const retireChildren = () => retirement ??= Promise.all([...children].map(async child => {
   const exited = new Promise(resolve => child.once("exit", resolve));
@@ -95,3 +93,8 @@ const lostParent = () => {
 process.stdin.on("end", lostParent);
 process.stdin.on("error", lostParent);
 process.stdin.resume();
+// Announce readiness only now that the handlers above are in place. Main may
+// stop this process the moment it reads the line, and a SIGTERM that arrives
+// before its handler is registered ends the process without the shutdown above.
+process.stdout.write(`${JSON.stringify({ event: "client_controller_ready", controller_generation: controller.controllerGeneration,
+  node_version: process.versions.node, electron_version: process.versions.electron ?? "", versions: clientFactory.info() })}\n`);

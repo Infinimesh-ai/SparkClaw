@@ -16,10 +16,12 @@
 
 ### Fixed
 
+- JingSi 的任务在主机浏览器里不再沿用别的对话留下的页面；此前可能把那里填过的内容一起提交。被拒绝、失败和取消的任务会关掉自己的页面。
 - 随机编号或摘要里碰巧含有 `2fa` 时，不再当成两步验证提示；此前会让不需要登录的网页任务停在登录待办上。
 
 ### Added
 
+- JingSi 的网页任务在主机浏览器里完成后可以带回页面截图（`result_screenshot`，草案）。见 `docs/jingsi-runtime-v1.md` 的 “Result screenshot”。
 - JingSi 执行的浏览器位置（`browser_placement`，InfiniCenter 决策 ProjectGroup-2/0061，proposed）：浏览器工具可以在发起
   消息的电脑的内置浏览器里执行，不会改到别处；登录以带类型的待办返回，向网站提交每次都要批准。link 契约的审批增加可选的
   `kind`。见 `docs/jingsi-runtime-v1.md` 的“浏览器的执行位置”。

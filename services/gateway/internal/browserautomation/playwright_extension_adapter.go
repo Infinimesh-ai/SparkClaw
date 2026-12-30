@@ -126,7 +126,7 @@ func (a *PlaywrightExtensionAdapter) ReadPage(ctx context.Context, targetURL str
 		return PageReadResult{}, err
 	}
 	actions := []string{}
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	if boolArg(args, "reuse_active_page") {
 		info, err := a.executeControllerLocked(ctx, "page.info", optionalPageArgs(pageID))
 		if err != nil {
@@ -184,7 +184,7 @@ func (a *PlaywrightExtensionAdapter) ReadPage(ctx context.Context, targetURL str
 		TextTruncated: boolValue(page["text_truncated"]), Actions: actions, ReadSource: "playwright-extension-rendered-dom",
 		ReadMode: "browser_session", BrowserMode: metadata.BrowserMode, Presentation: metadata.Presentation,
 		SurfaceVisible: metadata.SurfaceVisible, SessionGeneration: uint64(lease.SessionGeneration),
-		ProviderSessionRef: a.providerSessionRef, Provider: "playwright-extension", Untrusted: true,
+		ProviderSessionRef: a.providerSessionRef, PageID: pageID, Provider: "playwright-extension", Untrusted: true,
 		DurationMS: time.Since(started).Milliseconds(),
 	}
 	applyPageReadAuth(&result, auth)
@@ -198,14 +198,14 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 	switch tool {
 	case toolspec.BrowserListTabs:
 		output, err := a.executeControllerLocked(ctx, "tabs.list", map[string]any{})
-		return "playwright_mcp.tabs.list", normalizedPagesOutput(extractPages(output)), err
+		return "playwright_mcp.tabs.list", PagesOutput(extractPages(output)), err
 	case toolspec.BrowserOpen:
 		url := strings.TrimSpace(stringArg(args, "url"))
 		if url == "" {
 			return "", nil, errors.New("browser.open requires url")
 		}
 		output, err := a.openURLLocked(ctx, url)
-		return "playwright_mcp.tabs.new", normalizedPagesOutput(extractPages(output)), err
+		return "playwright_mcp.tabs.new", PagesOutput(extractPages(output)), err
 	case toolspec.BrowserFocus:
 		pageID, err := playwrightPageIDArg(args)
 		if err != nil {
@@ -224,12 +224,12 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 		return "playwright_mcp." + operation, page, err
 	case toolspec.BrowserClose:
 		if a.clientEmbedded {
-			input := optionalPageArgs(normalizePlaywrightPageID(stringArg(args, "page_id")))
+			input := optionalPageArgs(NormalizePageID(stringArg(args, "page_id")))
 			output, err := a.executeControllerLocked(ctx, "tabs.close", input)
 			if err == nil {
 				a.invalidateSnapshotsLocked()
 			}
-			return "playwright_mcp.tabs.close", normalizedPagesOutput(extractPages(output)), err
+			return "playwright_mcp.tabs.close", PagesOutput(extractPages(output)), err
 		}
 		pageID, err := playwrightPageIDArg(args)
 		if err != nil {
@@ -248,9 +248,9 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 		if err == nil {
 			a.invalidateSnapshotsLocked()
 		}
-		return "playwright_mcp.tabs.close", normalizedPagesOutput(extractPages(output)), err
+		return "playwright_mcp.tabs.close", PagesOutput(extractPages(output)), err
 	case toolspec.BrowserNavigate:
-		pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+		pageID := NormalizePageID(stringArg(args, "page_id"))
 		url := strings.TrimSpace(stringArg(args, "url"))
 		if url == "" {
 			return "", nil, errors.New("browser.navigate requires url")
@@ -280,13 +280,13 @@ func (a *PlaywrightExtensionAdapter) executeLocked(ctx context.Context, tool str
 			output, err := a.waitForStableStateLocked(ctx, args)
 			return "playwright_mcp.page.stable_state", output, err
 		}
-		input := optionalPageArgs(normalizePlaywrightPageID(stringArg(args, "page_id")))
+		input := optionalPageArgs(NormalizePageID(stringArg(args, "page_id")))
 		if text := strings.TrimSpace(stringArg(args, "text")); text != "" {
 			input["text"] = text
 		} else if duration := intArg(args, "ms", intArg(args, "duration_ms", 0)); duration > 0 {
 			input["duration_ms"] = duration
 		} else {
-			pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+			pageID := NormalizePageID(stringArg(args, "page_id"))
 			err := a.waitForReadyLocked(ctx, pageID, intArg(args, "timeout_ms", a.cfg.Adapters.BrowserAutomation.TimeoutMS))
 			return "playwright_mcp.page.info", map[string]any{"status": "ready"}, err
 		}
@@ -337,14 +337,15 @@ func (a *PlaywrightExtensionAdapter) openURLLocked(ctx context.Context, targetUR
 }
 
 func playwrightPageIDArg(args map[string]any) (string, error) {
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	if pageID == "" {
 		return "", errors.New("browser page_id is required")
 	}
 	return pageID, nil
 }
 
-func normalizePlaywrightPageID(value string) string {
+// NormalizePageID is the form page ids are compared in.
+func NormalizePageID(value string) string {
 	value = strings.TrimSpace(strings.ToLower(value))
 	if value == "" {
 		return ""

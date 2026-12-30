@@ -61,7 +61,7 @@ func (a *PlaywrightExtensionAdapter) waitForStableStateLocked(ctx context.Contex
 	pollMS := boundedBrowserSettleValue(intArg(args, "poll_interval_ms", adapterCfg.SettlePollIntervalMS), 25, quietMS)
 	settleCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
 	defer cancel()
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	expectedURL := firstNonEmptyBrowserString(stringArg(args, "expected_url"), stringArg(args, "canonical_url"))
 	targetKind := app.BrowserTargetKind(strings.TrimSpace(stringArg(args, "target_kind")))
 	beforeDigest := strings.TrimSpace(stringArg(args, "before_digest"))

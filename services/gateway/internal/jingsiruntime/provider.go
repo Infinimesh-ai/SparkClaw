@@ -719,7 +719,8 @@ func (p *Provider) runLocked(lifecycle context.Context, value *record, resolutio
 		ExecutionID: executionID, Authorization: value.Authorization, Goal: value.Submit.Goal,
 		Memory: value.Submit.MemoryContext, Budget: value.Submit.Budget, Context: value.Submit.ContextPackage,
 		GoalRun: value.Submit.GoalRun, Placement: value.Submit.BrowserPlacement,
-		Interactive: value.has(CapabilityApproval), BrowserHandoffs: value.has(CapabilityBrowserPlacement), Emit: stream.handler(),
+		Interactive: value.has(CapabilityApproval), BrowserHandoffs: value.has(CapabilityBrowserPlacement),
+		Screenshot: value.has(CapabilityResultScreenshot), Emit: stream.handler(),
 	}
 	started := *value.AcceptedAt
 	if value.ResumedAt != nil {
@@ -824,6 +825,9 @@ func (p *Provider) settleLocked(value *record, output ExecutionOutput, execution
 	value.Result = &ExecutionResult{
 		Outcome: state, CompletedAt: nextTime(value.UpdatedAt), Summary: boundedSummary(output.Summary, value.Submit.Budget.MaxOutputBytes),
 		ArtifactRefs: artifactRefs, TraceRef: traceRef,
+	}
+	if state == "succeeded" && value.has(CapabilityResultScreenshot) && output.Screenshot.valid() {
+		value.Result.Screenshot = output.Screenshot
 	}
 	if state == "succeeded" || state == "failed" {
 		changes, fits := boundedGoalRun(output.GoalRun)

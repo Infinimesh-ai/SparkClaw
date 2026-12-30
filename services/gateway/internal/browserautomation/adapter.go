@@ -50,38 +50,40 @@ type Result struct {
 }
 
 type PageReadResult struct {
-	URL                   string         `json:"url"`
-	FinalURL              string         `json:"final_url,omitempty"`
-	Title                 string         `json:"title,omitempty"`
-	HTML                  string         `json:"html,omitempty"`
-	Text                  string         `json:"text,omitempty"`
-	ContentType           string         `json:"content_type,omitempty"`
-	ReadyState            string         `json:"ready_state,omitempty"`
-	Lang                  string         `json:"lang,omitempty"`
-	Rendered              bool           `json:"rendered"`
-	HTMLLength            int            `json:"html_length,omitempty"`
-	HTMLTruncated         bool           `json:"html_truncated,omitempty"`
-	TextLength            int            `json:"text_length,omitempty"`
-	ScrollHeight          int            `json:"scroll_height,omitempty"`
-	AuthState             string         `json:"auth_state,omitempty"`
-	AuthConfidence        string         `json:"auth_confidence,omitempty"`
-	AuthSignals           []string       `json:"auth_signals,omitempty"`
-	AuthChallengeDetected bool           `json:"auth_challenge_detected,omitempty"`
-	SnapshotText          string         `json:"snapshot_text,omitempty"`
-	Snapshot              any            `json:"snapshot,omitempty"`
-	Actions               []string       `json:"actions,omitempty"`
-	ReadSource            string         `json:"read_source,omitempty"`
-	TextTruncated         bool           `json:"text_truncated,omitempty"`
-	ReadMode              string         `json:"read_mode,omitempty"`
-	BrowserMode           string         `json:"browser_mode,omitempty"`
-	Presentation          string         `json:"presentation,omitempty"`
-	SurfaceVisible        bool           `json:"surface_visible,omitempty"`
-	SessionGeneration     uint64         `json:"session_generation,omitempty"`
-	ProviderSessionRef    string         `json:"provider_session_ref,omitempty"`
-	Provider              string         `json:"provider"`
-	DurationMS            int64          `json:"duration_ms"`
-	Untrusted             bool           `json:"untrusted"`
-	Errors                map[string]any `json:"errors,omitempty"`
+	URL                   string   `json:"url"`
+	FinalURL              string   `json:"final_url,omitempty"`
+	Title                 string   `json:"title,omitempty"`
+	HTML                  string   `json:"html,omitempty"`
+	Text                  string   `json:"text,omitempty"`
+	ContentType           string   `json:"content_type,omitempty"`
+	ReadyState            string   `json:"ready_state,omitempty"`
+	Lang                  string   `json:"lang,omitempty"`
+	Rendered              bool     `json:"rendered"`
+	HTMLLength            int      `json:"html_length,omitempty"`
+	HTMLTruncated         bool     `json:"html_truncated,omitempty"`
+	TextLength            int      `json:"text_length,omitempty"`
+	ScrollHeight          int      `json:"scroll_height,omitempty"`
+	AuthState             string   `json:"auth_state,omitempty"`
+	AuthConfidence        string   `json:"auth_confidence,omitempty"`
+	AuthSignals           []string `json:"auth_signals,omitempty"`
+	AuthChallengeDetected bool     `json:"auth_challenge_detected,omitempty"`
+	SnapshotText          string   `json:"snapshot_text,omitempty"`
+	Snapshot              any      `json:"snapshot,omitempty"`
+	Actions               []string `json:"actions,omitempty"`
+	ReadSource            string   `json:"read_source,omitempty"`
+	TextTruncated         bool     `json:"text_truncated,omitempty"`
+	ReadMode              string   `json:"read_mode,omitempty"`
+	BrowserMode           string   `json:"browser_mode,omitempty"`
+	Presentation          string   `json:"presentation,omitempty"`
+	SurfaceVisible        bool     `json:"surface_visible,omitempty"`
+	SessionGeneration     uint64   `json:"session_generation,omitempty"`
+	ProviderSessionRef    string   `json:"provider_session_ref,omitempty"`
+	// PageID is the page that was read.
+	PageID     string         `json:"-"`
+	Provider   string         `json:"provider"`
+	DurationMS int64          `json:"duration_ms"`
+	Untrusted  bool           `json:"untrusted"`
+	Errors     map[string]any `json:"errors,omitempty"`
 }
 
 func isAboutBlank(value string) bool {

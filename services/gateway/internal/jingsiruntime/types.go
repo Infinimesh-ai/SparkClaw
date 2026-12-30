@@ -161,6 +161,8 @@ type ExecutionResult struct {
 	ResultCardPending bool        `json:"result_card_pending,omitempty"`
 	// GoalRun is what a goal round changed, also when the round failed.
 	GoalRun *GoalRunOutput `json:"goal_run,omitempty"`
+	// Screenshot appears only on executions that negotiated result_screenshot.
+	Screenshot *ResultScreenshot `json:"screenshot,omitempty"`
 }
 
 type ExecutionInput struct {
@@ -175,6 +177,8 @@ type ExecutionInput struct {
 	Placement *BrowserPlacement
 	// Interactive reports that the caller negotiated approval resolution.
 	Interactive bool
+	// Screenshot reports that the caller shows how the page looks at the end.
+	Screenshot bool
 	// BrowserHandoffs reports that the caller understands the to-do of a
 	// browser step the owner takes over.
 	BrowserHandoffs bool
@@ -191,6 +195,7 @@ type ExecutionOutput struct {
 	// SummaryCode is a stable reason token for a terminal state.
 	SummaryCode string
 	// Approvals are the pending items of an approval_required state.
-	Approvals []Approval
-	GoalRun   *GoalRunOutput
+	Approvals  []Approval
+	GoalRun    *GoalRunOutput
+	Screenshot *ResultScreenshot
 }

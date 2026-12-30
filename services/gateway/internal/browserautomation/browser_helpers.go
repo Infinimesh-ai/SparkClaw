@@ -15,7 +15,8 @@ func browserURLsShareOrigin(left, right *url.URL) bool {
 		left.Port() == right.Port()
 }
 
-func normalizedPagesOutput(pages []any) map[string]any {
+// PagesOutput is the output of a tool that lists pages.
+func PagesOutput(pages []any) map[string]any {
 	lines := []string{fmt.Sprintf("%d browser tab(s)", len(pages))}
 	for _, raw := range pages {
 		page := mapValue(raw)

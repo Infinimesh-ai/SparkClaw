@@ -32,6 +32,7 @@ type jingSiRepository interface {
 	ListMessages(context.Context, string) ([]app.Message, error)
 	ListToolCalls(context.Context, string) ([]app.ToolCall, error)
 	GetOwnerProfileByID(context.Context, string) (app.OwnerProfile, bool, error)
+	SaveArtifactObject(context.Context, app.ArtifactObject) (app.ArtifactObject, error)
 	FindArtifactObjectByURI(ctx context.Context, uri, sessionID, runID string) (app.ArtifactObject, bool, error)
 }
 
@@ -48,6 +49,8 @@ type jingSiAgentExecutor struct {
 	models modelrouter.Router
 	// devices reaches the desktops' built-in browsers.
 	devices *jingSiDeviceBrowsers
+	// hostPages are the pages of this host's browser that executions use.
+	hostPages *jingSiHostPages
 }
 
 var _ jingsiruntime.CardWriter = jingSiAgentExecutor{}
@@ -71,11 +74,20 @@ func NewJingSiRuntimeProvider(cfg config.Config, runtime agent.Runtime, reposito
 	}, jingSiAgentExecutor{
 		runtime: runtime, repository: repository, approvals: approvals, defaultRoot: cfg.Workspaces.DefaultRoot,
 		assistantName: cfg.JingSiRuntime.AssistantName, models: modelrouter.New(cfg),
-		devices: &jingSiDeviceBrowsers{},
+		devices: &jingSiDeviceBrowsers{}, hostPages: newJingSiHostPages(),
 	})
 }
 
 func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.ExecutionInput) (jingsiruntime.ExecutionOutput, error) {
+	host := e.hostBrowser(input)
+	if host != nil {
+		e.runtime = e.runtime.WithBrowser(host)
+	}
+	output, err := e.execute(ctx, input)
+	return e.settleHostBrowser(ctx, host, input, output, err), err
+}
+
+func (e jingSiAgentExecutor) execute(ctx context.Context, input jingsiruntime.ExecutionInput) (jingsiruntime.ExecutionOutput, error) {
 	authorizedContext := ""
 	if input.Memory != nil {
 		authorizedContext = input.Memory.Summary
@@ -300,6 +312,15 @@ func jingSiApproval(item app.Approval) jingsiruntime.Approval {
 // A decision that is already recorded (the process stopped after recording
 // it) is never executed again; the run is projected as it stands.
 func (e jingSiAgentExecutor) ResolveExecutionApproval(ctx context.Context, input jingsiruntime.ExecutionInput, decision jingsiruntime.ApprovalDecision) (jingsiruntime.ExecutionOutput, error) {
+	host := e.hostBrowser(input)
+	if host != nil {
+		ctx = agent.WithDeviceBrowser(ctx, host)
+	}
+	output, err := e.resolveApproval(ctx, input, decision)
+	return e.settleHostBrowser(ctx, host, input, output, err), err
+}
+
+func (e jingSiAgentExecutor) resolveApproval(ctx context.Context, input jingsiruntime.ExecutionInput, decision jingsiruntime.ApprovalDecision) (jingsiruntime.ExecutionOutput, error) {
 	request := approval.Decision{
 		ApprovalID: decision.ApprovalID, Status: app.ApprovalStatusRejected,
 		CanSubmitInputs: true, RejectReason: "owner rejected approval",
@@ -393,6 +414,7 @@ func (e jingSiAgentExecutor) assistantMessage(ctx context.Context, run app.Agent
 }
 
 func (e jingSiAgentExecutor) DiscardExecution(ctx context.Context, executionID string) error {
+	e.hostPages.closeExecution(ctx, e.runtime.Browser(), executionID)
 	return e.runtime.DiscardProvidedTask(ctx, executionID)
 }
 

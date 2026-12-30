@@ -28,7 +28,7 @@ func (a *PlaywrightExtensionAdapter) waitForClientStableStateLocked(ctx context.
 	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
 	defer cancel()
 	a.settledObservation = nil
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	expectedURL := firstNonEmptyBrowserString(stringArg(args, "expected_url"), stringArg(args, "canonical_url"))
 	for rebinds := 0; ; rebinds++ {
 		deadline, _ := waitCtx.Deadline()

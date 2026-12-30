@@ -14,7 +14,7 @@ import (
 )
 
 func (a *PlaywrightExtensionAdapter) takeSnapshotLocked(ctx context.Context, args map[string]any) (map[string]any, error) {
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	input := optionalPageArgs(pageID)
 	settled := a.settledObservation
 	if a.clientEmbedded && settled != nil {
@@ -153,7 +153,7 @@ func (a *PlaywrightExtensionAdapter) takeSnapshotLocked(ctx context.Context, arg
 }
 
 func (a *PlaywrightExtensionAdapter) takeScreenshotLocked(ctx context.Context, args map[string]any) (map[string]any, error) {
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	if snapshotID := strings.TrimSpace(stringArg(args, "snapshot_id")); snapshotID != "" {
 		state := a.snapshots[pageID]
 		lease := a.session.Lease()
@@ -195,7 +195,7 @@ func (a *PlaywrightExtensionAdapter) takeScreenshotLocked(ctx context.Context, a
 // untouched by any action, on the same URL; the Controller also refuses a
 // viewport that moved since the screenshot the point was located on.
 func (a *PlaywrightExtensionAdapter) clickPointLocked(ctx context.Context, args map[string]any) (map[string]any, error) {
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	state := a.snapshots[pageID]
 	if pageID == "" || state == nil || state.ActionTaken || a.activeSnapshotPage != pageID ||
 		strings.TrimSpace(stringArg(args, "snapshot_id")) != state.SnapshotID {
@@ -365,7 +365,7 @@ func (a *PlaywrightExtensionAdapter) typeLocked(ctx context.Context, args map[st
 	if submit, ok := args["submit"].(bool); ok {
 		input["submit"] = submit
 	}
-	if pageID := normalizePlaywrightPageID(stringArg(args, "page_id")); pageID != "" {
+	if pageID := NormalizePageID(stringArg(args, "page_id")); pageID != "" {
 		input["page_id"] = pageID
 	}
 	output, err := a.executeControllerLocked(ctx, "page.type", input)
@@ -403,7 +403,7 @@ func (a *PlaywrightExtensionAdapter) resolveSnapshotRefLocked(
 	if external == "" {
 		return "", nil, nil, "", errorsForPlaywrightSnapshot("browser interaction requires a snapshot ref")
 	}
-	pageID := normalizePlaywrightPageID(stringArg(args, "page_id"))
+	pageID := NormalizePageID(stringArg(args, "page_id"))
 	if pageID == "" {
 		for candidate, state := range a.snapshots {
 			if state.Refs[external] != nil {

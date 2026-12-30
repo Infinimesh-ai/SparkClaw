@@ -18,12 +18,17 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Fixed
 
+- A JingSi task in the host browser no longer picks up a page that another conversation
+  left open, which could submit what was typed there. Rejected, failed and canceled
+  tasks close their pages.
 - A random id or digest that happens to contain `2fa` is no longer taken for a
   two-factor prompt, which stopped browser tasks with a sign-in to-do on pages that
   need none.
 
 ### Added
 
+- Picture of the page a JingSi task in the host browser ended on (`result_screenshot`,
+  draft). See "Result screenshot" in `docs/jingsi-runtime-v1.md`.
 - Browser placement for JingSi executions (`browser_placement`, InfiniCenter decision
   ProjectGroup-2/0061, proposed): browser tools can work in the built-in browser of the
   desktop that sent the message, never moving elsewhere; sign-ins come back as a typed

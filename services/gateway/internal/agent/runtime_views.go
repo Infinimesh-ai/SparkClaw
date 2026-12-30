@@ -16,6 +16,14 @@ func (r Runtime) WithMCDSelection(selection *mcddining.Selection) Runtime {
 	return r
 }
 
+// Browser is the resident browser adapter, or nil.
+func (r Runtime) Browser() browserautomation.Adapter {
+	if r.tools == nil {
+		return nil
+	}
+	return r.tools.BrowserAutomation()
+}
+
 // WithBrowser returns a runtime whose browser tools drive adapter (a
 // device's built-in browser); the rest of the resident runtime is shared.
 func (r Runtime) WithBrowser(adapter browserautomation.Adapter) Runtime {

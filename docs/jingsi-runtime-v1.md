@@ -200,7 +200,7 @@ responses, events and states described above, unchanged.
 ### Negotiation
 
 `payload.capabilities` lists what the caller understands: `delta`, `progress`,
-`approval`, `clarification`, `result_card`, `goal_run`, `browser_placement`. The accepted response, its replays and a bound lookup
+`approval`, `clarification`, `result_card`, `goal_run`, `browser_placement`, `result_screenshot`. The accepted response, its replays and a bound lookup
 echo the supported subset; unknown names are ignored. Each new event, state and
 field appears only for the capability that covers it. A SparkClaw without the
 extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
@@ -304,6 +304,35 @@ action (`web_submit`); with the `deny` policy it is blocked. Which control submi
 judged from its label, its role and whether the execution filled in a field before.
 Sending, paying, deleting and publishing are not opened by an approval: they stay a
 `browser_handoff`, so the owner does them.
+
+#### Pages of the backend browser
+
+All executions without a desktop share this host's one browser session, but each
+conversation (`context_package.session_ref`) sees only the pages it opened. Pages of
+other conversations and of SparkClaw's own chats are left out of the page list and
+refused by id, and a call that names no page works on the conversation's own page.
+
+An execution that waits for the owner keeps its pages. After success they stay open for
+10 minutes, so that the next message of the conversation can go on with them. After a
+rejection, a failure or a cancellation the pages the execution used are closed. A round of
+a goal and an execution without a session reference close their pages at the end. A
+desktop's pages belong to one run already.
+
+### Result screenshot
+
+Draft. With the `result_screenshot` capability a succeeded execution that worked on a page
+of the backend browser returns `result.screenshot`: a JPEG of the visible part of the page
+it used last.
+
+| Field | Meaning |
+|---|---|
+| `object_ref` | an `object_id` of the link layer, readable with `object.read` |
+| `name`, `media_type`, `size_bytes`, `sha256` | as in the link contract's attachments |
+
+The picture is stored with the owner's uploads in the workspace's `media` directory and
+stays there like them. It can show anything the page shows, also what the owner is signed
+in to. An execution that only searched or read pages has none, and neither has one on a
+desktop. If the picture cannot be taken the result stands without it.
 
 ### Clarification
 

@@ -79,7 +79,9 @@ func (p *jingSiPage) Call(_ context.Context, tool string, args map[string]any) (
 	if presentation == "visible" {
 		generation = 2
 	}
-	identity := map[string]any{"page_id": "page_1", "url": jingSiPageURL, "session_generation": generation, "presentation": presentation,
+	pageID, _ := args["page_id"].(string)
+	pageID = cmp.Or(pageID, "page_1")
+	identity := map[string]any{"page_id": pageID, "url": jingSiPageURL, "session_generation": generation, "presentation": presentation,
 		"provider_session_ref": "page-" + presentation, "owner_id": app.DefaultOwnerID, "profile_id": "default"}
 	result := browserautomation.Result{Tool: tool, Arguments: args, Untrusted: true, Provider: "browser_host", SessionGeneration: generation, Presentation: presentation}
 	switch tool {
@@ -114,10 +116,10 @@ func (p *jingSiPage) Call(_ context.Context, tool string, args map[string]any) (
 			identity[key] = value
 		}
 		p.last, result.RawTool, result.Text = id, "agent_browser_snapshot", "snapshot "+id
-		result.Output = map[string]any{"snapshot_id": id, "page_id": "page_1", "digest": digest, "snapshot": identity}
+		result.Output = map[string]any{"snapshot_id": id, "page_id": pageID, "digest": digest, "snapshot": identity}
 	case "browser.click":
 		p.clicks, p.done, result.RawTool = p.clicks+1, true, "agent_browser_click"
-		result.Output = map[string]any{"clicked": args["uid"], "page_id": "page_1", "url": jingSiPageURL}
+		result.Output = map[string]any{"clicked": args["uid"], "page_id": pageID, "url": jingSiPageURL}
 	default:
 		return browserautomation.Result{}, errors.New("unexpected tool " + tool)
 	}

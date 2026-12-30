@@ -67,8 +67,8 @@ def guarded():
 def profile(version, abi):
     if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){3}', version) or abi not in ('4.0', '5.0'):
         raise ValueError('invalid sandbox profile input')
-    name = 'sparkclaw-chromium-' + version
-    executable = Path('/opt/sparkclaw') / ('chromium-' + version) / 'chrome'
+    name = 'sparkclaw-google-chrome-' + version
+    executable = Path('/opt/sparkclaw') / ('google-chrome-' + version) / 'chrome'
     # The 4.0 parser (Ubuntu 24.04) does not declare @{exec_path}.
     own_path = '@{exec_path}' if abi == '5.0' else '"' + str(executable) + '"'
     text = (MARKER + 'abi <abi/' + abi + '>,\ninclude <tunables/global>\n\n'

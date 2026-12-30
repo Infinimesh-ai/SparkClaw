@@ -206,7 +206,7 @@ verify_installation() {
   [[ "$(stat -c '%u:%a' "$socket_path")" == "$(id -u):600" ]] ||
     fail "browser controller socket must be owner-only"
   "$bridge_launcher" --check ||
-    fail "loaded Browser Bridge is unavailable or stale; restart SparkClaw Browser to load the installed version"
+    fail "loaded Browser Bridge is unavailable or stale; load the installed folder in chrome://extensions (Load unpacked), then restart SparkClaw Browser"
   health="$(curl --fail --silent --show-error --max-time 5 --unix-socket "$socket_path" http://localhost/v1/health)" ||
     fail "browser controller health request failed"
   python3 - "$health" <<'PY'

@@ -47,14 +47,14 @@ Xvfb 或浏览器自动化引擎。
 | Desktop Launcher | `~/.local/share/applications/sparkclaw-browser.desktop` |
 
 固定兼容组合为 Browser Bridge `1.0.31`、Playwright MCP `0.0.85`、Playwright CLI
-`0.1.23`、Playwright Library `1.65.1` 和 Chromium
-`159.0.8154.6`。Bridge Source Closure 记录在 `configs/browser-bridge-artifacts.json`，
+`0.1.23`、Playwright Library `1.65.1` 和 Google Chrome 稳定版
+`159.0.8154.112`。Bridge Source Closure 记录在 `configs/browser-bridge-artifacts.json`，
 安装时拒绝发生修改或出现额外文件的 Source Tree。
 
 ## Browser Process
 
 `sparkclaw-browser.service` 是默认 Profile 唯一的长驻 Owner。它以固定 User Data
-Directory 和 Unpacked Bridge 启动正常的 Headed Chromium。命令行有意不包含
+Directory 启动正常的 Headed Google Chrome；Unpacked Bridge 由 Profile 保存（见“加载扩展”）。命令行有意不包含
 浏览器级 remote-debugging endpoint、`--enable-automation` 或 headless Flag；同时使用
 Chromium 支持的 `--silent-debugger-extension-api`，使任务范围内的 Bridge 附着不再在页面
 上方增加浏览器级调试状态栏。
@@ -194,11 +194,28 @@ systemctl --user status sparkclaw-browser.service
 systemctl --user status sparkclaw-browser-controller.service
 ```
 
-`setup:browser` 验证或安装固定 Chromium 与 Bridge，写入 Browser Service 和 Desktop
+`setup:browser` 验证或安装固定的 Google Chrome 与 Bridge，写入 Browser Service 和 Desktop
 Launcher，以禁用 Browser Download 的方式安装 Controller Dependency，写入 Native Host
 Manifest，启动两个 User Service，验证已加载 Bridge Version，并检查 Private Socket。
 Local 和 Remote 启动路径会重复该检查，并在 Gateway Ready 后从容器内运行
 `browser_controller_smoke.mjs`。
+
+### 加载扩展
+
+浏览器是官方 Google Chrome 稳定版安装包，解包到 `/opt/sparkclaw/google-chrome-<version>`。它不经 apt 安装，
+因此不会自动更新：换版本就是在 `configs/host-browser-artifacts.json` 里改固定版本。
+
+Google Chrome 不理会 `--load-extension`。两个目录要在持久浏览器里手动加载一次；目录路径变化后要重新加载，
+每次升级 Bridge 都会变：
+
+1. 打开 `chrome://extensions`，开启“开发者模式”。
+2. 用“加载已解压的扩展程序”加载 `/opt/sparkclaw/browser-bridge-<version>-<hash>`；装有 Automation Script 时，
+   再加载 `/opt/sparkclaw/automation-script`。
+3. 在 Automation Script 的详情里确认“允许运行用户脚本”已开启。
+4. 再运行一次 `npm run setup:browser`。新主机第一次运行会停在 Bridge 检查，因为还没有加载扩展。
+
+扩展 ID 不变，所以从 Chrome for Testing 换过来后，浏览器控制口令和脚本数据都保留。登录也保留：安装脚本会在用户自己的
+登录密钥环里，把 Profile 的 cookie 密钥复制到 Google Chrome 查找的名字下（`scripts/browser_keyring.py`）。
 
 需要完成或刷新浏览器登录时，打开持久浏览器并使用 WebChat 的 Provider Login Action。
 由于同一 Owner-only Profile 始终保留，登录状态可跨 Gateway、Controller 和 Chromium Restart

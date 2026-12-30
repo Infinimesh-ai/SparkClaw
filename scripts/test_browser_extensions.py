@@ -1,10 +1,12 @@
 from pathlib import Path
+import json
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from browser_extensions import extension_paths
+from browser_extensions import extension_paths, missing_extensions
 
 
 class BrowserExtensionsTest(unittest.TestCase):
@@ -31,6 +33,22 @@ class BrowserExtensionsTest(unittest.TestCase):
             info.return_value.st_uid = 0
             with self.assertRaises(ValueError):
                 extension_paths(Path('/browser.json'), '/bridge')
+
+
+    def test_profile_must_have_each_folder_loaded_and_enabled(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder)
+            self.assertEqual(missing_extensions(profile, '/bridge,/script'), ['/bridge', '/script'])
+            (profile / 'Default').mkdir()
+            settings = {'a': {'location': 4, 'path': '/bridge', 'disable_reasons': []},
+                        'b': {'location': 8, 'path': '/script'}}
+            source = profile / 'Default' / 'Preferences'
+            source.write_text(json.dumps({'extensions': {'settings': settings}}))
+            self.assertEqual(missing_extensions(profile, '/bridge,/script'), ['/script'])
+            settings['b']['location'] = 4
+            settings['a']['disable_reasons'] = [1]
+            source.write_text(json.dumps({'extensions': {'settings': settings}}))
+            self.assertEqual(missing_extensions(profile, '/bridge,/script'), ['/bridge'])
 
 
 if __name__ == '__main__':

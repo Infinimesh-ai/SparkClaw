@@ -52,8 +52,11 @@ fi
 display_info="$(bash "$resolver")" || exit 1
 display="${display_info%%$'\n'*}"
 xauthority="${display_info#*$'\n'}"
-browser_sandbox="$(dirname "$browser_executable")/chrome_sandbox"
-extension_paths="$(python3 "$(dirname "${BASH_SOURCE[0]}")/browser_extensions.py" "$config_path" "$bridge_dir")"
+browser_sandbox="$(dirname "$browser_executable")/chrome-sandbox"
+# Google Chrome ignores --load-extension: the profile keeps the extensions that
+# the owner loaded once. A missing one is reported, and the browser still opens so
+# that it can be loaded.
+python3 "$(dirname "${BASH_SOURCE[0]}")/browser_extensions.py" "$config_path" "$bridge_dir" "$profile_dir" >/dev/null || true
 
 # The mail tabs are driven by page scripts while nobody looks at them: keep
 # their timers and renderers running at full rate (Chrome otherwise stretches
@@ -68,8 +71,6 @@ browser_args=(
   --disable-backgrounding-occluded-windows
   --disable-features=IntensiveWakeUpThrottling
   --user-data-dir="$profile_dir"
-  --disable-extensions-except="$extension_paths"
-  --load-extension="$extension_paths"
 )
 
 if [[ "$mode" == "open" || "$mode" == "new-window" ]]; then

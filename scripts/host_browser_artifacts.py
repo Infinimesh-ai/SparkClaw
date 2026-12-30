@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and resolve the pinned host Chromium artifact manifest."""
+"""Validate and resolve the pinned host Google Chrome package manifest."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def load_artifact(path: Path, architecture: str) -> dict[str, str]:
     artifact = artifacts.get(architecture)
     if not isinstance(artifact, dict):
         raise ValueError(f"host browser artifact is missing for {architecture}")
-    allowed = {"url", "sha256", "archiveRoot", "playwrightBuild"}
+    allowed = {"url", "sha256", "archiveRoot"}
     if set(artifact) - allowed or not {"url", "sha256", "archiveRoot"} <= set(
         artifact
     ):
@@ -38,7 +38,6 @@ def load_artifact(path: Path, architecture: str) -> dict[str, str]:
     url = artifact.get("url")
     sha256 = artifact.get("sha256")
     archive_root = artifact.get("archiveRoot")
-    playwright_build = artifact.get("playwrightBuild", "")
     parsed = urlsplit(url) if isinstance(url, str) else None
     if (
         parsed is None
@@ -54,18 +53,15 @@ def load_artifact(path: Path, architecture: str) -> dict[str, str]:
         raise ValueError(f"host browser artifact checksum is invalid for {architecture}")
     if (
         not isinstance(archive_root, str)
-        or not re.fullmatch(r"[A-Za-z0-9._-]+", archive_root)
-        or archive_root in {".", ".."}
+        or not re.fullmatch(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*", archive_root)
+        or {".", ".."} & set(archive_root.split("/"))
     ):
         raise ValueError(f"host browser archive root is invalid for {architecture}")
-    if not isinstance(playwright_build, str):
-        raise ValueError(f"host browser Playwright build is invalid for {architecture}")
     return {
         "version": version,
         "url": url,
         "sha256": sha256,
         "archiveRoot": archive_root,
-        "playwrightBuild": playwright_build,
     }
 
 
@@ -75,7 +71,7 @@ def main() -> int:
     parser.add_argument("architecture")
     args = parser.parse_args()
     artifact = load_artifact(args.manifest, args.architecture)
-    for key in ("version", "url", "sha256", "archiveRoot", "playwrightBuild"):
+    for key in ("version", "url", "sha256", "archiveRoot"):
         print(artifact[key])
     return 0
 

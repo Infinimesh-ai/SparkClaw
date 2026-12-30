@@ -17,7 +17,7 @@ usage() {
   cat <<'EOF'
 Usage: bash scripts/install-browser.sh [--check] [--env-file PATH]
 
-Install or verify the fixed SparkClaw Chromium artifact, Browser Bridge, owner
+Install or verify the pinned Google Chrome stable package, Browser Bridge, owner
 graphical service, desktop launcher, and persistent default profile.
 
 Options:
@@ -62,12 +62,12 @@ case "$(uname -m)" in
   *) fail "unsupported host architecture: $(uname -m)" ;;
 esac
 mapfile -t artifact_values < <(python3 "$ROOT/scripts/host_browser_artifacts.py" "$ARTIFACT_MANIFEST" "$ARCH")
-(( ${#artifact_values[@]} == 5 )) || fail "host browser artifact manifest is invalid"
+(( ${#artifact_values[@]} == 4 )) || fail "host browser artifact manifest is invalid"
 PINNED_VERSION="${artifact_values[0]}"
 ARCHIVE_URL="${artifact_values[1]}"
 ARCHIVE_SHA256="${artifact_values[2]}"
 ARCHIVE_ROOT="${artifact_values[3]}"
-INSTALL_ROOT="/opt/sparkclaw/chromium-${PINNED_VERSION}"
+INSTALL_ROOT="/opt/sparkclaw/google-chrome-${PINNED_VERSION}"
 
 BRIDGE_VERSION="$(python3 "$ROOT/scripts/browser_bridge_artifacts.py" "$BRIDGE_MANIFEST" "$ROOT/tools/browser-bridge" --print-field version)" || fail "Browser Bridge source is invalid"
 BRIDGE_SHA256="$(python3 "$ROOT/scripts/browser_bridge_artifacts.py" "$BRIDGE_MANIFEST" "$ROOT/tools/browser-bridge" --print-field sourceSHA256)" || fail "Browser Bridge source is invalid"
@@ -120,19 +120,19 @@ remove_retired_env_values() {
 verify_browser() {
   local architecture
   [[ -x "$INSTALL_ROOT/chrome" ]] || fail "pinned browser is missing: $INSTALL_ROOT/chrome"
-  [[ -f "$INSTALL_ROOT/chrome_sandbox" && ! -L "$INSTALL_ROOT/chrome_sandbox" && "$(stat -c '%u:%a' "$INSTALL_ROOT/chrome_sandbox")" == "0:4755" ]] ||
+  [[ -f "$INSTALL_ROOT/chrome-sandbox" && ! -L "$INSTALL_ROOT/chrome-sandbox" && "$(stat -c '%u:%a' "$INSTALL_ROOT/chrome-sandbox")" == "0:4755" ]] ||
     fail "pinned browser sandbox is unavailable or unsafe"
   BROWSER_VERSION_TEXT="$("$INSTALL_ROOT/chrome" --version | sed 's/[[:space:]]*$//')"
-  [[ "$BROWSER_VERSION_TEXT" =~ ^(Chromium|Google\ Chrome\ for\ Testing)[[:space:]][0-9]+\.[0-9]+\.[0-9]+\.[0-9]+ ]] || fail "unexpected browser version: $BROWSER_VERSION_TEXT"
+  [[ "$BROWSER_VERSION_TEXT" =~ ^Google\ Chrome[[:space:]][0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "unexpected browser version: $BROWSER_VERSION_TEXT"
   architecture="$(file -Lb "$INSTALL_ROOT/chrome")"
   case "$ARCH" in
     arm64) [[ "$architecture" == *"ARM aarch64"* ]] || fail "pinned browser is not ARM64" ;;
     x86_64) [[ "$architecture" == *"x86-64"* ]] || fail "pinned browser is not x86-64" ;;
   esac
   ldd "$INSTALL_ROOT/chrome" 2>&1 | grep -Fq 'not found' && fail "pinned browser has unresolved host libraries"
-  command -v fc-list >/dev/null 2>&1 || fail "fontconfig is required for host Chromium"
-  [[ -n "$(fc-list ':lang=zh-cn' family 2>/dev/null || true)" ]] || fail "host Chromium requires an installed CJK font"
-  fc-match 'Noto Color Emoji' | grep -Fq 'NotoColorEmoji' || fail "host Chromium requires Noto Color Emoji"
+  command -v fc-list >/dev/null 2>&1 || fail "fontconfig is required for the host browser"
+  [[ -n "$(fc-list ':lang=zh-cn' family 2>/dev/null || true)" ]] || fail "the host browser requires an installed CJK font"
+  fc-match 'Noto Color Emoji' | grep -Fq 'NotoColorEmoji' || fail "the host browser requires Noto Color Emoji"
   python3 - "$INSTALL_ROOT/sparkclaw-manifest.json" "$PINNED_VERSION" "$ARCHIVE_SHA256" "$ARCH" "$BROWSER_VERSION_TEXT" <<'PY'
 import json
 from pathlib import Path
@@ -178,8 +178,8 @@ PY
   systemctl --user is-active --quiet sparkclaw-browser.service || fail "sparkclaw-browser is not active"
   main_pid="$(systemctl --user show --property MainPID --value sparkclaw-browser.service)"
   [[ "$main_pid" =~ ^[1-9][0-9]*$ && -r "/proc/$main_pid/cmdline" ]] || fail "SparkClaw browser PID is unavailable"
-  extension_paths="$(python3 "$extensions_helper" "$config_path" "$BRIDGE_ROOT")" || fail "invalid owner extension configuration"
-  python3 - "/proc/$main_pid/cmdline" "$INSTALL_ROOT/chrome" "$profile_dir" "$extension_paths" <<'PY'
+  python3 "$extensions_helper" "$config_path" "$BRIDGE_ROOT" "$profile_dir" >/dev/null || fail "SparkClaw browser extensions are not loaded"
+  python3 - "/proc/$main_pid/cmdline" "$INSTALL_ROOT/chrome" "$profile_dir" <<'PY'
 from pathlib import Path
 import sys
 parts = [item.decode("utf-8") for item in Path(sys.argv[1]).read_bytes().split(b"\0") if item]
@@ -201,8 +201,6 @@ required = {
     "--class=sparkclaw-browser",
     "--silent-debugger-extension-api",
     f"--user-data-dir={sys.argv[3]}",
-    f"--disable-extensions-except={sys.argv[4]}",
-    f"--load-extension={sys.argv[4]}",
 }
 if not all(contains_argument(value) for value in required):
     raise SystemExit("SparkClaw browser command line is stale")
@@ -232,19 +230,20 @@ audio_package="libasound2"; apt-cache show libasound2t64 >/dev/null 2>&1 && audi
 log "installing host browser runtime libraries"
 sudo env DEBIAN_FRONTEND=noninteractive apt-get update
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  ca-certificates curl file python3 unzip fonts-noto-cjk fonts-noto-color-emoji "$audio_package" \
+  ca-certificates curl file python3 python3-gi gir1.2-secret-1 fonts-noto-cjk fonts-noto-color-emoji "$audio_package" \
   libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 \
   libleveldb1d libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 \
   libxfixes3 libxkbcommon0 libxrandr2 libxshmfence1
 
 if [[ ! -x "$INSTALL_ROOT/chrome" || ! -r "$INSTALL_ROOT/sparkclaw-manifest.json" ]]; then
   stage="$(mktemp -d "${TMPDIR:-/tmp}/sparkclaw-browser-install.XXXXXX")"; TEMP_PATHS+=("$stage")
-  archive="$stage/chromium.zip"
+  archive="$stage/google-chrome.deb"
   log "downloading pinned SparkClaw browser $PINNED_VERSION for $ARCH"
   curl -fL --retry 3 --connect-timeout 15 --max-time 1800 -o "$archive" "$ARCHIVE_URL"
   printf '%s  %s\n' "$ARCHIVE_SHA256" "$archive" | sha256sum -c -
-  unzip -Z1 "$archive" | grep -Eq '(^/|(^|/)\.\.(/|$))' && fail "browser archive contains an unsafe path"
-  unzip -q "$archive" -d "$stage/unpacked"
+  # Unpacked, not installed: the package would add its own update source and
+  # replace the pinned version.
+  dpkg-deb -x "$archive" "$stage/unpacked"
   [[ -x "$stage/unpacked/$ARCHIVE_ROOT/chrome" ]] || fail "browser archive is incomplete"
   [[ ! -e "$INSTALL_ROOT" ]] || sudo rm -rf -- "$INSTALL_ROOT"
   sudo install -d -m 0755 "$INSTALL_ROOT"
@@ -254,19 +253,20 @@ if [[ ! -x "$INSTALL_ROOT/chrome" || ! -r "$INSTALL_ROOT/sparkclaw-manifest.json
   # desktop owner must still read them (locales) once root owns the tree.
   sudo chown -R root:root "$INSTALL_ROOT"; sudo chmod -R a+rX,go-w "$INSTALL_ROOT"; sudo chmod 0755 "$INSTALL_ROOT"
   sudo chmod 0755 "$INSTALL_ROOT/chrome"
-  sudo chown root:root "$INSTALL_ROOT/chrome_sandbox"; sudo chmod 4755 "$INSTALL_ROOT/chrome_sandbox"
+  sudo chown root:root "$INSTALL_ROOT/chrome-sandbox"; sudo chmod 4755 "$INSTALL_ROOT/chrome-sandbox"
   installed_version="$("$INSTALL_ROOT/chrome" --version | sed 's/[[:space:]]*$//')"
-  python3 - "$PINNED_VERSION" "${artifact_values[4]}" "$ARCHIVE_SHA256" "$ARCH" "$installed_version" <<'PY' | sudo tee "$INSTALL_ROOT/sparkclaw-manifest.json" >/dev/null
+  python3 - "$PINNED_VERSION" "$ARCHIVE_SHA256" "$ARCH" "$installed_version" <<'PY' | sudo tee "$INSTALL_ROOT/sparkclaw-manifest.json" >/dev/null
 import json
 import sys
-artifact_version, playwright_build, archive_sha256, architecture, executable_version = sys.argv[1:]
-print(json.dumps({"artifactVersion": artifact_version, "playwrightBuild": playwright_build, "archiveSHA256": archive_sha256, "architecture": architecture, "executableVersion": executable_version}, sort_keys=True))
+artifact_version, archive_sha256, architecture, executable_version = sys.argv[1:]
+print(json.dumps({"artifactVersion": artifact_version, "archiveSHA256": archive_sha256, "architecture": architecture, "executableVersion": executable_version}, sort_keys=True))
 PY
   sudo chmod 0644 "$INSTALL_ROOT/sparkclaw-manifest.json"
 fi
 verify_browser
 sudo -n python3 "$ROOT/scripts/browser_sandbox.py"
 bash "$ROOT/scripts/install-browser-bridge.sh"
+python3 "$ROOT/scripts/browser_keyring.py" >/dev/null || fail "the browser sign-ins cannot be carried over to Google Chrome"
 bash "$ROOT/scripts/resolve-browser-display.sh" >/dev/null || fail "an active owner X11/XWayland session is required"
 
 mkdir -p "$controller_runtime_dir" "$profile_dir" "$config_dir" "$systemd_dir" "$applications_dir" "$browser_bin_dir"

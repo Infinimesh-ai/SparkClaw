@@ -101,9 +101,7 @@ class BrowserBridgeArtifactTest(unittest.TestCase):
         script = LAUNCHER.read_text(encoding="utf-8")
         self.assertIn("--silent-debugger-extension-api", script)
         self.assertIn('--user-data-dir="$profile_dir"', script)
-        self.assertIn('--disable-extensions-except="$extension_paths"', script)
-        self.assertIn('--load-extension="$extension_paths"', script)
-        for forbidden in ("--remote-debugging-", "--enable-automation", "--headless"):
+        for forbidden in ("--remote-debugging-", "--enable-automation", "--headless", "--load-extension="):
             self.assertNotIn(forbidden, script)
 
     def test_open_reuses_an_existing_browser_window(self) -> None:

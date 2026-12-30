@@ -94,7 +94,7 @@ class BrowserSandboxTest(unittest.TestCase):
             self.apply(True)
 
     def test_exact_pinned_path_without_wildcard_or_global_toggle(self):
-        self.assertIn('"/opt/sparkclaw/chromium-148.0.7778.0/chrome"', self.text)
+        self.assertIn('"/opt/sparkclaw/google-chrome-148.0.7778.0/chrome"', self.text)
         self.assertIn('  userns,', self.text)
         self.assertNotIn('*', self.text)
         self.assertNotIn('sysctl', self.text)
@@ -108,7 +108,7 @@ class BrowserSandboxTest(unittest.TestCase):
         self.assertIn('  @{exec_path} mr,', self.text)
         text = sandbox.profile('148.0.7778.0', '4.0')[2]
         self.assertNotIn('exec_path', text)
-        self.assertIn('  "/opt/sparkclaw/chromium-148.0.7778.0/chrome" mr,', text)
+        self.assertIn('  "/opt/sparkclaw/google-chrome-148.0.7778.0/chrome" mr,', text)
 
     def test_root_owned_chain_rejects_symlink_or_writable_ancestor(self):
         # Simulate a real root-owned /opt chain; do not require root test runners.

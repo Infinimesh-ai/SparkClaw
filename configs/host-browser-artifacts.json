@@ -1,16 +1,15 @@
 {
-  "version": "159.0.8154.6",
+  "version": "159.0.8154.112",
   "artifacts": {
     "arm64": {
-      "url": "https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux-arm64/chrome-linux-arm64.zip",
-      "sha256": "4a9ea5f9422e268fff9df19908365b6d1e92da154607d0f90c7138cf6c42ce38",
-      "archiveRoot": "chrome-linux-arm64",
-      "playwrightBuild": "1255"
+      "url": "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_arm64.deb",
+      "sha256": "532edb79c34742f2c1a474581ac519c0bcb9fa0a9428e69aa581334e52646d5b",
+      "archiveRoot": "opt/google/chrome"
     },
     "x86_64": {
-      "url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.6/linux64/chrome-linux64.zip",
-      "sha256": "370601106c1b5619aae5f06f7a3fdc60836486135934779461e2a208d777f596",
-      "archiveRoot": "chrome-linux64"
+      "url": "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb",
+      "sha256": "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84",
+      "archiveRoot": "opt/google/chrome"
     }
   }
 }

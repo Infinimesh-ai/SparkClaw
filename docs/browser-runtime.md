@@ -55,15 +55,15 @@ automation engine.
 
 The pinned compatibility set is Browser Bridge `1.0.31`, Playwright MCP
 `0.0.85`, Playwright CLI `0.1.23`, Playwright Library
-`1.65.1`, and Chromium `159.0.8154.6`. The Bridge source
+`1.65.1`, and Google Chrome stable `159.0.8154.112`. The Bridge source
 closure is recorded in `configs/browser-bridge-artifacts.json`; installation
 rejects changed or extra files.
 
 ## Browser Process
 
 `sparkclaw-browser.service` is the sole long-lived owner of the default profile.
-It starts a normal headed Chromium process with the fixed user-data directory
-and unpacked Bridge. Its command line intentionally contains no browser-wide
+It starts a normal headed Google Chrome process with the fixed user-data
+directory; the profile holds the unpacked Bridge (see "Loading the extensions"). Its command line intentionally contains no browser-wide
 remote-debugging endpoint, `--enable-automation`, or headless flag. It does use
 Chromium's `--silent-debugger-extension-api` switch so a task-scoped Bridge
 attachment does not add the browser-level debugger infobar above the page.
@@ -249,12 +249,35 @@ systemctl --user status sparkclaw-browser.service
 systemctl --user status sparkclaw-browser-controller.service
 ```
 
-`setup:browser` verifies or installs the pinned Chromium and Bridge, writes the
+`setup:browser` verifies or installs the pinned Google Chrome and Bridge, writes the
 browser service and desktop launcher, installs Controller dependencies with
 browser downloads disabled, writes the native-host manifest, starts both user
 services, verifies the loaded Bridge version, and checks the private socket.
 The Local and Remote startup paths repeat the check and run
 `browser_controller_smoke.mjs` from Gateway after readiness.
+
+### Loading the extensions
+
+The browser is the official Google Chrome stable package, unpacked to
+`/opt/sparkclaw/google-chrome-<version>`. It is not installed through apt, so it
+does not update itself: a new version is a new pin in
+`configs/host-browser-artifacts.json`.
+
+Google Chrome ignores `--load-extension`. Load both folders once in the
+persistent browser, and again whenever a folder's path changes, as it does with
+every Bridge version:
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Use **Load unpacked** for `/opt/sparkclaw/browser-bridge-<version>-<hash>` and,
+   where it is installed, `/opt/sparkclaw/automation-script`.
+3. For Automation Script, check that **Allow user scripts** is on in its details.
+4. Run `npm run setup:browser` again. On a new host the first run stops at the
+   Bridge check because nothing is loaded yet.
+
+The extension ids stay the same, so the Browser control token and the scripts'
+data survive the change from Chrome for Testing. Sign-ins survive too: setup
+copies the profile's cookie key inside the owner's login keyring to the name that
+Google Chrome looks for (`scripts/browser_keyring.py`).
 
 To complete or refresh browser logins, open the persistent browser and use the
 provider login action in WebChat. Login state persists across Gateway,

@@ -8,6 +8,14 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ## [Unreleased]
 
+### Changed
+
+- The host browser is now the official Google Chrome stable package
+  (159.0.8154.112) instead of Chrome for Testing. Existing profiles keep their
+  sign-ins. Google Chrome ignores `--load-extension`, so the owner loads the Bridge
+  and Automation Script folders once in `chrome://extensions`. See "Loading the
+  extensions" in `docs/browser-runtime.md`.
+
 ### Fixed
 
 - A random id or digest that happens to contain `2fa` is no longer taken for a

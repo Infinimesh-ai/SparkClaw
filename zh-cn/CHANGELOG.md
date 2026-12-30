@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 主机浏览器从 Chrome for Testing 换成官方 Google Chrome 稳定版（159.0.8154.112），已有 Profile 的登录保留。
+  Google Chrome 不理会 `--load-extension`，因此 Bridge 和 Automation Script 两个目录要在 `chrome://extensions`
+  里手动加载一次。见 `docs/browser-runtime.md` 的“加载扩展”。
+
 ### Fixed
 
 - 随机编号或摘要里碰巧含有 `2fa` 时，不再当成两步验证提示；此前会让不需要登录的网页任务停在登录待办上。

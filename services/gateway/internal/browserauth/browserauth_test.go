@@ -114,3 +114,16 @@ func TestChaoxingDashboardRequiresAccountHeadingAndApplicationShell(t *testing.T
 		}
 	}
 }
+
+func TestTwoFactorIsAWordNotPartOfAnID(t *testing.T) {
+	for _, text := range []string{"draft_action_id: browser_draft_1ff2fe0edbb32fa9", "digest 2fa01c6fae33d529"} {
+		if ObservationChallenge(text) || ClassifyPageText(text).State != Unknown {
+			t.Errorf("%q was taken for a sign-in", text)
+		}
+	}
+	for _, text := range []string{"Enter your 2FA code", "请完成2FA验证", "2fa"} {
+		if !ObservationChallenge(text) || ClassifyPageText(text).State != Challenged {
+			t.Errorf("%q was not taken for a sign-in", text)
+		}
+	}
+}

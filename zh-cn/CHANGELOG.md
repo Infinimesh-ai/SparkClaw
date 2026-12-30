@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 随机编号或摘要里碰巧含有 `2fa` 时，不再当成两步验证提示；此前会让不需要登录的网页任务停在登录待办上。
+
 ### Added
 
 - JingSi 执行的浏览器位置（`browser_placement`，InfiniCenter 决策 ProjectGroup-2/0061，proposed）：浏览器工具可以在发起

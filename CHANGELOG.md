@@ -8,6 +8,12 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ## [Unreleased]
 
+### Fixed
+
+- A random id or digest that happens to contain `2fa` is no longer taken for a
+  two-factor prompt, which stopped browser tasks with a sign-in to-do on pages that
+  need none.
+
 ### Added
 
 - Browser placement for JingSi executions (`browser_placement`, InfiniCenter decision

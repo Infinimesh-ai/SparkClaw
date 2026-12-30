@@ -39,11 +39,15 @@ var pageSignOutMarkers = []string{
 var pageChallengeMarkers = []string{
 	"please sign in", "sign in to continue", "login required", "log in to view", "log in to continue",
 	"enter your password", "password required",
-	"captcha", "verification code", "sms code", "two-factor", "2fa",
+	"captcha", "verification code", "sms code", "two-factor",
 	"paywall", "subscribe to continue", "members only", "access denied",
 	"请登录", "请先登录", "登录后查看", "登录后访问", "未登录", "重新登录",
 	"账号登录", "密码登录", "扫码登录", "登录qq邮箱", "验证码", "短信验证码", "付费墙",
 }
+
+// twoFactorPattern takes "2fa" only as a word: tool results carry random ids
+// and digests, and three hex digits of one are no request to sign in.
+var twoFactorPattern = regexp.MustCompile(`(?i)\b2fa\b`)
 
 // ClassifyPageText classifies the title and text of a read page. A visible
 // sign-out control wins over any challenge wording.
@@ -54,10 +58,12 @@ func ClassifyPageText(text string) Assessment {
 			return Assessment{State: Authenticated, Confidence: "explicit_text", Signals: []string{"visible_sign_out_text"}}
 		}
 	}
+	challenged := twoFactorPattern.MatchString(text)
 	for _, marker := range pageChallengeMarkers {
-		if strings.Contains(text, marker) {
-			return Assessment{State: Challenged, Confidence: "explicit_text", Signals: []string{"explicit_login_instruction"}}
-		}
+		challenged = challenged || strings.Contains(text, marker)
+	}
+	if challenged {
+		return Assessment{State: Challenged, Confidence: "explicit_text", Signals: []string{"explicit_login_instruction"}}
 	}
 	return Assessment{State: Unknown, Confidence: "insufficient", Signals: []string{}}
 }
@@ -66,7 +72,7 @@ func ClassifyPageText(text string) Assessment {
 
 var observationChallengeMarkers = []string{
 	"please sign in", "sign in to continue", "login required", "log in to view", "authentication required",
-	"captcha", "verification code", "sms code", "two-factor", "2fa", "sso login", "cas login",
+	"captcha", "verification code", "sms code", "two-factor", "sso login", "cas login",
 	"access denied", "members only", "paywall", "subscribe to continue",
 	"请登录", "登录后查看", "未登录", "验证码", "短信验证码", "扫码登录", "账号密码",
 	"访问受限", "vpn登录", "cas登录", "cas认证",
@@ -78,6 +84,9 @@ func ObservationChallenge(text string) bool {
 	text = strings.ToLower(strings.TrimSpace(text))
 	if text == "" {
 		return false
+	}
+	if twoFactorPattern.MatchString(text) {
+		return true
 	}
 	for _, marker := range observationChallengeMarkers {
 		if strings.Contains(text, marker) {

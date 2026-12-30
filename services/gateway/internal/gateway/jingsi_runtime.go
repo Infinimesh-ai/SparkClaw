@@ -46,6 +46,8 @@ type jingSiAgentExecutor struct {
 	assistantName string
 	// models writes the result cards.
 	models modelrouter.Router
+	// devices reaches the desktops' built-in browsers.
+	devices *jingSiDeviceBrowsers
 }
 
 var _ jingsiruntime.CardWriter = jingSiAgentExecutor{}
@@ -69,6 +71,7 @@ func NewJingSiRuntimeProvider(cfg config.Config, runtime agent.Runtime, reposito
 	}, jingSiAgentExecutor{
 		runtime: runtime, repository: repository, approvals: approvals, defaultRoot: cfg.Workspaces.DefaultRoot,
 		assistantName: cfg.JingSiRuntime.AssistantName, models: modelrouter.New(cfg),
+		devices: &jingSiDeviceBrowsers{},
 	})
 }
 
@@ -128,6 +131,11 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 		e.runtime = e.runtime.WithGoals(round)
 		ctx = agent.WithGoalAction(ctx, round.action())
 	}
+	var device *jingSiDeviceBrowser
+	if input.Placement.Desktop() {
+		device = e.devices.open(*input.Placement, jingSiDeviceTask{id: input.Placement.TaskRef})
+		e.runtime = e.runtime.WithBrowser(device)
+	}
 	ctx, emit := jingSiStream(ctx, input.Emit)
 	result, err := e.runtime.HandleMessageStreamWithIngressAndContext(
 		ctx,
@@ -158,6 +166,7 @@ func (e jingSiAgentExecutor) Execute(ctx context.Context, input jingsiruntime.Ex
 		return jingSiOutput(input, result.Run, result.Message), err
 	}
 	output, err := e.output(ctx, input, result.Run, result.Message)
+	output = device.settle(input, output)
 	if err == nil && round != nil {
 		output.GoalRun, err = round.output()
 	}
@@ -233,10 +242,12 @@ func (e jingSiAgentExecutor) output(ctx context.Context, input jingsiruntime.Exe
 			output.Summary = jingSiText(input.Goal, "此任务不能由执行端直接对外发送。", "This task cannot send its result to an external recipient.")
 			return output, nil
 		}
-		// A browser sign-in needs the owner at a browser, not a decision.
-		if !agent.BrowserHandoffApproval(item) {
-			output.Approvals = append(output.Approvals, jingSiApproval(item))
+		if agent.BrowserHandoffApproval(item) && (!input.BrowserHandoffs || input.GoalRun != nil) {
+			// A caller from before browser_placement does not know the to-do, and
+			// nobody watches a round of a goal, so it fails as before.
+			continue
 		}
+		output.Approvals = append(output.Approvals, jingSiApproval(item))
 	}
 	return output, nil
 }
@@ -270,6 +281,10 @@ func jingSiApproval(item app.Approval) jingsiruntime.Approval {
 		"resources": resources, "arguments": arguments,
 		"arguments_immutable": item.ArgumentsImmutable, "created_at": item.CreatedAt.UTC(),
 	}
+	if presentation := browserHandoffApprovalPresentation(item); presentation != nil {
+		out.Kind = jingsiruntime.ApprovalKindBrowserHandoff
+		detail["presentation"] = map[string]any{"kind": presentation.Kind}
+	}
 	if item.InputForm != nil {
 		detail["input_form"], detail["input_form_digest"] = item.InputForm, item.InputFormDigest
 	}
@@ -295,12 +310,37 @@ func (e jingSiAgentExecutor) ResolveExecutionApproval(ctx context.Context, input
 	if len(decision.Inputs) > 0 {
 		request.InputDecodeErr = json.Unmarshal(decision.Inputs, &request.Input)
 	}
+	owned := func(item app.Approval) bool { return item.RunID == input.ExecutionID }
+	var device *jingSiDeviceBrowser
+	if input.Placement.Desktop() && decision.Approve {
+		task, err := e.deviceTask(ctx, input, decision.ApprovalID)
+		if err != nil {
+			return jingsiruntime.ExecutionOutput{}, err
+		}
+		device = e.devices.open(*input.Placement, task)
+		if !device.available() {
+			// The desktop left while the task waited. Nothing the owner
+			// approved is done, here or in another browser.
+			request.Status, request.RejectReason = app.ApprovalStatusRejected, jingsiruntime.SummaryDeviceBrowserUnavailable
+			if _, err := e.approvals.Decide(ctx, request, owned); err != nil && !errors.Is(err, approval.ErrAlreadyResolved) {
+				return jingsiruntime.ExecutionOutput{}, err
+			}
+			return jingSiDeviceUnavailable(input), nil
+		}
+		ctx = agent.WithDeviceBrowser(ctx, device)
+	}
 	ctx, _ = jingSiStream(ctx, input.Emit)
-	outcome, err := e.approvals.Decide(ctx, request, func(item app.Approval) bool { return item.RunID == input.ExecutionID })
+	outcome, err := e.approvals.Decide(ctx, request, owned)
 	var invalid *approval.InvalidInputError
 	refused := errors.As(err, &invalid) || errors.Is(err, approval.ErrInputChanged) || errors.Is(err, approval.ErrInputRequired)
 	if err != nil && !refused && !errors.Is(err, approval.ErrAlreadyResolved) {
 		return jingsiruntime.ExecutionOutput{}, err
+	}
+	if outcome.Approval.Status == app.ApprovalStatusRejected && agent.BrowserHandoffApproval(outcome.Approval) {
+		// 取消 on a browser step ends the task as the owner's own cancel.
+		return jingsiruntime.ExecutionOutput{
+			State: "canceled", TraceRef: jingsiruntime.OpaqueRef{ID: "trace:" + input.ExecutionID, Version: "v1"},
+		}, nil
 	}
 	if outcome.Approval.Status == app.ApprovalStatusRejected {
 		return jingsiruntime.ExecutionOutput{
@@ -310,7 +350,8 @@ func (e jingSiAgentExecutor) ResolveExecutionApproval(ctx context.Context, input
 		}, nil
 	}
 	if outcome.Continuation != nil && outcome.Continuation.Resumed {
-		return e.output(ctx, input, outcome.Continuation.Result.Run, outcome.Continuation.Result.Message)
+		output, err := e.output(ctx, input, outcome.Continuation.Result.Run, outcome.Continuation.Result.Message)
+		return device.settle(input, output), err
 	}
 	run, found, err := e.repository.GetRun(ctx, input.ExecutionID)
 	if err != nil {
@@ -335,7 +376,7 @@ func (e jingSiAgentExecutor) ResolveExecutionApproval(ctx context.Context, input
 		// the action, so whether it took effect is unknown.
 		output.SummaryCode = "approval_interrupted"
 	}
-	return output, nil
+	return device.settle(input, output), nil
 }
 
 func (e jingSiAgentExecutor) assistantMessage(ctx context.Context, run app.AgentRun) (app.Message, error) {

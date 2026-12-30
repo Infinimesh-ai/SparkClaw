@@ -10,6 +10,11 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Added
 
+- Browser placement for JingSi executions (`browser_placement`, InfiniCenter decision
+  ProjectGroup-2/0061, proposed): browser tools can work in the built-in browser of the
+  desktop that sent the message, never moving elsewhere; sign-ins come back as a typed
+  to-do, and submitting to a website asks each time. The link contract's approval gains
+  an optional `kind`. See "Browser placement" in `docs/jingsi-runtime-v1.md`.
 - One round of a goal that JingSi keeps (`goal_run`) and the one-time handoff of the
   goals kept here (InfiniCenter decision 0055, proposed). See "Goal rounds" in
   `docs/jingsi-runtime-v1.md`.

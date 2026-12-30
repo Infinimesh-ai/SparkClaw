@@ -200,7 +200,7 @@ responses, events and states described above, unchanged.
 ### Negotiation
 
 `payload.capabilities` lists what the caller understands: `delta`, `progress`,
-`approval`, `clarification`, `result_card`, `goal_run`. The accepted response, its replays and a bound lookup
+`approval`, `clarification`, `result_card`, `goal_run`, `browser_placement`. The accepted response, its replays and a bound lookup
 echo the supported subset; unknown names are ignored. Each new event, state and
 field appears only for the capability that covers it. A SparkClaw without the
 extension rejects the unknown fields with 400 `invalid_request` and binds nothing,
@@ -268,8 +268,42 @@ with the first decision after a wait; `deadline_at` still ends the execution as
 `timed_out`. Cancelling or ending a waiting execution withdraws its approvals.
 
 What an approval cannot settle fails instead of waiting: a browser sign-in with
-`interaction_unavailable`, a request to send the result to an external recipient
+`interaction_unavailable` unless the caller declared `browser_placement`, a request to send the result to an external recipient
 with `external_delivery_unsupported`.
+
+### Browser placement
+
+InfiniCenter decision ProjectGroup-2/0061 (proposed). JingSi decides where the browser
+tools of an execution work; SparkClaw works there and only narrows what it was granted.
+
+With the `browser_placement` capability a submit may carry `browser_placement`:
+
+| Field | Meaning |
+|---|---|
+| `location` | `backend`, this host's browser, or `desktop`, a desktop's built-in browser |
+| `device_id` | the desktop, from JingSi's authenticated device identity |
+| `conversation_ref`, `task_ref` | what that desktop knows the work by: its conversation and run |
+
+`desktop` needs all three references and `backend` takes none. Without the field the
+work stays in the backend browser. The field is part of the request's identity, so a
+replay with another place is an `idempotency_conflict`.
+
+The desktop must be the owner's, connected over the link and offering its built-in
+browser. This is checked at the start and again after every decision. If it is not
+there when a browser tool needs it, the execution fails with
+`device_browser_unavailable`. No tool falls back to the backend browser or to a direct
+fetch. Work that needs no browser is not affected.
+
+The same capability turns a sign-in or another step that only the owner can do into a
+pending approval with `kind: "browser_handoff"`. `approve` means the owner has done it
+and continues the same execution; `reject` ends it as `canceled`. A round of a goal has
+nobody to ask and still fails with `interaction_unavailable`.
+
+A click or an Enter that submits something to a website waits for one approval of that
+action (`web_submit`); with the `deny` policy it is blocked. Which control submits is
+judged from its label, its role and whether the execution filled in a field before.
+Sending, paying, deleting and publishing are not opened by an approval: they stay a
+`browser_handoff`, so the owner does them.
 
 ### Clarification
 

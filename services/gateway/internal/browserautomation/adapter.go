@@ -19,6 +19,13 @@ type Adapter interface {
 	Close() error
 }
 
+// PlacedAdapter is a browser a task was assigned to by place. Nothing of the
+// task may be fetched from anywhere else when that browser fails.
+type PlacedAdapter interface {
+	Adapter
+	BrowserPlaced()
+}
+
 type SessionReleaser interface {
 	ReleaseSession(args map[string]any) error
 }

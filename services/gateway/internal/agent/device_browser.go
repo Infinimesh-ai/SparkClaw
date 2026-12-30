@@ -6,9 +6,9 @@ import (
 	"github.com/Chiiz0/SparkClaw/services/gateway/internal/browserautomation"
 )
 
-// A browser handoff decided on a device continues in that device's built-in
-// browser: the run resumes on the pages the device handed back, under a task
-// binding of its own (the approval). The entry point that received the
+// A decision on a run that works in a device's built-in browser continues in
+// that browser. After a browser handoff the run resumes on the pages the
+// device handed back, under a task binding of its own (the approval). The entry point that received the
 // decision carries the device browser on the context; Runtime applies it to
 // the decided run whichever approval service routed the decision there.
 type deviceBrowserKey struct{}

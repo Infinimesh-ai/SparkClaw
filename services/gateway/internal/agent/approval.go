@@ -18,6 +18,7 @@ import (
 // surface the failed call; only orchestration problems (missing call, wrong
 // state, unknown tool) are returned as errors.
 func (r Runtime) ExecuteApprovedToolCall(ctx context.Context, approval app.Approval) (app.ToolCall, error) {
+	r = r.withDeviceBrowser(ctx)
 	call, ok, err := r.store.GetToolCall(ctx, approval.ToolCallID)
 	if err != nil {
 		return app.ToolCall{}, fmt.Errorf("load approved tool call: %w", err)

@@ -107,7 +107,7 @@ func startLinkTestBackend(t *testing.T, s *Server) *linkTestBackend {
 	return &linkTestBackend{server: s, stateDir: dir, host: host, lan: lan}
 }
 
-func newLinkTestDevice(t *testing.T, b *linkTestBackend, class string, conditions contract.Conditions) (*linkclient.Client, identity.Device, consoleapi.DeviceRecord, chan contract.Frame) {
+func newLinkTestDevice(t *testing.T, b *linkTestBackend, class string, conditions contract.Conditions, reverse ...string) (*linkclient.Client, identity.Device, consoleapi.DeviceRecord, chan contract.Frame) {
 	t.Helper()
 	dev, err := identity.NewDevice(crypto.NewProvider(), "relay-domain", class+"-"+crypto.Base64URL(crypto.RandomBytes(6)), time.Now().UTC())
 	if err != nil {
@@ -115,7 +115,7 @@ func newLinkTestDevice(t *testing.T, b *linkTestBackend, class string, condition
 	}
 	rec := consoleapi.DeviceRecord{DeviceID: dev.Identity.DeviceID, Type: class, Role: consoleapi.RoleOwnerDevice, Identity: dev.Identity, State: consoleapi.StateTrusted, Name: class}
 	events := make(chan contract.Frame, 256)
-	c, err := linkclient.New(linkclient.Options{Device: dev, Host: consoleapi.Host{DeviceID: b.host.Identity.DeviceID, Identity: b.host.Identity, LAN: b.lan}, Describe: contract.Device{Class: class, Name: class, Conditions: conditions}, OnEvent: func(f contract.Frame) {
+	c, err := linkclient.New(linkclient.Options{Device: dev, Host: consoleapi.Host{DeviceID: b.host.Identity.DeviceID, Identity: b.host.Identity, LAN: b.lan}, Describe: contract.Device{Class: class, Name: class, Conditions: conditions}, Reverse: reverse, OnEvent: func(f contract.Frame) {
 		select {
 		case events <- f:
 		default:

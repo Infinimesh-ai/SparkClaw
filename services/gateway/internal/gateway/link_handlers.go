@@ -342,6 +342,9 @@ func linkApproval(a app.Approval) contract.Approval {
 	if a.Presentation == nil {
 		a.Presentation = browserHandoffApprovalPresentation(a)
 	}
+	if a.Presentation != nil && a.Presentation.Kind == app.ApprovalPresentationBrowserHandoff {
+		out.Kind = contract.ApprovalKindBrowserHandoff
+	}
 	if raw, err := json.Marshal(a); err == nil {
 		out.Detail = raw
 	}

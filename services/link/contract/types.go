@@ -301,7 +301,14 @@ type Approval struct {
 	CreatedAt string          `json:"created_at,omitempty"`
 	ExpiresAt string          `json:"expires_at,omitempty"`
 	Detail    json.RawMessage `json:"detail,omitempty"`
+	// Kind is empty for a permission to act. ApprovalKindBrowserHandoff is a
+	// to-do in the browser: approve means done, reject means cancel.
+	Kind string `json:"kind,omitempty"`
 }
+
+// ApprovalKindBrowserHandoff is the Kind of a sign-in or another browser step
+// the owner does.
+const ApprovalKindBrowserHandoff = "browser_handoff"
 
 // ApprovalListParams filters approvals.
 type ApprovalListParams struct {

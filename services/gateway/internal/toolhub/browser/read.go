@@ -36,11 +36,13 @@ func (h hub) browserRead(ctx context.Context, args map[string]any, sessionID, ru
 	if err != nil {
 		return core.Result{}, err
 	}
-	requireBrowserSession := boolArg(args, "require_browser_session", false)
+	// A browser assigned by place is never replaced by a fetch from this host.
+	_, placed := h.BrowserAutomation().(browserautomation.PlacedAdapter)
+	requireBrowserSession := placed || boolArg(args, "require_browser_session", false)
 	if requireBrowserSession && !h.shouldUseBrowserSessionRead() {
 		return core.Result{}, &app.CodedToolError{Code: app.ToolErrorBrowserSessionRequired, Err: errors.New("browser.read requires an available managed browser session")}
 	}
-	if h.shouldUseBrowserSessionReadForMode(args, metadata) {
+	if placed || h.shouldUseBrowserSessionReadForMode(args, metadata) {
 		result, err := h.browserReadViaSession(ctx, parsed, args, maxBytes, metadata, sessionID, runID)
 		if err == nil {
 			h.finalizeBrowserAuth(ctx, result.Output, authState, args, metadata, sessionID, runID)

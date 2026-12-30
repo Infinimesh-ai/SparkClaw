@@ -355,6 +355,9 @@ func NewWithTrace(cfg config.Config, st Repository, tools *toolhub.ToolHub, runt
 	if s.jingsiRuntime != nil {
 		s.jingsiRuntime.BindGoals(jingSiGoalHandoff{server: s})
 		s.jingsiRuntime.BindOwnerProfiles(jingSiOwnerProfiles{server: s})
+		if executor, ok := s.jingsiRuntime.Executor().(jingSiAgentExecutor); ok {
+			executor.devices.bind(s.jingSiDesktopBrowser)
+		}
 	}
 	return s
 }

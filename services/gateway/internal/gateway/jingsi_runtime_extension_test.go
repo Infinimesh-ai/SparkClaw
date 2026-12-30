@@ -35,6 +35,9 @@ type jingSiFixture struct {
 	capabilities  []string                     // declared at submit; nil declares the first four
 	goalRun       *jingsiruntime.GoalRunInput
 	requestKey    string // of the next submit; empty is the usual one
+	placement     *jingsiruntime.BrowserPlacement
+	provider      *jingsiruntime.Provider
+	budget        int // tool calls; zero is the usual 8
 }
 
 func newJingSiFixture(t *testing.T) *jingSiFixture {
@@ -80,7 +83,7 @@ func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather 
 		}
 		_ = tools.Close()
 	})
-	return &jingSiFixture{T: t, root: root, st: st, url: httpServer.URL, authorization: jingsiruntime.Authorization{
+	return &jingSiFixture{T: t, provider: provider, root: root, st: st, url: httpServer.URL, authorization: jingsiruntime.Authorization{
 		SpaceID: "space_demo", TaskID: "task_demo", Purpose: jingsiruntime.Purpose{Name: "task.execute"},
 		Grant:     jingsiruntime.OpaqueRef{ID: "grant_demo", Version: "v1"},
 		ToolScope: []string{"files.read", "observation.read", "text.replace_text"}, DataScope: []string{"local.read", "workspace.read", "workspace.write"},
@@ -90,23 +93,29 @@ func newJingSiFixtureWith(t *testing.T, customize func(*config.Config), weather 
 
 func (f *jingSiFixture) submit(goal string, background *jingsiruntime.ContextPackage) {
 	f.Helper()
+	response := f.trySubmit(goal, background)
+	if response.StatusCode != http.StatusAccepted {
+		f.Fatalf("submit = %d %s", response.StatusCode, response.Raw)
+	}
+	f.executionID = response.Payload["execution"].(map[string]any)["execution_id"].(string)
+}
+
+func (f *jingSiFixture) trySubmit(goal string, background *jingsiruntime.ContextPackage) gatewayRuntimeResponse {
+	f.Helper()
 	capabilities := f.capabilities
 	if capabilities == nil {
 		capabilities = []string{"delta", "progress", "approval", "clarification"}
 	}
 	requestKey := cmp.Or(f.requestKey, "task_demo:runtime-submit")
-	response := gatewayRuntimeCall(f.T, f.url+"/v1/executions:submit", jingsiruntime.SubmitRequest{
+	return gatewayRuntimeCall(f.T, f.url+"/v1/executions:submit", jingsiruntime.SubmitRequest{
 		Protocol: jingsiruntime.Protocol, Kind: "execution.submit.request", RequestID: "request_submit", Authorization: f.authorization,
 		Payload: jingsiruntime.SubmitPayload{
 			RequestKey: requestKey, GoalRun: f.goalRun, Goal: goal, Target: "sparkclaw", ContextPackage: background, MemoryContext: f.memory,
-			Capabilities: capabilities,
-			Budget:       jingsiruntime.Budget{MaxRuntimeMS: 60000, MaxToolCalls: 8, MaxOutputBytes: 8192},
+			BrowserPlacement: f.placement,
+			Capabilities:     capabilities,
+			Budget:           jingsiruntime.Budget{MaxRuntimeMS: 60000, MaxToolCalls: cmp.Or(f.budget, 8), MaxOutputBytes: 8192},
 		},
 	}, requestKey)
-	if response.StatusCode != http.StatusAccepted {
-		f.Fatalf("submit = %d %s", response.StatusCode, response.Raw)
-	}
-	f.executionID = response.Payload["execution"].(map[string]any)["execution_id"].(string)
 }
 
 func (f *jingSiFixture) wait(want string) map[string]any {

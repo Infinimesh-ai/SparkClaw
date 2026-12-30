@@ -50,6 +50,10 @@ const (
 	// also creates and edits records without approval, so the class is decided
 	// per call.
 	PolicyChangeOwnerRecordDelete PolicyChangeClass = "owner_record_delete"
+
+	// PolicyChangeWebSubmit is a page action of a JingSi task that submits
+	// something to a website; the owner approves each one.
+	PolicyChangeWebSubmit PolicyChangeClass = "web_submit"
 )
 
 // ToolCallStatus is the lifecycle state of a ToolCall.

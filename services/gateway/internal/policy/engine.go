@@ -90,6 +90,10 @@ func (e Engine) Decide(def app.ToolDefinition, args map[string]any, execution ap
 		decision.RequiresApproval = true
 		decision.Reason = "deleting an owner record requires owner approval"
 	}
+	if execution.ChangeClass == app.PolicyChangeWebSubmit {
+		decision.RequiresApproval = true
+		decision.Reason = "submitting to a website requires owner approval each time"
+	}
 	if def.Sandbox == "required" || def.Sandbox != "remote" && (def.Risk == app.RiskReversible || def.Risk == app.RiskDangerous) && cfg.Security.SandboxRequiredForMutatingTools {
 		decision.RequiresSandbox = true
 	}

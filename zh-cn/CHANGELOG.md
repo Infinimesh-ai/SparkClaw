@@ -10,6 +10,9 @@
 
 ### Added
 
+- JingSi 执行的浏览器位置（`browser_placement`，InfiniCenter 决策 ProjectGroup-2/0061，proposed）：浏览器工具可以在发起
+  消息的电脑的内置浏览器里执行，不会改到别处；登录以带类型的待办返回，向网站提交每次都要批准。link 契约的审批增加可选的
+  `kind`。见 `docs/jingsi-runtime-v1.md` 的“浏览器的执行位置”。
 - 执行 JingSi 保管的目标的一轮（`goal_run`），以及把本机目标一次性交给 JingSi 的接口（InfiniCenter
   决策 0055，proposed）。见 `docs/jingsi-runtime-v1.md` 的“目标的一轮”。
 - 可选：把同步到的邮件复制进 JingSi 数据区（`jingsi_runtime_v1.mail_zone_file`，InfiniCenter 决策 0055，

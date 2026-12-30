@@ -62,6 +62,9 @@ type SubmitPayload struct {
 	// GoalRun is the goal this execution works on; it needs the capability of
 	// the same name.
 	GoalRun *GoalRunInput `json:"goal_run,omitempty"`
+	// BrowserPlacement is where the execution's browser tools run; it needs
+	// the capability of the same name. Absent means the backend browser.
+	BrowserPlacement *BrowserPlacement `json:"browser_placement,omitempty"`
 }
 
 type SubmitRequest struct {
@@ -168,8 +171,13 @@ type ExecutionInput struct {
 	Budget        Budget
 	Context       *ContextPackage
 	GoalRun       *GoalRunInput
+	// Placement is where the browser tools run; nil is the backend browser.
+	Placement *BrowserPlacement
 	// Interactive reports that the caller negotiated approval resolution.
 	Interactive bool
+	// BrowserHandoffs reports that the caller understands the to-do of a
+	// browser step the owner takes over.
+	BrowserHandoffs bool
 	// Emit receives streamed text and tool progress. It is nil unless the
 	// caller negotiated delta or progress events.
 	Emit func(StreamUpdate)

@@ -35,6 +35,13 @@ func (r Runtime) toolPolicyExecutionContext(ctx context.Context, runID string, d
 		}
 	}
 	changeClass := ownerRecordChangeClass(run, definition.Name, args)
+	if changeClass == "" {
+		if _, submits, err := r.jingsiWebSubmit(ctx, run, definition.Name, args); err != nil {
+			return app.PolicyExecutionContext{}, err
+		} else if submits {
+			changeClass = app.PolicyChangeWebSubmit
+		}
+	}
 	if run.MessageContext == nil || !isExternalMCPInvocation(run.MessageContext.MCP) {
 		if deliveryClass == "" && changeClass == "" {
 			return app.PolicyExecutionContext{}, nil

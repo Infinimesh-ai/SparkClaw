@@ -619,6 +619,9 @@ func (p *Provider) cancel(w http.ResponseWriter, request *http.Request) {
 	})
 }
 
+// Executor is the executor the provider was built with.
+func (p *Provider) Executor() Executor { return p.executor }
+
 func (p *Provider) isStarted() bool {
 	p.lifecycleMu.RLock()
 	defer p.lifecycleMu.RUnlock()
@@ -715,7 +718,8 @@ func (p *Provider) runLocked(lifecycle context.Context, value *record, resolutio
 	input := ExecutionInput{
 		ExecutionID: executionID, Authorization: value.Authorization, Goal: value.Submit.Goal,
 		Memory: value.Submit.MemoryContext, Budget: value.Submit.Budget, Context: value.Submit.ContextPackage,
-		GoalRun: value.Submit.GoalRun, Interactive: value.has(CapabilityApproval), Emit: stream.handler(),
+		GoalRun: value.Submit.GoalRun, Placement: value.Submit.BrowserPlacement,
+		Interactive: value.has(CapabilityApproval), BrowserHandoffs: value.has(CapabilityBrowserPlacement), Emit: stream.handler(),
 	}
 	started := *value.AcceptedAt
 	if value.ResumedAt != nil {
@@ -999,6 +1003,9 @@ func validateSubmitRequest(value SubmitRequest) error {
 		return err
 	}
 	if err := validateGoalRun(value.Payload.GoalRun, value.Payload.Capabilities); err != nil {
+		return err
+	}
+	if err := validateBrowserPlacement(value.Payload.BrowserPlacement, value.Payload.Capabilities); err != nil {
 		return err
 	}
 	return validateContextPackage(value.Payload.ContextPackage)

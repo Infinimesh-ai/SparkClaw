@@ -154,7 +154,7 @@ artifact 对象的附件不会被投影。提供方在终态事件之前为每�
 ### 协商
 
 `payload.capabilities` 列出调用方能够理解的能力：`delta`、`progress`、`approval`、
-`clarification`、`result_card`、`goal_run`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
+`clarification`、`result_card`、`goal_run`、`browser_placement`。accepted 响应、它的重放以及 bound 的 lookup 会回显其中受支持的部分；未知名称
 会被忽略。每个新事件、状态和字段只在声明了对应能力时出现。没有此扩展的 SparkClaw 会以 400
 `invalid_request` 拒绝未知字段且不绑定 key，因此调用方可以去掉新字段后用同一 key 重新提交。
 
@@ -203,8 +203,25 @@ execution 以 `failed` 和 `approval_rejected` 结束。等待时间不消耗 `m
 第一个决定重新计时；到达 `deadline_at` 时 execution 仍以 `timed_out` 结束。取消或结束一个正在等待的
 execution 会撤回它的审批。
 
-审批无法解决的情况会直接失败而不是等待：浏览器登录为 `interaction_unavailable`，要求把结果发给
+审批无法解决的情况会直接失败而不是等待：浏览器登录为 `interaction_unavailable`（声明了 `browser_placement` 时除外），要求把结果发给
 外部收件人为 `external_delivery_unsupported`。
+
+### 浏览器的执行位置
+
+InfiniCenter 决策 ProjectGroup-2/0061（proposed）。浏览器工具在哪里执行由静思决定；SparkClaw 在那里执行，对授权只收窄。
+
+声明 `browser_placement` 后，submit 可以带 `browser_placement`：`location` 为 `backend`（本机浏览器）或 `desktop`
+（电脑端内置浏览器）；`device_id` 是静思认证过的那台电脑；`conversation_ref`、`task_ref` 是那台电脑认得的会话和 run。
+`desktop` 三项都要，`backend` 一项都不带。不带这个字段时仍用本机浏览器。它属于请求内容，换了位置的重放是 `idempotency_conflict`。
+
+那台电脑必须属于本人、在线，并且提供内置浏览器；开始时检查，每次审批之后再检查。浏览器工具要用而电脑不在时，执行以
+`device_browser_unavailable` 失败，不会改用本机浏览器或直接抓取。不需要浏览器的任务不受影响。
+
+同一能力让登录等只能由本人完成的步骤成为 `kind: "browser_handoff"` 的待批准项：`approve` 表示已完成，继续原来的执行；
+`reject` 以 `canceled` 结束。目标的一轮没有人可问，仍以 `interaction_unavailable` 失败。
+
+向网站提交内容的点击或回车，每次都要先批准（`web_submit`）；`deny` 策略下直接拦下。是否算提交，按控件文字、角色和此前是否填过字段判断。
+发送、付款、删除、发布不会因为批准而放开，仍是 `browser_handoff`，由本人操作。
 
 ### 澄清
 

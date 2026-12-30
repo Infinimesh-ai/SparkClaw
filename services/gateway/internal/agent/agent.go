@@ -757,13 +757,14 @@ func (r Runtime) resultForExistingRun(ctx context.Context, run app.AgentRun) (Re
 }
 
 func (r Runtime) ResumeRunAfterApproval(ctx context.Context, sessionID, runID string) (Result, bool, error) {
+	r = r.withDeviceBrowser(ctx)
 	run, ok, err := r.store.GetRun(ctx, runID)
 	if err != nil {
 		return Result{}, false, fmt.Errorf("load approval run: %w", err)
 	}
 	if ok && run.SessionID == sessionID && run.State == "browser_login_blocked" {
 		// The approval box of a browser handoff decided.
-		return r.withDeviceBrowser(ctx).resumeBrowserHandoffApproval(ctx, run)
+		return r.resumeBrowserHandoffApproval(ctx, run)
 	}
 	if !ok || run.SessionID != sessionID || run.State != "approval_pending" {
 		return Result{}, false, nil
@@ -1272,6 +1273,9 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 	}
 	call.PolicyContext = persistedPolicyExecutionContext(executionContext)
 	decision := r.policy.Decide(def, plan.Args, executionContext)
+	if decision.Allowed && decision.RequiresApproval && executionContext.ChangeClass == app.PolicyChangeWebSubmit && r.jingsiDeniesApproval(ctx, runID) {
+		decision.Allowed, decision.Reason = false, "the task may not ask for approval, so it may not submit to a website"
+	}
 	if !decision.Allowed {
 		call.Status = app.ToolCallStatusBlocked
 		call.Error = decision.Reason
@@ -1331,6 +1335,10 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 		if listSummary := r.workflowIterationApprovalListSummary(ctx, runID, plan); listSummary != "" {
 			approvalSummary = strings.TrimSpace(approvalSummary + " " + listSummary)
 		}
+		approvalReason := decision.Reason
+		if executionContext.ChangeClass == app.PolicyChangeWebSubmit {
+			approvalSummary, approvalReason = r.webSubmitApprovalText(ctx, runID, plan)
+		}
 		if pptxVisualWarning != "" {
 			approvalSummary += " " + pptxVisualWarning
 		}
@@ -1344,7 +1352,7 @@ func (r Runtime) runToolPlan(ctx context.Context, sessionID, runID string, plan 
 			Risk:               def.Risk,
 			Status:             app.ApprovalStatusPending,
 			Summary:            approvalSummary,
-			Reason:             decision.Reason,
+			Reason:             approvalReason,
 			Resources:          decision.Resources,
 			Arguments:          plan.Args,
 			ArgumentsImmutable: def.ArgumentsImmutable || executionContext.DeliveryClass != "",

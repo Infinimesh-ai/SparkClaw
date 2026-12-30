@@ -22,7 +22,7 @@ const (
 	CapabilityClarification = "clarification"
 )
 
-var supportedCapabilities = []string{CapabilityDelta, CapabilityProgress, CapabilityApproval, CapabilityClarification, CapabilityResultCard, CapabilityGoalRun}
+var supportedCapabilities = []string{CapabilityDelta, CapabilityProgress, CapabilityApproval, CapabilityClarification, CapabilityResultCard, CapabilityGoalRun, CapabilityBrowserPlacement}
 
 const (
 	stateClarification        = "clarification_required"
@@ -74,7 +74,11 @@ type ContextAttachment struct {
 // approval; Detail carries the structured request without SparkClaw's
 // session, run or tool-call keys.
 type Approval struct {
-	ID              string          `json:"id"`
+	ID string `json:"id"`
+	// Kind is empty for a permission to act. ApprovalKindBrowserHandoff asks
+	// the owner to do a browser step themselves: approve means they did it,
+	// reject ends the task, and neither permits any later action.
+	Kind            string          `json:"kind,omitempty"`
 	Title           string          `json:"title"`
 	Summary         string          `json:"summary,omitempty"`
 	Risk            string          `json:"risk,omitempty"`

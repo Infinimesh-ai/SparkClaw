@@ -318,6 +318,11 @@ rejection, a failure or a cancellation the pages the execution used are closed. 
 a goal and an execution without a session reference close their pages at the end. A
 desktop's pages belong to one run already.
 
+A goal that says "the current page" works on the page the conversation used last. If the
+goal also gives that page's address next to it ("当前页面 https://…"), the two are one
+target: the open page at that address, or a new one. Without an open page the execution
+fails and asks for the address.
+
 ### Result screenshot
 
 Draft. With the `result_screenshot` capability a succeeded execution that worked on a page

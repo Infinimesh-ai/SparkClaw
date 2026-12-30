@@ -49,7 +49,7 @@ func init() {
 			}}}
 		}},
 		intentTargetSource{Phase: intentTargetPhaseCurrentTab, Targets: func(content string) []workflowprofile.GroundedTarget {
-			if !browserworkflow.ExplicitCurrentBrowserTab(strings.ToLower(content)) {
+			if !browserworkflow.CurrentBrowserTabTarget(strings.ToLower(content)) {
 				return nil
 			}
 			return []workflowprofile.GroundedTarget{{Kind: string(app.TargetKindBrowserCurrentTab), Ref: "selected"}}

@@ -21,6 +21,9 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 - A JingSi task in the host browser no longer picks up a page that another conversation
   left open, which could submit what was typed there. Rejected, failed and canceled
   tasks close their pages.
+- "The current page" named together with its address is one page, no longer two that the
+  owner has to choose between. If the page is gone, the answer says so and asks for the
+  address. An address in full-width brackets ends at the bracket.
 - A random id or digest that happens to contain `2fa` is no longer taken for a
   two-factor prompt, which stopped browser tasks with a sign-in to-do on pages that
   need none.

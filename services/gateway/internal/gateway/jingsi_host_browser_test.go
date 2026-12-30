@@ -158,6 +158,32 @@ func TestJingSiHostPagesStayInTheirConversation(t *testing.T) {
 	host.waitPages(t, "page_2")
 }
 
+// "The current page" is the one this conversation used last, with or without
+// its address. Another conversation has none, whatever else is open.
+func TestJingSiHostConversationGoesOnWithItsPage(t *testing.T) {
+	host := &jingSiHost{jingSiPage: jingSiPage{button: "提交"}}
+	f := newJingSiHostFixture(t, host)
+	f.ask("one", "session_a", jingSiHostGoal)
+	f.resolve(pendingApproval(t, f.wait("approval_required")).ID, "approve")
+	f.wait("succeeded")
+	for key, goal := range map[string]string{"two": "点击当前页面的提交按钮", "three": "在当前页面 " + jingSiPageURL + " 上点击提交按钮"} {
+		host.set(func() { host.done, host.used = false, nil })
+		f.ask(key, "session_a", goal)
+		f.resolve(pendingApproval(t, f.wait("approval_required")).ID, "approve")
+		f.wait("succeeded")
+		host.waitPages(t, "page_1")
+		if !slices.Contains(host.used, "browser.click page_1") {
+			t.Fatalf("%s used %v", goal, host.used)
+		}
+	}
+	host.set(func() { host.used = nil })
+	f.ask("four", "session_b", "点击当前页面的提交按钮")
+	status := f.wait("failed")
+	if raw, _ := json.Marshal(status); !strings.Contains(string(raw), "请告诉我要打开的网址") || len(host.used) > 0 {
+		t.Fatalf("status %s, used %v", raw, host.used)
+	}
+}
+
 func TestJingSiHostTaskCanceledWhileWaitingClosesItsPage(t *testing.T) {
 	host := &jingSiHost{jingSiPage: jingSiPage{button: "提交"}}
 	f := newJingSiHostFixture(t, host)

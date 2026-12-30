@@ -1,9 +1,25 @@
 package browser
 
-import "github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+import (
+	"regexp"
+
+	"github.com/Chiiz0/SparkClaw/services/gateway/internal/app"
+)
 
 func ExplicitCurrentBrowserTab(lower string) bool {
 	return containsAny(lower, "current page", "current tab", "selected tab", "当前页面", "当前网页", "当前标签页", "当前tab", "这个页面")
+}
+
+// currentTabAddress matches a current page named together with its address,
+// as in "当前页面 https://example.com" or "https://example.com 这个页面".
+var currentTabAddress = regexp.MustCompile(`(?:current page|current tab|selected tab|当前页面|当前网页|当前标签页|当前tab|这个页面)\s*(?:[（(「“":：]|是|为|at|is)?\s*(?:https?://|www\.)|` +
+	`(?:https?://|www\.)[^\s<>"'()（），。！？；、]+\s*[)）」”"]?\s*这个页面`)
+
+// CurrentBrowserTabTarget reports whether the text (in lower case) points at
+// the current tab as a target of its own. A current page named with its
+// address is one page, and the address is the target: it finds the open page.
+func CurrentBrowserTabTarget(lower string) bool {
+	return ExplicitCurrentBrowserTab(lower) && !currentTabAddress.MatchString(lower)
 }
 
 func SelectBrowserInteractionTab(route app.RouteDecision, refs []app.ResourceRef) (*app.ResourceRef, app.OutcomeSignal, string) {

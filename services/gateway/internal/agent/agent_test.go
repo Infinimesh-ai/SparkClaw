@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -3111,6 +3112,34 @@ func TestIntentRoutingClassifiesCurrentTabClickAsBrowserInteraction(t *testing.T
 	if route.Status != app.RouteMatched || len(route.CapabilityPath) != 2 || route.CapabilityPath[1] != app.CapabilityBrowserInteraction ||
 		route.Slots.Operation != app.RouteOperationInteract || route.Slots.TargetKind != string(app.TargetKindBrowserCurrentTab) {
 		t.Fatalf("current-tab click did not enter browser.interaction: route=%#v fusion=%+v", route, routing.Decision)
+	}
+}
+
+// The current page named with its address is one page, not two targets.
+func TestIntentGroundingJoinsTheCurrentPageAndItsAddress(t *testing.T) {
+	const tab, address = "browser_current_tab", "https://example.com/form"
+	for text, want := range map[string][]string{
+		"在当前页面 https://example.com/form 上点击「提交」\n点击当前页面的提交按钮":          {"url"},
+		"在当前页面（https://example.com/form）上点击提交":                         {"url"},
+		"在 https://example.com/form 这个页面上点击提交":                         {"url"},
+		"Click Submit on the current page at https://example.com/form": {"url"},
+		"点击当前页面的提交按钮":                                                  {tab},
+		"在当前页面的网址栏里填写 https://example.com/form":                        {"url", tab},
+	} {
+		grounding, err := (Runtime{}).projectIntentGrounding(t.Context(), "", "", text, workflowprofile.DocumentContextResolution{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := []string{}
+		for _, target := range grounding.Targets {
+			kinds = append(kinds, target.Kind)
+			if target.Kind == "url" && target.Ref != address {
+				t.Errorf("%s: address %q", text, target.Ref)
+			}
+		}
+		if !slices.Equal(kinds, want) {
+			t.Errorf("%s: targets %v, want %v", text, kinds, want)
+		}
 	}
 }
 

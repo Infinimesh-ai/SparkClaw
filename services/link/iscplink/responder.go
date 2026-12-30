@@ -264,6 +264,12 @@ func (r *Responder) receive(raw json.RawMessage) {
 		}
 		payload, err := s.state.open(r.provider, env)
 		if err != nil {
+			// Dropped, and the session stays: a second copy of a frame this
+			// session already accepted is expected from the Relay.
+			if envelope.IsReplay(err) {
+				Debugf("responder: duplicate frame seq %d from %s dropped", env.Sequence, sender)
+				return
+			}
 			Debugf("responder: frame from %s not decrypted: %v", sender, err)
 			return
 		}

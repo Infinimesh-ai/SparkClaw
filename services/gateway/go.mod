@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/Chiiz0/SparkClaw/services/link v0.0.0
-	github.com/Infinimesh-ai/ISCP v0.2.0-rc.1
+	github.com/Infinimesh-ai/ISCP v0.2.0-rc.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/image v0.48.0
@@ -19,6 +19,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
+	rsc.io/qr v0.2.0 // indirect
 )
 
 replace github.com/Chiiz0/SparkClaw/services/link => ../link

@@ -147,6 +147,16 @@ The project is pre-1.0. Breaking changes may occur, but they should be documente
 
 ### Changed
 
+- The link layer and the Gateway build against ISCP `v0.2.0-rc.2` (was
+  `v0.2.0-rc.1`). A link frame now counts as received only after it
+  authenticated: with rc.1 a frame that failed authentication used up its
+  sequence number, and the genuine frame that followed was dropped as a
+  duplicate with nothing reported to the device or the backend. A second copy
+  of a frame the session already accepted is still dropped and the session is
+  kept, and the debug log now names it as a duplicate. Apps that embed the
+  link library (`services/link/mobile/linkmobile`) pick this up when they are
+  rebuilt from this commit. Nothing changes on the wire.
+
 - Follow-up to the Qwen4 switch. String length bounds no longer reach the
   decoder, where they removed line breaks and cut text at the first double
   quote; callers still check lengths. Whole-deck PPTX rewrites keep each

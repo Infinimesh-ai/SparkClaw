@@ -18,6 +18,12 @@ func TestWeatherRouteFallsBackToModelForLocation(t *testing.T) {
 		t.Fatalf("rule-read place should route without the model: %#v", ruled)
 	}
 
+	// The watch's spoken request (repeated "帮我，" and "看一下") is read by rule.
+	spoken := mustRouteIntentOutput(t, runtime, session.ID, "帮我，帮我看一下今天杭州的天气。", nil, app.MessageSourceWeb).Route
+	if spoken.Status != app.RouteMatched || spoken.Slots.Location != "杭州" || spoken.Facts["location_source"] != weatherworkflow.LocationSourceRule {
+		t.Fatalf("spoken request words should not reach the place: %#v", spoken)
+	}
+
 	modelRead := mustRouteIntentOutput(t, runtime, session.ID, "天气怎么样，上海", nil, app.MessageSourceWeb).Route
 	if modelRead.Status != app.RouteMatched || len(modelRead.CapabilityPath) < 2 || modelRead.CapabilityPath[1] != app.CapabilityBrowserWeather ||
 		modelRead.Slots.Location != "上海" || modelRead.Slots.TargetRef != "上海" || modelRead.Facts["location_source"] != weatherworkflow.LocationSourceModel {

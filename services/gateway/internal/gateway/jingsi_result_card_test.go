@@ -31,8 +31,8 @@ func TestJingSiResultCardNamesTheRealSources(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(previous)
 	model := &jingSiModel{prefer: []string{"browser.weather#read"}, pieces: []string{"杭州当天有雪。"}, card: `{"title":"杭州天气","summary":"查询了杭州的天气。","archive":true,"items":[
-		{"kind":"event","statement":"用户计划2026年12月30日去杭州。","subject":"用户","occurred_at":"2026-12-30","sources":[0,9]},
-		{"kind":"fact","statement":"登录验证码是 493817。","subject":"","occurred_at":"","sources":[]}]}`}
+		{"kind":"event","statement":"用户计划2026年12月30日去杭州。","origin":"owner","subject":"用户","occurred_at":"2026-12-30","sources":[0,9]},
+		{"kind":"fact","statement":"登录验证码是 493817。","origin":"owner","subject":"","occurred_at":"","sources":[]}]}`}
 	f := newJingSiModelFixture(t, model, &jingSiWeather{})
 	f.capabilities = []string{"delta", "result_card"}
 	f.grantWeather()
@@ -57,6 +57,40 @@ func TestJingSiResultCardNeedsReadableModelOutput(t *testing.T) {
 	f.submit("你好", nil)
 	if card := f.card(); card != nil {
 		t.Fatalf("card = %v", card)
+	}
+}
+
+func TestJingSiResultCardLeavesOutWhatOnlyTheAnswerSays(t *testing.T) {
+	model := &jingSiModel{prefer: []string{"conversation.answer#answer"}, pieces: []string{"验收组有 43 人。"}, card: `{"title":"验收组人数","summary":"回答了验收组的人数。","items":[
+		{"kind":"fact","statement":"验收组有 43 人。","origin":"answer","subject":"","occurred_at":"","sources":[]},
+		{"kind":"fact","statement":"官网说验收组有 43 人。","origin":"source","subject":"","occurred_at":"","sources":[0]}],"archive":true}`}
+	f := newJingSiModelFixture(t, model, nil)
+	f.capabilities = []string{"result_card"}
+	f.submit("验收组有几个人？", nil)
+	card := f.card()
+	if card == nil || len(card["items"].([]any)) != 0 || card["archive"] != false {
+		t.Fatalf("card = %v", card)
+	}
+}
+
+func TestResultCardDecidesOnTheArchiveAfterTheItems(t *testing.T) {
+	raw, err := json.Marshal(resultCardSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Required   []string        `json:"required"`
+		Properties json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(schema.Required, " "); got != "title summary items archive" {
+		t.Fatalf("required = %s", got)
+	}
+	items, archive := bytes.Index(schema.Properties, []byte(`"items":{"`)), bytes.LastIndex(schema.Properties, []byte(`"archive":`))
+	if items < 0 || archive < items {
+		t.Fatalf("the model is asked for archive before items: %s", schema.Properties)
 	}
 }
 

@@ -35,7 +35,9 @@ title: one line that says what the task was about.
 summary: what was done and what the conclusion is, at most 2000 characters.
 items: at most 12 things worth remembering later, each one self-contained sentence of at most 300 characters that can be understood without this task. kind is fact (a lasting fact), event (something that happened or is planned), preference (what the owner likes, avoids or wants done a certain way), person (about a person) or project (about ongoing work). subject names who or what it is about, or is empty. occurred_at is an RFC 3339 time or a YYYY-MM-DD date when the input states one, or empty. sources lists the numbers of the sources that support the statement; it is empty for what the owner said.
 Use only what the task and the answer state. Do not invent, and do not repeat the same thing twice. Never record verification codes, passwords or other secrets.
-archive is true only if at least one item will still matter in later conversations. It is false for greetings, small talk, creative writing, translations, simple calculations, questions back to the owner and tasks that did not succeed; items is then empty.`
+origin says where the statement comes from: owner if the owner states it in the task, source if a listed source says it, answer if only the answer says it, such as advice, general knowledge or something recalled from memory. What a task asks is not stated by the owner.
+Judge the owner's own words apart from the kind of task: a date, place, number, person, plan or preference the owner states is worth an item even when the task only asks for advice, a list or a text about it. A lasting fact that a source says is worth one too.
+items is empty for greetings, small talk, creative writing, translations, simple calculations, questions back to the owner and tasks that did not succeed, unless the owner stated such a thing in them. archive is true exactly when items is not empty.`
 
 // cardSecret marks statements that must not become memories even if the model
 // wrote one.
@@ -103,6 +105,7 @@ func (e jingSiAgentExecutor) WriteResultCard(ctx context.Context, input jingsiru
 		Items   []struct {
 			Kind       string `json:"kind"`
 			Statement  string `json:"statement"`
+			Origin     string `json:"origin"`
 			Subject    string `json:"subject"`
 			OccurredAt string `json:"occurred_at"`
 			Sources    []int  `json:"sources"`
@@ -117,7 +120,8 @@ func (e jingSiAgentExecutor) WriteResultCard(ctx context.Context, input jingsiru
 		card.ArtifactRefs = append(card.ArtifactRefs, ref.ID)
 	}
 	for _, item := range written.Items {
-		if cardSecret.MatchString(item.Statement) {
+		// What only the answer says is advice, or a memory that would be kept twice.
+		if cardSecret.MatchString(item.Statement) || item.Origin == "answer" || item.Origin == "source" && len(sources) == 0 {
 			continue
 		}
 		card.Items = append(card.Items, jingsiruntime.ResultCardItem{
@@ -127,6 +131,8 @@ func (e jingSiAgentExecutor) WriteResultCard(ctx context.Context, input jingsiru
 	return card, nil
 }
 
+// resultCardSchema has archive last: the model writes the properties in this
+// order, and one that decides before it wrote the items often files nothing.
 func resultCardSchema() map[string]any {
 	text := func(limit int) map[string]any { return map[string]any{"type": "string", "maxLength": limit} }
 	object := func(properties modelrouter.OrderedProperties) map[string]any {
@@ -137,12 +143,14 @@ func resultCardSchema() map[string]any {
 		return map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": properties}
 	}
 	return object(modelrouter.OrderedProperties{
-		{Name: "title", Schema: text(cardTitleRunes)}, {Name: "summary", Schema: text(2000)}, {Name: "archive", Schema: map[string]any{"type": "boolean"}},
+		{Name: "title", Schema: text(cardTitleRunes)}, {Name: "summary", Schema: text(2000)},
 		{Name: "items", Schema: map[string]any{"type": "array", "maxItems": 12, "items": object(modelrouter.OrderedProperties{
 			{Name: "kind", Schema: map[string]any{"type": "string", "enum": []string{"fact", "event", "preference", "person", "project"}}},
-			{Name: "statement", Schema: text(300)}, {Name: "subject", Schema: text(100)}, {Name: "occurred_at", Schema: text(40)},
+			{Name: "statement", Schema: text(300)},
+			{Name: "origin", Schema: map[string]any{"type": "string", "enum": []string{"owner", "source", "answer"}}}, {Name: "subject", Schema: text(100)}, {Name: "occurred_at", Schema: text(40)},
 			{Name: "sources", Schema: map[string]any{"type": "array", "maxItems": cardSources, "items": map[string]any{"type": "integer"}}},
 		})}},
+		{Name: "archive", Schema: map[string]any{"type": "boolean"}},
 	})
 }
 
